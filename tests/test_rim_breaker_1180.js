@@ -22,7 +22,7 @@ let baseOk = true;
 try { fs.mkdirSync(path.join(BD, 'server')); for (const f of ['emberweave-heroes.html', 'hero-profiles.js', 'hero-paths.js', 'server/temple-of-ash.js', 'server/patron-benefits.js', 'server/temple-effects.js'])
   fs.writeFileSync(path.join(BD, f), cp.execSync('git show ' + BASE_SHA + ':' + f, { cwd: ROOT, maxBuffer: 64 << 20 })); } catch (e) { baseOk = false; }
 const OLD = path.join(BD, 'emberweave-heroes.html');
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); return src => vm.runInContext(src, h.ctx); };
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
 const run = load(HTML), R0 = baseOk ? load(OLD) : null;
 let pass = 0, fail = 0;
 const ck = (name, ok, detail) => { if (ok) { pass++; console.log('  ok  ' + name); } else { fail++; console.log('  FAIL ' + name + (detail ? ' - ' + String(detail).slice(0, 900) : '')); } };
@@ -152,7 +152,8 @@ const tests = async () => {
     ck('BROWSER: it spins the whole way (rotation ' + R.pts.map(q => q[3]).join(' / ') + ' plus the art\'s own roll), each cell anchored on its own wheel centre (wc) so the painted travel never shows', R.pts[1][3] !== R.pts[0][3] && R.pts[2][3] !== R.pts[1][3] && R.pts.every(q => Math.abs(q[5] - FXD.wc[q[4]][0]) < 1e-3));
     ck('BROWSER: mirrored when thrown to the left (UV window and anchor), the spin reversed: ' + JSON.stringify(Lf.pts[0]), Lf.dir === -1 && Lf.pts.every(q => q[6] === -1 && Math.abs(q[5] - (1 - FXD.wc[q[4]][0])) < 1e-3) && Math.sign(Lf.pts[1][3]) === -Math.sign(R.pts[1][3]) && R.pts.every(q => q[6] === 1));
     ck('BROWSER: and it ends on arrival (the tick returns -1 once the flight time is up)', R.end === -1 && Lf.end === -1);
-    const srvH = BRF.map(([a, f, s]) => fight(process.env.EW_HTML || path.join(ROOT, 'emberweave-heroes.html'), s, a, f, 1));   // 4 Nov 2026: the live page as served (the browser runs it), not the BASE-comparison copy with the 2 Nov global changes undone
+    const asServed = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); return src => vm.runInContext(src, h.ctx); };   // v1473: the page exactly as served - the swing cancel ON, as the browser runs it
+    const srvH = BRF.map(([a, f, s]) => JSON.parse(asServed(process.env.EW_HTML || path.join(ROOT, 'emberweave-heroes.html'))(FIGHT(s, a, f, 1))));   // 4 Nov 2026: the live page as served (the browser runs it), not the BASE-comparison copy with the 2 Nov global changes undone
     ck('BROWSER: the client\'s run of the Brannus fights (' + web.map(w => w.casts + ' casts').join(' / ') + ') is the server replay\'s tick for tick (' + web.map(w => w.h).join(' ') + ')', web.every((w, i) => w.h === srvH[i].h && w.casts > 0), JSON.stringify({ web, srvH }));
   } finally { try { if (b) await b.close(); } catch (e) {} srv.kill(); }
 };
