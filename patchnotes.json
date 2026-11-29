@@ -1,6 +1,6 @@
 {
   "patches": [
-    {"ver":"1.9.28","date":"29 November 2026","time":"HH:MM ET","title":"Basic attacks never land unseen","items":["An ultimate, a stun, fear, a knock-up or a pull now cancels the basic attack a hero was in the middle of, so no hit lands without its swing on screen."]},
+    {"ver":"1.9.28","date":"29 November 2026","time":"12:46 ET","title":"Basic attacks never land unseen","items":["An ultimate, a stun, fear, a knock-up or a pull now cancels the basic attack a hero was in the middle of, so no hit lands without its swing on screen."]},
     {"ver":"1.9.27","date":"28 November 2026","time":"10:05 ET","title":"The crown follows each Damage Done tab","items":["Damage Done: the crown now marks whoever is top of your team on the tab you are viewing."]},
     {"ver":"1.9.26","date":"28 November 2026","time":"08:56 ET","title":"Damage Done gets four tabs","items":["After a fight, tabs at the top switch the chart between Damage Done, Damage Taken, Healing Done and Healing Taken, for both teams. Healing and damage taken show on every screen size again."]},
     {"ver":"1.9.25","date":"27 November 2026","time":"00:55 ET","title":"Skyfall results stay hidden until the fight ends","items":["Skyfall: while a lane's fight is still playing, its Records row now says it is still fighting instead of showing the result, and Lines left only drops when the fight on the board ends."]},
