@@ -241,7 +241,7 @@
       XANTHYR GAMES
     </a>
     <nav aria-label="Sections">
-      <a href="#featured">Featured</a><a href="#modes">Game modes</a><a href="#heroes">Heroes</a><a href="#news">Patch notes</a><a href="#install">Install</a>
+      <a href="#featured">Featured</a><a href="#modes">Game modes</a><a href="#heroes">Heroes</a><a href="#news">Patch notes</a><a href="#install">App</a>
     </nav>
     <a class="play" href="/play">Play now</a>
   </div>
@@ -259,9 +259,9 @@
     <div class="tag">A Xanthyr Games production</div>
     <p class="lede">Collect mythic heroes, forge your team and battle through a world of ember and ash. Free to play on your phone or in your browser.</p>
     <div class="btns">
-      <button class="btn primary" id="installBtn" type="button">
+      <button class="btn primary" id="installBtn" type="button" disabled aria-disabled="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 13.6V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg>
-        <span>Install the app</span>
+        <span>App coming soon</span>
       </button>
       <a class="btn ghost" href="/play">Play in browser</a>
     </div>
@@ -345,20 +345,20 @@
       <div class="kicker">Free to play</div>
       <h2>Your legend starts in the ash</h2>
       <p>Pick your first heroes, take the field in Stage 1-1, and fight your way to the World Tree.</p>
-      <div class="btns"><a class="btn primary" href="/play">Play now</a><a class="btn ghost" href="#install">Install the app</a></div>
+      <div class="btns"><a class="btn primary" href="/play">Play now</a><a class="btn ghost" href="#install">App coming soon</a></div>
     </div>
   </section>
 
   <section class="install" id="install">
     <div class="wrap">
       <div class="kicker">Play as an app</div>
-      <h2>Install Emberweave Heroes</h2>
-      <p class="sub">The app opens full screen, starts faster and sits on your home screen like any other game. It's free, with no store needed.</p>
+      <h2>The Emberweave Heroes app is coming soon</h2>
+      <p class="sub">The app arrives on release day. <a href="https://play.google.com/store/apps/details?id=com.emberweave.heroes" target="_blank" rel="noopener">Pre-register on Google Play</a> and it installs itself the moment it launches. Until then you can play right here in your browser.</p>
       <div class="btns" style="justify-content:flex-start">
-        <button class="btn primary" id="installBtn2" type="button"><span>Install the app</span></button>
+        <button class="btn primary" id="installBtn2" type="button" disabled aria-disabled="true"><span>Coming soon</span></button>
       </div>
       <div class="note" id="note2" role="status" aria-live="polite"></div>
-      <div class="ways">
+      <div class="ways" hidden>   <!-- 29 Nov 2026: the how-to-install steps return with the app (COMING_SOON) -->
         <div class="way" data-way="android"><h3>Android</h3><ol><li>Tap <b>Install the app</b> above.</li><li>Confirm <b>Install</b>.</li><li>Open it from your home screen.</li></ol></div>
         <div class="way" data-way="ios"><h3>iPhone &amp; iPad</h3><ol><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with the arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol></div>
         <div class="way" data-way="desktop"><h3>PC &amp; Mac</h3><ol><li>Use <b>Chrome</b> or <b>Edge</b>.</li><li>Click <b>Install the app</b>, or the install icon in the address bar.</li><li>Launch it from your desktop or Start menu.</li></ol></div>
@@ -370,7 +370,7 @@
 <footer>
   <div class="wrap">
     <span>© 2026 Xanthyr Games · Emberweave Heroes™</span>
-    <span><a href="/play">Play</a> · <a href="#news">Patch notes</a> · <a href="#install">Install</a></span>
+    <span><a href="/play">Play</a> · <a href="#news">Patch notes</a> · <a href="#install">App</a></span>
   </div>
 </footer>
 
@@ -419,6 +419,9 @@
   var isIOS=/iphone|ipad|ipod/i.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   var isAndroid=/android/i.test(ua);
   var deferred=null, installed=false, waiting=false;
+  /* 29 Nov 2026 (Phil: "Make it coming soon for install button"): until release the buttons say Coming soon and do nothing;
+     set COMING_SOON=false on launch day to bring the one-tap install back exactly as it was. */
+  var COMING_SOON=true;
   var btns=[document.getElementById('installBtn'), document.getElementById('installBtn2')];
   var notes=[document.getElementById('note'), document.getElementById('note2')];
   function label(t){ btns.forEach(function(b){ var s=b.querySelector('span'); if(s) s.textContent=t; }); }
@@ -429,10 +432,10 @@
     if(el){ var t=document.createElement('span'); t.className='you'; t.textContent='Your device'; el.querySelector('h3').appendChild(t); }
   }
   markYourWay();
-  if(isIOS){ label('Add to Home Screen'); }
+  if(isIOS && !COMING_SOON){ label('Add to Home Screen'); }
 
   addEventListener('beforeinstallprompt', function(e){
-    e.preventDefault(); deferred=e;
+    e.preventDefault(); if(COMING_SOON) return; deferred=e;
     if(waiting){ waiting=false; btns.forEach(function(b){ b.removeAttribute('aria-busy'); }); say(''); deferred.prompt(); finishPrompt(); }
   });
   addEventListener('appinstalled', function(){
@@ -448,9 +451,10 @@
   }
   /* A device that already has the app: Chrome never offers install twice, so say so instead of looking broken. */
   if(navigator.getInstalledRelatedApps){
-    navigator.getInstalledRelatedApps().then(function(apps){ if(apps && apps.length){ installed=true; label('Open the app'); } }).catch(function(){});
+    navigator.getInstalledRelatedApps().then(function(apps){ if(apps && apps.length && !COMING_SOON){ installed=true; label('Open the app'); } }).catch(function(){});
   }
   function doInstall(){
+    if(COMING_SOON) return;
     if(installed){ location.href='/play'; return; }
     if(isIOS){
       say('On iPhone and iPad: tap <b>Share</b> <span aria-hidden="true">&#x2B06;&#xFE0E;</span> at the bottom of Safari, then <b>Add to Home Screen</b>.');
