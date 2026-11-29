@@ -156,6 +156,12 @@ const PFIGHTS = FIGHTS.concat([
   /* v1161 re-baseline: the timed passive over a pri-6 clip (Hollow's NOT THERE fired while his drop clip plays) came from seed 42 until v1144
      (5121b055: his drop 3.5 -> 5.5 s, Attack 40 -> 36) moved it; the same teams on seed 3 exercise it on today's numbers */
   [['hollow', 'lumi', 'pellucid'], ['tharl', 'umbris', 'sloe'], 3],
+  /* v1473 re-baseline: the renderer used to fit a skill clip to the WAITING swing's hold (_atkHold) as well as its own, which snapped a green/blue
+     back to cell 0 and froze it there while the swing waited (v1127) - most "timed passive over a green/blue before contact" cases above came from
+     that frozen clip. With the clip fitted to its own hold it plays on past contact, so these two fights exercise the case on today's renderer:
+     Ambrel's Sacred Bells over her green (seed 55, same teams as seed 13) and over her blue (with Pellucid on her side). */
+  [['lumi', 'tharl', 'ambrel'], ['pellucid', 'vael', 'grosk'], 55],
+  [['ambrel', 'pellucid'], ['tharl', 'lumi', 'sloe'], 3],
 ]);
 // a passive on screen right after a green/blue clip must come after that clip drew past its contact cell; right after an ult, only once the
 // ult has played its whole hold (2 render frames of slack). Under CC/silence the clip was cut by the control (Phil's ladder, kept): the

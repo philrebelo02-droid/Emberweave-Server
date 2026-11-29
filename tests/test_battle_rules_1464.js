@@ -287,7 +287,7 @@ const FIGHT_INSTR = `window.__CW=null; window.__HH=null; (function(){
     const sw={c:null,done:false,t0:simTick}, cls=()=>{ if(!sw.done){ sw.done=true; sw.c=_cls(u); if(sw.c==='ult') sw.vis=Math.max(0,((u.__ultT!=null?u.__ultT:simTick)-sw.t0)*SIM_STEP); } };
     const cdur=clipDur(clip)*(clip&&clip.relFrac!=null?clip.relFrac:0.5)*BATTLE_PACE/(rate||1);
     const g=function(){ cls(); H.n++; if(sw.c){ (H[sw.c]=H[sw.c]||[]).push(u.key+'@'+(simTick*SIM_STEP).toFixed(2)); if(sw.c==='ult') (H.vis=H.vis||[]).push(+sw.vis.toFixed(3)); } return go.apply(this,arguments); };
-    const r=fz0.call(this,u,tgt,clip,g,extra,rate);
+    const r=fz0.call(this,u,tgt,clip,g,extra,rate,arguments[6]);   /* v1473: pass fuseStrike's 7th argument ("auto", a basic attack's blow) through - dropping it untagged every blow, so dropSwing could not cancel them here */
     if((extra||0)>0){ if(cdur>0.02) (u._fuse||(u._fuse=[])).push({t:cdur,tgt:u,go:cls}); else cls(); }   /* a shot: its contact is the release, before the flight */
     return r; };
 })(); 1`;

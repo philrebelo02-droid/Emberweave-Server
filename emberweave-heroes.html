@@ -9402,14 +9402,21 @@ function firePassiveClip(o,hold,target,options){
    the release frame for a caster, the moment of contact for a swing — and defaults to halfway,
    which is where a wind-up-and-follow-through clip meets its target. A unit with no clip at all
    fires immediately, exactly as before, so nothing without art changes. */
-function fuseStrike(u,tgt,clip,go,extra,rate){
+function fuseStrike(u,tgt,clip,go,extra,rate,auto){   // v1473: `auto` marks a basic attack's blow (dropSwing cancels it)
   // Hero61's kit uses pending casts; his timed attack blows must still meet its gate at landing.
   if(u.key===HERO61.KEY){const land=go;go=()=>{if(HERO61.canAttack(u,units)||u._moSwing>0)return land();};}
   const dur=clipDur(clip)*(clip&&clip.relFrac!=null?clip.relFrac:0.5)*BATTLE_PACE/(rate||1)+(extra||0);   // v1024: `rate` = the swing's attack-speed factor
   if(!(dur>0.02)){ go(); return 0; }
-  (u._fuse||(u._fuse=[])).push({t:dur,tgt,go});
+  (u._fuse||(u._fuse=[])).push({t:dur,tgt,go,auto:!!auto});
   return dur;   /* v1138: the blow's battle-time distance, for its sound (no caller used the old undefined) */
 }
+/* v1473 (Kimi's lockdown check, Phil 29 Nov: "Cancel that hit"): 11% of basic-attack blows landed after the ult or hard CC had already
+   cut their swing clip - a hit with no swing on screen. Phil's 4 Sep rule: "Never cancel an auto attack, unless to use the ult, or CC";
+   so the ult (castAbility) and hard CC now cancel the swing's pending blow too, not just its clip. Skill and passive blows are untouched. */
+function dropSwing(u){ if(!u) return; const due=[];   // the battle time each cancelled blow would have landed on (for its sound)
+  if(u._fuse&&u._fuse.length&&u._fuse.some(F=>F.auto)) u._fuse=u._fuse.filter(F=>{ if(F.auto){ due.push(battleTime+F.t); return false; } return true; });
+  if((u._boltT||0)>0){ due.push(battleTime+u._boltT); u._boltT=0; u._boltTgt=null; }   // Umbris: his auto's orb is held in his hand on its own timer (_boltT) until the release cell - cancelled the same way
+  if(due.length&&typeof sfxDropSwing==='function') sfxDropSwing(u,due); }   // and the cancelled blows' swing sounds (queued to peak on the blow) never play - sound only
 function setResultVerdict(w,s){ resultWon=!!w; if(!w){ resultStars=0; } else resultStars=(s!=null)?((s|0)||0):3; }
 let gameSpeed=1,autoUlt=false,autoPendingTarget=null,screenFlash=0,aiming=null,aimTX=0,aimTY=0,paused=false;
 const BATTLE_PACE=0.82;
@@ -13761,7 +13768,7 @@ const SFX={ loop:0, left:0, q:[], mr:0, mrt:null, fd:[], cx:null, dl:null, hz:ne
   act:[], n:0, vm:new WeakMap(), fk:new WeakMap() };   /* v1165: the live combat voices, their count, source -> voice, each hero's last fused pick */
 /* v1166: every sound of the fight stops - each live voice (fused swings, ability tails, both copies of a capped row) takes the release's
    own fade path (sfxFade, as sfxCancel does) over `fade` s; the queued, pending and fused-pick state is dropped */
-function sfxStopAll(fade){ try{ SFX.q.length=0; SFX.pend=new WeakMap(); SFX.fuse=new WeakMap(); if(!SND.ctx) return; const t=SND.ctx.currentTime, f=Math.max(0.01,fade||0.08);
+function sfxStopAll(fade){ try{ SFX.q.length=0; SFX.pend=new WeakMap(); SFX.fuse=new WeakMap(); SFX.sw=new WeakMap(); if(!SND.ctx) return; const t=SND.ctx.currentTime, f=Math.max(0.01,fade||0.08);
     SFX.act.slice().forEach(v=>{ if(!v.dying) sfxFade(v,t,f,'teardown'); }); }catch(e){} }
 function sfxLive(){ try{ return !!(SND.ctx && SND.ctx.state==='running' && SND.cfg.fx.on && SFX.loop && !window._p2guard); }catch(e){ return false; } }
 /* rig log only (SFX.log set): the clip on screen for u and the cell it draws at audio time `at` (clips play in real time at their fps;
@@ -13789,7 +13796,9 @@ function sfxQ(name,T,o){ if(T<=battleTime+1e-9){ sfxGo({name,T,o}); return; } SF
 function sfxGo(q){ const o=q.o||{}, at=sfxAtT(q.T);
   if(o.atk){ SFX.atk=SFX.atk.filter(t=>t>SND.ctx.currentTime-1); if(SFX.atk.filter(t=>Math.abs(t-at)<SFX_ATK_WIN).length>=SFX_ATK_MAX){ sfxNote('drop',Object.assign({name:q.name,why:'attack density'},o.log||{})); return null; } SFX.atk.push(at); }
   if(SFX.log&&o.u&&o.log) o.log.cl=sfxClip(o.u,at,o.swing);
-  const src=sfxPlay(q.name,at,o); if(src&&o.rel){ const r=SFX.pend.get(o.u); if(r) r.srcs.push(src); } return src; }
+  const src=sfxPlay(q.name,at,o); if(src&&o.rel){ const r=SFX.pend.get(o.u); if(r) r.srcs.push(src); }
+  if(src&&o.swing&&o.u&&q.T>battleTime+1e-9){ if(!SFX.sw) SFX.sw=new WeakMap(); const L=(SFX.sw.get(o.u)||[]).filter(e=>e.T>battleTime-1); L.push({src,T:q.T,due:(o.log&&o.log.due!=null)?o.log.due:+q.T.toFixed(4)}); SFX.sw.set(o.u,L); }   /* v1473: a swing sound started ahead of its blow - sfxDropSwing can still fade it */
+  return src; }
 /* each tick of the render loop's batch and once a frame: start what is due; drop what the fight left behind */
 function sfxPump(){ try{ if(!SFX.q.length||!SND.ctx) return; const now=SND.ctx.currentTime, keep=[];
   for(const q of SFX.q){ if(q.T<battleTime-0.5){ continue; } const F=SFX_DATA.files[q.name], pk=(F&&+F[1])||0;
@@ -13864,6 +13873,12 @@ function sfxCast(u,slot,ct){ try{ if(!sfxLive()) return; const R=sfxRows(u,slot)
   R.forEach(r=>{ if(r.on==='cast') sfxPlay(r.f[0],now,{fromStart:1,log:{hero:u.key,id:r.id,kind:'cast'}});
     else if(r.on==='release'){ const T=sfxTickT(ct); sfxQ(r.f[0],T,{u,rel:1,log:{hero:u.key,id:r.id,kind:'release',due:+T.toFixed(4)}}); } });
   SFX.pend.set(u,rec); }catch(e){} }
+/* v1473: the ult / hard CC cancelled this unit's pending basic-attack blows (dropSwing) - their swing sounds go too: the queued ones are removed,
+   one already in its lead-in fades like a cancelled cast. Sound only. */
+function sfxDropSwing(u,due){ try{ const hit=T=>due.some(d=>Math.abs(d-T)<=SIM_STEP*1.5);   /* a sound is the cancelled blow's when it was timed to that blow's tick */
+  if(Array.isArray(SFX.q)&&SFX.q.length) SFX.q=SFX.q.filter(q=>!(q.o&&q.o.swing&&q.o.u===u&&hit(q.T)));
+  const L=SFX.sw&&SFX.sw.get(u); if(L){ SFX.sw.set(u,L.filter(e=>{ if(!hit(e.T)) return true;
+    if(SND.ctx){ const v=SFX.vm.get(e.src); if(v) sfxFade(v,SND.ctx.currentTime,SFX_CANCEL_FADE,'cancel'); } sfxNote('swingcut',{hero:u.key,due:e.due}); return false; })); } }catch(e){} }   /* rig log: this started swing sound's blow was cancelled */
 function sfxCancel(u){ try{ const r=SFX.pend.get(u); SFX.q=SFX.q.filter(q=>!(q.o&&q.o.rel&&q.o.u===u));
   if(r){ r.srcs.forEach(s=>{ const v=SFX.vm.get(s); if(v) sfxFade(v,SND.ctx.currentTime,SFX_CANCEL_FADE,'cancel'); else { try{ s.stop(); }catch(e){} } }); SFX.pend.delete(u); sfxNote('cancel',{hero:u.key,slot:r.slot}); } }catch(e){} }   /* v1165: an ~80 ms fade, not a hard stop (no click) */
 /* the spell's blows. c = {u, slot, R (hit/land/strike/seq rows), n:{}, t:{}, st:{landed}} (a queued child shares them). T = the battle time the blow is drawn on.
@@ -16709,7 +16724,7 @@ function ultClipDur(u){ const set=BATTLE_ANIM[u.key]; if(!set||!heroHasAnim(u.ke
   if(!st) return 0;
   const A=set[st], once=(A.root!=null)?A.root:ppPer(A)/(A.fps||10);   /* Pellucid redo1: `root` pins the rooted time when the art runs longer than the old clip (his redo1 ult plays 4 s to show all three slams; root stays the 2.0 fight s the old 48@24 clip gave) */
   return fb?Math.max(once,0.55):once; }
-function castAbility(u){ if(u.key===HERO61.KEY){return hero61Cast(u,'ult',u.target&&u.target.alive&&u.target.team===u.team?u.target:HERO61.protectionTarget(u,units,battleTime));} const ab=u.abilityOverride||u.t.ability;
+function castAbility(u){ dropSwing(u); if(u.key===HERO61.KEY){return hero61Cast(u,'ult',u.target&&u.target.alive&&u.target.team===u.team?u.target:HERO61.protectionTarget(u,units,battleTime));} const ab=u.abilityOverride||u.t.ability;
   try{ waxOnCaster(u); }catch(e){}
   u._animLockT=0;   // the ult outranks everything: it is the one action allowed to cut a clip short
   u._castSM=skillMul((u.skillLv&&u.skillLv[0])||1); u._castLv=((u.skillLv&&u.skillLv[0])|0)||1;   /* v787 */ const _ct=castTimeFor(u,'ult'); u._castNow=_ct;
@@ -16765,8 +16780,8 @@ function rivetFire(u,t,dmg,clip,crit){ const W=RIVET_WPN, w=u._rvWpn, rate=u._at
   const _rq=(u._tal&&u._tal.on.num)?TalentFx.num(u,'rvFire',0,t):0;   /* TALENT HOOK num 'rvFire': this attack's record for Rivet's talents (0 untalented: nothing below changes) */
   if(_rq&&w==='hook'){ rivetHook(u,t,_rq); return; }   /* TALENT HOOK: Hook in the Cycle - the chain hook on its turn of the melee cycle (only a talent row returns 'hook') */
   const fly=melee?0:0.22*HERO_FX_MUL;   // the same flight the old ranged swing used
-  const hit=(fn,extra)=>{ const _fd=fuseStrike(u,t,clip,()=>{ _preCrit=crit; _autoAtk=1; if(_rq) TalentFx.partPre(u,t,'rv:'+_rq); try{ fn(); } finally{ _preCrit=null; _autoAtk=0; if(_rq) TalentFx.part(u,t,'rv:'+_rq); } },extra,rate); if(typeof SFX!=='undefined'&&SFX.loop) sfxAtkFuse(u,_fd,melee); return _fd; };   /* TALENT HOOK partPre / part 'rv:<record>' (the two guarded calls above): while this weapon's blow resolves, Rivet's rows know which attack it is */   /* v1138 sound: every weapon blow plays his attack pick on its own fuse (his melee pick in melee) - rivetFire bypassed the generic swing's hook */
-  const vis=(extra)=>fuseStrike(u,t,clip,()=>{ try{ if(t.alive){ const i=W.vis[w]; spawnArsenalShot(u,t,i,()=>{ try{ burstAt(t.x,t.y,ARSENAL[i].col,8); }catch(e){} }); } }catch(e){} },extra||0,rate);   /* display only - a plain burst: the old rounds' labels (RICOCHET, HEAVY...) would misname his weapons */
+  const hit=(fn,extra)=>{ const _fd=fuseStrike(u,t,clip,()=>{ _preCrit=crit; _autoAtk=1; if(_rq) TalentFx.partPre(u,t,'rv:'+_rq); try{ fn(); } finally{ _preCrit=null; _autoAtk=0; if(_rq) TalentFx.part(u,t,'rv:'+_rq); } },extra,rate,1); if(typeof SFX!=='undefined'&&SFX.loop) sfxAtkFuse(u,_fd,melee); return _fd; };   /* TALENT HOOK partPre / part 'rv:<record>' (the two guarded calls above): while this weapon's blow resolves, Rivet's rows know which attack it is */   /* v1138 sound: every weapon blow plays his attack pick on its own fuse (his melee pick in melee) - rivetFire bypassed the generic swing's hook */
+  const vis=(extra)=>fuseStrike(u,t,clip,()=>{ try{ if(t.alive){ const i=W.vis[w]; spawnArsenalShot(u,t,i,()=>{ try{ burstAt(t.x,t.y,ARSENAL[i].col,8); }catch(e){} }); } }catch(e){} },extra||0,rate,1);   /* display only - a plain burst: the old rounds' labels (RICOCHET, HEAVY...) would misname his weapons */
   switch(w){
     case 'gatling': for(let k=0;k<W.gatShots;k++){ const off=k*W.gatGap/rate; vis(off); hit(()=>{ if(t.alive) dealDamage(u,t,dmg*W.gatPct,'#ffe08a'); },fly+off); } break;
     case 'revolver': vis(); hit(()=>{ u._wpnCrit=W.revCrit; try{ dealDamage(u,t,dmg*W.revPct,'#fff'); } finally{ u._wpnCrit=0; } },fly); break;
@@ -16796,7 +16811,7 @@ function rivetHook(u,e,_rq){ if(!_rq&&u._tal&&u._tal.on.num) _rq=TalentFx.num(u,
       const dx=e.x-u.x, dy=e.y-u.y, L=Math.hypot(dx,dy)||1, to=Math.min(L,bodyR(u)+bodyR(e)+W.hookTo*METER);
       e._dash=null; e.x=u.x+dx/L*to; e.y=u.y+dy/L*to; e._ax=e.x; e._ay=e.y; }
     dealDamage(u,e,dmg*W.hookPct,'#bfe6ff');
-    if(e.alive) rivetCC(u,e,'stunned',W.hookStun); } finally{ if(_rq) TalentFx.part(u,e,'rv:'+_rq); } },0,rate);
+    if(e.alive) rivetCC(u,e,'stunned',W.hookStun); } finally{ if(_rq) TalentFx.part(u,e,'rv:'+_rq); } },0,rate,1);   /* v1473: the hook is his auto's turn of the cycle - the ult / hard CC cancel it like any swing */
   if(typeof SFX!=='undefined'&&SFX.loop) sfxAtkFuse(u,_hfd,true); }   /* v1138 sound: the chain hook plays his melee attack pick on the hook's fuse */
 function rivetHookTick(dt){ for(const u of units){ if(!u.alive||!(u.pass&&u.pass.arsenal)) continue;
     if((u._rvHookT||0)>0) u._rvHookT=Math.max(0,u._rvHookT-dt);
@@ -18396,6 +18411,7 @@ function think(u,dt){
       try{ ringBurst(u.x,u.y,0xe8d8b0,14); floatTexts.push({x:u.x,y:u.y-10,txt:'SEALED',t:1.0,color:'#e8d8b0',vy:1,sz:12}); }catch(_e){} } } }
   if((u._stampT||0)>0){ u.attackAnim=0; return; }   // v534: mid-stampede - the tick moves her, nothing else does
 
+  if(((u._fuse&&u._fuse.length)||(u._boltT||0)>0) && ((u.stunned>0)||((u.fearT||0)>0)||((u._airT||0)>0)||((u.pullT||0)>0))) dropSwing(u);   // v1473: hard CC that landed since this unit's last tick cancels the swing's blow BEFORE it can land this tick (the hard-CC block below runs after the fuses)
   // Umbris seamless throw: the shadow ball is PART of his attack sheet until the release frame; only then
   // does the flying projectile take over. _boltT is a sim-time fuse set when he starts the throw — timed so
   // the orb spawns the instant the body-ball leaves his hand (relFrac of the attack clip, scaled by BATTLE_PACE
@@ -18460,6 +18476,7 @@ function think(u,dt){
   /* HARD CC — stun, fear, knock-up/knockback (_airT) and the pull cut ANY clip, the ult channel
      included (Phil, asked directly: "yes if someone is stunned during their ult, its interrupted"). */
   if((u.stunned>0)||((u.fearT||0)>0)||((u._airT||0)>0)||((u.pullT||0)>0)){
+    dropSwing(u);   // v1473: hard CC cancels the cut swing's blow too
     u._animLockT=0; u._lockPri=0; u._abilHold=0; u._atkHold=0; u._hitHold=0; u._ultRootT=0;
     u._idleHold=0; u._idleFrozen=false; u._idleClip=null; u._qPass=0; }
   /* SILENCE is NOT hard CC (Phil, 8 Sep): "silence only cuts short Skills and ult". It takes the
@@ -18743,7 +18760,7 @@ function think(u,dt){
            hero's swing; it used to land on the press, before the clip showed it. The pre-rolled crit (v532) is the one dealDamage takes. */
         const _rClip=(RAFE_SWING.fuse&&u.anim)?u.anim[u._atkClip]:null;   /* RAFE_SWING.fuse false = the old landing on the press (a null clip fuses at once) - kept only so older tests can rebuild their BASE */
         { const _fd=fuseStrike(u,t,_rClip,()=>{ if(u._tal) TalentFx.partPre(u,t,close?'rfCut':'rfShot');   /* TALENT HOOK partPre: this swing's blow is his cutlass or his pistol to Rafe's rows */ _preCrit=_swCrit; _autoAtk=1; try{ dealDamage(u,t,dmg*(close?1.15:1),'#fff'); } finally{ _preCrit=null; _autoAtk=0; } if(u._tal) TalentFx.part(u,t,close?'rfCut':'rfShot');   /* TALENT HOOK part: the blow has landed (or missed) */
-            if(!close){ if(typeof spawnProjFx==='function') { const co=castOrigin(u,t.x,t.y); spawnProjFx(AUTO_PROJ_FX.rafe,co.x,co.y,t.x,t.y,RAFE_BULLET_SCALE,.13*HERO_FX_MUL,null,co.h); } else spawnShot(u,t,0xffd27a); } },0,u._atkSpdMul);
+            if(!close){ if(typeof spawnProjFx==='function') { const co=castOrigin(u,t.x,t.y); spawnProjFx(AUTO_PROJ_FX.rafe,co.x,co.y,t.x,t.y,RAFE_BULLET_SCALE,.13*HERO_FX_MUL,null,co.h); } else spawnShot(u,t,0xffd27a); } },0,u._atkSpdMul,1);
           if(typeof SFX!=='undefined'&&SFX.loop) sfxAtk(u,_fd,close); }   /* v1138 sound: his cut or his shot - v1173 on the blow */
       } else {
         /* Melee lands on the contact frame. A RANGED auto lands when its ball arrives, not when it
@@ -18751,10 +18768,10 @@ function think(u,dt){
            projectile's own flight time is added on top of the release. */
         { const _el=(u.range>60)?CASTER_BALL[u.key]:null;
           const _fly=(u.range>60)?(((_el&&_el.dur)||0.22)*HERO_FX_MUL):0;
-          { const _fd=fuseStrike(u,t,_atkClipA,()=>{ _preCrit=_swCrit; _autoAtk=1; try{ dealDamage(u,t,dmg,u.hybrid?'#ffe6b0':'#fff',(u.t&&u.t.autoSplit)?'split':undefined); } finally{ _preCrit=null; _autoAtk=0; } },_fly,u._atkSpdMul); if(typeof SFX!=='undefined'&&SFX.loop&&!(u.range>60)) sfxAtkFuse(u,_fd,true); }   /* v1138 sound: the weapon on the blow */
+          { const _fd=fuseStrike(u,t,_atkClipA,()=>{ _preCrit=_swCrit; _autoAtk=1; try{ dealDamage(u,t,dmg,u.hybrid?'#ffe6b0':'#fff',(u.t&&u.t.autoSplit)?'split':undefined); } finally{ _preCrit=null; _autoAtk=0; } },_fly,u._atkSpdMul,1); if(typeof SFX!=='undefined'&&SFX.loop&&!(u.range>60)) sfxAtkFuse(u,_fd,true); }   /* v1138 sound: the weapon on the blow */
           if(_dbl){ // v534 mirage double swing: the second blow lands half a swing later, same damage, no crit multiplier
             floatTexts.push({x:u.x,y:u.y-16,txt:'DOUBLE',t:.8,color:'#ffd08a',vy:1,sz:11});
-            { const _fd2=fuseStrike(u,t,_atkClipA,()=>{ _preCrit=false; _autoAtk=1; try{ if(t.alive) dealDamage(u,t,dmg,'#ffe6b0'); } finally{ _preCrit=null; _autoAtk=0; } },_fly+(u._animLockT||clipDur(_atkClipA)||0.8)/2,u._atkSpdMul); if(typeof SFX!=='undefined'&&SFX.loop&&!(u.range>60)) sfxAtkFuse(u,_fd2,true); } } }
+            { const _fd2=fuseStrike(u,t,_atkClipA,()=>{ _preCrit=false; _autoAtk=1; try{ if(t.alive) dealDamage(u,t,dmg,'#ffe6b0'); } finally{ _preCrit=null; _autoAtk=0; } },_fly+(u._animLockT||clipDur(_atkClipA)||0.8)/2,u._atkSpdMul,1); if(typeof SFX!=='undefined'&&SFX.loop&&!(u.range>60)) sfxAtkFuse(u,_fd2,true); } } }
         /* v341 (Phil): Void Weaver's passive was a borrowed Astra burn (cyan) and her passive clip never played.
            Dark Convergence: every auto leaves a DARK burn in curse colour (10% attack + 5% ability power, 2 s, ticking
            twice a second); every 3rd auto the void visibly converges — she plays the gathering clip and regains 5 energy. */
@@ -18771,7 +18788,7 @@ function think(u,dt){
           const _fdL=fuseStrike(u,t,_atkClipA,()=>{ const el=CASTER_BALL[u.key];
             if(el&&el.bolt&&typeof spawnBoltFx==='function'&&spawnBoltFx(u,t,'#cfe8ff')){}   /* v958 */
             else if(el&&typeof spawnProjFx==='function') { const co=castOrigin(u,t.x,t.y); spawnProjFx(el.fx,co.x,co.y,t.x,t.y,el.scale||1.5,(el.dur||.22)*HERO_FX_MUL,null,co.h); }
-            else spawnShot(u,t,u.t.color); },0,u._atkSpdMul); if(typeof SFX!=='undefined'&&SFX.loop) sfxAtkFuse(u,_fdL,false); }   /* v1138 sound: the weapon on the release */
+            else spawnShot(u,t,u.t.color); },0,u._atkSpdMul,1); if(typeof SFX!=='undefined'&&SFX.loop) sfxAtkFuse(u,_fdL,false); }   /* v1138 sound: the weapon on the release */
       } } };
   /* Phil, 14 Sep 2026 — ASSASSINS NEVER OVERTAKE A LIVING TANK. Every non-Tank has at least
      3.5 m reach while Tanks establish the 1 m baseline, so assassins can fight from 2.5 m behind.
@@ -20360,7 +20377,12 @@ function syncMesh(u,dt){const g=u.mesh;if(!g)return;
            the established heroes' 2.4 s ability clips through an 0.8 s hold, a 3x speed-up on art
            that was fine. Now that the attack hold is the clip's own length, most one-shots play at
            natural speed and this only catches the genuinely over-long ones. */
-        const _osH=Math.max((u._passOver&&st===u._passOver.st)?u._passOver.hold:(u._abilHold||0),u._atkHold||0,u._hitHold||0);   /* v1131: a clip held for a passive is fitted to its OWN hold, not the passive's */
+        /* v1473 render fix: a skill/ult/entrance clip on screen (or one held for a passive) is fitted to ITS OWN hold only. A swing rolled while it
+           still shows (the v1127 wait) or a hit flinch writes _atkHold/_hitHold for a clip that is NOT drawn yet; taking the max with those refitted
+           the drawn clip to the waiting swing's ~2 s hold and snapped it back to cell 0 (Ambrel's green, Hollow's drop under a passive). Render only. */
+        const _osOwn=(u._passOver&&st===u._passOver.st)?u._passOver.hold:(u._abilHold||0);   /* v1131: a clip held for a passive is fitted to its OWN hold, not the passive's */
+        const _osSk=(st!==_atkSt && st!=='hit' && (st===u._abilAnim || (u._passOver&&st===u._passOver.st)));
+        const _osH=_osSk?_osOwn:Math.max(_osOwn,u._atkHold||0,u._hitHold||0);
         const _osDur=clipDur(A)/((st===_atkSt)?(u._atkSpdMul||1):1);   // v1024: a sped swing is judged at its sped length
         const _osFit=(u._osMax||0)>0 && _osDur>(u._osMax||0) && _osDur<=(u._osMax||0)*1.6;
         const _osFrac=(_osH>0 && _osFit && st!=='walk' && st!=='idle' && !rising && A.n>1)

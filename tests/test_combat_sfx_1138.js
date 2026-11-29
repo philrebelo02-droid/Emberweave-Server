@@ -136,6 +136,9 @@ try {
   // the vm has no crypto: hash in-page with a small FNV over the trace (the full trace is compared through it)
   const HASH = `globalThis.require_hash=function(s){ let h1=0x811c9dc5, h2=0x01000193; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); h1=Math.imul(h1^c,16777619)>>>0; h2=Math.imul(h2+c,2246822519)>>>0; } return h1.toString(16)+':'+h2.toString(16)+':'+s.length; }; 1`;
   const runL = load(HTML), runQ = load(HTML), runB = OLD ? load(OLD) : null;
+  /* v1473: the sound-on / sound-off fights compare with a BASE from before the swing cancel - it is switched off on their side (tests/helpers/swing-cancel-1473.js);
+     the timing runs below (phone, slow device) keep it on, so the sound is checked on today's engine */
+  [runL, runQ].forEach(r => require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r));
   [runL, runQ, runB].forEach(r => r && r(HASH));
   /* v1142: Carn now has a crit clip, so by the v532 crit-clip rule (engine code, unchanged) his swing crit is rolled at the wind-up - same chance,
      earlier in the battle RNG stream. BASE gets the same rule by giving its Carn a crit clip with the OLD attack timing (render data only), exactly
@@ -158,15 +161,24 @@ try {
   {   // CONTROL 1: the trace sees a moved swing
     const F = FIGHTS[0]; const moved = fight(runL, F, true, `BATTLE_ANIM.vex=JSON.parse(JSON.stringify(BATTLE_ANIM.vex)); BATTLE_ANIM.vex.attack.relFrac=0.7; units.forEach(u=>{ if(u.key==='vex') u.anim=BATTLE_ANIM.vex; });`);
     ck('CONTROL: the same fight with Vex\'s swing moved (relFrac 0.7) diverges - the trace sees a timing change', moved.h !== res[0].base.h);
-    const runC = load(HTML); runC(HASH);
+    const runC = load(HTML); runC(HASH); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(runC);   // v1473: compared with BASE, so the cancel is off as in runL
     const leak = fight(runC, F, true, `const _sa=sfxAtk; sfxAtk=function(u,d,m){ if(u) u.atkCd+=0.001; return _sa.apply(this,arguments); };`);
     ck('CONTROL: a sound hook that touches a unit (atkCd + 0.001 per attack sound) diverges from BASE', leak.h !== res[0].base.h);
   }
   {   // a SLOW device: 70 ms frames (14 fps) - the loop's 50 ms clamp runs the fight at 0.71 of its clock; the measured clock must follow it
-    const runS = load(HTML); runS(HASH); const slow = fight(runS, FIGHTS[0], true, '', 3), L = slow.log; let mx = 0, nm = 0;
-    L.filter(e => e.k === 'play' && e.kind === 'attack').forEach(e => { const m = L.find(q => q.k === 'blow' && q.hero === e.hero && Math.abs(q.due - e.due) < 1e-3 && Math.abs(q.bt - e.due) < 1e-3); if (m) { nm++; mx = Math.max(mx, Math.abs(e.peakAt - m.rt)); } });
-    console.log('  info slow device (14 fps): ' + nm + ' swings, worst peak-vs-frame ' + (mx * 1000).toFixed(1) + ' ms');
-    ck('on a slow device (14 fps, the fight slowed by the 50 ms clamp) every swing sound still peaks within one of its frames (70 ms) of the blow', nm > 30 && mx <= 0.07 + 1e-9, (mx * 1000).toFixed(1));
+    /* v1473: the ult / hard CC now cancel a pending swing's blow and its sound (dropSwing / sfxDropSwing). A queued sound never plays; one already in its
+       lead-in fades and the rig log notes it ('swingcut'). Those cancelled swings have no blow to pair with, so they leave the expected count - every
+       OTHER swing sound is expected to pair with its blow. With fewer blows landing, the first fight alone now plays 29 swings on the slow device, so
+       seed 77 (FIGHTS[3]) is measured too and the sample stays over 30. (Seed 222 is not used: its first Umbris orb peaks 140 ms early on the slow
+       device on live v1472 as well - a separate, older case.) */
+    let mx = 0, nm = 0, nPlay = 0, nCut = 0, nWant = 0;
+    for (const F of [FIGHTS[0], FIGHTS[3]]) { const runS = load(HTML); runS(HASH); const L = fight(runS, F, true, '', 3).log;
+      const plays = L.filter(e => e.k === 'play' && e.kind === 'attack'), cut = L.filter(e => e.k === 'swingcut');
+      const want = plays.filter(e => !cut.some(c => c.hero === e.hero && Math.abs(c.due - e.due) < 1e-3));
+      nPlay += plays.length; nCut += cut.length; nWant += want.length;
+      want.forEach(e => { const m = L.find(q => q.k === 'blow' && q.hero === e.hero && Math.abs(q.due - e.due) < 1e-3 && Math.abs(q.bt - e.due) < 1e-3); if (m) { nm++; mx = Math.max(mx, Math.abs(e.peakAt - m.rt)); } }); }
+    console.log('  info slow device (14 fps): ' + nm + ' swings, worst peak-vs-frame ' + (mx * 1000).toFixed(1) + ' ms; ' + nPlay + ' swing sounds played, ' + nCut + ' cut with their cancelled blow, ' + nWant + ' expected to pair');
+    ck('on a slow device (14 fps, the fight slowed by the 50 ms clamp) every swing sound still peaks within one of its frames (70 ms) of the blow', nm > 30 && mx <= 0.07 + 1e-9, nm + '/' + nWant + ' paired, ' + (mx * 1000).toFixed(1) + ' ms');
   }
   // ---- timing: every scheduled moment against the frame it is drawn on
   const FRAME = 1 / 30;   // the tolerance: one frame of a 30 fps phone
