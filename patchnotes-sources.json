@@ -1,6 +1,7 @@
 {
  "note": "Each draft item mapped to the SHIPPED note(s) in Emberweave Archive/Operating procedure/SHIPPED it came from.",
  "patches": [
+    {"ver":"1.9.29","releases":"v1474","items":[{"text":"Website: both install buttons say Pre-register on Google Play and open the store page until release (Phil 30 Nov: \"Switch coming soon to pre registration\" / \"Then it links to my playstore\"), claude/prereg-button-1474.","shipped":"SHIPPED-v1474-prereg-button-30-11-2026.md"}]},
     {"ver":"1.9.28","releases":"v1473","items":[{"text":"Hidden hits (Kimi lockdown line 387): the ult and hard CC cancel a basic attack's pending blow (Phil 29 Nov: \"Cancel that hit\"; 4 Sep rule \"Never cancel an auto attack, unless to use the ult, or CC\"), claude/hidden-hits-1473. Website: app install Coming soon (Phil 29 Nov).","shipped":"SHIPPED-v1473-hidden-hits-and-app-coming-soon-29-11-2026.md"}]},
     {"ver":"1.9.27","releases":"v1472","items":[{"text":"Damage Done crown follows the top hero of the open tab (Phil 28 Nov: \"make the crown follow whoever is top on each tab\"), claude/dd-heal-taken-1471.","shipped":"SHIPPED-v1472-dd-crown-per-tab-28-11-2026.md"}]},
     {"ver":"1.9.26","releases":"v1471","items":[{"text":"Damage Done panel: four tabs (Damage Done / Damage Taken / Healing Done / Healing Taken), Phil 28 Nov; the v1452 compact rows had hidden heal / taken (player report 28 Nov); test_damage_done_1388 joins the full suite (claude/dd-heal-taken-1471).","shipped":"SHIPPED-v1471-dd-heal-taken-28-11-2026.md"}]},
