@@ -259,9 +259,9 @@
     <div class="tag">A Xanthyr Games production</div>
     <p class="lede">Collect mythic heroes, forge your team and battle through a world of ember and ash. Free to play on your phone or in your browser.</p>
     <div class="btns">
-      <button class="btn primary" id="installBtn" type="button" disabled aria-disabled="true">
+      <button class="btn primary" id="installBtn" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 13.6V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg>
-        <span>App coming soon</span>
+        <span>Pre-register on Google Play</span>
       </button>
       <a class="btn ghost" href="/play">Play in browser</a>
     </div>
@@ -355,7 +355,7 @@
       <h2>The Emberweave Heroes app is coming soon</h2>
       <p class="sub">The app arrives on release day. <a href="https://play.google.com/store/apps/details?id=com.emberweave.heroes" target="_blank" rel="noopener">Pre-register on Google Play</a> and it installs itself the moment it launches. Until then you can play right here in your browser.</p>
       <div class="btns" style="justify-content:flex-start">
-        <button class="btn primary" id="installBtn2" type="button" disabled aria-disabled="true"><span>Coming soon</span></button>
+        <button class="btn primary" id="installBtn2" type="button"><span>Pre-register on Google Play</span></button>
       </div>
       <div class="note" id="note2" role="status" aria-live="polite"></div>
       <div class="ways" hidden>   <!-- 29 Nov 2026: the how-to-install steps return with the app (COMING_SOON) -->
@@ -422,6 +422,9 @@
   /* 29 Nov 2026 (Phil: "Make it coming soon for install button"): until release the buttons say Coming soon and do nothing;
      set COMING_SOON=false on launch day to bring the one-tap install back exactly as it was. */
   var COMING_SOON=true;
+  /* 30 Nov 2026 (Phil: "Switch coming soon to pre registration" / "Then it links to my playstore"): until release both install buttons
+     say Pre-register on Google Play and open the store page; on launch day COMING_SOON=false brings the one-tap install back. */
+  var PLAY_URL='https://play.google.com/store/apps/details?id=com.emberweave.heroes';
   var btns=[document.getElementById('installBtn'), document.getElementById('installBtn2')];
   var notes=[document.getElementById('note'), document.getElementById('note2')];
   function label(t){ btns.forEach(function(b){ var s=b.querySelector('span'); if(s) s.textContent=t; }); }
@@ -454,7 +457,7 @@
     navigator.getInstalledRelatedApps().then(function(apps){ if(apps && apps.length && !COMING_SOON){ installed=true; label('Open the app'); } }).catch(function(){});
   }
   function doInstall(){
-    if(COMING_SOON) return;
+    if(COMING_SOON){ window.open(PLAY_URL,'_blank','noopener'); return; }
     if(installed){ location.href='/play'; return; }
     if(isIOS){
       say('On iPhone and iPad: tap <b>Share</b> <span aria-hidden="true">&#x2B06;&#xFE0E;</span> at the bottom of Safari, then <b>Add to Home Screen</b>.');
