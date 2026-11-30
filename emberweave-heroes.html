@@ -40318,8 +40318,6 @@ const GEM_OFFERS=[
   {id:'d1200', price:'$9.99', img:'d1200',   get name(){ return t('shop.n_diamonds',{n:'1,250'}); }, get desc(){ return t('shop.one_time_bundle'); },               get detail(){ return t('shop.chest_detail',{b:'<b>',eb:'</b>',n:'1,250',gem:hudIcon('gem')}); }, reward:{kind:'gems', amount:1200}},
   {id:'d2800', price:'$19.99',img:'d2800',   get name(){ return t('shop.n_diamonds',{n:'2,600'}); }, get desc(){ return t('shop.one_time_bundle'); },               get detail(){ return t('shop.hoard_detail',{b:'<b>',eb:'</b>',n:'2,600',gem:hudIcon('gem')}); }, reward:{kind:'gems', amount:2300}},
   {id:'d6000', price:'$49.99',img:'d6000',   get name(){ return t('shop.n_diamonds',{n:'6,600'}); }, get desc(){ return t('shop.one_time_bundle'); },               get detail(){ return t('shop.grand_vault_detail',{b:'<b>',eb:'</b>',n:'6,600',gem:hudIcon('gem')}); }, reward:{kind:'gems', amount:6000}},
-  /* v1291 (Phil 6 Nov): a REAL $1 Google Play purchase to test the money path - never free, never the dev popup */
-  {id:'testpack', price:'$1.00', img:'d500', real:true, name:'TEST PACK (REAL PURCHASE DONT CLICK)', desc:'Real $1 Google Play test purchase', detail:'A real $1.00 charge through Google Play, to test that payments reach the bank. Gives 10 diamonds.', reward:{kind:'gems', amount:10}},
   {id:'d12500', price:'$99.99',img:'d6000',   get name(){ return t('shop.n_diamonds',{n:'13,400'}); }, get desc(){ return t('shop.one_time_bundle'); },               get detail(){ return t('shop.imperial_vault_detail',{b:'<b>',eb:'</b>',n:'13,400',gem:hudIcon('gem')}); }, reward:{kind:'gems', amount:12500}},
 ];
 // grant a pack's listed reward. Instant diamond packs credit immediately; daily packs (Cluster/Burger)

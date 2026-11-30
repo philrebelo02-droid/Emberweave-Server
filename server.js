@@ -6928,12 +6928,7 @@ const SHOP_OFFERS=[
   {id:'d1200',   price:'$9.99',  usd:9.99,  name:'1,250 Diamonds', kind:'gems', amount:1250}, /* v1297 (Phil 6 Nov: "$10 should be 1250, $20 should be 2600, $50 should be 6600, $100 ... 13400 diamonds" / "always 4.99 9.99 19.99 49.99 99.99") */
   {id:'d2800',   price:'$19.99', usd:19.99, name:'2,600 Diamonds', kind:'gems', amount:2600},   // v1230 (Phil: 'make it 2300')
   {id:'d6000',   price:'$49.99', usd:49.99, name:'6,600 Diamonds', kind:'gems', amount:6600},
-  {id:'d12500',  price:'$99.99', usd:99.99, name:'13,400 Diamonds', kind:'gems', amount:13400},
-  /* v1291 (Phil 6 Nov: "setup a $1 pack in the shop that isnt free name it TEST PACK (REAL PURCHASE DONT CLICK), make it legit and
-     not free so I can buy it myself and see if it goes to my bank"): real:true = never free, never the dev/test grant - only a
-     Google Play receipt verified with Google pays it out, even while FREE_PACKS is on for every other pack. Play Console in-app
-     product id must be exactly 'testpack' at $1.00. */
-  {id:'testpack', price:'$1.00', usd:1,     name:'TEST PACK (REAL PURCHASE DONT CLICK)', kind:'gems', amount:10, real:true}];   // v1230 (Phil: 'largest pack should be 99.99 for 12,500 diamonds')
+  {id:'d12500',  price:'$99.99', usd:99.99, name:'13,400 Diamonds', kind:'gems', amount:13400}];   // v1475 (Phil 30 Nov: "And remove the test pack"): the $1 TEST PACK is gone (its Play product is deactivated)
 const SHOP_OFFER_BY_ID=Object.fromEntries(SHOP_OFFERS.map(o=>[o.id,o]));
 const SHOP_PLAN_KINDS=['gems','stamina'];
 function planDayKey(){ return nyDayKey(); }   // v1065: nyDayKey is the 09:00 day itself   // plans pay at the 09:00 ET reset (the shop's own promise)
@@ -6951,7 +6946,7 @@ function plansView(led){ const pls=shopPlans(led), dk=planDayKey(), o={};
    paid) - recorded with free:true so it can be told apart later.
    TURN OFF IN DECEMBER: set PREBETA to false (beside isDev / isTester, v1376) or start the server with SHOP_FREE_PACKS=0 - the shop then says "coming soon"
    again AND the test accounts are removed (v1376: one launch switch). */
-const FREE_PACKS = PREBETA;   /* v1376: = the launch switch, const PREBETA = true && process.env.SHOP_FREE_PACKS!=='0' */
+const FREE_PACKS = false;   /* v1475 (Phil 30 Nov: "Ok its time to make all my packs in game cost real money"; chose "Packs paid now, keep testers"): the packs are paid now - only a verified Google Play receipt credits them. PREBETA (test accounts + their powers) stays on until launch day. */   /* v1376: = the launch switch, const PREBETA = true && process.env.SHOP_FREE_PACKS!=='0' */
 const GOOGLE_AUTH=require('./server/google-signin');
 const googleVerify=GOOGLE_AUTH.createGoogleVerifier();
 const googleNonces=new Map();
