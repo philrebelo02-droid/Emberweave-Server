@@ -12,7 +12,7 @@ let requests = 0;
 let opens = 0;
 let errors = 0;
 vm.runInNewContext(source.slice(start, end), {
-  s: {body: {querySelectorAll: () => [button]}, ov: overlay},
+  s: {body: {querySelectorAll: selector => selector === '[data-retreat]' ? [button] : []}, ov: overlay},
   retreatMarch: async id => {
     assert.equal(id, 'fixture-march');
     requests++;

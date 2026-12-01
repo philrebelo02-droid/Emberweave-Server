@@ -32736,28 +32736,30 @@ function modalShell(){
 // Info: everything marching to/from your castle (enemy attacks shown red)
 function openMarchInfo(){ const s=modalShell(), now=Date.now();
   const inc=activeMarches().filter(m=>m.dir==='in'), out=activeMarches().filter(m=>m.dir!=='in');
-  const row=(m)=>{ let label,color,status,retreat='';
-    if(m.dir==='in'){ const outb=now<m.arrive; status=outb?ewT('march.eta',{t:fmtDur(m.arrive-now)}):ewT('march.leaving',{t:fmtDur(m.home-now)});
+  const trips=inc.concat(out);
+  const clock=(m,at)=>{
+    if(m.dir==='in') return {status:at<m.arrive?ewT('march.eta',{t:fmtDur(m.arrive-at)}):ewT('march.leaving',{t:fmtDur(m.home-at)}),canRecall:false};
+    if(m.retreated) return {status:ewT('march.returning',{t:fmtDur(m.retStart+m.retDur-at)}),canRecall:false};
+    if(m.stationed) return {status:ewT('march.stationed'),canRecall:true};
+    if(at>=m.arrive) return {status:ewT('march.returning',{t:fmtDur(m.home-at)}),canRecall:false};
+    const reach=m.ctype==='mine'&&Number.isFinite(m.reachAt)?m.reachAt:m.arrive;
+    return {status:at<reach?ewT('march.eta',{t:fmtDur(reach-at)}):ewT('mine.mining_t',{t:fmtDur(m.arrive-at)}),canRecall:true};
+  };
+  const row=(m,index)=>{ let label,color; const {status,canRecall}=clock(m,now); const retreat=canRecall?m.id:'';
+    if(m.dir==='in'){
       if(m.ctype==='defend'){label='{i:s:shield} '+ewT('march.reinforcing_you',{name:m.tName});color='#5ee89b';} else {label='{i:s:attack} '+ewT('march.attacking_you',{name:m.tName});color='#ff5555';} }
     else { const nm={name:m.tName}, mine=m.ctype==='mine', v=mine?'{i:u:mode-mine} '+ewT('mine.mining_x',nm):m.ctype==='garrison'||(m.ctype==='siege'&&m.stationed)?'{i:s:shield} '+ewT('march.l_garrison',nm):m.ctype==='siege'?'{i:s:attack} '+ewT('march.l_sieging',nm):m.ctype==='defend'?'{i:s:shield} '+ewT('march.l_defending',nm):m.ctype==='scout'?'{i:u:scout-telescope} '+ewT('march.l_scouting',nm):m.ctype==='group'?'{i:s:attack} '+ewT('march.l_group',nm):'{i:s:attack} '+ewT('march.l_attacking',nm); label=v; color=(m.ctype==='defend'||m.stationed)?'#5ee89b':m.ctype==='scout'?'#8fe3ff':mine?'#ffd45e':'#ffb347';
-      if(m.retreated){ status=ewT('march.returning',{t:fmtDur((m.retStart+m.retDur)-now)}); }
-      else if(m.stationed){ status=ewT('march.stationed'); retreat=m.id; }
-      else if(now<m.arrive){
-         const reach=mine&&Number.isFinite(m.reachAt)?m.reachAt:m.arrive;
-         status=now<reach?ewT('march.eta',{t:fmtDur(reach-now)}):ewT('mine.mining_t',{t:fmtDur(m.arrive-now)});
-         retreat=m.id;
-       }
-      else { status=ewT('march.returning',{t:fmtDur(m.home-now)}); } }
+    }
     return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1c2434;gap:8px">
         <span style="color:${color};font-weight:700;font-size:12px;flex:1;min-width:0">${iconize(escapeHTML(label))}</span>
-        <span style="font-size:11px;color:#8b98a9;white-space:nowrap">${status}</span>
+        <span data-march-clock="${index}" style="font-size:11px;color:#8b98a9;white-space:nowrap">${status}</span>
         ${retreat?`<button class="btn xs secondary" data-retreat="${retreat}" style="white-space:nowrap">↩ ${ewT('march.retreat')}</button>`:''}</div>`; };
   s.body.innerHTML=`<div style="font-weight:800;margin-bottom:6px">${uiIcon('rally-flag')} ${ewT('march.marches')}</div>
     ${shieldActive()?`<div style="font-size:11px;color:#5ee89b;margin-bottom:8px">${statusIcon('shield')} ${ewT('march.protected_left',{t:fmtDur(shieldLeft())})}</div>`:''}
     <div style="font-size:11px;color:#8b98a9;margin:4px 0">${ewT('march.incoming',{n:inc.length})}</div>
     ${inc.length?inc.map(row).join(''):'<div style="font-size:11px;color:#6f7d90;padding:4px 0">'+ewT('march.no_incoming')+'</div>'}
     <div style="font-size:11px;color:#8b98a9;margin:12px 0 4px">${ewT('march.your_marches',{n:out.length})}</div>
-    ${out.length?out.map(row).join(''):'<div style="font-size:11px;color:#6f7d90;padding:4px 0">'+ewT('march.no_active')+'</div>'}`;
+    ${out.length?out.map((m,i)=>row(m,i+inc.length)).join(''):'<div style="font-size:11px;color:#6f7d90;padding:4px 0">'+ewT('march.no_active')+'</div>'}`;
   drawServerMarchInfo(s.body,out);
   s.body.querySelectorAll('[data-retreat]').forEach(btn=>btn.onclick=async()=>{
     if(btn.disabled) return;
@@ -32768,6 +32770,18 @@ function openMarchInfo(){ const s=modalShell(), now=Date.now();
     }catch(e){ if(s.ov.isConnected) bannerMsg(ewT('march.recall_unconfirmed')); }
     finally{ btn.disabled=false; }
   });
+  const clocks=[...s.body.querySelectorAll('[data-march-clock]')].map(el=>({el,m:trips[+el.dataset.marchClock],button:el.parentElement.querySelector('[data-retreat]')}));
+  if(clocks.length){
+    const timer=setInterval(()=>{
+      if(!s.ov.isConnected){ clearInterval(timer); return; }
+      const at=Date.now();
+      for(const {el,m,button} of clocks){
+        const {status,canRecall}=clock(m,at);
+        if(el.textContent!==status) el.textContent=status;
+        if(button) button.hidden=!canRecall;
+      }
+    },1000);
+  }
 }
 // Shield: activate a 12h protection consumable (bought in the guild shop)
 function openShield(){ const s=modalShell(), active=shieldActive();
