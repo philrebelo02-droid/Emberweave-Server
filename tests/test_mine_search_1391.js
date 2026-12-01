@@ -24,8 +24,8 @@ ok(ids({res:'silver',lv:0})==='','no match is an empty list');
 ok(ctx.mineSearchRows({res:'',lv:0}).every(r=>r.ms<=30*60000),'every row is within 30 minutes');
 ok(ctx.mnResName('iron')==='Hierro'&&ctx.mnResName('coal')==='Cinderwood'&&ctx.mnResName('zzz')==='zzz','mnResName: translated, falls back to the RES name');
 ok(/data-resk="iron"/.test(ctx.resIconHtml('iron',15)),'resIconHtml marks the icon for the tap');
-ok(/id="mapMineFind"/.test(page)&&/#mapMineFind'\)\.onclick=openMineSearch/.test(page),'the map bar has the mine search button');
-ok(/closest\('\.pill'\)/.test(page)&&/data-resk/.test(page),'a tap on a resource pill names the mineral');
+ok(/mapButton\('mapMineFind',/.test(page)&&/#mapMineFind'\)\.onclick=openMineSearch/.test(page),'the map bar has the mine search button');
+ok(/closest\('\.pill,\.wmhud-resource'\)/.test(page)&&/data-resk/.test(page),'a tap on a resource pill names the mineral');
 // Render the actual populated mine popup with locale-specific stock and requirement values.
 let popup;
 const inner={appendChild(el){ popup=el; }};
@@ -61,4 +61,34 @@ for(const locale of Object.keys(versions).filter(code=>code!=='en')){
      results.innerHTML.includes((15000).toLocaleString(locale))&&!results.innerHTML.includes((98765).toLocaleString(locale)),
      locale+': populated search displays translated mine and stock within the 30-minute limit');
 }
-console.log('PASS test_mine_search_1391: '+pass+' checks');
+async function checkOverviewSearch(){
+  const pack=JSON.parse(fs.readFileSync(path.join(__dirname,'..','lang','en.json'),'utf8'));
+  ctx.LANG.cur='en';
+  ctx.ewT=(key,vars={})=>pack[key].replace(/\{(\w+)\}/g,(_,name)=>String(vars[name]??''));
+  ctx.MINES=[];
+  let ready=false, finish, requests=0;
+  ctx.worldMineFieldState=()=>({status:ready?'ready':'unavailable'});
+  ctx.worldMineFieldCache=()=>({sync(force){
+    assert.strictEqual(force,true);
+    requests++;
+    return new Promise(resolve=>{finish=()=>{ready=true;resolve();};});
+  }});
+  ctx.document.body.appendChild=el=>{search=el;el.isConnected=true;};
+  ctx.openMineSearch();
+  ok(requests===1&&results.innerHTML.includes(pack['mine.not_ready']),'overview search requests the missing field');
+  ctx.MINES=[M('near','iron',3,60,50,15000)];
+  finish();
+  await Promise.resolve();
+  ok(results.innerHTML.includes(pack['res.iron']),'open search refreshes when the field arrives without reopening');
+  ok(search.querySelector('#msLv').innerHTML.includes('value="3"')&&search.querySelector('#msLv').value==='3','level options refresh and the selected level survives loading');
+  ready=false;
+  ctx.MINES=[];
+  ctx.openMineSearch();
+  const closedResults=results, notice=results.innerHTML;
+  search.isConnected=false;
+  ctx.MINES=[M('near','iron',3,60,50,15000)];
+  finish();
+  await Promise.resolve();
+  ok(closedResults.innerHTML===notice,'closing before the field arrives leaves the dismissed search alone');
+}
+checkOverviewSearch().then(()=>console.log('PASS test_mine_search_1391: '+pass+' checks')).catch(err=>{console.error(err);process.exitCode=1;});

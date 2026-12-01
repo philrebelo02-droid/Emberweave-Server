@@ -30957,7 +30957,7 @@ function openMineSearch(){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':L
   document.body.appendChild(ov); const close=()=>ov.remove();
   ov.addEventListener('click',e=>{ if(e.target===ov)close(); }); ov.querySelector('#msClose').onclick=close;
   const rs=ov.querySelector('#msRes'), ls=ov.querySelector('#msLv'); rs.value=_mineSearchF.res; ls.value=String(_mineSearchF.lv||0);
-  const draw=()=>{ _mineSearchF={res:rs.value,lv:parseInt(ls.value)||0}; const list=ov.querySelector('#msList');
+  const draw=()=>{ const list=ov.querySelector('#msList');
     if(mineSignedIn()&&worldMineFieldState().status!=='ready'){ list.innerHTML=`<div style="font-size:12px;color:#8b98a9;text-align:center;padding:12px">${ewT('mine.not_ready')}</div>`; return; }
     const rows=mineSearchRows(_mineSearchF);
     list.innerHTML=rows.length?rows.map(({m,ms},i)=>{ const c=coordOf(m.x,m.y);
@@ -30968,7 +30968,17 @@ function openMineSearch(){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':L
       :`<div style="font-size:12px;color:#8b98a9;text-align:center;padding:12px">${ewT('mine.none_near',{m:30})}</div>`;
     list.querySelectorAll('[data-mi]').forEach(el=>el.onclick=()=>{ const r=rows[+el.dataset.mi]; if(!r) return; close();
       const c=coordOf(r.m.x,r.m.y); centerOnCoord(c.cx,c.cy); try{ openMineInfo(r.m); }catch(_){} }); };
-  rs.onchange=draw; ls.onchange=draw; draw(); }
+  rs.onchange=ls.onchange=()=>{ _mineSearchF={res:rs.value,lv:ls.value===''?_mineSearchF.lv:(parseInt(ls.value)||0)}; draw(); }; draw();
+  // Overview zoom does not fetch mine markers, so the search must also work without them.
+  if(mineSignedIn()&&worldMineFieldState().status!=='ready'){
+    const cache=worldMineFieldCache(); if(cache) cache.sync(true).then(()=>{
+      if(!ov.isConnected||worldMineFieldState().status!=='ready') return;
+      const loadedMax=Math.max(1,...(worldMines()||[]).map(m=>(m&&m.level)|0));
+      ls.innerHTML='<option value="0">'+ewT('mine.f_any')+'</option>'+Array.from({length:loadedMax},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');
+      if(_mineSearchF.lv>loadedMax) _mineSearchF.lv=0;
+      ls.value=String(_mineSearchF.lv||0); draw();
+    });
+  } }
 function openCoordSearch(){ closeCityMenu(); const cur=viewCenterCoord();
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
   const inp='width:66px;margin-left:5px;padding:7px;border-radius:8px;border:1px solid #33405e;background:#0e1420;color:#e6edf3;font-size:14px;text-align:center';
