@@ -30780,6 +30780,15 @@ function worldMsg(body,text,retry){ if(!body) return;
    you left for the city / a battle) they are 0,0, so the map came back on the open sea at its top-left corner. The view is now kept as
    WORLD coordinates + zoom, saved only from a zone on screen; a rebuild never runs while the map is hidden (opening it rebuilds) or
    mid-drag / mid-pinch (it waits for the gesture's end); a re-sign-in keeps the view - only the first open centres on your castle. */
+function wmCtlPreferenceKey(accountId){
+  return accountId==null||accountId===''?'ew.wmCtlHidden:guest':'ew.wmCtlHidden:account:'+accountId;
+}
+function wmReadCtlHidden(accountId){
+  try{ return localStorage.getItem(wmCtlPreferenceKey(accountId))==='1'; }catch(e){ return false; }
+}
+function wmWriteCtlHidden(accountId,hidden){
+  try{ localStorage.setItem(wmCtlPreferenceKey(accountId),hidden?'1':'0'); }catch(e){}
+}
 let _wmView=null,_wmTouches=0,_wmTouchAt=0,_wmRebuildPending=false,_wmRebuildT=0;
 function wmSaveView(zone){ if(!zone||!zone.isConnected||!zone.clientWidth||!zone.clientHeight||!worldZoom||zone._wmAccountId!==ACC.id) return;
   _wmView={x:wzLeft(zone)+zone.clientWidth/2/worldZoom,y:wzTop(zone)+zone.clientHeight/2/worldZoom,z:worldZoom,acc:ACC.id}; }
@@ -30935,7 +30944,7 @@ function renderWorldMap(keepView){
     +mapButton('wzIn','plus',langDesc('Zoom in'),{caption:''});
   mapWrap.appendChild(ctl);
   { /* Keep the disclosure reachable when the remembered bar is collapsed. */
-    let hid=false; try{ hid=localStorage.getItem('ew.wmCtlHidden')==='1'; }catch(e){}
+    const accountId=zone._wmAccountId; let hid=wmReadCtlHidden(accountId);
     const hd=document.createElement('button');
     hd.className='btn sm secondary wmhud-button wmctl-handle'; hd.id='wmCtlHandle'; hd.type='button';
     hd.innerHTML=uiIcon('back');
@@ -30949,9 +30958,8 @@ function renderWorldMap(keepView){
       hd.setAttribute('aria-label',hd.title);
       hd.style.setProperty('--wmctl-h',(ctl.offsetHeight||40)+'px');
       worldZoomTo(worldZoom);
-      try{ localStorage.setItem('ew.wmCtlHidden',h?'1':'0'); }catch(e){}
     };
-    hd.onclick=(e)=>{ e.stopPropagation(); set(!hid); };
+    hd.onclick=(e)=>{ e.stopPropagation(); if(accountId!==ACC.id) return; set(!hid); wmWriteCtlHidden(accountId,hid); };
     mapWrap.appendChild(hd);
     set(hid);
   }
