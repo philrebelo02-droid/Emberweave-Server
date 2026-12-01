@@ -38485,6 +38485,12 @@ function kbBackTarget(){
   if(cw&&ct&&cw.style.display!=='none'&&!cw.classList.contains('min')&&kbVisible(ct)) return {el:ct};
   const hm=document.getElementById('hubMenu'); if(hm&&hm.classList.contains('open')){ const t=document.getElementById('menuBtn'); if(t) return {el:t}; }
   if(_popout){ const x=document.querySelector('.popoutClose'); return x?{el:x}:{fn:closePopout}; }
+  if(st==='world'){
+    // Map-attached menus aren't fullscreen overlays. Backspace dismisses them before leaving the map.
+    if(cityMenuEl&&cityMenuEl.isConnected&&kbVisible(cityMenuEl)) return {fn:closeCityMenu};
+    const tele=document.getElementById('wbTele');
+    if(_teleMode&&kbVisible(tele)) return {el:tele};
+  }
   if(st==='result'){ const rb=document.getElementById('resultBtn'); return rb?{el:rb, result:true}:null; }
   if(st&&st!=='home'){ const sc=document.getElementById(st); const bk=sc&&[...sc.querySelectorAll('.backbtn')].filter(b=>b.getClientRects().length).shift();
     return bk?{el:bk}:{fn:()=>show('home')}; }
