@@ -5615,7 +5615,7 @@ function wallView(u,now=Date.now()){ const rr=wallRegenRate(u), s=u&&u.wallDur, 
   repairPct:WALL_DUR.repairPct, repairCost:WALL_DUR.repairCost, freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, fellAt:+u.wallFellAt||0 }; }
 function wallFreeRepair(u,now=Date.now()){
   const view=wallView(u,now);
-  if(view.freeRepairAt>now) return {ok:false,code:'cooldown',error:'Free wall repair is on cooldown.',nextAt:view.freeRepairAt,wall:view};
+  if(view.freeRepairAt>now) return {ok:false,code:'cooldown',error:'cooldown',nextAt:view.freeRepairAt,wall:view};
   if(view.fullInMs===0) return {ok:false,code:'full',error:'Your wall is at full strength.',wall:view};
   const w=wallDur(u,now);
   w.pct=Math.min(100,w.pct+WALL_DUR.freeRepairPct);
