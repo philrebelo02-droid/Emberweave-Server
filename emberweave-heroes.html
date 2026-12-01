@@ -35505,14 +35505,41 @@ async function claimChain(){ if(!questChainReady()) return; const steps=questCha
   G.questChainStep=(G.questChainStep||0)+1; saveG(); updateHubChrome(); updateMailBadges();
   showQuestClaim(uiIcon('check')+' '+t('quest2.stage_complete')+'\n'+r); renderQuests(); }
 function questsAvailable(){ let n=0; if(questChainReady())n++; questDefs().forEach(q=>{ if(q.ready&&!G.questClaimed[q.id])n++; }); if(typeof dailyPacksReady==='function'&&dailyPacksReady())n++; return n; }
+function loadQuestEntries(b){
+  const token=ACC.token;
+  if(b._questRead?.token===token) return;
+  const read={token};
+  b._questRead=read;
+  const retry=b.querySelector('#questRetry');
+  if(!retry) b.innerHTML='<div role="status" style="text-align:center;color:#8b98a9;padding:30px 12px">'+t('quest2.syncing')+'</div>';
+  else{
+    retry.setAttribute('aria-disabled','true');
+    b.querySelector('#questLoadStatus').textContent=t('quest2.syncing');
+  }
+  questStateSync(true).then(()=>{
+    if(b._questRead!==read) return;
+    b._questRead=null;
+    if(document.getElementById('questBody')!==b||ACC.token!==token) return;
+    if(_questStateReady){
+      const hadFocus=retry&&document.activeElement===retry;
+      renderQuests();
+      if(hadFocus&&state==='quest'&&document.activeElement===document.body){
+        b.tabIndex=-1; b.focus({preventScroll:true});
+      }
+      return;
+    }
+    if(retry){
+      retry.removeAttribute('aria-disabled');
+      b.querySelector('#questLoadStatus').textContent=t('net.connection_lost');
+    }else{
+      b.innerHTML='<div style="text-align:center;color:#8b98a9;padding:30px 12px"><div role="status" id="questLoadStatus">'+t('net.connection_lost')+'</div><div style="margin-top:12px"><button class="btn secondary sm" id="questRetry" type="button">'+t('common.retry')+'</button></div></div>';
+      b.querySelector('#questRetry').onclick=()=>loadQuestEntries(b);
+    }
+  });
+}
 function renderQuests(){ const b=document.getElementById('questBody'); if(!b)return;
   if(ACC.token && !_questStateReady){
-    b.innerHTML='<div style="text-align:center;color:#8b98a9;padding:30px 12px">'+t('quest2.syncing')+'</div>';
-    const _qtk=ACC.token;
-    questStateSync(true).then(function(){ if(document.getElementById('questBody')!==b||ACC.token!==_qtk) return;
-      if(_questStateReady){ renderQuests(); return; }   /* v1356 (audit): a failed first load re-entered this branch and fetched again without a throttle */
-      b.innerHTML='<div style="text-align:center;color:#8b98a9;padding:30px 12px">'+t('net.connection_lost')+'<div style="margin-top:12px"><button class="btn secondary sm" id="questRetry">'+t('common.retry')+'</button></div></div>';
-      const rb=b.querySelector('#questRetry'); if(rb) rb.onclick=renderQuests; });
+    loadQuestEntries(b);
     return;
   }
   /* smoke 5 Nov (ChatGPT): the server's ready map was read only at sign-in, so a quest finished later (5/5 heroes, 3/3 wishes,
