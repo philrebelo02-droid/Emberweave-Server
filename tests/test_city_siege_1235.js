@@ -199,12 +199,16 @@ async function clientChecks(info) {
       sizes.push(await page.evaluate(zf => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); const z = document.getElementById('wzone'); worldZoomTo(worldZoomBounds(z).max - (zf === 'max' ? 0 : 2 * WM_ZOOM_STEP));
         const now = Date.now(); G.marches = (G.marches || []).filter(m => m.id !== 'szTest'); G.marches.push({ id: 'szTest', dir: 'out', ctype: 'attack', tName: 'Size test', fx: c.x + 1.2, fy: c.y + 0.5, heroes: [], depart: now - 220000, arrive: now + 200000, home: now + 620000, out: 420000, resolved: false });
         drawMarches(); /* The synthetic moving march has 200s left at the time of the synchronous draw. */ const tEl = [...document.querySelectorAll('#marchVeh .marchShipWrap .marchTimer')].find(t => t.textContent === '3:20'), wEl = tEl.closest('.marchShipWrap'); const ship = wEl.getBoundingClientRect(), castle = document.querySelector('#wzoneInner .wnode.city.me .castle-spr').getBoundingClientRect();
-        const ln = document.querySelector('#marchG line'), w = +ln.getAttribute('stroke-width'), da = ln.getAttribute('stroke-dasharray').split(' ').map(Number), pctPx = WORLD_W / 100 * worldZoom;
-        const timer = tEl.getBoundingClientRect();
+        const ln = [...document.querySelectorAll('#marchG line')].find(line => +line.getAttribute('x2') === c.x + 1.2 && +line.getAttribute('y2') === c.y + 0.5), w = +ln.getAttribute('stroke-width'), da = ln.getAttribute('stroke-dasharray').split(' ').map(Number), pctPx = WORLD_W / 100 * worldZoom;
+        const timer = tEl.getBoundingClientRect(), pathBox = document.getElementById('marchSvg').getBoundingClientRect();
+        const point = suffix => ({ x: pathBox.left + +ln.getAttribute('x' + suffix) * pathBox.width / 100, y: pathBox.top + +ln.getAttribute('y' + suffix) * pathBox.height / 100 });
+        const a = point('1'), b = point('2'), dx = b.x - a.x, dy = b.y - a.y, art = wEl.firstElementChild.getBoundingClientRect();
+        const centerX = art.left + art.width / 2, centerY = art.top + art.height / 2;
+        const offPath = Math.abs((centerX - a.x) * dy - (centerY - a.y) * dx) / Math.hypot(dx, dy);
         G.marches = G.marches.filter(m => m.id !== 'szTest'); drawMarches();
-        return { zoom: worldZoom, shipSize: MARCH_SHIP.size, ship: ship.width / castle.width, dash: (da[0] + w) * pctPx / castle.width, thick: w * pctPx / castle.width, gap: (da[1] - w) * pctPx / castle.width, timerH: timer.height, gapBelow: timer.top - ship.bottom, castle: castle.width }; }, zf));
+        return { zoom: worldZoom, shipSize: MARCH_SHIP.size, ship: ship.width / castle.width, dash: (da[0] + w) * pctPx / castle.width, thick: w * pctPx / castle.width, gap: (da[1] - w) * pctPx / castle.width, timerH: timer.height, gapBelow: timer.top - ship.bottom, offPath, castle: castle.width }; }, zf));
       await page.waitForTimeout(300); }
-    for (const s of sizes) ok(Math.abs(s.ship - s.shipSize) <= 0.05 && s.shipSize === 0.9 && s.dash >= 0.25 && s.dash <= 0.5 && s.thick >= 0.08 && s.thick <= 0.16 && s.gap >= 0.25 && s.gap <= 0.5 && s.timerH >= 9 && s.timerH <= 22 && s.gapBelow >= 4 && s.gapBelow <= 9,
+    for (const s of sizes) ok(Math.abs(s.ship - s.shipSize) <= 0.05 && s.shipSize === 0.9 && s.dash >= 0.25 && s.dash <= 0.5 && s.thick >= 0.08 && s.thick <= 0.16 && s.gap >= 0.25 && s.gap <= 0.5 && s.timerH >= 9 && s.timerH <= 22 && s.gapBelow >= 4 && s.gapBelow <= 9 && s.offPath <= 1,
       'zoom ' + s.zoom.toFixed(2) + ': ship ' + s.ship.toFixed(3) + ' castle (v1249: 0.9 squares), dash ' + s.dash.toFixed(2) + ' x ' + s.thick.toFixed(2) + ', gap ' + s.gap.toFixed(2) + ', timer ' + s.timerH.toFixed(1) + ' px (castle ' + s.castle.toFixed(1) + ' px)');
     ok(Math.abs(sizes[0].ship - sizes[1].ship) < 0.05 && Math.abs(sizes[0].dash - sizes[1].dash) < 0.05, 'the proportions hold across zoom');
     // a mine being gathered stays drawn with its timer; a depleted one is removed

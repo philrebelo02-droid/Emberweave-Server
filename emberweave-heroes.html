@@ -1020,7 +1020,6 @@
   .citymenu .cm-b.cm-pending{opacity:.6;filter:grayscale(.5)}   /* v1393: war still preparing */
   .citymenu .cm-wait{color:#ffd45e;font-variant-numeric:tabular-nums;margin-left:4px}
   .citymenu .cm-b:active{transform:scale(.97);}
-  #marchVeh>div{will-change:left,top;}
   /* floating world chat widget */
   #chatWidget{position:fixed;left:calc(10px + var(--ew-bar-x,0px));bottom:calc(10px + var(--ew-bar-y,0px));z-index:8000;width:min(300px,calc(var(--ew-game-width,100vw) * 0.72));font-size:12px;}
   #chatWidget.min .cw-body{display:none;}
@@ -32109,6 +32108,14 @@ function wmMarchFacing(id,dx){
 function wmMarchRectsTouch(a,b,gap){
   return b.width>0&&b.height>0&&a.left<b.right+gap&&a.right>b.left-gap&&a.top<b.bottom+gap&&a.bottom>b.top-gap;
 }
+function wmMarchOverlayPoint(pathBox,shipBox,x,y){
+  // The SVG uses a 0–100 viewBox with preserveAspectRatio=none. Project its point into the HTML overlay.
+  if(!shipBox.width||!shipBox.height||!pathBox.width||!pathBox.height) return {x,y};
+  return {
+    x:((pathBox.left-shipBox.left)*100+x*pathBox.width)/shipBox.width,
+    y:((pathBox.top-shipBox.top)*100+y*pathBox.height)/shipBox.height
+  };
+}
 function drawMarches(){
   const inner=document.getElementById('wzoneInner'); if(!inner)return;
   const showTimers=wmShowMarchTimers(document.getElementById('wzone'),worldZoom);
@@ -32119,6 +32126,7 @@ function drawMarches(){
     svg.innerHTML='<defs><marker id="ahO" markerWidth="3.6" markerHeight="3.6" refX="2.6" refY="1.8" orient="auto"><path d="M0,0 L3.6,1.8 L0,3.6 Z" fill="#ffb347"/></marker><marker id="ahB" markerWidth="3.6" markerHeight="3.6" refX="2.6" refY="1.8" orient="auto"><path d="M0,0 L3.6,1.8 L0,3.6 Z" fill="#6ea8ff"/></marker><marker id="ahR" markerWidth="3.6" markerHeight="3.6" refX="2.6" refY="1.8" orient="auto"><path d="M0,0 L3.6,1.8 L0,3.6 Z" fill="#ff5555"/></marker></defs><g id="marchG"></g>';
     inner.appendChild(svg); }
   let veh=document.getElementById('marchVeh'); if(!veh){ veh=document.createElement('div'); veh.id='marchVeh'; veh.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:5'; inner.appendChild(veh); }
+  const pathBox=svg.getBoundingClientRect(), shipBox=veh.getBoundingClientRect();
   const g=svg.querySelector('#marchG'); g.innerHTML=''; veh.innerHTML='';
   const now=Date.now(), home=myCastlePos();
   const rows=worldVisualMarchRows(activeMarches()), ids=new Set(rows.map(m=>m.id));
@@ -32192,9 +32200,11 @@ function drawMarches(){
     const facing=wmMarchFacing(m.id,legEnd.x-legStart.x);
     // v1235: the ship is about one castle (MARCH_SHIP squares), its glow and shadow scale with it (was 40 px = ~3 castles + a 7 px glow)
     const SQ=WORLD_W/GRID_COLS, shipPx=MARCH_SHIP.size*SQ, g1=(MARCH_SHIP.glow1*SQ).toFixed(2), g2=(MARCH_SHIP.glow2*SQ).toFixed(2), gs=(MARCH_SHIP.shadow*SQ).toFixed(2);
-    const wrap=document.createElement('div'); wrap.className='marchShipWrap'; wrap.style.cssText='position:absolute;left:'+vx+'%;top:'+vy+'%;transform:translate(-50%,-50%);width:'+shipPx+'px;height:'+shipPx+'px';
+    const at=wmMarchOverlayPoint(pathBox,shipBox,vx,vy), half=shipPx/2;
+    const wrap=document.createElement('div'); wrap.className='marchShipWrap';
+    wrap.style.cssText='position:absolute;left:calc('+at.x+'% - '+half+'px);top:calc('+at.y+'% - '+half+'px);width:'+shipPx+'px;height:'+shipPx+'px';
     // art is now solid & sharp — a light faction ring for spotting + a soft ground shadow (no brightness lift / haze)
-    const glow='contrast(1.03) saturate(1.05) drop-shadow(0 0 '+g1+'px '+col+') drop-shadow(0 0 '+g2+'px '+col+') drop-shadow(0 '+gs+'px '+gs+'px rgba(0,0,0,.6))';
+    const glow='contrast(1.03) saturate(1.05) drop-shadow(0 0 '+g1+'px '+col+') drop-shadow(0 0 '+g2+'px '+col+') drop-shadow(0 0 '+gs+'px rgba(0,0,0,.6))';
     if(!mining){   // while mining, show only the mine symbol on the node — no airship hovering the mine
       if(isAssetRef(AIRSHIP_SHEET)){
         const ship=document.createElement('div'); ship.className='marchShip';
@@ -32202,7 +32212,7 @@ function drawMarches(){
         wrap.appendChild(ship);
       } else {
         const img=document.createElement('img'); img.src=AIRSHIP_IMG; img.draggable=false;
-        img.style.cssText='width:100%;height:100%;object-fit:contain;image-rendering:auto;transform-origin:center;transform:'+facing+';filter:'+glow;
+        img.style.cssText='position:absolute;inset:0;display:block;margin:0;width:100%;height:100%;object-fit:contain;object-position:center;image-rendering:auto;transform-origin:center;transform:'+facing+';filter:'+glow;
         wrap.appendChild(img);
       }
       veh.appendChild(wrap);

@@ -10,8 +10,9 @@ const make=()=>({style:{},children:[],setAttribute(){},appendChild(el){el.parent
   set innerHTML(_){this.children=[];}});
 let markers=[];
 const labels=()=>vehicle.children.flatMap(el=>[el,...el.children]).filter(el=>el.className?.startsWith('marchTimer'));
-const group=make(),svg={querySelector:()=>group},vehicle=make(),zone={clientWidth:1000,clientHeight:600},inner=make();
+const group=make(),svg={querySelector:()=>group,getBoundingClientRect:()=>rect(0,0,400,200)},vehicle=make(),zone={clientWidth:1000,clientHeight:600},inner=make();
 inner.querySelectorAll=()=>markers;
+vehicle.getBoundingClientRect=()=>rect(20,10,420,210);
 const ctx={WORLD_W:11000,GRID_COLS:1000,REALM_H_PX:6000,worldZoom:0,Date:{now:()=>1000},
   document:{getElementById:id=>({wzone:zone,wzoneInner:inner,marchSvg:svg,marchVeh:vehicle})[id],createElement:make,createElementNS:make},
   myCastlePos:()=>({x:10,y:10}),isAssetRef:()=>false,AIRSHIP_SHEET:'',AIRSHIP_IMG:'/airship.webp',
@@ -25,6 +26,8 @@ const ctx={WORLD_W:11000,GRID_COLS:1000,REALM_H_PX:6000,worldZoom:0,Date:{now:()
 vm.createContext(ctx);
 vm.runInContext((constants?.[0]||'const WM_MAX_SQ_PX=57;')+get('function worldZoomBounds(','function applyWorldZoom(')+get('function fmtDur(','\n')+get('const MARCH_SHIP=','/* ============================== WORLD MINES'),ctx);
 const max=ctx.worldZoomBounds(zone).max;
+const projected=ctx.wmMarchOverlayPoint(rect(10,15,510,265),rect(5,5,405,205),30,40);
+assert.deepEqual({...projected},{x:38.75,y:55},'nonuniform SVG viewport and HTML overlay share a screen-space anchor');
 ctx.worldZoom=max-0.45;ctx.drawMarches();
 assert.equal(vehicle.children.filter(el=>el.className==='marchShipWrap').length,3,'ship markers still draw below the threshold');
 assert(!labels().length,'countdowns are hidden below the three closest zoom levels');
@@ -34,6 +37,8 @@ for(const offset of [0,0.15,0.30]){
   assert.deepEqual(labels().map(el=>el.textContent),['3:42','1:00','mine.mining_t 0:15']);
   const [timer]=labels(), [east,west]=vehicle.children;
   assert.equal(timer.parentElement,east);
+  assert.match(east.style.cssText,/left:calc\(5\.00\d*% - 4\.95px\);top:calc\(5\.00\d*% - 4\.95px\)/);
+  assert.match(east.children[0].style.cssText,/position:absolute;inset:0;display:block;margin:0/);
   const gap=Number(timer.style.cssText.match(/top:calc\(100% \+ ([0-9.]+)px\)/)[1])*ctx.worldZoom;
   assert(Math.abs(gap-6)<0.003,'six screen px below the wrapper bottom');
   assert.match(timer.style.cssText,/font-weight:400;.*letter-spacing:\.2px;.*text-shadow:0 0 1px #000,0 0 1px #000;/);
