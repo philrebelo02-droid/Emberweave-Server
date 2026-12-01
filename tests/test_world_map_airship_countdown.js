@@ -15,7 +15,7 @@ inner.querySelectorAll=()=>markers;
 vehicle.getBoundingClientRect=()=>rect(20,10,420,210);
 const ctx={WORLD_W:11000,GRID_COLS:1000,REALM_H_PX:6000,worldZoom:0,Date:{now:()=>1000},
   document:{getElementById:id=>({wzone:zone,wzoneInner:inner,marchSvg:svg,marchVeh:vehicle})[id],createElement:make,createElementNS:make},
-  myCastlePos:()=>({x:10,y:10}),isAssetRef:()=>false,AIRSHIP_SHEET:'',AIRSHIP_IMG:'/airship.webp',
+  myCastlePos:()=>({x:10,y:10}),isAssetRef:()=>false,AIRSHIP_SHEET:'',AIRSHIP_IMG:'/assets/img/world-map/airship.webp',
   ewT:(key,{t})=>key+' '+t,activeMarches:()=>[
     {id:'east',fx:10.3,fy:10.2,dir:'out',ctype:'attack',depart:0,arrive:223000,out:223000,home:446000},
     {id:'west',fx:10.4,fy:10.2,dir:'in',ctype:'attack',depart:0,arrive:61000,out:61000,home:122000},
@@ -50,9 +50,26 @@ assert(!ctx.wmShowMarchTimers(zone,max-0.30001));
 assert(ctx.wmShowMarchTimers(zone,max-0.29999));
 ctx.worldZoom=max;ctx.Date.now=()=>2000;ctx.drawMarches();
 assert(labels().some(el=>el.textContent==='3:41'));
+const oldOverlay=vehicle.getBoundingClientRect;
+vehicle.getBoundingClientRect=()=>rect(0,0,ctx.WORLD_W*ctx.worldZoom,100);
+for(const [dpr,expected] of [[1,96],[2,144],[3,144]]){
+  ctx.devicePixelRatio=dpr;ctx.drawMarches();
+  const art=vehicle.children[0].children[0];
+  assert.equal(art.src,'/assets/img/world-map/airship-'+expected+'.webp','select a pre-sized sprite for physical pixels');
+  assert.match(art.style.cssText,/filter:drop-shadow\(0 0 [0-9.]+px rgba\(0,0,0,\.55\)\)$/);
+  assert.match(labels()[0].style.cssText,/color:#6ea8ff;/,'team color remains on the timer');
+}
+ctx.worldZoom=max-0.70;ctx.devicePixelRatio=1;ctx.drawMarches();
+assert.equal(vehicle.children[0].children[0].src,'/assets/img/world-map/airship-48.webp');
+for(const width of [48,96,144]){
+  const asset=fs.readFileSync(path.join(__dirname,'..','assets','img','world-map','airship-'+width+'.webp'));
+  assert.equal(asset.toString('ascii',8,16),'WEBPVP8L','each map sprite is a lossless WebP');
+}
+ctx.worldZoom=max;vehicle.getBoundingClientRect=oldOverlay;
 ctx.isAssetRef=()=>true;ctx.drawMarches();
 assert.equal(vehicle.children[0].children[0].style.transform,'scaleX(-1)');
 assert.equal(vehicle.children[1].children[0].style.transform,'none');
+assert.match(vehicle.children[0].children[0].style.filter,/^drop-shadow\(0 0 [0-9.]+px rgba\(0,0,0,\.55\)\)$/);
 assert.equal(ctx.wmMarchFacing('east',-0.005),'scaleX(-1)','north/south keeps last horizontal heading');
 assert.equal(ctx.wmMarchFacing('fresh',0),'none','new vertical march faces west');
 markers=[{parentElement:{style:{left:'10%',top:'10%'}},getBoundingClientRect:()=>rect(92,117,108,126)}];

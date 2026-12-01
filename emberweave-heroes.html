@@ -7209,8 +7209,7 @@ const SPLASH_BG = "/assets/img/miscellaneous/splash-v2.jpg";   // v624 (Phil): A
 //         // boot splash / loading-screen artwork (static fallback)
 const SPLASH_VID = "/assets/img/miscellaneous/splashvid-v5.mp4";   // v631: take G at 70%, full clip, slow eased ends played up to 3x faster so the motion speed is even (Phil's idea: "speed it up in her last frames") - retime.py + exactloop.py
 //     // animated splash loop (plays over the static image)
-const AIRSHIP_IMG = "/assets/img/world-map/airship.webp";      // NEW airship art (static, clean green-key crop; nose points left in the source)
-const AIRSHIP_SHEET = "";   // disabled → render uses the static AIRSHIP_IMG (new art is a single high-res frame, not a strip)
+const AIRSHIP_SHEET = "";   // blank uses the static display sprites (nose points left)
 const AIRSHIP_FRAMES = 16;                       // frames in the strip
 const SKY_ISLAND = "/assets/img/world-map/skyisland.png";          // floating isle: 18-frame transparent sprite strip
 const BATTLE_BG = "/assets/img/miscellaneous/battlebg.jpg";            // painted battlefield map (shown behind battle units)
@@ -32105,8 +32104,14 @@ function worldVisualMarchRows(local){
 }
 
 /* v1235: march marker and trail sizes in GRID SQUARES (one castle = 1 square since v1227), so they keep a castle's proportion at every zoom */
-const MARCH_SHIP=Object.freeze({size:0.9, glow1:0.045, glow2:0.0975, shadow:0.0375});   /* v1249 (Phil 1 Nov: "Reduce ship size another 25%"): 1.2 -> 0.9 squares, glow and shadow scaled with it */
+const MARCH_SHIP=Object.freeze({size:0.9, shadow:0.0375});   // v1249: 0.9 grid squares; artwork size unchanged
 const MARCH_DASH=Object.freeze({dash:0.2625, width:0.09, gap:0.2625, arrow:0.165, arrowWidth:0.0525, arrowStep:6});   /* v1249 (Phil: "And the dotted line"): 25% smaller with the ship */
+function wmAirshipSprite(shipPx,overlayWidth,dpr){
+  // CSS zoom and any game-frame scale are already present in the overlay's measured width.
+  const physicalPx=shipPx*(overlayWidth>0?overlayWidth/WORLD_W:worldZoom)*(dpr>0?dpr:1);
+  const width=physicalPx<=48?48:physicalPx<=96?96:144;
+  return '/assets/img/world-map/airship-'+width+'.webp';
+}
 function wmShowMarchTimers(zone,zoom){
   return !!zone&&zoom+1e-7>=worldZoomBounds(zone).max-2*WM_ZOOM_STEP;
 }
@@ -32142,6 +32147,9 @@ function drawMarches(){
     inner.appendChild(svg); }
   let veh=document.getElementById('marchVeh'); if(!veh){ veh=document.createElement('div'); veh.id='marchVeh'; veh.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:5'; inner.appendChild(veh); }
   const pathBox=svg.getBoundingClientRect(), shipBox=veh.getBoundingClientRect();
+  const SQ=WORLD_W/GRID_COLS, shipPx=MARCH_SHIP.size*SQ, gs=(MARCH_SHIP.shadow*SQ).toFixed(2);
+  const shipArt=wmAirshipSprite(shipPx,shipBox.width,globalThis.devicePixelRatio);
+  const shipShadow='drop-shadow(0 0 '+gs+'px rgba(0,0,0,.55))';
   const g=svg.querySelector('#marchG'); g.innerHTML=''; veh.innerHTML='';
   const now=Date.now(), home=myCastlePos();
   const rows=worldVisualMarchRows(activeMarches()), ids=new Set(rows.map(m=>m.id));
@@ -32213,21 +32221,17 @@ function drawMarches(){
     }
     const vx=legStart.x+(legEnd.x-legStart.x)*p, vy=legStart.y+(legEnd.y-legStart.y)*p;
     const facing=wmMarchFacing(m.id,legEnd.x-legStart.x);
-    // v1235: the ship is about one castle (MARCH_SHIP squares), its glow and shadow scale with it (was 40 px = ~3 castles + a 7 px glow)
-    const SQ=WORLD_W/GRID_COLS, shipPx=MARCH_SHIP.size*SQ, g1=(MARCH_SHIP.glow1*SQ).toFixed(2), g2=(MARCH_SHIP.glow2*SQ).toFixed(2), gs=(MARCH_SHIP.shadow*SQ).toFixed(2);
     const at=wmMarchOverlayPoint(pathBox,shipBox,vx,vy), half=shipPx/2;
     const wrap=document.createElement('div'); wrap.className='marchShipWrap';
     wrap.style.cssText='position:absolute;left:calc('+at.x+'% - '+half+'px);top:calc('+at.y+'% - '+half+'px);width:'+shipPx+'px;height:'+shipPx+'px';
-    // art is now solid & sharp — a light faction ring for spotting + a soft ground shadow (no brightness lift / haze)
-    const glow='contrast(1.03) saturate(1.05) drop-shadow(0 0 '+g1+'px '+col+') drop-shadow(0 0 '+g2+'px '+col+') drop-shadow(0 0 '+gs+'px rgba(0,0,0,.6))';
     if(!mining){   // while mining, show only the mine symbol on the node — no airship hovering the mine
       if(isAssetRef(AIRSHIP_SHEET)){
         const ship=document.createElement('div'); ship.className='marchShip';
-        ship.style.transform=facing; ship.style.filter=glow;
+        ship.style.transform=facing; ship.style.filter=shipShadow;
         wrap.appendChild(ship);
       } else {
-        const img=document.createElement('img'); img.src=AIRSHIP_IMG; img.draggable=false;
-        img.style.cssText='position:absolute;inset:0;display:block;margin:0;width:100%;height:100%;object-fit:contain;object-position:center;image-rendering:auto;transform-origin:center;transform:'+facing+';filter:'+glow;
+        const img=document.createElement('img'); img.src=shipArt; img.draggable=false;
+        img.style.cssText='position:absolute;inset:0;display:block;margin:0;width:100%;height:100%;object-fit:contain;object-position:center;image-rendering:auto;transform-origin:center;transform:'+facing+';filter:'+shipShadow;
         wrap.appendChild(img);
       }
       veh.appendChild(wrap);
