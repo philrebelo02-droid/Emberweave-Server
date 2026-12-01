@@ -29839,7 +29839,7 @@ function allBots(){ if(ACC.token&&online()) return SERVER_BOTS||[];
   let out=[]; REGION_KEYS.forEach(rk=>{ out=out.concat(regionBotRoster(rk)); }); return out; }
 // ---- REAL player cities (server-sourced, build 1787085000000): every registered account's castle at its
 //      real position. Bots only FILL each region up to the population cap around the real players. ----
-let REAL_CITIES=null, SERVER_BOTS=null, _rcMyGuild=null, _rcFetchedAt=0, _rcTimer=null;
+let REAL_CITIES=null, SERVER_BOTS=null, _rcMyGuild=null, _rcFetchedAt=0, _rcTimer=null, _guildMembershipEpoch=0;
 /* v1124 DELTA MAP: the server sends castle rows without teams, and after the first call only the rows changed since our rev.
    _rcRaw keeps the server rows by id; a castle's defending team is fetched when it is tapped (cityTeamFetch) and kept in _rcTeams. */
 let _rcRev='', _rcRaw=new Map(), _rcTeams=new Map();
@@ -29891,8 +29891,9 @@ function fetchRealCities(force){
   if(!ACC.token||!online()) return Promise.resolve(null);
   if(!mapDetailsOn()) return Promise.resolve(REAL_CITIES);   /* v1127 zoom gate: no castle request above the close picture level */
   if(!force && REAL_CITIES && (Date.now()-_rcFetchedAt)<45000) return Promise.resolve(REAL_CITIES);
-  const _vt=mapViewTiles(), _have=_vt.filter(t=>_rcTiles.has(t));
+  const _vt=mapViewTiles(), _have=_vt.filter(t=>_rcTiles.has(t)), token=ACC.token, guildEpoch=_guildMembershipEpoch;
   return api('/api/world/cities?since='+encodeURIComponent(_rcRev||'0')+'&tiles='+_vt.join(',')+'&have='+_have.join(',')).then(d=>{
+    if(ACC.token!==token||guildEpoch!==_guildMembershipEpoch) return REAL_CITIES;
     if(d&&Array.isArray(d.cities)){
       _rcMyGuild=d.myGuildId||null; _rcFetchedAt=Date.now();
       SERVER_BOTS=Array.isArray(d.bots)?d.bots:[];
@@ -32503,9 +32504,23 @@ function siegeSiteDisplayName(name,id){
    shows Defense (send a line, up to the cap) + View Garrison (the lines, Return on yours) instead of Attack. */
 function siegeRefresh(){ if(!ACC.token||!online()) return Promise.resolve(_siegeState);
   if(_siegeLoading) return _siegeLoading;
-  _siegeLoading=api('/api/world/sieges','GET').then(r=>{ if(r&&r.ok) _siegeState={sites:r.sites||{},armies:r.armies||null,myId:r.myId||null,myGuildId:r.myGuildId||null,at:Date.now()}; drawSiegeHolders(); return _siegeState; })
-    .catch(()=>_siegeState).finally(()=>{ _siegeLoading=null; });
-  return _siegeLoading; }
+  const token=ACC.token;
+  const request=api('/api/world/sieges','GET').then(r=>{
+    if(_siegeLoading!==request||ACC.token!==token) return _siegeState;
+    if(r&&r.ok) _siegeState={sites:r.sites||{},armies:r.armies||null,myId:r.myId||null,myGuildId:r.myGuildId||null,at:Date.now()};
+    drawSiegeHolders(); return _siegeState;
+  }).catch(()=>_siegeState).finally(()=>{ if(_siegeLoading===request) _siegeLoading=null; });
+  _siegeLoading=request; return request; }
+function siegeViewerGuild(){ return _siegeState.at?(_siegeState.myGuildId||null):(_rcMyGuild||null); }
+function siegeRefreshAfterGuildExit(){
+  // A request launched before leaving can contain the old membership. Do not let it repaint the map.
+  _siegeLoading=null;
+  _siegeState={..._siegeState,myGuildId:null,at:Date.now()};
+  const token=ACC.token;
+  const repaint=()=>{ if(ACC.token===token) document.getElementById('siegePanel')?._refreshSiege?.(); };
+  repaint();
+  return siegeRefresh().then(repaint);
+}
 function siegePointAt(zone,e){ const r=zone.ewGameRect(), ux=wzLeft(zone)+(e.ewGameX-r.left)/worldZoom, uy=wzTop(zone)+(e.ewGameY-r.top)/worldZoom;
   return {x:ux/WORLD_W*100,y:uy/WORLD_H*100}; }
 function siegeSiteAtEvent(zone,e){ const S=siegeApi(); if(!S) return null; const p=siegePointAt(zone,e); return S.atPoint(p.x,p.y); }
@@ -32590,7 +32605,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
   const render=()=>{ if(!ov.isConnected) return;
     ov._refreshLanguage=render;
     const focused=ov.contains(document.activeElement)?document.activeElement.id:'';
-    const castle=myCastlePos(), d=S.distance(castle,site), h=S.holderOf(_siegeState,site.id), me={id:_siegeState.myId||ACC.id,guildId:_siegeState.myGuildId||_rcMyGuild||null};
+    const castle=myCastlePos(), d=S.distance(castle,site), h=S.holderOf(_siegeState,site.id), me={id:_siegeState.myId||ACC.id,guildId:siegeViewerGuild()};
     const why=!ACC.token?ewT('siege.signin_attack'):(_evOff!==null
       ? ewT(site.kind==='oasis'?'siege.ev_off_oasis':'siege.ev_off_tree',{t:window.EmberweaveWorldTreeCycle.format(_evOff,LANG.cur)})
       : S.refusal({site,castle,holder:h,me,now:Date.now(),freeMarch:siegeArmiesFree()},ewT));
@@ -32654,7 +32669,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
     ov._refreshLanguage=()=>{ relabel.forEach(update=>update()); };
     ov._refreshLanguage();
   };
-  ov._viewGarrison=viewGarrison;
+  ov._viewGarrison=viewGarrison; ov._refreshSiege=render;
   render(); await siegeRefresh(); if(ov._refreshLanguage===render) render(); }
 function openWorldTreeMenu(){ closeCityMenu();const actions=worldTreeActionsUI();if(actions){actions.open('tree');return;} const inner=document.getElementById('wzoneInner'); if(!inner)return;
   const pop=document.createElement('div'); pop.className='citymenu'; pop.style.left='50%'; pop.style.top='50%'; pop.style.transform='translate(-50%,-140%)'; pop.style.zoom=(1/worldZoom);
@@ -33143,11 +33158,12 @@ let _guildPoll=null,_guildFetching=false;
 function syncLocalGuild(){
   if(GS.guild){ G.guild=G.guild||{}; G.guild.id=GS.guild.id; G.guild.name=GS.guild.name;
     G.guild.level=GS.guild.level; G.guild.exp=GS.guild.exp; G.guild.type='real'; G.guild.leader=GS.guild.youLeader; G.guild.motd=GS.guild.motd; }
-  else if(ACC.token){ G.guild=null; }
+  else { _rcMyGuild=null; if(ACC.token) G.guild=null; }
 }
 async function guildFetch(){ if(!ACC.token){ GS.guild=null; syncLocalGuild(); return null; }
   if(_guildFetching) return GS.guild; _guildFetching=true;
-  try{ const d=await api('/api/guild/mine'); if(d&&!d.error){ GS.guild=d.guild||null; syncLocalGuild(); } }catch(e){} finally{ _guildFetching=false; }
+  const token=ACC.token, guildEpoch=_guildMembershipEpoch;
+  try{ const d=await api('/api/guild/mine'); if(ACC.token===token&&guildEpoch===_guildMembershipEpoch&&d&&!d.error){ GS.guild=d.guild||null; syncLocalGuild(); } }catch(e){} finally{ _guildFetching=false; }
   return GS.guild; }
 async function guildRefresh(){ var _prev=''; try{ _prev=JSON.stringify(GS.guild); }catch(e){} await guildFetch(); if(state!=='guild') return; if(guildTab==='raid') return; var _now=''; try{ _now=JSON.stringify(GS.guild); }catch(e){} if(_prev!==''&&_now===_prev) return; ewBgRender('guild',()=>{ if(state==='guild'&&guildTab!=='raid') renderGuild(); }); }
 function startGuildPoll(){ if(_guildPoll)return; _guildPoll=setInterval(()=>{ if(state==='guild'&&ACC.token) guildRefresh(); else stopGuildPoll(); },6000); }
@@ -33161,7 +33177,20 @@ function grRankSelect(m,idAttr){ const g=GS.guild; return `<select class="gr-sel
 async function grAct(path,bodyObj){ let d=null; try{ d=await guildAct('rank/'+path,bodyObj); }catch(e){ d=null; }
   if(!d||d.error) bannerMsg(d&&d.error?langMsg(d.error):t('net.connection_lost')); if(state==='guild') renderGuild(); return d; }
 async function guildAct(path,bodyObj){ const d=await api('/api/guild/'+path,'POST',bodyObj||{}); if(d&&d.guild){ GS.guild=d.guild; syncLocalGuild(); } return d; }
-function doGuildLeave(){ const g=GS.guild; if(!g)return; gameConfirm(ewT('gshop.leave_q',{name:'&lt;'+escapeHTML(g.name)+'&gt;'}),async()=>{ const d=await api('/api/guild/leave','POST',{}); if(d&&d.error){ bannerMsg('&#9888; '+langMsg(d.error)); return; } GS.guild=null; syncLocalGuild(); guildTab='chat'; renderGuild(); }); }
+function guildExitConfirmed(){
+  _guildMembershipEpoch++; GS.guild=null; syncLocalGuild();
+  _rcFetchedAt=0;
+  for(const city of REAL_CITIES||[]) city.ally=false;
+  siegeRefreshAfterGuildExit();
+  if(document.getElementById('wzone')) fetchRealCities(true);
+  guildTab='chat'; if(state==='guild') renderGuild();
+}
+function doGuildLeave(){ const g=GS.guild; if(!g)return; gameConfirm(ewT('gshop.leave_q',{name:'&lt;'+escapeHTML(g.name)+'&gt;'}),async()=>{
+  const token=ACC.token, d=await api('/api/guild/leave','POST',{});
+  if(ACC.token!==token) return;
+  if(!d?.ok){ bannerMsg('&#9888; '+(d?.error?langMsg(d.error):ewT('net.connection_lost'))); return; }
+  guildExitConfirmed();
+}); }
 function guildMemberMenu(id,name){ const g=GS.guild; if(!g)return; const m=(g.members||[]).find(x=>x.id===id); const adm=DEV.on&&id!==ACC.id; if(!m||(m.leader&&!adm))return;
   const lead=!!g.youLeader&&!m.leader, kick=!!m.kickable&&!m.leader; if(!lead&&!kick&&!adm)return; const s=modalShell();   /* v1372: the leader sets the rank; anyone the server marks kickable-by-you may remove */
   s.body.innerHTML=`<div style="font-weight:800;margin-bottom:12px">${escapeHTML(name)}</div>
@@ -33188,7 +33217,7 @@ function openGuildManage(){ const g=GS.guild; if(!g)return; const s=modalShell()
   if(!g.youLeader) s.body.querySelector('#gmLeave').onclick=()=>{ s.close(); doGuildLeave(); };
   if(canMotd) s.body.querySelector('#gmMotdSave').onclick=async()=>{ const v=s.body.querySelector('#gmMotd').value; const d=await guildAct('motd',{motd:v}); if(!(d&&d.error))bannerMsg('&#128220; '+ewT('gshop.motd_updated')); if(state==='guild')renderGuild(); };
   if(canBan) s.body.querySelector('#gmBanner').onclick=()=>{ s.close(); openGuildBanner(); };
-  if(g.youLeader) s.body.querySelector('#gmDisband').onclick=()=>{ s.close(); gameConfirm(ewT('gshop.disband_q',{name:'&lt;'+escapeHTML(g.name)+'&gt;'}),async()=>{ const d=await api('/api/guild/disband','POST',{}); if(d&&d.ok){ GS.guild=null; syncLocalGuild(); guildTab='chat'; renderGuild(); } }); };
+  if(g.youLeader) s.body.querySelector('#gmDisband').onclick=()=>{ s.close(); gameConfirm(ewT('gshop.disband_q',{name:'&lt;'+escapeHTML(g.name)+'&gt;'}),async()=>{ const token=ACC.token, d=await api('/api/guild/disband','POST',{}); if(ACC.token===token&&d?.ok) guildExitConfirmed(); }); };
 }
 /* v769 (Phil: "so that we can set Guild banners ... also give another option to important a picture
    as their banner") - THE PICKER. Twenty of each, a live preview, and an import.
