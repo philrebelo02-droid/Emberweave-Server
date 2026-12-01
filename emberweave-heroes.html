@@ -4529,7 +4529,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 <script src="/assets/ui/world-march-sync.js?v=wm1"></script>
 <script src="/assets/ui/world-march-visual.js?v=wv4-g1237"></script>
 <script src="/assets/ui/skill-preview-stage.js?v=sp1263fx"></script>
-<script src="/world-realm.js?v=realm-v25-202611061105"></script>
+<script src="/world-realm.js?v=realm-v25-202611061105-dome1"></script>
 <script src="/assets/ui/world-tree-cycle.js?v=wt-localized-duration"></script>
 <script src="/assets/ui/world-tree-art.js?v=wt-noflash-1228b"></script>
 <script src="/assets/ui/world-oasis-markers.js?v=om-language-refresh-1421"></script>
@@ -32641,11 +32641,11 @@ function wmSyncOwnCastleDome(inner,now=Date.now()){
   return false;
 }
 function wmCityDomeBox(site){
-  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-  for(const [x,y] of site.cells){ x0=Math.min(x,x0); y0=Math.min(y,y0); x1=Math.max(x,x1); y1=Math.max(y,y1); }
-  if(!Number.isFinite(x0)) return null;
-  return {x:(x0+x1+1)*GRID_CELL/2,y:REALM_MAP.GEO.Y0+(y0+y1+1)*GRID_CELL/2,
-    w:(x1-x0+1)*GRID_CELL,h:(y1-y0+1)*GRID_CELL};
+  // Measured from the final city paint, not from the placement/collision cells.
+  const box=REALM_MAP.META.cities.find(c=>c.name===site.name)?.domeBox;
+  if(!box) return null;
+  const [x,y,w,h]=box;
+  return {x,y,w,h};
 }
 function wmCityShieldUntil(site,holder,now){
   const until=Number(holder?.protectedUntil)||0;
@@ -32656,6 +32656,7 @@ function wmDrawCityDome(inner,site,holder,now){
   const box=wmCityDomeBox(site); if(!box) return;
   const dome=wmNewPeaceDome(until);
   dome.classList.add('wmPeaceDome-city');
+  dome.dataset.siteId=site.id;
   dome.style.cssText='left:'+box.x+'%;top:'+box.y+'%;width:'+box.w+'%;height:'+box.h+'%';
   inner.appendChild(dome);
 }

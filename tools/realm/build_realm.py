@@ -33,6 +33,7 @@ import argparse, glob, hashlib, io, json, math, os, re, shutil, sys, tempfile, t
 import numpy as np
 import cv2
 from PIL import Image
+from city_dome_fit import city_dome_box
 
 Image.MAX_IMAGE_PIXELS = None
 ARCHIVE = r'C:\Users\Home\OneDrive\Desktop\Emberweave Archive'
@@ -752,6 +753,8 @@ def main():
     log('grid: %d x %d, %.3f realm px per cell, crop x %.1f..%.1f of %d, grid rows from %.3f (art %.3f..%.3f); castle %d squares, one 220-square = %.3f'
         % (COLS, ROWS, cpx, X0, X0 + WW, RW, grid_top, top_cells, top_cells + h_cells, FOOT, SQ))
     for c in cities:
+        x, y = c['topleftPx']
+        c['domeBox'] = city_dome_box(c['_alpha'], x, y, X0, top_cells * cpx, WW)
         c['cells'] = city_cells(c, X0, -off, cpx, master); del c['_alpha']
     log('city squares (blocked for castles and teleports): ' + ', '.join('%s %d' % (c['name'], len(c['cells'])) for c in cities))
 
