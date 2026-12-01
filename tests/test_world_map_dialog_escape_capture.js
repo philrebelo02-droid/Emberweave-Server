@@ -14,7 +14,10 @@ const ctx=vm.createContext({
 vm.runInContext(page.slice(begin,end),ctx);
 function press(key,dialog){
   closed=stepped=prevented=stopped=0;
-  const target={closest(selector){return dialog&&selector.includes('#'+dialog)?{id:dialog}:null}};
+  const target={closest(selector){
+    if(dialog.startsWith('hero-')&&selector==='#heroList .ewDD') return {querySelector:()=>dialog==='hero-open'?{}:null};
+    return dialog&&selector.includes('#'+dialog)?{id:dialog}:null;
+  }};
   capture({key,target,preventDefault(){prevented++;},stopPropagation(){stopped++;}});
   return [closed,stepped,prevented,stopped];
 }
@@ -24,4 +27,7 @@ for(const dialog of ['mapMineSearch','mapCoordSearch']){
   assert.deepEqual(press('Backspace',dialog),[0,1,1,1],'Backspace keeps its existing global single-step behavior');
 }
 assert.deepEqual(press('Escape',''),[2,0,1,1],'Escape outside the dialogs still backs out to the hub');
+assert.deepEqual(press('Escape','hero-open'),[0,0,0,0],'open Heroes filter handles Escape first');
+assert.deepEqual(press('Escape','hero-closed'),[2,0,1,1],'closed Heroes filter leaves global Escape alone');
+assert.deepEqual(press('Backspace','hero-open'),[0,1,1,1],'Heroes filter does not intercept global Backspace');
 console.log('Map search Escape reaches its own dialog before global Back acts');

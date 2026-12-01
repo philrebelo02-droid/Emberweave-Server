@@ -33942,7 +33942,7 @@ let heroSort='power';   // roster sort for OWNED heroes: 'power' | 'level' | 'st
    rarity as a filter"). The native <select> opened the phone's full-screen radio sheet; ewDropdown is an in-game menu that opens under
    its button and closes on any other tap. Class and Rarity filter every group (owned, ready to summon, still collecting). */
 let heroClassF='all', heroRarF='all', heroElemF='all';   /* v1376 (Phil 12 Nov: "Add filter, search by affinity"): the Element filter */
-function ewDropdown(label, opts, val, onPick){   // opts: [[value, text], ...]
+function ewDropdown(key, label, opts, val, onPick){   // opts: [[value, text], ...]
   if(!document.getElementById('ewDDcss')){ const st=document.createElement('style'); st.id='ewDDcss'; st.textContent=
     '.ewDD{position:relative;display:flex;align-items:center;gap:6px}.ewDDl{font-size:11px;color:#8b98a9;white-space:nowrap}'
    +'.ewDDb{background:#0f1420;color:#e6edf3;border:1px solid #33405e;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer;display:flex;gap:8px;align-items:center;justify-content:space-between;min-width:88px}'
@@ -33952,13 +33952,22 @@ function ewDropdown(label, opts, val, onPick){   // opts: [[value, text], ...]
    +'.ewDDo.on{color:#ffd45e;font-weight:800;background:rgba(255,212,94,.08)}';
     document.head.appendChild(st);
     document.addEventListener('click',()=>{ document.querySelectorAll('.ewDDm').forEach(m=>m.hidden=true); document.querySelectorAll('.ewDDb.open').forEach(b=>{ b.classList.remove('open'); b.setAttribute('aria-expanded','false'); }); }); }
-  const cur=opts.find(o=>o[0]===val)||opts[0], w=document.createElement('div'); w.className='ewDD';
+  const cur=opts.find(o=>o[0]===val)||opts[0], w=document.createElement('div'); w.className='ewDD'; w.dataset.rosterFilter=key;
   w.innerHTML=(label?`<span class="ewDDl">${escapeHTML(label)}</span>`:'')+`<button type="button" class="ewDDb" aria-label="${escapeHTML(label?[label,cur[1]].join(" · "):cur[1])}" aria-expanded="false">${escapeHTML(cur[1])}<span class="ewDDc" aria-hidden="true">▾</span></button>`
     +`<div class="ewDDm" hidden>${opts.map(o=>`<button type="button" class="ewDDo${o[0]===cur[0]?' on':''}" aria-pressed="${o[0]===cur[0]}" data-v="${escapeHTML(o[0])}">${escapeHTML(o[1])}</button>`).join('')}</div>`;
   const b=w.querySelector('.ewDDb'), m=w.querySelector('.ewDDm');
   b.onclick=e=>{ e.stopPropagation(); const willOpen=m.hidden; document.querySelectorAll('.ewDDm').forEach(x=>x.hidden=true); document.querySelectorAll('.ewDDb.open').forEach(x=>{ x.classList.remove('open'); x.setAttribute('aria-expanded','false'); }); m.hidden=!willOpen; b.classList.toggle('open',willOpen); b.setAttribute('aria-expanded',String(willOpen)); };
-  m.onclick=e=>{ const o=e.target.closest('.ewDDo'); if(!o) return; e.stopPropagation(); m.hidden=true; b.classList.remove('open'); b.setAttribute('aria-expanded','false'); if(o.dataset.v!==cur[0]) onPick(o.dataset.v); else b.focus(); };
-  w.onkeydown=e=>{ if(e.key==='Escape'&&!m.hidden){ e.preventDefault(); e.stopPropagation(); b.click(); b.focus(); } };
+  m.onclick=e=>{
+    const o=e.target.closest('.ewDDo'); if(!o) return;
+    e.stopPropagation(); const hadFocus=w.contains(document.activeElement);
+    m.hidden=true; b.classList.remove('open'); b.setAttribute('aria-expanded','false');
+    if(o.dataset.v!==cur[0]) onPick(o.dataset.v);
+    if(hadFocus||o.dataset.v===cur[0]){
+      const trigger=b.isConnected?b:document.querySelector('#heroList [data-roster-filter="'+key+'"] > .ewDDb');
+      trigger?.focus({preventScroll:true});
+    }
+  };
+  w.onkeydown=e=>{ if(e.key==='Escape'&&!m.hidden){ e.preventDefault(); e.stopPropagation(); if(!e.repeat){ b.click(); b.focus({preventScroll:true}); } } };
   return w; }
 /* Starless Well (Phil 12 Nov: "You literally already have it in game. Just put this in starless but instead a health and energy bar" / "The power in starless
    cards follows the boon buffs also"): the Heroes window lists the run's heroes as the usual cards; under the art: power WITH the run's boons, a health bar
@@ -33988,10 +33997,10 @@ function renderHeroList(){ try{ setTimeout(()=>ftutCheck('heroesPanel'),350); }c
   const sortBar=document.createElement('div');
   sortBar.style.cssText='grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 12px;margin:0 2px 2px;position:relative;z-index:30';   /* v1066 (Phil 8 Oct: "the prayer on mirelle seems to be a layer above the sort pop out"): the bar was z 5, the same as the cards' Temple orbs (.tOrbs z 5), so later cards painted their orbs over the open menu */
   const ROLE_ORDER=HERO_ROLE_ORDER, roles=[...new Set(HERO_KEYS.map(k=>(HERO_TYPES[k]||{}).role).filter(Boolean))].sort((a,b)=>(ROLE_ORDER.indexOf(a)+99*(ROLE_ORDER.indexOf(a)<0))-(ROLE_ORDER.indexOf(b)+99*(ROLE_ORDER.indexOf(b)<0))||a.localeCompare(b));
-  sortBar.appendChild(ewDropdown(t('herolist.class'), [['all',t('herolist.all_classes')], ...roles.map(x=>[x,t(('herolist.role_'+String(x).toLowerCase()))||x])], heroClassF, v=>{ heroClassF=v; renderHeroList(); }));
-  sortBar.appendChild(ewDropdown(t('herolist.element'), [['all',t('herolist.all_elements')], ...['Water','Fire','Ice','Nature','Lightning','Light','Dark','Neutral'].map(x=>[x,affElemWord(x)])], heroElemF, v=>{ heroElemF=v; renderHeroList(); }));
-  sortBar.appendChild(ewDropdown(t('herolist.rarity'), [['all',t('herolist.all_rarities')],['common',t('herolist.rarity_common')],['uncommon',t('herolist.rarity_uncommon')],['rare',t('herolist.rarity_rare')],['mythical',t('herolist.rarity_mythical')]], heroRarF, v=>{ heroRarF=v; renderHeroList(); }));
-  sortBar.appendChild(ewDropdown(t('herolist.sort_owned_by'), [['power',t('herolist.total_power_opt')],['level',t('herolist.level')],['stars',t('herolist.stars')]], heroSort, v=>{ heroSort=v; renderHeroList(); }));
+  sortBar.appendChild(ewDropdown('class', t('herolist.class'), [['all',t('herolist.all_classes')], ...roles.map(x=>[x,t(('herolist.role_'+String(x).toLowerCase()))||x])], heroClassF, v=>{ heroClassF=v; renderHeroList(); }));
+  sortBar.appendChild(ewDropdown('element', t('herolist.element'), [['all',t('herolist.all_elements')], ...['Water','Fire','Ice','Nature','Lightning','Light','Dark','Neutral'].map(x=>[x,affElemWord(x)])], heroElemF, v=>{ heroElemF=v; renderHeroList(); }));
+  sortBar.appendChild(ewDropdown('rarity', t('herolist.rarity'), [['all',t('herolist.all_rarities')],['common',t('herolist.rarity_common')],['uncommon',t('herolist.rarity_uncommon')],['rare',t('herolist.rarity_rare')],['mythical',t('herolist.rarity_mythical')]], heroRarF, v=>{ heroRarF=v; renderHeroList(); }));
+  sortBar.appendChild(ewDropdown('sort', t('herolist.sort_owned_by'), [['power',t('herolist.total_power_opt')],['level',t('herolist.level')],['stars',t('herolist.stars')]], heroSort, v=>{ heroSort=v; renderHeroList(); }));
   r.appendChild(sortBar);
   const pass=k=>(heroClassF==='all' || (HERO_TYPES[k]||{}).role===heroClassF) && (heroRarF==='all' || heroRarity(k)===heroRarF) && (heroElemF==='all' || affElemOf(k)===heroElemF);   // v655 filters (+ v1376 element)
   // owned/summoned heroes first (by the chosen sort), then locked heroes (closest-to-summon first)
@@ -38954,8 +38963,9 @@ const KB={ steps:0 };
 window.addEventListener('keydown',e=>{
   if(e.key!=='Escape'&&e.key!=='Backspace') return;
   if(e.ctrlKey||e.metaKey||e.altKey||kbTyping(e)) return;
-  // This capture listener runs before the search dialog can close itself and restore focus.
-  if(e.key==='Escape'&&e.target?.closest?.('#mapMineSearch,#mapCoordSearch')) return;
+  // Let focused dialogs and an open roster filter close themselves first.
+  if(e.key==='Escape'&&(e.target?.closest?.('#mapMineSearch,#mapCoordSearch')||
+    e.target?.closest?.('#heroList .ewDD')?.querySelector('.ewDDm:not([hidden])'))) return;
   if(!(ACC&&ACC.token)) return; try{ if(authGateOpen()) return; }catch(err){}
   if(e.key==='Backspace') e.preventDefault();   // the browser never goes back in history
   if(e.repeat) return;
