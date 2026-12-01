@@ -40,8 +40,8 @@ let search, results;
 ctx.document.body={appendChild(el){ search=el; }};
 ctx.document.createElement=()=>{
   results={querySelectorAll:()=>[]};
-  const fields={'#msRes':{},'#msLv':{},'#msClose':{},'#msRetry':{hidden:true},'#msList':results};
-  return {style:{},addEventListener(){},querySelector:key=>fields[key]||{}};
+  const fields={'#msRes':{focus(){this.focused=true;}},'#msLv':{},'#msClose':{},'#msRetry':{hidden:true},'#msList':results};
+  return {style:{},addEventListener(){},remove(){this.isConnected=false;},querySelector:key=>fields[key]||{}};
 };
 Object.assign(ctx,{mnResColor:()=>'',coordOf:(x,y)=>({cx:x,cy:y}),worldMineFieldState:()=>({status:'ready'})});
 vm.runInContext("let _mineSearchF={res:'iron',lv:3};"+grab('openMineSearch')+';this.openMineSearch=openMineSearch;',ctx);
@@ -107,6 +107,12 @@ async function checkOverviewSearch(){
   finish();
   await successfulRetry;
   ok(retry.hidden&&results.innerHTML.includes(pack['res.iron']),'successful retry replaces notice with results');
+  const opener={isConnected:true,focus(){this.focused=true;}};
+  ctx.openMineSearch({detail:0,currentTarget:opener});
+  ok(search.querySelector('#msRes').focused,'keyboard launch focuses the filters');
+  ok(/<button type="button" data-mi="0"[^>]*>[\s\S]*<\/button>/.test(results.innerHTML),'a native button exposes the mine result to keyboard and assistive tech');
+  search.querySelector('#msClose').onclick();
+  ok(opener.focused&&!search.isConnected,'closing returns focus to the keyboard launcher');
 }
 function checkWorkingMine(){
   const pack=JSON.parse(fs.readFileSync(path.join(__dirname,'..','lang','en.json'),'utf8'));

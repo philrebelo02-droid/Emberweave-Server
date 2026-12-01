@@ -30985,7 +30985,7 @@ function showMineSearchResult(m){
   else { const c=coordOf(m.x,m.y); centerOnCoord(c.cx,c.cy); }
   openMineInfo(m);
 }
-function openMineSearch(){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':LANG.cur;
+function openMineSearch(e){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':LANG.cur;
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
   const sel='padding:6px;border-radius:8px;border:1px solid #33405e;background:#0e1420;color:#e6edf3;font-size:13px';
   const lvMax=Math.max(1,...(worldMines()||[]).map(m=>(m&&m.level)|0));
@@ -30999,17 +30999,18 @@ function openMineSearch(){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':L
     <div id="msList" style="overflow-y:auto;min-height:60px;flex:1"></div>
     <button class="btn" style="margin-top:10px" id="msRetry" hidden>${ewT('wover.try_again')}</button>
     <button class="btn secondary" style="margin-top:10px" id="msClose">${ewT('common.cancel')}</button></div>`;
-  document.body.appendChild(ov); const close=()=>ov.remove();
+  const opener=e?.detail===0?e.currentTarget:null;
+  document.body.appendChild(ov); const close=()=>{ ov.remove(); if(opener?.isConnected) opener.focus({preventScroll:true}); };
   ov.addEventListener('click',e=>{ if(e.target===ov)close(); }); ov.querySelector('#msClose').onclick=close;
-  const rs=ov.querySelector('#msRes'), ls=ov.querySelector('#msLv'); rs.value=_mineSearchF.res; ls.value=String(_mineSearchF.lv||0);
+  const rs=ov.querySelector('#msRes'), ls=ov.querySelector('#msLv'); rs.value=_mineSearchF.res; ls.value=String(_mineSearchF.lv||0); if(opener) rs.focus({preventScroll:true});
   const draw=()=>{ const list=ov.querySelector('#msList');
     if(mineSignedIn()&&worldMineFieldState().status!=='ready'){ list.innerHTML=`<div style="font-size:12px;color:#8b98a9;text-align:center;padding:12px">${ewT('mine.not_ready')}</div>`; return; }
     const rows=mineSearchRows(_mineSearchF);
     list.innerHTML=rows.length?rows.map(({m,ms},i)=>{ const c=coordOf(m.x,m.y);
-      return `<div data-mi="${i}" style="display:flex;align-items:center;gap:8px;background:#0f1420;border-radius:8px;padding:7px 9px;margin-bottom:5px;cursor:pointer">${resIconHtml(m.res,20)}
-        <div style="flex:1;min-width:0"><b style="color:${mnResColor(m.res)}">${ewT('mine.lv_res_mine',{n:m.level,res:escapeHTML(mnResName(m.res))})}</b>
-        <div style="font-size:10.5px;color:#8b98a9">X${c.cx} Y${c.cy}${Number.isFinite(m.left)?' · '+m.left.toLocaleString(locale):''}</div></div>
-        <div style="font-size:11.5px;color:#ffd45e;white-space:nowrap">${ewT('mine.row_march',{t:fmtDur(ms)})}</div></div>`; }).join('')
+      return `<button type="button" data-mi="${i}" style="display:flex;align-items:center;gap:8px;width:100%;border:0;text-align:start;font:inherit;color:inherit;background:#0f1420;border-radius:8px;padding:7px 9px;margin-bottom:5px;cursor:pointer">${resIconHtml(m.res,20)}
+        <span style="flex:1;min-width:0"><b style="color:${mnResColor(m.res)}">${ewT('mine.lv_res_mine',{n:m.level,res:escapeHTML(mnResName(m.res))})}</b>
+        <span style="display:block;font-size:10.5px;color:#8b98a9">X${c.cx} Y${c.cy}${Number.isFinite(m.left)?' · '+m.left.toLocaleString(locale):''}</span></span>
+        <span style="font-size:11.5px;color:#ffd45e;white-space:nowrap">${ewT('mine.row_march',{t:fmtDur(ms)})}</span></button>`; }).join('')
       :`<div style="font-size:12px;color:#8b98a9;text-align:center;padding:12px">${ewT('mine.none_near',{m:30})}</div>`;
     list.querySelectorAll('[data-mi]').forEach(el=>el.onclick=()=>{ const r=rows[+el.dataset.mi]; if(!r) return; close();
       showMineSearchResult(r.m); }); };
