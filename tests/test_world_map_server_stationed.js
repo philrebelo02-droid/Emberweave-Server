@@ -17,7 +17,7 @@ const rows=[
   {id:'settle',kind:'city',phase:'awaiting-resolution',resultPending:true,arriveAt:1000,homeAt:2000}
 ];
 const root=el(),ctx={
-  document:{createElement:el},
+  document:{createElement:el},setInterval(){},
   worldMarchCache:()=>({state:()=>({loaded:true,rows,now:1500})}),
   syncWorldMarches:()=>({then(){}}),fmtDur:t=>String(t),
   siegeSiteDisplayName:(name,id)=>id==='ashford'?'Localized Ashford':name,
@@ -25,14 +25,14 @@ const root=el(),ctx={
 };
 vm.createContext(ctx);vm.runInContext(page.slice(start,end),ctx);ctx.drawServerMarchInfo(root,[]);
 const [title,held,defend,out,returning,settle]=root.children[0].children;
-assert.match(held.textContent,/march\.stationed/);
-assert.match(defend.textContent,/march\.stationed/);
-assert.match(out.textContent,/march\.ready_in 500/);
-assert.match(held.textContent,/march\.l_garrison Localized Ashford/);
-assert.match(out.textContent,/march\.l_sieging Oriel/);
-assert.match(defend.textContent,/march\.city_march/);
-assert.match(returning.textContent,/march\.returning_dot 500/);
-assert.match(settle.textContent,/march\.awaiting_result/);
-assert.equal(out.children.length,1,'outbound Retreat is unchanged');
-assert.equal(held.children.length,0,'the existing stationed control flow is unchanged');
+assert.match(held.children[0].textContent,/march\.stationed/);
+assert.match(defend.children[0].textContent,/march\.stationed/);
+assert.match(out.children[0].textContent,/march\.ready_in 500/);
+assert.match(held.children[0].textContent,/march\.l_garrison Localized Ashford/);
+assert.match(out.children[0].textContent,/march\.l_sieging Oriel/);
+assert.match(defend.children[0].textContent,/march\.city_march/);
+assert.match(returning.children[0].textContent,/march\.returning_dot 500/);
+assert.match(settle.children[0].textContent,/march\.awaiting_result/);
+assert.equal(out.children.length,2,'outbound Retreat is unchanged');
+assert.equal(held.children.length,1,'the existing stationed control flow is unchanged');
 console.log('Server-only World Map trips display Stationed only for parked parties');

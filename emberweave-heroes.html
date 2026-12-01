@@ -31135,14 +31135,30 @@ function healOrphanMines(){ if(_orphanMineBusy||!ACC.token) return; const cache=
   }).catch(()=>{ _orphanMineBusy=false; }); }
 function drawServerMarchInfo(body,local){
   const box=document.createElement('div');box.style.cssText='font-size:12px;margin-top:12px;padding-top:8px;border-top:1px solid #33405e';body.appendChild(box);
-  const render=()=>{if(!box.isConnected)return;const cache=worldMarchCache(),s=cache&&cache.state();box.replaceChildren();
+  let clocks=[];
+  const statusAt=(m,now)=>{
+    if(now>=m.arriveAt){
+      if(m.stationed||m.phase==='stationed') return ewT('march.stationed');
+      if(m.resultPending) return ewT('march.awaiting_result');
+      return ewT('march.returning_dot',{t:fmtDur(Math.max(0,m.homeAt-now))});
+    }
+    const r=m.route;
+    if(m.kind==='mine'&&r&&Number.isFinite(r.travelMs)&&r.travelMs>=0&&Number.isFinite(r.gatherMs)&&r.gatherMs>=0&&m.depart+r.travelMs+r.gatherMs===m.arriveAt){
+      const reach=m.depart+r.travelMs;
+      return now<reach?ewT('march.eta',{t:fmtDur(reach-now)}):ewT('mine.mining_t',{t:fmtDur(m.arriveAt-now)});
+    }
+    return ewT('march.ready_in',{t:fmtDur(m.arriveAt-now)});
+  };
+  const render=()=>{if(!box.isConnected)return;clocks=[];const cache=worldMarchCache(),s=cache&&cache.state();box.replaceChildren();
     const title=document.createElement('div');title.textContent=ewT('march.server_trips');title.style.fontWeight='800';box.appendChild(title);
     if(!s||!s.loaded){const line=document.createElement('div');line.textContent=s&&s.failed?ewT('march.trips_failed'):ewT('march.trips_loading');box.appendChild(line);return;}
     const known=new Set(local.map(m=>m.serverMineId||m.serverCityId).filter(Boolean));const extra=s.rows.filter(m=>!known.has(m.id));
     if(!extra.length){const line=document.createElement('div');line.textContent=ewT('march.no_extra_trips');box.appendChild(line);}
     for(const m of extra){const line=document.createElement('div');const name=m.kind==='mine'?ewT('march.srv_mine',{n:m.level,res:m.resource?mnResName(m.resource):''}):m.siteName?ewT(m.garrison?'march.l_garrison':'march.l_sieging',{name:siegeSiteDisplayName(m.siteName,m.siteId)}):ewT('march.city_march');   /* v1455 lockdown (citywall-watchtower "Target names") */
-      const status=s.now>=m.arriveAt&&(m.stationed||m.phase==='stationed')?ewT('march.stationed'):m.resultPending&&s.now>=m.arriveAt?ewT('march.awaiting_result'):s.now<m.arriveAt?ewT('march.ready_in',{t:fmtDur(m.arriveAt-s.now)}):ewT('march.returning_dot',{t:fmtDur(Math.max(0,m.homeAt-s.now))});
-      line.textContent=name+' — '+status;line.style.padding='5px 0';box.appendChild(line);if(m.kind==='city'&&m.resultPending&&s.now<m.arriveAt){const btn=document.createElement('button');btn.textContent='↩ '+ewT('march.retreat');btn.className='btn xs secondary';btn.style.minHeight='44px';btn.onclick=async()=>{
+      const label=document.createElement('span'); label.textContent=name+' — '+statusAt(m,s.now);
+      line.appendChild(label); line.style.padding='5px 0'; box.appendChild(line);
+      const clock={line,label,name,id:m.id,button:null}; clocks.push(clock);
+      if(m.kind==='city'&&m.resultPending&&s.now<m.arriveAt){const btn=document.createElement('button');clock.button=btn;btn.textContent='↩ '+ewT('march.retreat');btn.className='btn xs secondary';btn.style.minHeight='44px';btn.onclick=async()=>{
         if(btn.disabled) return;
         btn.disabled=true;
         try{
@@ -31152,7 +31168,20 @@ function drawServerMarchInfo(body,local){
         finally{ btn.disabled=false; }
       };line.appendChild(btn);}}
     if(s.failed){const line=document.createElement('div');line.textContent=ewT('march.refresh_failed');box.appendChild(line);}
-  };render();syncWorldMarches(true).then(render);
+  };
+  render();syncWorldMarches(true).then(render);
+  const timer=setInterval(()=>{
+    if(!box.isConnected){clearInterval(timer);return;}
+    if(!clocks.length) return;
+    const s=worldMarchCache()?.state(); if(!s?.loaded) return;
+    const active=new Map(s.rows.map(m=>[m.id,m]));
+    for(const {id,line,label,name,button} of clocks){
+      const m=active.get(id); line.hidden=!m; if(!m) continue;
+      const text=name+' — '+statusAt(m,s.now);
+      if(label.textContent!==text) label.textContent=text;
+      if(button) button.hidden=!(m.resultPending&&s.now<m.arriveAt);
+    }
+  },1000);
 }
 
 let _worldTreeControlUI=null;
