@@ -201,6 +201,9 @@ async function main() {
     await grid.tap();
     assert.equal(await grid.getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('.wmGridOverlay').count(), 1);
+    await grid.focus();
+    await page.evaluate(() => { window.gridBeforeRefresh = document.activeElement; renderWorldMap(true); });
+    await page.waitForFunction(() => document.activeElement?.id === 'wbGrid' && document.activeElement !== window.gridBeforeRefresh);
     await page.evaluate(() => {
       window.mapActions = {};
       for (const [name, fn] of Object.entries({ openMarchInfo, openShield, centerOnCastle })) {

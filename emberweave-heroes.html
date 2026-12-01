@@ -30849,6 +30849,16 @@ function wmFlushRebuild(){ clearTimeout(_wmRebuildT); _wmRebuildT=setTimeout(()=
   if(wmGestureActive()){ wmFlushRebuild(); return; } _wmRebuildPending=false; if(document.getElementById('wzone')) renderWorldMap(true); },200); }
 for(const ev of ['touchstart','touchmove','touchend','touchcancel']) document.addEventListener(ev,e=>{ _wmTouches=e.touches?e.touches.length:0; _wmTouchAt=Date.now();
   if(!_wmTouches&&_wmRebuildPending) wmFlushRebuild(); },{capture:true,passive:true});
+function wmFocusedHudControl(body,zone,keepView){
+  const active=document.activeElement;
+  if(!keepView||!zone||zone._wmAccountId!==ACC.id||!active?.id||!body.contains(active)) return '';
+  return active.closest('.wmhud-top,#mapCtl,#wmCtlHandle')?active.id:'';
+}
+function wmRestoreHudControl(body,id){
+  if(!id) return;
+  const active=document.getElementById(id);
+  if(active&&body.contains(active)&&!active.disabled&&!active.closest('[inert],[hidden]')) active.focus({preventScroll:true});
+}
 function renderWorldMap(keepView){
   const body=document.getElementById('worldBody'); if(!body)return;
   const _oldZone=document.getElementById('wzone');
@@ -30874,6 +30884,7 @@ function renderWorldMap(keepView){
     return;
   }
   const _keep=(keepView&&_wmView?.acc===ACC.id)?_wmView:null;                                   // v1231: world coordinates + zoom, never raw scroll px
+  const hudFocus=wmFocusedHudControl(body,_oldZone,keepView);
   _wmRebuildPending=false; body.innerHTML='';
   if(ACC.token){ startCityPoll(); syncWorldMarches(false); }   // real players' castles from the server (bots only fill) - v1127: fetched by applyMapLOD at the close level only
   maybeSpawnRaid();
@@ -31023,6 +31034,7 @@ function renderWorldMap(keepView){
   /* v1231: the view is put back at once (a touch arriving before the next frame zoomed around the new zone's 0,0) and once more after
      the frame's layout (the control strip), unless something already moved it */
   if(_keep) wmApplyView(zone,_keep); else centerOnCastle(zone);
+  wmRestoreHudControl(body,hudFocus);
   const _setL=zone.scrollLeft,_setT=zone.scrollTop;
   requestAnimationFrame(()=>{
     if(zone.isConnected&&zone.scrollLeft===_setL&&zone.scrollTop===_setT&&!wmGestureActive()){ if(_keep) wmApplyView(zone,_keep); else centerOnCastle(zone); }
