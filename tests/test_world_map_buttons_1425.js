@@ -223,9 +223,13 @@ async function main() {
     await page.locator('#mapSearch').tap();
     assert.ok(await page.locator('#csX').isVisible());
     await page.locator('#csCancel').tap();
-    await page.locator('#mapMineFind').tap();
-    assert.ok(await page.locator('#msRes').isVisible());
-    await page.locator('#msClose').tap();
+    const mines = page.locator('#mapMineFind');
+    await mines.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'msRes');
+    await page.keyboard.press('Shift+Tab');
+    await page.waitForFunction(() => document.activeElement?.id === 'msClose');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('mapMineSearch') && document.activeElement?.id === 'mapMineFind');
     const startingZoom = await page.evaluate(() => {
       const bounds = worldZoomBounds(document.getElementById('wzone'));
       worldZoomTo((bounds.min + bounds.max) / 2);
