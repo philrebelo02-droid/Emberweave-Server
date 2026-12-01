@@ -21573,11 +21573,17 @@ function townLockHold(lab, w){ if(!lab||!w) return; lab.classList.add('tl-locked
   let sx=0, sy=0;   // a drag across the label scrolls the town: moving past 8 px cancels the hold (nothing is prevented)
   lab.addEventListener('pointerdown',e=>{ sx=e.clientX; sy=e.clientY; clearTimeout(hold); hold=setTimeout(()=>{ hold=null; show(); },300); });   /* v1368: a hold that has fired is done - its release is not a tap */
   lab.addEventListener('pointermove',e=>{ if(hold&&Math.hypot(e.clientX-sx,e.clientY-sy)>8){ clearTimeout(hold); hold=null; } });
-  const end=()=>{ clearTimeout(hold); clearTimeout(hide); lab._tipUntil=Date.now()+1400; hide=setTimeout(()=>w.classList.remove('show'),1400); };
+  const linger=ms=>{
+    clearTimeout(hide);
+    if(!w.classList.contains('show')){ lab._tipUntil=0; return; }
+    lab._tipUntil=Date.now()+ms;
+    hide=setTimeout(()=>w.classList.remove('show'),ms);
+  };
+  const end=()=>{ clearTimeout(hold); hold=null; linger(1400); };
   /* v1368 (tester A P7/P8, Claude 11 Nov: "a tap on a locked plate acts like a tap on the lock"): a quick tap on the name of a locked building
      did nothing - only a 0.3 s hold or the small padlock showed the level. A tap (no drag) now shows 'Unlocks at Lv N' too, for 2.2 s. */
   lab.addEventListener('pointerup',e=>{ const tap=hold&&Math.hypot(e.clientX-sx,e.clientY-sy)<=8; clearTimeout(hold); hold=null; clearTimeout(hide);
-    if(tap){ show(); lab._tapAt=Date.now(); lab._tipUntil=lab._tapAt+2200; hide=setTimeout(()=>w.classList.remove('show'),2200); } else { lab._tipUntil=Date.now()+1400; hide=setTimeout(()=>w.classList.remove('show'),1400); } });
+    if(tap){ show(); lab._tapAt=Date.now(); linger(2200); } else linger(1400); });
   ['pointercancel','pointerleave'].forEach(ev=>lab.addEventListener(ev,()=>{ if(Date.now()-(lab._tapAt||0)<2200) return; end(); }));   // a touch tap is followed by pointerleave
   /* v1368: a town repaint rebuilds the plate - the tip it was showing comes back through THIS label's own timer (hide), so a later tap or hold
      on the rebuilt plate cancels it like any other (ChatGPT 13:36: a separate restore timer hid a fresh tap's tip early) */
