@@ -38930,7 +38930,14 @@ function kbBackTarget(){
   const ov=kbOverlays(); if(ov.length) return ov[0].t;
   const cw=document.getElementById('chatWidget'), ct=cw&&document.getElementById('cwToggle');   // the chat panel, expanded
   if(cw&&ct&&cw.style.display!=='none'&&!cw.classList.contains('min')&&kbVisible(ct)) return {el:ct};
-  const hm=document.getElementById('hubMenu'); if(hm&&hm.classList.contains('open')){ const t=document.getElementById('menuBtn'); if(t) return {el:t}; }
+  const hm=document.getElementById('hubMenu'); if(hm&&hm.classList.contains('open')){
+    const t=document.getElementById('menuBtn');
+    if(t) return {fn:()=>{
+      const focusedInside=hm.contains(document.activeElement);
+      setHubMenuOpen(false);
+      if(focusedInside) t.focus({preventScroll:true});
+    }};
+  }
   if(_popout){ const x=document.querySelector('.popoutClose'); return x?{el:x}:{fn:closePopout}; }
   if(st==='world'){
     // Map-attached menus aren't fullscreen overlays. Backspace dismisses them before leaving the map.

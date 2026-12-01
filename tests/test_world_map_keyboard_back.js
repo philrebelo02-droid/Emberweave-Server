@@ -7,19 +7,27 @@ const page=fs.readFileSync(process.env.WM_BACK_SOURCE||path.join(__dirname,'..',
 const begin=page.indexOf('function kbBackTarget(){');
 const end=page.indexOf('const KB={ steps:0 };',begin);
 assert(begin>=0&&end>begin);
-let overlay=null,chat=null,menu=null,tele=null,teleMode=false;
+let overlay=null,chat=null,menu=null,tele=null,teleMode=false,hubOpen=false;
 const actions=[];
+const hubEntry={},other={};
+const trigger={
+  click(){hubOpen=false;},
+  focus(options){assert.equal(options.preventScroll,true);actions.push('menu focus');ctx.document.activeElement=trigger;}
+};
 const ctx={
   state:'world',_popout:null,
   kbOverlays:()=>overlay?[{t:{el:overlay}}]:[],
   kbVisible:el=>Boolean(el&&el.visible!==false),
   closeCityMenu(){actions.push('menu');menu=null;},
+  setHubMenuOpen(open){hubOpen=open;},
   show(name){actions.push(name);ctx.state=name;},
   get cityMenuEl(){return menu;},
   get _teleMode(){return teleMode;},
-  document:{getElementById:id=>({
+  document:{activeElement:other,getElementById:id=>({
     chatWidget:chat?{style:{display:'block'},classList:{contains:()=>false}}:null,
-    cwToggle:chat,wbTele:tele,world:{querySelectorAll:()=>[]}
+    cwToggle:chat,wbTele:tele,world:{querySelectorAll:()=>[]},
+    hubMenu:{classList:{contains:()=>hubOpen},contains:el=>el===hubEntry||el===trigger},
+    menuBtn:trigger
   })[id]}
 };
 vm.createContext(ctx);
@@ -41,4 +49,15 @@ ctx.state='world';
 menu={isConnected:false};
 ctx.kbStep();
 assert.equal(ctx.state,'home','an old disconnected menu does not consume Backspace');
+hubOpen=true;
+ctx.document.activeElement=hubEntry;
+ctx.kbStep();
+assert(!hubOpen);
+assert.equal(ctx.document.activeElement,trigger,'Back from inside the Hub Menu restores focus to its launcher');
+assert.equal(actions.at(-1),'menu focus');
+hubOpen=true;
+ctx.document.activeElement=other;
+ctx.kbStep();
+assert(!hubOpen);
+assert.equal(ctx.document.activeElement,other,'no focus is stolen from outside the Hub Menu');
 console.log('World Map keyboard back dismisses one layer at a time');
