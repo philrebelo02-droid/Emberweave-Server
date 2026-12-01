@@ -30568,6 +30568,8 @@ function worldZoomBounds(zone){
 }
 function applyWorldZoom(){ const inner=document.getElementById('wzoneInner'), zone=document.getElementById('wzone'); if(typeof mapViewChangedSoon==='function') mapViewChangedSoon();   /* v1124: zooming out loads the new tiles */
   if(inner){ inner.style.zoom=worldZoom;
+    const pinZoom=String(1/Math.max(0.05,worldZoom||1));
+    inner.querySelectorAll('#telePin,#coordPin').forEach(pin=>{ pin.style.zoom=pinZoom; });
     /* v1227: a piece = one square (--wm-sq world px); its tap box is never under 28 screen px; labels read at 10-13 screen px whatever
        the zoom, and hide when more than WM_LABEL_MAX_SQ squares fit across (neighbours' names would run together) */
     { const sq=WORLD_W/GRID_COLS, fontPx=Math.max(10,Math.min(13,10*worldZoom));
@@ -30594,7 +30596,7 @@ function centerOnCastle(zone){ zone=zone||document.getElementById('wzone'); if(!
   const p=myCastlePos(), fx=p.x/100, fy=p.y/100;
   zone.scrollLeft=WORLD_W*worldZoom*fx - zone.clientWidth/2; wzSetTop(zone,fy*WORLD_H-zone.clientHeight/2/worldZoom); }
 // zoom toward a screen point (mouse cursor / pinch centre) so that point stays put under the finger/cursor
-function worldZoomTo(nz, clientX, clientY){ setTimeout(()=>{ try{ document.querySelectorAll('#telePin,#coordPin').forEach(el=>{ el.style.zoom=String(1/Math.max(0.05,worldZoom||1)); }); }catch(e){} },0);   /* v1249: the map pins keep their screen size while zooming */ const zone=document.getElementById('wzone'); if(!zone)return;
+function worldZoomTo(nz, clientX, clientY){ const zone=document.getElementById('wzone'); if(!zone)return;
   const bounds=worldZoomBounds(zone);
   nz=Math.max(bounds.min,Math.min(bounds.max,+nz));
   if(nz===worldZoom){ applyWorldZoom(); return; }
