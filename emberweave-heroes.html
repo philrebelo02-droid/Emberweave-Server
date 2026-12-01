@@ -30524,10 +30524,15 @@ function mapFarMarks(inner,on){ let lay=inner.querySelector('#wFarMarks');
   if(!on){ if(lay) lay.remove(); return; }
   if(!lay){ lay=document.createElement('div'); lay.id='wFarMarks'; lay.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:6'; inner.appendChild(lay); }
   const me=myCastlePos(), tg=mapFarTargets(), sc=(1/worldZoom).toFixed(4);
-  const key=sc+'|'+me.x+','+me.y+'|'+tg.map(t=>t.x+','+t.y).join(';'); if(lay.dataset.key===key) return; lay.dataset.key=key;
+  const key=LANG.cur+'|'+_teleMode+'|'+sc+'|'+me.x+','+me.y+'|'+tg.map(t=>t.x+','+t.y).join(';'); if(lay.dataset.key===key) return; lay.dataset.key=key;
   lay.innerHTML=tg.map(t=>`<div class="wfarMark tgt" style="left:${t.x}%;top:${t.y}%;transform:scale(${sc})" data-x="${t.x}" data-y="${t.y}"></div>`).join('')
     +`<div class="wfarMark me" style="left:${me.x}%;top:${me.y}%;transform:scale(${sc})" data-x="${me.x}" data-y="${me.y}"></div>`;
-  lay.querySelectorAll('.wfarMark').forEach(el=>{ el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; mapZoomCloseAt(+el.dataset.x,+el.dataset.y); }; }); }
+  lay.querySelectorAll('.wfarMark').forEach(el=>{
+    const x=+el.dataset.x,y=+el.dataset.y,c=coordOf(x,y);
+    const prefix=el.classList.contains('me')?ewT('wmap.you_tag')+' · ':'';
+    worldMapTarget(el,prefix+ewT('wmap.go_to_coord')+' X'+c.cx+' Y'+c.cy);
+    el.onclick=e=>{ e.stopPropagation(); if(!_teleMode) mapZoomCloseAt(x,y); };
+  }); }
 // cells that already hold a real castle / mine / the World Tree — teleport ghosts skip these
 // v1227: every cell a castle or mine covers (FOOT x FOOT) and the World Tree core; sea and city cells come from REALM_MAP (teleSquareFree)
 function occupiedCells(){ const s=new Set(); const add=(x,y)=>{ if(x!=null&&y!=null) for(const k of REALM_MAP.GEO.footKeys(x,y)) s.add(k); };
