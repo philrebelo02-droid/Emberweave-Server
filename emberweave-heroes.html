@@ -33513,6 +33513,23 @@ function openGuildManage(){ const g=GS.guild; if(!g)return; const s=modalShell()
 /* v780b - `seed` is a banner to open on instead of the guild's stored one. The cropper uses it to
    hand back the crop you just chose without this function having to rebuild and re-bind its own
    rows. */
+async function saveGuildBanner(s,button,banner){
+  const token=ACC.token, guildId=GS.guild?.id, guildEpoch=_guildMembershipEpoch;
+  if(!token||!guildId||button.disabled) return;
+  button.disabled=true;
+  try{
+    let reply=null;
+    try{ reply=await api('/api/guild/banner','POST',{banner:{...banner}}); }catch(e){}
+    if(ACC.token!==token||GS.guild?.id!==guildId||guildEpoch!==_guildMembershipEpoch||state!=='guild'||!s.ov.isConnected||!s.body.contains(button)) return;
+    if(reply?.error||reply?.guild?.id!==guildId){
+      bannerMsg('\u26a0 '+escapeHTML((reply?.error&&langMsg(reply.error))||ewT('net.connection_lost')));
+      return;
+    }
+    GS.guild=reply.guild; syncLocalGuild();
+    s.close(); bannerMsg('\uD83C\uDFF4 '+ewT('guild.banner_set'));
+    renderGuild();
+  }finally{ button.disabled=false; }
+}
 function openGuildBanner(seed){
   const g=GS.guild; if(!g) return;
   const cur=Object.assign({shape:0,emblem:0,color:0,img:null}, g.banner||{}, seed||{});
@@ -33649,13 +33666,8 @@ function openGuildBanner(seed){
       cur.img=out; s.close(); openGuildBanner(cur); };
   }
 
-  s.body.querySelector('#gbSave').onclick=async()=>{
-    const d=await api('/api/guild/banner','POST',{banner:cur});
-    if(d&&d.error){ bannerMsg('\u26a0 '+escapeHTML(langMsg(d.error))); return; }
-    if(d&&d.guild){ GS.guild=d.guild; syncLocalGuild(); }
-    s.close(); bannerMsg('\uD83C\uDFF4 '+ewT('guild.banner_set'));
-    if(state==='guild') renderGuild();
-  };
+  const save=s.body.querySelector('#gbSave');
+  save.onclick=()=>saveGuildBanner(s,save,cur);
   draw();
 }
 let guildTab='chat'; let _gChatDraft=''; let _gWasFocused=false; let _raidGen=0; let _grDraft=''; let _grFocused=false;
