@@ -31128,7 +31128,7 @@ function drawServerMarchInfo(body,local){
     const known=new Set(local.map(m=>m.serverMineId||m.serverCityId).filter(Boolean));const extra=s.rows.filter(m=>!known.has(m.id));
     if(!extra.length){const line=document.createElement('div');line.textContent=ewT('march.no_extra_trips');box.appendChild(line);}
     for(const m of extra){const line=document.createElement('div');const name=m.kind==='mine'?ewT('march.srv_mine',{n:m.level,res:m.resource?mnResName(m.resource):''}):ewT('march.city_march');   /* v1455 lockdown (citywall-watchtower "Target names") */
-      const status=m.resultPending&&s.now>=m.arriveAt?ewT('march.awaiting_result'):s.now<m.arriveAt?ewT('march.ready_in',{t:fmtDur(m.arriveAt-s.now)}):ewT('march.returning_dot',{t:fmtDur(Math.max(0,m.homeAt-s.now))});
+      const status=s.now>=m.arriveAt&&(m.stationed||m.phase==='stationed')?ewT('march.stationed'):m.resultPending&&s.now>=m.arriveAt?ewT('march.awaiting_result'):s.now<m.arriveAt?ewT('march.ready_in',{t:fmtDur(m.arriveAt-s.now)}):ewT('march.returning_dot',{t:fmtDur(Math.max(0,m.homeAt-s.now))});
       line.textContent=name+' — '+status;line.style.padding='5px 0';box.appendChild(line);if(m.kind==='city'&&m.resultPending&&s.now<m.arriveAt){const btn=document.createElement('button');btn.textContent='↩ '+ewT('march.retreat');btn.className='btn xs secondary';btn.style.minHeight='44px';btn.onclick=async()=>{
         if(btn.disabled) return;
         btn.disabled=true;
