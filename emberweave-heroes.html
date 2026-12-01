@@ -30606,8 +30606,21 @@ function worldZoomTo(nz, clientX, clientY){ setTimeout(()=>{ try{ document.query
 window.addEventListener('resize',()=>{ const zone=document.getElementById('wzone'); if(zone)worldZoomTo(worldZoom); });
 // desktop click-drag panning (added once; operates on the current world-map zone)
 let curWorldZone=null,_wdrag=false,_wsx=0,_wsy=0,_wsl=0,_wst=0,_wMoved=false;
-document.addEventListener('mousemove',(e)=>{ if(!_wdrag||!curWorldZone)return; if(Math.abs(e.ewGameX-_wsx)+Math.abs(e.ewGameY-_wsy)>6)_wMoved=true; curWorldZone.scrollLeft=_wsl-(e.ewGameX-_wsx); curWorldZone.scrollTop=_wst-(e.ewGameY-_wsy); });
-document.addEventListener('mouseup',()=>{ if(_wdrag){ _wdrag=false; if(curWorldZone)curWorldZone.style.cursor='grab'; } });
+function wmEndMouseDrag(cancelled=false){
+  if(!_wdrag) return;
+  _wdrag=false;
+  if(cancelled) _wMoved=true; // do not act on a click after an interrupted drag
+  if(curWorldZone) curWorldZone.style.cursor='grab';
+  if(_wmRebuildPending) wmFlushRebuild();
+}
+document.addEventListener('mousemove',e=>{
+  if(!_wdrag) return;
+  if(!(e.buttons&1)||!curWorldZone||!curWorldZone.isConnected){ wmEndMouseDrag(true); return; }
+  if(Math.abs(e.ewGameX-_wsx)+Math.abs(e.ewGameY-_wsy)>6) _wMoved=true;
+  curWorldZone.scrollLeft=_wsl-(e.ewGameX-_wsx); curWorldZone.scrollTop=_wst-(e.ewGameY-_wsy);
+});
+document.addEventListener('mouseup',e=>{ if(e.button===0) wmEndMouseDrag(); },{capture:true});
+window.addEventListener('blur',()=>wmEndMouseDrag(true));
 // At level 20 the server balances the four home regions and places the castle.
 // A browser save cannot choose its starting region or world coordinates.
 let _worldServerAccount='',_worldServerPending=null;
@@ -30745,7 +30758,6 @@ function wmFlushRebuild(){ clearTimeout(_wmRebuildT); _wmRebuildT=setTimeout(()=
   if(wmGestureActive()){ wmFlushRebuild(); return; } _wmRebuildPending=false; if(document.getElementById('wzone')) renderWorldMap(true); },200); }
 for(const ev of ['touchstart','touchmove','touchend','touchcancel']) document.addEventListener(ev,e=>{ _wmTouches=e.touches?e.touches.length:0; _wmTouchAt=Date.now();
   if(!_wmTouches&&_wmRebuildPending) wmFlushRebuild(); },{capture:true,passive:true});
-document.addEventListener('mouseup',()=>{ if(_wmRebuildPending) wmFlushRebuild(); },{capture:true,passive:true});
 function renderWorldMap(keepView){
   const body=document.getElementById('worldBody'); if(!body)return;
   const _oldZone=document.getElementById('wzone');
