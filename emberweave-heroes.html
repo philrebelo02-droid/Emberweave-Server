@@ -31009,19 +31009,36 @@ function openCoordSearch(){ closeCityMenu(); const cur=viewCenterCoord();
   const inp='width:66px;margin-left:5px;padding:7px;border-radius:8px;border:1px solid #33405e;background:#0e1420;color:#e6edf3;font-size:14px;text-align:center';
   ov.innerHTML=`<div style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:18px 16px;width:100%;max-width:262px;text-align:center;box-shadow:0 12px 40px #000b">
     <div style="font-weight:800;font-size:15px;margin-bottom:3px">${uiIcon('search')} ${ewT('wmap.go_to_coord')}</div>
-    <div style="font-size:11px;color:#8b98a9;margin-bottom:12px">${ewT('wmap.coord_range',{x:GRID_COLS-1,y:GRID_ROWS-1})}</div>
+    <div id="csRange" style="font-size:11px;color:#8b98a9;margin-bottom:12px">${ewT('wmap.coord_range',{x:GRID_COLS-1,y:GRID_ROWS-1})}</div>
     <div style="display:flex;gap:10px;justify-content:center;margin-bottom:14px">
-      <label style="font-size:13px;color:#9fc0d6;font-weight:700">X<input id="csX" type="number" inputmode="numeric" min="0" max="${GRID_COLS-1}" value="${cur.cx}" style="${inp}"></label>
-      <label style="font-size:13px;color:#9fc0d6;font-weight:700">Y<input id="csY" type="number" inputmode="numeric" min="0" max="${GRID_ROWS-1}" value="${cur.cy}" style="${inp}"></label>
+      <label style="font-size:13px;color:#9fc0d6;font-weight:700">X<input id="csX" type="number" inputmode="numeric" required step="1" aria-describedby="csRange" min="0" max="${GRID_COLS-1}" value="${cur.cx}" style="${inp}"></label>
+      <label style="font-size:13px;color:#9fc0d6;font-weight:700">Y<input id="csY" type="number" inputmode="numeric" required step="1" aria-describedby="csRange" min="0" max="${GRID_ROWS-1}" value="${cur.cy}" style="${inp}"></label>
     </div>
     <div style="display:flex;gap:8px"><button class="btn secondary" style="flex:1" id="csCancel">${ewT('common.cancel')}</button><button class="btn" style="flex:1" id="csGo">${ewT('common.go')}</button></div></div>`;
   document.body.appendChild(ov); const close=()=>ov.remove();
   ov.addEventListener('click',e=>{ if(e.target===ov)close(); });
   ov.querySelector('#csCancel').onclick=close;
-  const go=()=>{ const clamp=(v,n)=>Math.max(0,Math.min(n-1,parseInt(v)||0));
-    const x=clamp(ov.querySelector('#csX').value,GRID_COLS), y=clamp(ov.querySelector('#csY').value,GRID_ROWS); close(); centerOnCoord(x,y); dropCoordPin(x,y); };
+  const fields=[ov.querySelector('#csX'),ov.querySelector('#csY')], range=ov.querySelector('#csRange');
+  const paintInvalid=(field,invalid)=>{
+    field.setAttribute('aria-invalid',String(invalid));
+    field.style.borderColor=invalid?'#ff9a6b':'';
+  };
+  const go=()=>{
+    const invalid=fields.filter((field,i)=>{
+      const value=field.valueAsNumber, max=(i===0?GRID_COLS:GRID_ROWS)-1;
+      const bad=!Number.isInteger(value)||value<0||value>max;
+      paintInvalid(field,bad); return bad;
+    });
+    range.style.color=invalid.length?'#ff9a6b':'';
+    if(invalid.length){ invalid[0].focus(); return; }
+    const [x,y]=fields.map(field=>field.valueAsNumber);
+    close(); centerOnCoord(x,y); dropCoordPin(x,y);
+  };
   ov.querySelector('#csGo').onclick=go;
-  ov.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',e=>{ if(e.key==='Enter')go(); }));
+  fields.forEach(field=>{
+    field.addEventListener('input',()=>{ paintInvalid(field,false); if(!fields.some(f=>f.getAttribute('aria-invalid')==='true')) range.style.color=''; });
+    field.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); go(); } });
+  });
 }
 function raidCity(c){ CUR={mode:'raid',oppName:c.name,oppPower:c.power||0,tId:c.id||null}; startVersus(c.team,false); }   // v253: the PvP header shows both sides' power
 
