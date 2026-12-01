@@ -10,22 +10,27 @@ function el(){
   return {textContent:'',style:{},children:[],isConnected:true,appendChild(child){this.children.push(child);},replaceChildren(){this.children=[];}};
 }
 const rows=[
-  {id:'held',kind:'city',phase:'stationed',stationed:true,resultPending:false,arriveAt:1000,homeAt:2000},
+  {id:'held',kind:'city',phase:'stationed',stationed:true,garrison:true,siteName:'Ashford',siteId:'ashford',resultPending:false,arriveAt:1000,homeAt:2000},
   {id:'defend',kind:'city',phase:'stationed',defend:true,resultPending:false,arriveAt:1000,homeAt:2000},
-  {id:'out',kind:'city',phase:'outbound',resultPending:true,arriveAt:2000,homeAt:3000},
+  {id:'out',kind:'city',phase:'outbound',siteName:'Oriel',resultPending:true,arriveAt:2000,homeAt:3000},
   {id:'returning',kind:'city',phase:'returning',defend:true,resultPending:false,arriveAt:1000,homeAt:2000},
   {id:'settle',kind:'city',phase:'awaiting-resolution',resultPending:true,arriveAt:1000,homeAt:2000}
 ];
 const root=el(),ctx={
   document:{createElement:el},
   worldMarchCache:()=>({state:()=>({loaded:true,rows,now:1500})}),
-  syncWorldMarches:()=>({then(){}}),fmtDur:t=>String(t),ewT:(key,v={})=>key+(v.t?' '+v.t:'')
+  syncWorldMarches:()=>({then(){}}),fmtDur:t=>String(t),
+  siegeSiteDisplayName:(name,id)=>id==='ashford'?'Localized Ashford':name,
+  ewT:(key,v={})=>key+(v.t?' '+v.t:v.name?' '+v.name:'')
 };
 vm.createContext(ctx);vm.runInContext(page.slice(start,end),ctx);ctx.drawServerMarchInfo(root,[]);
 const [title,held,defend,out,returning,settle]=root.children[0].children;
 assert.match(held.textContent,/march\.stationed/);
 assert.match(defend.textContent,/march\.stationed/);
 assert.match(out.textContent,/march\.ready_in 500/);
+assert.match(held.textContent,/march\.l_garrison Localized Ashford/);
+assert.match(out.textContent,/march\.l_sieging Oriel/);
+assert.match(defend.textContent,/march\.city_march/);
 assert.match(returning.textContent,/march\.returning_dot 500/);
 assert.match(settle.textContent,/march\.awaiting_result/);
 assert.equal(out.children.length,1,'outbound Retreat is unchanged');
