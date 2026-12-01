@@ -30770,7 +30770,7 @@ function worldMsg(body,text,retry){ if(!body) return;
    WORLD coordinates + zoom, saved only from a zone on screen; a rebuild never runs while the map is hidden (opening it rebuilds) or
    mid-drag / mid-pinch (it waits for the gesture's end); a re-sign-in keeps the view - only the first open centres on your castle. */
 let _wmView=null,_wmTouches=0,_wmTouchAt=0,_wmRebuildPending=false,_wmRebuildT=0;
-function wmSaveView(zone){ if(!zone||!zone.isConnected||!zone.clientWidth||!zone.clientHeight||!worldZoom) return;
+function wmSaveView(zone){ if(!zone||!zone.isConnected||!zone.clientWidth||!zone.clientHeight||!worldZoom||zone._wmAccountId!==ACC.id) return;
   _wmView={x:wzLeft(zone)+zone.clientWidth/2/worldZoom,y:wzTop(zone)+zone.clientHeight/2/worldZoom,z:worldZoom,acc:ACC.id}; }
 function wmApplyView(zone,v){ if(!zone||!v) return; zone.scrollLeft=v.x*worldZoom-zone.clientWidth/2+_wmPadX; wzSetTop(zone,v.y-zone.clientHeight/2/worldZoom); }
 function wmGestureActive(){ return !!_wdrag||(_wmTouches>0&&Date.now()-_wmTouchAt<3000); }
@@ -30802,7 +30802,7 @@ function renderWorldMap(keepView){
     }
     return;
   }
-  const _keep=(keepView&&_wmView)?_wmView:null;                                   // v1231: world coordinates + zoom, never raw scroll px
+  const _keep=(keepView&&_wmView?.acc===ACC.id)?_wmView:null;                                   // v1231: world coordinates + zoom, never raw scroll px
   _wmRebuildPending=false; body.innerHTML='';
   if(ACC.token){ startCityPoll(); syncWorldMarches(false); }   // real players' castles from the server (bots only fill) - v1127: fetched by applyMapLOD at the close level only
   maybeSpawnRaid();
@@ -30830,7 +30830,7 @@ function renderWorldMap(keepView){
   body.appendChild(head);
   head.querySelector('#wmCity').onclick=()=>{ closeCityMenu(); show('home'); };        // return to your city (town)
   head.querySelector('#wmBack').onclick=()=>{ closeCityMenu(); centerOnCastle(); };   // snap the view back to your castle
-  const zone=document.createElement('div'); zone.id='wzone'; const inner=document.createElement('div'); inner.id='wzoneInner'; inner.style.width=WORLD_W+'px'; inner.style.height=WORLD_H+'px'; inner.style.background='#0c1018';
+  const zone=document.createElement('div'); zone.id='wzone'; zone._wmAccountId=ACC.id; const inner=document.createElement('div'); inner.id='wzoneInner'; inner.style.width=WORLD_W+'px'; inner.style.height=WORLD_H+'px'; inner.style.background='#0c1018';
   inner.style.marginTop=(-REALM_TOP_PX)+'px';   // v1226: lifts the realm band to the top of #wzoneClip (CSS zoom scales the margin with the map)
   const clip=document.createElement('div'); clip.id='wzoneClip'; clip.style.cssText='position:relative;overflow:hidden';
   const pictureLayer=document.createElement('div'); pictureLayer.id='worldPictureLayer'; pictureLayer.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:0';   /* v1226: its own stacking context - the tiles never cover castles or the tree */
