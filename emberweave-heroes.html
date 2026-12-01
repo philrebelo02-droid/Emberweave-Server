@@ -30610,6 +30610,13 @@ function worldZoomBounds(zone){
   const max=WM_MAX_SQ_PX/cell;   /* v1229 (Phil 30 Oct 2026, on his phone: "There should not be this many tiles in my smallest zoom in"; his PC ask "this much" was ~57 css px a square): at max zoom ONE SQUARE IS WM_MAX_SQ_PX css px on any screen (phone 844 -> ~15 across, PC 2000 -> ~35) */   /* v1228 (Phil 30 Oct 2026, screenshots ~31 then ~35 squares across: "make this the closest i can zoom in" / "this much"): max zoom = 35 squares across (was 16) */   /* v1226 (Phil 30 Oct 2026: "Final zoom in I should be able to see the tiles covering my screen. So I think 16 by 9 tiles?"): 16 squares across; a phone landscape shows ~8 down. v1227: of the GRID_COLS grid (1000), so 4.5x closer than the 220 grid */
   return {min,max:Math.max(min,max)};
 }
+function wmSyncMarchClockZoom(inner,zone){
+  const visible=wmShowMarchTimers(zone,worldZoom);
+  if(inner._wmMarchClocksVisible===visible) return;
+  inner._wmMarchClocksVisible=visible;
+  // Zoom applies immediately; the route renderer's 150ms tick alone leaves stale clocks for a frame.
+  if(document.getElementById('marchVeh')) drawMarches();
+}
 function applyWorldZoom(){ const inner=document.getElementById('wzoneInner'), zone=document.getElementById('wzone'); if(typeof mapViewChangedSoon==='function') mapViewChangedSoon();   /* v1124: zooming out loads the new tiles */
   if(inner){ inner.style.zoom=worldZoom;
     const pinZoom=String(1/Math.max(0.05,worldZoom||1));
@@ -30634,7 +30641,9 @@ function applyWorldZoom(){ const inner=document.getElementById('wzoneInner'), zo
     if(zone){ const {min,max}=worldZoomBounds(zone), span=Math.log(max/min);
       const progress=span>0?Math.max(0,Math.min(1,Math.log(worldZoom/min)/span)):0;
       inner.style.setProperty('--wm-grid-alpha',(WORLD_W/GRID_COLS*worldZoom<4?0:(.08+.10*progress)).toFixed(3)); } }
-  applyMapLOD(); }
+  applyMapLOD();
+  if(inner) wmSyncMarchClockZoom(inner,zone);
+}
 // scroll so the player's castle is centered in the viewport (castle can be anywhere in the world now)
 function centerOnCastle(zone){ zone=zone||document.getElementById('wzone'); if(!zone)return;
   const p=myCastlePos(), fx=p.x/100, fy=p.y/100;

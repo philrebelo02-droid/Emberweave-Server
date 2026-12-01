@@ -89,4 +89,13 @@ assert(labels().some(el=>el.className==='marchTimer mining'),'gathering timer is
 markers[0].getBoundingClientRect=()=>rect(92,150,108,160);
 ctx.drawMarches();
 assert(labels().some(el=>el.textContent==='3:41'),'nearby but non-overlapping marker does not hide clock');
+ctx.wmSyncMarchClockZoom(inner,zone);
+const atClosest=vehicle.children;
+ctx.worldZoom=max-0.15;ctx.wmSyncMarchClockZoom(inner,zone);
+assert.equal(vehicle.children,atClosest,'no extra redraw when staying on the same side of the threshold');
+ctx.worldZoom=max-0.45;ctx.wmSyncMarchClockZoom(inner,zone);
+assert(!labels().length,'crossing below the threshold hides all timers immediately');
+assert(vehicle.children.some(el=>el.className==='marchShipWrap'),'zoom does not hide the ships');
+ctx.worldZoom=max-0.30;ctx.wmSyncMarchClockZoom(inner,zone);
+assert(labels().some(el=>el.textContent==='3:41'),'crossing back immediately restores the live timers');
 console.log('World Map march countdowns tick under ships only at the three closest zoom levels');

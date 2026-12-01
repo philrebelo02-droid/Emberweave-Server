@@ -18,7 +18,7 @@ const ctx={
   document:{getElementById:id=>id==='wzoneInner'?inner:id==='wzone'?zone:null},
   window:{},WORLD_W:1000,WORLD_H:1000,GRID_COLS:1000,WM_PIECES_MAX_SQ:160,WM_LABEL_MAX_SQ:64,
   wmSquaresAcross:()=>100,_worldTreeControlUI:null,worldZoom:1,
-  applyMapLOD(){},closeCityMenu(){},wzSetTop(){},worldZoomBounds:()=>({min:0.6,max:50})
+  applyMapLOD(){},wmSyncMarchClockZoom(){},closeCityMenu(){},wzSetTop(){},worldZoomBounds:()=>({min:0.6,max:50})
 };
 vm.createContext(ctx);
 vm.runInContext(page.slice(start,end)+page.slice(markerStart,markerEnd),ctx);
