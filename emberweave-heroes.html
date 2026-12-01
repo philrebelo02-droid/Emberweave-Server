@@ -31135,8 +31135,8 @@ function openCoordSearch(e){
   goButton.onclick=go;
   if(opener) fields[0].focus({preventScroll:true});
   ov.addEventListener('keydown',event=>{
-    if(event.isComposing||event.keyCode===229) return;
-    if(event.key==='Escape'&&fields.includes(event.target)){ event.preventDefault(); event.stopPropagation(); close(); return; }
+    if(event.isComposing||event.keyCode===229||event.defaultPrevented) return;
+    if(event.key==='Escape'&&!event.repeat){ event.preventDefault(); event.stopPropagation(); close(); return; }
     if(event.key==='Tab'){
       const first=fields[0], last=goButton;
       if(event.shiftKey?event.target!==first:event.target!==last) return;
@@ -38810,6 +38810,8 @@ const KB={ steps:0 };
 window.addEventListener('keydown',e=>{
   if(e.key!=='Escape'&&e.key!=='Backspace') return;
   if(e.ctrlKey||e.metaKey||e.altKey||kbTyping(e)) return;
+  // This capture listener runs before the search dialog can close itself and restore focus.
+  if(e.key==='Escape'&&e.target?.closest?.('#mapMineSearch,#mapCoordSearch')) return;
   if(!(ACC&&ACC.token)) return; try{ if(authGateOpen()) return; }catch(err){}
   if(e.key==='Backspace') e.preventDefault();   // the browser never goes back in history
   if(e.repeat) return;
