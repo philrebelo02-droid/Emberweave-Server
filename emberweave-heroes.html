@@ -30612,6 +30612,11 @@ function worldZoomTo(nz, clientX, clientY){ const zone=document.getElementById('
   zone.scrollLeft=Math.max(0,Math.min(WORLD_W*worldZoom-zone.clientWidth,px*worldZoom-cx));
   zone.scrollTop=Math.max(0,Math.min(zone.scrollHeight-zone.clientHeight,(py-REALM_TOP_PX)*worldZoom+_wmPadY-cy)); applyMapLOD(); }
 window.addEventListener('resize',()=>{ const zone=document.getElementById('wzone'); if(zone)worldZoomTo(worldZoom); });
+function wmHandleWheel(e){
+  if(!e.deltaY) return; // leave horizontal scrolling to the map's native viewport
+  e.preventDefault(); closeCityMenu();
+  worldZoomTo(worldZoom*(e.deltaY<0?1.12:1/1.12),e.ewGameX,e.ewGameY);
+}
 // desktop click-drag panning (added once; operates on the current world-map zone)
 let curWorldZone=null,_wdrag=false,_wsx=0,_wsy=0,_wsl=0,_wst=0,_wMoved=false;
 function wmEndMouseDrag(cancelled=false){
@@ -30898,7 +30903,7 @@ function renderWorldMap(keepView){
   zone.addEventListener('click',(e)=>{ closeCityMenu();
     if(_teleMode && !_wMoved){ const p=tapToWorldPct(zone, e.ewGameX, e.ewGameY); teleportPlace(p.x,p.y); } });
   wmSiegeWire(zone,inner);   // v1235: hover sword + click panel on every city, oasis and the World Tree
-  zone.addEventListener('wheel',(e)=>{ e.preventDefault(); closeCityMenu(); worldZoomTo(worldZoom*(e.deltaY<0?1.12:1/1.12), e.ewGameX, e.ewGameY); },{passive:false});
+  zone.addEventListener('wheel',wmHandleWheel,{passive:false});
   let _pd=0,_pz=1; const tdist=(e)=>Math.hypot(e.touches[0].ewGameX-e.touches[1].ewGameX, e.touches[0].ewGameY-e.touches[1].ewGameY);
   zone.addEventListener('touchstart',(e)=>{ if(e.touches.length===2){ _pd=tdist(e); _pz=worldZoom; closeCityMenu(); } },{passive:true});
   zone.addEventListener('touchmove',(e)=>{ if(e.touches.length===2 && _pd>0){ e.preventDefault(); const d=tdist(e), mx=(e.touches[0].ewGameX+e.touches[1].ewGameX)/2, my=(e.touches[0].ewGameY+e.touches[1].ewGameY)/2; worldZoomTo(_pz*(d/_pd), mx, my); } },{passive:false});
