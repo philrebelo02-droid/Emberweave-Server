@@ -193,7 +193,9 @@ async function main() {
     await page.locator('#tpClose').tap();
     const grid = page.locator('#wbGrid');
     assert.equal(await grid.getAttribute('aria-pressed'), 'true');
-    await grid.tap();
+    await page.evaluate(() => { window.gridControlBefore = document.querySelector('#wbGrid'); window.gridZoneBefore = document.querySelector('#wzone'); });
+    await grid.press('Space');
+    assert.ok(await page.evaluate(() => document.activeElement === window.gridControlBefore && document.querySelector('#wzone') === window.gridZoneBefore));
     assert.equal(await grid.getAttribute('aria-pressed'), 'false');
     assert.equal(await page.locator('.wmGridOverlay').count(), 0);
     await grid.tap();

@@ -30780,6 +30780,16 @@ function worldMsg(body,text,retry){ if(!body) return;
    you left for the city / a battle) they are 0,0, so the map came back on the open sea at its top-left corner. The view is now kept as
    WORLD coordinates + zoom, saved only from a zone on screen; a rebuild never runs while the map is hidden (opening it rebuilds) or
    mid-drag / mid-pinch (it waits for the gesture's end); a re-sign-in keeps the view - only the first open centres on your castle. */
+function wmSetGridOverlay(inner,enabled,button){
+  if(button) button.setAttribute('aria-pressed',String(enabled));
+  const existing=inner.querySelector('.wmGridOverlay');
+  if(!enabled){ if(existing) existing.remove(); return; }
+  if(existing) return;
+  const go=document.createElement('div'); go.className='wmGridOverlay';   // v1227: over the grid's own band (GRID_COLS x GRID_ROWS)
+  go.style.cssText=`inset:auto;left:0;width:100%;top:${REALM_MAP.GEO.Y0}%;height:${GRID_ROWS*GRID_CELL}%;background-size:${100/GRID_COLS}% ${100/GRID_ROWS}%`;
+  const gm=wmGridCityMask(); if(gm){ for(const p of ['webkitMaskImage','maskImage']) go.style[p]='url("'+gm+'")'; for(const p of ['webkitMaskSize','maskSize']) go.style[p]='100% 100%'; for(const p of ['webkitMaskRepeat','maskRepeat']) go.style[p]='no-repeat'; }
+  inner.insertBefore(go,inner.querySelector('#worldTreeTerrain'));
+}
 function wmCtlPreferenceKey(accountId){
   return accountId==null||accountId===''?'ew.wmCtlHidden:guest':'ew.wmCtlHidden:account:'+accountId;
 }
@@ -30877,11 +30887,7 @@ function renderWorldMap(keepView){
     for(let cy=0;cy<GRID_ROWS;cy++) for(let cx=0;cx<GRID_COLS;cx++){ const z=REALM_MAP.landZone(cx,cy); if(!z) continue;
       if(zoneAccessible(z)){ g.fillStyle=TELE_TINT_OK; g.fillRect(cx,cy,1,1); open++; } else { g.fillStyle=TELE_TINT_NO; g.fillRect(cx,cy,1,1); veiled++; } }
     cv.dataset.veiled=String(veiled); cv.dataset.open=String(open); cv.style.cssText=`position:absolute;left:0;top:${REALM_MAP.GEO.Y0}%;width:100%;height:${GRID_ROWS*GRID_CELL}%;z-index:1;pointer-events:none`; inner.appendChild(cv); }
-  // optional grid overlay across the whole world
-  if(G.showGrid!==false){ const go=document.createElement('div'); go.className='wmGridOverlay';   // v1227: over the grid's own band (GRID_COLS x GRID_ROWS)
-    go.style.cssText=`inset:auto;left:0;width:100%;top:${REALM_MAP.GEO.Y0}%;height:${GRID_ROWS*GRID_CELL}%;background-size:${100/GRID_COLS}% ${100/GRID_ROWS}%`;
-    const gm=wmGridCityMask(); if(gm){ for(const p of ['webkitMaskImage','maskImage']) go.style[p]='url("'+gm+'")'; for(const p of ['webkitMaskSize','maskSize']) go.style[p]='100% 100%'; for(const p of ['webkitMaskRepeat','maskRepeat']) go.style[p]='no-repeat'; }
-    inner.appendChild(go); }
+  wmSetGridOverlay(inner,G.showGrid!==false);
   // The landmark is part of the terrain at the same world coordinates at every picture level.
   // Feather only its outer edge; the middle preserves the tree, rooted stone and contact shadow.
   const treeTerrain=document.createElement('img'); treeTerrain.id='worldTreeTerrain';   // 30 Oct 2026 (Phil: 'sometimes a flash of the full tree appears'): no default frame - world-tree-art.js shows the current stage only (wt_28 only if no stage arrives)
@@ -30970,7 +30976,8 @@ function renderWorldMap(keepView){
   drawMarches();
   head.querySelector('#wbInfo').onclick=openMarchInfo;
   head.querySelector('#wbTele').onclick=toggleTeleMode;
-  head.querySelector('#wbGrid').onclick=()=>{ G.showGrid=(G.showGrid===false); saveG(); renderWorldMap(true); };
+  const gridButton=head.querySelector('#wbGrid');
+  gridButton.onclick=()=>{ G.showGrid=(G.showGrid===false); wmSetGridOverlay(inner,G.showGrid,gridButton); saveG(); };
   head.querySelector('#wbShield').onclick=openShield;
   updateChatVisibility();
   /* v1231: the view is put back at once (a touch arriving before the next frame zoomed around the new zone's 0,0) and once more after
