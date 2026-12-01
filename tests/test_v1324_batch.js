@@ -16,7 +16,7 @@ vm.runInContext(EDPR + '\n' + src + '\nthis.wallHitPct=wallHitPct; this.patronWa
 ck('EDP wall damage climbs to +10 points at EDP 15 (EDP 3 +2, EDP 9 +6), none before EDP', [0, 3, 9, 15].map(e => ctx.patronWallBonus({ edp: e })).join() === '0,2,6,10');
 ck('added, not a percent: an EDP 15 full line hits 20 % ("So an EDP15 player does 20% damage") - 5 full hits destroy a castle', ctx.wallHitPct(5, 0, 0, ctx.patronWallBonus({ edp: 15 })) === 20);
 ck('a smaller line takes its share of the bonus (3 heroes: 6 + 6 = 12 %), and the Academy mitigation applies to the total', ctx.wallHitPct(3, 0, 0, 10) === 12 && Math.abs(ctx.wallHitPct(5, 44, 40, 10) - 16) < 1e-9);
-ck('City wall recovers faster at EDP 2 / 5 / 8 / 10 (Phil\'s chart: 10 / 22 / 35 / 50 %): 4.4 / 4.88 / 5.4 / 6 % an hour', [1, 2, 5, 8, 10].map(e => Math.round(ctx.wallRegenRate({ edp: e }) * 100) / 100).join() === '4,4.4,4.88,5.4,6');
+ck('City wall recovers faster at EDP 2 / 5 / 8 / 10 (Phil\'s chart: 10 / 22 / 35 / 50 %): 3.67 / 4.07 / 4.5 / 5 % an hour', [1, 2, 5, 8, 10].map(e => Math.round(ctx.wallRegenRate({ edp: e }) * 100) / 100).join() === '3.33,3.67,4.07,4.5,5');
 ck('the attack passes the attacker\'s EDP bonus to the wall', /wallHit\(d,ids\.length,Date\.now\(\),ledPlayerLevel\(ensureLedger\(me\)\),patronWallBonus\(me\)\)/.test(srv) && !/patronWallBonus/.test(oldSrv));
 const B = require(path.join(ROOT, 'server', 'patron-benefits.js')); const PB = B.PATRON_BENEFITS || B;
 ck('the EDP chart lists the wall damage at every level', [1, 15].every(e => (PB.edp[e] || []).some(s => /wall damage/.test(s))) && PB.edp[15].some(s => /\+10% wall damage/.test(s)));

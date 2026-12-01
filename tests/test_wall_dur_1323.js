@@ -17,12 +17,12 @@ const ctx = vm.createContext({ Math, Number, Object, Set, Date,
   worldBlockedKeys: () => new Set(['a', 'b']) });
 vm.runInContext(src + '\nthis.wallDur=wallDur; this.wallView=wallView; this.wallHit=wallHit; this.WALL_DUR=WALL_DUR; this.wallHitPct=wallHitPct; this.cityLevel=cityLevel;', ctx);
 const H = 3600000, t0 = 1e12;
-ck('the numbers are Phil\'s: +4 % an hour, repair +25 % for 200 diamonds', ctx.WALL_DUR.regenPerHour === 4 && ctx.WALL_DUR.repairPct === 25 && ctx.WALL_DUR.repairCost === 200);
+ck('the numbers are Phil\'s: full natural repair in 30 hours, paid repair +25 % for 200 diamonds', ctx.WALL_DUR.regenPerHour === 100 / 30 && ctx.WALL_DUR.repairPct === 25 && ctx.WALL_DUR.repairCost === 200);
 const u = { worldLocation: { region: 'r1', x: 5, y: 6 } };
 ck('a new wall stands at 100 %', ctx.wallDur(u, t0).pct === 100);
-u.wallDur = { pct: 50, t: t0 }; ck('it regenerates 4 % an hour (50 % -> 60 % after 2.5 h)', Math.abs(ctx.wallDur(u, t0 + 2.5 * H).pct - 60) < 1e-9);
+u.wallDur = { pct: 50, t: t0 }; ck('it regenerates 100/30 % an hour (50 % -> 60 % after 3 h)', Math.abs(ctx.wallDur(u, t0 + 3 * H).pct - 60) < 1e-9);
 u.wallDur = { pct: 98, t: t0 }; ck('and never past 100 %', ctx.wallDur(u, t0 + 10 * H).pct === 100);
-u.wallDur = { pct: 50, t: t0 }; const v = ctx.wallView(u, t0); ck('the view says when it is full (50 % -> 12.5 h)', v.fullInMs === 12.5 * H && v.pct === 50);
+u.wallDur = { pct: 50, t: t0 }; const v = ctx.wallView(u, t0); ck('the view says when it is full (50 % -> 15 h)', v.fullInMs === 15 * H && v.pct === 50);
 ck('a won attack takes Phil damage by line size ("Attacks do 10%"): 5 heroes 10 %, 4 8 %, 3 6 %, 2 4 %, 1 2 %', [5, 4, 3, 2, 1].map(n => ctx.wallHitPct(n)).join() === '10,8,6,4,2');
 u.wallDur = { pct: 45, t: t0 }; const r1 = ctx.wallHit(u, 5, t0); ck('a 5-hero line takes 10 % (45 -> 35) and the castle stays', r1 === null && u.wallDur.pct === 35 && u.worldLocation.x === 5);
 u.wallDur = { pct: 45, t: t0 }; ctx.wallHit(u, 3, t0); ck('a 3-hero line takes 6 % (45 -> 39)', u.wallDur.pct === 39);

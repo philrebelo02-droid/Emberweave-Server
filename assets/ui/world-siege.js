@@ -11,7 +11,7 @@
                               Durrakh is ~40 squares across, so a centre rule would put most of it out of reach of any castle)
      CELLS_PER_GUARD_LV  150  every site is held by the mine guardians' five-monster lineup (mineGarrison) at guard level
                               clamp(round(site squares / 150), 1, 10): Hollin 2, Ashford 5, Durrakh 10, oases 1, World Tree 1
-     PROTECT_MS          1 h  after a seize nobody else can take the site for an hour (a won fight is recorded, the site stays)
+     PROTECT_MS         12 h  after a city seize nobody else can take the city. Oases/tree retain 1 h.
      HELD_DEFENDERS      v1237: a held site is defended by its garrison lines; with no line there (none sent, all recalled) by its NPC guards
      OWN_SITE            refused   you cannot ATTACK a site your guild already holds - you send a Defense (garrison) line instead (v1237) */
 /* v1237 CITY GARRISON (Phil 31 Oct 2026: "my troop should not return when i capture it, it should remain in the [city]. it should say
@@ -22,7 +22,7 @@
      CAPITAL_CAP   10   lines in a capital
      CAPITALS           PHIL NAMED THE CAPITALS (31 Oct 2026: "orriel, hallowrime, lanternmere, durrakh are capitols"):
                         Durrakh 1504, Oriel 1212, Hallowrime 983, Qasrim 849 (Ashford 781 is fifth) */
-const RANGE_SQUARES=20, CELLS_PER_GUARD_LV=150, PROTECT_MS=3600000, MAX_GUARD_LV=10;
+const RANGE_SQUARES=20, CELLS_PER_GUARD_LV=150, PROTECT_MS=12*3600000, MAX_GUARD_LV=10;
 const ATTACK_SPEED=2;   // v1248 (Phil 1 Nov: "attack times for buildings to be 2x the speed for the distance. Since you attack the center"): siege marches to a city, oasis or the World Tree
 const GARRISON_CAP=8, CAPITAL_CAP=10, CAPITALS=Object.freeze(['city-oriel','city-hallowrime','city-lanternmere','city-durrakh']);
 function realm(){ return root.EmberweaveRealm||(typeof require==='function'?require('../../world-realm.js'):null); }
@@ -80,6 +80,11 @@ function siegeSiteName(site,translate){
   if(site.kind==='oasis'&&/^oasis-(nw|ne|sw|se)$/.test(site.id)) return translate('world2.'+site.id.replace('-','_'));
   return site.name;
 }
+function protectionMs(site){ return site?.kind==='city'?PROTECT_MS:3600000; }
+function protectionClock(ms){
+  const minutes=Math.max(0,Math.ceil(ms/60000));
+  return {h:Math.floor(minutes/60),m:String(minutes%60).padStart(2,'0')};
+}
 function refusal(o,translate){ const {site,castle,holder,me,now,freeMarch}=o||{};
   if(!site) return translate ? translate('err.no_such_site') : 'No such site.';
   if(!castle) return translate ? translate('siege.castle_not_placed') : 'Your castle is not on the World Map yet.';
@@ -89,12 +94,17 @@ function refusal(o,translate){ const {site,castle,holder,me,now,freeMarch}=o||{}
   if(d>RANGE_SQUARES) return translate ? translate('siege.target_distance',{name,n:d,range:RANGE_SQUARES}) : site.name+' is '+d+' squares away - march from within '+RANGE_SQUARES+' squares.';
   if(holder&&ownedBy(holder,me)) return translate ? translate(holder.type==='guild'?'siege.target_held_guild':'siege.target_held_you',{name}) : (holder.type==='guild'?'Your guild':'You')+' already hold'+(holder.type==='guild'?'s ':' ')+site.name+'.';
   if(holder&&Number.isFinite(holder.protectedUntil)&&holder.protectedUntil>now) {
-    const m=Math.ceil((holder.protectedUntil-now)/60000);
+    const left=holder.protectedUntil-now;
+    if(site.kind==='city'){
+      const {h,m}=protectionClock(left);
+      return translate ? translate('siege.target_protected_hm',{name,h,m}) : site.name+' was just taken - it is protected for '+h+'h '+m+'m.';
+    }
+    const m=Math.ceil(left/60000);
     return translate ? translate('siege.target_protected',{name,m}) : site.name+' was just taken - it is protected for '+m+' more min.';
   }
   if(freeMarch===false) return translate ? translate('siege.armies_out') : 'All your armies are out.';
   return null; }
 const api={RANGE_SQUARES,CELLS_PER_GUARD_LV,PROTECT_MS,MAX_GUARD_LV,GARRISON_CAP,CAPITAL_CAP,CAPITALS,sites,byId,atCell,atPoint,distance,inRange,guardNode,
-  ATTACK_SPEED,holderOf,ownedBy,refusal,slug,isCapital,garrisonCap,garrisonCount,garrisonLabel,garrisonRefusal,siegeSiteName};
+  ATTACK_SPEED,holderOf,ownedBy,refusal,protectionMs,protectionClock,slug,isCapital,garrisonCap,garrisonCount,garrisonLabel,garrisonRefusal,siegeSiteName};
 if(typeof module==='object'&&module.exports) module.exports=api; else root.EmberweaveWorldSiege=api;
 })(typeof globalThis==='object'?globalThis:this);

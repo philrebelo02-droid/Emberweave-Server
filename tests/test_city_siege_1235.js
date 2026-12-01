@@ -75,7 +75,7 @@ function moduleChecks() {
   ok(true, 'every site square maps back to its site');
   const t = SG.byId('tree'); ok(t && t.cells.length === 14 * 14 && Math.abs(t.x - RLM.META.tree.cx * RLM.GEO.CELL) < 1e-9, 'the World Tree site is its 14 x 14 core, centred on the trunk');
   const c = SG.byId('city-durrakh'); ok(c && c.guardLevel === 10 && SG.byId('city-hollin').guardLevel === 2 && SG.byId('oasis-nw').guardLevel === 1, 'guards scale with size (Durrakh 10, Hollin 2, an oasis 1)');
-  ok(SG.RANGE_SQUARES === 20 && SG.PROTECT_MS === 3600000, 'defaults: 20 squares, 1 h protection');
+  ok(SG.RANGE_SQUARES === 20 && SG.PROTECT_MS === 12 * 3600000 && SG.protectionMs(c) === SG.PROTECT_MS && SG.protectionMs(t) === 3600000, '20 squares, 12 h for cities, 1 h for event sites');
   const s = SG.byId('oasis-nw'), near = { x: s.x, y: s.y + 0.5 }, now = Date.now(), held = { type: 'player', id: 'u1', name: 'A', protectedUntil: now + 600000 };
   // v1237: every attacker below is in a guild (a guild-less player is refused first - test_city_garrison_1237)
   ok(/protected for 10 more min/.test(SG.refusal({ site: s, castle: near, holder: held, me: { id: 'u2', guildId: 'g2' }, now })) && /already hold/.test(SG.refusal({ site: s, castle: near, holder: held, me: { id: 'u1', guildId: 'g9' }, now }))
@@ -147,7 +147,7 @@ async function serverChecks() {
     const st = await S.req('GET', '/api/world/state', null, p2.token, p2.ip);
     ok(st.body.sieges && st.body.sieges.sites[site.id] && st.body.sieges.sites[site.id].name === 'Ember Hold', 'after a restart the world read shows ' + site.name + ' held by Ember Hold (to another player)');
     const disk = JSON.parse(fs.readFileSync(S.db, 'utf8'));
-    ok(disk.worldSieges && disk.worldSieges.sites[site.id] && disk.worldSieges.sites[site.id].id === p1.guildId, 'the holder is in the saved world file (backed up with the world)');
+    ok(disk.worldSieges && disk.worldSieges.sites[site.id] && disk.worldSieges.sites[site.id].id === p1.guildId && disk.worldSieges.sites[site.id].protectedUntil - disk.worldSieges.sites[site.id].since === 12 * 3600000, 'the holder and 12 h bubble is in the saved world file (backed up with the world)');
     out.p1 = p1; out.p2 = p2; out.S = S; out.A = A;
     return out;
   } catch (e) { await S.stop(); console.error(S.log().slice(-1500)); throw e; }

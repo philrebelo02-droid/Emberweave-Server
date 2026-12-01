@@ -5591,11 +5591,11 @@ const PATRON_EDP_ROWS=Object.freeze({   // index = EDP level 0-15
 /* v1323 CITY WALL DURABILITY (Phil 9 Nov 2026: "make a third tab called city wall. The city wall will have durability, when the durability hits
    zero percent the castle is destroyed and randomly teleported to another location in the region. The city wall will regenerate about 4% city
    wall health per hour, on this same tab there will be an option to repair wall (200 diamonds per 25% wall heal) to speed it up, and a buy
-   attacks option"). u.wallDur={pct,t}: regen 4 %/h computed on read; every city attack a player WINS against this castle takes the wall down
+   attacks option"). u.wallDur={pct,t}: regen 100/30 %/h computed on read; every city attack a player WINS against this castle takes the wall down
    by its line's size (Phil 9 Nov: "A players attacks should do 8% damage to wall naturally per hero missing when the line hits the wall reduces
    the damage ... 5 heroes 8% / 4 heroes 6% / 3 heroes 4% / 2 heroes 2% / 1 heroes 1%"); at 0 % the castle moves to a random open square of
    its own region and the wall is rebuilt. */
-const WALL_DUR=Object.freeze({ regenPerHour:4, hitByLine:[0,2,4,6,8,10], repairPct:25, repairCost:200 });   /* Phil 9 Nov (later): "Make attacks do 10%" - 5 heroes 10 %, -2 % per missing hero */   /* hitByLine[heroes in the attacking line] */
+const WALL_DUR=Object.freeze({ regenPerHour:100/30, hitByLine:[0,2,4,6,8,10], repairPct:25, repairCost:200, freeRepairPct:5, freeRepairCooldownMs:3600000 });   /* Phil 9 Nov (later): "Make attacks do 10%" - 5 heroes 10 %, -2 % per missing hero */   /* hitByLine[heroes in the attacking line] */
 /* v1323 (Phil 9 Nov: "Later city level will play a part in mitigating damage" / "If your city level(academy) is higher than the players level it
    reduces damage taken by 10% per level above" / "If you academy level is 44 and the player that hits your wall is level 40 you reduce ... 40%"): each
    level the defender's Academy stands above the ATTACKER'S PLAYER LEVEL takes 10 % off the hit, at most 90 % off. */
@@ -5610,8 +5610,18 @@ function wallDur(u,now=Date.now()){ let w=u.wallDur; if(!w||typeof w!=='object'|
   const t=Number.isFinite(+w.t)?+w.t:now; if(now>t){ w.pct=Math.min(100,(+w.pct)+wallRegenRate(u)*(now-t)/3600000); w.t=now; } else w.t=Math.max(t,now);
   w.pct=Math.max(0,Math.min(100,+w.pct)); return w; }
 function wallView(u,now=Date.now()){ const rr=wallRegenRate(u), s=u&&u.wallDur, w=(s&&Number.isFinite(+s.pct))?{pct:Math.min(100,(+s.pct)+(now>(+s.t||now)?rr*(now-(+s.t))/3600000:0))}:{pct:100};   /* read-only: a ledger read stores nothing */
+  const fullInMs=w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000);
   return { pct:Math.round(w.pct*10)/10, regenPerHour:Math.round(rr*100)/100, edpWallBonus:patronWallBonus(u),
-  repairPct:WALL_DUR.repairPct, repairCost:WALL_DUR.repairCost, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs:w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000), fellAt:+u.wallFellAt||0 }; }
+  repairPct:WALL_DUR.repairPct, repairCost:WALL_DUR.repairCost, freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, fellAt:+u.wallFellAt||0 }; }
+function wallFreeRepair(u,now=Date.now()){
+  const view=wallView(u,now);
+  if(view.freeRepairAt>now) return {ok:false,code:'cooldown',error:'Free wall repair is on cooldown.',nextAt:view.freeRepairAt,wall:view};
+  if(view.fullInMs===0) return {ok:false,code:'full',error:'Your wall is at full strength.',wall:view};
+  const w=wallDur(u,now);
+  w.pct=Math.min(100,w.pct+WALL_DUR.freeRepairPct);
+  u.wallFreeAt=now+WALL_DUR.freeRepairCooldownMs;
+  return {ok:true,wall:wallView(u,now),ledger:ledgerView(u)};
+}
 /* a won attack on this castle by a line of n heroes: the wall loses wallHitPct(n); at 0 the castle is destroyed and moved (returns the new square, else null) */
 function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0){ if(!d||d.isNpc) return null; const w=wallDur(d,now); w.pct=Math.max(0,w.pct-wallHitPct(n,cityLevel(d),atkLv,bonus));
   if(w.pct>0) return null; const loc=d.worldLocation; if(!loc||!WORLD_LOCATION.REGIONS[loc.region]) { w.pct=100; return null; }
@@ -8943,6 +8953,10 @@ async function api(req,res,url){
       led.gems-=c; w.pct=Math.min(100,w.pct+WALL_DUR.repairPct);
       ledTx(me,'wall:repair',{gems:-c,pct:WALL_DUR.repairPct}); return {ok:true, wall:wallView(me), ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  if(p==='/api/wall/free-repair' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const out=durableCommit(me,me.id+':wallfree:'+reqId,u=>wallFreeRepair(u));
+    return send(res,out.storageFailed?503:out.code==='cooldown'?429:out.ok===false?400:200,out); }
   /* v1092 EGP / EDP routes (blueprint 25) */
   if(p==='/api/patron/buy-attacks' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
@@ -11024,7 +11038,7 @@ async function api(req,res,url){
   }
   /* v1235 CITY SIEGE (first slice; blueprint 04 "CITY SIEGE v1235"). Start: a march from your castle to the site's CENTRE (the realm
      data's city centre), the same checks as a city march (owned heroes, none busy, armies-out cap, 0% HP refused), plus the site
-     rule (WORLD_SIEGE.refusal: the nearest site square within 20 squares, not your own site, not in its protection hour). The guards
+     rule (WORLD_SIEGE.refusal: the nearest site square within 20 squares, not your own site, not in its protection window). The guards
      are the mine guardians' lineup at the site's guard level; seed + squad + guards are frozen on the march. Resolve: after arrival
      the PLAYER's fight is the result (blueprint 24): the client fights the frozen fight and reports {won, digest}; the server replays
      it and a mismatch is a FLAG (battle incident + Ember cheat review), never a verdict. A win seizes the site for your guild (no
@@ -11147,7 +11161,8 @@ async function api(req,res,url){
         if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); station(); }
         else if(holder&&holder.protectedUntil>now){
           const minutes=Math.ceil((holder.protectedUntil-now)/60000);
-          note=site.name+' was taken by '+holder.name+' first - it is protected for '+minutes+' more min.';
+          const clock=WORLD_SIEGE.protectionClock(holder.protectedUntil-now);
+          note=site.name+' was taken by '+holder.name+' first - it is protected for '+(site.kind==='city'?clock.h+'h '+clock.m+'m':minutes+' more min')+'.';
           noteReasons.push({kind:'protected',minutes,holder:holder.name});
         }
         else if(!g){ note='Join a guild to take '+site.name+'.'; noteReasons.push({kind:'join-guild'}); }   // v1237: only a guild takes a site (left the guild while marching)
@@ -11157,7 +11172,7 @@ async function api(req,res,url){
             const m=worldCityMarches(owner,now).find(x=>x&&x.id===l.marchId); if(!m||m.recall) continue;
             Object.assign(m,siegeLineHome(m,now,'displaced')); sentHome++;
             if(owner!==me){ owner.pvpMail=owner.pvpMail||[]; owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held:false,t:now,marchId:m.id}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); } }
-          sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:now,protectedUntil:now+WORLD_SIEGE.PROTECT_MS,by:me.id,byName:me.name,marchId:march.id,garrison:[]};
+          sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:now,protectedUntil:now+WORLD_SIEGE.protectionMs(site),by:me.id,byName:me.name,marchId:march.id,garrison:[]};
           sieges.rev=(sieges.rev|0)+1; seized=true; station(); }
       } else if(march.defenders==='garrison'&&holder&&Array.isArray(holder.garrison)){   // v1237: the garrison held - its owners get a war mail line
         for(const uidOf of new Set(holder.garrison.map(l=>l.uid))){ const owner=other(uidOf); if(!owner) continue;
