@@ -32101,6 +32101,14 @@ function wmMarchTimerText(etaMs,mining,stationed){
   const t=fmtDur(etaMs);
   return mining?ewT('mine.mining_t',{t}):t;
 }
+const wmMarchHeading=new Map();
+function wmMarchFacing(id,dx){
+  if(Math.abs(dx)>0.01){ const facing=dx>0?'scaleX(-1)':'none'; if(id!=null) wmMarchHeading.set(id,facing); return facing; }
+  return wmMarchHeading.get(id)||'none';
+}
+function wmMarchRectsTouch(a,b,gap){
+  return b.width>0&&b.height>0&&a.left<b.right+gap&&a.right>b.left-gap&&a.top<b.bottom+gap&&a.bottom>b.top-gap;
+}
 function drawMarches(){
   const inner=document.getElementById('wzoneInner'); if(!inner)return;
   const showTimers=wmShowMarchTimers(document.getElementById('wzone'),worldZoom);
@@ -32113,7 +32121,25 @@ function drawMarches(){
   let veh=document.getElementById('marchVeh'); if(!veh){ veh=document.createElement('div'); veh.id='marchVeh'; veh.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:5'; inner.appendChild(veh); }
   const g=svg.querySelector('#marchG'); g.innerHTML=''; veh.innerHTML='';
   const now=Date.now(), home=myCastlePos();
-  worldVisualMarchRows(activeMarches()).forEach(m=>{ const far={x:m.fx,y:m.fy};
+  const rows=worldVisualMarchRows(activeMarches()), ids=new Set(rows.map(m=>m.id));
+  for(const id of wmMarchHeading.keys()) if(!ids.has(id)) wmMarchHeading.delete(id);
+  let endpointLabels;
+  function labelCovered(timer,ship,vx,vy,start,end){
+    // Only inspect marker labels during departure/arrival. Mid-route ships need no layout reads.
+    const reach=5*100/GRID_COLS;
+    if(![start,end].some(p=>Math.abs(p.x-vx)<=reach&&Math.abs(p.y-vy)<=reach)) return false;
+    endpointLabels??=Array.from(inner.querySelectorAll('.wnode.city > .wlab,.wnode.mine > .wlab'),el=>({
+      el,x:parseFloat(el.parentElement.style.left),y:parseFloat(el.parentElement.style.top),rect:null
+    }));
+    const near=endpointLabels.filter(mark=>Math.abs(mark.x-vx)<=reach&&Math.abs(mark.y-vy)<=reach);
+    if(!near.length) return false;
+    const t=timer.getBoundingClientRect(), s=ship.getBoundingClientRect();
+    return near.some(mark=>{
+      const label=mark.rect??=mark.el.getBoundingClientRect();
+      return wmMarchRectsTouch(t,label,2)||wmMarchRectsTouch(s,label,1);
+    });
+  }
+  rows.forEach(m=>{ const far={x:m.fx,y:m.fy};
     // scouting marches are private — only the scouter and the scouted ever see the ship + arrows.
     // every march in this client's list is one the player is party to (their own, or incoming to them),
     // so scouts here are correctly visible; third-party scouts are never sent to this client.
@@ -32163,8 +32189,7 @@ function drawMarches(){
           g.appendChild(ar); } }
     }
     const vx=legStart.x+(legEnd.x-legStart.x)*p, vy=legStart.y+(legEnd.y-legStart.y)*p;
-    const dx=legEnd.x-legStart.x, dy=legEnd.y-legStart.y, moving=(Math.abs(dx)+Math.abs(dy))>0.01;
-    const rot = !moving ? 'rotate(0deg)' : (dx>0 ? ('scaleX(-1) rotate('+(Math.atan2(-dy,dx)*180/Math.PI)+'deg)') : ('rotate('+(Math.atan2(-dy,-dx)*180/Math.PI)+'deg)'));
+    const facing=wmMarchFacing(m.id,legEnd.x-legStart.x);
     // v1235: the ship is about one castle (MARCH_SHIP squares), its glow and shadow scale with it (was 40 px = ~3 castles + a 7 px glow)
     const SQ=WORLD_W/GRID_COLS, shipPx=MARCH_SHIP.size*SQ, g1=(MARCH_SHIP.glow1*SQ).toFixed(2), g2=(MARCH_SHIP.glow2*SQ).toFixed(2), gs=(MARCH_SHIP.shadow*SQ).toFixed(2);
     const wrap=document.createElement('div'); wrap.className='marchShipWrap'; wrap.style.cssText='position:absolute;left:'+vx+'%;top:'+vy+'%;transform:translate(-50%,-50%);width:'+shipPx+'px;height:'+shipPx+'px';
@@ -32173,11 +32198,11 @@ function drawMarches(){
     if(!mining){   // while mining, show only the mine symbol on the node — no airship hovering the mine
       if(isAssetRef(AIRSHIP_SHEET)){
         const ship=document.createElement('div'); ship.className='marchShip';
-        ship.style.transform=rot; ship.style.filter=glow;
+        ship.style.transform=facing; ship.style.filter=glow;
         wrap.appendChild(ship);
       } else {
         const img=document.createElement('img'); img.src=AIRSHIP_IMG; img.draggable=false;
-        img.style.cssText='width:100%;height:100%;object-fit:contain;image-rendering:auto;transform-origin:center;transform:'+rot+';filter:'+glow;
+        img.style.cssText='width:100%;height:100%;object-fit:contain;image-rendering:auto;transform-origin:center;transform:'+facing+';filter:'+glow;
         wrap.appendChild(img);
       }
       veh.appendChild(wrap);
@@ -32186,12 +32211,18 @@ function drawMarches(){
     const countdown=wmMarchTimerText(etaMs,mining,stationed);
     if(!countdown) return;
     const t=document.createElement('div'); t.textContent=countdown;
-    /* v1235: the timer reads like a castle name (10 px at --wm-lab, the castle names' scale) just under the ship; while mining it sits
-       ABOVE the mine, which stays drawn on its intersection until the gather is done (Phil: "when im mining the mine dissapears") */
     t.className='marchTimer'+(mining?' mining':'');
-    t.style.cssText='position:absolute;left:'+vx+'%;top:'+vy+'%;font-size:10px;font-weight:800;color:'+col+';text-shadow:0 1px 2px #000,0 0 3px #000;white-space:nowrap;pointer-events:none;'
-      +(mining?'transform:translate(-50%,-100%) translateY(calc(var(--wm-sq,11px) * -0.6)) scale(var(--wm-lab,1));transform-origin:50% 100%'
-              :'transform:translate(-50%,0) translateY('+(shipPx*0.55).toFixed(2)+'px) scale(var(--wm-lab,1));transform-origin:50% 0'); veh.appendChild(t);
+    const text='position:absolute;font-size:10px;font-weight:400;line-height:1.1;letter-spacing:.2px;color:'+col+';text-shadow:0 0 1px #000,0 0 1px #000;white-space:nowrap;pointer-events:none;';
+    if(mining){
+      // During gathering the ship is absent and the clock sits above the working node.
+      t.style.cssText=text+'left:'+vx+'%;top:'+vy+'%;transform:translate(-50%,-100%) translateY(calc(var(--wm-sq,11px) * -0.6)) scale(var(--wm-lab,1));transform-origin:50% 100%';
+      veh.appendChild(t);
+    }else{
+      // Anchor to the actual ship box, not a translated map coordinate. Keep a six-screen-pixel gap at every eligible zoom.
+      t.style.cssText=text+'left:50%;top:calc(100% + '+(6/worldZoom).toFixed(3)+'px);transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0';
+      wrap.appendChild(t);
+      if(labelCovered(t,wrap,vx,vy,legStart,legEnd)) t.remove();
+    }
   });
 }
 /* ============================== WORLD MINES (resource nodes) ==============================

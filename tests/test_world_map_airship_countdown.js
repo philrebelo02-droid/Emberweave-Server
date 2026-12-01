@@ -3,14 +3,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const page=fs.readFileSync(process.env.WM_TIMER_SOURCE||path.join(__dirname,'..','emberweave-heroes.html'),'utf8');
 const get=(a,b)=>{const i=page.indexOf(a),j=page.indexOf(b,i);assert(i>=0&&j>i);return page.slice(i,j);};
 const constants=page.match(/const WM_MAX_SQ_PX=57, WM_ZOOM_STEP=0\.15;/);
-const make=()=>({style:{},children:[],setAttribute(){},appendChild(el){this.children.push(el);},set innerHTML(_){this.children=[];}});
+const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+const make=()=>({style:{},children:[],setAttribute(){},appendChild(el){el.parentElement=this;this.children.push(el);},
+  remove(){this.parentElement.children=this.parentElement.children.filter(el=>el!==this);},
+  getBoundingClientRect(){return this.className==='marchTimer'?rect(93,119,107,129):rect(90,90,110,113);},
+  set innerHTML(_){this.children=[];}});
+let markers=[];
+const labels=()=>vehicle.children.flatMap(el=>[el,...el.children]).filter(el=>el.className?.startsWith('marchTimer'));
 const group=make(),svg={querySelector:()=>group},vehicle=make(),zone={clientWidth:1000,clientHeight:600},inner=make();
+inner.querySelectorAll=()=>markers;
 const ctx={WORLD_W:11000,GRID_COLS:1000,REALM_H_PX:6000,worldZoom:0,Date:{now:()=>1000},
   document:{getElementById:id=>({wzone:zone,wzoneInner:inner,marchSvg:svg,marchVeh:vehicle})[id],createElement:make,createElementNS:make},
   myCastlePos:()=>({x:10,y:10}),isAssetRef:()=>false,AIRSHIP_SHEET:'',AIRSHIP_IMG:'/airship.webp',
   ewT:(key,{t})=>key+' '+t,activeMarches:()=>[
-    {fx:10.3,fy:10,dir:'out',ctype:'attack',depart:0,arrive:223000,out:223000,home:446000},
-    {fx:10.4,fy:10,dir:'in',ctype:'attack',depart:0,arrive:61000,out:61000,home:122000},
+    {id:'east',fx:10.3,fy:10.2,dir:'out',ctype:'attack',depart:0,arrive:223000,out:223000,home:446000},
+    {id:'west',fx:10.4,fy:10.2,dir:'in',ctype:'attack',depart:0,arrive:61000,out:61000,home:122000},
     {fx:10.8,fy:10,dir:'out',ctype:'mine',depart:0,reachAt:900,arrive:16000,out:900,home:16900},
     {fx:11,fy:10,dir:'out',ctype:'defend',stationed:true}],
   worldVisualMarchRows:rows=>rows
@@ -20,16 +27,35 @@ vm.runInContext((constants?.[0]||'const WM_MAX_SQ_PX=57;')+get('function worldZo
 const max=ctx.worldZoomBounds(zone).max;
 ctx.worldZoom=max-0.45;ctx.drawMarches();
 assert.equal(vehicle.children.filter(el=>el.className==='marchShipWrap').length,3,'ship markers still draw below the threshold');
-assert(!vehicle.children.some(el=>el.className?.startsWith('marchTimer')),'countdowns are hidden below the three closest zoom levels');
+assert(!labels().length,'countdowns are hidden below the three closest zoom levels');
 assert(constants,'timer threshold and zoom buttons use one step size');
 for(const offset of [0,0.15,0.30]){
   ctx.worldZoom=max-offset;ctx.drawMarches();
-  const labels=vehicle.children.filter(el=>el.className?.startsWith('marchTimer'));
-  assert.deepEqual(labels.map(el=>el.textContent),['3:42','1:00','mine.mining_t 0:15']);
-  assert.match(labels[0].style.cssText,/translateY\([0-9.]+px\)/);
+  assert.deepEqual(labels().map(el=>el.textContent),['3:42','1:00','mine.mining_t 0:15']);
+  const [timer]=labels(), [east,west]=vehicle.children;
+  assert.equal(timer.parentElement,east);
+  const gap=Number(timer.style.cssText.match(/top:calc\(100% \+ ([0-9.]+)px\)/)[1])*ctx.worldZoom;
+  assert(Math.abs(gap-6)<0.003,'six screen px below the wrapper bottom');
+  assert.match(timer.style.cssText,/font-weight:400;.*letter-spacing:\.2px;.*text-shadow:0 0 1px #000,0 0 1px #000;/);
+  assert.match(east.children[0].style.cssText,/transform:scaleX\(-1\);/);
+  assert.match(west.children[0].style.cssText,/transform:none;/);
+  assert(!/rotate/.test(east.children[0].style.cssText+west.children[0].style.cssText));
 }
 assert(!ctx.wmShowMarchTimers(zone,max-0.30001));
 assert(ctx.wmShowMarchTimers(zone,max-0.29999));
 ctx.worldZoom=max;ctx.Date.now=()=>2000;ctx.drawMarches();
-assert(vehicle.children.some(el=>el.className==='marchTimer'&&el.textContent==='3:41'));
+assert(labels().some(el=>el.textContent==='3:41'));
+ctx.isAssetRef=()=>true;ctx.drawMarches();
+assert.equal(vehicle.children[0].children[0].style.transform,'scaleX(-1)');
+assert.equal(vehicle.children[1].children[0].style.transform,'none');
+assert.equal(ctx.wmMarchFacing('east',-0.005),'scaleX(-1)','north/south keeps last horizontal heading');
+assert.equal(ctx.wmMarchFacing('fresh',0),'none','new vertical march faces west');
+markers=[{parentElement:{style:{left:'10%',top:'10%'}},getBoundingClientRect:()=>rect(92,117,108,126)}];
+ctx.drawMarches();
+assert(!labels().some(el=>el.textContent==='3:41'),'castle/mine label wins on overlap');
+assert(vehicle.children[0].children[0].className==='marchShip','suppress only the clock, never the ship');
+assert(labels().some(el=>el.className==='marchTimer mining'),'gathering timer is still above its own node');
+markers[0].getBoundingClientRect=()=>rect(92,150,108,160);
+ctx.drawMarches();
+assert(labels().some(el=>el.textContent==='3:41'),'nearby but non-overlapping marker does not hide clock');
 console.log('World Map march countdowns tick under ships only at the three closest zoom levels');
