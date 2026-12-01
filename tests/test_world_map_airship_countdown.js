@@ -38,13 +38,12 @@ for(const offset of [0,0.15,0.30]){
   const [timer]=labels(), [east,west]=vehicle.children;
   assert.equal(timer.parentElement,east);
   assert.match(east.style.cssText,/left:calc\(5\.00\d*% - 4\.95px\);top:calc\(5\.00\d*% - 4\.95px\)/);
-  assert.match(east.children[0].style.cssText,/position:absolute;inset:0;display:block;margin:0/);
+  assert.equal(east.children[0].className,'marchShip','mount the animated propeller strip');
   const gap=Number(timer.style.cssText.match(/top:calc\(100% \+ ([0-9.]+)px\)/)[1])*ctx.worldZoom;
   assert(Math.abs(gap-6)<0.003,'six screen px below the wrapper bottom');
   assert.match(timer.style.cssText,/font-weight:400;.*letter-spacing:\.2px;.*text-shadow:0 0 1px #000,0 0 1px #000;/);
-  assert.match(east.children[0].style.cssText,/transform:scaleX\(-1\);/);
-  assert.match(west.children[0].style.cssText,/transform:none;/);
-  assert(!/rotate/.test(east.children[0].style.cssText+west.children[0].style.cssText));
+  assert.equal(east.children[0].style.transform,'translateY(-50%) scaleX(-1)');
+  assert.equal(west.children[0].style.transform,'translateY(-50%)');
 }
 assert(!ctx.wmShowMarchTimers(zone,max-0.30001));
 assert(ctx.wmShowMarchTimers(zone,max-0.29999));
@@ -52,23 +51,33 @@ ctx.worldZoom=max;ctx.Date.now=()=>2000;ctx.drawMarches();
 assert(labels().some(el=>el.textContent==='3:41'));
 const oldOverlay=vehicle.getBoundingClientRect;
 vehicle.getBoundingClientRect=()=>rect(0,0,ctx.WORLD_W*ctx.worldZoom,100);
-for(const [dpr,expected] of [[1,96],[2,144],[3,144]]){
+for(const [dpr,expected] of [[1,'compact-64'],[1.5,'compact-64'],[1.75,'detail-96'],[2,'detail-144'],[3,'detail-144']]){
   ctx.devicePixelRatio=dpr;ctx.drawMarches();
   const art=vehicle.children[0].children[0];
-  assert.equal(art.src,'/assets/img/world-map/airship-'+expected+'.webp','select a pre-sized sprite for physical pixels');
-  assert.match(art.style.cssText,/filter:drop-shadow\(0 0 [0-9.]+px rgba\(0,0,0,\.55\)\)$/);
+  assert.equal(art.style.backgroundImage,'url("/assets/img/world-map/airship-'+expected+'-spin.webp")','select a pre-sized strip for physical pixels');
+  assert.match(art.style.filter,/^drop-shadow\(0 0 [0-9.]+px rgba\(0,0,0,\.55\)\)$/);
+  assert.equal(art.style.animationDelay,'-880ms');
   assert.match(labels()[0].style.cssText,/color:#6ea8ff;/,'team color remains on the timer');
 }
 ctx.worldZoom=max-0.70;ctx.devicePixelRatio=1;ctx.drawMarches();
-assert.equal(vehicle.children[0].children[0].src,'/assets/img/world-map/airship-48.webp');
-for(const width of [48,96,144]){
-  const asset=fs.readFileSync(path.join(__dirname,'..','assets','img','world-map','airship-'+width+'.webp'));
-  assert.equal(asset.toString('ascii',8,16),'WEBPVP8L','each map sprite is a lossless WebP');
+assert.equal(vehicle.children[0].children[0].style.backgroundImage,'url("/assets/img/world-map/airship-compact-48-spin.webp")');
+for(const [size,width,height] of [['compact-48',48,36],['compact-64',64,48],['detail-96',96,72],['detail-144',144,107]]){
+  const asset=fs.readFileSync(path.join(__dirname,'..','assets','img','world-map','airship-'+size+'-spin.webp'));
+  assert.equal(asset.toString('ascii',8,16),'WEBPVP8L','each map sprite strip is a lossless WebP');
+  assert.equal(asset[20],0x2f);
+  const dimensionBits=asset.readUInt32LE(21);
+  assert.equal((dimensionBits&0x3fff)+1,width*16);
+  assert.equal(((dimensionBits>>14)&0x3fff)+1,height);
 }
 ctx.worldZoom=max;vehicle.getBoundingClientRect=oldOverlay;
-ctx.isAssetRef=()=>true;ctx.drawMarches();
-assert.equal(vehicle.children[0].children[0].style.transform,'scaleX(-1)');
-assert.equal(vehicle.children[1].children[0].style.transform,'none');
+ctx.drawMarches();
+const frameA=vehicle.children[0].children[0];
+assert.equal(frameA.style.animationDelay,'-880ms');
+ctx.Date.now=()=>2070;ctx.drawMarches();
+assert.notEqual(vehicle.children[0].children[0],frameA,'route repaint creates a new sprite node');
+assert.equal(vehicle.children[0].children[0].style.animationDelay,'-950ms','new sprite continues the clock instead of resetting its propeller');
+assert.match(page,/marchFly 1120ms steps\(16,jump-none\)/);
+assert.match(page,/prefers-reduced-motion:reduce\)\{\.marchShip\{animation:none\}/);
 assert.match(vehicle.children[0].children[0].style.filter,/^drop-shadow\(0 0 [0-9.]+px rgba\(0,0,0,\.55\)\)$/);
 assert.equal(ctx.wmMarchFacing('east',-0.005),'scaleX(-1)','north/south keeps last horizontal heading');
 assert.equal(ctx.wmMarchFacing('fresh',0),'none','new vertical march faces west');

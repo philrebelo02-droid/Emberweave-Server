@@ -927,10 +927,11 @@
   #worldBody{display:flex;flex-direction:column;flex:1;width:100%;min-height:0;}
   #worldBody>div:last-child{flex:1;min-height:0;width:100%;}
   #world{padding:8px 10px 10px;justify-content:flex-start;}
-  /* animated marching airship: 16-frame sprite strip cycled via steps() */
-  .marchShip{width:100%;height:100%;background-repeat:no-repeat;background-position:0% center;background-size:1600% 100%;
-    transform-origin:center;animation:marchFly 1.15s steps(16,jump-none) infinite;}
+  /* Only the stern propeller changes in each 16-frame strip. */
+  .marchShip{position:absolute;left:0;top:50%;width:100%;background-repeat:no-repeat;background-position:0% center;background-size:1600% 100%;
+    transform-origin:center;animation:marchFly 1120ms steps(16,jump-none) infinite;}
   @keyframes marchFly{from{background-position-x:0%}to{background-position-x:100%}}
+  @media(prefers-reduced-motion:reduce){.marchShip{animation:none}}
   #mapCtl{position:fixed;z-index:8000;right:max(4px,env(safe-area-inset-right,0px));
     bottom:max(0px,calc(env(safe-area-inset-bottom,0px) - 7px));
     max-width:calc(var(--ew-game-width,100vw) - max(8px,env(safe-area-inset-right,0px)) - max(8px,env(safe-area-inset-left,0px)));
@@ -7209,18 +7210,11 @@ const SPLASH_BG = "/assets/img/miscellaneous/splash-v2.jpg";   // v624 (Phil): A
 //         // boot splash / loading-screen artwork (static fallback)
 const SPLASH_VID = "/assets/img/miscellaneous/splashvid-v5.mp4";   // v631: take G at 70%, full clip, slow eased ends played up to 3x faster so the motion speed is even (Phil's idea: "speed it up in her last frames") - retime.py + exactloop.py
 //     // animated splash loop (plays over the static image)
-const AIRSHIP_SHEET = "";   // blank uses the static display sprites (nose points left)
-const AIRSHIP_FRAMES = 16;                       // frames in the strip
 const SKY_ISLAND = "/assets/img/world-map/skyisland.png";          // floating isle: 18-frame transparent sprite strip
 const BATTLE_BG = "/assets/img/miscellaneous/battlebg.jpg";            // painted battlefield map (shown behind battle units)
 (function(){ if(isAssetRef(BATTLE_BG)){ const el=document.getElementById('battleBg'); if(el) el.style.backgroundImage='url('+BATTLE_BG+')'; } })();
 const SKY_ISLAND_FRAMES = 18;
-// inject the (large) sprite-sheet URL into one CSS rule so it's stored once, not per-march
-(function(){ if(isAssetRef(AIRSHIP_SHEET)){
-  const st=document.createElement('style');
-  st.textContent='.marchShip{background-image:url('+AIRSHIP_SHEET+')}';
-  document.head.appendChild(st);
-} })();
+
 // player castle art grows with your region level: Lv1 → smallest, then Lv15/30/45/60 unlock bigger keeps
 const CASTLE_IMGS = {"castle1":"/assets/img/world-map/castle-castle1.webp","castle2":"/assets/img/world-map/castle-castle2.webp","castle3":"/assets/img/world-map/castle-castle3.webp","castle4":"/assets/img/world-map/castle-castle4.webp","castle5":"/assets/img/world-map/castle-castle5.webp"};
 const GHOST_CASTLE = "/assets/img/world-map/ghost-castle.webp";   // square-padded level-1 castle for the teleport placement ghost
@@ -32116,11 +32110,12 @@ function worldVisualMarchRows(local){
 /* v1235: march marker and trail sizes in GRID SQUARES (one castle = 1 square since v1227), so they keep a castle's proportion at every zoom */
 const MARCH_SHIP=Object.freeze({size:0.9, shadow:0.0375});   // v1249: 0.9 grid squares; artwork size unchanged
 const MARCH_DASH=Object.freeze({dash:0.2625, width:0.09, gap:0.2625, arrow:0.165, arrowWidth:0.0525, arrowStep:6});   /* v1249 (Phil: "And the dotted line"): 25% smaller with the ship */
+const MARCH_PROPELLER_MS=1120;
 function wmAirshipSprite(shipPx,overlayWidth,dpr){
   // CSS zoom and any game-frame scale are already present in the overlay's measured width.
-  const physicalPx=shipPx*(overlayWidth>0?overlayWidth/WORLD_W:worldZoom)*(dpr>0?dpr:1);
-  const width=physicalPx<=48?48:physicalPx<=96?96:144;
-  return '/assets/img/world-map/airship-'+width+'.webp';
+  const physicalPx=shipPx*(overlayWidth>0?overlayWidth/WORLD_W:worldZoom)*(dpr>0?dpr:1), compact=physicalPx<80;
+  const width=compact?(physicalPx<=48?48:64):(physicalPx<=96?96:144);
+  return {url:'/assets/img/world-map/airship-'+(compact?'compact':'detail')+'-'+width+'-spin.webp', height:compact?.75:Math.round(width*700/938)/width};
 }
 function wmShowMarchTimers(zone,zoom){
   return !!zone&&zoom+1e-7>=worldZoomBounds(zone).max-2*WM_ZOOM_STEP;
@@ -32234,17 +32229,15 @@ function drawMarches(){
     const at=wmMarchOverlayPoint(pathBox,shipBox,vx,vy), half=shipPx/2;
     const wrap=document.createElement('div'); wrap.className='marchShipWrap';
     wrap.style.cssText='position:absolute;left:calc('+at.x+'% - '+half+'px);top:calc('+at.y+'% - '+half+'px);width:'+shipPx+'px;height:'+shipPx+'px';
-    if(!mining){   // while mining, show only the mine symbol on the node — no airship hovering the mine
-      if(isAssetRef(AIRSHIP_SHEET)){
-        const ship=document.createElement('div'); ship.className='marchShip';
-        ship.style.transform=facing; ship.style.filter=shipShadow;
-        wrap.appendChild(ship);
-      } else {
-        const img=document.createElement('img'); img.src=shipArt; img.draggable=false;
-        img.style.cssText='position:absolute;inset:0;display:block;margin:0;width:100%;height:100%;object-fit:contain;object-position:center;image-rendering:auto;transform-origin:center;transform:'+facing+';filter:'+shipShadow;
-        wrap.appendChild(img);
-      }
-      veh.appendChild(wrap);
+    if(!mining){   // while mining, show only the mine symbol on the node
+      const ship=document.createElement('div'); ship.className='marchShip';
+      ship.style.height=(shipArt.height*100)+'%';
+      ship.style.backgroundImage='url("'+shipArt.url+'")';
+      ship.style.transform='translateY(-50%)'+(facing==='none'?'':' '+facing);
+      ship.style.filter=shipShadow;
+      // The map redraws march markers often; restart at the same point on the shared timeline.
+      ship.style.animationDelay=-(now%MARCH_PROPELLER_MS)+'ms';
+      wrap.appendChild(ship); veh.appendChild(wrap);
     }
     if(!showTimers) return;
     const countdown=wmMarchTimerText(etaMs,mining,stationed);
