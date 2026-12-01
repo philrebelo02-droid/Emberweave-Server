@@ -30583,7 +30583,17 @@ function mapFarMarks(inner,on){ let lay=inner.querySelector('#wFarMarks');
     const x=+el.dataset.x,y=+el.dataset.y,c=coordOf(x,y);
     const prefix=el.classList.contains('me')?ewT('wmap.you_tag')+' · ':'';
     worldMapTarget(el,prefix+ewT('wmap.go_to_coord')+' X'+c.cx+' Y'+c.cy);
-    el.onclick=e=>{ e.stopPropagation(); if(!_teleMode) mapZoomCloseAt(x,y); };
+    el.onclick=e=>{
+      e.stopPropagation(); if(_teleMode) return;
+      const focused=document.activeElement===el, own=el.classList.contains('me');
+      mapZoomCloseAt(x,y);
+      // Zooming replaces the overview layer. Give keyboard users a stable
+      // focus destination without letting the browser scroll the map again.
+      if(focused&&!el.isConnected){
+        const next=(own&&inner.querySelector('.wnode.city.me'))||document.getElementById('wmBack');
+        next?.focus({preventScroll:true});
+      }
+    };
   }); }
 // cells that already hold a real castle / mine / the World Tree — teleport ghosts skip these
 // v1227: every cell a castle or mine covers (FOOT x FOOT) and the World Tree core; sea and city cells come from REALM_MAP (teleSquareFree)
