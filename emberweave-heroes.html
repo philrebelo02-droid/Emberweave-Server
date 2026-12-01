@@ -30613,6 +30613,11 @@ function wmEndMouseDrag(cancelled=false){
   if(curWorldZone) curWorldZone.style.cursor='grab';
   if(_wmRebuildPending) wmFlushRebuild();
 }
+function wmIgnoreDragClick(e){
+  // Pointer clicks bubble through the map after mouseup, even if the press started on a marker.
+  if(!_wMoved||e.detail===0) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}
 document.addEventListener('mousemove',e=>{
   if(!_wdrag) return;
   if(!(e.buttons&1)||!curWorldZone||!curWorldZone.isConnected){ wmEndMouseDrag(true); return; }
@@ -30874,6 +30879,7 @@ function renderWorldMap(keepView){
   inner.appendChild(wt);
   if(window.EmberweaveWorldTreeArt) window.EmberweaveWorldTreeArt.mount(inner);
   if(window.EmberweaveWorldTreeCountdown) window.EmberweaveWorldTreeCountdown.mount(inner);
+  zone.addEventListener('click',wmIgnoreDragClick,{capture:true});
   zone.addEventListener('click',(e)=>{ closeCityMenu();
     if(_teleMode && !_wMoved){ const p=tapToWorldPct(zone, e.ewGameX, e.ewGameY); teleportPlace(p.x,p.y); } });
   wmSiegeWire(zone,inner);   // v1235: hover sword + click panel on every city, oasis and the World Tree
