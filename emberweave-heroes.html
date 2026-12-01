@@ -30979,6 +30979,12 @@ function mineSearchRows(f){ const out=[];
     if(f.res&&m.res!==f.res) continue; if(f.lv&&(m.level|0)!==f.lv) continue; if(Number.isFinite(m.left)&&m.left<=0) continue;
     const ms=marchOutMs('mine',m.x,m.y); if(ms>MINE_SEARCH_MAX_MS) continue; out.push({m,ms}); }
   return out.sort((a,b)=>a.ms-b.ms).slice(0,40); }
+function showMineSearchResult(m){
+  // The overview intentionally omits mine markers. Bring the selected node into the detailed view.
+  if(!mapDetailsOn()) mapZoomCloseAt(m.x,m.y);
+  else { const c=coordOf(m.x,m.y); centerOnCoord(c.cx,c.cy); }
+  openMineInfo(m);
+}
 function openMineSearch(){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':LANG.cur;
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
   const sel='padding:6px;border-radius:8px;border:1px solid #33405e;background:#0e1420;color:#e6edf3;font-size:13px';
@@ -31006,7 +31012,7 @@ function openMineSearch(){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':L
         <div style="font-size:11.5px;color:#ffd45e;white-space:nowrap">${ewT('mine.row_march',{t:fmtDur(ms)})}</div></div>`; }).join('')
       :`<div style="font-size:12px;color:#8b98a9;text-align:center;padding:12px">${ewT('mine.none_near',{m:30})}</div>`;
     list.querySelectorAll('[data-mi]').forEach(el=>el.onclick=()=>{ const r=rows[+el.dataset.mi]; if(!r) return; close();
-      const c=coordOf(r.m.x,r.m.y); centerOnCoord(c.cx,c.cy); try{ openMineInfo(r.m); }catch(_){} }); };
+      showMineSearchResult(r.m); }); };
   rs.onchange=ls.onchange=()=>{ _mineSearchF={res:rs.value,lv:ls.value===''?_mineSearchF.lv:(parseInt(ls.value)||0)}; draw(); }; draw();
   // Overview zoom does not fetch mine markers, so the search must also work without them.
   const retry=ov.querySelector('#msRetry');
