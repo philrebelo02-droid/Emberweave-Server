@@ -141,7 +141,7 @@ async function detailTiles(pg,S){ await openWorld(pg,S);
 
 /* ---------------- Mine stays while mined ---------------- */
 async function mine(pg,S,s,node){ await openWorld(pg,S);
-  await zoomTo(pg,S,1); await H.wait(400);
+  await pg.evaluate(()=>worldZoomTo(worldZoomBounds(document.getElementById('wzone')).max)); await H.wait(400);
   const centre=()=>pg.evaluate(n=>{ const zone=document.getElementById('wzone'); zone.scrollLeft=WORLD_W*worldZoom*n.x/100-zone.clientWidth/2; wzSetTop(zone,n.y/100*WORLD_H-zone.clientHeight/2/worldZoom); zone.dispatchEvent(new Event('scroll')); },node);
   await centre(); await H.wait(2500);
   const nodeSel='.wnode.mine[data-mine-id="'+node.id+'"]';

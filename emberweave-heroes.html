@@ -30572,7 +30572,7 @@ function refreshTeleGhosts(){ const inner=document.getElementById('wzoneInner'),
     count++; }
   layer.innerHTML=html; }
 function queueTeleGhosts(){ if(_teleGhostRaf)return; _teleGhostRaf=requestAnimationFrame(()=>{ _teleGhostRaf=0; refreshTeleGhosts(); }); }
-const WM_MAX_SQ_PX=57;
+const WM_MAX_SQ_PX=57, WM_ZOOM_STEP=0.15;
 function worldZoomBounds(zone){
   const cell=WORLD_W/GRID_COLS;
   const min=Math.max(zone.clientWidth/WORLD_W,zone.clientHeight/REALM_H_PX);   /* v1250 (Phil 1 Nov 2026: "we need to reduce the zoom out of the map, do you see the blue outline box? that isnt our map"): the realm FILLS the view at max zoom out - no sea outside the map's edge (was Math.min = the whole realm fits, v1226) */
@@ -30956,8 +30956,8 @@ function renderWorldMap(keepView){
     mapWrap.appendChild(hd);
     set(hid);
   }
-  ctl.querySelector('#wzIn').onclick=()=>{ worldZoomTo(worldZoom+0.15); closeCityMenu(); };
-  ctl.querySelector('#wzOut').onclick=()=>{ worldZoomTo(worldZoom-0.15); closeCityMenu(); };
+  ctl.querySelector('#wzIn').onclick=()=>{ worldZoomTo(worldZoom+WM_ZOOM_STEP); closeCityMenu(); };
+  ctl.querySelector('#wzOut').onclick=()=>{ worldZoomTo(worldZoom-WM_ZOOM_STEP); closeCityMenu(); };
   ctl.querySelector('#mapSearch').onclick=openCoordSearch;
   ctl.querySelector('#mapMineFind').onclick=openMineSearch;   // v1391
   drawMarches();
@@ -32093,8 +32093,17 @@ function worldVisualMarchRows(local){
 /* v1235: march marker and trail sizes in GRID SQUARES (one castle = 1 square since v1227), so they keep a castle's proportion at every zoom */
 const MARCH_SHIP=Object.freeze({size:0.9, glow1:0.045, glow2:0.0975, shadow:0.0375});   /* v1249 (Phil 1 Nov: "Reduce ship size another 25%"): 1.2 -> 0.9 squares, glow and shadow scaled with it */
 const MARCH_DASH=Object.freeze({dash:0.2625, width:0.09, gap:0.2625, arrow:0.165, arrowWidth:0.0525, arrowStep:6});   /* v1249 (Phil: "And the dotted line"): 25% smaller with the ship */
+function wmShowMarchTimers(zone,zoom){
+  return !!zone&&zoom+1e-7>=worldZoomBounds(zone).max-2*WM_ZOOM_STEP;
+}
+function wmMarchTimerText(etaMs,mining,stationed){
+  if(stationed||!Number.isFinite(etaMs)||etaMs<=0) return '';
+  const t=fmtDur(etaMs);
+  return mining?ewT('mine.mining_t',{t}):t;
+}
 function drawMarches(){
   const inner=document.getElementById('wzoneInner'); if(!inner)return;
+  const showTimers=wmShowMarchTimers(document.getElementById('wzone'),worldZoom);
   let svg=document.getElementById('marchSvg');
   if(!svg){ svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='marchSvg';
     svg.setAttribute('viewBox','0 0 100 100'); svg.setAttribute('preserveAspectRatio','none');
@@ -32173,7 +32182,10 @@ function drawMarches(){
       }
       veh.appendChild(wrap);
     }
-    const t=document.createElement('div'); t.textContent=m.serverVisual?.phase==='awaiting-resolution'?ewT('march.pending'):mining?ewT('mine.mining_t',{t:fmtDur(etaMs)}):(stationed?'':fmtDur(etaMs));
+    if(!showTimers) return;
+    const countdown=wmMarchTimerText(etaMs,mining,stationed);
+    if(!countdown) return;
+    const t=document.createElement('div'); t.textContent=countdown;
     /* v1235: the timer reads like a castle name (10 px at --wm-lab, the castle names' scale) just under the ship; while mining it sits
        ABOVE the mine, which stays drawn on its intersection until the gather is done (Phil: "when im mining the mine dissapears") */
     t.className='marchTimer'+(mining?' mining':'');

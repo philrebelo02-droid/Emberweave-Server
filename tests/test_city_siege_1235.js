@@ -196,7 +196,7 @@ async function clientChecks(info) {
     // march ship + trail in proportion to a castle, at two zooms
     const sizes = [];
     for (const zf of ['close', 'max']) {
-      sizes.push(await page.evaluate(zf => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); if (zf === 'max') { const z = document.getElementById('wzone'); worldZoom = worldZoomBounds(z).max; applyWorldZoom(); }
+      sizes.push(await page.evaluate(zf => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); const z = document.getElementById('wzone'); worldZoomTo(worldZoomBounds(z).max - (zf === 'max' ? 0 : 2 * WM_ZOOM_STEP));
         const now = Date.now(); G.marches = (G.marches || []).filter(m => m.id !== 'szTest'); G.marches.push({ id: 'szTest', dir: 'out', ctype: 'attack', tName: 'Size test', fx: c.x + 2, fy: c.y + 1, heroes: [], depart: now - 20000, arrive: now + 200000, home: now + 400000, out: 220000, resolved: false });
         drawMarches(); /* 12 Nov: the won siege's stationed line is drawn now too (its timer is empty) - measure THIS march's ship + timer (same left/top) */ const tEl = [...document.querySelectorAll('#marchVeh .marchTimer')].find(t => t.textContent.trim()), wEl = [...document.querySelectorAll('#marchVeh .marchShipWrap')].find(w => tEl && w.style.left === tEl.style.left && w.style.top === tEl.style.top); const ship = wEl.getBoundingClientRect(), castle = document.querySelector('#wzoneInner .wnode.city.me .castle-spr').getBoundingClientRect();
         const ln = document.querySelector('#marchG line'), w = +ln.getAttribute('stroke-width'), da = ln.getAttribute('stroke-dasharray').split(' ').map(Number), pctPx = WORLD_W / 100 * worldZoom;
@@ -210,7 +210,7 @@ async function clientChecks(info) {
     // a mine being gathered stays drawn with its timer; a depleted one is removed
     const mine = await page.evaluate(async () => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); await new Promise(r => setTimeout(r, 400)); await worldMineFieldCache().sync(true);
       const inner = document.getElementById('wzoneInner'); const n = worldMines().find(m => mineAvailable(m)); if (!n) return { none: true };
-      mapZoomCloseAt(n.x, n.y); await new Promise(r => setTimeout(r, 400));
+      mapZoomCloseAt(n.x, n.y); worldZoomTo(worldZoomBounds(document.getElementById('wzone')).max); await new Promise(r => setTimeout(r, 400));
       const now = Date.now(); G.marches.push({ id: 'mnTest', dir: 'out', ctype: 'mine', mineId: n.id, res: n.res, mineLevel: n.level, tName: 'x', fx: n.x, fy: n.y, heroes: [], depart: now - 60000, reachAt: now - 30000, arrive: now + 600000, home: now + 630000, out: 30000, resolved: false });
       mineClaimedSet().push(n.id); paintWorldMineField(inner); drawMarches();
       const el = inner.querySelector('.wnode.mine[data-mine-id="' + n.id + '"]'), timer = inner.querySelector('#marchVeh .marchTimer.mining');
