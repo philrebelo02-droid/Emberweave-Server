@@ -1,25 +1,23 @@
 """Build the 16-frame World Map strips. Requires Pillow and resvg-py.
 
-The compact hull/balloon is vector art. The detailed hull/balloon uses the
-original raster, composited under a vector propeller at its existing stern.
-Only the propeller's angle differs between the exported frames.
+All display sizes use the original detailed hull and balloon. Only the stern
+propeller changes between the exported frames.
 """
 from argparse import ArgumentParser
 from base64 import b64encode
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 import resvg_py
 
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "assets" / "img" / "world-map"
-COMPACT = (Path(__file__).with_name("airship-compact.svg")).read_text(encoding="utf-8")
 with Image.open(ART / "airship.webp") as original:
     png = BytesIO()
     original.save(png, format="PNG")
     SOURCE_URI = "data:image/png;base64," + b64encode(png.getvalue()).decode()
-SPECS = (("compact", 48), ("compact", 64), ("detail", 96), ("detail", 144))
+WIDTHS = (48, 64, 96, 144)
 FRAMES = 16
 
 def rotor(i, scale):
@@ -42,9 +40,7 @@ def rotor(i, scale):
       <path d="M-3-3 2-5" fill="none" stroke="#ffe29b" stroke-width="2.8"/>
     </g>"""
 
-def markup(i, style):
-    if style == "compact":
-        return COMPACT.replace("<!-- PROPELLER -->", rotor(i, "translate(169 102) scale(.235 .235)"))
+def markup(i):
     # Cut the old fan away behind its hub without touching the deck, mast or stern shaft.
     return f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="938" height="700" viewBox="0 0 938 700">
       <defs>
@@ -59,14 +55,21 @@ def markup(i, style):
       </g>
     </svg>"""
 
-def draw(style, width, frame):
-    raw = resvg_py.svg_to_bytes(svg_string=markup(frame, style))
+def draw(width, frame):
+    raw = resvg_py.svg_to_bytes(svg_string=markup(frame))
     with Image.open(BytesIO(raw)) as png:
         im = png.convert("RGBA")
     ratio = im.height / im.width
-    for step in (width * 2, width) if style == "detail" else (width,):
+    for step in (width * 4, width * 2, width):
         im = im.resize((step, round(step * ratio)), Image.Resampling.LANCZOS)
-    return im
+    alpha = im.getchannel("A")
+    rgb = im.convert("RGB")
+    sharp = rgb.filter(ImageFilter.UnsharpMask(radius=.65, percent=48, threshold=2))
+    # Preserve the transparent silhouette and avoid sharpening into its antialiased edge.
+    weight = alpha.point(lambda a: max(0, min(255, (a - 180) * 255 // 75)))
+    result = Image.composite(sharp, rgb, weight)
+    result.putalpha(alpha)
+    return result
 
 def gif(frames, path):
     def matte(frame):
@@ -86,15 +89,15 @@ parser.add_argument("--previews", type=Path)
 args = parser.parse_args()
 if args.previews:
     args.previews.mkdir(parents=True, exist_ok=True)
-for style, width in SPECS:
-    frames = [draw(style, width, i) for i in range(FRAMES)]
+for width in WIDTHS:
+    frames = [draw(width, i) for i in range(FRAMES)]
     atlas = Image.new("RGBA", (FRAMES * width, frames[0].height))
     for i, frame in enumerate(frames):
         atlas.paste(frame, (i * width, 0))
         diff = ImageChops.difference(frame, frames[0]).getbbox(alpha_only=False)
         if i:
             assert diff and diff[0] >= .73 * width and diff[1] >= .47 * frame.height, (width, i, diff)
-    name = f"airship-{style}-{width}"
+    name = f"airship-detail-{width}"
     path = ART / f"{name}-spin.webp"
     atlas.save(path, lossless=True, method=6)
     if args.previews:

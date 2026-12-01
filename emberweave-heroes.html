@@ -32152,9 +32152,9 @@ const MARCH_DASH=Object.freeze({dash:0.2625, width:0.09, gap:0.2625, arrow:0.165
 const MARCH_PROPELLER_MS=1120;
 function wmAirshipSprite(shipPx,overlayWidth,dpr){
   // CSS zoom and any game-frame scale are already present in the overlay's measured width.
-  const physicalPx=shipPx*(overlayWidth>0?overlayWidth/WORLD_W:worldZoom)*(dpr>0?dpr:1), compact=physicalPx<80;
-  const width=compact?(physicalPx<=48?48:64):(physicalPx<=96?96:144);
-  return {url:'/assets/img/world-map/airship-'+(compact?'compact':'detail')+'-'+width+'-spin.webp', height:compact?.75:Math.round(width*700/938)/width};
+  const physicalPx=shipPx*(overlayWidth>0?overlayWidth/WORLD_W:worldZoom)*(dpr>0?dpr:1);
+  const width=physicalPx<=48?48:physicalPx<=64?64:physicalPx<=96?96:144;
+  return {url:'/assets/img/world-map/airship-detail-'+width+'-spin.webp',height:Math.round(width*700/938)/width};
 }
 function wmShowMarchTimers(zone,zoom){
   return !!zone&&zoom+1e-7>=worldZoomBounds(zone).max-2*WM_ZOOM_STEP;

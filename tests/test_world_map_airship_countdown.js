@@ -51,7 +51,7 @@ ctx.worldZoom=max;ctx.Date.now=()=>2000;ctx.drawMarches();
 assert(labels().some(el=>el.textContent==='3:41'));
 const oldOverlay=vehicle.getBoundingClientRect;
 vehicle.getBoundingClientRect=()=>rect(0,0,ctx.WORLD_W*ctx.worldZoom,100);
-for(const [dpr,expected] of [[1,'compact-64'],[1.5,'compact-64'],[1.75,'detail-96'],[2,'detail-144'],[3,'detail-144']]){
+for(const [dpr,expected] of [[1,'detail-64'],[1.2,'detail-64'],[1.25,'detail-96'],[1.5,'detail-96'],[1.75,'detail-96'],[2,'detail-144'],[3,'detail-144']]){
   ctx.devicePixelRatio=dpr;ctx.drawMarches();
   const art=vehicle.children[0].children[0];
   assert.equal(art.style.backgroundImage,'url("/assets/img/world-map/airship-'+expected+'-spin.webp")','select a pre-sized strip for physical pixels');
@@ -60,8 +60,8 @@ for(const [dpr,expected] of [[1,'compact-64'],[1.5,'compact-64'],[1.75,'detail-9
   assert.match(labels()[0].style.cssText,/color:#6ea8ff;/,'team color remains on the timer');
 }
 ctx.worldZoom=max-0.70;ctx.devicePixelRatio=1;ctx.drawMarches();
-assert.equal(vehicle.children[0].children[0].style.backgroundImage,'url("/assets/img/world-map/airship-compact-48-spin.webp")');
-for(const [size,width,height] of [['compact-48',48,36],['compact-64',64,48],['detail-96',96,72],['detail-144',144,107]]){
+assert.equal(vehicle.children[0].children[0].style.backgroundImage,'url("/assets/img/world-map/airship-detail-48-spin.webp")');
+for(const [size,width,height] of [['detail-48',48,36],['detail-64',64,48],['detail-96',96,72],['detail-144',144,107]]){
   const asset=fs.readFileSync(path.join(__dirname,'..','assets','img','world-map','airship-'+size+'-spin.webp'));
   assert.equal(asset.toString('ascii',8,16),'WEBPVP8L','each map sprite strip is a lossless WebP');
   assert.equal(asset[20],0x2f);
