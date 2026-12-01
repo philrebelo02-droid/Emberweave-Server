@@ -1008,15 +1008,23 @@
   .wnode.me .ic{background:rgba(40,30,12,.85);border-color:#ffd45e;box-shadow:0 0 16px rgba(255,212,94,.55);}
   .wnode.me{z-index:5;} .wnode.me .nl{color:#ffd45e;}
   /* castle sprites sit centered within a single grid square; the name/level labels hang below without shifting the sprite */
-  .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;filter:drop-shadow(0 4px 7px rgba(0,0,0,.6));}
-  /* v1392 (Phil 16 Nov: "when a castle is damaged, not 100% durability it needs to be on fire" / "a small animated fire clip" / "looping" / "the [castle] itself will be on fire"):
-     the firepatch sheet (5 x 4 frames, 2.5 s) loops over the castle sprite while its wall is below 100%. */
-  .wnode .castle-fire{position:absolute;left:50%;top:6%;width:78%;aspect-ratio:210/200;transform:translateX(-50%);pointer-events:none;mix-blend-mode:screen;
-    background:url('/assets/anim/fx/firepatch.webp?v=3') 0 0/500% 400% no-repeat;animation:castleFire 2.5s steps(1,end) infinite;filter:drop-shadow(0 0 6px rgba(255,120,30,.7))}
-  @keyframes castleFire{0%{background-position:0% 0.0%}5%{background-position:25% 0.0%}10%{background-position:50% 0.0%}15%{background-position:75% 0.0%}20%{background-position:100% 0.0%}25%{background-position:0% 33.333%}30%{background-position:25% 33.333%}35%{background-position:50% 33.333%}40%{background-position:75% 33.333%}45%{background-position:100% 33.333%}50%{background-position:0% 66.667%}55%{background-position:25% 66.667%}60%{background-position:50% 66.667%}65%{background-position:75% 66.667%}70%{background-position:100% 66.667%}75%{background-position:0% 100.0%}80%{background-position:25% 100.0%}85%{background-position:50% 100.0%}90%{background-position:75% 100.0%}95%{background-position:100% 100.0%}100%{background-position:0% 0%}}
+  .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;}
+  .wnode .castle-spr,.wnode .wmCastleFireClip{filter:drop-shadow(0 4px 7px rgba(0,0,0,.6));}
+  /* Phil 1 Dec: replace the still with the matching full castle clip. The
+     frame fits the same centered contain rectangle as the castle's still. */
+  .wnode .wmCastleFireClip{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:calc(var(--wm-sq,11px) * var(--wm-fire-aspect));height:var(--wm-sq,11px);pointer-events:none;
+    background:var(--wm-fire-sheet) 0% 0% / 600% 1000% no-repeat;}
+  .wnode.wmFireReady>.castle-spr{visibility:hidden;}
+  .wnode.wmFireReady>.wmCastleFireClip{display:block;
+    animation:wmCastleFireX .5s steps(6,end) infinite,wmCastleFireY 5s steps(10,end) infinite;}
+  /* Single row in .5 s, ten rows in 5 s. CSS's 100% is the final cell. */
+  @keyframes wmCastleFireX{from{background-position-x:0%}to{background-position-x:120%}}
+  @keyframes wmCastleFireY{from{background-position-y:0%}to{background-position-y:111.111111%}}
+  @media(prefers-reduced-motion:reduce){.wnode.wmFireReady>.wmCastleFireClip{animation:none;}}
   .wnode .wlab{position:absolute;left:50%;top:100%;transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0;white-space:nowrap;text-align:center;pointer-events:none;line-height:1.15;}
   .wnode .wlab .nl{margin-top:1px;}
-  .wnode.me .castle-spr{filter:drop-shadow(0 0 10px rgba(255,212,94,.55)) drop-shadow(0 4px 7px rgba(0,0,0,.6));}
+  .wnode.me .castle-spr,.wnode.me .wmCastleFireClip{filter:drop-shadow(0 0 10px rgba(255,212,94,.55)) drop-shadow(0 4px 7px rgba(0,0,0,.6));}
   .wnode.ally .ic{border-color:#5ee89b;}
   /* v1127 zoom gate: above the close picture level the map shows no castles or mines - only small markers for your castle and your
      war / march targets, kept the same size on screen at every zoom */
@@ -30532,14 +30540,71 @@ function applyMapLOD(){ const inner=document.getElementById('wzoneInner'); if(!i
   queueTeleGhosts();
   const detailsOn=level===9&&wmSquaresAcross(zone)<=WM_PIECES_MAX_SQ;   /* v1228: also at most WM_PIECES_MAX_SQ squares across */   /* v1127 zoom gate: castles + mines are built only at the close level and removed (not hidden) further out */
   if(detailsOn&&inner.dataset.details!=='1'){ inner.dataset.details='1'; drawMapDetails(inner); mapViewChangedSoon(); }
-  else if(!detailsOn&&inner.dataset.details!=='0'){ inner.dataset.details='0'; inner.querySelectorAll('.wnode.city:not(.me),.wnode.mine').forEach(el=>el.remove()); }
+  else if(!detailsOn&&inner.dataset.details!=='0'){ inner.dataset.details='0'; inner.querySelectorAll('.wnode.city:not(.me),.wnode.mine').forEach(el=>{ inner._wmCastleFireObserver?.unobserve(el); el.remove(); }); }
   inner.classList.toggle('wfar',!detailsOn); mapFarMarks(inner,!detailsOn);
   inner.querySelectorAll('.worldZoneLabel').forEach(el=>{ el.style.display=level===1?'none':''; }); }
 // v1227 (Phil 30 Oct 2026: "Dev\nPhil" not "Dev Phil"): a castle name with a space goes on two lines, first name over the rest, each centred
 function wmNameLines(name){ const s=String(name||''), i=s.indexOf(' ');
   return i<0?escapeHTML(s):escapeHTML(s.slice(0,i))+'<br>'+escapeHTML(s.slice(i+1)); }
 // v1127: the castles (real players + bot fill) and the mines - drawn only at the close picture level (applyMapLOD)
-const CASTLE_FIRE_HTML='';   /* v1392: the looping fire over a damaged castle - OFF until Grok's castle-fire art lands (Phil 16 Nov: "make it look not tacky" / "it needs to fit the art of the castles"); set to '<div class="castle-fire"></div>' with the new sheet. The server already sends burning:true. */
+const WM_CASTLE_FIRE_WIDTHS=[204,208,215,206,250];
+const WM_CASTLE_FIRE_LOADS=new Map();
+function wmLoadCastleFire(url){
+  if(!WM_CASTLE_FIRE_LOADS.has(url)){
+    const ready=new Promise(resolve=>{
+      const image=new Image();
+      image.onload=()=>{ if(image.decode) image.decode().then(()=>resolve(true),()=>resolve(false)); else resolve(true); };
+      image.onerror=()=>resolve(false);
+      image.src=url;
+    });
+    WM_CASTLE_FIRE_LOADS.set(url,ready);
+    ready.then(ok=>{ if(!ok) WM_CASTLE_FIRE_LOADS.delete(url); });
+  }
+  return WM_CASTLE_FIRE_LOADS.get(url);
+}
+function wmShowCastleFire(node,visible){
+  const clip=node.querySelector('.wmCastleFireClip');
+  if(!clip) return;
+  clip._wmFireVisible=visible;
+  if(!visible){ node.classList.remove('wmFireReady'); return; }
+  const url=clip.dataset.sheet;
+  wmLoadCastleFire(url).then(ok=>{
+    if(ok&&clip.isConnected&&clip._wmFireVisible){
+      clip.style.setProperty('--wm-fire-sheet','url("'+url+'")');
+      node.classList.add('wmFireReady');
+    }
+  });
+}
+function wmSetCastleBurning(inner,node,burning){
+  const current=node.querySelector('.wmCastleFireClip');
+  if(!burning){
+    if(current){ inner._wmCastleFireObserver?.unobserve(node); current.remove(); node.classList.remove('wmFireReady'); }
+    return;
+  }
+  if(current) return;
+  const still=node.querySelector('img.castle-spr'), tier=Number(/\/castle-castle([1-5])\.webp(?:\?|$)/.exec(still?.getAttribute('src')||'')?.[1]);
+  if(!tier) return;
+  const clip=document.createElement('span');
+  clip.className='wmCastleFireClip'; clip.setAttribute('aria-hidden','true');
+  clip.dataset.sheet='/assets/img/world-map/castle-castle'+tier+'-fire.webp?v=hailuo-01dec-1';
+  clip.style.setProperty('--wm-fire-aspect',WM_CASTLE_FIRE_WIDTHS[tier-1]/300);
+  node.appendChild(clip);
+  // The full sheets are large. A healthy, offscreen or zoomed-out castle
+  // requests no animation. Keep the still visible while its clip loads.
+  if(typeof IntersectionObserver==='undefined'){ wmShowCastleFire(node,true); return; }
+  if(!inner._wmCastleFireObserver) inner._wmCastleFireObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries) if(entry.target.isConnected) wmShowCastleFire(entry.target,entry.isIntersecting);
+  },{root:inner.closest('#wzone')});
+  inner._wmCastleFireObserver.observe(node);
+}
+function wmOwnCastleBurning(){
+  const wall=(typeof LED!=='undefined'&&LED&&LED.st&&LED.st.wall)||null;
+  return wall?.pct!=null&&Number(wall.pct)<100;
+}
+function wmTickOwnCastleFire(){
+  const inner=document.getElementById('wzoneInner'), own=inner?.querySelector('.wnode.city.me');
+  if(own) wmSetCastleBurning(inner,own,wmOwnCastleBurning());
+}
 function worldMapTarget(el,label){
   el.setAttribute('role','button');
   el.setAttribute('aria-label',label);
@@ -30555,12 +30620,12 @@ function drawMapDetails(inner){ if(!inner)return;
   const cities=worldCities(); const npcCastle=CASTLE_IMGS.castle2||'';
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
-    const ic = (cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`)+(c.burning?CASTLE_FIRE_HTML:'');   // v1227: one square (CSS --wm-sq); v1392: a damaged castle burns
+    const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
     el.innerHTML=`${ic}<div class="wlab"><div class="nl" style="color:${cityNameColor(c)};font-weight:800">${c.real?'<span style="color:#5ee89b">●</span> ':''}${wmNameLines(c.name)}${c.ally?' '+uiIcon('ally'):''}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c); };
     if(cImg) wmSyncCastleDome(el,c.shieldUntil);
-    inner.appendChild(el); });
+    inner.appendChild(el); wmSetCastleBurning(inner,el,c.burning); });
   wmScheduleDomeExpiry(inner);
   drawMines(inner); }   // scatter the resource mines across the regions
 // v1127: zoomed out - your castle and your war / march targets as small markers (the same size on screen at every zoom)
@@ -30889,6 +30954,7 @@ function renderWorldMap(keepView){
   if(keepView&&_oldZone){ if(!_oldZone.clientWidth) return;                         // hidden: opening the map rebuilds it with this view
     if(wmGestureActive()){ _wmRebuildPending=true; return; } }                     // mid-drag / mid-pinch: rebuild when the finger lifts
   wmSaveView(_oldZone);
+  _oldZone?.querySelector('#wzoneInner')?._wmCastleFireObserver?.disconnect();
   if(!ACC.token){ worldMsg(body,ewT('wover.sign_in')); return; }
   if(_worldServerAccount!==ACC.token){
     worldMsg(body,ewT('wover.locating'));
@@ -30988,12 +31054,12 @@ function renderWorldMap(keepView){
   // v1227: your castle fits its one square like every castle (the Academy tier shows in its art, castleImgAcad)
   const cp=myCastlePos(); const meEl=document.createElement('div'); meEl.className='wnode city me'; meEl.style.left=pieceX(cp.x)+'%'; meEl.style.top=pieceY(cp.y)+'%';
   const myImg=playerCastleImg();
-  const _myWall=(typeof LED!=='undefined'&&LED&&LED.st&&LED.st.wall)||null;
-  const meIc = (myImg ? `<img class="castle-spr" src="${myImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`)+((_myWall&&(+_myWall.pct)<100)?CASTLE_FIRE_HTML:'');   /* v1392: your own damaged castle burns too */
+  const meIc = myImg ? `<img class="castle-spr" src="${myImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
   const mapPlayerName=!G.nameChanged&&G.playerName==='Commander'?ewT('profile.commander'):(G.playerName||ewT('wmap.you'));
   meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl">${wmNameLines(mapPlayerName)} · ${ewT('wmap.you_tag')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:playerLevel()})}</div></div>`;
   worldMapTarget(meEl,mapPlayerName+' · '+ewT('wmap.you_tag')+' · '+ewT('wmap.lv',{n:playerLevel()}));
   meEl.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); show('home'); }; inner.appendChild(meEl);   // tap your own castle → back to your city
+  wmSetCastleBurning(inner,meEl,wmOwnCastleBurning());
   // A transparent four-cell hit target retains the Tree menu without a floating sprite.
   const wt=document.createElement('div'); wt.className='wnode'; wt.id='worldTreeTarget';
   { const K=REALM_MAP.GEO.CORE, c0=REALM_MAP.GEO.xOf(K[0]-0.5), r0=REALM_MAP.GEO.yOf(K[1]-0.5), n=K[2]-K[0]+1;   // v1227: the core's own cells
@@ -40231,7 +40297,7 @@ else { document.body.classList.add('gated'); loadG(); applyBetaUnlocks(); loadAc
     setTimeout(_fgCheck,600);
   });
   setInterval(marchTick,1000);                                             // resolve arrivals / free troops (works off the map too)
-  setInterval(()=>{ wmTickCityProtection(); wmTickShieldButton(); },1000);
+  setInterval(()=>{ wmTickCityProtection(); wmTickShieldButton(); wmTickOwnCastleFire(); },1000);
   setInterval(()=>{ if(document.getElementById('wzone')) drawMarches(); },150);   // smooth ship movement while the map is open
   requestAnimationFrame(loop); }
 

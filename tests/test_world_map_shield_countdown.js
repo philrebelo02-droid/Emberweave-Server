@@ -31,5 +31,5 @@ use.onclick();assert.equal(activated,1,'existing shield action remains wired');
 tick();assert.equal(writes,2);
 body.isConnected=false;tick();assert.equal(cleared,1);
 visible=false;assert.doesNotThrow(()=>ctx.wmTickShieldButton());
-assert.match(page,/setInterval\(\(\)=>\{ wmTickCityProtection\(\); wmTickShieldButton\(\); \},1000\)/);
+assert.match(page,/setInterval\(\(\)=>\{ wmTickCityProtection\(\); wmTickShieldButton\(\);[^}]*\},1000\)/);
 console.log('World Map Shield countdown and popout update in place and switch at expiry');
