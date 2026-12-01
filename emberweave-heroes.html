@@ -21103,7 +21103,7 @@ function campBackGap(){ const c=document.getElementById('campaign'), bb=c&&c.que
   /* the food pill is centred on its 'left' (translateX -50%), so its left edge = left - width/2: put that edge 6 px after Base (layout px, no rotation maths) */
   c.style.setProperty('--campBackR',Math.ceil(bb.offsetLeft+bb.offsetWidth+6+f.offsetWidth/2)+'px'); }
 function show(name){ try{ ewStep('screen:'+name); }catch(e){} if(name==='heroDetail'&&!show._hd){ show._hd=1; try{ if(state!=='heroesPanel') show('heroesPanel'); popoutScreen('heroDetail'); } finally { show._hd=0; } return; }   /* v1403 (Phil 17 Nov: "if I click around enough it bugs" - 500 random clicks ended on the FULL hero screen): the hero window is always the pop-out (over Heroes); no path opens it as a full screen */ if(name==='home'&&typeof CAMP_RETURN!=='undefined'&&CAMP_RETURN){ CAMP_RETURN=null; try{ campBackLabel(); }catch(e){} } show._depth=(show._depth|0)+1; try{ return _showScreen(name); } finally { show._depth--; if(!show._depth) _ensureScreen(); } }   /* v1198: an error in a screen change still leaves a screen up */
-let vaultScreenEpoch=0;
+let vaultScreenEpoch=0, arenaReportOpenSeq=0;
 function _showScreen(name){
   /* v1369 (Phil: "Do it like spire"): leaving a live Emberdraft match for any other screen saves it (AI) or ends it as a loss (player vs player) - never a frozen match holding its art */
   try{ if(name!=='battle' && window.ED && ED.active && !ED._leaving && typeof edLeaveAuto==='function') edLeaveAuto(); }catch(e){}
@@ -21125,7 +21125,7 @@ function _showScreen(name){
   { const wasHome=document.getElementById('home').classList.contains('active'), wrap=document.getElementById('townWrap');
     if(wasHome && name!=='home' && wrap) _homeScroll=wrap.scrollLeft;
     if(name==='home' && !wasHome) _restoreHomeScroll=true; }
-  if(name!==state) vaultScreenEpoch++;
+  if(name!==state){ vaultScreenEpoch++; arenaReportOpenSeq++; }
   state=name;
   if(_leavingResult) setTimeout(flushRewardQueue,120);   // v255: queued notices appear only after the reward is dismissed
   SCREENS.forEach(s=>document.getElementById(s).classList.remove('active'));
@@ -30054,19 +30054,18 @@ function renderArena(){ const b=document.getElementById('arenaBody');
       <div class="arOpps" id="arenaOpps"></div>
     </div>
   </div>`;
-  b.querySelector('#arenaRulesBtn').onclick=arenaRules;
   /* v681 - TOP PICK, Phil's reference has one. It picks a recommended target; the nearest
      honest equivalent here is the highest-ranked opponent on the board whose power is below yours,
      falling back to the weakest on offer when every one of them outguns you. Nothing is hidden: it
      simply scrolls that card into view and marks it. */
   { const tp=b.querySelector('#arenaTopPick'); if(tp) tp.onclick=()=>openArenaTop(); }   /* Phil 10 Nov: Top Pick = the server's 10 most liked battles */
-  b.querySelector('#arenaRulesBtn').onclick=arenaRules;
+  b.querySelector('#arenaRulesBtn').onclick=()=>{ arenaReportOpenSeq++; arenaRules(); };
   const _arf=b.querySelector('#arenaRefresh'); if(_arf){ _arf.onclick=()=>{ if(!useArenaRefresh()){ bannerMsg(t('arena.no_refresh')); return; } if(ACC.token){ ARENA.oppsRank=null; arenaSync().then(()=>{ if(state==='arena')renderArena(); }); } else renderArena(); }; }
   b.querySelector('#setArenaDef').onclick=()=>{ teamCtx='arena'; menuReturn='arena'; show('menu'); };
   b.querySelector('#arenaShopBtn').onclick=()=>show('arenaShop');
   requestAnimationFrame(arenaShift);
-  b.querySelector('#arenaReportsBtn').onclick=async()=>{ if(ACC.token){ try{ const d=await api('/api/arena/reports','GET'); if(d&&Array.isArray(d.defenses)){ if(!G.arenaReports||typeof G.arenaReports!=='object')G.arenaReports={attacks:[],defenses:[]}; G.arenaReports.defenses=d.defenses.map(x=>({v:2,seed:x.seed,mineSnap:x.mineSnap,foe:x.foe,won:!!x.won,oppName:x.atkName,t:x.t})); } }catch(e){} } renderArenaReports(); };
-  b.querySelector('#arenaRankings').onclick=openRankings;
+  b.querySelector('#arenaReportsBtn').onclick=()=>openArenaReport(false);
+  b.querySelector('#arenaRankings').onclick=()=>{ arenaReportOpenSeq++; openRankings(); };
   const cd=b.querySelector('#claimDaily'); if(cd&&dready) cd.onclick=()=>{
     if(!arenaDailyReady())return; const dr=arenaDailyReward(G.arenaRank);
     /* 30 Aug — the day was burned locally BEFORE the server answered, and stayed burned even when the
@@ -30130,7 +30129,21 @@ async function arenaStartServer(o){ const cur=CUR, tok=ACC.token; _arenaStartBus
 /* Phil 10 Nov: "I dont like the record pop out, it looks so basic, make it more appealing": a pop-out on the Bonus panel frame, gold tabs,
    each fight as a card with both teams' portraits, a Victory / Defeat ribbon, and compact Watch / Share */
 /* Phil 10 Nov: "Top pick button should record the top 10 most liked battle across the server that pops up so the server can watch the battle. It also had likes or dislike button on the battle" / "Similar pop up to record" */
-async function openArenaTop(){ let d=null; try{ d=ACC.token?await api('/api/arena/top','GET'):null; }catch(e){} renderArenaTop((d&&d.ok&&d.battles)||[], !(d&&d.ok)); }
+function openArenaTop(){ return openArenaReport(true); }
+async function openArenaReport(top){
+  const token=ACC.token, request=++arenaReportOpenSeq;
+  let d=null;
+  try{ if(token) d=await api(top?'/api/arena/top':'/api/arena/reports','GET'); }catch(e){}
+  // Both reports use the same overlay. A late response must not replace a
+  // newer choice, open outside Arena, or write a previous account's reports.
+  if(request!==arenaReportOpenSeq||ACC.token!==token||state!=='arena') return;
+  if(top){ renderArenaTop((d&&d.ok&&d.battles)||[],!(d&&d.ok)); return; }
+  if(d&&Array.isArray(d.defenses)){
+    if(!G.arenaReports||typeof G.arenaReports!=='object') G.arenaReports={attacks:[],defenses:[]};
+    G.arenaReports.defenses=d.defenses.map(x=>({v:2,seed:x.seed,mineSnap:x.mineSnap,foe:x.foe,won:!!x.won,oppName:x.atkName,t:x.t}));
+  }
+  renderArenaReports();
+}
 const ARC_THUMB='<svg class="arcThumb" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>';
 function renderArenaTop(list,failed){
   const team=arr=>(Array.isArray(arr)?arr:[]).map(e=>e&&(e.key||e.k||e.type)).filter(k=>k&&HERO_TYPES[k]).slice(0,5).map(k=>`<span class="arcHero">${heroIcon(k,28)}</span>`).join('');
