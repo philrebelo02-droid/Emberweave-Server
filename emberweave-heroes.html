@@ -32731,10 +32731,14 @@ function openMarchInfo(){ const s=modalShell(), now=Date.now();
   const row=(m)=>{ let label,color,status,retreat='';
     if(m.dir==='in'){ const outb=now<m.arrive; status=outb?ewT('march.eta',{t:fmtDur(m.arrive-now)}):ewT('march.leaving',{t:fmtDur(m.home-now)});
       if(m.ctype==='defend'){label='{i:s:shield} '+ewT('march.reinforcing_you',{name:m.tName});color='#5ee89b';} else {label='{i:s:attack} '+ewT('march.attacking_you',{name:m.tName});color='#ff5555';} }
-    else { const nm={name:m.tName}, v=m.ctype==='garrison'||(m.ctype==='siege'&&m.stationed)?'{i:s:shield} '+ewT('march.l_garrison',nm):m.ctype==='siege'?'{i:s:attack} '+ewT('march.l_sieging',nm):m.ctype==='defend'?'{i:s:shield} '+ewT('march.l_defending',nm):m.ctype==='scout'?'{i:u:scout-telescope} '+ewT('march.l_scouting',nm):m.ctype==='group'?'{i:s:attack} '+ewT('march.l_group',nm):'{i:s:attack} '+ewT('march.l_attacking',nm); label=v; color=(m.ctype==='defend'||m.stationed)?'#5ee89b':m.ctype==='scout'?'#8fe3ff':'#ffb347';
+    else { const nm={name:m.tName}, mine=m.ctype==='mine', v=mine?'{i:u:mode-mine} '+ewT('mine.mining_x',nm):m.ctype==='garrison'||(m.ctype==='siege'&&m.stationed)?'{i:s:shield} '+ewT('march.l_garrison',nm):m.ctype==='siege'?'{i:s:attack} '+ewT('march.l_sieging',nm):m.ctype==='defend'?'{i:s:shield} '+ewT('march.l_defending',nm):m.ctype==='scout'?'{i:u:scout-telescope} '+ewT('march.l_scouting',nm):m.ctype==='group'?'{i:s:attack} '+ewT('march.l_group',nm):'{i:s:attack} '+ewT('march.l_attacking',nm); label=v; color=(m.ctype==='defend'||m.stationed)?'#5ee89b':m.ctype==='scout'?'#8fe3ff':mine?'#ffd45e':'#ffb347';
       if(m.retreated){ status=ewT('march.returning',{t:fmtDur((m.retStart+m.retDur)-now)}); }
       else if(m.stationed){ status=ewT('march.stationed'); retreat=m.id; }
-      else if(now<m.arrive){ status=ewT('march.eta',{t:fmtDur(m.arrive-now)}); retreat=m.id; }
+      else if(now<m.arrive){
+         const reach=mine&&Number.isFinite(m.reachAt)?m.reachAt:m.arrive;
+         status=now<reach?ewT('march.eta',{t:fmtDur(reach-now)}):ewT('mine.mining_t',{t:fmtDur(m.arrive-now)});
+         retreat=m.id;
+       }
       else { status=ewT('march.returning',{t:fmtDur(m.home-now)}); } }
     return `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #1c2434;gap:8px">
         <span style="color:${color};font-weight:700;font-size:12px;flex:1;min-width:0">${iconize(escapeHTML(label))}</span>
