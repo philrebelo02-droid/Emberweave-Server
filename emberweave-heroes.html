@@ -21106,6 +21106,7 @@ function _showScreen(name){
      town - it used to send you back to Start Here (both testers read Base as broken). The tutorial keeps its place and its Start Here entry, and the
      next place to go glows in town (highlightTutorialTarget). */
   const _leavingResult=(typeof state!=='undefined'&&state==='result'&&name!=='result');
+  if(state==='world'&&name!=='world') leaveWorldMapControls();
   if(_popout) closePopout();   // any full navigation closes an open pop-out
   // remember where the town was scrolled when leaving it; ask to restore that spot when we come back
   { const wasHome=document.getElementById('home').classList.contains('active'), wrap=document.getElementById('townWrap');
@@ -30659,6 +30660,11 @@ function toggleTeleMode(){
   openTelePopout();
 }
 function closeTelePopout(){ const o=document.getElementById('telePopout'); if(o)o.remove(); }
+function leaveWorldMapControls(){
+  _teleMode=false; // targeting is a map-local choice, not part of the saved camera
+  closeTelePopout();
+  closeCityMenu();
+}
 function openTelePopout(){ closeTelePopout();
   const free=wildTeleFreeReady();
   const ov=document.createElement('div'); ov.id='telePopout';
@@ -30683,14 +30689,16 @@ function openTelePopout(){ closeTelePopout();
   ov.querySelector('#tpTargeted').onclick=startTargetedTele;
   ov.querySelector('#tpWild').onclick=doWildTeleport;
 }
-function enterTeleMode(){ _teleMode=true; closeTelePopout(); renderWorldMap(true); bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
+function enterTeleMode(){ if(state!=='world') return; _teleMode=true; closeTelePopout(); renderWorldMap(true); bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
 function startTargetedTele(){
   if(teleportTotal()<=0){
     if((G.gems||0)<TELE_SCROLL_COST){ bannerMsg(t('wover.need_scroll',{cost:hudIcon('gem')+TELE_SCROLL_COST})); return; }
+    const picker=document.getElementById('telePopout'), who=ACC.token;
     gameConfirm(t('wover.buy_scroll_q',{item:'<b>'+t('wover.tele_scroll')+'</b>',cost:'<b>'+hudIcon('gem')+TELE_SCROLL_COST+'</b>'}),async()=>{
       const r=await api('/api/world/buy-scrolls','POST',{offer:'targeted1',requestId:uid8()});
+      if(ACC.token!==who) return;
       if(!r||!r.ok){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('wover.scroll_fail')); return; }
-      adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG(); enterTeleMode(); });
+      adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG(); if(picker?.isConnected) enterTeleMode(); });
     return;
   }
   enterTeleMode();
