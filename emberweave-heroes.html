@@ -621,7 +621,7 @@
   .tabrow{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap;}
   .tabrow .tab{flex:1;min-width:92px;text-align:center;padding:9px 6px;border-radius:9px;border:1px solid #33405e;background:#141b2b;color:#a9b6c9;font-weight:700;font-size:13px;cursor:pointer;position:relative;}
   .tabrow .tab.on{background:#22406b;border-color:#4d7bd1;color:#eaf2ff;}
-  #mailTabs .tab:focus-visible{outline:2px solid #fff0b9;outline-offset:2px;}
+  #mailTabs .tab:focus-visible,#settingsBody .set-tabs .tab:focus-visible{outline:2px solid #fff0b9;outline-offset:2px;}
   .tabrow .tab .cnt{position:absolute;top:-6px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e6483f;color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;}
   .qcard{background:#141b2b;border:1px solid #2a3550;border-radius:12px;padding:12px 13px;margin-bottom:10px;}
   .qcard.ready{border-color:#5ee89b;box-shadow:0 0 0 1px rgba(94,232,155,.35),0 4px 14px rgba(0,0,0,.4);}
@@ -36729,8 +36729,35 @@ function sndPanelWire(root,p){ if(!root) return; const q=s=>root.querySelector('
     if(so) so.onchange=()=>{ sndSet(ch,{on:so.checked}); if(sv) sv.disabled=!so.checked; if(so.checked) sndUnlock(); };
     if(sv) sv.oninput=()=>{ const v=Math.max(0,Math.min(1,(+sv.value||0)/100)); sndSet(ch,{vol:v}); if(sp) sp.textContent=Math.round(v*100)+'%'; }; }); }
 function pauseSndRender(){ try{ const h=document.getElementById('pauseSnd'); if(!h) return; h.innerHTML=sndPanelHTML('psnd'); sndPanelWire(h,'psnd'); }catch(e){} }
+function settingsTabButtons(items,selected){
+  return items.map(([k,l])=>`<button type="button" class="tab${selected===k?' on':''}" role="tab" id="settings-tab-${k}" data-settab="${k}" aria-controls="settings-pane-${k}" aria-selected="${selected===k}" tabindex="${selected===k?0:-1}">${l}</button>`).join('');
+}
+function settingsWireTabs(b,focusTab){
+  const tabs=[...b.querySelectorAll('[data-settab]')], panes=[...b.querySelectorAll('[data-pane]')];
+  const rove=el=>tabs.forEach(x=>{x.tabIndex=x===el?0:-1;});
+  tabs.forEach((el,i)=>{
+    el.onclick=()=>{
+      setTab=el.dataset.settab;
+      try{ localStorage.setItem('ew_set_tab',setTab); }catch(e){}
+      tabs.forEach(x=>{ x.classList.toggle('on',x===el); x.setAttribute('aria-selected',String(x===el)); });
+      rove(el);
+      panes.forEach(x=>x.classList.toggle('on',x.dataset.pane===setTab));
+      try{ const sc=document.getElementById('settings'); if(sc) sc.scrollTop=0; }catch(e){}
+      setFitTabs(b); if(setTab==='dev') devPanelOpen();
+    };
+    el.onkeydown=e=>{
+      const n=tabs.length;
+      const to=e.key==='Home'?0:e.key==='End'?n-1:e.key==='ArrowLeft'?(i+n-1)%n:e.key==='ArrowRight'?(i+1)%n:-1;
+      if(to<0||e.altKey||e.ctrlKey||e.metaKey) return;
+      e.preventDefault(); rove(tabs[to]); tabs[to].focus({preventScroll:true});
+    };
+  });
+  const found=focusTab&&tabs.find(el=>el.dataset.settab===focusTab);
+  if(found){rove(found);found.focus({preventScroll:true});}
+}
 function renderSettings(){
   const b=document.getElementById('settingsBody');
+  const focused=document.activeElement, focusTab=focused&&b.contains(focused)?focused.dataset.settab:null;
   DEV.on = isDevAcct();   // dev tools are unlocked purely by which cloud account is signed in
   const TST = !DEV.on && isTesterAcct();   // v1376: a test account - the Economy group + Reset all progress, nothing else
   devTab=devTabNorm(devTab);   /* v1379: players / reports / economy / servers / qa */
@@ -36896,10 +36923,10 @@ function renderSettings(){
   _devTabSeen=devTab;
   if(!setTab){ try{ setTab=localStorage.getItem('ew_set_tab')||''; }catch(e){} }
   if(!TABS.some(x=>x[0]===setTab)) setTab='general';
-  const pane=(k,html)=>`<div class="set-pane${setTab===k?' on':''}" data-pane="${k}">${html}</div>`;
+  const pane=(k,html)=>`<div class="set-pane${setTab===k?' on':''}" id="settings-pane-${k}" role="tabpanel" aria-labelledby="settings-tab-${k}" data-pane="${k}">${html}</div>`;
   const _bid=(typeof BUILD_ID!=='undefined'?BUILD_ID:'');
   b.innerHTML=`<div class="set-wrap">
-    <div class="tabrow set-tabs" role="tablist">${TABS.map(([k,l])=>`<div class="tab${setTab===k?' on':''}" role="tab" data-settab="${k}">${l}</div>`).join('')}</div>
+    <div class="tabrow set-tabs" role="tablist" aria-label="${escapeHTML(t('menu.settings'))}">${settingsTabButtons(TABS,setTab)}</div>
     ${pane('general',langCard+graphicsCard+soundCard+ftutCard)}
     ${pane('account',account+(account.indexOf('id="googleAuthPanel"')>=0?'':'<div class="set-sec set-links"><div id="googleAuthPanel" class="set-link" hidden></div><div id="facebookAuthPanel" class="set-link" hidden></div></div>'))}
     ${ACC.token?pane('storage',assetCard):''}
@@ -36909,10 +36936,7 @@ function renderSettings(){
       <div class="set-ver">Emberweave Heroes ${BUILD_VERSION}${_bid?' · '+t('set.build')+' '+_bid:''}</div></div>`)}
     ${(DEV.on||TST)?pane('dev',dev):''}
   </div>`;
-  b.querySelectorAll('[data-settab]').forEach(el=>el.onclick=()=>{ setTab=el.dataset.settab; try{ localStorage.setItem('ew_set_tab',setTab); }catch(e){}
-    b.querySelectorAll('[data-settab]').forEach(x=>x.classList.toggle('on',x===el)); b.querySelectorAll('[data-pane]').forEach(x=>x.classList.toggle('on',x.dataset.pane===setTab));
-    try{ const sc=document.getElementById('settings'); if(sc) sc.scrollTop=0; }catch(e){}
-    setFitTabs(b); if(setTab==='dev') devPanelOpen(); });
+  settingsWireTabs(b,focusTab);
   setFitTabs(b); setTimeout(()=>setFitTabs(b),400);
   try{ if(!(DEV.on||TST)) devPanelClose(); else if(_dvpJump) devPanelOpen(); }catch(e){}   /* v1379: signed out of the dev account = the panel closes */
   { const o=b.querySelector('#dvpOpen'); if(o) o.onclick=()=>devPanelOpen(); }
