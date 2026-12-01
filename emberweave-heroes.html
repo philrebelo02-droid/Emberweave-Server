@@ -31032,8 +31032,10 @@ function openMineSearch(e){ closeCityMenu(); const locale=LANG.cur==='qps'?'en':
   retry.onclick=loadField;
   if(mineSignedIn()&&worldMineFieldState().status!=='ready') loadField();
 }
-function openCoordSearch(){ closeCityMenu(); const cur=viewCenterCoord();
-  const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
+function openCoordSearch(e){
+  if(document.getElementById('mapCoordSearch')) return;
+  closeCityMenu(); const cur=viewCenterCoord(), opener=e?.detail===0?e.currentTarget:null;
+  const ov=document.createElement('div'); ov.id='mapCoordSearch'; ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
   const inp='width:66px;margin-left:5px;padding:7px;border-radius:8px;border:1px solid #33405e;background:#0e1420;color:#e6edf3;font-size:14px;text-align:center';
   ov.innerHTML=`<div style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:18px 16px;width:100%;max-width:262px;text-align:center;box-shadow:0 12px 40px #000b">
     <div style="font-weight:800;font-size:15px;margin-bottom:3px">${uiIcon('search')} ${ewT('wmap.go_to_coord')}</div>
@@ -31043,9 +31045,9 @@ function openCoordSearch(){ closeCityMenu(); const cur=viewCenterCoord();
       <label style="font-size:13px;color:#9fc0d6;font-weight:700">Y<input id="csY" type="number" inputmode="numeric" required step="1" aria-describedby="csRange" min="0" max="${GRID_ROWS-1}" value="${cur.cy}" style="${inp}"></label>
     </div>
     <div style="display:flex;gap:8px"><button class="btn secondary" style="flex:1" id="csCancel">${ewT('common.cancel')}</button><button class="btn" style="flex:1" id="csGo">${ewT('common.go')}</button></div></div>`;
-  document.body.appendChild(ov); const close=()=>ov.remove();
+  document.body.appendChild(ov); const close=()=>{ ov.remove(); if(opener?.isConnected) opener.focus({preventScroll:true}); };
   ov.addEventListener('click',e=>{ if(e.target===ov)close(); });
-  ov.querySelector('#csCancel').onclick=close;
+  const cancel=ov.querySelector('#csCancel'), goButton=ov.querySelector('#csGo'); cancel.onclick=close;
   const fields=[ov.querySelector('#csX'),ov.querySelector('#csY')], range=ov.querySelector('#csRange');
   const paintInvalid=(field,invalid)=>{
     field.setAttribute('aria-invalid',String(invalid));
@@ -31062,7 +31064,17 @@ function openCoordSearch(){ closeCityMenu(); const cur=viewCenterCoord();
     const [x,y]=fields.map(field=>field.valueAsNumber);
     close(); centerOnCoord(x,y); dropCoordPin(x,y);
   };
-  ov.querySelector('#csGo').onclick=go;
+  goButton.onclick=go;
+  if(opener) fields[0].focus({preventScroll:true});
+  ov.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229) return;
+    if(event.key==='Escape'&&fields.includes(event.target)){ event.preventDefault(); event.stopPropagation(); close(); return; }
+    if(event.key==='Tab'){
+      const first=fields[0], last=goButton;
+      if(event.shiftKey?event.target!==first:event.target!==last) return;
+      event.preventDefault(); (event.shiftKey?last:first).focus({preventScroll:true});
+    }
+  });
   fields.forEach(field=>{
     field.addEventListener('input',()=>{ paintInvalid(field,false); if(!fields.some(f=>f.getAttribute('aria-invalid')==='true')) range.style.color=''; });
     field.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); go(); } });
