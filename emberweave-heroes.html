@@ -1030,6 +1030,10 @@
   /* v1127 zoom gate: above the close picture level the map shows no castles or mines - only small markers for your castle and your
      war / march targets, kept the same size on screen at every zoom */
   #wzoneInner.wfar .wnode.city.me{display:none;}
+  /* Regional titles yield to castles at the existing detail gate. */
+  #wzoneInner .wmRegionName{opacity:1;visibility:visible;transition:opacity .16s ease,visibility 0s linear;}
+  #wzoneInner[data-details="1"] .wmRegionName{opacity:0;visibility:hidden;transition-delay:0s,.16s;}
+  @media(prefers-reduced-motion:reduce){#wzoneInner .wmRegionName{transition:none;}}
   .wfarMark{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;pointer-events:auto;cursor:pointer;transform-origin:50% 50%;}
   .wfarMark.me{background:radial-gradient(circle at 50% 45%,#fff6cf 0 22%,#ffd45e 48%,#a87810 100%);box-shadow:0 0 0 2px rgba(22,15,4,.9),0 0 10px 2px rgba(255,212,94,.8);z-index:2;}
   .wfarMark.tgt{width:12px;height:12px;margin:-6px 0 0 -6px;background:radial-gradient(circle at 50% 45%,#ffd6d6 0 22%,#ff5b5b 50%,#8e1b1b 100%);box-shadow:0 0 0 2px rgba(24,6,6,.9),0 0 9px 2px rgba(255,91,91,.75);}
@@ -31043,6 +31047,7 @@ function renderWorldMap(keepView){
     pane.style.cssText=`position:absolute;left:${px}%;top:${py}%;width:0;height:0;background:transparent;pointer-events:none`;
     pane.innerHTML=`<div class="worldZoneLabel" style="position:absolute;top:0;left:0;transform:translate(-50%,${onTree?'-100%':'-50%'});font-weight:900;font-size:15px;color:#fff;text-shadow:0 1px 4px #000,0 0 8px #000;white-space:nowrap;pointer-events:none;z-index:2">${escapeHTML(worldZoneDisplayName(key))}${_teleMode?(accessible?' '+uiIcon('check'):' '+uiIcon('blocked')):(key===myRegion()?' '+uiIcon('map-pin'):locked?' '+hudIcon('lock'):'')}</div>`;
     // teleport ghosts are drawn per-cell by refreshTeleGhosts() (skips cells that already have a real castle/mine)
+    if(z.type==='region') pane.firstElementChild.classList.add('wmRegionName');
     inner.appendChild(pane); }
   if(_teleMode){ /* v1457 (Phil 26 Nov 2026, lockdown answer 4: "use what the blueprint says" - blueprint 04: "In tap mode accessible zones are tinted
        green, other regions red"): every land cell of the realm is tinted in teleport mode - green where you may teleport, red in the regions you may
