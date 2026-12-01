@@ -30768,13 +30768,18 @@ function renderWorldMap(keepView){
   if(_worldServerAccount!==ACC.token){
     worldMsg(body,ewT('wover.locating'));
     /* v1200 (Fold device sweep, 18 Oct): a reply that never comes no longer holds this screen - the request timeout (20 s) ends it and Try again is offered */
-    if(!_worldServerPending) _worldServerPending=api('/api/world/state').then(loc=>{
-      if(state!=='world') return;
-      if(!loc||loc.error){ worldMsg(body,ewT('wover.loc_unavail'),true); return; }
-      if(loc.locked){ worldMsg(body,ewT('wover.opens_at',{n:loc.needLevel||20})); return; }
-      if(adoptWorldLocation(loc)) renderWorldMap(!!(_wmView&&_wmView.acc===ACC.id));   // v1231: a re-sign-in keeps the view; a first open centres on the castle
-    }).catch(()=>{ if(state==='world') worldMsg(body,ewT('wover.loc_unavail'),true); })
-      .finally(()=>{ _worldServerPending=null; });
+    if(_worldServerPending?.token!==ACC.token){
+      const lookup={token:ACC.token}; _worldServerPending=lookup;
+      const stillHere=()=>state==='world'&&ACC.token===lookup.token&&_worldServerPending===lookup;
+      const unavailable=()=>{ if(stillHere()) worldMsg(body,ewT('wover.loc_unavail'),true); };
+      api('/api/world/state').then(loc=>{
+        if(!stillHere()) return;
+        if(!loc||loc.error){ unavailable(); return; }
+        if(loc.locked){ worldMsg(body,ewT('wover.opens_at',{n:loc.needLevel||20})); return; }
+        if(!Number.isFinite(loc.x)||!Number.isFinite(loc.y)||!adoptWorldLocation(loc)){ unavailable(); return; }
+        renderWorldMap(!!(_wmView&&_wmView.acc===ACC.id));   // v1231: a re-sign-in keeps the view; a first open centres on the castle
+      }).catch(unavailable).finally(()=>{ if(_worldServerPending===lookup) _worldServerPending=null; });
+    }
     return;
   }
   const _keep=(keepView&&_wmView)?_wmView:null;                                   // v1231: world coordinates + zoom, never raw scroll px
