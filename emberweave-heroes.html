@@ -621,6 +621,7 @@
   .tabrow{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap;}
   .tabrow .tab{flex:1;min-width:92px;text-align:center;padding:9px 6px;border-radius:9px;border:1px solid #33405e;background:#141b2b;color:#a9b6c9;font-weight:700;font-size:13px;cursor:pointer;position:relative;}
   .tabrow .tab.on{background:#22406b;border-color:#4d7bd1;color:#eaf2ff;}
+  #mailTabs .tab:focus-visible{outline:2px solid #fff0b9;outline-offset:2px;}
   .tabrow .tab .cnt{position:absolute;top:-6px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#e6483f;color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;}
   .qcard{background:#141b2b;border:1px solid #2a3550;border-radius:12px;padding:12px 13px;margin-bottom:10px;}
   .qcard.ready{border-color:#5ee89b;box-shadow:0 0 0 1px rgba(94,232,155,.35),0 4px 14px rgba(0,0,0,.4);}
@@ -36561,14 +36562,26 @@ function openTower(){ const ov=isleOverlay();
 /* ============================ MAIL ============================ */
 let mailTab='inbox';
 function timeAgo(t){ const s=Math.floor((Date.now()-(t||Date.now()))/1000); if(s<60)return ewT('mail.now'); const m=Math.floor(s/60); if(m<60)return ewT('mail.ago_m',{n:m}); const h=Math.floor(m/60); if(h<24)return ewT('mail.ago_h',{n:h}); return ewT('mail.ago_d',{n:Math.floor(h/24)}); }
+function renderMailTabs(tabs,items){
+  const focused=document.activeElement;
+  const focusTab=tabs.contains(focused)?focused.dataset.t:null;
+  tabs.innerHTML=items.map(([k,l,n])=>`<button type="button" class="tab${mailTab===k?' on':''}" data-t="${k}" aria-pressed="${mailTab===k}" aria-controls="mailBody">${l}${n?`<span class="cnt">${n}</span>`:''}</button>`).join('');
+  tabs.querySelectorAll('.tab').forEach(el=>{
+    el.onclick=()=>{
+      mailTab=el.dataset.t;
+      if(G.mail[mailTab]){ G.mail[mailTab].forEach(m=>m.read=true); saveG(); updateMailBadges(); }
+      renderMail();
+    };
+    if(el.dataset.t===focusTab) el.focus({preventScroll:true});
+  });
+}
 function renderMail(){ ensureMail(); pruneWars();
   /* v1359 (night smoke): a report that arrived for the tab Mail opens on stayed unread (and the town badge kept its 1) until that tab was tapped again */
   try{ if(state==='mail'&&G.mail[mailTab]&&G.mail[mailTab].some(m=>!m.read)){ G.mail[mailTab].forEach(m=>m.read=true); saveG(); updateMailBadges(); } }catch(e){}
   const tabs=document.getElementById('mailTabs'), b=document.getElementById('mailBody'); if(!tabs||!b)return;
   const warN=incomingWars().length;
   const TB=[['inbox',uiIcon('inbox')+' '+ewT('mail.tab_inbox'),mailUnread('inbox')+compUnclaimed()],['war',statusIcon('attack')+' '+ewT('mail.tab_war'),mailUnread('war')],['mines',uiIcon('mode-mine')+' '+ewT('mail.tab_mines'),mailUnread('mines')],['scouts',uiIcon('scout-telescope')+' '+ewT('mail.tab_scouts'),mailUnread('scouts')+warN]];
-  tabs.innerHTML=TB.map(([k,l,n])=>`<div class="tab${mailTab===k?' on':''}" data-t="${k}">${l}${n?`<span class="cnt">${n}</span>`:''}</div>`).join('');
-  tabs.querySelectorAll('.tab').forEach(el=>el.onclick=()=>{ mailTab=el.dataset.t; if(G.mail[mailTab]){ G.mail[mailTab].forEach(m=>m.read=true); saveG(); updateMailBadges(); } renderMail(); });
+  renderMailTabs(tabs,TB);
   const list=G.mail[mailTab]||[];
   const emptyMsg={inbox:uiIcon('inbox-empty')+' '+ewT('mail.empty_inbox'),war:statusIcon('attack')+' '+ewT('mail.empty_war'),mines:uiIcon('mode-mine')+' '+ewT('mail.empty_mines'),scouts:uiIcon('scout-telescope')+' '+ewT('mail.empty_scouts')}[mailTab]||ewT('mail.empty');
   const hasWatch=(mm)=> mm.battle && ((mm.battle.mineSnap&&mm.battle.mineSnap.length)||(mm.battle.mine||[]).length) && (mm.battle.foe||[]).length;
