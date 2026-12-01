@@ -32435,8 +32435,18 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
   ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
   document.body.appendChild(ov); const close=()=>ov.remove(); ov.addEventListener('click',e=>{ if(e.target===ov) close(); });
   /* v1249 (Phil: the World Tree and the oases are taken only during the World Tree event): the panel says so and Attack stays off */
-  let _evOff=null; if(site.kind==='tree'||site.kind==='oasis'){ try{ const st=await (await fetch('/api/world-tree/status',{cache:'no-store'})).json();
-    if(st&&st.configured&&window.EmberweaveWorldTreeCycle){ const ph=window.EmberweaveWorldTreeCycle.phase(st.firstEventAt,st.serverNow); if(ph.phase!=='event') _evOff=ph.remainingMs; } }catch(e){} }
+  let _evOff=null;
+  if(site.kind==='tree'||site.kind==='oasis'){
+    ov.innerHTML=`<div style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:16px;width:100%;max-width:280px;text-align:center" aria-busy="true">
+      <div role="status">${ewT('common.loading')}</div>
+      <button class="btn secondary" style="margin-top:10px" id="spClose">${ewT('common.close')}</button></div>`;
+    ov.querySelector('#spClose').onclick=close;
+    try{
+      const st=await api('/api/world-tree/status','GET');
+      if(st&&st.configured&&window.EmberweaveWorldTreeCycle){ const ph=window.EmberweaveWorldTreeCycle.phase(st.firstEventAt,st.serverNow); if(ph.phase!=='event') _evOff=ph.remainingMs; }
+    }catch(e){}
+    if(!ov.isConnected) return;
+  }
   const render=()=>{ if(!ov.isConnected) return;
     ov._refreshLanguage=render;
     const focused=ov.contains(document.activeElement)?document.activeElement.id:'';
