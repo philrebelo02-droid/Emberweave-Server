@@ -55,13 +55,14 @@ assert.equal(SG.refusal({...check,now:start+12*H}),null,'enemy can attack at exp
 assert.equal(SG.garrisonRefusal({...check,me:{id:'holder',guildId:'holders'}}),null,'holder can still defend during bubble');
 assert.match(server,/protectedUntil:now\+WORLD_SIEGE\.protectionMs\(site\)/,'new city captures persist the shared protection duration');
 ctx.siegeApi=()=>SG;
+ctx.wmSyncOwnCastleDome=()=>false;
 ctx.ewT=(k,{h,m})=>k+' '+h+':'+m;
 const caption={textContent:''};let removed=false;
 const bubble={parentElement:{dataset:{siteId:city.id}},querySelector:()=>caption,remove(){removed=true}};
 const panelTimes=[];
 ctx._siegeState={sites:{[city.id]:holder}};
 ctx.document={getElementById:id=>id==='wzoneInner'?{querySelectorAll:()=>removed?[]:[bubble]}:id==='siegePanel'?{_tickCityProtection:n=>panelTimes.push(n)}:null};
-vm.runInContext(pick(page,'function siegeProtectionText(','function drawSiegeHolders(')+pick(page,'function wallFreeClock(','function renderWallDur('),ctx);
+vm.runInContext(pick(page,'function wmCityShieldUntil(','function drawSiegeHolders(')+pick(page,'function wallFreeClock(','function renderWallDur('),ctx);
 assert.equal(ctx.wallFreeClock(H),'60:00');
 assert.equal(ctx.wallFreeClock(59001),'01:00');
 ctx.wmTickCityProtection();assert.equal(caption.textContent,'siege.city_bubble 12:00');
