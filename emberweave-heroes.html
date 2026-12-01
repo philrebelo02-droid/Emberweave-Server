@@ -30872,8 +30872,7 @@ function renderWorldMap(keepView){
   const head=document.createElement('div'); head.className='wmhud-top';
   const zoneLabel=worldZoneDisplayName(czone), zoneNote=czone==='worldtree'?ewT('wover.void_half'):'';
   const teleCount=_teleMode?null:teleportTotal()+'('+teleportsLeft()+')';
-  const protectedNow=shieldActive();
-  const shieldCount=protectedNow?fmtDur(shieldLeft()):(G.shieldItems||0);
+  const {active:protectedNow,count:shieldCount}=wmShieldStatus();
   const mapButton=(id,icon,label,{count=null,active=false,pressed=null,title=label,caption=label}={})=>{
     const display=escapeHTML(caption);
     const status=count===null?'':' · '+count;
@@ -33019,11 +33018,28 @@ function openMarchInfo(){ const s=modalShell(), now=Date.now();
     },1000);
   }
 }
+function wmShieldStatus(){
+  const ms=shieldLeft(), active=ms>0;
+  return {active,ms,count:active?fmtDur(ms):String(G.shieldItems||0)};
+}
+function wmTickShieldButton(){
+  const button=document.getElementById('wbShield'); if(!button) return;
+  const face=button.querySelector('.wmhud-count'), {active,count}=wmShieldStatus();
+  if(face&&face.textContent!==count) face.textContent=count;
+  if(active&&button.dataset.active!=='true') button.dataset.active='true';
+  else if(!active&&button.dataset.active==='true') delete button.dataset.active;
+  const title=ewT('gshop.protection_shield')+' · '+count, label=ewT('wover.shield')+' · '+count;
+  if(button.title!==title) button.title=title;
+  if(button.getAttribute('aria-label')!==label) button.setAttribute('aria-label',label);
+}
 // Shield: activate a 12h protection consumable (bought in the guild shop)
-function openShield(){ const s=modalShell(), active=shieldActive();
+function openShield(){ const s=modalShell();
+  let shownActive=false;
+  const render=({active,ms})=>{
+  shownActive=active;
   s.body.innerHTML=`<div style="font-weight:800;margin-bottom:6px">${statusIcon('shield')} ${ewT('gshop.protection_shield')}</div>
     <div style="font-size:12px;color:#8b98a9;margin-bottom:10px">${ewT('gshop.shield_desc',{b:'<b>',eb:'</b>'})}</div>
-    ${active?`<div style="text-align:center;color:#5ee89b;font-weight:800;padding:10px">${ewT('gshop.active_left',{t:fmtDur(shieldLeft())})}</div>`
+    ${active?`<div id="shActiveLeft" style="text-align:center;color:#5ee89b;font-weight:800;padding:10px">${ewT('gshop.active_left',{t:fmtDur(ms)})}</div>`
       :`<div style="display:flex;justify-content:space-between;align-items:center;background:#0f1420;border-radius:8px;padding:8px 10px;margin-bottom:8px"><span>${ewT('gshop.shields_owned')}</span><b>${G.shieldItems||0}</b></div>
         <button class="btn" id="shUse" ${(G.shieldItems||0)>0?'':'disabled'} style="width:100%">${ewT('gshop.activate_shield')}</button>
         <button class="btn secondary sm" id="shBuy" style="width:100%;margin-top:8px">${ewT('gshop.buy_in_shop')} →</button>`}`;
@@ -33034,6 +33050,18 @@ function openShield(){ const s=modalShell(), active=shieldActive();
     finally{ u.disabled=false; } };
   else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
   const b=s.body.querySelector('#shBuy'); if(b)b.onclick=openGuildShop;
+  };
+  render(wmShieldStatus());
+  const clock=setInterval(()=>{
+    if(!s.body.isConnected){ clearInterval(clock); return; }
+    const shield=wmShieldStatus();
+    if(shownActive!==shield.active){ render(shield); return; }
+    const left=s.body.querySelector('#shActiveLeft');
+    if(left){
+      const text=ewT('gshop.active_left',{t:fmtDur(shield.ms)});
+      if(left.textContent!==text) left.textContent=text;
+    }
+  },1000);
 }
 // Guild shop modal (world-map Shield button) — reuses the level-scaled catalogue
 function openGuildShop(){ const s=modalShell(); s.body.innerHTML='<div style="font-weight:800;margin-bottom:8px">'+statusIcon('shield')+' '+ewT('gshop.title')+'</div>';
@@ -40077,7 +40105,7 @@ else { document.body.classList.add('gated'); loadG(); applyBetaUnlocks(); loadAc
     setTimeout(_fgCheck,600);
   });
   setInterval(marchTick,1000);                                             // resolve arrivals / free troops (works off the map too)
-  setInterval(wmTickCityProtection,1000);
+  setInterval(()=>{ wmTickCityProtection(); wmTickShieldButton(); },1000);
   setInterval(()=>{ if(document.getElementById('wzone')) drawMarches(); },150);   // smooth ship movement while the map is open
   requestAnimationFrame(loop); }
 
