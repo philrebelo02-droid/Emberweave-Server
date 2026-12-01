@@ -603,6 +603,7 @@
     font-family:Georgia,'Times New Roman',serif;font-weight:800;font-size:14px;color:#f6e8c8;letter-spacing:.5px;
     background:linear-gradient(#7a5a30,#4a3316 60%,#3a2711);border:2px solid #d8b25a;border-radius:10px;
     box-shadow:0 3px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,235,190,.35);text-shadow:0 1px 2px #000;}
+  #menuBtn:focus-visible,#menuPanel .mitem:focus-visible{outline:2px solid #fff0b9;outline-offset:2px;}
   #menuBtn:active{transform:translateY(1px);}
   #menuBtn .chev{transition:.15s;font-size:11px;}
   #hubMenu.open #menuBtn .chev{transform:rotate(180deg);}
@@ -4177,16 +4178,16 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
     </div>
     <div id="cornerHud">
     <div id="hubMenu">
-      <div id="menuBtn"><img class="mbIc" src="/assets/img/ui/mi-menu.webp?v=1" alt=""><span data-i18n="menu.menu">Menu</span><span class="chev">▾</span></div>
+      <div id="menuBtn" role="button" tabindex="0" aria-controls="menuPanel" aria-expanded="false"><img class="mbIc" src="/assets/img/ui/mi-menu.webp?v=1" alt=""><span data-i18n="menu.menu">Menu</span><span class="chev">▾</span></div>
       <div id="menuPanel">
-        <div class="mitem" data-pop data-nav="heroesPanel"><span class="mi"><img src="/assets/img/ui/mi-heroes.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.heroes" data-i18n-fit="64">Heroes</span></div>
-        <div class="mitem" data-pop data-nav="bag"><span class="mi"><img src="/assets/img/ui/mi-bag.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.bag" data-i18n-fit="64">Bag</span></div>
-        <div class="mitem" data-pop data-nav="tutorial"><span class="mi"><img src="/assets/img/ui/mi-tut.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.start_here" data-i18n-fit="64">Start Here</span> <span id="tutDot" class="menuDot" style="display:none">!</span></div>
-        <div class="mitem" data-pop data-nav="quest"><span class="mi"><img src="/assets/img/ui/mi-quest.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.quests" data-i18n-fit="64">Quests</span> <span id="questDot" class="menuDot" style="display:none">!</span></div>
-        <div class="mitem" data-pop data-nav="signin"><span class="mi"><img src="/assets/img/ui/mi-signin.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.sign_in" data-i18n-fit="64">Sign-In</span> <span id="signinDot" class="menuDot" style="display:none">!</span></div>
-        <div class="mitem" data-pop data-nav="mail"><span class="mi"><img src="/assets/img/ui/mi-mail.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.mail" data-i18n-fit="64">Mail</span> <span id="mailDot" class="menuDot" style="display:none"></span></div>
-        <div class="mitem" data-pop data-nav="settings"><span class="mi"><img src="/assets/img/ui/mi-settings.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.settings" data-i18n-fit="64">Settings</span></div>
-        <div class="mitem" id="miServer" style="display:none"><span class="mi"><img src="/assets/img/ui/mi-server.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.server" data-i18n-fit="64">Server</span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="heroesPanel"><span class="mi"><img src="/assets/img/ui/mi-heroes.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.heroes" data-i18n-fit="64">Heroes</span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="bag"><span class="mi"><img src="/assets/img/ui/mi-bag.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.bag" data-i18n-fit="64">Bag</span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="tutorial"><span class="mi"><img src="/assets/img/ui/mi-tut.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.start_here" data-i18n-fit="64">Start Here</span> <span id="tutDot" class="menuDot" style="display:none">!</span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="quest"><span class="mi"><img src="/assets/img/ui/mi-quest.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.quests" data-i18n-fit="64">Quests</span> <span id="questDot" class="menuDot" style="display:none">!</span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="signin"><span class="mi"><img src="/assets/img/ui/mi-signin.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.sign_in" data-i18n-fit="64">Sign-In</span> <span id="signinDot" class="menuDot" style="display:none">!</span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="mail"><span class="mi"><img src="/assets/img/ui/mi-mail.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.mail" data-i18n-fit="64">Mail</span> <span id="mailDot" class="menuDot" style="display:none"></span></div>
+        <div class="mitem" role="button" tabindex="0" data-pop data-nav="settings"><span class="mi"><img src="/assets/img/ui/mi-settings.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.settings" data-i18n-fit="64">Settings</span></div>
+        <div class="mitem" role="button" tabindex="0" id="miServer" style="display:none"><span class="mi"><img src="/assets/img/ui/mi-server.webp?v=1" alt=""></span><span class="ml" data-i18n="menu.server" data-i18n-fit="64">Server</span></div>
       </div>
     </div>
     </div><!-- /cornerHud -->
@@ -21057,7 +21058,7 @@ function popoutScreen(name){ const el=document.getElementById(name); if(!el){ sh
   if(!el.querySelector('.popoutClose')){ const x=document.createElement('button'); x.className='popoutClose'; x.setAttribute('data-i18n-aria','common.close'); x.setAttribute('aria-label',t('common.close')); x.innerHTML=uiIcon('close'); x.onclick=closePopout; el.appendChild(x); }
   el.classList.add('active','popout');
   el.scrollTop=0;   /* v1359 (night smoke, heroes): the reset ran while the screen was still display:none and did nothing - a second hero opened scrolled to where the last one was left, SUMMON NOW off the top */
-  const hm=document.getElementById('hubMenu'); if(hm) hm.classList.remove('open');
+  setHubMenuOpen(false);
 }
 let WELL_HEROVIEW=null, WELL_HEROVIEW_NEXT=null;   /* the Starless Well run opened the Heroes window: show only its heroes, with health + energy */
 function closePopout(){ try{ loreStop(); }catch(e){} if(WELL_HEROVIEW){ WELL_HEROVIEW=null; document.body.classList.remove('wlHeroView'); } try{ if(window.EmberSkillStage) window.EmberSkillStage.stop(); }catch(e){}   /* v1164 */   /* v1124: closing a pop-out panel stops the lore narration */
@@ -21117,7 +21118,7 @@ function _showScreen(name){
   if(_leavingResult) setTimeout(flushRewardQueue,120);   // v255: queued notices appear only after the reward is dismissed
   SCREENS.forEach(s=>document.getElementById(s).classList.remove('active'));
   ['hud','topStatus','battleCtrls','battleBanner'].forEach(id=>{const e=document.getElementById(id);if(e)e.classList.remove('active');});
-  { const hm=document.getElementById('hubMenu'); hm.classList.toggle('active', name==='home'); hm.classList.remove('open'); }
+  { const hm=document.getElementById('hubMenu'); hm.classList.toggle('active', name==='home'); setHubMenuOpen(false); }
   if(name==='battle'){document.getElementById('hud').classList.add('active');document.getElementById('battleCtrls').classList.add('active');const bb=document.getElementById('battleBanner');if(bb)bb.classList.add('active');}
   else if(document.getElementById(name)){ const target=document.getElementById(name); target.classList.add('active'); target.scrollTop=0; }   /* v1361: the scroll reset ran while the screen was still display:none and did nothing - Start Here, Quests, Guild, Glossary, Sign-in, Rankings reopened scrolled, Base off the top (every device) */
   { const bg=document.getElementById('battleBg'); if(bg) bg.style.display = (name==='battle') ? 'block' : 'none';
@@ -37883,7 +37884,7 @@ function svrOpen(){
 function svrBoot(){
   if(!svrOn()) return;
   const mi=document.getElementById('miServer');
-  if(mi){ mi.style.display=''; mi.onclick=()=>{ try{ document.getElementById('hubMenu').classList.remove('open'); }catch(e){} svrOpen(); }; }
+  if(mi){ mi.style.display=''; mi.onclick=()=>{ try{ setHubMenuOpen(false); }catch(e){} svrOpen(); }; }
   // v947: a switch code in the #fragment - hold the guest start-up (window._svrHandoff) and sign in with it
   const hm=(location.hash||'').match(/handoff=([a-f0-9]{48})/i), code=hm&&hm[1];
   if(code){ window._svrHandoff=true; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} }
@@ -39122,10 +39123,24 @@ document.addEventListener('focusout',()=>{ setTimeout(_zoomWatch,700); });
 })();
 // medieval hub dropdown open/close
 { const _hmi=document.getElementById('heroesMenuIcon'); if(_hmi) setHead(_hmi,'konwu'); }   // v657: the Heroes entry is a painted medallion now
-document.getElementById('menuBtn').onclick=(e)=>{ e.stopPropagation(); document.getElementById('hubMenu').classList.toggle('open'); };
-document.addEventListener('click',(e)=>{ const hm=document.getElementById('hubMenu'); if(hm.classList.contains('open') && !hm.contains(e.target)) hm.classList.remove('open'); });
+function setHubMenuOpen(open){
+  const menu=document.getElementById('hubMenu'), trigger=document.getElementById('menuBtn');
+  if(menu) menu.classList.toggle('open',!!open);
+  if(trigger) trigger.setAttribute('aria-expanded',String(!!open));
+}
+function hubMenuKeyboard(e){
+  if(e.repeat||(e.key!=='Enter'&&e.key!==' ')) return;
+  e.preventDefault(); e.currentTarget.click();
+}
+{
+  const trigger=document.getElementById('menuBtn');
+  trigger.onclick=e=>{ e.stopPropagation(); setHubMenuOpen(!document.getElementById('hubMenu').classList.contains('open')); };
+  trigger.addEventListener('keydown',hubMenuKeyboard);
+  document.querySelectorAll('#menuPanel .mitem').forEach(el=>el.addEventListener('keydown',hubMenuKeyboard));
+}
+document.addEventListener('click',(e)=>{ const hm=document.getElementById('hubMenu'); if(hm.classList.contains('open') && !hm.contains(e.target)) setHubMenuOpen(false); });
 /* v1359 (night smoke, town): the tap that closes the open MENU also opened the building under it. It is taken here, before the town sees it. */
-document.addEventListener('click',(e)=>{ try{ const hm=document.getElementById('hubMenu'), mb=document.getElementById('menuBtn'); if(hm&&hm.classList.contains('open')&&!hm.contains(e.target)&&!(mb&&mb.contains(e.target))){ hm.classList.remove('open'); e.stopPropagation(); e.preventDefault(); } }catch(_){} },true);
+document.addEventListener('click',(e)=>{ try{ const hm=document.getElementById('hubMenu'), mb=document.getElementById('menuBtn'); if(hm&&hm.classList.contains('open')&&!hm.contains(e.target)&&!(mb&&mb.contains(e.target))){ setHubMenuOpen(false); e.stopPropagation(); e.preventDefault(); } }catch(_){} },true);
 document.getElementById('menuBack').onclick=()=>{ if(CUR&&CUR.mode==='well'&&teamCtx==='campaign'){ wellBackToMap(); return; } if(CUR&&CUR.mode==='province'&&CUR.prov&&teamCtx==='campaign'){ provBackToCard(CUR.prov.t); return; } show(menuReturn); };   /* v663: Back from the province squad screen reopens its card */
 let _startBusy=false;
 function _startCtx(){ return CUR.mode+':'+(CUR.portal||'normal')+':'+(CUR.node|0)+':'+teamCtx; }
