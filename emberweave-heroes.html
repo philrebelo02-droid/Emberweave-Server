@@ -30887,13 +30887,22 @@ function renderWorldMap(keepView){
       const lookup={token:ACC.token}; _worldServerPending=lookup;
       const stillHere=()=>state==='world'&&ACC.token===lookup.token&&_worldServerPending===lookup;
       const unavailable=()=>{ if(stillHere()) worldMsg(body,ewT('wover.loc_unavail'),true); };
+      // Do not depend on a suspended fetch or response-body promise reporting its abort on time.
+      const budget=globalThis.EW_REQ_TIMEOUT?.read||20000;
+      const mapDeadline=setTimeout(()=>{
+        if(_worldServerPending!==lookup) return;
+        unavailable(); _worldServerPending=null;
+      },budget);
       api('/api/world/state').then(loc=>{
         if(!stillHere()) return;
         if(!loc||loc.error){ unavailable(); return; }
         if(loc.locked){ worldMsg(body,ewT('wover.opens_at',{n:loc.needLevel||20})); return; }
         if(!Number.isFinite(loc.x)||!Number.isFinite(loc.y)||!adoptWorldLocation(loc)){ unavailable(); return; }
         renderWorldMap(!!(_wmView&&_wmView.acc===ACC.id));   // v1231: a re-sign-in keeps the view; a first open centres on the castle
-      }).catch(unavailable).finally(()=>{ if(_worldServerPending===lookup) _worldServerPending=null; });
+      }).catch(unavailable).finally(()=>{
+        clearTimeout(mapDeadline);
+        if(_worldServerPending===lookup) _worldServerPending=null;
+      });
     }
     return;
   }
