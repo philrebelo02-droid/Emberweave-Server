@@ -40,7 +40,7 @@ let search, results;
 ctx.document.body={appendChild(el){ search=el; }};
 ctx.document.createElement=()=>{
   results={querySelectorAll:()=>[]};
-  const fields={'#msRes':{},'#msLv':{},'#msClose':{},'#msList':results};
+  const fields={'#msRes':{},'#msLv':{},'#msClose':{},'#msRetry':{hidden:true},'#msList':results};
   return {style:{},addEventListener(){},querySelector:key=>fields[key]||{}};
 };
 Object.assign(ctx,{mnResColor:()=>'',coordOf:(x,y)=>({cx:x,cy:y}),worldMineFieldState:()=>({status:'ready'})});
@@ -66,19 +66,19 @@ async function checkOverviewSearch(){
   ctx.LANG.cur='en';
   ctx.ewT=(key,vars={})=>pack[key].replace(/\{(\w+)\}/g,(_,name)=>String(vars[name]??''));
   ctx.MINES=[];
-  let ready=false, finish, requests=0;
+  let ready=false, finish, fail, rejectFetch, requests=0;
   ctx.worldMineFieldState=()=>({status:ready?'ready':'unavailable'});
   ctx.worldMineFieldCache=()=>({sync(force){
     assert.strictEqual(force,true);
     requests++;
-    return new Promise(resolve=>{finish=()=>{ready=true;resolve();};});
+    return new Promise((resolve,reject)=>{finish=()=>{ready=true;resolve();};fail=resolve;rejectFetch=reject;});
   }});
   ctx.document.body.appendChild=el=>{search=el;el.isConnected=true;};
   ctx.openMineSearch();
   ok(requests===1&&results.innerHTML.includes(pack['mine.not_ready']),'overview search requests the missing field');
   ctx.MINES=[M('near','iron',3,60,50,15000)];
   finish();
-  await Promise.resolve();
+  await new Promise(setImmediate);
   ok(results.innerHTML.includes(pack['res.iron']),'open search refreshes when the field arrives without reopening');
   ok(search.querySelector('#msLv').innerHTML.includes('value="3"')&&search.querySelector('#msLv').value==='3','level options refresh and the selected level survives loading');
   ready=false;
@@ -88,7 +88,24 @@ async function checkOverviewSearch(){
   search.isConnected=false;
   ctx.MINES=[M('near','iron',3,60,50,15000)];
   finish();
-  await Promise.resolve();
+  await new Promise(setImmediate);
   ok(closedResults.innerHTML===notice,'closing before the field arrives leaves the dismissed search alone');
+  ready=false;
+  ctx.MINES=[];
+  ctx.openMineSearch();
+  const retry=search.querySelector('#msRetry');
+  ok(retry.hidden,'retry stays hidden while loading');
+  fail();
+  await new Promise(setImmediate);
+  ok(!retry.hidden&&results.innerHTML.includes(pack['mine.not_ready']),'unavailable result offers retry');
+  const rejectedRetry=retry.onclick();
+  rejectFetch(Error('transport failure'));
+  await rejectedRetry;
+  ok(!retry.hidden,'thrown receipt request restores retry');
+  const successfulRetry=retry.onclick();
+  ctx.MINES=[M('near','iron',3,60,50,15000)];
+  finish();
+  await successfulRetry;
+  ok(retry.hidden&&results.innerHTML.includes(pack['res.iron']),'successful retry replaces notice with results');
 }
 checkOverviewSearch().then(()=>console.log('PASS test_mine_search_1391: '+pass+' checks')).catch(err=>{console.error(err);process.exitCode=1;});
