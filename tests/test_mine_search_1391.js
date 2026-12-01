@@ -108,4 +108,23 @@ async function checkOverviewSearch(){
   await successfulRetry;
   ok(retry.hidden&&results.innerHTML.includes(pack['res.iron']),'successful retry replaces notice with results');
 }
-checkOverviewSearch().then(()=>console.log('PASS test_mine_search_1391: '+pass+' checks')).catch(err=>{console.error(err);process.exitCode=1;});
+function checkWorkingMine(){
+  const pack=JSON.parse(fs.readFileSync(path.join(__dirname,'..','lang','en.json'),'utf8'));
+  const node=M('working','iron',3,60,50,15000);
+  ctx.document.getElementById=()=>inner;
+  ctx.document.createElement=()=>({style:{},addEventListener(){},querySelector:()=>null});
+  ctx.mineIsActive=()=>true;
+  ctx.worldMineFieldState=()=>({nodes:[node]});
+  const i=page.indexOf('openMineInfo=function(m){');
+  const j=page.indexOf('startMine=async function',i);
+  assert(i>=0&&j>i,'missing signed-in mine info wrapper');
+  vm.runInContext('const _openMineFieldInfo=openMineInfo;'+page.slice(i,j)+';this.openMineInfo=openMineInfo;',ctx);
+  ctx.openMineInfo({...node,left:20000});
+  ok(popup.innerHTML.includes(pack['mine.working'])&&popup.innerHTML.includes((15000).toLocaleString('en')),'working mine opens with current stock');
+  ok(!popup.innerHTML.includes(pack['mine.send_miners']),'working mine does not allow a second dispatch');
+  popup=null;
+  node.left=0;
+  ctx.openMineInfo({...node,left:20000});
+  ok(popup===null,'depleted mine does not open from a stale marker');
+}
+checkOverviewSearch().then(()=>{checkWorkingMine();}).then(()=>console.log('PASS test_mine_search_1391: '+pass+' checks')).catch(err=>{console.error(err);process.exitCode=1;});

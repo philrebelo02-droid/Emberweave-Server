@@ -32149,20 +32149,21 @@ function drawMines(inner){ if(!inner)return;
     inner.appendChild(el); }); }
 // mine info popup
 function openMineInfo(m){ closeCityMenu(); const inner=document.getElementById('wzoneInner'); if(!inner)return; const locale=LANG.cur==='qps'?'en':LANG.cur;
-  const reqP=mineReqPower(m.level), reqL=mineReqLevel(m.level), y=mineYieldShown(m.res,m.level,m), gm=mineGatherMs(m.level), travel=marchOutMs('mine',m.x,m.y);
+  const reqP=mineReqPower(m.level), reqL=mineReqLevel(m.level), y=mineYieldShown(m.res,m.level,m), gm=mineGatherMs(m.level), travel=marchOutMs('mine',m.x,m.y), working=mineIsActive(m.id);
   const pop=document.createElement('div'); pop.className='citymenu'; pop.style.left=m.x+'%'; pop.style.top=m.y+'%'; pop.style.transform='translate(-50%,-135%)'; pop.style.zoom=(1/worldZoom);
   pop.innerHTML=`<div class="cm-t">${resIconHtml(m.res,18)} ${ewT('mine.lv_res_mine',{n:m.level,res:escapeHTML(mnResName(m.res))})}</div>
     <div style="font-size:10px;color:#cdd6e4;padding:3px 6px 5px;line-height:1.6">
       ${ewT('mine.yield',{v:'<b style="color:#ffd45e">'+resIconHtml(m.res,16)+' '+y.toLocaleString(locale)+'</b>'})}${mineSignedIn()?' <span style="color:#8b98a9">'+ewT('mine.per_haul')+'</span>':''}<br>
       ${Number.isFinite(m.left)?`${ewT('mine.left',{v:'<b style="color:#5ee89b">'+resIconHtml(m.res,16)+' '+m.left.toLocaleString(locale)+'</b>'})}${Number.isFinite(m.total)?` <span style="color:#8b98a9">${ewT('mine.of_total',{n:m.total.toLocaleString(locale)})}</span>`:''}<br>`:''}
-      ${mineIsActive(m.id)?`${uiIcon('mode-mine')} <b style="color:#ffd45e">${ewT('mine.working')}</b><br>`:''}
+      ${working?`${uiIcon('mode-mine')} <b style="color:#ffd45e">${ewT('mine.working')}</b><br>`:''}
       ${statusIcon('shield')} ${ewT('mine.guarded',{b:'<b style="color:#ff9a6b">',eb:'</b>'})}<br>
       ${ewT('mine.needs',{p:statusIcon('attack')+' <b style="color:#ff9a6b">'+reqP.toLocaleString(locale)+'</b>',lv:'<b style="color:#ff9a6b">'+reqL+'+</b>'})}<br>
       ${uiIcon('mode-mine')} ${ewT('mine.mine_time',{t:fmtDur(gm)})} · ${uiIcon('rally-flag')} ${ewT('mine.travel_each',{t:fmtDur(travel)})}<br>
       <span style="color:#8b98a9">${ewT('mine.round_trip',{t:fmtDur(travel*2+gm)})}</span></div>
-    <button class="cm-b" data-a="mine">${uiIcon('mode-mine')} ${ewT('mine.send_miners')}</button>`;
+    ${working?'':`<button class="cm-b" data-a="mine">${uiIcon('mode-mine')} ${ewT('mine.send_miners')}</button>`}`;
   inner.appendChild(pop); cityMenuEl=pop; pop.addEventListener('click',e=>e.stopPropagation());
-  pop.querySelector('[data-a="mine"]').onclick=()=>{ closeCityMenu(); openMineSelect(m); }; }
+  const send=pop.querySelector('[data-a="mine"]');
+  if(send) send.onclick=()=>{ closeCityMenu(); openMineSelect(m); }; }
 /* 3 Oct audit (Witches Hut #6): the server refuses a 0%-HP hero for any world march, so the squad pickers read each wounded
    hero's HP from the Hut and never offer or pre-pick a fallen one. hp is 0-10000 (the Hut's scale); unlisted heroes are full. */
 async function worldHeroHp(){ const hp={}; if(!ACC.token) return hp;
@@ -32266,7 +32267,14 @@ drawMines=function(inner){
   if(!_worldMineFieldPoll)_worldMineFieldPoll=setInterval(refreshWorldMineField,5000);
 };
 const _openMineFieldInfo=openMineInfo,_startMineField=startMine;
-openMineInfo=function(m){if(mineSignedIn()&&!mineAvailable(m))return;return _openMineFieldInfo(m);};
+// A working mine is inspectable until its stock runs out. Starting another march still uses mineAvailable().
+openMineInfo=function(m){
+  if(mineSignedIn()){
+    m=worldMineFieldState().nodes.find(n=>n.id===m.id);
+    if(!m||(Number.isFinite(m.left)&&m.left<=0)) return;
+  }
+  return _openMineFieldInfo(m);
+};
 startMine=async function(m,heroes){if(mineSignedIn()&&!mineAvailable(m)){refreshWorldMineField();return;}return _startMineField(m,heroes);};
 
 // ---- wall defense: THREE ordered teams. On a raid they fight in sequence — team 2 steps in only if
