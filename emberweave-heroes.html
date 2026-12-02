@@ -25949,13 +25949,16 @@ function bbValue(id,row){ const n=Number(row.value)||0, f=x=>(Number(x)||0).toLo
   if(id==='journal') return t('bb.v_journal',{n:f(n),of:f(row.of)});
   return f(n); }
 async function bbFetch(i){
-  const id=BB_IDS[i], token=ACC.token, load=bbLoad;
-  if(!token||bbData[id]) return;
+  const id=BB_IDS[i], token=ACC.token, owner=ACC.id, load=bbLoad;
+  const cached=bbData[id];
+  if(!token||(cached&&!cached.error)) return;
+  const isVisible=()=>state==='rankings'&&bbMode===i;
   bbData[id]='loading';
+  if(cached?.error&&isVisible()) bbDraw();
   let r=null; try{ r=await api('/api/rankings?board='+id); }catch(e){ r=null; }
-  if(load!==bbLoad||token!==ACC.token) return;
+  if(load!==bbLoad||token!==ACC.token||owner!==ACC.id) return;
   bbData[id]=r&&r.ok&&Array.isArray(r.rows)?{rows:r.rows.slice(0,100),me:r.me||null,reason:r.reason||''}:{error:true};
-  if(bbMode===i) bbDraw();
+  if(isVisible()) bbDraw();
 }
 
 async function renderRankings(){
