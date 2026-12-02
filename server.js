@@ -10681,6 +10681,8 @@ async function api(req,res,url){
     if(p==='/api/academy/speed'){ const out=idem(me.id+':acadspd:'+reqId,()=>{
         const now=Date.now(); let track=null; for(const k in A.learn){ if((+A.learn[k]||0)>now){ track=k; break; } }
         if(!track) return {ok:false,error:'No research is in progress.'};
+        if((b.track!=null&&b.track!==track)||(b.completesAt!=null&&b.completesAt!==A.learn[track]))
+          return {ok:false,code:'research_changed',error:'Research changed. Open the Academy again.'};
         const use=b.use==='gems'?'gems':'scroll', need=Math.ceil((A.learn[track]-now)/ACAD_SPEED_HOUR_MS);
         const hours=Math.max(1,Math.min(need,Math.floor(+b.hours||1)));
         let gems=0;

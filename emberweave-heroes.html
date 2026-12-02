@@ -29033,14 +29033,29 @@ function renderTech(){ if(ewHoldRender('tech',()=>{ if(state==='tech') renderTec
     <div style="text-align:center">${btn}</div>${speedRow}`;
   p.appendChild(card);
   const _spd=async(use,hours,anchor)=>{
-    if(use==='gems'){ const c=hours*ACAD_SPEED_GEMS; if((G.gems|0)<c){ bannerMsg(langMsg('Not enough diamonds.')); return; }
-      if(hours>1&&!(await uiConfirm(t('tech.finish_q'),[t('tech.finish_cost',{n:c.toLocaleString(),h:hours})],t('tech.finish_now'),false,anchor))) return; }
-    const r=await apiOnce('acadspd','/api/academy/speed',{use,hours});
-    if(r&&r.busy) return;
-    if(!r||r.error||r.storageFailed){ bannerMsg((!r||r.error==='offline')?t('net.connection_lost'):(langMsg(r.error)||t('tech.save_failed'))); try{ await academySync(); }catch(e){} renderTech(); return; }
-    if(r.lv) G.tech=Object.assign({},G.tech,r.lv); G.techLearn=Object.assign({},r.learn||{}); if(r.res) G.res=Object.assign({},G.res,r.res);
-    if(r.scrolls!=null) G.acadScrolls=r.scrolls|0; if(r.ledger&&r.ledger.gems!=null) G.gems=r.ledger.gems;
-    saveGLocalOnly(); updateHubChrome(); renderTech(); };
+    const token=ACC.token, player=ACC.id, completesAt=G.techLearn[k];
+    const owns=()=>ACC.token===token&&ACC.id===player;
+    if(!token||state!=='tech'||!card.isConnected||!completesAt)return;
+    try{
+      if(use==='gems'){
+        const cost=hours*ACAD_SPEED_GEMS;
+        if((G.gems|0)<cost){bannerMsg(langMsg('Not enough diamonds.'));return;}
+        if(hours>1&&!(await uiConfirm(t('tech.finish_q'),[t('tech.finish_cost',{n:cost.toLocaleString(),h:hours})],t('tech.finish_now'),false,anchor)))return;
+      }
+      if(!owns()||state!=='tech')return;
+      if(G.techLearn[k]!==completesAt){bannerMsg(t('tech.save_failed'));return;}
+      const r=await apiOnce('acadspd:'+player,'/api/academy/speed',{use,hours,track:k,completesAt},owns);
+      if(!owns()||r?.busy||r?.cancelled)return;
+      if(!r?.ok){
+        bannerMsg(!r||r.error==='offline'?t('net.connection_lost'):(r.code==='research_changed'?t('tech.save_failed'):(langMsg(r.error)||t('tech.save_failed'))));
+        await academySync(); if(owns()&&state==='tech')renderTech(); return;
+      }
+      acadReadSeq++;
+      if(r.lv)G.tech=Object.assign({},G.tech,r.lv); G.techLearn=Object.assign({},r.learn||{}); if(r.res)G.res=Object.assign({},G.res,r.res);
+      if(r.scrolls!=null)G.acadScrolls=r.scrolls|0; if(r.ledger?.gems!=null)G.gems=r.ledger.gems;
+      saveGLocalOnly(); updateHubChrome(); if(state==='tech')renderTech();
+    }catch(e){if(owns())bannerMsg(t('tech.save_failed'));}
+  };
   { const b1=card.querySelector('#acSpdScroll'), b2=card.querySelector('#acSpdGem'), b3=card.querySelector('#acSpdAll');
     if(b1) b1.onclick=()=>_spd('scroll',1); if(b2) b2.onclick=()=>_spd('gems',1); if(b3) b3.onclick=()=>_spd('gems',Math.ceil(((G.techLearn[k]||0)-Date.now())/3600000),card); }
   const lb=card.querySelector('#techLearnBtn'); if(lb) lb.onclick=async()=>{ if(learnBusy()||lvl>=tmax||acadLocked)return;
