@@ -8695,12 +8695,23 @@ const ACADEMY_UNLOCK_LEVEL=20;   // Blueprint v1 §"System unlock rhythm"
 // research/"learning" time: a few minutes early, grows gradually with the track's level
 /* v249: the Academy is SERVER-owned when signed in — levels, timers, and the resource wallet come
    from /api/academy; research and mining go through server routes. Offline keeps the local flow. */
-let ACAD_SYNCED=false, _acadSyncing=false;
+let ACAD_SYNCED=false, _acadSyncing=null, acadReadSeq=0;
 const ACAD_SPEED_GEMS=30;   // v1425: diamonds per hour taken off a research (server ACAD_SPEED_GEMS_PER_HOUR)
-async function academySync(){ if(!ACC.token) return;
-  try{ const r=await api('/api/academy'); if(r&&r.lv){ G.tech=Object.assign({},G.tech,r.lv);
-    G.techLearn={}; for(const k in (r.learn||{})) G.techLearn[k]=r.learn[k];
-    G.res=Object.assign({},G.res,r.res); if(r.scrolls!=null) G.acadScrolls=r.scrolls|0; ACAD_SYNCED=true; saveGLocalOnly(); } }catch(e){} }
+function academySnapshot(){ return JSON.stringify([G.tech||{},G.techLearn||{},G.res||{},G.acadScrolls|0]); }
+async function academySync(){
+  const token=ACC.token, player=ACC.id, save=G; if(!token)return false;
+  const seq=++acadReadSeq;
+  try{
+    const r=await api('/api/academy');
+    if(ACC.token!==token||ACC.id!==player||G!==save||seq!==acadReadSeq||!r?.lv)return false;
+    const before=academySnapshot();
+    G.tech=Object.assign({},G.tech,r.lv); G.techLearn=Object.assign({},r.learn||{});
+    G.res=Object.assign({},G.res,r.res); if(r.scrolls!=null)G.acadScrolls=r.scrolls|0;
+    ACAD_SYNCED=true;
+    if(academySnapshot()===before)return false;
+    saveGLocalOnly(); return true;
+  }catch(e){ return false; }
+}
 setTimeout(()=>{ academySync(); }, 2800);
 function academyLevel(){ return (G.tech&&G.tech.academy)||0; }
 function academySpeedup(){ return Math.min(0.6, academyLevel()*0.02); }   // Academy level cuts research time (−2%/lvl, cap −60%)
@@ -28943,7 +28954,12 @@ function renderTech(){ if(ewHoldRender('tech',()=>{ if(state==='tech') renderTec
   // v327: if the boot sync never landed (offline at 2.8s, or signed in mid-session), repair the display on open.
   // Only re-render on SUCCESS: academySync swallows its errors, so re-rendering unconditionally would loop forever on a failed fetch.
   /* v991 (Academy audit #10): re-sync on EVERY open, not only the first - income earned since boot was invisible */
-  if(ACC.token && !_acadSyncing && !(renderTech._lastSync && Date.now()-renderTech._lastSync<15000)){ _acadSyncing=true; renderTech._lastSync=Date.now(); const _was=JSON.stringify(G.res||{}); try{ academySync().then(function(){ _acadSyncing=false; try{ if(ACAD_SYNCED && state==='tech' && JSON.stringify(G.res||{})!==_was) renderTech(); }catch(e){} }, function(){ _acadSyncing=false; }); }catch(e){ _acadSyncing=false; } }
+  const account=ACC.token, lastSync=renderTech._lastSync;
+  if(account&&_acadSyncing?.account!==account&&!(lastSync?.account===account&&Date.now()-lastSync.at<15000)){
+    const load={account,at:Date.now()}; renderTech._lastSync=_acadSyncing=load;
+    academySync().then(changed=>{ if(changed&&ACC.token===account&&state==='tech')renderTech(); })
+      .finally(()=>{ if(_acadSyncing===load)_acadSyncing=null; });
+  }
   collectLearns();
   const tracks=TECH_TRACKS;
   const p=document.getElementById('techPanel'); p.innerHTML='';
@@ -29054,7 +29070,7 @@ function clearServerCaches(){
   try{ if(typeof LED!=='undefined'){ LED.st=null; } }catch(e){}
   try{ _blocksCache=null; delStep='idle'; }catch(e){}   /* v1097 */
   try{ _questStateReady=false; _questStateAt=0; _questStatePending=null; }catch(e){}
-  try{ ACAD_SYNCED=false; _acadSyncing=false; }catch(e){}   // v327: academy levels are per-account too — force a refetch on any account transition
+  try{ ACAD_SYNCED=false; _acadSyncing=null; acadReadSeq++; }catch(e){}   // v327: academy levels are per-account too — force a refetch on any account transition
   try{ if(typeof ARENA!=='undefined'){ ARENA.oppsRank=null; } }catch(e){}
   try{ _worldCitiesCache=null; }catch(e){}
 }
@@ -29505,7 +29521,7 @@ try{ addEventListener('pagehide',()=>{ try{ flushCloud(); }catch(e){} });
 function applyCloudSave(profile,forceLoad){ try{ const blob=profile&&profile.roster&&profile.roster.__save; if(!blob) return false;
     const cloud=JSON.parse(blob);
     const fresh=JSON.parse(JSON.stringify(DEFAULT_G)); deepMerge(fresh,cloud); G=fresh; const granted=migrateG(); applyBetaUnlocks(); try{ if(typeof LED!=='undefined'&&LED&&LED.st) adoptLedger(LED.st); }catch(e){} saveGLocalOnly(); if(granted && ACC.token) pushSave(); try{ langAdoptSave(); }catch(e){}   /* v1265: the account's language */
-    ACAD_SYNCED=false; if(ACC.token){ try{ academySync().then(function(){ try{ updateHubChrome(); if(state==='tech') renderTech(); }catch(e){} }); }catch(e){} }   // v327: the cloud save has tech/techLearn/res stripped by the server — re-pull them or the Academy paints Lv 0
+    ACAD_SYNCED=false; if(ACC.token){ try{ academySync().then(function(changed){ if(changed){ updateHubChrome(); if(state==='tech')renderTech(); } }); }catch(e){} }   // v327: the cloud save has tech/techLearn/res stripped by the server — re-pull them or the Academy paints Lv 0
     return true;
   }catch(e){ return false; } }
 
