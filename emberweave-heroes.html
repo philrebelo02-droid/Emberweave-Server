@@ -34848,10 +34848,27 @@ function talentsWire(body,key){ const board=body.querySelector('#tlBoard'), host
     document.addEventListener('scroll',()=>{ if(!TAL.tip) return; if(TAL.tip.pin) talentTipPlace(); else talentTipHide(); },true); }
   talentLearnState();
   if(TAL.tip&&TAL.tip.key===key&&document.getElementById('tl_'+TAL.tip.id)) talentTipShow(key,TAL.tip.id,TAL.tip.pin); else talentTipHide(); }
+/* v1400/v1401: keep the tab bar below the pinned Heroes/close row, in game coordinates even on a rotated phone. */
+function heroDetailWireTabs(body,key,focusTab){
+  const host=document.getElementById('heroDetail');
+  const tabs=Array.from(body.querySelectorAll('.hd-tab'));
+  tabs.forEach(b=>b.onclick=()=>{ const picked=b.dataset.tab;
+    heroTab=picked; renderHeroDetail();
+    const nb=body.querySelector('.hd-tab[data-tab="'+picked+'"]');
+    const fix=()=>{ if(!nb?.isConnected||!host?.classList.contains('active')||host.classList.contains('tl-short')||detailHero!==key||heroTab!==picked) return;
+      const pin=host.querySelector('.ew-pinned-exits'), pr=pin&&pin.ewGameRect(), hr=host.ewGameRect(), top=(pr&&pr.height>0?pr.bottom:hr.top+44)+2;
+      const bar=nb.parentElement, tc=body.querySelector('.hd-tabcontent');
+      if(tc&&bar){ tc.style.minHeight=''; const need=hr.bottom-top-bar.ewGameRect().height-8; if(tc.ewGameRect().height<need) tc.style.minHeight=Math.ceil(need)+'px'; }
+      const d=nb.ewGameRect().top-top; if(Math.abs(d)>1) host.scrollTop+=d; };
+    fix(); requestAnimationFrame(fix);
+  });
+  if(focusTab&&host?.classList.contains('active')) tabs.find(b=>b.dataset.tab===focusTab)?.focus({preventScroll:true});
+}
 function renderHeroDetail(){ try{ setTimeout(()=>ftutCheck('heroDetail'),350); }catch(e){}   /* v1376 feature guides (the tab decides which) */
   const key=detailHero,t=HERO_TYPES[key]; if(!key)return;
   if(!(heroTab==='lore'&&_lore.key===key)) loreStop();   // v1048: the story stops when the player leaves this hero's lore
   const body=document.getElementById('heroDetailBody');
+  const focused=document.activeElement, focusTab=body.contains(focused)&&focused?.classList.contains('hd-tab')?focused.dataset.tab:'';
   const mul=heroMuls(key), q=heroQuality(key), kit=KITS[key];
   const lvl=heroLevel(key), capped=heroCapped(key);
   const xp=G.heroXP[key]||0, curBase=xpForLevel(lvl), nextBase=xpForLevel(lvl+1);
@@ -34903,7 +34920,7 @@ function renderHeroDetail(){ try{ setTimeout(()=>ftutCheck('heroDetail'),350); }
     : [['stats',uiIcon('chart')+' '+ewT('hero.tab_stats')],['skills',statusIcon('attack')+' '+ewT('hero.tab_skills')],['lore',uiIcon('quest-scroll')+' '+ewT('hero.tab_lore')]];   // locked heroes: view-only (no upgrade tabs)
   if(!tabs.some(([id])=>id===heroTab)) heroTab = owned?'stats':'lore';
   const _hup=owned?heroUpgrades(key):{};   /* v1321: a red dot on each tab that has an upgrade waiting */
-  const tabBar=tabs.map(([id,label])=>`<button class="hd-tab${heroTab===id?' on':''}" data-tab="${id}">${label}${_hup[id]?'<span class="hupDot"></span>':''}</button>`).join('');
+  const tabBar=tabs.map(([id,label])=>`<button type="button" aria-pressed="${heroTab===id}" class="hd-tab${heroTab===id?' on':''}" data-tab="${id}">${label}${_hup[id]?'<span class="hupDot"></span>':''}</button>`).join('');
   let tab='';
   if(heroTab==='stats'){
     /* v364: the card shows the SAME rating the fight uses — base (× level × stars) + Academy + glyph/gear
@@ -34997,17 +35014,7 @@ function renderHeroDetail(){ try{ setTimeout(()=>ftutCheck('heroDetail'),350); }
   { const sm=body.querySelector('#hdSummon'); if(sm) sm.onclick=async()=>{ sm.disabled=true;
       const summoned=await doSummon(key); if(summoned){ bannerMsg(uiIcon('sparkle-new')+' '+ewT('hero.summoned_at',{hero:t.name,stars:summonStars(key)+uiIcon('star-filled')})); renderHeroDetail(); checkTutorial(); tutReturnAfterAction(); }
       else { renderHeroDetail(); } }; }
-  /* v1400/v1401 (Phil 17 Nov: "When i click between tabs it shouldnt shoot to the top again" / "Tabs still bounce"): every tab switch puts the tab bar
-     at the same height - right under the pinned Heroes / close row, where the Talents tab has it - and a short tab gets enough height to scroll there */
-  body.querySelectorAll('.hd-tab').forEach(b=>b.onclick=()=>{ const host=document.getElementById('heroDetail');
-    heroTab=b.dataset.tab; renderHeroDetail();
-    /* v1401: game coordinates (ewGameRect) - a phone held upright shows the game turned, and the panel scrolls along the game's own vertical */
-    const fix=()=>{ if(!host||host.classList.contains('tl-short')) return; const nb=document.querySelector('#heroDetailBody .hd-tab[data-tab="'+heroTab+'"]'); if(!nb) return;
-      const pin=host.querySelector('.ew-pinned-exits'), pr=pin&&pin.ewGameRect(), hr=host.ewGameRect(), top=(pr&&pr.height>0?pr.bottom:hr.top+44)+2;   /* the full screen has no pinned row: the same 46 px its Talents layout keeps */
-      const bar=nb.parentElement, tc=document.querySelector('#heroDetailBody .hd-tabcontent');
-      if(tc&&bar){ tc.style.minHeight=''; const need=hr.bottom-top-bar.ewGameRect().height-8; if(tc.ewGameRect().height<need) tc.style.minHeight=Math.ceil(need)+'px'; }
-      const d=nb.ewGameRect().top-top; if(Math.abs(d)>1) host.scrollTop+=d; };
-    fix(); requestAnimationFrame(fix); });
+  heroDetailWireTabs(body,key,focusTab);
   talentsWire(body,key);
   { const lb=body.querySelector('#loreBtn'); if(lb){ loreBtnSync(lb); lb.onclick=()=>loreToggle(key,lb); if(_lore.a&&_lore.key===key){ const a=_lore.a; a.onplay=a.onpause=a.onended=()=>loreBtnSync(lb); } } }   // v1048 lore narration
   // clicking an equipment slot on the left jumps to the Equipment tab focused on that slot
