@@ -32604,12 +32604,13 @@ function rsPickerHTML(heroes,sel,blocked,sub){ const picked=[...sel];
     return card(k,'hero-card rsCard mc-hero'+(sel.has(k)?' selected':''),'data-k="'+k+'" style="cursor:'+(b?'not-allowed':'pointer')+';opacity:'+(b?.45:1)+'"')+`<div class="rsPow">${sub(k)}</div></div>`; }).join('')
     :'<div style="grid-column:1/-1;text-align:center;color:#8b98a9;font-size:12px;padding:14px">'+ewT('march.no_class',{cls:rosterClassF})+'</div>')+'</div>';
   return h; }
-function rsPickerWire(ov,sel,render){
+function rsPickerWire(ov,sel,render,onEdit){
   ov.querySelectorAll('[data-rsp-class]').forEach(b=>b.onclick=()=>{ rosterClassF=b.dataset.rspClass; render(); });
-  ov.querySelectorAll('[data-rsp-slot]').forEach(b=>b.onclick=()=>{ sel.delete(b.dataset.rspSlot); render(); }); }
+  ov.querySelectorAll('[data-rsp-slot]').forEach(b=>b.onclick=()=>{ if(sel.delete(b.dataset.rspSlot)) onEdit?.(); render(); }); }
 function openMineSelect(m){ const reqP=mineReqPower(m.level), reqL=mineReqLevel(m.level);
-  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={};
+  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
+  const edit=()=>{ selectionEdited=true; };
   const sel=new Set(); G.team.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:flex;align-items:center;justify-content:center';
   function render(){ const pow=marchGatePower([...sel])||0, okP=pow>=reqP,   /* 14 Nov 2026 (WIRING/41d): the number the server's gate compares - the talent-less card (= server mineSquadPower) */ okL=[...sel].some(k=>heroLevel(k)>=reqL), ok=sel.size&&okP&&okL;
@@ -32621,11 +32622,12 @@ function openMineSelect(m){ const reqP=mineReqPower(m.level), reqL=mineReqLevel(
         <button class="btn" id="mcGo" style="flex:none" ${ok?'':'disabled'}>${uiIcon('mode-mine')} ${ewT('common.send')} ${uiIcon('play')}</button></div>
       ${rsPickerHTML(heroes,sel,blocked,k=>`<span style="color:${blocked(k)?'#ff8b8b':(heroLevel(k)>=reqL?'#5ee89b':'#8b98a9')};font-weight:700">${busy.has(k)?ewT('march.marching'):fallen(k)?pickerHpLine(hp,k):statusIcon('attack')+' '+myHeroPower(k).toLocaleString()+pickerHpLine(hp,k)}</span>`)}</div>`;
     ov.querySelector('#mcX').onclick=()=>ov.remove();
-    ov.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k))return; if(sel.has(k))sel.delete(k); else if(sel.size<5)sel.add(k); render(); });
-    ov.querySelector('#mcGo').onclick=()=>{ if(!ok)return; startMine(m,[...sel]); ov.remove(); }; rsPickerWire(ov,sel,render); }
+    ov.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k))return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
+    ov.querySelector('#mcGo').onclick=()=>{ if(!ok)return; startMine(m,[...sel]); ov.remove(); }; rsPickerWire(ov,sel,render,edit); }
   render(); document.body.appendChild(ov);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
-    G.team.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }); }
+    /* The HP read may prune fallen heroes, but only an untouched selection gets auto-filled again. */
+    if(!selectionEdited) G.team.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }); }
 // send a squad to mine: a march with a travel-out → gather → travel-home timeline
 async function startMine(m, heroes){ let travel=marchOutMs('mine',m.x,m.y), gather=mineGatherMs(m.level), t=Date.now(), serverMarch=null;
   if(ACC.token){
