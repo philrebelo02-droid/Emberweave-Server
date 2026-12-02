@@ -5650,6 +5650,7 @@ function patronCreditPurchase(me,led,usd,reason){ const p=patronState(led), base
 const PATRON_ROWS=Object.freeze({
   meals:       [1,2,3,4,5,6,7,8,9,10,11,12,12,12,12,12],
   goldBuys:    [1,2,3,4,6,8,10,12,12,12,12,12,12,12,12,12],
+  resBuys:     [4,4,5,5,6,6,7,7,8,8,8,8,8,8,8,8],
   eliteResets: [0,0,1,2,3,4,5,6,7,8,8,8,8,8,8,8],
   arenaResets: [0,0,0,1,2,3,4,5,6,7,7,7,7,7,7,7],
   vaultExtra:  [0,0,0,0,0,0,1,2,2,2,2,3,3,4,4,5],
@@ -5897,7 +5898,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.
     shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0,
       foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'),
-      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
+      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
 // capped earn table for legacy client-resolved loops (each reason: per-grant max + per-day cap)
 /* v250 (audit P1): GENERIC tx/earn IS RETIRED for normal gameplay. Every loop now has its own
    server-verified route (elite/trial/quest/market/arena-daily/city-pvp/guild). Only a tiny 'misc'
@@ -6097,8 +6098,18 @@ const STAM_ITEM_STAMINA=120, STAM_ITEM_MAX=9999, STAM_ITEM_NAME='Ember Roast';
 const STAM_CEIL=1e9;
 /* ---- HUD shop (stamina meals + gold purchases, server-owned counts + prices) ---- */
 const SHOP_FOOD_COSTS=[50,50,100,100,200,200,400,400,600,600],   /* v1064 Phil 8 Oct: "It should be 50, 50, 100, 100, 200, 200, 400" / "There is 2 400s, then 600, 600 is last" - ten meals a day */ SHOP_GOLD_COSTS=[20,20,40,40,60,60,100,100], SHOP_FOOD_STAMINA=120;
-function shopState(u){ const led=ensureLedger(u); if(!led.shop) led.shop={day:'',food:0,gold:0};
-  const dk=nyDayKey(); if(led.shop.day!==dk){ led.shop={day:dk,food:0,gold:0}; } return led.shop; }
+const SHOP_RES_COSTS=[20,20,30,30,50,50,100,100];
+function resShopAmount(level){ return Math.max(100,Math.round(ACADEMY_ECON.levelCost(Math.max(1,Math.min(120,level|0)))*.01)*10); }
+function goldShopAmount(level){
+  const lv=Math.max(1,Math.min(99,(level|0)-1));
+  return SKILL_UP_BASE_SRV.reduce((sum,b)=>sum+Math.round(b*Math.pow(SKILL_COST_R_SRV,lv-1)),0);
+}
+function resShopQuote(led,sh){
+  const used=Math.max(0,sh.res|0), max=patronRow(led,'resBuys'), eligible=used<max;
+  return {day:sh.day,used,max,eligible,cost:eligible?SHOP_RES_COSTS[used]:null,each:resShopAmount(ledPlayerLevel(led))};
+}
+function shopState(u){ const led=ensureLedger(u); if(!led.shop) led.shop={day:'',food:0,gold:0,res:0};
+  const dk=nyDayKey(); if(led.shop.day!==dk){ led.shop={day:dk,food:0,gold:0,res:0}; } return led.shop; }
 /* v1050 (Phil 7 Oct 2026: "Please make the diamonds shop server side" / "So that people receive diamonds when they purchase").
    THE DIAMOND SHOP IS SERVER-OWNED. The offers live here; a purchase is credited by the SERVER the moment it is confirmed; the two
    plans (Cluster Pack = diamonds a day, Burger Meal = stamina a day) are days on the LEDGER, paid by the server once per 09:00 ET day -
@@ -9375,12 +9386,25 @@ async function api(req,res,url){
         writeDB(); return {ok:true, stamina:led.stam.v, cost:c, ledger:ledgerView(me)}; }
       if(what==='gold'){ if(sh.gold>=patronRow(led,'goldBuys')) return {ok:false,error:'No more gold today.'};   /* v1092 */
         const c=SHOP_GOLD_COSTS[Math.min(sh.gold,SHOP_GOLD_COSTS.length-1)]; if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
-        let amt=1000+(ledPlayerLevel(led)-1)*100; let doubled=false;
+        let amt=goldShopAmount(ledPlayerLevel(led)); let doubled=false;
         if(patronLevels(led).egp>=PATRON_DOUBLE_GOLD_EGP && (srvSeed('goldbuy2x',me.id,nyDayKey(),String(sh.gold))%2)===0){ amt*=2; doubled=true; }   /* v1093: EGP 6 - 50 % chance of double gold */
         if(led.gold+amt>ECON_CAP.gold) return {ok:false,error:'You are at the gold limit.'};
         led.gems-=c; sh.gold++; creditGold(me,led,amt,'shop:gold');
         ledTx(me,'shop:gold',{gems:-c,gold:amt});
-        writeDB(); return {ok:true, gold:amt, cost:c, ledger:ledgerView(me)}; }
+        writeDB(); return {ok:true, gold:amt, cost:c, doubled, ledger:ledgerView(me)}; }
+      if(what==='res'){
+        const q=resShopQuote(led,sh), shown=b.quote;
+        if(!q.eligible) return {ok:false,code:'shop_res_daily_cap',error:'No more resource buys today.'};
+        if(shown&&(shown.day!==q.day||shown.used!==q.used||shown.each!==q.each||shown.cost!==q.cost))
+          return {ok:false,code:'shop_res_quote_changed',error:'Resource offer changed.'};
+        if(led.gems<q.cost) return {ok:false,code:'shop_res_diamonds',error:'Not enough diamonds.'};
+        const A=ensureAcad(me); A.res=A.res||{}; acadCollect(A);
+        const got={};
+        for(const k of ACADEMY_ECON.RESOURCES){ A.res[k]=(Number(A.res[k])||0)+q.each; got[k]=q.each; }
+        led.gems-=q.cost; sh.res=q.used+1;
+        ledTx(me,'shop-res',{gems:-q.cost,...got});
+        return {ok:true,got:{res:got},res:A.res,cost:q.cost,ledger:ledgerView(me)};
+      }
       /* v274: equipment materials became ledger-owned, so the diamond bundle that used to be granted
          in the browser is granted here — one price, one write, one receipt. */
       /* 3 Oct Market audit #1/#5: the Shady War Chest was a diamond spend followed by a client-chosen gold earn on the legacy
