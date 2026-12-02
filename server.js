@@ -1362,7 +1362,11 @@ const _bbRank={};   // board -> { t, rows:[...top 100], all:[{id,s,name}] sorted
 function bbRankPlayerOk(u){ return !!(u && !u.isNpc && !u.delReq && !isBanned(u) && !testerTagged(u) && u.led && u.led.migratedAt); }   /* v1376: no test accounts */
 function bbRankGuildOk(g){ return !!(g && g.id && (g.members||[]).length>0); }
 /* the same number as cardPower(), but a board build does not park every hero of every account in CARD_POWER_CACHE (it would never be pruned) */
-function bbCardPower(u,k){ const hit=CARD_POWER_CACHE.get(String(u.id)+'|'+k); if(hit&&(Date.now()-hit.t)<CARD_POWER_TTL_MS) return hit.v; try{ return heroCardPower(u,k); }catch(e){ return hit?hit.v:0; } }
+function bbCardPower(u,k){
+  const now=Date.now(), pct=academyWallPct(u,now), hit=CARD_POWER_CACHE.get(String(u.id)+'|'+k);
+  if(hit&&hit.pct===pct&&(now-hit.t)<CARD_POWER_TTL_MS) return hit.v;
+  try{ return heroCardPower(u,k,{wallPct:pct}); }catch(e){ return hit?.pct===pct?hit.v:0; }
+}
 function bbOwnedKeys(led){ return Object.keys(led.unlocked||{}).filter(k=>ownsHeroK(led,k)); }
 // The personal journal and its ranking use the same server-owned completion counts.
 function bbJournalAdventure(led){
@@ -1495,9 +1499,10 @@ function cardPower(u, key, fresh, opt){
   if(!u||!key) return 0;
   const nt=!!(opt&&opt.noTalents);
   const ck=String(u.id)+'|'+key+(nt?'|nt':''), hit=CARD_POWER_CACHE.get(ck), now=Date.now();
-  if(!fresh && hit && (now-hit.t)<CARD_POWER_TTL_MS) return hit.v;
-  let v=0; try{ v=heroCardPower(u,key,nt?NO_TALENTS:undefined); }catch(e){ return hit?hit.v:0; }
-  CARD_POWER_CACHE.set(ck,{t:now,v});
+  const pct=academyWallPct(u,now);
+  if(!fresh && hit && hit.pct===pct && (now-hit.t)<CARD_POWER_TTL_MS) return hit.v;
+  let v=0; try{ v=heroCardPower(u,key,{noTalents:nt,wallPct:pct}); }catch(e){ return hit?.pct===pct?hit.v:0; }
+  CARD_POWER_CACHE.set(ck,{t:now,v,pct});
   return v;
 }
 function ledgerTeamPower(u,opt){   /* opt = NO_TALENTS: the Tower's decision number (WIRING/41d) */
@@ -2038,7 +2043,7 @@ const ACAD_TRACKS=['academy','atk','hp','ap','heal','armor','mr','crit','critres
 const ACADEMY_UNLOCK_LEVEL=20;   /* v988: = client ACADEMY_UNLOCK_LEVEL (test_durable_wall checks they match) */
 function techGainSrv(k,lvl){ return (TECH_BASE_SRV[k]!=null?TECH_BASE_SRV[k]:0.1)*Math.pow(TECH_GROWTH_SRV,lvl||0); }
 function techTotalSrv(A,k){ const lvl=(A&&A.lv&&A.lv[k])|0; let v=0; for(let i=0;i<lvl;i++) v+=techGainSrv(k,i); return v; }
-function techFlatSrv(A,k){ return Math.round(techTotalSrv(A,k)); }   /* v1099: whole points, rounded per track like the client's techFlat */
+function techFlatSrv(A,k,pct=100){ return Math.round(Math.round(techTotalSrv(A,k))*pct/100); }   /* v1099: whole points, rounded per track like the client's techFlat */
 function learnDurSrv(lvl,acadLvl){ return Math.round((120+lvl*lvl*45)*1000*(1-Math.min(0.6,(acadLvl|0)*0.02))); }
 const RES_NAMES={iron:'Emberite',crystal:'Voidglass',silver:'Starsilver',coal:'Cinderwood'};   // Phil 3 Oct 2026 "Set a is good": player-facing names; keys unchanged
 function learnResCostSrv(track,lvl){ if(track==='academy'){ const n=ACADEMY_ECON.levelCost((lvl|0)+1), c={}; for(const r of ACADEMY_ECON.RESOURCES) c[r]=n; return c; }   /* Phil 3 Oct: the Academy level costs all four, equal */
@@ -2095,13 +2100,15 @@ function acadCollect(A){ let changed=false; const now=Date.now();
     const done=A.learn[k]; if(done&&now>=done){ A.lv[k]=Math.min(acadTrackMax(k),(A.lv[k]|0)+1); delete A.learn[k]; changed=true; } }
   changed=acadIncome(A,now)||changed;
   return changed; }
-function acadCombat(u){ const led=u&&u.led; if(!led||!led.acad) return null; return acadCombatOf(led.acad); }
+function academyWallPct(u,now){ return !u||u.isNpc?100:Math.max(0,Math.min(100,wallView(u,now).pct)); }
+function acadCombat(u,opt){ const led=u&&u.led; if(!led||!led.acad) return null;
+  return acadCombatOf(led.acad, opt?.skyfall||u.isNpc?100:(opt?.wallPct??academyWallPct(u))); }
 /* v1099: Academy research in battle = flats and ratings only. Academy v2 (11 Oct): no Defense; Healing & Shielding is one rating that
    lands on healPow AND shieldStr (20 = 1% each). An old lv.def is ignored. */
-function acadCombatOf(A){
-  return { atkFlat:techFlatSrv(A,'atk'), hpFlat:techFlatSrv(A,'hp'), apFlat:techFlatSrv(A,'ap'),
-    armorRating:techFlatSrv(A,'armor'), mrRating:techFlatSrv(A,'mr'),
-    critRating:techFlatSrv(A,'crit'), critResRating:techFlatSrv(A,'critres'), healRating:techFlatSrv(A,'heal') }; }
+function acadCombatOf(A,pct=100){
+  return { atkFlat:techFlatSrv(A,'atk',pct), hpFlat:techFlatSrv(A,'hp',pct), apFlat:techFlatSrv(A,'ap',pct),
+    armorRating:techFlatSrv(A,'armor',pct), mrRating:techFlatSrv(A,'mr',pct),
+    critRating:techFlatSrv(A,'crit',pct), critResRating:techFlatSrv(A,'critres',pct), healRating:techFlatSrv(A,'heal',pct) }; }
 /* v1099: the one place the Academy joins a hero's core ratings (snapshot + sim bots): flats beside the glyph/gear flats, Armor / MR as
    rating on top of the base, crit / crit resist as rating points (CONV 20 = 1%). AP flats never make an ability line (core rule). */
 function acadApply(R,XT,AC){ if(!AC) return;
@@ -2340,7 +2347,7 @@ function snapshotHeroFromServer(u, key, save, sOpts){
     if(d&&d.active){ const eq=(u.gear.equipped||{})[key]||{}; if(Object.values(eq).includes(aid)){ gearSkillSlot=d.slot;
       gearSkill={ id:d.id, name:d.active, type:d.activeType||null, params:d.activeParams||null, slot:d.slot }; } } }
   // v249: Academy research is SERVER-owned and reaches combat here (flats, ratings, fractions, AP multiplier)
-  const AC=acadCombat(u);
+  const AC=acadCombat(u,sOpts);
   /* v1094 (Temple of Ash v2): the four Temple bars are FLAT stats - health, attack (AD or AP by damage type), armor & MR,
      penetration - and go in here, beside the glyph flats, so the core builds them exactly as the client's makeUnit does.
      noTempleEffects (the card) skips only the blessing EFFECTS; the card's multiplier prices those. */
@@ -3183,9 +3190,9 @@ function heroCardPower(u,key,opt){
   if(!u||!SIM.HERO_BASE[key]) return 0;
   let p=0;
   let gf=null; try{ gf=(u.gear&&typeof gearHeroFlats==='function')?gearHeroFlats(u,key):null; }catch(e){ gf=null; }   /* v1316 (Phil 8 Nov): the gear totals the snapshot folds in (= client gearSockMul) */
-  const AC=acadCombat(u); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
+  const AC=acadCombat(u,opt); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
   let TL=null; try{ TL=talentListFor(u.led,key); }catch(e){ TL=null; }   /* 14 Nov 2026 talents: TL is null for a hero with nothing learned - then PC is untouched and every line below runs as before */
-  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
+  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
   try{ const sk=ledSkillArr(u.led,key)||[]; for(let i=0;i<4;i++) p+=Math.max(0,((sk[i]|0)||1)-1)*20; }catch(e){}
   if(TL&&!(opt&&opt.noTalents)) p+=talentPowerFlat(key,TL);   /* opt.noTalents: heroGatePower (the decision number, WIRING/41d) */
   try{ p+=glyphHeroPower(u,key); }catch(e){}
@@ -3255,17 +3262,18 @@ function witchView(u,now){
    the glyph tier ride on the OWNER, so a line is priced through heroCardPower where the owner is
    known and falls back to the unit alone where it is not. */
 function heroPower(h){ return unitCardPower(h, h&&h.key); }
+const SKYFALL_CARD=Object.freeze({skyfall:true}), SKYFALL_GATE=Object.freeze({skyfall:true,noTalents:true});
 function buildRegisteredLines(u){
   const save=parseSaveOf(u);
   const rled=ensureLedger(u);   // AUDIT v229 (P0): only heroes this member actually OWNS count toward war power
   const mk=(heroes,i)=>({ memberId:u.id, line:i, name:u.name+' \u00b7 line '+(i+1),
     /* v785 - skill level is part of power now */
     /* v806 - a line is the sum of its heroes' CARDS */
-    heroes, power:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key),0)),
+    heroes, power:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key,SKYFALL_CARD),0)),
     /* 14 Nov 2026 (WIRING/41d): the line FIGHTS with stat talents only (no mechanic talents in the line model), so every Skyfall decision
        made from a line's number - the Monday cut and seeding (seedPool), the tie-break, which line marches and which defender meets it -
        reads this talent-less sum. `power` stays the card sum the boards show. */
-    gatePower:Math.round(heroes.reduce((s,h)=>s+heroGatePower(u,h&&h.key),0)) });
+    gatePower:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key,SKYFALL_GATE),0)) });
 
   /* v740 - THE MEMBER'S OWN CHOICE WINS, when they have made one. Re-checked against the ledger on
      every read rather than trusted from when it was saved, and a hero that somehow appears twice is
@@ -3280,7 +3288,7 @@ function buildRegisteredLines(u){
       const heroes=[];
       for(const k of line){
         if(!SIM.HERO_BASE[k] || !ownsHeroK(rled,k) || seen.has(k)) continue;
-        const h=snapshotHeroFromServer(u,k,save); if(!h) continue;
+        const h=snapshotHeroFromServer(u,k,save,SKYFALL_CARD); if(!h) continue;
         seen.add(k); heroes.push(h);
       }
       if(heroes.length===5) out.push(mk(heroes,out.length));
@@ -3289,8 +3297,8 @@ function buildRegisteredLines(u){
   }
 
   /* no choice made (or none of it survives): the automatic deal, strongest first, five at a time */
-  const all=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(u,k,save)).filter(Boolean);
-  all.sort((a,b)=>heroGatePower(u,b&&b.key)-heroGatePower(u,a&&a.key));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on */
+  const all=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean);
+  all.sort((a,b)=>heroCardPower(u,b&&b.key,SKYFALL_GATE)-heroCardPower(u,a&&a.key,SKYFALL_GATE));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on */
   const out=[];
   for(let i=0; i+5<=all.length && out.length<WAR_LINES_MAX; i+=5) out.push(mk(all.slice(i,i+5), out.length));
   return out;
@@ -3303,13 +3311,13 @@ function warLinesView(u, editable, why){
     /* v785 - the same formula the line uses, so a line's power is the sum of its cards */
     skillLv:(Array.isArray(h.skillLv)?h.skillLv.slice():[1,1,1,1]),
     /* v806 - the card's own number, so a line is exactly the sum of the cards shown on it */
-    power:heroCardPower(u,h&&h.key) });
+    power:heroCardPower(u,h&&h.key,SKYFALL_CARD) });
   const lines=buildRegisteredLines(u);
   const onALine=new Set();
   for(const L of lines) for(const h of L.heroes) onALine.add(h.key);
   const bench=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)&&!onALine.has(k))
-    .map(k=>snapshotHeroFromServer(u,k,save)).filter(Boolean)
-    .sort((a,b)=>heroCardPower(u,b&&b.key)-heroCardPower(u,a&&a.key)).map(card);   /* v806 */
+    .map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean)
+    .sort((a,b)=>heroCardPower(u,b&&b.key,SKYFALL_CARD)-heroCardPower(u,a&&a.key,SKYFALL_CARD)).map(card);   /* v806 */
   return { ok:true, cap:WAR_LINES_MAX, chosen:!!(Array.isArray(u.warLines)&&u.warLines.length),
     owned:onALine.size+bench.length,
     lines:lines.map(L=>({ line:L.line|0, power:L.power, heroes:L.heroes.map(card) })),
@@ -4894,7 +4902,7 @@ function sanitizeInputLog(raw){
   out.sort((a,b)=>a[0]-b[0]);
   return out;
 }
-function campaignHeroSpec(u,key){
+function campaignHeroSpec(u,key,opt){
   const led=ensureLedger(u); ledSkillImport(u);
   const base=SIM.HERO_BASE[key]; if(!base) return null;
   const h=led.hero[key]||{xp:0,stars:base.stars,pips:0,ref:0};
@@ -4916,7 +4924,7 @@ function campaignHeroSpec(u,key){
     moveSpd:pick('moveSpd'), range:pick('range'),
     eva:pick('eva'), acc:pick('acc'), block:pick('block'),
     dmgBonus:pick('dmgBonus'), dmgRed:pick('dmgRed'), shieldStr:pick('shieldStr'), defense:pick('defense') };
-  const AC=acadCombat(u);
+  const AC=acadCombat(u,opt);
   const board=(u.glyphs&&u.glyphs.boards&&u.glyphs.boards[key])||null;
   let gearSkill=null;
   if(u.gear&&GEARCAT){ const aid=(u.gear.active||{})[key], it=aid&&u.gear.items[aid], d=it&&GEARCAT.byId[it.d];
@@ -4940,6 +4948,35 @@ function campaignHeroSpec(u,key){
   };
   { const _tl=talentListFor(led,key); if(_tl) _spec.talents=_tl; }   /* 14 Nov 2026 talents: on the spec only when the hero has learned something */
   return _spec;
+}
+// Freeze the build and earned research at march creation. At combat entry only the wall factor changes.
+function freezeWorldAcademy(u,specs,pct){
+  const full=acadCombat(u,{wallPct:100});
+  return full?{full,specs,pct}:null;
+}
+function worldAcademySpecs(frozen,pct){
+  const delta=k=>Math.round((frozen.full[k]||0)*pct/100)-Math.round((frozen.full[k]||0)*frozen.pct/100);
+  return frozen.specs.map(s=>{
+    const ap=((SIM.HERO_BASE[s.key]||{}).apow||0)>0||s.level>1;
+    return {...s,fAtk:s.fAtk+delta('atkFlat'),fHp:s.fHp+delta('hpFlat'),
+      fApow:s.fApow+(ap?delta('apFlat'):0),techArmor:s.techArmor+delta('armorRating'),
+      techMr:s.techMr+delta('mrRating'),techHeal:s.techHeal+delta('healRating'),
+      ex:{...s.ex,techCrit:s.ex.techCrit+delta('critRating'),techCritRes:s.ex.techCritRes+delta('critResRating'),
+        techHeal:s.ex.techHeal+delta('healRating')}};
+  });
+}
+function worldFightSnaps(source,u,host,now,pct=academyWallPct(u,now)){
+  const frozen=source.academy, old=source.snaps;
+  if(!frozen||!u||!old?.length) return old;   // pre-rule marches have only the original replay inputs
+  if(pct===frozen.pct) return old;
+  const byKey=new Map(host.snapFromSpecs(worldAcademySpecs(frozen,pct)).map(s=>[s.key,s]));
+  return old.map(prev=>{
+    const s=byKey.get(prev.key);
+    if(!s) throw new Error('Incomplete frozen World Map line');
+    const amount=hp=>Math.max(hp>0?1:0,Math.min(s.maxHp,Math.floor(s.maxHp*Math.max(0,hp||0)/Math.max(1,prev.maxHp))));
+    const hp=amount(prev.hp);
+    return {...s,hp,worldEntryHpCap:amount(prev.worldEntryHpCap??prev.hp)};
+  });
 }
 /* 14 Nov 2026 LOCKED HEROES: a hero's talents are WIRED when talents-mech/<key>.js exists - tools/build_talent_fx.py puts every such file into
    talents-fx.js and TalentFx.mechHeroes() lists them, so a hero that lands is wired with no list to edit (the page reads the same function).
@@ -5241,11 +5278,28 @@ function siegeLineHome(march,now,why){
   return fields; }
 /* v1237: the defenders of a held site - the arrived garrison lines in the order they came, each hero once, up to five (the castle
    Defend rule: the first lines fight, later lines fill the empty places); none = the NPC guards */
-function siegeDefenders(h,now){ const out=[], seen=new Set();
+function siegeDefenders(h,now,sources){ const out=[], seen=new Set();
   for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)) continue;
-    for(const s of l.snaps){ if(out.length>=5) break; if(!s||!s.key||seen.has(s.key)||!(+s.hp>0)) continue; seen.add(s.key); out.push(JSON.parse(JSON.stringify(s))); }
+    const selected=[];
+    for(const s of l.snaps){ if(out.length>=5) break; if(!s||!s.key||seen.has(s.key)||!(+s.hp>0)) continue; seen.add(s.key); out.push(JSON.parse(JSON.stringify(s))); selected.push(s.key); }
+    if(sources&&l.academy&&selected.length) sources.push({uid:l.uid,keys:selected,academy:l.academy});
     if(out.length>=5) break; }
   return out; }
+function siegeFightEntry(march,me,owner,host,now){
+  const entryPct=academyWallPct(me,now);
+  const snaps=worldFightSnaps(march,me,host,now,entryPct);
+  const foe=march.foe.slice();
+  for(const line of march.foeAcademy||[]){
+    const u=owner(line.uid); if(!u) continue;
+    const selected=foe.filter(s=>line.keys.includes(s.key));
+    for(const s of worldFightSnaps({academy:line.academy,snaps:selected},u,host,now)){
+      const i=foe.findIndex(f=>f.key===s.key); if(i>=0) foe[i]=s;
+    }
+  }
+  const academy=march.academy&&march.academy.pct!==entryPct
+    ?{...march.academy,pct:entryPct,specs:worldAcademySpecs(march.academy,entryPct)}:march.academy;
+  return {snaps,foe,academy};
+}
 /* v1240 (Phil 31 Oct: "im not in a guild anymore, i should instantly not own this"): only a guild holds a site. After any guild change
    (leave, kick, disband) - and once a minute on the World Map read, which also settles holders left over from before this rule - a
    holder that is no longer valid lets the site go (a guild that no longer exists; a v1235 player holder who is in no guild), and every
@@ -8250,7 +8304,7 @@ async function api(req,res,url){
       const linePower=l=>Math.round(l.reduce((s,h)=>s+h.maxHp/8+(h.atk||0),0));
       // Phil's own lines: his roster sorted by power, chunked into linesPer lines of five
       const save=parseSaveOf(me), rled=ensureLedger(me);
-      const mine=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(me,k,save)).filter(Boolean).sort((a,c)=>(c.maxHp/8+c.atk)-(a.maxHp/8+a.atk));
+      const mine=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(me,k,save,SKYFALL_CARD)).filter(Boolean).sort((a,c)=>(c.maxHp/8+c.atk)-(a.maxHp/8+a.atk));
       const myLines=[]; for(let i=0;i<linesPer;i++){ const chunk=mine.slice(i*5,i*5+5); if(chunk.length===5) myLines.push(chunk); }
       const mkSide=(name,isMine)=>{ const side={ guildId:name, name, players:[], citadels:WAR_LANES.map((l,i)=>({lane:i,key:l.key,name:l.name,destroyed:false,defenders:[]})) };
         for(let pi=0;pi<players;pi++){ const you=isMine&&pi===0; const pname=you?me.name:(isMine?'Ally lord '+pi:'Rival lord '+(pi+1));
@@ -8844,7 +8898,7 @@ async function api(req,res,url){
         if(power<needPower) return {ok:false,error:'The squad needs '+needPower+' card power.'};
         const host=simHost();
         if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
-        const specs=ids.map(k=>campaignHeroSpec(me,k));
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct}));
         if(specs.some(s=>!s)) return {ok:false,error:'A selected hero could not be resolved.'};
         let snaps;
         try{ snaps=host.snapFromSpecs(specs); }
@@ -8861,7 +8915,7 @@ async function api(req,res,url){
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,patronMarchMs(led,distance*60000));   /* v1093: EDP march speed */
         const travel=fixtureMs||timing.travelMs, gather=fixtureMs||(20+node.level*18)*60000;
-        const march={id:uid(),node,heroIds:ids,snaps,depart:now,arriveAt:now+travel+gather,
+        const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
           homeAt:now+travel*2+gather,resolved:false,
           route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing)};
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
@@ -8877,12 +8931,13 @@ async function api(req,res,url){
       const garrison=host.mineGarrison(march.node);
       if(garrison.length!==5) return {ok:false,error:'Mine garrison is incomplete.'};
       const seed=srvSeed('world-mine',me.id,march.id);
-      const battle=host.auto(march.snaps,garrison,seed);
+      const fightSnaps=worldFightSnaps(march,me,host,now);
+      const battle=host.auto(fightSnaps,garrison,seed);
       let digest;
       try{ digest=JSON.parse(battle.digest); }catch(e){ return {ok:false,error:'Mine battle result was incomplete.'}; }
       if(!digest||!Array.isArray(digest.u)||digest.won!==battle.won)
         return {ok:false,error:'Mine battle result was incomplete.'};
-      const outcomes=march.snaps.map(s=>{
+      const outcomes=fightSnaps.map(s=>{
         const row=digest.u.find(u=>u[0]===s.key&&u[1]==='ally');
         // The real-time engine removes some fallen units before its final digest.
         // A missing member of the frozen squad therefore has zero surviving HP.
@@ -8913,9 +8968,9 @@ async function api(req,res,url){
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       march.resolved=true; march.resolvedAt=now;
       march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,
-        res:A.res,capLeft,garrison,replay:{seed,snaps:march.snaps,foe:garrison,engine:host.buildVersion},
+        res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
-      delete march.snaps;
+      delete march.snaps; delete march.academy;
       return march.receipt;
     }));
     return send(res,out.storageFailed?503:out.ok?200:400,out);
@@ -10727,12 +10782,13 @@ async function api(req,res,url){
           if(!march.snaps?.some(s=>s.hp>0))
             return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
           const seed=srvSeed('worldbot',me.id,march.id);
-          const fight=host.auto(march.snaps,march.botTeam,seed);
+          const fightSnaps=worldFightSnaps(march,me,host,Date.now());
+          const fight=host.auto(fightSnaps,march.botTeam,seed);
           let digest;
           try{digest=JSON.parse(fight.digest);}catch(e){return {ok:false,error:'The battle result was incomplete.'};}
           if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won)
             return {ok:false,error:'The battle result was incomplete.'};
-          const outcomes=march.snaps.map(s=>{
+          const outcomes=fightSnaps.map(s=>{
             const row=digest.u.find(u=>u[0]===s.key&&u[1]==='ally');
             return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
           });
@@ -10763,8 +10819,8 @@ async function api(req,res,url){
           }
           heroUsageNote(me,'citypvp',ids,fight.won);   // v1428: City PvP (bot castle)
           const receipt={ok:true,won:fight.won,rounds:0,loot,injuries,
-            replay:{seed,snaps:march.snaps,foe:march.botTeam,engine:host.buildVersion,durationSec:digest.t}};
-          march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;
+            replay:{seed,snaps:fightSnaps,foe:march.botTeam,engine:host.buildVersion,durationSec:digest.t}};
+          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;
           // ledTx flushes synchronously: include the settled receipt before its payout write.
           if(loot.gold||loot.guildCoins)
             ledTx(me,'world-bot-march',{gold:loot.gold,guildCoins:loot.guildCoins});
@@ -10777,12 +10833,12 @@ async function api(req,res,url){
         if(castleShieldedUntil(d)>Date.now()){ const t=Date.now(), receipt={ok:true,won:false,shielded:true,rounds:0,loot:{gold:0},note:d.name+' raised a protection shield before your army arrived. It came home with nothing.'};
           d.pvpMail=d.pvpMail||[]; d.pvpMail.push({id:uid(),kind:'shield-blocked',from:me.name,t,marchId:march.id}); if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
           me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'attack-report',to:d.name,won:false,shielded:true,t,marchId:march.id,loot:{gold:0}}); if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
-          march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
+          delete march.academy; march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
         pvpDayOf(me);   /* v1092: keeps today's bought attacks (extra) */
         /* v1016 (re-audit Guild #6): a march that arrives after today's 20 attacks are used is SETTLED with no fight and no loot - a refusal
            (ok:false) is never committed, so it stayed open forever and counted against every later day's cap */
         if(me.pvpDay.n>=attackCap(me)){ const receipt={ok:true,won:false,capped:true,rounds:0,loot:{gold:0},note:'No city attacks left today - your army came home.'};
-          march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt; writeDB(); return receipt; }
+          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt; writeDB(); return receipt; }
         const ids=march.heroIds;
         if(!ids.length) return {ok:false,error:'Pick your squad.'};
         for(const k of ids){ if(!ownsHeroK(led,k)) return {ok:false,error:'You have not unlocked '+heroDisplayName(k)+'.'}; }
@@ -10829,7 +10885,7 @@ async function api(req,res,url){
           const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k)).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k)));
           if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
           let aSnaps,bSnaps;
-          try{ aSnaps=march.snaps; bSnaps=host.snapFromSpecs(bSpecs); }
+          try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }
           catch(e){ return {ok:false,error:'City squads could not be resolved.'}; }
           if(aSnaps.length!==ids.length||bSnaps.length!==defOwned.length+garrison.length)
             return {ok:false,error:'City squads are incomplete.'};
@@ -10889,7 +10945,7 @@ async function api(req,res,url){
         DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
         w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
         const receipt={ok:true, won, rounds, loot, log, injuries, replay, attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
-        march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // the settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
+        delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // the settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
         // A synchronous currency write must include the settled march and retry receipt.
         if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});
         if(paidCoins) ledTx(me,'city-pvp',{guildCoins:paidCoins});
@@ -11104,7 +11160,7 @@ async function api(req,res,url){
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(ensureLedger(me),'marches')) return {ok:false,error:'All your armies are out ('+patronRow(ensureLedger(me),'marches')+' at your patron level).'};   /* v1093 */
       const host=simHost(); if(!host) return {ok:false,error:'City battle engine unavailable.'};
-      const specs=ids.map(k=>campaignHeroSpec(me,k));
+      const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct}));
       if(specs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
       let snaps;
       try{snaps=host.snapFromSpecs(specs);}catch(e){return {ok:false,error:'City squad could not be resolved.'};}
@@ -11116,7 +11172,7 @@ async function api(req,res,url){
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
       const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,patronMarchMs(ensureLedger(me),distance*60000));   /* v1093: EDP march speed */
       const travel=fixtureMs||timing.travelMs;
-      const march={id:uid(),defId:targetId,heroIds:ids,snaps,depart:now,arriveAt:now+travel,
+      const march={id:uid(),defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,
         homeAt:now+travel*2,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d?d.worldLocation:bot,d?d.name:null,travel,0,timing?.pacing)};
       if(bot) march.botTeam=bot.team.map(h=>({key:h.key,level:h.level,rank:h.rank}));
@@ -11138,7 +11194,7 @@ async function api(req,res,url){
      holder's guild sends more lines with /api/world/siege/garrison up to the cap (8, a capital 10); Return (/api/world/city/recall)
      takes a line out; a later siege fights the arrived lines' heroes (siegeDefenders) instead of the NPC guards, and its win sends
      every old line home (their owners' marches, same save) and stations the attacker as the new garrison. */
-  if((p==='/api/world/siege/start'||p==='/api/world/siege/resolve'||p==='/api/world/siege/garrison') && req.method==='POST'){
+  if((p==='/api/world/siege/start'||p==='/api/world/siege/prepare'||p==='/api/world/siege/resolve'||p==='/api/world/siege/garrison') && req.method==='POST'){
     if(!me) return send(res,401,{error:'auth'});
     const b=await body(req), rid=String(b.requestId||'').slice(0,48);
     if(!rid) return send(res,400,{ok:false,error:'requestId required'});
@@ -11159,7 +11215,7 @@ async function api(req,res,url){
         if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
           return {ok:false,error:'A selected hero is already marching.'};
         const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-        const specs=ids.map(k=>campaignHeroSpec(me,k)); if(specs.some(s=>!s)) return {ok:false,error:'Garrison squad could not be resolved.'};
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct})); if(specs.some(s=>!s)) return {ok:false,error:'Garrison squad could not be resolved.'};
         let snaps; try{ snaps=host.snapFromSpecs(specs); }catch(e){ return {ok:false,error:'Garrison squad could not be resolved.'}; }
         if(snaps.length!==ids.length) return {ok:false,error:'Garrison squad is incomplete.'};
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
@@ -11172,7 +11228,7 @@ async function api(req,res,url){
           homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,target,route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
         marches.push(march);
         const rec=sieges.sites[site.id]; rec.garrison=(Array.isArray(rec.garrison)?rec.garrison:[]).concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),
-          heroIds:ids,snaps,power:siegeLinePower(me,ids),arriveAt:march.arriveAt,since:now}]);
+          heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),power:siegeLinePower(me,ids),arriveAt:march.arriveAt,since:now}]);
         sieges.rev=(sieges.rev|0)+1;
         return {ok:true,marchId:march.id,siteId:site.id,siteName:site.name,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,
           lines:rec.garrison.length,cap:WORLD_SIEGE.garrisonCap(site)};
@@ -11191,13 +11247,13 @@ async function api(req,res,url){
           return {ok:false,error:'A selected hero is already marching.'};
         if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};
         const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-        const specs=ids.map(k=>campaignHeroSpec(me,k)); if(specs.some(s=>!s)) return {ok:false,error:'Siege squad could not be resolved.'};
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct})); if(specs.some(s=>!s)) return {ok:false,error:'Siege squad could not be resolved.'};
         let snaps; try{ snaps=host.snapFromSpecs(specs); }catch(e){ return {ok:false,error:'Siege squad could not be resolved.'}; }
         if(snaps.length!==ids.length) return {ok:false,error:'Siege squad is incomplete.'};
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
         if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
         /* v1237: a garrisoned site is defended by its lines' heroes (frozen now, like the guards); no arrived line = the NPC guards */
-        const held=WORLD_SIEGE.holderOf(sieges,site.id), defenders=siegeDefenders(held,now);
+        const held=WORLD_SIEGE.holderOf(sieges,site.id), foeAcademy=[], defenders=siegeDefenders(held,now,foeAcademy);
         const foe=defenders.length?defenders:host.mineGarrison(WORLD_SIEGE.guardNode(site));
         if(!Array.isArray(foe)||!foe.length||(!defenders.length&&foe.length!==5)) return {ok:false,error:'The site guards could not be resolved.'};
         const target={x:site.x,y:site.y};   // Phil 30 Oct: "should march to the center of the city"
@@ -11205,7 +11261,7 @@ async function api(req,res,url){
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,patronMarchMs(led,distance*60000/WORLD_SIEGE.ATTACK_SPEED))   /* v1248 (Phil 1 Nov): an attack on a city, oasis or the World Tree marches at 2x speed - it goes to the site centre */;
         const travel=fixtureMs||timing.travelMs, seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;
-        const march={id:uid(),kind:'siege',siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',
+        const march={id:uid(),kind:'siege',siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,academy:freezeWorldAcademy(me,specs,wallPct),foeAcademy,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',
           depart:now,arriveAt:now+travel,homeAt:now+travel*2,resolved:false,target,
           route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
         marches.push(march);
@@ -11214,8 +11270,23 @@ async function api(req,res,url){
       }
       const march=marches.find(m=>m.id===String(b.marchId||'')&&m.kind==='siege');
       if(!march) return {ok:false,error:'No registered siege march.'};
-      if(march.resolved) return march.receipt;
+      if(march.resolved) return p==='/api/world/siege/prepare'?{ok:true,receipt:march.receipt}:march.receipt;
       if(now<march.arriveAt) return {ok:false,error:'The army has not reached '+march.siteName+'.',arriveAt:march.arriveAt};
+      const lineOwner=id=>String(id)===String(me.id)?me:other(id);
+      if(p==='/api/world/siege/prepare'){
+        if(!march.fightPreparedAt){
+          const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
+          Object.assign(march,siegeFightEntry(march,me,lineOwner,host,now));
+          march.fightPreparedAt=now;
+          delete march.foeAcademy;
+        }
+        return {ok:true,snaps:march.snaps,foe:march.foe,seed:march.seed,engine:march.engine||null};
+      }
+      if(!march.fightPreparedAt){
+        const changed=(line,u)=>line.academy&&u&&line.academy.pct!==academyWallPct(u,now);
+        if(changed(march,me)||(march.foeAcademy||[]).some(l=>changed(l,lineOwner(l.uid))))
+          return {ok:false,unverified:true,needsFightEntry:true,error:'Battle inputs changed - prepare the siege again.'};
+      }
       const site=WORLD_SIEGE.byId(march.siteId); if(!site) return {ok:false,error:'No such site.'};
       /* the verdict the player witnessed - the province's well-formedness rule */
       const clientEnd=typeof b.digest==='string'?b.digest.slice(0,200000):''; let d=null;
@@ -11245,7 +11316,7 @@ async function api(req,res,url){
       const station=()=>{ const rec=sieges.sites[site.id], lines=Array.isArray(rec.garrison)?rec.garrison:[];
         if(lines.length>=WORLD_SIEGE.garrisonCap(site)){ note=(note?note+' ':'')+'The garrison of '+site.name+' is full - your army marches home.'; noteReasons.push({kind:'garrison-full'}); return; }
         const snaps=march.snaps.map(s=>{ const o=outcomes.find(x=>x.key===s.key); const hp=o?o.hp:0; return {...s,hp,worldEntryHpCap:hp}; }).filter(s=>s.hp>0);
-        rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,power:siegeLinePower(me,march.heroIds),arriveAt:march.arriveAt,since:now}]);
+        rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:march.arriveAt,since:now}]);
         sieges.rev=(sieges.rev|0)+1; march.station=site.id; march.homeAt=now+WORLD_DEFEND_STATION_MS; garrisoned=true; };
       if(won){
         if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); station(); }
@@ -11272,7 +11343,7 @@ async function api(req,res,url){
       march.receipt={ok:true,won,seized,garrisoned,sentHome,note,noteReasons,siteId:site.id,siteName:site.name,holder:WORLD_SIEGE.holderOf(sieges,site.id),
         lines:WORLD_SIEGE.garrisonCount(hr),cap:WORLD_SIEGE.garrisonCap(site),homeAt:march.homeAt,defenders:march.defenders||'guards',injuries,
         digestMatch:match,replayIncident:!match&&!otherBuild,otherBuild,playerTruth:true,replay:{seed:march.seed>>>0,snaps:march.snaps,foe:march.foe,engine:march.engine||null},witch:witchView(me,now)};
-      delete march.snaps;
+      delete march.snaps; delete march.academy; delete march.foeAcademy;
       return march.receipt;
     }),'live');
     if(out&&out.ok&&flag) feedbackDesyncSignal(me,flag.signal,flag.detail,'battle integrity');   // v1455 lockdown: a desync diagnostic, not a cheat

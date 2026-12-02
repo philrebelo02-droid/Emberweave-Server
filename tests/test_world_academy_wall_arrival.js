@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const s=fs.readFileSync('server.js','utf8');
+const a=s.indexOf('function freezeWorldAcademy('),b=s.indexOf('/* 14 Nov 2026 LOCKED HEROES',a);
+assert(a>=0&&b>a,'world march must carry its frozen Academy inputs');
+const full={atkFlat:40,hpFlat:100,apFlat:80,armorRating:40,mrRating:30,critRating:50,critResRating:20,healRating:30};
+const c=vm.createContext({SIM:{HERO_BASE:{}},acadCombat:()=>full,academyWallPct:u=>u.pct});
+vm.runInContext(s.slice(a,b),c);
+const host={snapFromSpecs(specs){return specs.map(spec=>({key:spec.key,maxHp:900+spec.fHp,atk:spec.fAtk,ap:spec.fApow,ex:spec.ex,gearSkill:spec.gearSkill}));}};
+const spec={key:'vael',level:20,fHp:100,fAtk:100,fApow:80,techArmor:42,techMr:35,techHeal:30,ex:{techCrit:50,techCritRes:20,techHeal:30},gearSkill:{id:'frozen'}};
+const source={snaps:[{key:'vael',maxHp:1000,hp:250,worldEntryHpCap:250}],academy:c.freezeWorldAcademy({},[spec],100)};
+const out=c.worldFightSnaps(source,{pct:70},host,1)[0];
+assert.equal(out.maxHp,970);assert.equal(out.hp,242);assert.equal(out.worldEntryHpCap,242);assert.equal(out.atk,88);
+assert.equal(out.ap,56);assert.equal(out.ex.techCrit,35);assert.equal(out.ex.techHeal,21);
+assert.equal(out.gearSkill.id,'frozen');assert.equal(spec.fAtk,100);assert.equal(source.snaps[0].hp,250);
+assert.equal(c.worldFightSnaps(source,{pct:100},host,1),source.snaps);
+assert.equal(c.worldFightSnaps({snaps:source.snaps},{pct:0},host,1),source.snaps,'legacy march retains replay consistency');
+console.log('world fight-time wall rescaling changes only frozen Academy contributions and keeps existing wounds');
