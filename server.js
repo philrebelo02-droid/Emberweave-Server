@@ -1364,9 +1364,14 @@ function bbRankGuildOk(g){ return !!(g && g.id && (g.members||[]).length>0); }
 /* the same number as cardPower(), but a board build does not park every hero of every account in CARD_POWER_CACHE (it would never be pruned) */
 function bbCardPower(u,k){ const hit=CARD_POWER_CACHE.get(String(u.id)+'|'+k); if(hit&&(Date.now()-hit.t)<CARD_POWER_TTL_MS) return hit.v; try{ return heroCardPower(u,k); }catch(e){ return hit?hit.v:0; } }
 function bbOwnedKeys(led){ return Object.keys(led.unlocked||{}).filter(k=>ownsHeroK(led,k)); }
+// The personal journal and its ranking use the same server-owned completion counts.
+function bbJournalAdventure(led){
+  const well=led.well2?.cleared||{}, done=led.bonus?.done||{};
+  return {bonus:Object.keys(done).filter(k=>done[k]).length,wellNormal:well.normal|0,wellHard:well.hard|0};
+}
 function bbJournalCounts(u){ if(u&&u.led&&u.led.devJournal) return Object.fromEntries(BB_JOURNAL_TRACKS.map(([name,th])=>[name,th[th.length-1]]));   /* v1438: the dev panel's Unlock all achievement journal */
   const led=u.led, owned=bbOwnedKeys(led), boards=(u.glyphs&&u.glyphs.boards)||{}, dp=(DB.dungeonProgress||{})[u.id]||null;
-  const portals=led.portals||{}, w2=(led.well2&&led.well2.cleared)||{}, bonus=(led.bonus&&led.bonus.done)||{};
+  const portals=led.portals||{}, adventure=bbJournalAdventure(led);
   return { 'Commander level':ledPlayerLevel(led),
     'Heroes to Purple':owned.filter(k=>((boards[k]&&boards[k].ascensionIndex)|0)>=6).length,   /* = the client's heroQuality()>=3 (G2_TIER16, ascension index 6+) */
     'Five-star heroes':owned.filter(k=>((led.hero[k]&&led.hero[k].stars)|0)>=5).length,
@@ -1374,8 +1379,8 @@ function bbJournalCounts(u){ if(u&&u.led&&u.led.devJournal) return Object.fromEn
     'Elite Campaign':Math.floor(((portals.elite&&portals.elite.cleared)|0)/10),
     'Veteran Campaign':Math.floor(((portals.veteran&&portals.veteran.cleared)|0)/10),
     'Aether Vault':dp?(dp.vaultStatus==='complete'?100:(dp.highestClearedFloor|0)):0,
-    'Campaign Bonus Stages':Object.keys(bonus).filter(k=>bonus[k]).length,
-    'Starless Well Normal':w2.normal|0, 'Starless Well Hard':w2.hard|0 }; }
+    'Campaign Bonus Stages':adventure.bonus,
+    'Starless Well Normal':adventure.wellNormal, 'Starless Well Hard':adventure.wellHard }; }
 function bbJournalEarned(u){ const c=bbJournalCounts(u); let n=0; for(const [name,th] of BB_JOURNAL_TRACKS) for(const x of th) if((c[name]|0)>=x) n++; return n; }
 const BB_JOURNAL_TOTAL=BB_JOURNAL_TRACKS.reduce((s,r)=>s+r[1].length,0);
 /* one player's (or guild's) entry: {s: sort score, ...display fields}; null = not on this board */
@@ -5802,6 +5807,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     skill:led.skill||{}, talents:(TALENTS_ON?(led.talents||{}):undefined), talentResetGems:(TALENTS_ON?TALENT_RESET_GEMS:undefined), temple:templeClientState(led), wall:wallView(u),
     gshopLeft:gshopLeftView(led), gshopCd:gshopCdView(led),   /* v1391: Guild Shop weekly caps left + cooldown ms left */
     marketToday:{used:((led.marketDay&&led.marketDay.k===nyDayKey())?(led.marketDay.frags|0):0), max:12},   /* v998 (Market audit #12): the daily fragment cap, shown on the Market */
+    journalAdventure:bbJournalAdventure(led),
     devJournal:led.devJournal?1:0,   /* v1438: the dev panel's Unlock all achievement journal */
     camp:{cleared:led.camp.cleared, stars:led.camp.stars}, starClaimed:(led.starClaimed==null?null:led.starClaimed|0),
     signin:(led.signin?{month:led.signin.month,claimed:(led.signin.claimed||[]).slice()}:null),

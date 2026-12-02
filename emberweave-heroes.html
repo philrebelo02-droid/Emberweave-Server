@@ -25872,6 +25872,13 @@ function bbProgress(){
     'Normal Campaign':Math.floor((Number(G.campaignCleared)||0)/10),
     'Aether Vault':st.dungeon&&st.dungeon.vaultStatus==='complete'?100:Number(G.dungeonBest)||0
   };
+  const elite=st.portals?.elite?.cleared, veteran=st.portals?.veteran?.cleared;
+  if(Number.isFinite(elite)) counts['Elite Campaign']=Math.floor(elite/10);
+  if(Number.isFinite(veteran)) counts['Veteran Campaign']=Math.floor(veteran/10);
+  const adventure=st.journalAdventure;
+  for(const [track,key] of [['Campaign Bonus Stages','bonus'],['Starless Well Normal','wellNormal'],['Starless Well Hard','wellHard']]){
+    if(Number.isFinite(adventure?.[key])) counts[track]=adventure[key];
+  }
   return counts;
 }
 

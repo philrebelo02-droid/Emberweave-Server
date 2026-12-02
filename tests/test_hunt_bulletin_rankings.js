@@ -104,6 +104,10 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   // --- cache + build time with 3,000+ players
   ok((res.power.data.buildMs|0)<1500&&(res.campaign.data.buildMs|0)<1500,'build time with '+(N+8)+' players: campaign '+res.campaign.data.buildMs+' ms, power '+res.power.data.buildMs+' ms, journal '+res.journal.data.buildMs+' ms');
   const again=await get('campaign'); ok(again.data.builtAt===res.campaign.data.builtAt,'a second read inside a minute is the cached board');
+  const ledA=(await call('/api/ledger',tok[names[0]])).data;
+  const ledB=(await call('/api/ledger',tok[names[1]])).data;
+  ok(ledA.journalAdventure?.bonus===1&&ledB.journalAdventure?.bonus===3,'personal journal gets only the authenticated account bonus count');
+  ok(ledA.journalAdventure?.wellNormal===0&&ledA.journalAdventure?.wellHard===0,'personal journal reports confirmed zero Well progress');
   // --- server Journal thresholds = the client's BB_TRACKS
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'), i0=html.indexOf('const BB_TRACKS=');
   const tracks=i0<0?[]:JSON.parse(html.slice(i0+16,html.indexOf('];',i0)+1)); const srv=fs.readFileSync(path.join(root,srvFile),'utf8');
