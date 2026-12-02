@@ -33366,6 +33366,7 @@ function wmTickShieldButton(){
   if(button.getAttribute('aria-label')!==label) button.setAttribute('aria-label',label);
 }
 // Shield: activate a 12h protection consumable (bought in the guild shop)
+let wmShieldActivation=null;
 function openShield(){ const s=modalShell();
   let shownActive=false;
   const render=({active,ms})=>{
@@ -33376,11 +33377,29 @@ function openShield(){ const s=modalShell();
       :`<div style="display:flex;justify-content:space-between;align-items:center;background:#0f1420;border-radius:8px;padding:8px 10px;margin-bottom:8px"><span>${ewT('gshop.shields_owned')}</span><b>${G.shieldItems||0}</b></div>
         <button class="btn" id="shUse" ${(G.shieldItems||0)>0?'':'disabled'} style="width:100%">${ewT('gshop.activate_shield')}</button>
         <button class="btn secondary sm" id="shBuy" style="width:100%;margin-top:8px">${ewT('gshop.buy_in_shop')} →</button>`}`;
-  const u=s.body.querySelector('#shUse'); if(u&&ACC.token)u.onclick=async()=>{ if(u.disabled) return; u.disabled=true;   /* v1081: the server activates it (and refuses attacks on it) */
-    try{ const r=await api('/api/world/shield','POST',{requestId:uid8()}); if(r&&r.ledger) adoptLedger(r.ledger);
-    if(!r||!r.ok){ bannerMsg(langMsg(r&&r.error)||ewT('gshop.shield_fail')); return; }
-    saveG(); updateHubChrome(); s.close(); bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); }catch(e){ bannerMsg(ewT('gshop.shield_fail')); }
-    finally{ u.disabled=false; } };
+  const u=s.body.querySelector('#shUse'); if(u&&ACC.token){
+    const token=ACC.token;
+    if(wmShieldActivation?.token!==token) wmShieldActivation={token,requestId:null,busy:false};
+    const pending=wmShieldActivation;
+    pending.update=()=>{ u.disabled=pending.busy||(!pending.requestId&&!(G.shieldItems>0)); };
+    pending.update();
+    u.onclick=async()=>{
+      if(u.disabled||pending.busy||ACC.token!==token||s.body.isConnected===false) return;
+      pending.requestId??=uid8(); pending.busy=true; pending.update();
+      try{
+        const r=await api('/api/world/shield','POST',{requestId:pending.requestId});
+        if(ACC.token!==token) return;
+        if(!resultReplyLost(r)) pending.requestId=null;
+        if(!r||!r.ok){ bannerMsg(langMsg(r&&r.error)||ewT('gshop.shield_fail')); return; }
+        if(r.ledger) adoptLedger(r.ledger);
+        saveG(); updateHubChrome();
+        if(s.body.isConnected) s.close();
+        bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on'));
+        if(document.getElementById('wzone'))renderWorldMap(true);
+      }catch(e){ if(ACC.token===token) bannerMsg(ewT('gshop.shield_fail')); }
+      finally{ pending.busy=false; if(ACC.token===token) pending.update(); }
+    };
+  }
   else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
   const b=s.body.querySelector('#shBuy'); if(b)b.onclick=openGuildShop;
   };

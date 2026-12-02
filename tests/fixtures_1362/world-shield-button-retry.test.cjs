@@ -16,7 +16,9 @@ const reply = async () => {
   if (++calls % 2) throw Error('Interrupted request');
   return {pending: true, error: 'Refused', msg: 'Refused'};
 };
-vm.runInNewContext(source.slice(start, end), {
+vm.runInNewContext('let wmShieldActivation=null;' + source.slice(start, end), {
+  G: {shieldItems:1},
+  resultReplyLost: r => !r || r.error==='offline',
   ACC: {token: 'fixture'},
   ov: root,
   s: {body: root},
