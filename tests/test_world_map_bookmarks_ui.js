@@ -38,7 +38,7 @@ const q=id=>modal.body.querySelector('#wmBm'+id), tick=()=>new Promise(setImmedi
   assert.equal(Object.keys(versions).length,16);
   const keys=[...new Set(html.slice(a,b).match(/wmap\.bookmark[a-z_]*/g))]; assert.equal(keys.length,10);
   for(const [code,hash] of Object.entries(versions)){
-    const text=fs.readFileSync(`lang/${code}.json`,'utf8').trim(), d=JSON.parse(text);
+    const text=fs.readFileSync(`lang/${code}.json`,'utf8'), d=JSON.parse(text);
     assert.equal(crypto.createHash('sha1').update(text).digest('hex').slice(0,8),hash,code);
     keys.forEach(k=>assert.ok(d[k],`${code}: ${k}`));
     assert.match(d['wmap.bookmark_delete_named'],/\{name\}/);
