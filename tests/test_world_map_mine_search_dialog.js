@@ -1,16 +1,19 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const page=fs.readFileSync(process.env.WM_MINE_DIALOG_SOURCE||path.join(__dirname,'..','emberweave-heroes.html'),'utf8');
-let focused,attached=false,opens=0,closes=0;
-const focusable=id=>({id,isConnected:true,focus(){focused=id;}});
+let focused,active,attached=false,opens=0,closes=0,signedIn=false,status='unavailable';
+const requests=[];
+const focusable=id=>({id,isConnected:true,focus(){focused=id;active=this;}});
 const res=focusable('resource'),lv=focusable('level'),cancel=focusable('cancel'),opener=focusable('mapMineFind');
 const list={querySelectorAll:()=>[]};
-const elements={'#msRes':res,'#msLv':lv,'#msClose':cancel,'#msList':list,'#msRetry':{}};
-const ov={events:{},style:{},querySelector:id=>elements[id],addEventListener(k,fn){this.events[k]=fn;},remove(){attached=false;closes++;}};
+const retry=focusable('retry');
+const elements={'#msRes':res,'#msLv':lv,'#msClose':cancel,'#msList':list,'#msRetry':retry};
+const ov={get isConnected(){return attached;},events:{},style:{},querySelector:id=>elements[id],addEventListener(k,fn){this.events[k]=fn;},remove(){attached=false;closes++;}};
 const ctx={
   closeCityMenu(){},LANG:{cur:'en'},RES:[],worldMines:()=>[],_mineSearchF:{res:'',lv:0},
-  ewT:k=>k,uiIcon:()=>'',mineSignedIn:()=>false,mineSearchRows:()=>[],
-  document:{createElement:()=>ov,getElementById:id=>id===opener.id?opener:id===ov.id&&attached?ov:null,
+  ewT:k=>k,uiIcon:()=>'',mineSignedIn:()=>signedIn,mineSearchRows:()=>[],worldMineFieldState:()=>({status}),
+  worldMineFieldCache:()=>({sync:()=>new Promise(resolve=>requests.push(resolve))}),
+  document:{get activeElement(){return active;},createElement:()=>ov,getElementById:id=>id===opener.id?opener:id===ov.id&&attached?ov:null,
     body:{appendChild(){attached=true;opens++;}}}
 };
 vm.createContext(ctx);
@@ -39,4 +42,27 @@ ctx.openMineSearch({detail:1,currentTarget:opener});
 assert.equal(focused,'resource','pointer launch also moves focus inside');
 cancel.onclick();
 assert.equal(focused,'mapMineFind');
-console.log('Find Mines keeps focus inside and Escape returns to its launcher');
+(async()=>{
+  signedIn=true;
+  ctx.openMineSearch({detail:0,currentTarget:opener});
+  assert.equal(requests.length,1);
+  requests[0]();
+  await new Promise(setImmediate);
+  assert.equal(retry.hidden,false,'failed initial read offers Retry');
+  retry.focus();
+  const fail=retry.onclick();
+  assert.equal(focused,'cancel','focus stays inside when Retry disappears');
+  assert.equal(retry.hidden,true);
+  await retry.onclick();
+  assert.equal(requests.length,2,'Retry does not start duplicate reads');
+  requests[1]();
+  await fail;
+  assert.equal(focused,'retry','failed retry is immediately usable again');
+  const success=retry.onclick();
+  status='ready';
+  requests[2]();
+  await success;
+  assert.equal(focused,'resource','successful retry moves focus back to the search filters');
+  assert.equal(retry.hidden,true);
+  console.log('Find Mines keeps focus inside on Escape and through failed or successful Retry');
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -31264,17 +31264,28 @@ function openMineSearch(e){
   rs.onchange=ls.onchange=()=>{ _mineSearchF={res:rs.value,lv:ls.value===''?_mineSearchF.lv:(parseInt(ls.value)||0)}; draw(); }; draw();
   // Overview zoom does not fetch mine markers, so the search must also work without them.
   const retry=ov.querySelector('#msRetry');
+  let loadingField=false;
   const loadField=async()=>{
+    if(loadingField) return;
+    loadingField=true;
+    const fromRetry=document.activeElement===retry;
+    if(fromRetry) cancel.focus({preventScroll:true});
     retry.hidden=true;
+    const showRetry=()=>{
+      retry.hidden=false; draw();
+      if(fromRetry&&document.activeElement===cancel) retry.focus({preventScroll:true});
+    };
     try{
       const cache=worldMineFieldCache(); if(cache) await cache.sync(true);
       if(!ov.isConnected) return;
-      if(worldMineFieldState().status!=='ready'){ retry.hidden=false; draw(); return; }
+      if(worldMineFieldState().status!=='ready'){ showRetry(); return; }
       const loadedMax=Math.max(1,...(worldMines()||[]).map(m=>(m&&m.level)|0));
       ls.innerHTML='<option value="0">'+ewT('mine.f_any')+'</option>'+Array.from({length:loadedMax},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join('');
       if(_mineSearchF.lv>loadedMax) _mineSearchF.lv=0;
       ls.value=String(_mineSearchF.lv||0); draw();
-    }catch(_){ if(ov.isConnected){ retry.hidden=false; draw(); } }
+      if(fromRetry&&document.activeElement===cancel) rs.focus({preventScroll:true});
+    }catch(_){ if(ov.isConnected) showRetry(); }
+    finally{ loadingField=false; }
   };
   retry.onclick=loadField;
   if(mineSignedIn()&&worldMineFieldState().status!=='ready') loadField();

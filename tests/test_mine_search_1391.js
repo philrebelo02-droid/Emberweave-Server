@@ -30,7 +30,7 @@ ok(/closest\('\.pill,\.wmhud-resource'\)/.test(page)&&/data-resk/.test(page),'a 
 let popup;
 const inner={appendChild(el){ popup=el; }};
 Object.assign(ctx,{
-  document:{getElementById:()=>inner,createElement:()=>({style:{},addEventListener(){},querySelector:()=>({})})},
+  document:{getElementById:id=>id==='wzoneInner'?inner:null,createElement:()=>({style:{},addEventListener(){},querySelector:()=>({})})},
   LANG:{cur:'en'}, closeCityMenu(){}, worldZoom:1, mineReqPower:()=>23000, mineReqLevel:()=>20,
   embassyMineMul:()=>1.25, mineIsActive:()=>false, mineSignedIn:()=>true, mineGatherMs:()=>60000,
   statusIcon:()=>'', uiIcon:()=>'', escapeHTML:value=>value, fmtDur:ms=>String(ms),
