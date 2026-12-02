@@ -29058,13 +29058,32 @@ function renderTech(){ if(ewHoldRender('tech',()=>{ if(state==='tech') renderTec
   };
   { const b1=card.querySelector('#acSpdScroll'), b2=card.querySelector('#acSpdGem'), b3=card.querySelector('#acSpdAll');
     if(b1) b1.onclick=()=>_spd('scroll',1); if(b2) b2.onclick=()=>_spd('gems',1); if(b3) b3.onclick=()=>_spd('gems',Math.ceil(((G.techLearn[k]||0)-Date.now())/3600000),card); }
-  const lb=card.querySelector('#techLearnBtn'); if(lb) lb.onclick=async()=>{ if(learnBusy()||lvl>=tmax||acadLocked)return;
-    if(ACC.token){ const r=await apiOnce('acad','/api/academy/research',{track:k});   // v249: SERVER debits gold + resources and owns the timer. v1010 (re-audit Academy #8 / T+A #10): one request at a time, one requestId re-sent on a lost reply
-      if(r&&r.busy) return;
-      if(!r||r.error||r.storageFailed){ bannerMsg((!r||r.error==='offline')?t('net.connection_lost'):(langMsg(r.error)||t('tech.save_failed'))); try{ await academySync(); }catch(e){} renderTech(); return; }
-      if(r&&r.completesAt){ G.techLearn[k]=r.completesAt; if(r.res) G.res=Object.assign({},G.res,r.res); if(r.ledger&&r.ledger.gold!=null) G.gold=r.ledger.gold; saveGLocalOnly(); updateHubChrome(); renderTech(); }
-      return; }
-    if(G.gold>=cost&&canAffordRes(rc)){ if(!(await txSpend('gold',cost,'tech')))return; payRes(rc); G.techLearn[k]=Date.now()+learnDur(lvl); saveG(); updateHubChrome(); renderTech(); } };
+  const lb=card.querySelector('#techLearnBtn'); if(lb) lb.onclick=async()=>{
+    if(state!=='tech'||!lb.isConnected||lb.disabled||learnBusy()||lvl>=tmax||acadLocked||(G.tech[k]||0)!==lvl)return;
+    const token=ACC.token, player=ACC.id, owns=()=>ACC.token===token&&ACC.id===player;
+    lb.disabled=true;
+    try{
+      if(token){
+        const r=await apiOnce('acad:'+player,'/api/academy/research',{track:k,expectedLevel:lvl},owns);
+        if(!owns()||r?.busy||r?.cancelled)return;
+        if(!r?.ok){
+          bannerMsg(!r||r.error==='offline'?t('net.connection_lost'):(r.code==='research_changed'?t('tech.save_failed'):(langMsg(r.error)||t('tech.save_failed'))));
+          await academySync(); if(owns()&&state==='tech')renderTech(); return;
+        }
+        if(r.completesAt){
+          acadReadSeq++;
+          if(r.lv)G.tech=Object.assign({},G.tech,r.lv);
+          G.techLearn[k]=r.completesAt; if(r.res)G.res=Object.assign({},G.res,r.res);
+          if(r.ledger?.gold!=null)G.gold=r.ledger.gold;
+          saveGLocalOnly(); updateHubChrome(); if(state==='tech')renderTech();
+        }
+      }else if(G.gold>=cost&&canAffordRes(rc)){
+        if(!(await txSpend('gold',cost,'tech'))||!owns())return;
+        payRes(rc); G.techLearn[k]=Date.now()+learnDur(lvl); saveG(); updateHubChrome(); if(state==='tech')renderTech();
+      }
+    }catch(e){if(owns())bannerMsg(t('tech.save_failed'));}
+    finally{lb.disabled=false;}
+  };
   /* 3 Oct 2026: the explanatory footer is gone (Phil's no-hint rule: a panel shows data and controls) */
 }
 /* ===================== ONLINE: accounts, arena, world ===================== */

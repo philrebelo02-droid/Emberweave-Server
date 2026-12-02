@@ -10665,6 +10665,7 @@ async function api(req,res,url){
         if(ledPlayerLevel(led)<ACADEMY_UNLOCK_LEVEL) return {ok:false,error:'The Academy opens at player level '+ACADEMY_UNLOCK_LEVEL+'.'};   /* v988 (Temple+Academy audit #4): the client's lock, now on the server */
         const track=String(b.track||''); if(!ACAD_TRACKS.includes(track)||!(track in A.lv)) return {ok:false,error:'Unknown research track.'};   /* v986 (Temple+Academy audit #5) */
         const lvl=A.lv[track]|0;
+        if(b.expectedLevel!=null&&b.expectedLevel!==lvl) return {ok:false,code:'research_changed',error:'Research changed. Open the Academy again.'};
         if(lvl>=acadTrackMax(track)) return {ok:false,error:'Fully researched.'};
         if(track!=='academy' && lvl>=(A.lv.academy|0)) return {ok:false,error:'The Academy must be upgraded first.'};
         for(const k in A.learn){ if(A.learn[k]>Date.now()) return {ok:false,error:'Research already in progress.'}; }
