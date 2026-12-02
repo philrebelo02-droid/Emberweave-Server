@@ -29786,7 +29786,7 @@ function localCities(n){ const out=[]; for(let i=0;i<n;i++){ const seed=(i*29+pl
   out.push({name:NPC_NAMES[(seed+3)%NPC_NAMES.length], rank:100+seed%4900, team, power:teamPower(team), level}); } return out; }
 // ---- Arena leaderboard: the server's top 100 (you slot in at your rank if you're in the top 100) ----
 const ARENA_SURNAMES=['Stormcaller','Ironhand','Nightblade','Emberheart','Frostborn','Dawnbreaker','Grimfell','Ashwood','Ravenscar','Duskbane','Wyrmbane','Silvermark'];
-function arenaLeaderboard(){ if(ACC.token&&ARENA.ladder&&ARENA.ladder.length) return ARENA.ladder; const list=[];
+function arenaLeaderboard(){ arenaViewer(); if(ACC.token&&ARENA.ladder&&ARENA.ladder.length) return ARENA.ladder; const list=[];
   const myPower=myTeamPower(G.team);   /* v805 - your own heroes: the card */
   const P1=Math.max(6000, myPower*2);   // #1 power anchor; ladder strictly descends by rank
   for(let rank=1;rank<=100;rank++){
@@ -30010,17 +30010,39 @@ function arenaRefreshLeft(){ return G.arenaRefreshDay===arenaDayKey()? Math.max(
 function genArenaOpps(){ if(ARENA.opps&&ARENA.oppsRank===G.arenaRank){ G.arenaOpps={rank:G.arenaRank,list:ARENA.opps}; return; } G.arenaOpps={rank:G.arenaRank,list:localOpponents()}; }
 function useArenaRefresh(){ genArenaOpps(); saveG(); return true; }   /* Phil 10 Nov: "Please make refreshes for what opponents are available free" / "Not 3 chances a day" */
 // ================= REAL server-backed Arena =================
-let ARENA={rank:null, opps:null, oppsRank:null, ladder:null, fetching:false, fetchingLad:false};
+let ARENA={};
+function arenaViewer(){
+  const token=ACC.token, account=ACC.id;
+  if(ARENA.token!==token||ARENA.account!==account) ARENA={token,account,rank:null,opps:null,oppsRank:null,ladder:null,fetching:false,fetchingLad:false};
+  return ARENA;
+}
+function arenaViewerMatches(view){ return ARENA===view&&ACC.token===view.token&&ACC.id===view.account; }
 function _arenaTeamPow(team){ try{ return teamPower((team||[]).map(e=>({key:e.key,level:e.level||1,rank:e.rank||0}))); }catch(e){ return 0; } }
-async function arenaSync(){ if(!ACC.token||ARENA.fetching) return false; ARENA.fetching=true; let _ok=false;
-  try{ const d=await api('/api/arena/opponents'); if(d&&!d.error){ ARENA.rank=d.rank; G.arenaRank=d.rank;
-      if(G.bestArenaRank==null||d.rank<G.bestArenaRank)G.bestArenaRank=d.rank;
-      ARENA.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(o=>({ id:o.id, name:o.name, rank:o.rank, isNpc:!!o.isNpc, team:o.team.filter(e=>e&&HERO_TYPES[e.key]).map(e=>({key:e.key,level:e.level||1,rank:e.rank||0})), power:_arenaTeamPow(o.team), gems:(typeof o.gems==='number')?o.gems:null }));
-      ARENA.oppsRank=d.rank; G.arenaOpps={rank:d.rank,list:ARENA.opps}; if(d.arena) ARENA.att=d.arena; saveG(); _ok=true; } }
-  catch(e){} finally{ ARENA.fetching=false; } return _ok; }   /* v1355 (audit): false on an error reply - no re-render + refetch loop */
-async function arenaSyncLadder(){ if(!ACC.token||ARENA.fetchingLad) return false; ARENA.fetchingLad=true; let _ok=false;
-  try{ const d=await api('/api/arena/ladder?offset=0&limit=100'); if(d&&!d.error&&d.entries){ ARENA.ladderTotal=d.total; ARENA.ladder=d.entries.map(e=>({ rank:e.rank, name:e.name, me:!!e.you, isNpc:!!e.isNpc, power:e.power||0, region:'' })); _ok=true; } }
-  catch(e){} finally{ ARENA.fetchingLad=false; } return _ok; }
+async function arenaSync(){
+  const view=arenaViewer(); if(!view.token||view.fetching)return false;
+  view.fetching=true;
+  try{
+    const d=await api('/api/arena/opponents');
+    if(!arenaViewerMatches(view)||!d||d.error)return false;
+    view.rank=d.rank; G.arenaRank=d.rank;
+    if(G.bestArenaRank==null||d.rank<G.bestArenaRank)G.bestArenaRank=d.rank;
+    view.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(o=>({id:o.id,name:o.name,rank:o.rank,isNpc:!!o.isNpc,team:o.team.filter(e=>e&&HERO_TYPES[e.key]).map(e=>({key:e.key,level:e.level||1,rank:e.rank||0})),power:_arenaTeamPow(o.team),gems:typeof o.gems==='number'?o.gems:null}));
+    view.oppsRank=d.rank; G.arenaOpps={rank:d.rank,list:view.opps}; if(d.arena)view.att=d.arena;
+    saveG(); return true;
+  }catch(e){ return false; }
+  finally{ view.fetching=false; }
+}
+async function arenaSyncLadder(){
+  const view=arenaViewer(); if(!view.token||view.fetchingLad)return false;
+  view.fetchingLad=true;
+  try{
+    const d=await api('/api/arena/ladder?offset=0&limit=100');
+    if(!arenaViewerMatches(view)||!d||d.error||!Array.isArray(d.entries))return false;
+    view.ladderTotal=d.total; view.ladder=d.entries.map(e=>({rank:e.rank,name:e.name,me:!!e.you,isNpc:!!e.isNpc,power:e.power||0,region:''}));
+    return true;
+  }catch(e){ return false; }
+  finally{ view.fetchingLad=false; }
+}
 function bindArenaDailyClaim(button,ready){
   if(!button||!ready)return;
   button.onclick=async()=>{
@@ -30050,7 +30072,7 @@ function bindArenaDailyClaim(button,ready){
     finally{ button.disabled=false; }
   };
 }
-function renderArena(){ const b=document.getElementById('arenaBody');
+function renderArena(){ arenaViewer(); const b=document.getElementById('arenaBody');
   if(ACC.token){ if(ARENA.oppsRank!==G.arenaRank||!ARENA.opps){ arenaSync().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } if(!ARENA.ladder){ arenaSyncLadder().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } }
   const myPower=myTeamPower(G.team);   /* v805 - your own heroes: the card */
   if(!G.arenaOpps||G.arenaOpps.rank!==G.arenaRank||!G.arenaOpps.list) genArenaOpps();
@@ -30158,7 +30180,7 @@ function renderArena(){ const b=document.getElementById('arenaBody');
   el.querySelectorAll('[data-opp]').forEach(btn=>{ const o=opps[+btn.dataset.opp]; if(!o) return;
     btn.onclick=()=>{ if(arenaNoAttempts()) return; G.pendingArenaOpp=o; CUR={mode:'arena',local:true,oppName:o.name,oppRank:o.rank,oppId:o.id}; teamCtx='arenaAtk'; menuReturn='arena'; show('menu'); }; });
 }
-function arenaNoAttempts(){ const a=ACC.token&&ARENA.att; if(a&&(a.attemptsLeft|0)<=0){ bannerMsg(t('arena.no_attempts')); return true; } return false; }
+function arenaNoAttempts(){ const a=ACC.token&&arenaViewer().att; if(a&&(a.attemptsLeft|0)<=0){ bannerMsg(t('arena.no_attempts')); return true; } return false; }
 /* v1450 ONE ARENA FIGHT (Phil 25 Nov: "The player should see the exact recording everyone sees"). Signed in, the server fixes the fight first
    (/api/arena/start: both squads as the server built them + the server's seed) and this page plays EXACTLY that - setupMarchTeams and the
    fixed-step engine, full auto, the same path simFightResult runs headless - so the fight on screen, the server's verdict, the attacker's and
