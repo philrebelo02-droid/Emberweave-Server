@@ -22034,17 +22034,31 @@ function vaultResultHTML(r){
     ${(r.waveResults||[]).map(vaultWaveHTML).join('')}
     <button class="btn" style="width:100%;margin-top:8px" onclick="VAULT.result=null;renderDungeon()">${won?t('common.continue')+' '+uiIcon('play'):'↻ '+t('vault.retry_floor')}</button></div>`;
 }
-async function vaultSweep(){ if(VAULT.busy)return;
-  if(vaultPendingHeld()){ await vaultResendPending(); if(vaultPendingHeld()){ bannerMsg(t('vault.pending_send')); return; } }   /* v1151: a sweep closes the open attempt, so a saved win is sent first */
-  const cost=(VAULT.st&&VAULT.st.sweep&&VAULT.st.sweep.nextCost)||0;   // v372 (Phil): the 3rd/4th/5th sweep cost 200/400/600 diamonds — confirm before paying
+async function vaultSweep(quote){ if(VAULT.busy)return;
+  const vault=VAULT, token=ACC.token, epoch=vaultScreenEpoch;
+  const sameAccount=()=>VAULT===vault&&ACC.token===token;
+  const sameVisit=()=>sameAccount()&&vaultScreenEpoch===epoch;
+  if(quote&&(quote.vault!==vault||quote.token!==token||quote.epoch!==epoch)) return;
+  if(vaultPendingHeld()){ await vaultResendPending(); if(!sameVisit()||vault.busy)return; if(vaultPendingHeld()){ bannerMsg(t('vault.pending_send')); return; } }   /* v1151: a sweep closes the open attempt, so a saved win is sent first */
+  const cost=(vault.st&&vault.st.sweep&&vault.st.sweep.nextCost)||0, floor=vault.st?.highestClearedFloor;
   if(cost>0){ if((G.gems||0)<cost){ bannerMsg(t('vault.sweep_no_gems',{c:hudIcon('gem')+' '+cost})); return; }
-    if(!VAULT._sweepConfirmed){ gameConfirm(t('vault.sweep_confirm',{n:'<b>'+VAULT.st.highestClearedFloor+'</b>',c:'<b style="color:#8fe3ff">'+hudIcon('gem')+' '+cost+'</b>'})+'<br><span style="font-size:12px;color:#8b98a9">'+t('vault.sweep_have',{c:hudIcon('gem')+' '+(G.gems||0)})+'</span>', ()=>{ VAULT._sweepConfirmed=true; vaultSweep(); }, {side:'right'}); return; } }
-  VAULT._sweepConfirmed=false; VAULT.busy=true;
-  const r=await api('/api/dungeon/sweep','POST',{requestId:uid8()}); VAULT.busy=false;
+    /* Confirm only what this dialog actually quoted. A changed floor or cost needs a new confirmation. */
+    if(!quote||quote.cost!==cost||quote.floor!==floor){
+      gameConfirm(t('vault.sweep_confirm',{n:'<b>'+floor+'</b>',c:'<b style="color:#8fe3ff">'+hudIcon('gem')+' '+cost+'</b>'})+'<br><span style="font-size:12px;color:#8b98a9">'+t('vault.sweep_have',{c:hudIcon('gem')+' '+(G.gems||0)})+'</span>', ()=>vaultSweep({vault,token,epoch,cost,floor}), {side:'right'});
+      return;
+    }
+  }
+  vault.busy=true;
+  let r=null;
+  try{ r=await api('/api/dungeon/sweep','POST',{requestId:uid8()}); }
+  catch(e){}
+  finally{ vault.busy=false; }
+  if(!sameAccount()) return;
   if(r&&r.ok&&r.ledger){ try{ adoptLedger(r.ledger); }catch(e){} }
+  if(!sameVisit()) return;
   if(!r||r.error){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('vault.sweep_unavailable')); }
   else{ vaultSweepPopup(r); try{ ledgerSync&&ledgerSync(); }catch(e){} }
-  await vaultStatus(); renderDungeon();
+  await vaultStatus(); if(sameVisit()) renderDungeon();
 }
 /* v372 (Phil): "when I sweep a pop-up should populate — a scrolling text of all the items you earn per level" */
 /* v1103 (Phil 9 Oct, a screenshot of a 49-floor sweep: "this is sloppy the sweep in the vault"): the pop-up was every floor's line plus one
