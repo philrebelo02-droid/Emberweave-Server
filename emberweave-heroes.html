@@ -30848,19 +30848,19 @@ function adoptWorldLocation(loc){
 function renderWorldOverview(){ renderWorldMap(!!document.getElementById('wzone')); }   // opening again keeps the current view
 // ---- Teleport (separate button): relocate your castle to your own region, the Wild, or the World Tree ----
 // Teleport MODE: open squares remain visible; inaccessible kingdoms get a soft veil.
-let _teleMode=false;
+let _teleMode=false, _teleTarget=null, _teleFlight=null;
 // ---- teleport scrolls: targeted (tap-to-place, own lands only) + wild (random spot in your kingdom) ----
 const WILD_TELE_FREE_MS=6*3600000;                  // one free wild relocation per 6h
 const TELE_SCROLL_COST=120, WILD_SCROLL_COST=60;    // diamond price to buy a scroll on the spot
 function wildTeleFreeReady(){ return (Date.now()-(G.wildTeleLast||0))>=WILD_TELE_FREE_MS; }
 function wildTeleNextMs(){ return Math.max(0, WILD_TELE_FREE_MS-(Date.now()-(G.wildTeleLast||0))); }
 function toggleTeleMode(){
-  if(_teleMode){ _teleMode=false; renderWorldMap(true); return; }   // in tap-to-place mode → the button reads "Cancel"
+  if(_teleMode){ _teleMode=false; _teleTarget=null; renderWorldMap(true); return; }   // in tap-to-place mode → the button reads "Cancel"
   openTelePopout();
 }
 function closeTelePopout(){ const o=document.getElementById('telePopout'); if(o)o.remove(); }
 function leaveWorldMapControls(){
-  _teleMode=false; // targeting is a map-local choice, not part of the saved camera
+  _teleMode=false; _teleTarget=null; // targeting is a map-local choice, not part of the saved camera
   closeTelePopout();
   closeCityMenu();
 }
@@ -30888,7 +30888,7 @@ function openTelePopout(){ closeTelePopout();
   ov.querySelector('#tpTargeted').onclick=startTargetedTele;
   ov.querySelector('#tpWild').onclick=doWildTeleport;
 }
-function enterTeleMode(){ if(state!=='world') return; _teleMode=true; closeTelePopout(); renderWorldMap(true); bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
+function enterTeleMode(){ if(state!=='world') return; _teleTarget=null; _teleMode=true; closeTelePopout(); renderWorldMap(true); bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
 function startTargetedTele(){
   if(teleportTotal()<=0){
     if((G.gems||0)<TELE_SCROLL_COST){ bannerMsg(t('wover.need_scroll',{cost:hudIcon('gem')+TELE_SCROLL_COST})); return; }
@@ -30927,7 +30927,10 @@ function doWildTeleport(){ const free=wildTeleFreeReady();
 function tapToWorldPct(zone, clientX, clientY){ const r=zone.ewGameRect();
   const ux=wzLeft(zone)+(clientX-r.left)/worldZoom, uy=wzTop(zone)+(clientY-r.top)/worldZoom;
   return {x:snapX(Math.max(0,Math.min(100,ux/WORLD_W*100))), y:snapY(Math.max(0,Math.min(100,uy/WORLD_H*100)))}; }
-function teleportPlace(x,y){ x=snapX(x); y=snapY(y);   // v1227: the castle square (FOOT x FOOT cells) nearest the tap
+function teleportPlace(x,y){
+  if(state!=='world'||!_teleMode||_teleFlight?.token===ACC.token) return;
+  _teleTarget=null; // a new tile, even a refused one, supersedes the previous confirmation
+  x=snapX(x); y=snapY(y);   // v1227: the castle square (FOOT x FOOT cells) nearest the tap
   const cells=REALM_MAP.GEO.footprint(x,y);
   if(!cells.every(([cx,cy])=>REALM_MAP.isLand(cx,cy))){ dropTelePin(x,y,false); bannerMsg(t('wover.sq_sea')); return; }
   if(cells.some(([cx,cy])=>REALM_MAP.isCity(cx,cy))){ dropTelePin(x,y,false); bannerMsg(t('wover.sq_city')); return; }
@@ -30938,10 +30941,19 @@ function teleportPlace(x,y){ x=snapX(x); y=snapY(y);   // v1227: the castle squa
   const key=zoneOfPos(x,y);
   if(!zoneAccessible(key)){ dropTelePin(x,y,false); bannerMsg(hudIcon('lock')+' '+t('wover.other_region',{region:escapeHTML(worldZoneDisplayName(key))})); return; }
   dropTelePin(x,y,true);
+  const target=_teleTarget={token:ACC.token};
+  const current=()=>_teleTarget===target&&state==='world'&&_teleMode&&ACC.token===target.token;
   gameConfirm(t('wover.tele_confirm',{region:'<b>'+escapeHTML(worldZoneDisplayName(key))+'</b>'}),async()=>{
-    const r=await api('/api/world/relocate','POST',{kind:'targeted',x,y,requestId:uid8()});
-    if(!r||!r.ok){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('wover.tele_fail')); return; }
-    adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); _teleMode=false; saveG();
+    if(!current()||_teleFlight?.token===target.token) return;
+    _teleFlight=target;
+    let r=null;
+    try{ r=await api('/api/world/relocate','POST',{kind:'targeted',x,y,requestId:uid8()}); }catch(e){}
+    finally{ if(_teleFlight===target) _teleFlight=null; }
+    if(ACC.token!==target.token) return;
+    if(!r||!r.ok){ if(current()){ _teleTarget=null; bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('wover.tele_fail')); } return; }
+    adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG();
+    if(!current()) return;
+    _teleMode=false; _teleTarget=null;
     bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleported_to',{region:escapeHTML(worldZoneDisplayName(key))})); renderWorldMap(true);
   });
 }
