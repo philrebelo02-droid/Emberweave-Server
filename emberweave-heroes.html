@@ -36867,7 +36867,7 @@ function renderSettings(){
           <div style="font-weight:800;font-size:12px;margin-bottom:4px">${uiIcon('key')} ${t('set2.reset_your_pw')}</div>
           <div style="font-size:11px;color:#8b98a9;margin-bottom:8px">${t('set2.pw_code_sent',{email:'<b>'+escapeHTML(em)+'</b>',n:15})}</div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <input id="acRCode" type="text" inputmode="numeric" maxlength="6" placeholder="${t('auth2.code6')}" autocomplete="one-time-code" style="${inp};letter-spacing:4px;text-align:center;font-size:16px">
+            <input id="acRCode" aria-label="${escapeHTML(t('auth2.code6'))}" type="text" inputmode="numeric" maxlength="6" placeholder="${t('auth2.code6')}" autocomplete="one-time-code" style="${inp};letter-spacing:4px;text-align:center;font-size:16px">
             <input id="acRNew" aria-label="${escapeHTML(t('auth2.new_pw'))}" type="password" placeholder="${t('auth2.new_pw')}" autocomplete="new-password" style="${inp}">
             <input id="acRNew2" aria-label="${escapeHTML(t('auth2.confirm_new_pw'))}" type="password" placeholder="${t('auth2.confirm_new_pw')}" autocomplete="new-password" style="${inp}">
             <button class="btn" id="acRSubmit">${t('set2.change_password')}</button>
@@ -36879,7 +36879,7 @@ function renderSettings(){
     const guestUp = ACC.guest ? `<div style="padding:4px 0">
           <div style="font-weight:800;font-size:12px;margin-bottom:6px">${t('auth2.create_account')}</div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <input id="acgName" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
+            <input id="acgName" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
             <input id="acgPass" aria-label="${escapeHTML(t('auth2.password_8'))}" type="password" placeholder="${t('auth2.password_8')}" autocomplete="new-password" style="${inp}">
             <input id="acgPass2" aria-label="${escapeHTML(t('set.confirm_password'))}" type="password" placeholder="${t('set.confirm_password')}" autocomplete="new-password" style="${inp}">
             <button class="btn" id="acgGo">${t('auth2.create_account')}</button></div>
@@ -36891,7 +36891,7 @@ function renderSettings(){
           <div style="font-weight:800;font-size:12px;color:#ff8b8b;margin-bottom:4px">${t('set.delete_account')}</div>
           <div style="font-size:11px;color:#c3ccd8;margin-bottom:8px">${ACC.guest?t('set2.del_guest_body',{name:'<b>'+escapeHTML(ACC.name||'')+'</b>'}):`${t('set2.del_acct_body',{name:'<b>'+escapeHTML(ACC.name||'')+'</b>',days:'<b>'+t('setx.tos_n_days',{n:7})+'</b>',n:7})} <a href="/privacy#delete-account" target="_blank" rel="noopener" style="color:#9ab0d6">${t('setx.tos_privacy')}</a>`}</div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <input id="acDelConf" type="text" placeholder="${t('set2.type_delete')}" autocomplete="off" autocapitalize="characters" spellcheck="false" style="${inp}">
+            <input id="acDelConf" aria-label="${escapeHTML(t('set2.type_delete'))}" type="text" placeholder="${t('set2.type_delete')}" autocomplete="off" autocapitalize="characters" spellcheck="false" style="${inp}">
             ${ACC.guest?'':`<input id="acDelPass" aria-label="${escapeHTML(t('set.password'))}" type="password" placeholder="${t('set.password')}" autocomplete="current-password" style="${inp}">`}
             <div style="display:flex;gap:6px"><button class="btn sm" id="acDelGo" style="flex:1;background:#ff6b6b">${ACC.guest?t('set2.delete_permanently'):t('set.delete_account')}</button><button class="btn sm secondary" id="acDelCancel" style="flex:1">${t('common.cancel')}</button></div></div>
           <div id="acDelMsg" style="font-size:11px;color:#ff8b8b;margin-top:6px;min-height:14px"></div></div>`;
@@ -36920,7 +36920,7 @@ function renderSettings(){
           <div style="font-weight:800;font-size:13px;margin-bottom:4px">${uiIcon('key')} ${t('auth2.forgot_password')}</div>
           <div style="font-size:11px;color:#8b98a9;margin-bottom:8px">${t('set2.forgot_hint')}</div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <input id="fgName" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" style="${inp}">
+            <input id="fgName" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" style="${inp}">
             <button class="btn" id="fgSend">${t('auth2.send_reset_code')}</button>
             <button class="btn xs secondary" id="fgBack">${t('auth2.back_to_sign_in')}</button>
           </div>
@@ -36929,7 +36929,7 @@ function renderSettings(){
           <div style="font-weight:800;font-size:13px;margin-bottom:4px">${uiIcon('key')} ${t('auth2.enter_your_code')}</div>
           <div style="font-size:11px;color:#8b98a9;margin-bottom:8px">${t('set2.fg_code_hint',{name:'<b>'+escapeHTML(_forgotName)+'</b>',n:15})}</div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <input id="fgCode" type="text" inputmode="numeric" maxlength="6" placeholder="${t('auth2.code6')}" autocomplete="one-time-code" style="${inp};letter-spacing:4px;text-align:center;font-size:16px">
+            <input id="fgCode" aria-label="${escapeHTML(t('auth2.code6'))}" type="text" inputmode="numeric" maxlength="6" placeholder="${t('auth2.code6')}" autocomplete="one-time-code" style="${inp};letter-spacing:4px;text-align:center;font-size:16px">
             <input id="fgNew" aria-label="${escapeHTML(t('auth2.new_pw'))}" type="password" placeholder="${t('auth2.new_pw')}" autocomplete="new-password" style="${inp}">
             <input id="fgNew2" aria-label="${escapeHTML(t('auth2.confirm_new_pw'))}" type="password" placeholder="${t('auth2.confirm_new_pw')}" autocomplete="new-password" style="${inp}">
             <button class="btn" id="fgSubmit">${t('auth2.set_pw_sign_in')}</button>
@@ -36944,7 +36944,7 @@ function renderSettings(){
         <button class="btn xs${create?'':' secondary'}" id="acTabNew" style="flex:1">${t('set.create_account')}</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px">
-        <input id="acUser" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
+        <input id="acUser" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
         <input id="acPass" aria-label="${escapeHTML(t('set.password'))}" type="password" placeholder="${t('set.password')}" autocomplete="off" style="${inp}">
         ${create?`<input id="acPass2" aria-label="${escapeHTML(t('set.confirm_password'))}" type="password" placeholder="${t('set.confirm_password')}" autocomplete="off" style="${inp}">`:''}
         <button class="btn" id="acGo">${create?t('set.create_account'):t('set.sign_in')}</button>
