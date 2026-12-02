@@ -25682,13 +25682,23 @@ function rollMarket(){ const o=[]; const L=playerLevel();
 /* v1097 (sweep 9 Oct #19): signed in, the fragment offers are the server's (/api/market/offers, one set per hour); the Peace Shield row stays local
    (it is its own server purchase). Until this hour's offers arrive the fragment buttons wait. */
 let _marketFetch=null;
-function marketSync(){ if(!ACC.token||_marketFetch) return; _marketFetch=api('/api/market/offers','GET').then(d=>{ _marketFetch=null;
-    if(!d||!d.ok||!Array.isArray(d.offers)) return;
+function marketSync(){
+  const token=ACC.token, game=G;
+  if(!token||(_marketFetch?.token===token&&_marketFetch.game===game)) return;
+  const req=_marketFetch={token,game};
+  return api('/api/market/offers','GET').then(d=>{
+    if(_marketFetch!==req) return;
+    _marketFetch=null;
+    if(ACC.token!==token||G!==game||!d||!d.ok||!Array.isArray(d.offers)) return;
     let rest=(G.market&&G.market.serverHour===d.hour&&Array.isArray(G.market.offers))?G.market.offers.filter(o=>o.kind!=='frag'):null;
     if(!rest){ rollMarket(); rest=G.market.offers.filter(o=>o.kind!=='frag'); }
     G.market={ts:d.hour*MARKET_REFRESH_MS, serverHour:d.hour, lvl:playerLevel(),
       offers:d.offers.map(o=>({kind:'frag',srv:o.i,hero:o.hero,qty:o.qty,cost:o.pay==='gems'?{gems:o.price}:{gold:o.price},bought:!!o.bought})).concat(rest)};
-    if(d.today) G.marketToday=d.today; saveG(); if(state==='market') renderMarket(); }).catch(()=>{ _marketFetch=null; }); }
+    if(d.today) G.marketToday=d.today;
+    saveG();
+    if(document.getElementById('market')?.classList.contains('active')) renderMarket();
+  }).catch(()=>{ if(_marketFetch===req) _marketFetch=null; });
+}
 function ensureMarket(){
   if(ACC.token){ const h=Math.floor(Date.now()/MARKET_REFRESH_MS);
     if(!G.market||!G.market.offers||!G.market.offers.length){ rollMarket(); G.market.pending=true; }
