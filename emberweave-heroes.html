@@ -22914,7 +22914,18 @@ async function skyMarchAnim(i){ if(SKY.busy)return;
   if(mm){ mm.style.opacity='1'; requestAnimationFrame(()=>{ mm.style.left='46%'; }); await new Promise(r=>setTimeout(r,1150)); }
   await skyMarch(i);
 }
-async function skyStatus(){ const r=await api('/api/guild-war/status'); if(!r||r.error){ SKY.st=null; return {enabled:false,failed:true}; }   /* v1355 (audit): a transport failure stays retryable - it was cached as 'moved' until reload */ SKY.st=r.enabled?r:{enabled:false}; return SKY.st; }
+function skyViewer(){
+  const id=ACC.id,token=ACC.token,guild=G.guild?.id;
+  return ()=>id===ACC.id&&token===ACC.token&&guild===G.guild?.id;
+}
+async function skyStatus(){
+  const isCurrent=skyViewer();
+  const r=await api('/api/guild-war/status');
+  if(!isCurrent()) return {stale:true};
+  // A transport failure stays retryable rather than cached as moved.
+  if(!r||r.error){ SKY.st=null; return {enabled:false,failed:true}; }
+  SKY.st=r.enabled?r:{enabled:false}; return SKY.st;
+}
 function skyWhen(ts){ if(!ts)return ''; const d=new Date(ts); return d.toLocaleString(LANG.cur==='en'?'en-US':LANG.cur,{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York',timeZoneName:'short'}); }   /* v1374 (Phil 12 Nov: "its actually meant to be EST for Eastern standard time"): the zone's own short name - EST now, EDT in summer */
 function skyLaneIcon(i){ return [statusIcon('shield'),statusIcon('energy'),uiIcon('crown'),uiIcon('herbs'),'🔮'][i]||'🏰'; }
 /* v803 - the placement block off the status payload: the window, the tower this member holds and
@@ -22932,7 +22943,24 @@ function skyYourLines(data){
   const pl=skyPlacement(); if(!pl||!Array.isArray(pl.lines)) return null;
   return pl.lines.map(l=>({ line:l.line|0, power:l.power|0, lane:(pl.lane==null)?null:(pl.lane|0) }));
 }
-async function skyRegister(){ const r=await api('/api/guild-war/register','POST',{}); if(r&&r.error)bannerMsg(escapeHTML(langMsg(r.error))); else bannerMsg(statusIcon('attack')+' '+t('skyfall.registered',{n:r.powerPool||0})); await skyStatus(); renderGuild(); }
+let skyRegisterPending=null;
+async function skyRegister(){
+  const isCurrent=skyViewer();
+  const isVisible=()=>isCurrent()&&state==='guild'&&guildTab==='war';
+  if(!ACC.token||!isVisible()||skyRegisterPending?.()) return;
+  skyRegisterPending=isCurrent;
+  try{
+    const r=await api('/api/guild-war/register','POST',{});
+    if(!isVisible()) return;
+    if(!r){ bannerMsg(ewT('net.connection_lost')); return; }
+    if(r.error) bannerMsg(escapeHTML(langMsg(r.error)));
+    else bannerMsg(statusIcon('attack')+' '+t('skyfall.registered',{n:r.powerPool||0}));
+    await skyStatus();
+    if(isVisible()) renderGuild();
+  }finally{
+    if(skyRegisterPending===isCurrent) skyRegisterPending=null;
+  }
+}
 /* v802 - MOVE THE WHOLE TOWER. Mirrors skyAssign: the route does the moving, the screen redraws
    from what comes back. */
 async function skyMoveLaneLive(from,to){
@@ -34279,7 +34307,7 @@ async function renderGuildWar(el){
   if(!ACC.token){ el.innerHTML='<div class="panel" style="text-align:center;padding:20px;color:#8b98a9">'+t('gwar.sign_in')+'</div>'; return; }
   // SKYFALL (v2): when the server enables the tournament (or for dev accounts) the war tab becomes
   // the bracket UI; otherwise the legacy weekly war below renders unchanged.
-  if(SKY.st===null){ el.innerHTML='<div class="panel" style="text-align:center;color:#8b98a9;padding:20px">'+t('gwar.scanning')+'</div>'; const _ss=await skyStatus(); if(_ss&&_ss.failed){ el.innerHTML='<div class="panel" style="text-align:center;color:#8b98a9;padding:20px">'+ewT('net.connection_lost')+'</div>'; return; } }
+  if(SKY.st===null){ el.innerHTML='<div class="panel" style="text-align:center;color:#8b98a9;padding:20px">'+t('gwar.scanning')+'</div>'; const _ss=await skyStatus(); if(_ss?.stale) return; if(_ss&&_ss.failed){ el.innerHTML='<div class="panel" style="text-align:center;color:#8b98a9;padding:20px">'+ewT('net.connection_lost')+'</div>'; return; } }
   if(SKY.st&&SKY.st.enabled){ el.innerHTML=skyPanelHTML(); return; }
   // AUDIT C9: the legacy weekly war is RETIRED — Skyfall is the only competitive Guild War.
   el.innerHTML='<div class="panel" style="text-align:center;padding:26px 16px"><div style="font-size:34px">'+uiIcon('cloud-sync')+'</div><b style="font-size:14px">'+t('gwar.moved_title')+'</b><div style="font-size:11px;color:#8b98a9;margin-top:6px">'+t('gwar.moved_desc1')+'<br>'+t('gwar.moved_desc2')+'</div></div>';
