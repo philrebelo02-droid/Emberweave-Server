@@ -32110,10 +32110,29 @@ function cityNameColor(c){ const r=cityRelation(c); return r==='ally'?'#5eff8f':
 // an enemy declares war ON you → 30-min countdown, THEN they may raid you (for 1h)
 function declareWarOnMe(c){ pushWar(c,true); }
 // YOU declare war on an enemy → 30-min countdown, THEN you may attack them (for 1h)
+let wmWarDeclare=null;
 async function declareWarByMe(c){
-  if((c.real||c.bot)&&ACC.token){
-    let r; try{r=await api('/api/world/war/declare','POST',{defId:c.id,requestId:uid8()});}catch(_e){}
-    if(!r||!r.ok){bannerMsg(langMsg(r&&r.error)||ewT('march.war_fail'));return false;}
+  const token=ACC.token;
+  if((c.real||c.bot)&&token){
+    if(wmWarDeclare?.token!==token) wmWarDeclare={token,pending:new Map()};
+    const pending=wmWarDeclare.pending, defId=c.id;
+    if(!pending.has(defId)){
+      if(pending.size>=50){
+        const oldest=[...pending].find(([,order])=>!order.busy);
+        if(!oldest)return false;
+        pending.delete(oldest[0]);
+      }
+      pending.set(defId,{requestId:uid8(),busy:false});
+    }
+    const order=pending.get(defId); if(order.busy)return false;
+    order.busy=true;
+    let r;
+    try{ r=await api('/api/world/war/declare','POST',{defId,requestId:order.requestId}); }
+    catch(_e){}
+    finally{ order.busy=false; }
+    if(!resultReplyLost(r))pending.delete(defId);
+    if(ACC.token!==token)return false;
+    if(!r?.ok){ bannerMsg(langMsg(r?.error)||ewT('march.war_fail')); return false; }
     pushWar(c,false,r);
   }else pushWar(c,false);
   marchReport('{i:s:burn} '+ewT('march.war_declared'),ewT('march.you_declared',{name:escapeHTML(String(c.name||''))}));
@@ -33247,7 +33266,8 @@ function cityAction(a,c,marker){ closeCityMenu();
          enemy" / "the system automatically sends the first line selected on my wall"): the hero picker opens, the wall line preselected. */
       openAttackPrep(a,c,wallOrderedSquad()); return; }
     if(warPending(c.name,false)){ bannerMsg(uiIcon('timer')+' '+ewT('castle.cannot_yet',{name:escapeHTML(String(c.name||'')),t:fmtDur(warPrepRemaining(c.name,false))})); return; }
-    gameConfirm(ewT('castle.not_at_war',{name:'<b>'+escapeHTML(c.name)+'</b>',b:'<b>',eb:'</b>'}),()=>{ declareWarByMe(c); });
+    const token=ACC.token;
+    gameConfirm(ewT('castle.not_at_war',{name:'<b>'+escapeHTML(c.name)+'</b>',b:'<b>',eb:'</b>'}),()=>{ if(ACC.token===token&&state==='world')declareWarByMe(c); });
     return;
   }
   openMarchSelect(a,c);   // defend → choose heroes
