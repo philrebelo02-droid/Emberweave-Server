@@ -22,6 +22,7 @@ const result = vm.runInNewContext('(() => {' + source.slice(start, end) + '})()'
   writeDB() {}, ledgerView: () => ledger, send: (_, status, payload) => ({status,payload}),
 });
 assert.equal(result.status, 200);
+assert.equal(result.payload.day, 'today');
 assert.deepEqual({...result.payload.reward}, {gold:2,gems:1,coins:1});
 assert.deepEqual({...transaction}, {gold:2,gems:1,coins:1});
 assert.equal(account.arenaDaily.k, 'today');

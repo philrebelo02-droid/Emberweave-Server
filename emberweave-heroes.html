@@ -29414,11 +29414,14 @@ function resultNotCountedText(r){ if(r&&r.storageFailed) return ewT('res2.not_sa
    sends nothing; the ONE requestId is re-sent (3 tries) on a lost reply or a refused save, so a booked action answers with
    its receipt and is never applied twice. */
 const _apiOnceBusy={};
-async function apiOnce(lane,path,bodyObj){ if(_apiOnceBusy[lane]) return {busy:true};
+async function apiOnce(lane,path,bodyObj,isCurrent){ if(_apiOnceBusy[lane]) return {busy:true};
   _apiOnceBusy[lane]=true; const rid=uid8(); let r=null;
   /* v1129: a fight the battle servers could not take yet answers busy + retryAfterMs (World Tree, Skyfall at a peak) - the same
      requestId goes again with a growing, jittered wait (about 1, 2, 4, 8 s), so a crowd does not come back in one wave */
-  try{ for(let t=0,busyN=0;t<3+busyN;t++){ r=await api(path,'POST',Object.assign({},bodyObj,{requestId:rid}));
+  try{ for(let t=0,busyN=0;t<3+busyN;t++){
+      if(isCurrent&&!isCurrent()) return {cancelled:true};
+      r=await api(path,'POST',Object.assign({},bodyObj,{requestId:rid}));
+      if(isCurrent&&!isCurrent()) return {cancelled:true};
       const busy=!!(r&&r.retryAfterMs&&r.busy); if(busy&&busyN<4) busyN++;
       if(!(r&&(r.error==='offline'||r.storageFailed))||t>=2+busyN) break;
       await new Promise(z=>setTimeout(z,busy?Math.min(10000,Math.max(+r.retryAfterMs||1000,1000*2**(busyN-1)))*(0.75+Math.random()*0.5):1500*(t+1))); } }
@@ -30018,6 +30021,35 @@ async function arenaSync(){ if(!ACC.token||ARENA.fetching) return false; ARENA.f
 async function arenaSyncLadder(){ if(!ACC.token||ARENA.fetchingLad) return false; ARENA.fetchingLad=true; let _ok=false;
   try{ const d=await api('/api/arena/ladder?offset=0&limit=100'); if(d&&!d.error&&d.entries){ ARENA.ladderTotal=d.total; ARENA.ladder=d.entries.map(e=>({ rank:e.rank, name:e.name, me:!!e.you, isNpc:!!e.isNpc, power:e.power||0, region:'' })); _ok=true; } }
   catch(e){} finally{ ARENA.fetchingLad=false; } return _ok; }
+function bindArenaDailyClaim(button,ready){
+  if(!button||!ready)return;
+  button.onclick=async()=>{
+    if(button.disabled||!arenaDailyReady())return;
+    const token=ACC.token, player=ACC.id, day=arenaDayKey(), fallback=arenaDailyReward(G.arenaRank);
+    const owns=()=>ACC.token===token&&ACC.id===player;
+    const finish=(reward,paid,claimedDay)=>{
+      const rw=reward||fallback;
+      if(!paid)G.arenaCoins=(G.arenaCoins||0)+(rw.coins|0);
+      G.arenaDailyDay=claimedDay||day; G.lastArenaDaily=Date.now();
+      saveG(); updateHubChrome();
+      if(state!=='arena')return;
+      renderArena();
+      const dm=document.getElementById('dailyMsg');
+      if(dm)dm.innerHTML=`${t('arena.claimed')} ${hudIcon('gem')} +${rw.gems|0} · ${hudIcon('gold')} +${(rw.gold|0).toLocaleString()} · ${uiIcon('res-arena-coins')} +${rw.coins|0}`;
+    };
+    if(!token){ finish(null,false,day); return; }
+    button.disabled=true;
+    try{
+      const r=await apiOnce('arenadaily:'+player,'/api/arena/daily-claim',{},owns);
+      if(!owns()||r?.busy||r?.cancelled)return;
+      if(r?.ok){ if(r.ledger)adoptLedger(r.ledger); finish(r.reward,true,r.day); return; }
+      bannerMsg(escapeHTML(langMsg(r?.error)||'')||t('arena.daily_fail'));
+      if(/already claimed/i.test(String(r?.error||''))){ G.arenaDailyDay=r.day||day; saveGLocalOnly(); if(state==='arena')renderArena(); }
+      ledgerSync();
+    }catch(e){ if(owns())bannerMsg(t('arena.daily_fail')); }
+    finally{ button.disabled=false; }
+  };
+}
 function renderArena(){ const b=document.getElementById('arenaBody');
   if(ACC.token){ if(ARENA.oppsRank!==G.arenaRank||!ARENA.opps){ arenaSync().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } if(!ARENA.ladder){ arenaSyncLadder().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } }
   const myPower=myTeamPower(G.team);   /* v805 - your own heroes: the card */
@@ -30105,23 +30137,7 @@ function renderArena(){ const b=document.getElementById('arenaBody');
   requestAnimationFrame(arenaShift);
   b.querySelector('#arenaReportsBtn').onclick=()=>openArenaReport(false);
   b.querySelector('#arenaRankings').onclick=()=>{ arenaReportOpenSeq++; openRankings(); };
-  const cd=b.querySelector('#claimDaily'); if(cd&&dready) cd.onclick=()=>{
-    if(!arenaDailyReady())return; const dr=arenaDailyReward(G.arenaRank);
-    /* 30 Aug — the day was burned locally BEFORE the server answered, and stayed burned even when the
-       server refused or the request never arrived. One dropped request cost the player that day's
-       diamonds, gold and coins with nothing to show for it. The day is now only marked claimed once
-       the server has actually paid. */
-    /* v983 (3 Oct Arena audit #11): signed in, the message and coins are the SERVER's reward, not the local table */
-    const _finish=(rw,paid)=>{ rw=rw||dr; if(!paid) G.arenaCoins=(G.arenaCoins||0)+(rw.coins|0); G.arenaDailyDay=arenaDayKey(); G.lastArenaDaily=Date.now();   /* v1097 (sweep #9): signed in, the server paid the coins and adoptLedger carries them */
-      saveG(); updateHubChrome(); renderArena();
-      const dm=document.getElementById('dailyMsg'); if(dm) dm.innerHTML=`${t('arena.claimed')} ${hudIcon('gem')} +${rw.gems|0} · ${hudIcon('gold')} +${(rw.gold|0).toLocaleString()} · ${uiIcon('res-arena-coins')} +${rw.coins|0}`; };
-    /* v1015 (re-audit Arena N6): one requestId, re-sent on a lost reply (the server answers a paid claim with its receipt) - a new id
-       per tap, and a lost reply told the player the paid daily was "still yours to claim" */
-    if(ACC.token){ apiOnce('arenadaily','/api/arena/daily-claim',{}).then(r=>{ if(r&&r.busy) return;
-        if(r&&r.ok){ adoptLedger(r.ledger); _finish(r.reward,true); }
-        else { bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('arena.daily_fail')); if(r&&/already claimed/i.test(String(r.error||''))){ G.arenaDailyDay=arenaDayKey(); saveGLocalOnly(); if(state==='arena') renderArena(); }   /* v1355 (audit): claimed on another device - the stale Claim button goes */ ledgerSync(); } }); }
-    else _finish();
-  };
+  const cd=b.querySelector('#claimDaily'); bindArenaDailyClaim(cd,dready);
   { const ba=b.querySelector('#arenaBuyAtt'); if(ba) ba.onclick=async()=>{ if(ba.disabled) return;
       const token=ACC.token, account=ACC.id;
       const owns=()=>ba.isConnected&&state==='arena'&&ACC.token===token&&ACC.id===account;

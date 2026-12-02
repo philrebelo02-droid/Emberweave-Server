@@ -10632,7 +10632,7 @@ async function api(req,res,url){
     if(p==='/api/arena/daily-claim'){ const out=durableCommit(me,me.id+':adaily:'+reqId,(me)=>{ const led=ensureLedger(me);
         if(ledPlayerLevel(led)<10) return {ok:false,error:'The Arena opens at level 10.'};   /* 3 Oct Arena audit #9: new accounts farmed the daily claim */
         const dk=nyDayKey(); me.arenaDaily=me.arenaDaily||{};
-        if(me.arenaDaily.k===dk) return {ok:false,error:'Already claimed today.'};
+        if(me.arenaDaily.k===dk) return {ok:false,error:'Already claimed today.',day:dk};
         me.arenaDaily={k:dk};
         const rw=arenaDailyRewardSrv(Math.max(1,me.rank|0||15000));
         const gold=creditGold(me,led,rw.gold,'arena-daily');
@@ -10641,7 +10641,7 @@ async function api(req,res,url){
         me.coins=Math.min(ECON_CAP.arenaCoins,priorCoins+(rw.coins|0));
         const reward={gold,gems,coins:me.coins-priorCoins};
         ledTx(me,'arena-daily',reward);
-        writeDB(); return {ok:true, reward, ledger:ledgerView(me)};
+        writeDB(); return {ok:true, day:dk, reward, ledger:ledgerView(me)};
       }); return send(res, out.storageFailed?503:out.ok===false?400:200, out); }
   }
   /* =================== v249 (full-game audit P0): THE CITY LOOP IS SERVER-SIDE ===================
