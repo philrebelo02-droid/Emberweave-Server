@@ -1192,7 +1192,9 @@
   .ctrlBtn.pending{background:rgba(21,27,43,.92);border-color:#ffd45e;color:#ffe49c;font-size:10px;cursor:wait;width:auto;min-width:92px;line-height:1.15;}   /* v1451 (lockdown audit 25 Nov): the SWITCHING label is two lines ("AUTO:" / the state) and the button widens to the left to fit it - it read "AUTO: SWITCHIN" in a 92 px button */
   #banner{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:36px;font-weight:900;color:#ffd45e;text-shadow:0 4px 22px rgba(0,0,0,.7);pointer-events:none;z-index:9600;text-align:center;letter-spacing:2px;padding:20px;}   /* v1320 (Phil 9 Nov: "The prompt in the back of the glyph screen should be infront"): over the pop-out panels (9000-9200), under the reward pop-out (9800) */
   #banner.show{display:flex;animation:pop 1.4s ease-out forwards;}
-  .castle-receipt{box-sizing:border-box;width:max-content;min-width:0;max-width:min(100%,540px);padding:10px clamp(10px,2vw,20px);border:1px solid #b58a45;border-radius:9px;background:linear-gradient(180deg,#242a3a,#101621);box-shadow:0 5px 22px #000b;letter-spacing:0;text-shadow:0 2px 4px #000;}
+  /* Keep the castle reward text and chips at full opacity for the entire receipt hold. */
+  #banner.show:has(> .castle-receipt){animation:none;opacity:1;}
+  .castle-receipt{box-sizing:border-box;width:max-content;min-width:0;max-width:min(100%,540px);padding:10px clamp(10px,2vw,20px);border:1px solid #d3aa59;border-radius:9px;background:linear-gradient(180deg,#1c2436,#101621);box-shadow:0 5px 22px #000b;letter-spacing:0;text-shadow:0 2px 4px #000;}
   .castle-receipt-title{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;font-size:clamp(15px,2vw,25px);line-height:1.25;}
   .castle-receipt-title span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .castle-receipt-title img{flex:none;width:1em;height:1em;object-fit:contain;}
@@ -21571,7 +21573,8 @@ function bannerMsg(t){ if(window._p2guard) return;   // headless sim (arena seed
   }
   bannerMsg._html=html;
   clearTimeout(bannerMsg._hide);
-  bannerMsg._hide=setTimeout(()=>b.classList.remove('show'),1500);
+  const hold=b.firstElementChild?.classList.contains('castle-receipt')?2800:1500;
+  bannerMsg._hide=setTimeout(()=>b.classList.remove('show'),hold);
 }
 // (matIcon deleted with MATS)
 

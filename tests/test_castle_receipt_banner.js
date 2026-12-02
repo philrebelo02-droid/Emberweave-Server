@@ -32,3 +32,23 @@ assert.match(html,/\.castle-receipt-rewards\{[^}]*flex-wrap:wrap/);
 const dispatch=html.match(/marchReport\(title,mail\.body,r\.won\?castleVictoryBanner\(m\.tName,r\.loot\):undefined\)/);
 assert(dispatch,'real castle result uses the compact banner without changing the mail');
 console.log('Castle banner is one bounded card, one title, and no more than six reward chips in all 16 locales; longest title template '+longest[0]);
+
+const bannerStart=html.indexOf('function bannerMsg('),bannerEnd=html.indexOf('// (matIcon deleted',bannerStart);
+assert(bannerStart>=0&&bannerEnd>bannerStart);
+const classes=new Set();
+const banner={style:{},get firstElementChild(){return {classList:{contains:k=>k==='castle-receipt'&&this.innerHTML.startsWith('<div class="castle-receipt"')}};},
+  classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k)}};
+let delay,hide;
+const display=vm.createContext({window:{},document:{getElementById:()=>banner,body:{children:[]}},
+  rewardLocked:()=>false,langMsg:s=>s,clearTimeout:()=>{},setTimeout:(fn,ms)=>{delay=ms;hide=fn;}});
+vm.runInContext(html.slice(bannerStart,bannerEnd),display);
+display.bannerMsg(c.castleVictoryBanner(name,loot));
+assert.equal(delay,2800,'castle receipt needs a full readable hold');
+assert(classes.has('show'));
+hide();
+assert(!classes.has('show'));
+display.bannerMsg('Ordinary notice');
+assert.equal(delay,1500,'other notifications keep their original timing');
+assert.match(html,/#banner\.show:has\(> \.castle-receipt\)\{[^}]*animation:none/);
+assert.match(html,/\.castle-receipt\{[^}]*border:1px solid #[a-f\d]{6}[^}]*background:linear-gradient\(180deg,#[a-f\d]{6},#[a-f\d]{6}\)/i);
+console.log('Castle receipt stays opaque and readable for 2.8s; ordinary banners are unchanged.');
