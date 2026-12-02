@@ -24099,7 +24099,7 @@ function skySchedOpen(){
    which is what makes Phil's unique-hero rule unbreakable from the UI - a hero already standing
    somewhere is simply not in the list you can pick from. */
 const SKYTEAM={ lines:[], bench:[], meta:{}, cap:7, editable:true, why:'', dirty:false,
-  sel:0, pick:null, slot:0, msg:'', bad:false, ro:false, loading:false };
+  sel:0, pick:null, slot:0, msg:'', bad:false, ro:false, loading:false, saving:false, editor:null };
 
 /* v811 (Phil: "these hero cards are truth for all features") - THE SUM OF THE CARDS. This summed
    the per-hero power the SERVER sent with the line. Both come from the same formula and matched
@@ -24140,11 +24140,16 @@ function skyTeamFromBoard(){
   SKYTEAM.why=t('skyfall.team_sim_board');
 }
 
-async function skyTeamLoad(){
-  if(SKYTEAM.saving) return;
+function skyTeamEditorCurrent(editor){
+  return !!editor&&SKYTEAM.editor===editor&&editor.isCurrent()
+    &&document.querySelector('#skyStage .skyBrk[data-kind="team"]')===editor.panel;
+}
+async function skyTeamLoad(editor){
+  if(!skyTeamEditorCurrent(editor)) return;
   SKYTEAM.loading=true; skyTeamRender();
   let j=null;
   try{ j=await api('/api/guild-war/lines'); }catch(e){ j=null; }
+  if(!skyTeamEditorCurrent(editor)) return;
   SKYTEAM.loading=false;
   if(j && j.ok) skyTeamIngest(j); else skyTeamFromBoard();
   SKYTEAM.msg=''; SKYTEAM.bad=false;
@@ -24186,15 +24191,20 @@ function skyTeamPut(key){ if(SKYTEAM.saving) return; const i=SKYTEAM.pick; if(i=
   SKYTEAM.dirty=true; SKYTEAM.msg=''; SKYTEAM.bad=false;
   skyTeamRender(); }
 
-async function skyTeamSave(){ if(SKYTEAM.saving||SKYTEAM.loading||!SKYTEAM.editable||!SKYTEAM.dirty) return;
+async function skyTeamSave(){
+  const editor=SKYTEAM.editor;
+  if(!skyTeamEditorCurrent(editor)||SKYTEAM.saving||SKYTEAM.loading||!SKYTEAM.editable||!SKYTEAM.dirty) return;
+  const lines=SKYTEAM.lines.map(line=>line.slice());
   SKYTEAM.saving=true;
   try{
     SKYTEAM.msg=t('skyfall.team_saving'); SKYTEAM.bad=false; skyTeamRender();
     let j=null;
-    try{ j=await api('/api/guild-war/lines','POST',{lines:SKYTEAM.lines}); }catch(e){ j=null; }
+    try{ j=await api('/api/guild-war/lines','POST',{lines}); }catch(e){ j=null; }
+    if(!skyTeamEditorCurrent(editor)) return;
     if(j && j.ok){ skyTeamIngest(j); SKYTEAM.msg=t('skyfall.team_saved'); SKYTEAM.bad=false; }
     else { SKYTEAM.msg=langMsg(j&&j.error)||t('skyfall.team_save_failed'); SKYTEAM.bad=true; }
-  }finally{ SKYTEAM.saving=false; skyTeamRender(); } }
+  }finally{ if(skyTeamEditorCurrent(editor)){ SKYTEAM.saving=false; skyTeamRender(); } }
+}
 
 /* ------------------------------------------------------------------ drawing */
 /* v811 (Phil: "things like vault, campaign, province dont show power") - and the Skyfall tile
@@ -24315,7 +24325,11 @@ function skyTeamRender(){
    that is the tower panel, and it stays there. */
 function skyEditTeamOpen(){
   const el=skyPanelFrame('<b>\u2694 '+t('skyfall.edit_team')+'</b>', '<div class="skyBrkList"></div>', 'team');
-  if(el) skyTeamLoad();
+  SKYTEAM.editor=el?{panel:el,isCurrent:skyViewer()}:null;
+  if(el){
+    Object.assign(SKYTEAM,{lines:[],bench:[],meta:{},editable:false,dirty:false,pick:null,saving:false,msg:'',bad:false});
+    skyTeamLoad(SKYTEAM.editor);
+  }
   return el;
 }
 /* ============================ v769 - GUILD BANNERS ============================
