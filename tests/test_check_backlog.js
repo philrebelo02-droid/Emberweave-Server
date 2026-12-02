@@ -8,7 +8,7 @@
 //  - a recording whose fight never reached disk (a crash before its save) is dropped at boot;
 //  - once a real helper is up every check runs: the receipts say done, a flagged fight keeps its recording ON ITS RECEIPT (+ its
 //    incident), and the backlog file holds nothing waiting;
-//  - control 59eaefba: the same waiting fights put their recordings in the player shard (bytes per fight compared).
+//  - control 59eaefba: the same waiting fights put their recordings in the player shard (inline payload bytes compared separately from total shard growth).
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http');
 const { spawn } = require('node:child_process');
 const R = require('./helpers/split-rig.cjs');
@@ -57,7 +57,8 @@ async function runOn(dir, check, full) {
     check(pend.every(x => x.every(r => !r.chk && !r.transcript)), 'the receipts in the player shards carry no snapshots and no input log (' + perFight.map(x => Math.round(x)).join(' / ') + ' B of shard per fight)');
     const bl = path.join(S.db + '.checks', 'backlog.jsonl'), lines = fs.existsSync(bl) ? fs.readFileSync(bl, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
     check(lines.filter(x => x.a).length === 10 && lines.every(x => !x.a || (Array.isArray(x.p.snaps) && Array.isArray(x.p.transcript))), 'the 10 recordings are in the backlog file beside the world (' + (fs.existsSync(bl) ? fs.statSync(bl).size : 0) + ' B)');
-    if (!full) return { perFight };
+    const recordingBytes = pend.flat().reduce((n,r)=>n+(r.chk||r.transcript ? Buffer.byteLength(JSON.stringify({chk:r.chk,transcript:r.transcript})) : 0),0);
+    if (!full) return { perFight, recordingBytes };
     // an orphan: a recording whose fight never reached disk
     fs.appendFileSync(bl, JSON.stringify({ a: B.players[0].id + '|1|1', p: { snaps: [], transcript: [] } }) + '\n' + '{"a":"torn');
     await S.kill(); await S.start(B.adminId, env); await R.sleep(17000);   // the boot scan runs 15 s after boot
@@ -74,7 +75,7 @@ async function runOn(dir, check, full) {
     const tail = fs.readFileSync(bl, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean), live = new Set();
     for (const x of tail) { if (x.a) live.add(x.a); if (x.d) live.delete(x.d); }
     check(live.size === 0, 'the backlog file holds nothing waiting');
-    return { perFight };
+    return { perFight, recordingBytes };
   } finally { await S.kill(); down.close(); if (help) help.close(); }
 }
 
@@ -86,7 +87,9 @@ async function runOn(dir, check, full) {
     const misses = []; let ctl = null;
     try { ctl = await runOn(R.controlTree(), (c, m) => { if (!c) misses.push(m); }, false); } catch (e) { misses.push('threw: ' + e.message.slice(0, 160)); }
     misses.forEach(m => console.log('  control fails as it must: ' + m));
-    R.ok(misses.length >= 2 && ctl && Math.min(...ctl.perFight) - Math.max(...mine.perFight) > 1200,   /* v1391: was 1500; the release-safety receipts (375a2794f) carry the page build, so this tree's clear is larger and the gap read 1469 B on 16 Nov - still the recording kept out of the shard */ 'CONTROL: on ' + R.CONTROL_SHA + ' a waiting fight adds ' + (ctl ? ctl.perFight.map(Math.round).join(' / ') : '?') + ' B to its player shard, this tree ' + mine.perFight.map(Math.round).join(' / ') + ' B (the rest is the clear itself: ledger, rewards, receipt) - its recording stays out of the shard');
+    R.ok(misses.length >= 2 && ctl && ctl.recordingBytes > 0 && mine.recordingBytes === 0,
+      'CONTROL: old pending receipts keep '+(ctl?.recordingBytes??'?')+' B of inline recordings; this tree keeps '+mine.recordingBytes+
+      ' B (total shard growth is diagnostic only: '+(ctl?.perFight.map(Math.round).join(' / ')??'?')+' B vs '+mine.perFight.map(Math.round).join(' / ')+' B per fight)');
   } catch (e) { failed = true; console.error('FAIL ' + (e && e.stack || e)); }
   finally { R.removeControlTree(); }
   console.log('test_check_backlog.js: ' + R.passed() + ' checks passed, ' + (failed ? 1 : 0) + ' failed');

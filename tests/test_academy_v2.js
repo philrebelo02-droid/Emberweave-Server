@@ -40,7 +40,7 @@ function sources(ref) {
 }
 function serverAcademy(srv) {
   const a = srv.indexOf('const TECH_MAX_SRV='), b = srv.indexOf('function learnDurSrv', a);
-  const c = srv.indexOf('function acadCombat(u)'), d = srv.indexOf('/* ---- v250', c);
+  const c = srv.search(/function acadCombat\(u(?:,opt)?\)/), d = srv.indexOf('/* ---- v250', c);
   assert(a > 0 && b > a && c > 0 && d > c, 'server Academy blocks found');
   const ctx = vm.createContext({ Math });
   vm.runInContext(srv.slice(a, b) + '\n' + srv.slice(c, d) + '\n;this.out={TECH_BASE_SRV,TECH_GROWTH_SRV,ACAD_TRACKS,acadCombatOf,acadApply,techFlatSrv};', ctx);

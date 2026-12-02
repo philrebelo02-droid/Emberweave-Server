@@ -22,7 +22,7 @@ const TRACKS = ['atk', 'hp', 'ap', 'heal', 'armor', 'mr', 'crit', 'critres'];   
 /* ---- the server's Academy code, run as written ---- */
 function serverAcademy(patch) {
   const a = srv.indexOf('const TECH_MAX_SRV='), b = srv.indexOf('function learnDurSrv', a);
-  const c = srv.indexOf('function acadCombat(u)'), d = srv.indexOf('/* ---- v250', c);
+  const c = srv.search(/function acadCombat\(u(?:,opt)?\)/), d = srv.indexOf('/* ---- v250', c);
   assert(a > 0 && b > a && c > 0 && d > c, 'server Academy blocks found');
   let code = srv.slice(a, b) + '\n' + srv.slice(c, d);
   if (patch) code = patch(code);
