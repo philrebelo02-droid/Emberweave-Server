@@ -33145,9 +33145,10 @@ function apCss(){ if(document.getElementById('apCss')) return; const U='/assets/
 #atkPrep .apGo:disabled{filter:grayscale(1) brightness(.6);cursor:not-allowed}`; document.head.appendChild(st); }
 function openAttackPrep(ctype,c,pre){
   apCss(); document.getElementById('atkPrep')?.remove();
-  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={};
+  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
   const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
+  const edit=()=>{ selectionEdited=true; };
   const sel=new Set(); first.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
   const verb=ctype==='group'?ewT('castle.group_attack'):ewT('castle.attack');
   const ov=document.createElement('div'); ov.id='atkPrep'; let gridScroll=0;
@@ -33176,9 +33177,9 @@ function openAttackPrep(ctype,c,pre){
     fit(); const g=ov.querySelector('.apGrid'); g.scrollTop=gridScroll;
     ov.querySelector('#apX').onclick=()=>ov.remove();
     ov.querySelectorAll('.apTab').forEach(b=>b.onclick=()=>{ rosterClassF=b.dataset.cl; gridScroll=0; render(); });
-    ov.querySelectorAll('.apGrid .apT').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k)) return; if(sel.has(k)) sel.delete(k); else if(sel.size<5) sel.add(k); render(); });
-    ov.querySelectorAll('.apTray .apS').forEach(el=>el.onclick=()=>{ sel.delete(el.dataset.k); render(); });
-    ov.querySelector('#apPreset').onclick=()=>{ sel.clear(); (Array.isArray(pre)&&pre.length?pre:wallOrderedSquad()).forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); };
+    ov.querySelectorAll('.apGrid .apT').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k)) return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
+    ov.querySelectorAll('.apTray .apS').forEach(el=>el.onclick=()=>{ if(sel.delete(el.dataset.k)) edit(); render(); });
+    ov.querySelector('#apPreset').onclick=()=>{ edit(); sel.clear(); (Array.isArray(pre)&&pre.length?pre:wallOrderedSquad()).forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); };
     ov.querySelector('#apHeal').onclick=async()=>{ const b=ov.querySelector('#apHeal'); b.disabled=true;
       try{ const r=await api('/api/witch/heal-all','POST',{requestId:uid8()}); if(r&&r.ok){ if(r.witch&&r.witch.ledger) adoptLedger(r.witch.ledger); hp=await worldHeroHp(); render(); } else { bannerMsg(langMsg(r&&r.error)||t('hut.action_fail')); b.disabled=false; } }catch(e){ b.disabled=false; } };
     ov.querySelector('#apGo').onclick=()=>{ if(!sel.size) return; startMarch(ctype,c,[...sel]); ov.remove(); };
@@ -33186,12 +33187,13 @@ function openAttackPrep(ctype,c,pre){
   render(); document.body.appendChild(ov); fit();
   const onR=()=>{ if(!ov.isConnected){ window.removeEventListener('resize',onR); return; } fit(); }; window.addEventListener('resize',onR);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
-    first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }).catch(()=>{});
+    if(!selectionEdited) first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }).catch(()=>{});
 }
 function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an attack's wall line), else the team
-  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={};
+  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
   const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
+  const edit=()=>{ selectionEdited=true; };
   const sel=new Set(); first.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:flex;align-items:center;justify-content:center';
   const verb=ctype==='garrison'?ewT('castle.defense'):ctype==='defend'?ewT('castle.defend'):ctype==='group'?ewT('castle.group_attack'):ewT('castle.attack');
@@ -33202,12 +33204,12 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
         <button class="btn" id="mcGo" style="flex:none" ${sel.size?'':'disabled'}>${verb} ${uiIcon('play')}</button></div>
       ${rsPickerHTML(heroes,sel,blocked,k=>`<span style="color:${blocked(k)?'#ff8b8b':'#ffd45e'};font-weight:700">${busy.has(k)?ewT('march.marching'):fallen(k)?pickerHpLine(hp,k):statusIcon('attack')+' '+myHeroPower(k).toLocaleString()+pickerHpLine(hp,k)}</span>`)}</div>`;
     ov.querySelector('#mcX').onclick=()=>ov.remove();
-    ov.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k))return; if(sel.has(k))sel.delete(k); else if(sel.size<5)sel.add(k); render(); });
-    ov.querySelector('#mcGo').onclick=()=>{ if(!sel.size)return; startMarch(ctype,c,[...sel]); ov.remove(); }; rsPickerWire(ov,sel,render);
+    ov.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k))return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
+    ov.querySelector('#mcGo').onclick=()=>{ if(!sel.size)return; startMarch(ctype,c,[...sel]); ov.remove(); }; rsPickerWire(ov,sel,render,edit);
   }
   render(); document.body.appendChild(ov);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
-    first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); });
+    if(!selectionEdited) first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); });
 }
 // simple text-input modal (used by Whisper)
 function gamePrompt(title,ph,cb){
