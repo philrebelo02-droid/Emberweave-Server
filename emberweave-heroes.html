@@ -32970,7 +32970,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
     if(!ov.isConnected) return;
   }
   const render=()=>{ if(!ov.isConnected) return;
-    viewingGarrison=false;
+    const cameFromGarrison=viewingGarrison; viewingGarrison=false;
     ov._refreshLanguage=render;
     const focused=ov.contains(document.activeElement)?document.activeElement.id:'';
     const castle=myCastlePos(), d=S.distance(castle,site), h=S.holderOf(_siegeState,site.id), me={id:_siegeState.myId||ACC.id,guildId:siegeViewerGuild()};
@@ -33003,7 +33003,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
     const go=(ct)=>{ close(); openMarchSelect(ct,{id:site.id,siteId:site.id,name:site.name,x:site.x,y:site.y}); };
     if(ours){ ov.querySelector('#spDefense').onclick=()=>{ if(whyDef) return; go('garrison'); }; ov.querySelector('#spView').onclick=()=>viewGarrison(); }
     else ov.querySelector('#spAttack').onclick=()=>{ if(why) return; go('siege'); };
-    if(focused) ov.querySelector('#'+focused)?.focus({preventScroll:true});
+    if(focused||cameFromGarrison) ov.querySelector(cameFromGarrison?(ours?'#spView':'#spClose'):'#'+focused)?.focus({preventScroll:true});
   };
   /* v1237 View Garrison: every line in the site - owner, heroes, power; Return on your own lines (it marches home, the count drops) */
   const viewGarrison=()=>{ if(!ov.isConnected) return; viewingGarrison=true;

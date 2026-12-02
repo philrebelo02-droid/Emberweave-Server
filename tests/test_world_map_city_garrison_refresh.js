@@ -38,7 +38,13 @@ const listed=()=>overlay.querySelector('#sgList').children.map(r=>r.dataset.marc
 const tick=()=>new Promise(setImmediate);
 (async()=>{
   const open=ctx.openSiegePanel('city-test');
-  overlay.querySelector('#spView').onclick();
+  const view=overlay.querySelector('#spView');
+  view.focus({preventScroll:true});
+  view.onclick();
+  assert.equal(active,overlay.querySelector('#sgBack'),'opening Garrison from its card moves focus to Back');
+  active.onclick();
+  assert.equal(active,overlay.querySelector('#spView'),'Back restores focus to View Garrison on the siege card');
+  active.onclick();
   assert.deepEqual(listed(),['before']);
   overlay.querySelector('#sgBack').focus({preventScroll:true});
   siege.holder=holder('mine',[line('latest')]);
@@ -61,5 +67,6 @@ const tick=()=>new Promise(setImmediate);
   siege.holder=holder('other',[line('not-ours')]);
   overlay._refreshSiege();
   assert.match(overlay.innerHTML,/id="spAttack"/,'losing city ownership returns to the city card');
+  assert.equal(active,overlay.querySelector('#spClose'),'ownership change keeps focus on a safe action');
   console.log('City garrison shows refreshed lines, handles recall across repaints, and exits when ownership changes');
 })().catch(e=>{console.error(e);process.exitCode=1;});
