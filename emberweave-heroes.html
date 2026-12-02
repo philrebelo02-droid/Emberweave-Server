@@ -30345,6 +30345,7 @@ function wallFreeClock(ms){
   const s=Math.max(0,Math.ceil(ms/1000));
   return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
 }
+let wallPaidRepair=null;
 function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow(), panel=document.createElement('div'); panel.className='panel wdPanel'; body.appendChild(panel);
   if(!W){ panel.innerHTML='<div style="text-align:center;color:#8b98a9">'+t('wall.dur_offline')+'</div>'; return; }
   const pct=Math.max(0,Math.min(100,+W.pct||0)), col=pct>60?'#7ee08a':pct>30?'#ffd45e':'#ff7a6a', A=P&&P.attacks, gems=(LED.st.gems|0);
@@ -30390,7 +30391,36 @@ function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow
     update();
     const clock=setInterval(()=>{ if(!panel.isConnected||state!=='wall'||WALL_TAB!=='dur'){ clearInterval(clock); return; } update(); },1000);
   }
-  const rp=panel.querySelector('#wdRepair'); if(rp) rp.onclick=()=>{ rp.disabled=true; act('/api/wall/repair',t('wall.dur_repaired',{pct:W.repairPct+'%'})); };
+  const rp=panel.querySelector('#wdRepair'); if(rp){
+    const token=ACC.token;
+    if(wallPaidRepair?.token!==token) wallPaidRepair={token,requestId:null,busy:false};
+    const pending=wallPaidRepair, unavailable=pct>=100||gems<W.repairCost;
+    pending.button=rp;
+    pending.update=()=>{ rp.disabled=pending.busy||(!pending.requestId&&unavailable); };
+    pending.update();
+    rp.onclick=async()=>{
+      if(rp.disabled||pending.busy||ACC.token!==token||pending.button!==rp) return;
+      pending.requestId??='wd:'+Date.now()+':'+Math.random().toString(36).slice(2,8);
+      pending.busy=true; pending.update();
+      let settled=false;
+      try{
+        const r=await api('/api/wall/repair','POST',{requestId:pending.requestId});
+        if(ACC.token!==token) return;
+        if(resultReplyLost(r)){ bannerMsg(t('patron.server_unreachable')); return; }
+        settled=true;
+        if(r.ok){ if(r.ledger) adoptLedger(r.ledger); updateHubChrome(); bannerMsg(t('wall.dur_repaired',{pct:W.repairPct+'%'})); }
+        else bannerMsg(escapeHTML(langMsg(r.error)||'')||t('patron.server_unreachable'));
+      }catch(e){ if(ACC.token===token) bannerMsg(t('patron.server_unreachable')); }
+      finally{
+        pending.busy=false;
+        if(settled) pending.requestId=null;
+        if(ACC.token===token){
+          pending.update();
+          if(settled&&state==='wall'&&WALL_TAB==='dur') renderWall();
+        }
+      }
+    };
+  }
   const ba=panel.querySelector('#wdBuyAtk'); if(ba) ba.onclick=()=>{ ba.disabled=true; act('/api/patron/buy-attacks',t('patron.plus_attacks',{n:A.pack.n})); }; }
 function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}   /* v1376 feature guides (City Wall / Witches Hut) */
   const whTitle=document.querySelector('#wall h1');if(whTitle){const key=WALL_TAB==='cauldron'?'bld.witches_hut':'bld.city_wall';whTitle.dataset.i18n=key;whTitle.textContent=t(key);}   /* v1325 ChatGPT rollout: the heading names the tab's building */
