@@ -4961,6 +4961,16 @@ function ledPlayerLevel(led){ return d_levelForXP(led.px||0, D_TROOP_CUM); }
 /* v928 (Claude): publish a committed draft INTO the live account object instead of swapping the object. A request of the
    same player (or the defender) that is still in flight holds the live object; a swap left it writing to an orphan, so its
    changes vanished at the next save. The live object takes the draft's exact fields (dropped fields are removed). */
+function guildJoinTimes(u,now){
+  return (Array.isArray(u.guildJoinTimes)?u.guildJoinTimes:[])
+    .filter(t=>Number.isFinite(t)&&t>now-86400000&&t<=now).sort((a,b)=>a-b);
+}
+function guildJoinCooldown(u,now){
+  const times=guildJoinTimes(u,now);
+  if(times.length<8) return null;
+  const retryAt=times[times.length-8]+86400000;
+  return {error:'Guild join cooldown.',code:'guild_join_cooldown',retryAt,retryInMs:retryAt-now};
+}
 function _adoptUser(id,draft){ const live=DB.users[id];
   if(!live||live===draft||typeof live!=='object'){ DB.users[id]=draft; return; }
   for(const k of Object.keys(live)) if(!Object.prototype.hasOwnProperty.call(draft,k)) delete live[k];
@@ -11905,7 +11915,7 @@ async function api(req,res,url){
                  count:(g.members||[]).length,cap:gCap(g),
                   leaderName:nameOf(g.leader),requested:(g.reqs||[]).some(r=>r.id===me.id)}))
         .sort((a,b)=> b.count-a.count).slice(0,40);
-      return send(res,200,{ guilds:list, mine: me.guildId||null }); }
+      return send(res,200,{guilds:list,mine:me.guildId||null,joinCooldown:guildJoinCooldown(me,Date.now())}); }
 
     if(p==='/api/guild/raid'){ const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'}); return send(res,200,{ raid:raidView(g) }); }
     if(p==='/api/guild/war'){ // AUDIT C9: the legacy power-comparison Guild War is RETIRED — Skyfall
@@ -11928,6 +11938,7 @@ async function api(req,res,url){
     if((p==='/api/guild/request'||p==='/api/guild/cancelRequest')&&rateLimited(req,'greq:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});   /* v1011 (re-audit Arena N10 / Market #15 / Guild #12): per-account throttle on a heavy read */
     if(p==='/api/guild/request'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */
       if(myGuild()) return send(res,400,{error:'Leave your current guild first.'});
+      const cooldown=guildJoinCooldown(me,Date.now()); if(cooldown) return send(res,429,cooldown);
       const g=findGuild(b.guildId); if(!g) return send(res,404,{error:'Guild not found.'});
       if((g.members||[]).length>=gCap(g)) return send(res,400,{error:'That guild is full.'});
       g.reqs=g.reqs||[]; if(g.reqs.some(r=>r.id===me.id)) return send(res,200,{ ok:true, already:true });
@@ -11951,6 +11962,8 @@ async function api(req,res,url){
       const tu=DB.users[tid]; if(!tu){ g.reqs=g.reqs.filter(r=>r.id!==tid); writeDB([me.id]); return send(res,400,{error:'That player no longer exists.'}); }
       if(tu.guildId){ g.reqs=g.reqs.filter(r=>r.id!==tid); writeDB([me.id]); return send(res,400,{error:'That player already joined a guild.'}); }
       if((g.members||[]).length>=gCap(g)) return send(res,400,{error:'Your guild is full.'});
+      const joinedAt=Date.now(), cooldown=guildJoinCooldown(tu,joinedAt); if(cooldown) return send(res,429,cooldown);
+      tu.guildJoinTimes=[...guildJoinTimes(tu,joinedAt),joinedAt];
       g.members.push(tid); tu.guildId=g.id; g.reqs=g.reqs.filter(r=>r.id!==tid); guildRanksEnsure(g); delete g.memberRank[tid];   /* v1372 (ChatGPT check): every join starts as Member */
       g.log=g.log||[]; g.log.push({sys:1,tx:tu.name+' joined the guild.',t:Date.now()}); if(g.log.length>100)g.log=g.log.slice(-100);
       writeDB([me.id,tu.id]);   /* v1124: the guild (shared world) + the leader + the new member */ return send(res,200,{ guild:guildView(g) }); }

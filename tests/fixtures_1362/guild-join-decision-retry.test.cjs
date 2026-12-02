@@ -16,6 +16,7 @@ let renders = 0;
 const bind = vm.runInNewContext(source.slice(start, end) + '\nrenderGuildRequests;', {
   t: key => key,
   escapeHTML: text => text,
+  langMsg: text => text,
   guildAct: async (action, body) => {
     assert.equal(body.id, 'applicant');
     actions.push(action);
