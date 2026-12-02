@@ -18,6 +18,8 @@ const action = vm.runInNewContext(source.slice(start, end) + '\nforgePost;', {
     return {error: 'Refused'};
   },
   bannerMsg: message => messages.push(message),
+  escapeHTML: s => s,
+  langMsg: s => s,
   t: key => key,
   forgeSync: async () => {},
   renderForge: () => { redraws++; },
