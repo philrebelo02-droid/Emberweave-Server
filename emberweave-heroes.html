@@ -35707,8 +35707,16 @@ function signinClaimToday(){ signinEnsure(); const d=signinNow(), day=d.getDate(
   if(G.signinClaimed.includes(day)){ bannerMsg(ewT('signin.already',{time:'09:00'})); return; }
   const rew=signinDayReward(d.getFullYear(), d.getMonth(), day);
   if(ACC.token){   /* 3 Oct Market audit #1: signed in, the SERVER keeps the calendar and pays the day (/api/signin/claim); the requestId is the day */
-    if(_signinBusy) return; _signinBusy=true;
-    api('/api/signin/claim','POST',{requestId:'signin:'+signinMonthKey(d)+':'+day}).then(function(r){ _signinBusy=false;
+    const token=ACC.token, game=G;
+    if(_signinBusy?.token===token&&_signinBusy.game===game) return;
+    const claim=_signinBusy={token,game};
+    const finish=()=>{
+      if(_signinBusy!==claim) return false;
+      _signinBusy=false;
+      return ACC.token===token&&G===game;
+    };
+    api('/api/signin/claim','POST',{requestId:'signin:'+signinMonthKey(d)+':'+day}).then(function(r){
+      if(!finish()) return;
       if(r&&r.ledger) adoptLedger(r.ledger);
       if(!r||!r.ok){ bannerMsg(langMsg(r&&r.error)||ewT('signin.not_recorded')); renderSignin(); return; }
       saveG(); updateHubChrome(); if(typeof updateMailBadges==='function') updateMailBadges();
@@ -35722,7 +35730,7 @@ function signinClaimToday(){ signinEnsure(); const d=signinNow(), day=d.getDate(
           frags.length===1&&HERO_TYPES[frags[0][0]]?t('signin2.week_label',{n:frags[0][1],hero:HERO_TYPES[frags[0][0]].name}):null;
         if(label!==null) _shown={..._shown,label};
       }
-      showSigninReward(_shown, _shown.hero); renderSignin(); }).catch(function(){ _signinBusy=false; renderSignin(); });
+      showSigninReward(_shown, _shown.hero); renderSignin(); }).catch(function(){ if(finish()) renderSignin(); });
     return; }
   rew.grant(); G.signinClaimed.push(day); saveG(); updateHubChrome(); if(typeof updateMailBadges==='function') updateMailBadges();
   showSigninReward(rew, rew.hero); renderSignin(); }
