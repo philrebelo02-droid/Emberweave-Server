@@ -30452,7 +30452,7 @@ function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}  
   defP.querySelectorAll('[data-wc]').forEach(btn=>btn.onclick=()=>{ teamCtx=btn.dataset.wc; menuReturn='wall'; show('menu'); });
   // (Open World button moved to the top-right of the header, mirroring ◀ Base)
   // ---- kingdom transfer ----
-  const home=G.regionChosen?ZONES[myRegion()].name:t('wall.not_chosen');
+  const home=G.regionChosen?escapeHTML(worldZoneDisplayName(myRegion())):t('wall.not_chosen');
   const free=transferFree();
   const tp=document.createElement('div'); tp.className='panel';
   tp.innerHTML=`<div style="font-weight:700;margin-bottom:4px">${uiIcon('map-pin')} ${t('wall.region')}</div>
@@ -30462,18 +30462,38 @@ function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}  
   body.appendChild(tp);
   const xr=tp.querySelector('#xferRow');
   REGION_KEYS.forEach(rk=>{ const cur=(rk===myRegion());
-    const btn=document.createElement('button'); btn.className='btn sm'+(cur?'':' secondary'); btn.innerHTML=(cur?uiIcon('map-pin')+' ':'')+escapeHTML(ZONES[rk].name); btn.disabled=cur;
+    const btn=document.createElement('button'); btn.className='btn sm'+(cur?'':' secondary'); btn.innerHTML=(cur?uiIcon('map-pin')+' ':'')+escapeHTML(worldZoneDisplayName(rk)); btn.disabled=cur;
     btn.onclick=()=>doTransfer(rk); xr.appendChild(btn); });
 }
-function doTransfer(rk){ if(rk===myRegion())return;
+let wmRegionTransfer=null;
+function doTransfer(rk){
+  const token=ACC.token, origin=myRegion();
+  if(!token||rk===origin||!ZONES[rk])return;
+  if(wmRegionTransfer?.token!==token||wmRegionTransfer.origin!==origin) wmRegionTransfer={token,origin,busy:false,pending:null};
+  const flow=wmRegionTransfer;
+  if(flow.busy)return;
+  if(flow.pending&&flow.pending.region!==rk){ bannerMsg(t('wall.transfer_fail')); return; }
   const free=transferFree();
-  if(!free && (G.gems||0)<TRANSFER_COST){ const m=document.getElementById('xferMsg'); if(m)m.textContent=t('wall.need_gems',{n:TRANSFER_COST}); return; }
-  const apply=async()=>{ const r=await api('/api/world/relocate','POST',{kind:'transfer',region:rk,requestId:uid8()});
-    if(!r||!r.ok){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('wall.transfer_fail')); return; }
-    adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger);
-    _worldCitiesCache=null; saveG(); bannerMsg('🏰 '+t('wall.moved_to',{region:ZONES[rk].name})); renderWall(); };
+  if(!flow.pending&&!free&&(G.gems||0)<TRANSFER_COST){ const m=document.getElementById('xferMsg'); if(m)m.textContent=t('wall.need_gems',{n:TRANSFER_COST}); return; }
+  const region=escapeHTML(worldZoneDisplayName(rk));
+  const apply=async()=>{
+    if(ACC.token!==token||myRegion()!==origin||state!=='wall'||WALL_TAB!=='wall'||flow.busy||wmRegionTransfer!==flow)return;
+    if(flow.pending&&flow.pending.region!==rk){ bannerMsg(t('wall.transfer_fail')); return; }
+    flow.pending??={region:rk,requestId:uid8()};
+    flow.busy=true;
+    try{
+      const r=await api('/api/world/relocate','POST',{kind:'transfer',...flow.pending});
+      if(ACC.token!==token)return;
+      if(!resultReplyLost(r))flow.pending=null;
+      if(!r?.ok){ bannerMsg(escapeHTML(langMsg(r?.error)||'')||t('wall.transfer_fail')); return; }
+      adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger);
+      _worldCitiesCache=null; saveG(); bannerMsg('🏰 '+t('wall.moved_to',{region}));
+      if(state==='wall'&&WALL_TAB==='wall')renderWall();
+    }catch(e){ if(ACC.token===token)bannerMsg(t('wall.transfer_fail')); }
+    finally{ flow.busy=false; }
+  };
   const freeAfter=0;   // transferring consumes/blocks the monthly free window
-  gameConfirm(t('wall.confirm_transfer',{region:'<b>'+ZONES[rk].name+'</b>'})+'<br><span style="font-size:11px;color:#8b98a9">'+t('wall.free_after',{n:'<b>'+freeAfter+'</b>'})+(free?'':'<br>'+t('wall.transfer_costs',{cost:'<b>'+hudIcon('gem')+TRANSFER_COST+'</b>'}))+'</span>', apply);
+  gameConfirm(t('wall.confirm_transfer',{region:'<b>'+region+'</b>'})+'<br><span style="font-size:11px;color:#8b98a9">'+t('wall.free_after',{n:'<b>'+freeAfter+'</b>'})+(free?'':'<br>'+t('wall.transfer_costs',{cost:'<b>'+hudIcon('gem')+TRANSFER_COST+'</b>'}))+'</span>',apply);
 }
 // a big open zone: ~20x a screen. Nodes/cities placed deterministically across it.
 const WORLD_W=11000, WORLD_H=11000;   // the square 0..100 % world in unzoomed px (v1227: GRID_COLS=1000 columns of 11 px; a 220-grid square = 50 px)
