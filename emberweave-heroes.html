@@ -1192,6 +1192,13 @@
   .ctrlBtn.pending{background:rgba(21,27,43,.92);border-color:#ffd45e;color:#ffe49c;font-size:10px;cursor:wait;width:auto;min-width:92px;line-height:1.15;}   /* v1451 (lockdown audit 25 Nov): the SWITCHING label is two lines ("AUTO:" / the state) and the button widens to the left to fit it - it read "AUTO: SWITCHIN" in a 92 px button */
   #banner{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:36px;font-weight:900;color:#ffd45e;text-shadow:0 4px 22px rgba(0,0,0,.7);pointer-events:none;z-index:9600;text-align:center;letter-spacing:2px;padding:20px;}   /* v1320 (Phil 9 Nov: "The prompt in the back of the glyph screen should be infront"): over the pop-out panels (9000-9200), under the reward pop-out (9800) */
   #banner.show{display:flex;animation:pop 1.4s ease-out forwards;}
+  .castle-receipt{box-sizing:border-box;width:max-content;min-width:0;max-width:min(100%,540px);padding:10px clamp(10px,2vw,20px);border:1px solid #b58a45;border-radius:9px;background:linear-gradient(180deg,#242a3a,#101621);box-shadow:0 5px 22px #000b;letter-spacing:0;text-shadow:0 2px 4px #000;}
+  .castle-receipt-title{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;font-size:clamp(15px,2vw,25px);line-height:1.25;}
+  .castle-receipt-title span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .castle-receipt-title img{flex:none;width:1em;height:1em;object-fit:contain;}
+  .castle-receipt-rewards{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px 12px;margin-top:6px;color:#ffedbf;font-size:clamp(11px,1.4vw,16px);line-height:1.2;}
+  .castle-reward{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;}
+  .castle-reward img{width:1.25em!important;height:1.25em!important;object-fit:contain;}
 /* v1368 (tester B 4.6 "Standardize boss warnings and a top boss health bar"; Claude 11 Nov: "a stylized ribbon with the boss portrait and a large boss
    HP bar at the top, display only"): the plain BOSS INCOMING text becomes a ribbon across the field with the boss's portrait, and while a boss is up a
    large HP bar sits under the wave timer. Display only - nothing here reads or changes the fight. */
@@ -32341,7 +32348,21 @@ function maybeSpawnRaid(){ if(ACC.token||shieldActive())return; if(activeMarches
   const foes=outgoingWars().filter(warReady);   // bots retaliate only while your war on them is live
   if(!foes.length)return;
   if(rand01(Date.now())<0.5){ const w=foes[Math.floor(rand01(Date.now()*7)*foes.length)]; spawnIncoming('attack',w.name,w.power||300,w.x,w.y); } }
-function marchReport(title,body){ if(!G.marchLog)G.marchLog=[]; G.marchLog.unshift({t:Date.now(),title,body}); if(G.marchLog.length>20)G.marchLog.length=20; bannerMsg(iconize(title+'\n'+body)); }
+function marchReport(title,body,notice){ if(!G.marchLog)G.marchLog=[]; G.marchLog.unshift({t:Date.now(),title,body}); if(G.marchLog.length>20)G.marchLog.length=20; bannerMsg(notice??iconize(title+'\n'+body)); }
+function castleVictoryBanner(name,loot){
+  const fmt=new Intl.NumberFormat(LANG.cur==='qps'?'en':LANG.cur), rewards=[];
+  const chip=(amount,label,icon)=>{
+    if(!(Number(amount)>0)) return;
+    const value=fmt.format(amount), spoken=escapeHTML(label+' '+value);
+    rewards.push('<span class="castle-reward" title="'+spoken+'" aria-label="'+spoken+'">'+icon+escapeHTML(value)+'</span>');
+  };
+  chip(loot?.gold,ewT('econ.gold'),hudIcon('gold'));
+  chip(loot?.guildCoins,ewT('econ.guild_coins'),uiIcon('medal'));
+  for(const [key,,label] of RES) if(loot?.plunder?.[key]>0) chip(loot.plunder[key],label,resIconHtml(key,18));
+  const title=escapeHTML(ewT('march.victory_at',{name}));
+  return '<div class="castle-receipt" role="status"><div class="castle-receipt-title">'+statusIcon('attack')+'<span>'+title+'</span></div>'+
+    (rewards.length?'<div class="castle-receipt-rewards">'+rewards.join('')+'</div>':'')+'</div>';
+}
 // ---- battle replay: snapshot both squads into the mail report so the fight can be re-watched ----
 function snapSquad(keys){ return (keys||[]).filter(Boolean).map(k=>({key:k,level:heroLevel(k),rank:heroQuality(k)})); }
 function trimTeam(team){ return (team||[]).filter(t=>t&&t.key).map(t=>({key:t.key,level:t.level||1,rank:t.rank||0})); }
@@ -32565,7 +32586,8 @@ function resolveMarch(m){
         foe:r.replay.foe,won:!!r.won,oppName:m.tName,engine:r.replay.engine||null}:null;
       const report={kind:'attack-report',to:m.tName,won:!!r.won,loot:r.loot,battle:replay,marchId:m.serverCityId};
       const mail=hasWarMail(m.serverCityId)?pvpReportMail(report):addOutgoingRaidMail(report);
-      marchReport('{i:s:attack} '+(r.won?ewT('march.victory_at',{name:m.tName}):ewT('march.defeat_at',{name:m.tName})),mail.body);
+      const title='{i:s:attack} '+ewT(r.won?'march.victory_at':'march.defeat_at',{name:m.tName});
+      marchReport(title,mail.body,r.won?castleVictoryBanner(m.tName,r.loot):undefined);
       updateMailBadges(); ledgerSync&&ledgerSync(); saveG();
     }).catch(()=>{ m.resolving=false; m.resolvingAt=0; m.arrive=Date.now()+5000; saveG(); });
     return false;
