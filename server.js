@@ -2087,7 +2087,7 @@ function durableReadCommit(u,tag,work){
   Object.assign(u,draft); DB.users[u.id]=u;
   return {ok:true,view};
 }
-function acadCollect(A){ let changed=false; const now=Date.now();
+function acadCollect(A,now=Date.now()){ let changed=false;
   if(!(A.incAt>0)){ A.incAt=now; changed=true; }   // income starts the first time the Academy is touched - never back-paid
   const ad=A.learn&&A.learn.academy;
   if(ad&&now>=ad){
@@ -5721,15 +5721,37 @@ function wallSettleGrace(d,now=Date.now(),returning=false){
   }
   return next;
 }
-function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null){
+function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null){
+  if(hit) hit.drop=0;
   if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
-  const w=wallDur(d,now); w.pct=Math.max(0,w.pct-wallHitPct(n,cityLevel(d),atkLv,bonus));
+  const w=wallDur(d,now);
+  const drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus));
+  w.pct=Math.max(0,w.pct-drop);
+  if(hit) hit.drop=drop;   // capture the actual drop before relocation resets durability
   if(w.pct>0) return null;
   if(WORLD_LOCATION.REGIONS[d.worldLocation?.region]&&now-(+d.lastSeen||0)>WALL_RECENT_MS){
     d.wallGraceUntil=now+WALL_GRACE_MS; d.wallGraceAttacker=from;
     return null;
   }
   return wallRelocate(d,now);
+}
+// The World Map settlement planner commits both sides and the march receipt atomically.
+function cityPlunder(atk,def,drop,now){
+  if(!atk||!def||atk.id===def.id||def.isNpc||!Number.isFinite(drop)||drop<=0) return null;
+  const give=ensureAcad(atk), take=ensureAcad(def);
+  give.res=give.res||{}; take.res=take.res||{};
+  acadCollect(give,now); acadCollect(take,now);
+  const credit={}, debit={};
+  for(const key of ACADEMY_ECON.RESOURCES){
+    const stock=Math.max(0,Math.floor(Number(take.res[key])||0));
+    const n=Math.floor(stock*Math.min(drop,100)/200);
+    credit[key]=n; debit[key]=n?-n:0;
+    if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
+  }
+  if(!Object.values(credit).some(n=>n>0)) return null;
+  ledTx(atk,'city-plunder',credit);
+  ledTx(def,'city-plunder',debit);
+  return credit;
 }
 function commitWallGrace(u,now,returning=false){
   if(!u?.wallGraceUntil||(!returning&&now<u.wallGraceUntil)) return null;
@@ -10929,13 +10951,16 @@ async function api(req,res,url){
           loot.guildCoins=c;
           for(const k of ids){ const h=led.hero[k]||(led.hero[k]={xp:0,stars:(SIM.HERO_BASE[k]||{}).stars||1,pips:0}); h.xp=Math.min(99000000,h.xp+50); } }
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
-        let wallFell=null; if(won&&!d.isNpc){ wallFell=wallHit(d,ids.length,Date.now(),ledPlayerLevel(ensureLedger(me)),patronWallBonus(me),me.name,march.depart); }   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
+        const hit={drop:0}; let wallFell=null;
+        if(won&&!d.isNpc){ wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me),me.name,march.depart,hit); }
+        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt):null;
+        if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(wallDur(d).pct);
         d.pvpMail=d.pvpMail||[];
         /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
            defender's wall, same seed) - the receipt that used to hold it lasts an hour now. Delivered by /api/pvp/reports + ack. */
         const mailBattle=replay?{v:2,seed:replay.seed,mineSnap:replay.snaps,foe:replay.foe,won:!!won,oppName:me.name,attacker:me.name,defender:d.name,engine:replay.engine||null}:undefined;   /* v1391: the viewer compares the engine with its own */
-        d.pvpMail.push({id:uid(), from:me.name, won, t:Date.now(), verified:true, rounds, marchId:march.id, battle:mailBattle, wallPct, wallFell:!!wallFell, newLoc:wallFell?{x:wallFell.x,y:wallFell.y}:undefined});
+        d.pvpMail.push({id:uid(), from:me.name, won, t:Date.now(), verified:true, rounds, marchId:march.id, battle:mailBattle, ...(plunder?{plunder}:{}), wallPct, wallFell:!!wallFell, newLoc:wallFell?{x:wallFell.x,y:wallFell.y}:undefined});
         if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
         for(const o of new Set(garrison.map(g=>g.o))){ o.pvpMail=o.pvpMail||[]; o.pvpMail.push({id:uid(),kind:'defend-report',from:me.name,to:d.name,won,t:Date.now(),marchId:march.id}); if(o.pvpMail.length>PVP_MAIL_KEEP) o.pvpMail=o.pvpMail.slice(-PVP_MAIL_KEEP); }   /* v1097 */
         me.pvpMail=me.pvpMail||[];
