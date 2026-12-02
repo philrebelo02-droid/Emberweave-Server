@@ -30192,10 +30192,13 @@ function startArena(o){ if(arenaNoAttempts()){ show('arena'); return; } if(_aren
   CUR.arenaSnap=snapAllySquad((G.team||[]).filter(Boolean)); CUR.arenaFoe=trimTeam(o.team||[]);   // capture both squads (resolved) for a watchable report
   CUR.seed=newFightSeed(); CUR.oneFight=true; CUR.replayAlly=CUR.arenaSnap; CUR.replayFoe=CUR.arenaFoe.slice();
   startVersus(o.team,true,CUR.arenaSnap.map(s=>s.key)); }
-async function arenaStartServer(o){ const cur=CUR, tok=ACC.token; _arenaStartBusy=true;
+async function arenaStartServer(o){
+  const cur=CUR, tok=ACC.token, account=ACC.id, from=state;
+  const owns=()=>CUR===cur&&ACC.token===tok&&ACC.id===account&&state===from;
+  _arenaStartBusy=true;
   const team=(Array.isArray(G.team)?G.team:[]).map(h=>(h&&typeof h==='object')?h.key:h).filter(k=>typeof k==='string'&&k).slice(0,5);   // v1360: the squad just picked
-  let r=null; try{ r=await api('/api/arena/start','POST',{oppId:o.id,team,requestId:uid8()}); }catch(e){ r=null; } finally{ _arenaStartBusy=false; }
-  if(CUR!==cur||ACC.token!==tok) return;   // another screen or account took over while the fight was being fixed
+  let r=null; try{ r=await apiOnce('arenastart:'+account,'/api/arena/start',{oppId:o.id,team},owns); }catch(e){ r=null; } finally{ _arenaStartBusy=false; }
+  if(!owns()||r?.busy||r?.cancelled)return;   // the server receipt cannot reopen a fight after the viewer leaves the picker
   if(r&&r.arena) ARENA.att=r.arena;
   if(!(r&&r.ok&&Array.isArray(r.mySnaps)&&r.mySnaps.length&&Array.isArray(r.foeSnaps)&&r.foeSnaps.length)){
     bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('net.connection_lost')); show('arena'); return; }
