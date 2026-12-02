@@ -7,7 +7,7 @@ async function run(src) {
   const a = src.indexOf('function wishResultLabel('), b = src.indexOf('function renderWishing()', a); if (a < 0 || b < a) throw new Error('functions not found');
   const banners = [], made = []; let body = [], focused = null;
   const el = () => { const e = { style: {}, _q: {}, set innerHTML(v) { e._html = v; e._q = {}; }, get innerHTML() { return e._html || ''; }, contains(node) { return Object.values(e._q).includes(node); }, querySelector(s) { return e._q[s] || (e._q[s] = { onclick: null, focus() { focused = this; } }); }, remove() { e._gone = true; body = body.filter(x => x !== e); } }; return e; };
-  const ctx = { console, Date, String, Promise,
+  const ctx = { console, Date, String, Promise, state:'wishing', ACC:{token:'fixture-account'},
     api: async () => ({ history: [{ t: 0, pool: 'gold', n: 10, results: ['hero:vael', 'frags:vex', 'dupe:vex', 'glyphFrag', 'glyphFull', 'shield', 'teleport', 'attackCard', 'gold', 'gems', 'stamItem', 'prayer'] }] }),
     bannerMsg: s => banners.push(s), t: k => k, ewT: (k, o) => k + (o && o.hero ? '<' + o.hero + '>' : ''), uiIcon: () => '', hudIcon: () => '', escapeHTML: s => String(s),
     LANG: {cur:'en'}, langDesc: text=>text, HERO_TYPES: { vael: { name: 'Vael' }, vex: { name: 'Vex' } }, STAM_ITEM_NAME: 'Ember Roast',

@@ -21130,6 +21130,7 @@ function _showScreen(name){
     if(wasHome && name!=='home' && wrap) _homeScroll=wrap.scrollLeft;
     if(name==='home' && !wasHome) _restoreHomeScroll=true; }
   if(name!==state){ vaultScreenEpoch++; arenaReportOpenSeq++; }
+  if(state==='wishing'&&name!=='wishing') wishShowHistory._pending=null;
   state=name;
   if(_leavingResult) setTimeout(flushRewardQueue,120);   // v255: queued notices appear only after the reward is dismissed
   SCREENS.forEach(s=>document.getElementById(s).classList.remove('active'));
@@ -35321,7 +35322,7 @@ function wishGoldHeroList(serverKeys){
   const names=keys.map(key=>HERO_TYPES[key]?.name).filter(Boolean);
   return escapeHTML(new Intl.ListFormat(LANG.cur==='qps'?'en':LANG.cur).format(names));
 }
-async function wishShowInfo(){ const old=document.getElementById('wishInfo'); if(old) old.remove(); const st=(ACC&&ACC.token)?await api('/api/pool/state'):null;
+async function wishShowInfo(){ wishShowHistory._pending=null; const old=document.getElementById('wishInfo'); if(old) old.remove(); const st=(ACC&&ACC.token)?await api('/api/pool/state'):null;
   const o=(st&&st.odds)||{}, mo=(st&&st.mythOdds)||null, pct=wishOddsPercent;
   const ov=document.createElement('div'); ov.id='wishInfo'; ov.className='wishInfoOv'; ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
   ov._refreshLanguage=()=>{
@@ -35333,7 +35334,7 @@ async function wishShowInfo(){ const old=document.getElementById('wishInfo'); if
       <div style="display:flex;gap:6px;margin-top:10px"><button class="btn sm secondary" id="wishInfoHist">${uiIcon('quest-scroll')} ${t('wish.roll_history')}</button></div></div>`;
     const close=ov.querySelector('#wishInfoX'), history=ov.querySelector('#wishInfoHist');
     close.onclick=()=>ov.remove();
-    history.onclick=()=>{ ov.remove(); wishShowHistory(); };
+    history.onclick=()=>wishShowHistory(ov);
     if(focusWithin) (focused==='wishInfoHist'?history:close).focus({preventScroll:true});
   };
   ov._refreshLanguage(); document.body.appendChild(ov); }
@@ -35348,7 +35349,20 @@ function wishResultLabel(code){ const p=String(code||'').split(':'), t=p[0], k=p
   if(t==='dupe') return ewT('wish.owned',{hero:nm}); if(t==='shield') return ewT('wish.shield'); if(t==='teleport') return ewT('wish.teleport_card'); if(t==='attackCard') return ewT('wish.attack_card');
   if(t==='gold') return ewT('econ.gold'); if(t==='gems') return ewT('econ.diamonds'); if(t==='glyphFull') return ewT('hero.glyph'); if(t==='stamItem') return escapeHTML(langDesc(STAM_ITEM_NAME)); if(t==='prayer') return ewT('wish.prayer');
   return escapeHTML(t+(nm?' '+nm:'')); }
-async function wishShowHistory(){ const h=await api('/api/pool/history'); if(!h||h.error||!(h.history||[]).length){ bannerMsg(t('wish.no_history')); return; }
+async function wishShowHistory(source=null){
+  const token=ACC.token;
+  if(state!=='wishing'||(source&&!source.isConnected)) return;
+  if(!token){ bannerMsg(t('wish.sign_in_rules')); return; }
+  if(wishShowHistory._pending?.token===token&&wishShowHistory._pending?.source===source) return;
+  const pending={token,source}; wishShowHistory._pending=pending;
+  let h=null;
+  try{ h=await api('/api/pool/history'); }catch(e){}
+  if(wishShowHistory._pending!==pending) return;
+  wishShowHistory._pending=null;
+  if(ACC.token!==token||state!=='wishing'||(source&&!source.isConnected)) return;
+  if(h?.error||!Array.isArray(h?.history)){ bannerMsg(t('net.connection_lost')); return; }
+  if(!h.history.length){ bannerMsg(t('wish.no_history')); return; }
+  const moveFocus=source?.contains(document.activeElement);
   const old=document.getElementById('wishInfo'); if(old) old.remove();
   const ov=document.createElement('div'); ov.id='wishInfo'; ov.className='wishInfoOv'; ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
   ov._refreshLanguage=()=>{
@@ -35368,7 +35382,9 @@ async function wishShowHistory(){ const h=await api('/api/pool/history'); if(!h|
     const close=ov.querySelector('#wishInfoX'); close.onclick=()=>ov.remove();
     if(focused) close.focus({preventScroll:true});
   };
-  ov._refreshLanguage(); document.body.appendChild(ov); }
+  ov._refreshLanguage(); document.body.appendChild(ov);
+  if(moveFocus) ov.querySelector('#wishInfoX').focus({preventScroll:true});
+}
 function renderWishing(){ if(ewHoldRender('wishing',()=>{ if(state==='wishing') renderWishing(); })) return; applySceneBg('wishing',WISHPOOL_BG); const b=document.getElementById('wishingBody'); if(!b)return;
   // first paint of a visit asks the server what is actually free, then repaints with the truth
   /* Refetch when the cache is missing OR stale. The gold pool's free wish returns on a timer
