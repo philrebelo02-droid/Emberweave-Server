@@ -30676,7 +30676,7 @@ function drawMapDetails(inner){ if(!inner)return;
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
     el.innerHTML=`${ic}<div class="wlab"><div class="nl" style="color:${cityNameColor(c)};font-weight:800">${c.real?'<span style="color:#5ee89b">●</span> ':''}${wmNameLines(c.name)}${c.ally?' '+uiIcon('ally'):''}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
-    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c); };
+    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
     if(cImg) wmSyncCastleDome(el,c.shieldUntil);
     inner.appendChild(el); wmSetCastleBurning(inner,el,c.burning); });
   wmScheduleDomeExpiry(inner);
@@ -32710,7 +32710,12 @@ function wallActiveTeamCount(){ return wallActiveTeams().length; }
 
 // castle action menu (Attack / Group Attack / Defend / Scout / Whisper / Declare War)
 let cityMenuEl=null;
-function closeCityMenu(){ if(cityMenuEl){ cityMenuEl.remove(); cityMenuEl=null; } }
+function closeCityMenu(){
+  if(!cityMenuEl) return;
+  const menu=cityMenuEl, marker=menu._wmOpener, owned=!!marker&&menu.contains(document.activeElement);
+  cityMenuEl=null; menu.remove();
+  if(owned&&marker.isConnected) marker.focus({preventScroll:true});
+}
 // The World Tree can be attacked — but that's locked behind a Coming Soon gate for now.
 /* ============================== v1235 CITY SIEGE (first slice) ==============================
    Phil 31 Oct 2026: "i still cannot left click to attack cities, it should have a Sword ... when i hover over a city, oasis, or world tree
@@ -32984,7 +32989,13 @@ function openWorldTreeMenu(){ closeCityMenu();const actions=worldTreeActionsUI()
   inner.appendChild(pop); cityMenuEl=pop; pop.addEventListener('click',e=>e.stopPropagation());
   pop.querySelector('[data-a="wtattack"]').onclick=()=>{ closeCityMenu(); bannerMsg(ewT('wmap.tree_attack_soon')); };
 }
-function openCityMenu(c){
+function wmWireCastleMenu(pop,c,marker){
+  pop._wmOpener=marker;
+  const buttons=[...pop.querySelectorAll('.cm-b')];
+  buttons.forEach(btn=>btn.onclick=()=>cityAction(btn.dataset.a,c,marker));
+  if(marker?.isConnected) buttons[0]?.focus({preventScroll:true});
+}
+function openCityMenu(c,marker){
   closeCityMenu(); const inner=document.getElementById('wzoneInner'); if(!inner)return;
   if(c&&c.real&&!c.team) cityTeamFetch(c);   // v1124: the defending team is loaded when the castle is tapped
   const canAct=canAttackCity(c)||c.ally;   // you can only operate on castles in your own kingdom
@@ -32994,7 +33005,7 @@ function openCityMenu(c){
     const pop0=document.createElement('div'); pop0.className='citymenu'; pop0.style.left=c.x+'%'; pop0.style.top=c.y+'%'; pop0.style.zoom=(1/worldZoom);
     pop0.innerHTML=`<div class="cm-t">${escapeHTML(c.name)} · ${ewT('wmap.lv',{n:c.level||1})}</div><div style="font-size:10px;color:#8b98a9;padding:2px 4px 4px">${hudIcon('lock')} ${ewT('castle.cant_march',{region:ZONES[c.region]?ZONES[c.region].name:ewT('castle.another_region')})}<br>${ewT('castle.transfer')}</div><button class="cm-b" data-a="info">${uiIcon('info')} ${ewT('castle.info')}</button><button class="cm-b" data-a="whisper">${uiIcon('chat')} ${ewT('castle.whisper')}</button>${c.bot?'':'<button class="cm-b" data-a="block">'+ewT('castle.block')+'</button>'}`;
     inner.appendChild(pop0); cityMenuEl=pop0; pop0.addEventListener('click',e=>e.stopPropagation());
-    pop0.querySelectorAll('.cm-b').forEach(btn=>btn.onclick=()=>cityAction(btn.dataset.a,c)); return;
+    wmWireCastleMenu(pop0,c,marker); return;
   }
   if(enemy){ opts.push(['attack',statusIcon('attack')+' '+ewT('castle.attack')],['group',statusIcon('attack')+' '+ewT('castle.group_attack')]); }   /* v1392 (Phil 16 Nov: "please make the Attack button at the top") */
   opts.push(['info',uiIcon('info')+' '+ewT('castle.info')]);
@@ -33006,7 +33017,7 @@ function openCityMenu(c){
   pop.innerHTML=`<div class="cm-t">${escapeHTML(c.name)} · ${ewT('wmap.lv',{n:c.level||1})}${c.ally?' · <span style="color:#5ee89b">'+ewT('nav.guild')+'</span>':''}</div>`+opts.map(o=>`<button class="cm-b" data-a="${o[0]}">${o[1]}</button>`).join('');
   inner.appendChild(pop); cityMenuEl=pop;
   pop.addEventListener('click',e=>e.stopPropagation());
-  pop.querySelectorAll('.cm-b').forEach(btn=>btn.onclick=()=>cityAction(btn.dataset.a,c));
+  wmWireCastleMenu(pop,c,marker);
   /* v1393 (Phil 16 Nov: "declaring war is meant to take 30 minutes to be able to attack someone" / "the timer should be on the attack button
      telling me when i can attack"): while a declared war is in its 30-minute preparation, Attack and Group Attack show the time left,
      greyed, ticking every second; at zero they turn back into plain Attack buttons. */
@@ -33017,11 +33028,11 @@ function openCityMenu(c){
 }
 function fmtClock(ms){ const t=Math.max(0,Math.ceil(ms/1000)), h=Math.floor(t/3600), m=Math.floor(t%3600/60), sec=t%60;
   return (h?h+':'+String(m).padStart(2,'0'):String(m))+':'+String(sec).padStart(2,'0'); }
-function showCityInfo(c){ closeCityMenu();
+function showCityInfo(c,marker){ closeCityMenu();
   const {cx,cy}=castleCoord(c.x,c.y), rank=c.rank||'—', pw=c.power!=null?c.power:null;
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
-  ov.innerHTML=`<div style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:18px 16px;width:100%;max-width:262px;text-align:center;box-shadow:0 12px 40px #000b">
-    <div style="font-weight:800;font-size:16px;margin-bottom:2px">${escapeHTML(c.name)}${c.ally?' <span style="color:#5ee89b;font-size:12px">· '+ewT('nav.guild')+'</span>':''}</div>
+  ov.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="wmCastleInfoTitle" style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:18px 16px;width:100%;max-width:262px;text-align:center;box-shadow:0 12px 40px #000b">
+    <div id="wmCastleInfoTitle" style="font-weight:800;font-size:16px;margin-bottom:2px">${escapeHTML(c.name)}${c.ally?' <span style="color:#5ee89b;font-size:12px">· '+ewT('nav.guild')+'</span>':''}</div>
     <div style="font-size:11px;color:#8b98a9;margin-bottom:12px">${c.real?'<span style="color:#5ee89b">● '+ewT('castle.player')+'</span>':c.bot?'<span style="color:#6f7d90">'+ewT('castle.npc')+'</span>':''} ${ewT('castle.stronghold_info')}</div>
     <div style="font-size:13px;line-height:2;text-align:left;display:inline-block">
       🏰 ${ewT('castle.level')}&nbsp; <b>${c.level||1}</b><br>
@@ -33029,14 +33040,18 @@ function showCityInfo(c){ closeCityMenu();
       ${uiIcon('trophy')} ${ewT('castle.arena_rank')}&nbsp; <b style="color:#ffd45e">#${rank}</b>${pw!=null?'<br>'+statusIcon('attack')+' '+ewT('castle.power')+'&nbsp; <b>'+pw+'</b>':''}
     </div>
     <button class="btn" style="width:100%;margin-top:14px" id="ciClose">${t('common.close')}</button></div>`;
-  document.body.appendChild(ov); const close=()=>ov.remove();
-  ov.addEventListener('click',e=>{ if(e.target===ov)close(); }); ov.querySelector('#ciClose').onclick=close; }
+  document.body.appendChild(ov);
+  const button=ov.querySelector('#ciClose');
+  const close=()=>{ ov.remove(); if(marker?.isConnected) marker.focus({preventScroll:true}); };
+  ov.addEventListener('click',e=>{ if(e.target===ov)close(); });
+  ov.addEventListener('keydown',e=>{ if(e.key==='Tab'){ e.preventDefault(); button.focus({preventScroll:true}); } });
+  button.onclick=close; button.focus({preventScroll:true}); }
 // the attacking army = whoever is on your wall, in line order (Line 1 → 2 → 3), skipping any hero busy mining/marching
 function wallOrderedSquad(){ const busy=committedHeroes(), seen=new Set(), out=[];
   WALL_CTXS.forEach(ctx=>{ wallArr(ctx).forEach(k=>{ if(k && G.unlocked[k] && !busy.has(k) && !seen.has(k)){ seen.add(k); out.push(k); } }); });
   return out; }
-function cityAction(a,c){ closeCityMenu();
-  if(a==='info'){ showCityInfo(c); return; }
+function cityAction(a,c,marker){ closeCityMenu();
+  if(a==='info'){ showCityInfo(c,marker); return; }
   if(a==='whisper'){   // REAL whisper: opens a live whisper thread in the chat widget (delivered if they're online)
     if(c.bot){ bannerMsg(uiIcon('npc')+' '+ewT('castle.npc_whisper',{name:escapeHTML(c.name)})); return; }
     ensureChatWidget(); openWhisper(c.name);
