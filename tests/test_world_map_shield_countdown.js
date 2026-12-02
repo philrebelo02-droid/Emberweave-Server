@@ -29,6 +29,7 @@ assert.equal(face.textContent,'2');assert.equal(btn.dataset.active,undefined);as
 assert.match(body.innerHTML,/shUse/);assert.equal(writes,2,'expiry swaps the dialog to owned shields once');
 use.onclick();assert.equal(activated,1,'existing shield action remains wired');
 tick();assert.equal(writes,2);
+ctx.G.shieldItems=3;tick();assert.equal(writes,3,'inventory refreshes after a pending shop purchase');assert.match(body.innerHTML,/<b>3<\/b>/);
 body.isConnected=false;tick();assert.equal(cleared,1);
 visible=false;assert.doesNotThrow(()=>ctx.wmTickShieldButton());
 assert.match(page,/setInterval\(\(\)=>\{ wmTickCityProtection\(\); wmTickShieldButton\(\);[^}]*\},1000\)/);

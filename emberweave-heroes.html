@@ -33474,10 +33474,10 @@ function wmTickShieldButton(){
 }
 // Shield: activate a 12h protection consumable (bought in the guild shop)
 let wmShieldActivation=null;
-function openShield(){ const s=modalShell();
-  let shownActive=false;
+function openShield({focusBuy=false}={}){ const s=modalShell();
+  let shownActive=false, shownItems=0;
   const render=({active,ms})=>{
-  shownActive=active;
+  shownActive=active; shownItems=G.shieldItems||0;
   s.body.innerHTML=`<div style="font-weight:800;margin-bottom:6px">${statusIcon('shield')} ${ewT('gshop.protection_shield')}</div>
     <div style="font-size:12px;color:#8b98a9;margin-bottom:10px">${ewT('gshop.shield_desc',{b:'<b>',eb:'</b>'})}</div>
     ${active?`<div id="shActiveLeft" style="text-align:center;color:#5ee89b;font-weight:800;padding:10px">${ewT('gshop.active_left',{t:fmtDur(ms)})}</div>`
@@ -33508,13 +33508,14 @@ function openShield(){ const s=modalShell();
     };
   }
   else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
-  const b=s.body.querySelector('#shBuy'); if(b)b.onclick=openGuildShop;
+  const b=s.body.querySelector('#shBuy'); if(b)b.onclick=()=>openGuildShop({returnToShield:true});
   };
   render(wmShieldStatus());
+  if(focusBuy) (s.body.querySelector('#shBuy')||s.ov?.querySelector('button'))?.focus({preventScroll:true});
   const clock=setInterval(()=>{
     if(!s.body.isConnected){ clearInterval(clock); return; }
     const shield=wmShieldStatus();
-    if(shownActive!==shield.active){ render(shield); return; }
+    if(shownActive!==shield.active||(!shield.active&&shownItems!==(G.shieldItems||0))){ render(shield); return; }
     const left=s.body.querySelector('#shActiveLeft');
     if(left){
       const text=ewT('gshop.active_left',{t:fmtDur(shield.ms)});
@@ -33523,8 +33524,19 @@ function openShield(){ const s=modalShell();
   },1000);
 }
 // Guild shop modal (world-map Shield button) — reuses the level-scaled catalogue
-function openGuildShop(){ const s=modalShell(); s.body.innerHTML='<div style="font-weight:800;margin-bottom:8px">'+statusIcon('shield')+' '+ewT('gshop.title')+'</div>';
-  const c=document.createElement('div'); s.body.appendChild(c); renderGuildShopInto(c); }
+function openGuildShop({returnToShield=false}={}){
+  const s=modalShell(), token=ACC.token;
+  s.body.innerHTML='<div style="font-weight:800;margin-bottom:8px">'+statusIcon('shield')+' '+ewT('gshop.title')+'</div>'+
+    (returnToShield?'<button type="button" class="btn sm secondary" id="wmShieldShopBack" style="margin-bottom:8px">'+escapeHTML(ewT('common.back'))+'</button>':'');
+  const c=document.createElement('div'); s.body.appendChild(c); renderGuildShopInto(c);
+  if(!returnToShield)return;
+  s.ov.id='wmShieldShop'; s.ov.setAttribute('role','dialog'); s.ov.setAttribute('aria-modal','true'); s.ov.setAttribute('aria-label',ewT('gshop.title'));
+  const back=()=>{ if(!s.ov.isConnected)return; s.close(); if(state==='world'&&ACC.token===token)openShield({focusBuy:true}); };
+  const button=s.body.querySelector('#wmShieldShopBack'); button.onclick=back; button.focus({preventScroll:true});
+  const close=s.ov.querySelector('button'); close.setAttribute('aria-label',ewT('common.close')); close.onclick=back;
+  s.ov.onclick=e=>{if(e.target===s.ov)back();};
+  s.ov.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();back();}});
+}
 
 /* ---------------------------- Guild chat (mock) --------------------------- */
 const GUILD_NAME='Emberweave';
@@ -33608,7 +33620,9 @@ const GUILD_SHOP=[
   {name:'Academy Scroll',desc:'Takes 1 hour off Academy research',cost:300,server:'gshop:15',daily:true,open:true,give:()=>{ academySync(); }},
 ];
 const GUILD_SHOP_TXT=[()=>[ewT('gshop.protection_shield'),ewT('gshop.d_shield')],()=>[ewT('gshop.gold_cache'),ewT('gshop.d_gold',{n:'5,000'})],()=>[ewT('gshop.diamond_pouch'),ewT('gshop.d_diamonds',{n:'50'})],()=>[ewT('gshop.stamina_refill'),ewT('gshop.d_stamina')],()=>[ewT('gshop.arena_coins',{n:'2000'}),ewT('gshop.d_arena',{n:'2,000'})],()=>[ewT('gshop.equip_pieces'),ewT('gshop.d_pieces')],()=>[ewT('gshop.great_gold_cache'),ewT('gshop.d_gold',{n:'15,000'})],()=>[ewT('gshop.resource_crate'),ewT('gshop.d_resources')],()=>[ewT('gshop.diamond_chest'),ewT('gshop.d_diamonds',{n:'150'})],()=>[ewT('gshop.shield_pack',{n:'3'}),ewT('gshop.d_shields',{n:'3'})],()=>[ewT('gshop.arena_coins',{n:'6000'}),ewT('gshop.d_arena',{n:'6,000'})],()=>[ewT('gshop.treasure_vault'),ewT('gshop.d_gold',{n:'50,000'})],()=>[ewT('wover.tele_scroll'),ewT('gshop.d_teleport')],()=>[ewT('gshop.wild_scroll'),ewT('gshop.d_wild')],()=>[ewT('wish.attack_card'),ewT('wish.attack_card_desc')],()=>[ewT('gshop.academy_scroll'),ewT('gshop.d_academy_scroll')]];   // v1271 LANGUAGES: what the shop SHOWS for GUILD_SHOP[i] (the catalogue above stays English data - tests/test_guild_shop.js reads it)
+const guildShopPurchases=new Set();
 function renderGuildShopInto(el){
+  const owner=ACC.token, account=ACC.id||owner;
   if(!G.guild){ el.innerHTML='<div class="panel" style="font-size:12px;color:#8b98a9">'+ewT('gshop.join_first')+'</div>'; return; }
   const coins=G.guildCoins||0, slots=guildShopSlots();
   el.innerHTML=`<div style="font-size:11px;color:#8b98a9;margin-bottom:8px">${ewT('gshop.spend',{coins:uiIcon('res-guild-coins')+' <b style="color:#ffd45e">'+coins+'</b>',n:'<b>'+slots+'</b>',lv:guildLevel()})}</div>`+   /* v1014 (Guild #13): '(more each level)' hint removed */
@@ -33624,7 +33638,9 @@ function renderGuildShopInto(el){
      The spend now goes to the server FIRST and the goods are only handed over once it succeeds. */
   el.querySelectorAll('[data-buy]').forEach(btn=>btn.onclick=async()=>{
     const it=GUILD_SHOP[+btn.dataset.buy]; if(!it || (G.guildCoins||0)<it.cost) return;
-    if(btn.disabled) return; btn.disabled=true;
+    const order=account+':'+btn.dataset.buy;
+    if(btn.disabled||!el.isConnected||ACC.token!==owner||guildShopPurchases.has(order)) return;
+    guildShopPurchases.add(order); btn.disabled=true;
     try{
       if(ACC.token){
         /* 31 Aug — a SERVER item is now one atomic purchase. The old order spent the guild coins
@@ -33633,18 +33649,21 @@ function renderGuildShopInto(el){
            after the coins were already gone. /api/shop/buy 'pieces_guild' takes the coins and hands
            over the materials in the same write, so nothing can be charged without delivery. */
         if(it.server){
-          const rk='gshopbuy:'+it.server, b2=await api('/api/shop/buy','POST',{what:it.server,requestId:shopRid(rk)}); shopRidDone(rk,b2);   /* Grok bug hunt 12 Nov: same id on a retap after a lost reply (was uid8 per tap = a second charge) */
+          const rk='gshopbuy:'+account+':'+it.server, b2=await api('/api/shop/buy','POST',{what:it.server,requestId:shopRid(rk)}); shopRidDone(rk,b2);   /* Grok bug hunt 12 Nov: same id on a retap after a lost reply (was uid8 per tap = a second charge) */
+          if(ACC.token!==owner)return;
           if(!b2||!b2.ok){ bannerMsg(langMsg(b2&&b2.error)||ewT('gshop.no_stock')); ledgerSync(); return; }
           if(b2.ledger) adoptLedger(b2.ledger);
           try{ const gt=b2.got||{}; if(gt.teleScrolls) G.teleScrolls=(G.teleScrolls|0)+gt.teleScrolls; if(gt.wildScrolls) G.wildScrolls=(G.wildScrolls|0)+gt.wildScrolls; if(gt.acadScrollsHeld!=null) G.acadScrolls=gt.acadScrollsHeld|0; saveG(); }catch(_){}   /* v1391: the world view re-reads them on its next sync */
         } else {
           const r=await api('/api/tx/spend','POST',{what:'guildCoins',amount:it.cost,reason:'guildshop',requestId:uid8()});
+          if(ACC.token!==owner)return;
           if(!r||!r.ok){ bannerMsg(langMsg(r&&r.error)||ewT('gshop.refused')); ledgerSync(); return; }
           adoptLedger(r.ledger);
         }
       } else { G.guildCoins-=it.cost; }
-      it.give(); saveG(); updateHubChrome(); renderGuildShopInto(el);
-    } finally { btn.disabled=false; }
+      it.give(); saveG(); updateHubChrome(); if(el.isConnected)renderGuildShopInto(el);
+    } catch(e){ if(ACC.token===owner&&el.isConnected)bannerMsg(ewT('net.connection_lost')); }
+    finally { guildShopPurchases.delete(order); btn.disabled=false; }
   });
 }
 // ---- EMBASSY: guild-wide perks that scale with guild level (only while you're in a guild) ----
@@ -39455,7 +39474,7 @@ window.addEventListener('keydown',e=>{
   if(e.key!=='Escape'&&e.key!=='Backspace') return;
   if(e.ctrlKey||e.metaKey||e.altKey||kbTyping(e)) return;
   // Let focused dialogs and an open roster filter close themselves first.
-  if(e.key==='Escape'&&(e.target?.closest?.('#mapMineSearch,#mapCoordSearch,#wmBookmarks')||
+  if(e.key==='Escape'&&(e.target?.closest?.('#mapMineSearch,#mapCoordSearch,#wmBookmarks,#wmShieldShop')||
     e.target?.closest?.('#heroList .ewDD')?.querySelector('.ewDDm:not([hidden])'))) return;
   if(!(ACC&&ACC.token)) return; try{ if(authGateOpen()) return; }catch(err){}
   if(e.key==='Backspace') e.preventDefault();   // the browser never goes back in history
