@@ -26541,7 +26541,11 @@ function openStageModal(i,mode,_srvRedraw){   /* _srvRedraw: v1455 lockdown - th
   const _stg=STAGE_CACHE[mode+':'+i];
   // v257: always refresh — the stage data is static but YOUR power changes every time you level,
   // ascend a glyph or temper gear, and the panel must never show a stale reading.
-  if(ACC.token&&!_srvRedraw){ api('/api/campaign/stage?mode='+mode+'&node='+i).then(r=>{ if(r&&r.stage){ STAGE_CACHE[mode+':'+i]=r.stage;
+  const _smVisit=window._smVisit={token:ACC.token};
+  if(ACC.token&&!_srvRedraw){ api('/api/campaign/stage?mode='+mode+'&node='+i).then(r=>{
+    /* A stage key alone also matches a reopened card. Do not apply an older visit's reply or account values. */
+    if(window._smVisit!==_smVisit||ACC.token!==_smVisit.token||!document.getElementById('stageModal')?.classList.contains('active')) return;
+    if(r&&r.stage){ STAGE_CACHE[mode+':'+i]=r.stage;
     STAGE_POWER[i]=r.yourPower|0; if(r.ladderMinLevel) window.GLYPH_MIN_LEVEL=r.ladderMinLevel;
     STAGE_GATE[i]={gate:r.bossLevelGate|0, lvl:r.playerLevel|0};
     if(r.runsLeft!=null){ try{ const sd=stageDaily(); sd.n[mode+':'+i]=Math.max(0,ELITE_BOSS_DAILY-(r.runsLeft|0)); }catch(e){} }   /* v1015 (re-audit Arena N7): the server's count of today's rewarded runs wins */
@@ -26601,7 +26605,7 @@ function openStageModal(i,mode,_srvRedraw){   /* _srvRedraw: v1455 lockdown - th
     document.getElementById('smSweepXGo').onclick=go; inp.onkeydown=e=>{ if(e.key==='Enter') go(); }; try{ inp.focus(); inp.select(); }catch(e){} };
   const swN=body.querySelector('#smSweepN'); if(swN) swN.onclick=()=>{ const n=+swN.dataset.n||0; if(n>0) sweepStage(i,n,mode); };
 }
-function closeStageModal(){ window.SM_KEY=null; window._smReceipt=null; document.getElementById('stageModal').classList.remove('active'); }
+function closeStageModal(){ window.SM_KEY=null; window._smReceipt=null; window._smVisit=null; document.getElementById('stageModal').classList.remove('active'); }
 // Sweep a cleared stage `times` times (default 1). A ×10 sweep runs as many as the stamina bar
 // can actually pay for and says how many it ran, rather than refusing the whole batch at 9/10.
 /* v253 (visual audit #1/#2): ONE reward vocabulary. Guaranteed named items on top with icon + exact
