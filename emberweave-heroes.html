@@ -30256,14 +30256,16 @@ const ARENA_SHOP=[
   {id:'gold1',  get name(){ return t('ashop.gold_cache'); },      icon:hudIcon('gold'), cost:120, earn:()=>({what:'gold',amount:5000,reason:'arenashop'}), give:()=>{G.gold+=5000;},    get desc(){ return t('ashop.gold_desc',{n:(5000).toLocaleString()}); }},
   {id:'gems1',  get name(){ return t('ashop.diamond_pouch'); },   icon:hudIcon('gem'), cost:300, earn:()=>({what:'gems',amount:40,reason:'arenashop'}), give:()=>{G.gems+=40;},      get desc(){ return t('ashop.gems_desc',{n:40}); }},
 ];
+const arenaShopPending=new Set();
 function renderArenaShop(){
+  const token=ACC.token, account=ACC.id, owns=()=>ACC.token===token&&ACC.id===account;
   const b=document.getElementById('arenaShopBody');
   b.innerHTML=`<div class="panel" style="text-align:center"><div style="font-weight:800;font-size:16px">${uiIcon('shop')} ${t('title.arena_shop')}</div>
       <div style="font-size:12px;color:#8b98a9;margin-top:4px">${t('ashop.spend',{coins:uiIcon('res-arena-coins')+' <b style="color:#ffd45e">'+(G.arenaCoins||0)+'</b>'})}</div></div>
     <div class="panel" id="arenaShopList"></div>
     <div id="arenaShopMsg" style="font-size:12px;color:#ffd45e;text-align:center;min-height:16px"></div>`;
   const list=b.querySelector('#arenaShopList');
-  ARENA_SHOP.forEach(it=>{ const can=(G.arenaCoins||0)>=it.cost;
+  ARENA_SHOP.forEach(it=>{ const can=(G.arenaCoins||0)>=it.cost, key=(account||token)+`:`+it.id;
     const row=document.createElement('div'); row.style='display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-bottom:1px solid #222b40';
     row.innerHTML=`<div style="display:flex;align-items:center;gap:6px">${it.hero?`<span style="display:inline-block;vertical-align:middle">${heroIcon(it.hero,26)}</span>`:`<span style="font-size:20px">${it.icon}</span>`} <div><b>${it.name}</b><div style="font-size:10px;color:#8b98a9">${it.desc}</div></div></div><button class="btn sm" ${can?'':'disabled'}>${uiIcon('res-arena-coins')} ${it.cost}</button>`;
     const _abtn=row.querySelector('button');
@@ -30273,21 +30275,25 @@ function renderArenaShop(){
        are deliberately NOT stripped from the save — stayed spent. The grant now goes to the server
        FIRST and the coins are debited only once it is booked, so a refused or failed purchase can no
        longer burn coins. Offline (no account token) keeps the old local give(). */
-    _abtn.onclick=async()=>{ if((G.arenaCoins||0)<it.cost)return; if(_abtn.disabled)return;
+    _abtn.onclick=async()=>{
+      if(!owns()||state!=='arenaShop'||!_abtn.isConnected||(G.arenaCoins||0)<it.cost||_abtn.disabled||arenaShopPending.has(key))return;
       /* v1359 (night smoke): the result line (#arenaShopMsg) sits under the list, off screen on phones - "sold out" / "stamina is already full" were never seen. It also shows as a banner. */
-      const _msg=()=>{ const el=document.getElementById('arenaShopMsg'); return { set textContent(s){ if(el) el.textContent=s; if(s) try{ bannerMsg(s); }catch(e){} } }; };
+      const _msg=()=>{ const el=state==='arenaShop'?document.getElementById('arenaShopMsg'):null; return { set textContent(s){ if(el) el.textContent=s; if(s) try{ bannerMsg(s); }catch(e){} } }; };
       const e=(typeof it.earn==='function')?it.earn():null;
       if(e&&!(e.amount>0)){ const m0=_msg(); if(m0)m0.textContent=e.empty||t('ashop.nothing'); return; }
-      _abtn.disabled=true;
+      arenaShopPending.add(key); _abtn.disabled=true;
       try{
-        if(ACC.token){ const rk='ashop:'+it.id, r=await api('/api/arena/shop','POST',{item:it.id,requestId:shopRid(rk)}); shopRidDone(rk,r);   /* Grok bug hunt 12 Nov: one requestId per item until a definite answer (Market #7 / v1010) - a retap after a lost reply got a NEW id and paid twice */   /* v1079 (scan #2): the server spends ITS arena coins and grants the goods in one write */
+        if(token){
+          const rk='ashop:'+key, r=await api('/api/arena/shop','POST',{item:it.id,requestId:shopRid(rk)});
+          if(!resultReplyLost(r))shopRidDone(rk,r);
+          if(!owns())return;
           if(!r||!r.ok){ const m1=_msg(); if(m1)m1.textContent=(r&&r.error&&langMsg(r.error))||t('ashop.deliver_fail'); if(r&&r.ledger)adoptLedger(r.ledger); return; }
           if(r.ledger) adoptLedger(r.ledger); }
         else { if(it.give) it.give(); G.arenaCoins-=it.cost; }
-        saveG(); updateHubChrome(); renderArenaShop();
+        saveG(); updateHubChrome(); if(state==='arenaShop')renderArenaShop();
         const m2=_msg(); if(m2)m2.textContent=t('ashop.purchased',{item:it.name});
-      }catch(_e){ const m3=_msg(); if(m3)m3.textContent=t('ashop.buy_fail'); }
-      finally{ try{ _abtn.disabled=false; }catch(_e2){} }
+      }catch(_e){ if(!owns())return; const m3=_msg(); if(m3)m3.textContent=t('ashop.buy_fail'); }
+      finally{ arenaShopPending.delete(key); _abtn.disabled=false; }
     };
     list.appendChild(row); });
 }
