@@ -32,7 +32,7 @@ now=2500;tick();
 assert(retreat.hidden);assert.match(label(cityLine),/march\.awaiting_result/);
 now=3200;tick();assert.match(label(mineLine),/march\.awaiting_result/);
 rows=[{...mine,resultPending:false},attack];tick();assert.match(label(mineLine),/march\.returning_dot 800/);
-rows=[attack];tick();assert(mineLine.hidden);
+rows=[attack];tick();assert(!box.children.includes(mineLine)||mineLine.hidden,'a finished march is no longer visible');
 assert.equal(requests,1,'display ticks do not poll the server');
 box.isConnected=false;tick();assert(cleared);
 console.log('Server trip clocks show mining phases and advance in place');

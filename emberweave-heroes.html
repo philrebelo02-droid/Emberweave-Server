@@ -31412,7 +31412,11 @@ function healOrphanMines(){ if(_orphanMineBusy||!ACC.token) return; const cache=
   }).catch(()=>{ _orphanMineBusy=false; }); }
 function drawServerMarchInfo(body,local){
   const box=document.createElement('div');box.style.cssText='font-size:12px;margin-top:12px;padding-top:8px;border-top:1px solid #33405e';body.appendChild(box);
-  let clocks=[];
+  let clocks=[], shownKey;
+  const known=new Set(local.map(m=>m.serverMineId||m.serverCityId).filter(Boolean)), pendingRecall=new Set();
+  const read=()=>worldMarchCache()?.state();
+  const extraRows=s=>s?.loaded?s.rows.filter(m=>!known.has(m.id)):[];
+  const listKey=(s,rows)=>JSON.stringify([!!s?.loaded,!!s?.failed,rows.map(m=>m.id)]);
   const statusAt=(m,now)=>{
     if(now>=m.arriveAt){
       if(m.stationed||m.phase==='stationed') return ewT('march.stationed');
@@ -31426,32 +31430,39 @@ function drawServerMarchInfo(body,local){
     }
     return ewT('march.ready_in',{t:fmtDur(m.arriveAt-now)});
   };
-  const render=()=>{if(!box.isConnected)return;clocks=[];const cache=worldMarchCache(),s=cache&&cache.state();box.replaceChildren();
+  const render=(s=read(),extra=extraRows(s))=>{if(!box.isConnected)return;
+    const focused=clocks.find(x=>x.button&&x.button===document.activeElement)?.id;
+    clocks=[]; shownKey=listKey(s,extra); box.replaceChildren();
     const title=document.createElement('div');title.textContent=ewT('march.server_trips');title.style.fontWeight='800';box.appendChild(title);
     if(!s||!s.loaded){const line=document.createElement('div');line.textContent=s&&s.failed?ewT('march.trips_failed'):ewT('march.trips_loading');box.appendChild(line);return;}
-    const known=new Set(local.map(m=>m.serverMineId||m.serverCityId).filter(Boolean));const extra=s.rows.filter(m=>!known.has(m.id));
     if(!extra.length){const line=document.createElement('div');line.textContent=ewT('march.no_extra_trips');box.appendChild(line);}
     for(const m of extra){const line=document.createElement('div');const name=m.kind==='mine'?ewT('march.srv_mine',{n:m.level,res:m.resource?mnResName(m.resource):''}):m.siteName?ewT(m.garrison?'march.l_garrison':'march.l_sieging',{name:siegeSiteDisplayName(m.siteName,m.siteId)}):ewT('march.city_march');   /* v1455 lockdown (citywall-watchtower "Target names") */
       const label=document.createElement('span'); label.textContent=name+' — '+statusAt(m,s.now);
       line.appendChild(label); line.style.padding='5px 0'; box.appendChild(line);
       const clock={line,label,name,id:m.id,button:null}; clocks.push(clock);
       if(m.kind==='city'&&m.resultPending&&s.now<m.arriveAt){const btn=document.createElement('button');clock.button=btn;btn.textContent='↩ '+ewT('march.retreat');btn.className='btn xs secondary';btn.style.minHeight='44px';btn.onclick=async()=>{
-        if(btn.disabled) return;
-        btn.disabled=true;
+        if(btn.disabled||pendingRecall.has(m.id)) return;
+        pendingRecall.add(m.id); btn.disabled=true;
         try{
           const recalled=await recallServerCity(m.id);
           if(recalled&&box.isConnected) render();
         }catch(e){ if(box.isConnected) bannerMsg(ewT('march.recall_unconfirmed')); }
-        finally{ btn.disabled=false; }
-      };line.appendChild(btn);}}
+        finally{
+          pendingRecall.delete(m.id); btn.disabled=false;
+          const current=clocks.find(x=>x.id===m.id)?.button;
+          if(current) current.disabled=false;
+        }
+      };btn.disabled=pendingRecall.has(m.id);line.appendChild(btn);
+        if(focused===m.id&&!btn.disabled) btn.focus({preventScroll:true});}}
     if(s.failed){const line=document.createElement('div');line.textContent=ewT('march.refresh_failed');box.appendChild(line);}
   };
-  render();syncWorldMarches(true).then(render);
+  render();syncWorldMarches(true).then(()=>render());
   const timer=setInterval(()=>{
     if(!box.isConnected){clearInterval(timer);return;}
-    if(!clocks.length) return;
-    const s=worldMarchCache()?.state(); if(!s?.loaded) return;
-    const active=new Map(s.rows.map(m=>[m.id,m]));
+    const s=read(), extra=extraRows(s);
+    if(listKey(s,extra)!==shownKey){ render(s,extra); return; }
+    if(!s?.loaded||!clocks.length) return;
+    const active=new Map(extra.map(m=>[m.id,m]));
     for(const {id,line,label,name,button} of clocks){
       const m=active.get(id); line.hidden=!m; if(!m) continue;
       const text=name+' — '+statusAt(m,s.now);
