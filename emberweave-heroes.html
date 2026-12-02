@@ -22971,8 +22971,21 @@ async function skyMarch(lane){ if(SKY.busy)return; SKY.busy=true;
   SKYFALL_VIEW=null;   /* v1458 - the board redraws from the new status, so this march plays on it */
   await skyStatus(); renderGuild();
 }
-async function skyClaim(){ const r=await apiOnce('skyclaim','/api/guild-war/claim-reward',{}); if(r&&r.busy) return;   /* v1009: one claim at a time, one requestId */
-  bannerMsg(r&&r.ok?(uiIcon('gift')+' '+t('skyfall.claim_coins',{n:r.amount,tier:r.tier})):(r&&r.error==='offline')?t('net.connection_lost'):(escapeHTML(langMsg((r&&r.error))||'')||t('skyfall.claim_failed'))); await skyStatus(); renderGuild(); }
+async function skyClaim(){
+  const token=ACC.token, player=ACC.id, owns=()=>ACC.token===token&&ACC.id===player;
+  if(!token)return;
+  let r;
+  try{r=await apiOnce('skyclaim:'+player,'/api/guild-war/claim-reward',{},owns);}catch(e){r={error:'offline'};}
+  if(!owns()||r?.busy||r?.cancelled)return;
+  if(r?.ok&&Number.isFinite(r.coins)){
+    ACC.coins=G.arenaCoins=Math.max(0,r.coins|0); saveGLocalOnly(); updateHubChrome();
+  }
+  bannerMsg(r?.ok?(uiIcon('gift')+' '+t('skyfall.claim_coins',{n:r.amount,tier:r.tier})):
+    (!r||r.error==='offline')?t('net.connection_lost'):(escapeHTML(langMsg(r.error)||'')||t('skyfall.claim_failed')));
+  if(state!=='guild'||guildTab!=='war')return;
+  try{await skyStatus();}catch(e){}
+  if(owns()&&state==='guild'&&guildTab==='war')renderGuild();
+}
 /* v267 (80/20 §8): "an understandable post-war summary" — the server keeps a full event log per
    match; this turns it into a readable account of how the war was actually won. */
 function skyWarSummaryHTML(m){
