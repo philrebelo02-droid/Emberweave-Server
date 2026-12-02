@@ -32900,7 +32900,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
   ov.style.cssText='position:fixed;inset:0;background:rgba(6,9,14,.72);display:flex;align-items:center;justify-content:center;z-index:20000;padding:16px';
   document.body.appendChild(ov); const close=()=>ov.remove(); ov.addEventListener('click',e=>{ if(e.target===ov) close(); });
   /* v1249 (Phil: the World Tree and the oases are taken only during the World Tree event): the panel says so and Attack stays off */
-  let _evOff=null;
+  let _evOff=null, viewingGarrison=false;
   if(site.kind==='tree'||site.kind==='oasis'){
     ov.innerHTML=`<div style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:16px;width:100%;max-width:280px;text-align:center" aria-busy="true">
       <div role="status">${ewT('common.loading')}</div>
@@ -32913,6 +32913,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
     if(!ov.isConnected) return;
   }
   const render=()=>{ if(!ov.isConnected) return;
+    viewingGarrison=false;
     ov._refreshLanguage=render;
     const focused=ov.contains(document.activeElement)?document.activeElement.id:'';
     const castle=myCastlePos(), d=S.distance(castle,site), h=S.holderOf(_siegeState,site.id), me={id:_siegeState.myId||ACC.id,guildId:siegeViewerGuild()};
@@ -32948,7 +32949,9 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
     if(focused) ov.querySelector('#'+focused)?.focus({preventScroll:true});
   };
   /* v1237 View Garrison: every line in the site - owner, heroes, power; Return on your own lines (it marches home, the count drops) */
-  const viewGarrison=()=>{ if(!ov.isConnected) return; const h=S.holderOf(_siegeState,site.id), lines=(h&&Array.isArray(h.garrison))?h.garrison:[];
+  const viewGarrison=()=>{ if(!ov.isConnected) return; viewingGarrison=true;
+    const current=document.activeElement, focusInside=ov.contains(current), focusedReturn=focusInside?current.dataset.return:null;
+    const h=S.holderOf(_siegeState,site.id), lines=(h&&Array.isArray(h.garrison))?h.garrison:[];
     const hn=k=>(HERO_TYPES[k]&&HERO_TYPES[k].name)||k;
     const relabel=[];
     ov.innerHTML=`<div style="background:#141b2b;border:1px solid #33405e;border-radius:14px;padding:16px;width:100%;max-width:340px;max-height:calc(var(--ew-game-height,100vh) * 0.86);overflow:auto;box-shadow:0 12px 40px #000b">
@@ -32972,19 +32975,28 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
           if(b.disabled) return;
           b.disabled=true;
           try{
-            if(!await recallServerCity(l.marchId)||!b.isConnected) return;
+            if(!await recallServerCity(l.marchId)||!ov.isConnected||!viewingGarrison) return;
             await siegeRefresh();
-            if(b.isConnected) viewGarrison();
-          }catch(e){ if(b.isConnected) bannerMsg(ewT('march.refresh_failed')); }
+            if(viewingGarrison) refresh();
+          }catch(e){ if(ov.isConnected&&viewingGarrison) bannerMsg(ewT('march.refresh_failed')); }
           finally{ b.disabled=false; }
         }; row.appendChild(b); }
       list.appendChild(row); }
-    ov.querySelector('#sgBack').onclick=()=>render();
+    const back=ov.querySelector('#sgBack'); back.onclick=()=>render();
     ov._refreshLanguage=()=>{ relabel.forEach(update=>update()); };
     ov._refreshLanguage();
+    if(focusInside){
+      const sameLine=focusedReturn&&[...list.querySelectorAll('[data-return]')].find(b=>b.dataset.return===focusedReturn);
+      (sameLine||back).focus({preventScroll:true});
+    }
   };
-  ov._viewGarrison=viewGarrison; ov._refreshSiege=render;
-  render(); await siegeRefresh(); if(ov._refreshLanguage===render) render(); }
+  const refresh=()=>{
+    if(!ov.isConnected) return;
+    const h=S.holderOf(_siegeState,site.id), me={id:_siegeState.myId||ACC.id,guildId:siegeViewerGuild()};
+    if(viewingGarrison&&ACC.token&&h&&S.ownedBy(h,me)) viewGarrison(); else render();
+  };
+  ov._viewGarrison=viewGarrison; ov._refreshSiege=refresh;
+  render(); await siegeRefresh(); refresh(); }
 function openWorldTreeMenu(){ closeCityMenu();const actions=worldTreeActionsUI();if(actions){actions.open('tree');return;} const inner=document.getElementById('wzoneInner'); if(!inner)return;
   const pop=document.createElement('div'); pop.className='citymenu'; pop.style.left='50%'; pop.style.top='50%'; pop.style.transform='translate(-50%,-140%)'; pop.style.zoom=(1/worldZoom);
   pop.innerHTML=`<div class="cm-t">${escapeHTML(ewT('world2.world_tree'))}</div><div style="font-size:10px;color:#8b98a9;padding:2px 4px 4px">${ewT('wmap.tree_heart')}</div><button class="cm-b" data-a="wtattack">${statusIcon('attack')} ${ewT('castle.attack')} · ${hudIcon('lock')} ${ewT('wmap.coming_soon')}</button>`;
