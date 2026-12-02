@@ -21952,13 +21952,16 @@ function vaultSelectHeroes(){ CUR={mode:'vault'}; teamCtx='campaign'; menuReturn
    and takes ITS damage figure. The boss is one authored wave of one unit. */
 function raidSelectHeroes(){ CUR={mode:'graid'}; teamCtx='campaign'; menuReturn='guild'; show('menu'); }
 async function raidLaunch(){
-  const _rctx=_startCtx();   /* Grok bug hunt 12 Nov: the squad screen this start belongs to */
+  const context=_startCtx(), cur=CUR, token=ACC.token, player=ACC.id, guild=G.guild?.id;
+  const owns=()=>state==='menu'&&_startCtx()===context&&CUR===cur&&ACC.token===token&&ACC.id===player&&G.guild?.id===guild;
   let sq=squadFor('graid').slice(0,TEAM_SIZE*2);
-  if(!sq.length) return;
-  if(!ACC.token){ bannerMsg(t('raid.sign_in')); return; }
-  const st=await apiOnce('graidstart','/api/guild/raid/start',{heroIds:sq});   /* v1008: one requestId, re-sent on a lost reply */
-  if(state!=='menu' || _rctx!==_startCtx()) return;   /* left the raid squad screen during the round-trip: never land in a fight the player backed out of (the server keeps the open fight; the next Battle resumes it) */
-  if(st&&st.busy) return;
+  if(!sq.length)return;
+  if(!token){bannerMsg(t('raid.sign_in'));return;}
+  if(!owns())return;
+  let st;
+  try{st=await apiOnce('graidstart:'+player,'/api/guild/raid/start',{heroIds:sq},owns);}
+  catch(e){st={error:'offline'};}
+  if(!owns()||st?.busy||st?.cancelled)return; // never reopen a backed-out or previous account fight
   if(!st||st.error){ bannerMsg(st&&st.error==='offline'?t('net.connection_lost'):(escapeHTML(langMsg((st&&st.error))||'')||t('raid.unreachable'))); return; }
   if(st.resumed&&Array.isArray(st.heroIds)&&st.heroIds.length) sq=st.heroIds.slice(0,TEAM_SIZE*2);   /* an open fight comes back with ITS squad */
   if(st.raid) graidAdopt(st.raid);
