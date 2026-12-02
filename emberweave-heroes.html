@@ -30365,7 +30365,7 @@ function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow
     const fullAt=+W.fullAt||Date.now()+Math.max(0,+W.fullInMs||0);
     const update=()=>{
       const now=Date.now(), remaining=freeAt-now;
-      free.disabled=busy||now>=fullAt||remaining>0;
+      free.disabled=busy||!!W.graceUntil||now>=fullAt||remaining>0;
       wait.hidden=remaining<=0; wait.textContent=remaining>0?t('wall.free_repair_wait',{t:wallFreeClock(remaining)}):'';
     };
     free.onclick=async()=>{
@@ -30394,7 +30394,7 @@ function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow
   const rp=panel.querySelector('#wdRepair'); if(rp){
     const token=ACC.token;
     if(wallPaidRepair?.token!==token) wallPaidRepair={token,requestId:null,busy:false};
-    const pending=wallPaidRepair, unavailable=pct>=100||gems<W.repairCost;
+    const pending=wallPaidRepair, unavailable=!!W.graceUntil||pct>=100||gems<W.repairCost;
     pending.button=rp;
     pending.update=()=>{ rp.disabled=pending.busy||(!pending.requestId&&unavailable); };
     pending.update();
@@ -32367,6 +32367,7 @@ function pvpReportMail(r){
   if(r.kind==='shield-blocked'){ return {from:r.from,subj:ewT('march.shield_held_vs',{name:r.from}),body:(when?ewT('march.shield_turned_at',{name:r.from,t:when}):ewT('march.shield_turned',{name:r.from}))}; }   /* v1097 (sweep #11) */
   if(r.kind==='garrison-report'){ return {from:r.from,subj:(r.held?'{i:s:shield} '+ewT('siege.garrison_held',{name:(r.to||'?')}):'{i:u:warning} '+ewT('siege.garrison_lost',{name:(r.to||'?')})),body:(when?ewT('march.attacked_at',{a:r.from,b:(r.to||'?'),t:when}):ewT('march.attacked',{a:r.from,b:(r.to||'?')}))+' '+(r.held?ewT('siege.garrison_held_body'):ewT('siege.garrison_broke_body'))}; }   /* v1237 */
   if(r.kind==='defend-report'){ return {from:r.from,subj:ewT('march.defenders_fought',{name:(r.to||'?')}),body:(when?ewT('march.attacked_at',{a:r.from,b:(r.to||'?'),t:when}):ewT('march.attacked',{a:r.from,b:(r.to||'?')}))+' '+(r.won?ewT('march.def_lost',{hut:ewT('bld.witches_hut')}):ewT('march.def_helped',{hut:ewT('bld.witches_hut')}))}; }   /* v1097 (sweep #12) */
+  if(r.kind==='wall-grace-relocated') return {from:r.from,subj:'{i:u:warning} '+ewT('wall.dur_fell_subj',{name:r.from}),body:ewT('wall.dur_fell_body',{x:r.newLoc?.x??'?',y:r.newLoc?.y??'?'})};
   if(r.unverified) return {from:r.from,subj:'{i:u:warning} '+ewT('march.unverified_report',{name:r.from}),
     body:(when?ewT('march.old_report_at',{name:r.from,t:when}):ewT('march.old_report',{name:r.from}))};
   if(r.won) return {from:r.from,subj:'{i:u:warning} '+(r.wallFell?ewT('wall.dur_fell_subj',{name:r.from}):ewT('march.raided_your_castle',{name:r.from})),body:(when?ewT('march.broke_through_at',{name:r.from,t:when}):ewT('march.broke_through',{name:r.from}))+(r.wallFell?' '+ewT('wall.dur_fell_body',{x:r.newLoc?.x??'?',y:r.newLoc?.y??'?'}):(r.wallPct!=null?' '+ewT('wall.dur_left',{pct:r.wallPct+'%'}):'')),battle:r.battle||undefined};   /* v1323: the wall's durability in the report */

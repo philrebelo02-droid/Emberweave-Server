@@ -1,0 +1,43 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const s=fs.readFileSync(process.argv[2]||'server.js','utf8');
+const a=s.indexOf('const WALL_DUR='),b=s.indexOf('const PATRON_COSTS=',a); assert(a>=0&&b>a);
+const now=1e12, min=60000, hour=60*min; let moves=0, available=true, durable=true;
+const c=vm.createContext({WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:(r,blocked)=>{assert(blocked.has('old'));return available?{region:r,x:10+(++moves),y:10}:null;}},
+  worldBlockedKeys:()=>new Set(),uid:()=>String(moves),PVP_MAIL_KEEP:20,
+  durableCommit(u,key,fn){const draft=JSON.parse(JSON.stringify(u));const r=fn(draft); if(!durable)return {storageFailed:true}; if(r.ok){for(const k of Object.keys(u))delete u[k];Object.assign(u,draft);}return r;}});
+vm.runInContext(s.slice(a,b),c);
+function castle(lastSeen){ return {id:'d',lastSeen,worldLocation:{region:'r',x:1,y:2},wallDur:{pct:6,t:now}}; }
+const offline=castle(now-5*min-1);
+assert.equal(c.wallHit(offline,5,now,0,0,'Raider'),null,'offline zero-wall castle must not immediately move');
+assert.equal(offline.worldLocation.x,1); assert.equal(offline.wallGraceUntil,now+hour);
+assert.equal(c.wallView(offline,now+30*min).pct,0,'wall stays at zero during grace');
+assert.equal(c.wallHit(offline,5,now+30*min,0,0,'Other Raider'),null);
+assert.equal(offline.wallGraceUntil,now+hour,'repeat attacks do not restart the timer');
+assert.equal(c.wallSettleGrace(offline,now+hour-1),null);
+const move=c.wallSettleGrace(offline,now+hour);
+assert.equal(move.x,11); assert.equal(offline.wallDur.pct,100);
+assert.equal(c.wallSettleGrace(offline,now+hour+1),null,'settlement is one-shot');
+c.wallHit(offline,5,now+hour+1,0,0,'Old Raider',now+hour-1); assert.equal(offline.wallDur.pct,100,'march aimed at the pre-relocation castle leaves the rebuilt wall alone');
+c.wallHit(offline,5,now+hour+1,0,0,'New Raider',now+hour+1); assert.equal(offline.wallDur.pct,90,'a new march can damage the rebuilt wall');
+assert.equal(offline.pvpMail.length,1);assert.equal(offline.pvpMail[0].from,'Raider');
+assert.equal(offline.pvpMail[0].wallFell,true);assert.equal(offline.pvpMail[0].newLoc.x,11);
+const returning=castle(now-6*min); c.wallHit(returning,5,now,0,0,'Raider');
+assert.equal(c.wallSettleGrace(returning,now+min,true).x,12,'returning early relocates immediately');
+const active=castle(now-5*min); assert.equal(c.wallHit(active,5,now).x,13,'owner seen within five minutes uses existing instant move');
+assert.equal(moves,3);
+const crowded=castle(now-6*min); c.wallHit(crowded,5,now,0,0,'Raider');
+available=false; assert.equal(c.commitWallGrace(crowded,now+hour).pending,true); assert.equal(crowded.wallGraceUntil,now+hour);
+available=true; durable=false; assert.equal(c.commitWallGrace(crowded,now+hour).storageFailed,true); assert.equal(crowded.worldLocation.x,1);
+durable=true; assert.equal(c.commitWallGrace(crowded,now+hour).ok,true); assert.equal(crowded.pvpMail.length,1);
+assert.equal(c.commitWallGrace(crowded,now+hour+1),null);
+assert.match(s,/for\(const id of wallGraceAccounts\)[\s\S]{0,200}commitWallGrace\(u,now\)/);
+assert.match(s,/if\(me\?\.wallGraceUntil[^\n]+commitWallGrace\(me,Date.now\(\),true\)/);
+const html=fs.readFileSync('emberweave-heroes.html','utf8');
+const i=html.indexOf('function pvpReportMail('), j=html.indexOf('function pvpReportTextSource(',i);
+assert(i>=0&&j>i);
+const ui=vm.createContext({ewT:(k,v)=>k+' '+Object.values(v).join(','), LANG:{cur:'en'}});
+vm.runInContext(html.slice(i,j),ui);
+const report=ui.pvpReportMail(offline.pvpMail[0]);
+assert.match(report.subj,/wall.dur_fell_subj Raider/); assert.equal(report.body,'wall.dur_fell_body 11,10');
+console.log('Wall grace holds offline castles for an hour, avoids repeat moves, and resolves early on return');

@@ -4971,7 +4971,9 @@ function guildJoinCooldown(u,now){
   const retryAt=times[times.length-8]+86400000;
   return {error:'Guild join cooldown.',code:'guild_join_cooldown',retryAt,retryInMs:retryAt-now};
 }
+const wallGraceAccounts=new Set();
 function _adoptUser(id,draft){ const live=DB.users[id];
+  if(draft?.wallGraceUntil) wallGraceAccounts.add(id); else if(live?.wallGraceUntil) wallGraceAccounts.delete(id);
   if(!live||live===draft||typeof live!=='object'){ DB.users[id]=draft; return; }
   for(const k of Object.keys(live)) if(!Object.prototype.hasOwnProperty.call(draft,k)) delete live[k];
   Object.assign(live,draft); DB.users[id]=live; }
@@ -5616,15 +5618,17 @@ function patronWallBonus(u){ try{ const L=patronLevels(ensureLedger(u)); return 
 function wallRegenRate(u){ try{ const L=patronLevels(ensureLedger(u)); return WALL_DUR.regenPerHour*(1+(L.prestiged?(PATRON_EDP_ROWS.wallRecover[Math.min(15,L.edp)]|0):0)/100); }catch(e){ return WALL_DUR.regenPerHour; } }
 function wallHitPct(n,defLv=0,atkLv=0,bonus=0){ const k=Math.max(0,Math.min(5,n|0)), above=Math.max(0,(defLv|0)-(atkLv|0)); return (WALL_DUR.hitByLine[k]+(+bonus||0)*k/5)*Math.max(0.1,1-0.05*above); }   /* Phil 9 Nov (final): "Mitigation is 5% per city wall ahead" - at most 90 % off, so a 5-hero line always does 1 % */   /* Phil 9 Nov: "The max reduced damage is 90%" */
 function cityLevel(u){ try{ return (ensureAcad(u).lv.academy|0); }catch(e){ return 0; } }
-function wallDur(u,now=Date.now()){ let w=u.wallDur; if(!w||typeof w!=='object'||!Number.isFinite(+w.pct)) w=u.wallDur={pct:100,t:now};
+function wallDur(u,now=Date.now()){ if(u.wallGraceUntil) return u.wallDur={pct:0,t:now}; let w=u.wallDur; if(!w||typeof w!=='object'||!Number.isFinite(+w.pct)) w=u.wallDur={pct:100,t:now};
   const t=Number.isFinite(+w.t)?+w.t:now; if(now>t){ w.pct=Math.min(100,(+w.pct)+wallRegenRate(u)*(now-t)/3600000); w.t=now; } else w.t=Math.max(t,now);
   w.pct=Math.max(0,Math.min(100,+w.pct)); return w; }
 function wallView(u,now=Date.now()){ const rr=wallRegenRate(u), s=u&&u.wallDur, w=(s&&Number.isFinite(+s.pct))?{pct:Math.min(100,(+s.pct)+(now>(+s.t||now)?rr*(now-(+s.t))/3600000:0))}:{pct:100};   /* read-only: a ledger read stores nothing */
-  const fullInMs=w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000);
+  const graceUntil=+u.wallGraceUntil||0; if(graceUntil) w.pct=0;
+  const fullInMs=graceUntil||w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000);
   return { pct:Math.round(w.pct*10)/10, regenPerHour:Math.round(rr*100)/100, edpWallBonus:patronWallBonus(u),
-  repairPct:WALL_DUR.repairPct, repairCost:WALL_DUR.repairCost, freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, fellAt:+u.wallFellAt||0 }; }
+  repairPct:WALL_DUR.repairPct, repairCost:WALL_DUR.repairCost, freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
 function wallFreeRepair(u,now=Date.now()){
   const view=wallView(u,now);
+  if(view.graceUntil) return {ok:false,code:'relocating',error:'The castle is waiting to relocate.',wall:view};
   if(view.freeRepairAt>now) return {ok:false,code:'cooldown',error:'cooldown',nextAt:view.freeRepairAt,wall:view};
   if(view.fullInMs===0) return {ok:false,code:'full',error:'Your wall is at full strength.',wall:view};
   const w=wallDur(u,now);
@@ -5632,12 +5636,49 @@ function wallFreeRepair(u,now=Date.now()){
   u.wallFreeAt=now+WALL_DUR.freeRepairCooldownMs;
   return {ok:true,wall:wallView(u,now),ledger:ledgerView(u)};
 }
-/* a won attack on this castle by a line of n heroes: the wall loses wallHitPct(n); at 0 the castle is destroyed and moved (returns the new square, else null) */
-function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0){ if(!d||d.isNpc) return null; const w=wallDur(d,now); w.pct=Math.max(0,w.pct-wallHitPct(n,cityLevel(d),atkLv,bonus));
-  if(w.pct>0) return null; const loc=d.worldLocation; if(!loc||!WORLD_LOCATION.REGIONS[loc.region]) { w.pct=100; return null; }
+const WALL_GRACE_MS=3600000, WALL_RECENT_MS=5*60000;
+function wallRelocate(d,now,waitForSquare=false){
+  const loc=d.worldLocation;
+  if(!loc||!WORLD_LOCATION.REGIONS[loc.region]){ d.wallDur={pct:100,t:now}; return null; }
   const blocked=worldBlockedKeys(d,now); for(const key of WORLD_LOCATION.footKeys(loc.x,loc.y)) blocked.add(key);
-  const next=WORLD_LOCATION.openInRegion(loc.region,blocked); w.pct=100; w.t=now; d.wallFellAt=now;
-  if(next){ d.worldLocation=next; return next; } return null; }
+  const next=WORLD_LOCATION.openInRegion(loc.region,blocked);
+  if(!next&&waitForSquare) return null;
+  d.wallDur={pct:100,t:now}; d.wallFellAt=now;
+  if(next) d.worldLocation=next;
+  return next||null;
+}
+function wallSettleGrace(d,now=Date.now(),returning=false){
+  if(!d.wallGraceUntil||(!returning&&now<d.wallGraceUntil)) return null;
+  const next=wallRelocate(d,now,true);
+  if(!next&&d.wallDur?.pct===0) return null; // all available squares were occupied; retry, without losing the pending fall
+  const from=d.wallGraceAttacker;
+  delete d.wallGraceUntil; delete d.wallGraceAttacker;
+  if(next){
+    d.wallGraceRelocatedAt=now;
+    if(from){
+      const report={id:uid(),kind:'wall-grace-relocated',from,won:true,t:now,verified:true,wallFell:true,newLoc:{x:next.x,y:next.y}};
+      d.pvpMail=[...(d.pvpMail||[]),report].slice(-PVP_MAIL_KEEP);
+    }
+  }
+  return next;
+}
+function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null){
+  if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
+  const w=wallDur(d,now); w.pct=Math.max(0,w.pct-wallHitPct(n,cityLevel(d),atkLv,bonus));
+  if(w.pct>0) return null;
+  if(WORLD_LOCATION.REGIONS[d.worldLocation?.region]&&now-(+d.lastSeen||0)>WALL_RECENT_MS){
+    d.wallGraceUntil=now+WALL_GRACE_MS; d.wallGraceAttacker=from;
+    return null;
+  }
+  return wallRelocate(d,now);
+}
+function commitWallGrace(u,now,returning=false){
+  if(!u?.wallGraceUntil||(!returning&&now<u.wallGraceUntil)) return null;
+  return durableCommit(u,u.id+':wallgrace:'+u.wallGraceUntil,actor=>{
+    const next=wallSettleGrace(actor,now,returning);
+    return actor.wallGraceUntil?{ok:false,pending:true}:{ok:true,next};
+  },{fields:[]});
+}
 const PATRON_COSTS=Object.freeze({ eliteReset:50, arenaReset:50 });   // diamonds - Claude's default, not on Phil's chart [TUNE]
 const PATRON_DOUBLE_GOLD_EGP=6, PATRON_SHADY_ITEMS=['warchest','shields3','arenacoins','targeted5'];
 function patronRow(led,key){ const L=patronLevels(led), lv=Math.min(15,L.egp), r=PATRON_ROWS[key];
@@ -7039,6 +7080,8 @@ async function api(req,res,url){
   if(me && isBanned(me) && !/^\/api\/(logout|account\/delete)$/.test(p)){   /* v1097 (Phil 9 Oct): every authenticated route answers "Account banned until <date>" / "permanently"; a banned player can still delete their account */
     return send(res,403,banResp(me));
   }
+
+  if(me?.wallGraceUntil&&!isBanned(me)&&!acctDelPending(me)&&p!=='/api/logout') commitWallGrace(me,Date.now(),true);
 
   /* ---- INTEGRITY DESK (dev only): reports in, a week of a player's diamonds to read, ban out.
      There is deliberately no "reverse this" action anywhere here — see the note on devReport. ---- */
@@ -8959,6 +9002,7 @@ async function api(req,res,url){
   if(p==='/api/wall/repair' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':wallrepair:'+reqId,(me)=>{ const led=ensureLedger(me), w=wallDur(me), c=WALL_DUR.repairCost;
+      if(me.wallGraceUntil) return {ok:false,code:'relocating',error:'The castle is waiting to relocate.'};
       if(w.pct>=100) return {ok:false,error:'Your wall is at full strength.'};
       if((led.gems|0)<c) return {ok:false,error:'You need '+c+' diamonds.'};
       led.gems-=c; w.pct=Math.min(100,w.pct+WALL_DUR.repairPct);
@@ -10820,7 +10864,7 @@ async function api(req,res,url){
           loot.guildCoins=c;
           for(const k of ids){ const h=led.hero[k]||(led.hero[k]={xp:0,stars:(SIM.HERO_BASE[k]||{}).stars||1,pips:0}); h.xp=Math.min(99000000,h.xp+50); } }
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
-        let wallFell=null; if(won&&!d.isNpc){ wallFell=wallHit(d,ids.length,Date.now(),ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)); }   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
+        let wallFell=null; if(won&&!d.isNpc){ wallFell=wallHit(d,ids.length,Date.now(),ledPlayerLevel(ensureLedger(me)),patronWallBonus(me),me.name,march.depart); }   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(wallDur(d).pct);
         d.pvpMail=d.pvpMail||[];
         /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
@@ -12665,6 +12709,14 @@ function bootFinish(){ if(_booted) return;
   seed(); migrateAdminRoles(); testerLaunchSweep(); /* v1376: PREBETA off = the test accounts leave the live world */ migrateLogins1253(); /* v1253 */ migrateTokenHashes(); migrateDeviceKeys(); migrateHeroKeys1023();   /* v1023: first, so every later migration sees the new keys */ migrateTankGlyphPath();   /* v1019 */ migrateGlyphPaths1022();   /* v1022 */ migrateGlyphDefenseAv2();   /* Academy v2 */ migrateAurethGlyphPath();   /* v1369 */   // stamp role:admin from ADMIN_IDS; hash any plaintext tokens (v241: the Vault, like the Campaign, refuses to boot without its authored table)
   migrateLegacyFeedback();
   migrateBlockedWorldCastles();
+  for(const u of Object.values(DB.users)) if(u.wallGraceUntil) wallGraceAccounts.add(u.id);
+  setInterval(()=>{
+    const now=Date.now();
+    for(const id of wallGraceAccounts){
+      const u=DB.users[id]; if(!u?.wallGraceUntil){wallGraceAccounts.delete(id);continue;}
+      if(now>=u.wallGraceUntil) commitWallGrace(u,now);
+    }
+  },5000).unref();
   migrateHeroIdsAll();   /* v926: rewrite old hero ids to in-game-name keys in every stored ledger/profile (once, stamped led.idv=2) */
   migrateGearToHeroLists();   /* v1336 */
   nameIdxRebuild();   /* v1184: the look-alike name index, built from the loaded world */
