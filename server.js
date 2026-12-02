@@ -10864,6 +10864,32 @@ async function api(req,res,url){
       return send(res,200,{ok:true,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
     return send(res,200,{ok:true,locked:false,...WORLD_MARCH_STATE.summarize(me,Date.now())});
   }
+  if(p==='/api/world/bookmarks' && (req.method==='GET'||req.method==='POST')){
+    if(!me) return send(res,401,{error:'auth'});
+    if(!me.led||ledPlayerLevel(me.led)<WITCH.UNLOCK_LEVEL) return send(res,403,{ok:false,code:'locked'});
+    if(req.method==='GET') return send(res,200,{ok:true,bookmarks:me.worldBookmarks||[]});
+    const b=await body(req), rid=typeof b?.requestId==='string'?b.requestId:'';
+    if(!/^[A-Za-z0-9_-]{1,48}$/.test(rid)||!['add','delete'].includes(b?.op))
+      return send(res,400,{ok:false,code:'invalid'});
+    const name=typeof b.name==='string'?b.name.trim():'', {x,y}=b, {COLS,ROWS}=WORLD_LOCATION.REALM.GEO;
+    if(b.op==='add'&&(!name||name.length>32||/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name)||
+      !Number.isInteger(x)||x<0||x>=COLS||!Number.isInteger(y)||y<0||y>=ROWS))
+      return send(res,400,{ok:false,code:'invalid'});
+    if(b.op==='delete'&&(typeof b.id!=='string'||!/^[A-Za-z0-9_-]{1,48}$/.test(b.id)))
+      return send(res,400,{ok:false,code:'invalid'});
+    const out=durableCommit(me,me.id+':worldbookmarks:'+b.op+':'+rid,actor=>{
+      const bookmarks=actor.worldBookmarks||[];
+      if(b.op==='delete'){
+        actor.worldBookmarks=bookmarks.filter(row=>row.id!==b.id);
+        return {ok:true,id:b.id};
+      }
+      if(bookmarks.length>=50) return {ok:false,code:'full'};
+      const bookmark={id:crypto.randomUUID(),name,x,y};
+      actor.worldBookmarks=[...bookmarks,bookmark];
+      return {ok:true,bookmark};
+    });
+    return send(res,out.storageFailed?503:out.ok?200:out.code==='full'?409:400,out);
+  }
   if(p==='/api/world/state' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});
     if(Date.now()-_siegeSettledAt>60000){ _siegeSettledAt=Date.now(); siegeSettleGuilds(Date.now()); }   /* v1240: guild-only holders */
