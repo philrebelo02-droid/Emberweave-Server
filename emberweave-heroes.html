@@ -29858,7 +29858,7 @@ function openRankings(){
 const BOTS_PER_REGION=100;
 function worldPlayersJoined(){ return Math.max(0, G.worldPlayers||0); }   // real accounts in your region (server-fed); each drops the weakest bot
 let _botCache={};
-let _lastPin=null;   // last coord-search pin {cx,cy,until} so a keepView rebuild can re-drop it
+let _lastPin=null;   // last coord-search pin {cx,cy,until,account} so a keepView rebuild can re-drop it
 // the cells of this epoch's mines (the server passes its own field to the roster; the browser uses the field it was sent)
 function botMineKeys(){ if(Array.isArray(globalThis._worldBotMineKeys)) return globalThis._worldBotMineKeys;
   try{ return worldMines().filter(m=>m&&Number.isFinite(m.x)&&Number.isFinite(m.y)).flatMap(m=>REALM_MAP.GEO.mineKeys(m.x,m.y)); }catch(e){ return []; } }
@@ -31192,14 +31192,19 @@ function renderWorldMap(keepView){
   const _setL=zone.scrollLeft,_setT=zone.scrollTop;
   requestAnimationFrame(()=>{
     if(zone.isConnected&&zone.scrollLeft===_setL&&zone.scrollTop===_setT&&!wmGestureActive()){ if(_keep) wmApplyView(zone,_keep); else centerOnCastle(zone); }
-    if(_keep && _lastPin && Date.now()<_lastPin.until) dropCoordPin(_lastPin.cx,_lastPin.cy,_lastPin.until-Date.now());   // re-drop a live search pin
+    if(_keep) wmRestoreCoordPin(zone);
     wmSaveView(zone); updateCoordReadout(); });
 }
 // ---- coordinate search: jump the map to any X/Y grid cell ----
-function dropCoordPin(cx,cy,ms){ ms=(ms>0)?ms:6000; _lastPin={cx:cx,cy:cy,until:Date.now()+ms}; const inner=document.getElementById('wzoneInner'); if(!inner)return; const old=inner.querySelector('#coordPin'); if(old)old.remove();
+function wmRestoreCoordPin(zone,now=Date.now()){
+  const pin=_lastPin;
+  if(!zone?.isConnected||document.getElementById('wzone')!==zone||zone._wmAccountId!==ACC.id||pin?.account!==ACC.id||pin.until<=now) return;
+  dropCoordPin(pin.cx,pin.cy,pin.until-now);
+}
+function dropCoordPin(cx,cy,ms){ ms=(ms>0)?ms:6000; const entry=_lastPin={cx,cy,until:Date.now()+ms,account:ACC.id}; const inner=document.getElementById('wzoneInner'); if(!inner)return; const old=inner.querySelector('#coordPin'); if(old)old.remove();
   const px=REALM_MAP.GEO.xOf(cx), py=REALM_MAP.GEO.yOf(cy);
   const pin=document.createElement('div'); pin.id='coordPin'; pin.style.cssText='position:absolute;left:'+px+'%;top:'+py+'%;transform:translate(-50%,-100%);z-index:8;pointer-events:none;font-size:26px;filter:drop-shadow(0 2px 4px #000)'; pin.innerHTML=uiIcon('map-pin'); pin.style.zoom=String(1/Math.max(0.05,worldZoom||1)); inner.appendChild(pin);
-  setTimeout(()=>{ if(pin.parentNode)pin.remove(); if(_lastPin&&_lastPin.cx===cx&&_lastPin.cy===cy&&Date.now()>=_lastPin.until-50)_lastPin=null; },ms); }
+  setTimeout(()=>{ if(pin.parentNode)pin.remove(); if(_lastPin===entry)_lastPin=null; },ms); }
 /* v1391 (Soul Eater 15 Nov: "a dropdown menu with the available mines according to the mineral you choose"; Phil 16 Nov: "a mine search
    of mines within 30 minutes march and with level filter and type"): lists the server's mine field within 30 minutes' march of the
    castle (the same marchOutMs the mine popup shows), nearest first, filtered by mineral and level; a tap centres the map on the mine and
