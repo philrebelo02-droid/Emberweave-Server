@@ -43,8 +43,10 @@ async function run(){
     assert.strictEqual(code,0,'Temple-progress campaign replay');
     console.log('temple replay: pass');
   }finally{
-    if(server)server.kill();
-    fs.rmSync(temp,{recursive:true,force:true});
+    /* 3 Dec 2026 (suite 1203-141042: the test PASSED 9/9, then ENOTEMPTY on rmdir): wait for the throwaway server to exit (it may still be
+       writing its save into temp), and let rmSync retry - cleanup only, never fails the test */
+    if(server&&server.exitCode===null){ const gone=new Promise(r=>server.once('exit',r)); server.kill(); await Promise.race([gone,delay(10000)]); }
+    try{ fs.rmSync(temp,{recursive:true,force:true,maxRetries:10,retryDelay:200}); }catch(e){ console.log('temple replay: temp cleanup left '+temp+' ('+e.code+')'); }
   }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
