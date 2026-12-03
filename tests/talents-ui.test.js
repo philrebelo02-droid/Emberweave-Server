@@ -89,7 +89,7 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   assert.deepEqual(await pg.evaluate(()=>[...document.querySelectorAll('.tl-bn span')].map(e=>e.textContent)),trees.map(t=>t.name),'three tree banners, the trees by name');
   assert.equal(await pg.evaluate(()=>document.getElementById('tlPts').textContent),'Points: 0 / 91');
   assert.equal(await pg.evaluate(()=>!!document.getElementById('tlNote')),false,'"Talents open at hero level 10" is not shown once the hero is level 10 or more');
-  assert.equal(await pg.evaluate(()=>document.getElementById('heroDetail').classList.contains('tl-short')),false,'a tall window keeps the full hero header');
+  assert.equal(await pg.evaluate(()=>document.getElementById('heroDetail').classList.contains('tl-short')),true,'v1489 (Phil 3 Dec: "All the same wide screen"): a tall window uses the same wide Talents layout as the phone (slim name bar, the board fills the window)');
   assert.deepEqual(await pg.evaluate(()=>{ const sc=document.getElementById('tlScroll'); return {hdrOut:!sc.contains(document.getElementById('tlPts'))&&!sc.contains(document.querySelector('.tl-bn'))&&!sc.contains(document.getElementById('tlReset')),scroll:getComputedStyle(sc).overflowY,taller:sc.scrollHeight>sc.clientHeight}; }),{hdrOut:true,scroll:'auto',taller:true},'the banners, Points and Reset are a fixed header; the board scrolls under it');
   assert.equal(await pg.evaluate(()=>!!document.querySelector('.tl-plays')),false,'no tree text on the panel (v1399: Phil "use that entire left area")');
   await pg.hover('.tl-bn.on'); await wait(150); assert.ok(await pg.evaluate(p=>{ const t=document.getElementById('tlTreeTip'); return !!t&&t.textContent.includes(p); },trees[0].plays),'hover on the tree banner: its description as a tooltip'); await pg.mouse.move(2,2);
@@ -118,6 +118,7 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-ct').textContent),first[5],'the talent text exactly as the data file has it');
   assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cr').textContent),'Rank 0 / '+first[4]);
   assert.equal(await pg.evaluate(()=>!!document.querySelector('#tlCard button')),false,'the tooltip has no button');
+  await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'nearest'}),deep[0]); await wait(300);   /* v1489: the wide board is bigger - its second row starts below the fold; scroll it in first (the scroll puts a hover tip away) */
   await pg.hover('#tl_'+deep[0]);
   assert.match(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cw').textContent),/Spend 5 more points in this tree/);
   assert.match(await cls(pg,deep[0]),/\bno\b/); assert.match(await cls(pg,first[0]),/\bcan\b/);

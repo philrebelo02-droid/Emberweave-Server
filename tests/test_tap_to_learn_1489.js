@@ -65,10 +65,10 @@ const note=pg=>pg.evaluate(()=>{ const n=document.getElementById('tlNoteMsg'); c
   const hit=q=>{ const o=q.getBoundingClientRect(); return Math.min(r.right,o.right)-Math.max(r.left,o.left)>0.5&&Math.min(r.bottom,o.bottom)-Math.max(r.top,o.top)>0.5; };
   return {shown:true,big,count:document.querySelectorAll('#tlNoteMsg').length,text:s.textContent,lines:Math.round((r.height-pad)/lh),clipped:s.scrollHeight>s.clientHeight+1,
     inBoard:r.left>=pn.left-0.5&&r.right<=pn.right+0.5&&r.top>=pn.top-0.5&&r.bottom<=pn.bottom+0.5, onScreen:r.left>=0&&r.right<=V.w&&r.top>=0&&r.bottom<=V.h,
-    overHeader:[...document.querySelectorAll('#tlPnl .tl-bn,#tlPlq,#tlLearn,#tlReset')].filter(hit).map(e=>e.id||e.className), fontPx:Math.round(parseFloat(getComputedStyle(s).fontSize)*(r.width/s.offsetWidth||1))}; });
+    overHeader:[...document.querySelectorAll('#tlPnl .tl-bn,#tlPlq,#tlLearn,#tlReset')].filter(hit).map(e=>e.id||e.className), fontPx:Math.round(parseFloat(getComputedStyle(s).fontSize)*(r.width/s.offsetWidth||1)),u:TAL.u||1}; });
 const noteOk=(n,what)=>{ assert.equal(n.shown,true,what+': the note shows on the board'); assert.equal(n.big,false,what+': not the big banner'); assert.equal(n.count,1,what+': one note at a time');
   assert.equal(n.inBoard,true,what+': inside the talent board'); assert.equal(n.onScreen,true,what+': on the screen'); assert.deepEqual(n.overHeader,[],what+': never over the header controls');
-  assert.ok(n.lines<=2&&!n.clipped,what+': two lines at most ('+n.lines+')'); assert.ok(n.fontPx>=10&&n.fontPx<=22,what+': the board\'s font size ('+n.fontPx+' px)'); };
+  assert.ok(n.lines<=2&&!n.clipped,what+': two lines at most ('+n.lines+')'); assert.ok(n.fontPx>=10&&n.fontPx<=22*Math.max(1,n.u),what+': the board\'s font size ('+n.fontPx+' px, board scale '+n.u+')'); };   /* v1489 (Phil 3 Dec: "All the same wide screen"): the note grows with the board on a bigger screen */
 const banner=pg=>pg.evaluate(()=>{ const b=document.getElementById('banner'); return b&&b.classList.contains('show')?b.textContent.trim():''; });
 const clearBanner=pg=>pg.evaluate(()=>{ const b=document.getElementById('banner'); if(b){ b.classList.remove('show'); b.textContent=''; } try{ bannerMsg._html=null; }catch(e){} });
 const press=(pg,touch,sel)=>touch?pg.tap(sel):pg.click(sel);

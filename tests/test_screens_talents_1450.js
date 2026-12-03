@@ -19,8 +19,10 @@ const openHero=(pg,key,tab,mode)=>pg.evaluate(([key,tab,mode])=>{ document.query
   detailHero=key; heroTab=tab; if(mode==='full'){ closePopout(); show('heroDetail'); } else popoutScreen('heroDetail'); renderHeroDetail(); },[key,tab,mode||'popout']);
 const boardM=pg=>pg.evaluate(()=>{ const pw=document.getElementById('tlPw'), panel=pw&&pw.closest('.tl-panel'); if(!pw||!panel) return null;
   const cs=getComputedStyle(panel), padX=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0), V=ewGameView();
-  const a=pw.ewGameRect(), p=panel.ewGameRect(); const max=TAL.short?TL_BOARD_MAX_SHORT:TL_BOARD_MAX;
-  const want=Math.round(TLS.W*Math.min(Math.min(max,Math.max(TAL.short?200:240,panel.clientWidth-padX))/TLS.W,1.25));
+  const a=pw.ewGameRect(), p=panel.ewGameRect();
+  /* v1489 (Phil 3 Dec: "All the same wide screen"): the short layout is every size now; its board cap grows with the wide window (talentsWinW less the 54 px frame), up to 3x */
+  const max=TAL.short?Math.max(TL_BOARD_MAX_SHORT,talentsWinW()-(560-TL_BOARD_MAX_SHORT)):TL_BOARD_MAX;
+  const want=Math.round(TLS.W*Math.min(Math.min(max,Math.max(TAL.short?200:240,panel.clientWidth-padX))/TLS.W,TAL.short?3:1.25));
   return {w:Math.round(pw.offsetWidth),want,panelW:panel.clientWidth,inside:a.left>=p.left-1&&a.right<=p.right+1&&a.right<=V.width+1,short:!!TAL.short,cells:document.querySelectorAll('.tl-cell').length}; });
 
 async function desktop(s){
