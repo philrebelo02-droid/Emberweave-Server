@@ -4145,6 +4145,15 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 @media(max-height:560px) and (min-width:701px){#watchtower h1{height:90px!important;}#watchtower #watchBody>.panel,#watchtower #watchBody>.panel:only-child{border-image-width:36px!important;padding:32px 38px!important;}}
 @media(max-width:700px){#watchtower h1{height:100px!important;}#watchtower #watchBody>.panel,#watchtower #watchBody>.panel:only-child{border-image-width:36px!important;padding:32px 36px!important;}}
 
+.mc-overlay{position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:grid;place-items:center}
+.mc-card{box-sizing:border-box;display:flex;flex-direction:column;width:min(94%,600px);height:min(640px,calc(var(--ew-game-height,100dvh) * .86));min-height:0;padding:14px;border:1px solid #2a3550;border-radius:14px;overflow:hidden;background:#141b2b}
+.mc-header{flex:none;min-width:0;display:grid;gap:6px;padding-bottom:8px}
+.mc-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.mc-head-row strong,.mc-summary{overflow-wrap:anywhere}
+.mc-summary{color:#9baac3;font-size:11px;min-width:0}
+.mc-head-row button{flex:none}
+.mc-wait{display:flex;align-items:center;gap:8px}
+.mc-roster{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .rally-map-pins{position:absolute;inset:0;pointer-events:none;z-index:6}
 .rally-map-pin{position:absolute;transform:translate(-50%,-145%);pointer-events:auto;border:1px solid #f8cf84;border-radius:20px;padding:2px 6px;background:#171126;color:#ffdb97;font:700 11px/14px system-ui;cursor:pointer;white-space:nowrap}
 .rally-rows{display:grid;gap:8px;min-width:0}
@@ -33912,7 +33921,7 @@ function openAttackPrep(ctype,c,pre){
       <div class="apGrid">${grid}</div>${tabs}
       <button class="apBtn" id="apHeal" style="left:164px;width:124px">${ewT('march.heal')}</button><button class="apBtn" id="apPreset" style="left:292px;width:140px">${ewT('march.preset')}</button>
       <div class="apPow">${ewT('march.power_n',{n:(marchPower(line)||0).toLocaleString()})}</div>
-      <div class="apTimer"><span>${statusIcon('attack')} ${armies}</span><span>${uiIcon('timer')} ${fmtDur(rally?(c.rallyTravel||2*marchOutMs(c.siteId?'siege':'attack',c.x,c.y)):marchOutMs(ctype,c.x,c.y))}</span></div>
+      <div class="apTimer"><span>${statusIcon('attack')} ${armies}</span><span>${uiIcon('timer')} ${fmtDur(marchOutMs(ctype,c.x,c.y))}</span></div>
       <div class="apTray"><div class="apForm">${form}</div>${tray}</div>
       <button class="apGo" id="apGo" ${sel.size?'':'disabled'} title="${escapeHTML(verb+' · '+c.name)}"><span class="apSw"></span><span class="apGoT">${verb}</span></button></div>`;
     fit(); const g=ov.querySelector('.apGrid'); g.scrollTop=gridScroll;
@@ -33931,34 +33940,57 @@ function openAttackPrep(ctype,c,pre){
     if(!selectionEdited) first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }).catch(()=>{});
 }
 function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an attack's wall line), else the team
-  const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
-  const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
+  const busy=committedHeroes(),heroes=HERO_KEYS.filter(k=>G.unlocked[k]);let hp={},selectionEdited=false;
+  const fallen=k=>hp[k]!=null&&hp[k]<=0,blocked=k=>busy.has(k)||fallen(k);
   const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
-  const edit=()=>{ selectionEdited=true; };
-  const sel=new Set(); first.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
-  const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:flex;align-items:center;justify-content:center';
-  const rallyStart=ctype==='rally-start',rallyJoin=ctype==='rally-join',rally=rallyStart||rallyJoin,identity=rallyIdentity();let wait=5,submitting=false;
+  const edit=()=>{selectionEdited=true;};
+  const sel=new Set();first.forEach(k=>{if(G.unlocked[k]&&!busy.has(k)&&sel.size<5)sel.add(k);});
+  const rallyStart=ctype==='rally-start',rallyJoin=ctype==='rally-join',rally=rallyStart||rallyJoin,identity=rallyIdentity();
+  let wait=5,submitting=false;
   const verb=rallyJoin?ewT('rally.join'):(rallyStart||ctype==='group')?ewT('castle.group_attack'):ctype==='garrison'?ewT('castle.defense'):ctype==='defend'?ewT('castle.defend'):ewT('castle.attack');
-  function render(){ ov.innerHTML=`<div style="background:#141b2b;border:1px solid #2a3550;border-radius:14px;padding:14px;width:94%;max-width:470px;max-height:calc(var(--ew-game-height,100vh) * 0.86);overflow:auto;max-width:600px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-weight:800">${verb} · ${escapeHTML(c.siteId?siegeSiteDisplayName(c.name,c.siteId):c.name)}</div><button class="btn sm secondary" id="mcX" aria-label="${escapeHTML(ewT('common.close'))}">${uiIcon('close')}</button></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px">   <!-- v1248 (Phil 1 Nov: "put the march button at the top"): the march button sits beside the march time, no scrolling down -->
-        <div style="font-size:11px;color:#8b98a9">${ewT('march.dist_time',{d:'<b>'+gridDist(c.x,c.y)+'</b>',t:'<b style="color:#ffd45e">'+fmtDur(marchOutMs(ctype,c.x,c.y))+'</b>'})} · ${sel.size}/5 · ${statusIcon('attack')} ${marchPower([...sel])||0}</div>
-        <button class="btn" id="mcGo" style="flex:none" ${sel.size?'':'disabled'}>${verb} ${uiIcon('play')}</button></div>
-      ${rsPickerHTML(heroes,sel,blocked,k=>`<span style="color:${blocked(k)?'#ff8b8b':'#ffd45e'};font-weight:700">${busy.has(k)?ewT('march.marching'):fallen(k)?pickerHpLine(hp,k):statusIcon('attack')+' '+myHeroPower(k).toLocaleString()+pickerHpLine(hp,k)}</span>`)}</div>`;
-    ov.querySelector('#mcX').onclick=()=>ov.remove();
-    ov.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k))return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
-    const go=ov.querySelector('#mcGo');
-    if(rallyStart){const l=document.createElement('label'),s=document.createElement('select');l.style.cssText='display:flex;align-items:center;gap:8px;margin:8px 0';l.textContent=ewT('rally.wait');s.id='mcWait';s.className='btn sm secondary';for(const n of [5,10,30])s.add(new Option(ewT('rally.minutes',{n}),n));s.value=wait;s.onchange=()=>{wait=+s.value;};l.append(s);go.parentElement.after(l);}
-    if(submitting)go.disabled=true;
-    go.onclick=async e=>{if(!sel.size||submitting)return;if(!rally){startMarch(ctype,c,[...sel]);ov.remove();return;}
-      e.currentTarget.disabled=true;submitting=true;if(identity!==rallyIdentity()){ov.remove();return;}
-      const payload=rallyStart?{targetId:c.id,targetType:c.rallyTarget.type,heroIds:[...sel],wait}:{rallyId:c.rallyId,heroIds:[...sel]};
-      if(await rallyPost(rallyStart?'start':'join',payload,identity)){ov.remove();openRallyPanel();}else if(ov.isConnected){submitting=false;render();}
-    }; rsPickerWire(ov,sel,render,edit);
+  const target=escapeHTML(c.siteId?siegeSiteDisplayName(c.name,c.siteId):c.name);
+  const ov=document.createElement('div');ov.className='mc-overlay';
+  ov.innerHTML='<section class="mc-card" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><header class="mc-header">'
+    +'<div class="mc-head-row"><strong id="mcTitle">'+verb+' · '+target+'</strong><button type="button" class="btn sm secondary" id="mcX" aria-label="'+escapeHTML(ewT('common.close'))+'">'+uiIcon('close')+'</button></div>'
+    +'<div class="mc-head-row"><div id="mcSummary" class="mc-summary"></div><button type="button" class="btn" id="mcGo">'+verb+' '+uiIcon('play')+'</button></div></header>'
+    +'<div id="mcRoster" class="mc-roster"></div></section>';
+  const list=ov.querySelector('#mcRoster'),summary=ov.querySelector('#mcSummary'),go=ov.querySelector('#mcGo');
+  ov.querySelector('#mcX').onclick=()=>ov.remove();
+  if(rallyStart){
+    const l=document.createElement('label'),s=document.createElement('select');l.className='mc-wait';
+    l.textContent=ewT('rally.wait');s.id='mcWait';s.className='btn sm secondary';
+    for(const n of [5,10,30])s.add(new Option(ewT('rally.minutes',{n}),n));
+    s.value=wait;s.onchange=()=>{wait=+s.value;};l.append(s);go.parentElement.after(l);
   }
-  render(); document.body.appendChild(ov);
-  worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
-    if(!selectionEdited) first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); });
+  const t=rally?(c.rallyTravel||2*marchOutMs(c.siteId?'siege':'attack',c.x,c.y)):marchOutMs(ctype,c.x,c.y);
+  function render(){
+    const scroll=list.scrollTop;
+    summary.innerHTML=ewT('march.dist_time',{d:'<b>'+gridDist(c.x,c.y)+'</b>',t:'<b style="color:#ffd45e">'+fmtDur(t)+'</b>'})
+      +' · '+sel.size+'/5 · '+statusIcon('attack')+' '+(marchPower([...sel])||0);
+    go.disabled=submitting||!sel.size;
+    list.innerHTML=rsPickerHTML(heroes,sel,blocked,k=>'<span style="color:'+(blocked(k)?'#ff8b8b':'#ffd45e')+';font-weight:700">'
+      +(busy.has(k)?ewT('march.marching'):fallen(k)?pickerHpLine(hp,k):statusIcon('attack')+' '+myHeroPower(k).toLocaleString()+pickerHpLine(hp,k))+'</span>');
+    list.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{
+      const k=el.dataset.k;if(blocked(k))return;
+      if(sel.has(k)){sel.delete(k);edit();}else if(sel.size<5){sel.add(k);edit();}render();
+    });
+    rsPickerWire(list,sel,render,edit);list.scrollTop=scroll;
+  }
+  go.onclick=async ()=>{
+    if(!sel.size||submitting)return;
+    if(!rally){startMarch(ctype,c,[...sel]);ov.remove();return;}
+    go.disabled=true;submitting=true;if(identity!==rallyIdentity()){ov.remove();return;}
+    const payload=rallyStart?{targetId:c.id,targetType:c.rallyTarget.type,heroIds:[...sel],wait}:{rallyId:c.rallyId,heroIds:[...sel]};
+    if(await rallyPost(rallyStart?'start':'join',payload,identity)){ov.remove();openRallyPanel();}
+    else if(ov.isConnected){submitting=false;render();}
+  };
+  document.body.appendChild(ov);render();
+  worldHeroHp().then(h=>{
+    if(!ov.isConnected)return;hp=h||{};
+    [...sel].forEach(k=>{if(fallen(k))sel.delete(k);});
+    if(!selectionEdited)first.forEach(k=>{if(G.unlocked[k]&&!blocked(k)&&sel.size<5)sel.add(k);});
+    render();
+  });
 }
 // simple text-input modal (used by Whisper)
 function gamePrompt(title,ph,cb){
