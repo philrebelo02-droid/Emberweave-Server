@@ -133,17 +133,15 @@ async function phone(s){
   const vexTab=await tabDot();
   await openHero(pg,'konwu','stats'); await H.wait(400); const konTab=await tabDot();
   C.ok(vexCard.dot&&vexTab.dot&&vexTab.on&&vexTab.w>=4&&!konTab.dot,'red dot: Vex (Lv10, 1 point to spend) has it on his card and on the Talents tab; Konwu (Lv9) has none on Talents',{vexCard,vexTab,konwuTab:konTab});
-  // ---- tap selects, Learn learns (Vex, his one point), then the dot goes
+  // ---- v1489 tap-to-learn: one tap learns (Vex, his one point), then the dot goes
   await openHero(pg,'vex','stats'); await H.wait(400); await pg.tap('#heroDetailBody .hd-tab[data-tab="talents"]'); await H.wait(700);
   const v1=t1('vex');
   await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'center'}),v1[0]); await H.wait(450);
-  await pg.tap('#tl_'+v1[0]); await H.wait(500);
-  const sel=await pg.evaluate(id=>({sel:document.getElementById('tl_'+id).classList.contains('sel'),learnOn:!document.getElementById('tlLearn').disabled,tip:!!document.getElementById('tlCard'),pts:document.getElementById('tlPts').textContent}),v1[0]);
-  const srv1=s.disk().led.talents;
-  C.ok(sel.sel&&sel.learnOn&&!sel.tip&&sel.pts==='Points: 0 / 1'&&!(srv1&&srv1.vex),'phone: one tap selects the talent and lights Learn, learns nothing (server build empty)',{...sel,server:srv1&&srv1.vex||null});
-  await pg.tap('#tlLearn'); await pg.waitForFunction(id=>(G.talents&&G.talents.vex||{r:{}}).r[id]===1,v1[0],{timeout:15000}).catch(()=>{}); await H.wait(500);
-  const learned=await pg.evaluate(()=>document.getElementById('tlPts').textContent); const srv2=s.disk().led.talents.vex;
-  C.ok(learned==='Points: 1 / 1'&&srv2&&srv2.r[v1[0]]===1,'phone: Learn spends the point (screen and server)',{pts:learned,server:srv2});
+  const cost0=await pg.evaluate(id=>{ const c=document.querySelector('#tl_'+id+' .tl-tc1'); return c&&getComputedStyle(c).display!=='none'?c.textContent:null; },v1[0]);
+  await pg.tap('#tl_'+v1[0]); await pg.waitForFunction(id=>(G.talents&&G.talents.vex||{r:{}}).r[id]===1&&!TAL.busy,v1[0],{timeout:15000}).catch(()=>{}); await H.wait(500);
+  const sel=await pg.evaluate(id=>({sel:document.getElementById('tl_'+id).classList.contains('sel'),tip:!!document.getElementById('tlCard'),pts:document.getElementById('tlPts').textContent}),v1[0]);
+  const srv2=s.disk().led.talents.vex;
+  C.ok(cost0==='1 pt'&&sel.sel&&!sel.tip&&sel.pts==='Points: 1 / 1'&&srv2&&srv2.r[v1[0]]===1,'phone: the talent shows "1 pt"; one tap learns it and spends the point (screen and server)',{cost0,...sel,server:srv2});
   // a double tap shows the tooltip beside the talent (phone), learns nothing more
   await pg.tap('#tl_'+v1[0]); await pg.tap('#tl_'+v1[0]); await H.wait(400);
   const ptip=await pg.evaluate(()=>{ const c=document.getElementById('tlCard'); if(!c) return {shown:false}; const a=document.getElementById('tl_'+c.dataset.tl), r=c.ewGameRect(), s=a.ewGameRect(), V=ewGameView();

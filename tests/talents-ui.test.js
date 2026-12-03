@@ -3,8 +3,8 @@
    Phil 14 Nov 2026: "The new order of the tabs should be: Stats, Glyphs, Talents, Equipment, Skills, Lore";
    "they are only activated when someone clicks learn talent".
    Covers: the tab order with the server switch on and off; the three trees; the painted panel (16 Nov 2026: ChatGPT's kit, each tree in its
-   element's colours); the tooltip (hover, double click / double tap only); a single click / tap SELECTS a talent and the header's Learn button
-   learns it, down to the tier-13 signature (61 points);
+   element's colours); the tooltip (hover, double click / double tap only); v1489 tap-to-learn: a single click / tap learns ONE rank (after 400 ms, so a
+   double tap only reads) and selects it, the header's Learn button still puts one more point into the selected talent, down to the tier-13 signature (61 points);
    a pick-one fork's locked half; reset with its in-page confirm; a hero under level 10; no page errors; nothing
    wider than the screen at 390 x 844 and 1400 x 900; a hero whose talents are not wired yet (trees shown, a notice, nothing learnable);
    the Talents red dot on the tab and the hero card, with in-page controls, and its cost on the hero list.
@@ -96,10 +96,10 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   await pg.waitForFunction(()=>document.querySelectorAll('.tl-cell img.tl-art').length>0,null,{timeout:15000});
   for(let i=0;i<3;i++){ await pg.click('.tl-bn[data-tl-tree="'+i+'"]');
     const got=await pg.evaluate(()=>({n:document.querySelectorAll('.tl-cell').length,art:document.querySelectorAll('.tl-cell img.tl-art').length,arrows:document.querySelectorAll('.tl-ln').length,tiers:document.querySelectorAll('.tl-tier').length,
-      bad:[...document.querySelectorAll('.tl-cell img.tl-art')].filter(im=>im.complete&&!im.naturalWidth).length,letters:[...document.querySelectorAll('.tl-cell')].filter(c=>/[A-Za-z]/.test(c.textContent)).length}));
+      bad:[...document.querySelectorAll('.tl-cell img.tl-art')].filter(im=>im.complete&&!im.naturalWidth).length,letters:[...document.querySelectorAll('.tl-cell')].filter(c=>{ const k=c.cloneNode(true); k.querySelectorAll('.tl-tc1').forEach(x=>x.remove()); return /[A-Za-z]/.test(k.textContent); }).length}));   /* v1489: the "1 pt" tap cost chip is not an initial */
     assert.equal(got.n,trees[i].talents.length,'every talent of '+trees[i].name+' is on the board'); assert.equal(got.tiers,0,'no tier column (Phil: "doesnt need the I, II, III, IV")');
     assert.equal(got.arrows,trees[i].talents.filter(t=>t[6]).length,'one link per prerequisite (each runs straight down its column)');
-    assert.equal(got.art,got.n,'Vael is painted: every icon has art'); assert.equal(got.letters,0,'no initials on an icon, only the rank counter');
+    assert.equal(got.art,got.n,'Vael is painted: every icon has art'); assert.equal(got.letters,0,'no initials on an icon, only the rank counter (and the tap cost chip)');
     assert.deepEqual(await fits(pg),[]);
     await pg.evaluate(()=>document.getElementById('tlPw').scrollIntoView({block:'end'})); await shot(pg,'desktop-02-vael-tree-'+(i+1)+'-'+trees[i].id);
     await pg.evaluate(()=>{ const s=document.getElementById('tlScroll'); s.scrollTop=s.scrollHeight; }); await shot(pg,'desktop-02-vael-tree-'+(i+1)+'-'+trees[i].id+'-bottom'); }
@@ -122,12 +122,12 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   assert.match(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cw').textContent),/Spend 5 more points in this tree/);
   assert.match(await cls(pg,deep[0]),/\bno\b/); assert.match(await cls(pg,first[0]),/\bcan\b/);
   await pg.mouse.move(5,5); assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'the tooltip leaves with the mouse');
-  // a click SELECTS (Phil has not asked for learn-on-tap): nothing is learned until the header's Learn button is pressed
+  // v1489 tap-to-learn: a click learns one rank (and selects the talent)
   assert.equal(await pg.evaluate(()=>document.getElementById('tlLearn').disabled),true,'Learn is off with nothing selected');
-  await pg.click('#tl_'+first[0]); await wait(450);
-  assert.match(await cls(pg,first[0]),/\bsel\b/,'the clicked talent is selected'); assert.equal(await pg.evaluate(()=>document.getElementById('tlLearn').disabled),false); assert.deepEqual(await build(pg),{r:{}},'a click learns nothing');
+  assert.equal(await pg.evaluate(id=>{ const c=document.querySelector('#tl_'+id+' .tl-tc1'); return c&&getComputedStyle(c).display!=='none'?c.textContent:null; },first[0]),'1 pt','the cost of a tap is on the talent');
+  await pg.click('#tl_'+first[0]); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1&&!TAL.busy,first[0]);
+  assert.match(await cls(pg,first[0]),/\bsel\b/,'the clicked talent is selected'); assert.deepEqual(await build(pg),{r:{[first[0]]:1}},'a click learns exactly one rank');
   await shot(pg,'desktop-03-talent-selected');
-  await pg.click('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1,first[0]);
   assert.equal(await pg.evaluate(()=>document.getElementById('tlPts').textContent),'Points: 1 / 91');
   assert.match(await cls(pg,first[0]),/\bsel\b/,'the talent stays selected after a learn');
   assert.deepEqual(s.disk().led.talents.vael,{r:{[first[0]]:1}},'the server saved it');
@@ -135,14 +135,14 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   await pg.mouse.move(5,5); await wait(450); await pg.dblclick('#tl_'+first[0]); await wait(300);
   assert.equal((await tip(pg)||{}).id,first[0],'a double click keeps the tooltip up'); assert.deepEqual(await build(pg),{r:{[first[0]]:1}},'a double click learns nothing');
   await pg.click('#tlPts'); assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'a press anywhere else closes the tooltip');
-  await pg.click('#tl_'+first[0]); await pg.click('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===2,first[0]);
+  await pg.evaluate(id=>talentSelect('vael',id),first[0]); await pg.click('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===2,first[0]);   // the header's Learn button still works
   await wait(450); await pg.dblclick('#tl_'+deep[0]); await wait(600);
   assert.deepEqual(await build(pg),{r:{[first[0]]:2}}); assert.match(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cw').textContent),/more points? in this tree/);
   assert.equal(await pg.evaluate(()=>document.getElementById('tlLearn').disabled),true,'Learn is off on a talent that cannot be learned');
-  // down to the signature: 61 points, each one by the header's Learn button
+  // down to the signature: 61 points, each one by the header's Learn button (the talent picked in code: a click would learn by itself now)
   const {order,sig}=pathToSignature('vael',tree); assert.equal(order.length,61,'the signature is reachable with exactly 61 points');
   let have={r:{[first[0]]:2}}; const todo=order.slice(); for(let k=0;k<2;k++){ const i=todo.indexOf(first[0]); assert.ok(i>=0); todo.splice(i,1); }
-  let last=null; for(const id of todo){ if(id!==last){ await pg.evaluate(()=>talentCardHide()); await pg.click('#tl_'+id); last=id; }
+  let last=null; for(const id of todo){ if(id!==last){ await pg.evaluate(id=>{ talentCardHide(); talentSelect('vael',id); },id); last=id; }
     const want=(have.r[id]|0)+1; await pg.waitForFunction(()=>{ const b=document.getElementById('tlLearn'); return b&&!b.disabled; });
     await pg.click('#tlLearn'); await pg.waitForFunction(([id,want])=>(G.talents.vael||{r:{}}).r[id]===want&&!TAL.busy,[id,want]); have.r[id]=want; }
   assert.equal(T.spent('vael',await build(pg)).total,61); assert.equal(T.rankOf(await build(pg),sig),1,'the tier-13 signature is learned');
@@ -157,7 +157,7 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   if(!fk){ for(let i=0;i<3&&!fk;i++){ const c=trees[i].talents.find(t=>t[7]&&T.canLearn('vael',cur,t[0],100)); if(c){ fk={take:c[0],other:c[7]}; fkTree=i; } } }
   assert.ok(fk,'a fork is within reach');
   await pg.click('.tl-bn[data-tl-tree="'+fkTree+'"]');
-  if(fk.take){ await pg.click('#tl_'+fk.take); await pg.click('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1,fk.take); fk.taken=fk.take; await wait(450); }
+  if(fk.take){ await pg.click('#tl_'+fk.take); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1&&!TAL.busy,fk.take); fk.taken=fk.take; await wait(450); }
   assert.match(await cls(pg,fk.other),/\block\b/,'the other half of the fork shows as locked');
   const before=await build(pg); await pg.evaluate(()=>talentCardHide()); await pg.dblclick('#tl_'+fk.other); await wait(600);
   assert.deepEqual(await build(pg),before,'a locked fork half cannot be learned');
@@ -200,7 +200,7 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   assert.deepEqual(pg._errs,[],'no page errors'); assert.equal(pg._dialogs,0,'no browser alert / confirm / prompt');
 } finally{ if(pg) await pg.context().close(); await s.stop(); } });
 
-test('flag on, a phone (390 x 844, touch): tab row fits, a tap selects, a double tap shows the tooltip, Learn learns, the board fits',async()=>{ const s=await server(true); let pg; try{
+test('flag on, a phone (390 x 844, touch): tab row fits, a tap learns one rank, a double tap shows the tooltip, Learn learns, the board fits',async()=>{ const s=await server(true); let pg; try{
   pg=await game(s.port,390,844,true);
   await openHero(pg,'vael','stats'); assert.deepEqual(await tabs(pg),ORDER_ON);
   const row=await pg.evaluate(()=>{ const V=ewGameView(); return [...document.querySelectorAll('#heroDetailBody .hd-tab')].map(b=>{ const r=b.ewGameRect(); return {in:r.left>=-1&&r.right<=V.width+1,cut:b.scrollWidth>b.clientWidth+1,top:Math.round(r.top)}; }); });
@@ -216,16 +216,15 @@ test('flag on, a phone (390 x 844, touch): tab row fits, a tap selects, a double
   await pg.tap('.tl-bn[data-tl-tree="0"]');
   const tree=trees[0], first=tree.talents.find(t=>t[1]===1);
   await pg.evaluate(()=>document.getElementById('tlPw').scrollIntoView({block:'center'}));
-  await pg.tap('#tl_'+first[0]);
-  assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'one tap shows no tooltip'); assert.deepEqual(await build(pg),{r:{}},'one tap learns nothing');
+  await pg.tap('#tl_'+first[0]); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1&&!TAL.busy,first[0]);
+  assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'one tap shows no tooltip'); assert.deepEqual(await build(pg),{r:{[first[0]]:1}},'one tap learns one rank');
   assert.match(await cls(pg,first[0]),/\bsel\b/,'one tap selects');
-  await wait(450); await pg.tap('#tl_'+first[0]); await pg.tap('#tl_'+first[0]); await wait(300);
-  assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cn').textContent),first[3],'a double tap shows the tooltip'); assert.deepEqual(await build(pg),{r:{}},'a double tap learns nothing');
+  await wait(450); await pg.tap('#tl_'+first[0]); await pg.tap('#tl_'+first[0]); await wait(600);
+  assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cn').textContent),first[3],'a double tap shows the tooltip'); assert.deepEqual(await build(pg),{r:{[first[0]]:1}},'a double tap learns nothing');
   assert.deepEqual(await tip(pg),{id:first[0],clear:true,in:true},'the tooltip is on the screen and does not cover its talent or badge');
   await shot(pg,'phone-03-talent-tooltip');
-  await pg.tap('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1,first[0]);
-  assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'a tap elsewhere puts the tooltip away');
   await pg.tap('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===2,first[0]);
+  assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'a tap elsewhere puts the tooltip away');
   assert.equal(await pg.evaluate(()=>document.getElementById('tlPts').textContent),'Points: 2 / 91');
   await pg.evaluate(()=>talentCardHide()); await shot(pg,'phone-04-two-points');
   // reset on the phone
@@ -265,14 +264,15 @@ test('flag on, a phone in landscape (844 x 390): the painted panel in the right 
   await pg.tap('.tl-bn[data-tl-tree="1"]'); assert.equal(await pg.evaluate(()=>document.getElementById('tlBoard').dataset.tree),T.trees('vael')[1].id); await shot(pg,'landscape-02-second-tree'); await pg.tap('.tl-bn[data-tl-tree="0"]');
   // the board scrolls by itself, and a learn keeps it where it was
   const first=T.trees('vael')[0].talents.find(x=>x[1]===1);
-  await pg.tap('#tl_'+first[0]); await wait(450); assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'a single tap: no tooltip');
-  await pg.tap('#tl_'+first[0]); await pg.tap('#tl_'+first[0]); await wait(300);
+  await pg.tap('#tl_'+first[0]); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1&&!TAL.busy,first[0]); await wait(450); assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'a single tap: no tooltip, one rank learned');
+  await pg.tap('#tl_'+first[0]); await pg.tap('#tl_'+first[0]); await wait(600);
   assert.deepEqual(await tip(pg),{id:first[0],clear:true,in:true},'a double tap: the tooltip, on screen, beside its talent'); await shot(pg,'landscape-03-tooltip');
-  for(let k=1;k<=first[4];k++){ await pg.waitForFunction(()=>{ const b=document.getElementById('tlLearn'); return b&&!b.disabled; }); await pg.tap('#tlLearn'); await pg.waitForFunction(([id,k])=>(G.talents.vael||{r:{}}).r[id]===k&&!TAL.busy,[first[0],k]); }
+  assert.equal(await pg.evaluate(id=>(G.talents.vael||{r:{}}).r[id],first[0]),1,'a double tap learns nothing');
+  for(let k=2;k<=first[4];k++){ await pg.waitForFunction(()=>{ const b=document.getElementById('tlLearn'); return b&&!b.disabled; }); await pg.tap('#tlLearn'); await pg.waitForFunction(([id,k])=>(G.talents.vael||{r:{}}).r[id]===k&&!TAL.busy,[first[0],k]); }
   await pg.evaluate(()=>talentCardHide());
   const t2=T.trees('vael')[0].talents.find(x=>x[1]===2&&!x[7]);
   await pg.evaluate(()=>{ document.getElementById('tlScroll').scrollTop=70; }); await wait(150);
-  await pg.tap('#tl_'+t2[0]); const at=await pg.evaluate(()=>Math.round(document.getElementById('tlScroll').scrollTop)); assert.ok(at>20,'the board scrolled ('+at+')'); await pg.tap('#tlLearn'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1&&!TAL.busy,t2[0]);
+  await pg.tap('#tl_'+t2[0]); const at=await pg.evaluate(()=>Math.round(document.getElementById('tlScroll').scrollTop)); assert.ok(at>20,'the board scrolled ('+at+')'); await pg.waitForFunction(id=>(G.talents.vael||{r:{}}).r[id]===1&&!TAL.busy,t2[0]);
   assert.equal(await pg.evaluate(()=>Math.round(document.getElementById('tlScroll').scrollTop)),at,'the board stays where it was after a learn');
   await pg.evaluate(()=>{ talentCardHide(); const sc=document.getElementById('tlScroll'); sc.scrollTop=sc.scrollHeight; }); await wait(200);
   assert.equal(await pg.evaluate(()=>{ const sc=document.getElementById('tlScroll').ewGameRect(), c=[...document.querySelectorAll('.tl-cell .tl-rk')].map(e=>e.ewGameRect()).sort((a,b)=>b.bottom-a.bottom)[0]; return c.bottom<=sc.bottom+1; }),true,'the last row and its rank badges are reachable at the end of the board');
@@ -342,8 +342,8 @@ test('flag on: an unwired hero shows its trees with a notice and cannot learn; t
   assert.equal(await pg.evaluate(()=>[...document.querySelectorAll('#heroDetailBody .hd-tab')].filter(b=>b.querySelector('.hupDot')).map(b=>b.dataset.tab).join()),'talents','the Talents tab has the dot, and no other tab');
   await shot(pg,'desktop-11-dot-on');
   const d1=T.trees(DOTH)[0].talents.find(t=>t[1]===1&&!t[7]);
-  const learnOne=async()=>{ await pg.click('#heroDetailBody .hd-tab[data-tab="talents"]'); await pg.evaluate(()=>talentCardHide()); await pg.click('#tl_'+d1[0]); await pg.waitForFunction(()=>{ const b=document.getElementById('tlLearn'); return b&&!b.disabled; });
-    await pg.click('#tlLearn'); await pg.waitForFunction(([k,id])=>(G.talents&&G.talents[k]&&G.talents[k].r[id])===1&&!TAL.busy,[DOTH,d1[0]]); await wait(200); };
+  const learnOne=async()=>{ await pg.click('#heroDetailBody .hd-tab[data-tab="talents"]'); await pg.evaluate(()=>talentCardHide()); await pg.click('#tl_'+d1[0]);   /* v1489: the click learns it */
+    await pg.waitForFunction(([k,id])=>(G.talents&&G.talents[k]&&G.talents[k].r[id])===1&&!TAL.busy,[DOTH,d1[0]]); await wait(200); };
   const dots=()=>pg.evaluate(k=>({tab:!!document.querySelector('#heroDetailBody .hd-tab[data-tab="talents"] .hupDot'),card:!!document.querySelector('#heroList .hero-card[data-hero-key="'+k+'"] > .hupDot'),up:heroUpgrades(k).talents}),DOTH);
   const resetAll=async()=>{ await pg.evaluate(k=>talentReset(k),DOTH); await pg.waitForFunction(k=>!(G.talents&&G.talents[k])&&!TAL.busy,DOTH); await wait(200); };
   await learnOne(); assert.deepEqual(await dots(),{tab:false,card:false,up:false},'the last point spent: the dot goes from the tab and from the card at once');
@@ -383,7 +383,7 @@ test('flag on: an unwired hero shows its trees with a notice and cannot learn; t
    else Neutral), and each banner in its own tree's colours; sockets only on the kit's four column centres, no tier column; the icon clipped inside the
    socket; text fits its plate; the tooltip only on hover (mouse) or a double tap / double click, beside its talent; a single tap selects and never learns. */
 const KIT_FILES=['board-cap-bottom.webp','board-cap-top.webp','board-tile.webp','board.webp','link-lit.png','link-unlit.png','points-plaque.png','rank-badge.png','reset-button.png','socket-available.png','socket-learned.png','socket-locked.png','socket-maxed.png','tooltip-notch-bottom.png','tooltip-notch-left.png','tooltip-notch-right.png','tooltip-notch-top.png','tree-banner-active.png','tree-banner-inactive.png'];
-test('painted panel: the kit, each tree in its element, four columns, no tier column, tooltip only on hover / double tap, a tap never learns',async()=>{
+test('painted panel: the kit, each tree in its element, four columns, no tier column, tooltip only on hover / double tap, a tap learns one rank',async()=>{
   const kit=path.join(root,'assets/img/ui/talents'), EL=['Dark','Fire','Ice','Light','Lightning','Nature','Neutral','Water'];
   assert.deepEqual(fs.readdirSync(kit).filter(f=>fs.statSync(path.join(kit,f)).isDirectory()).sort(),EL,'eight element folders');
   for(const e of EL) assert.deepEqual(fs.readdirSync(path.join(kit,e)).sort(),KIT_FILES,e+' has all 19 files');
@@ -398,7 +398,7 @@ test('painted panel: the kit, each tree in its element, four columns, no tier co
     const trees=T.trees('vael');
     for(let i=0;i<trees.length;i++){ await press('.tl-bn[data-tl-tree="'+i+'"]');
       const v=await pg.evaluate(()=>{ const pn=document.getElementById('tlPnl'), el=pn.dataset.el, key=detailHero, tr=TALENTS.trees(key)[TAL.tree[key]|0];
-        const imgs=[...pn.querySelectorAll('img.tl-fr')].map(i=>i.getAttribute('src')).concat([...pn.querySelectorAll('.tl-hdr,.tl-board,.tl-capb,.tl-plq,.tl-btn,.tl-rk,.tl-ln')].map(e=>e.style.backgroundImage));
+        const imgs=[...pn.querySelectorAll('img.tl-fr')].map(i=>i.getAttribute('src')).concat([...pn.querySelectorAll('.tl-hdr,.tl-board,.tl-capb,.tl-plq,.tl-btn,.tl-rk,.tl-ln')].map(e=>e.style.backgroundImage||e.style.getPropertyValue('--tl-learn-art')));   /* the Learn plate (v1421) is painted through --tl-learn-art */
         const u=TAL.u, pr=pn.getBoundingClientRect(), ic=getComputedStyle(pn.querySelector('.tl-cell .tl-ic'));
         const xs=[...new Set([...pn.querySelectorAll('.tl-cell')].map(c=>{ const r=c.getBoundingClientRect(); return Math.round(((r.left+r.right)/2-pr.left)/u); }))].sort((a,b)=>a-b);
         return {el,want:talentTreeElement(key,tr.id),own:imgs.every(x=>x.includes('/ui/talents/'+el+'/')),n:imgs.length,
@@ -413,22 +413,22 @@ test('painted panel: the kit, each tree in its element, four columns, no tier co
     assert.deepEqual(await pg.evaluate(()=>{ const keep=TALENT_TREE_ELEMENT.vael; try{ TALENT_TREE_ELEMENT.vael={}; return [talentTreeElement('vael','ironblood')===(AFF_ELEMENT.vael||'Neutral'),talentTreeElement('no_such_hero','x')]; } finally{ TALENT_TREE_ELEMENT.vael=keep; } }),[true,'Neutral'],'no entry: the hero\'s element, then Neutral');
     // the longest talent text fits its tooltip plate
     assert.equal(await pg.evaluate(()=>{ const key=detailHero, tr=TALENTS.trees(key)[TAL.tree[key]|0], t=tr.talents.slice().sort((a,b)=>b[5].length-a[5].length)[0]; talentTipShow(key,t[0],true); const tc=document.querySelector('#tlCard .tl-tc'); const ok=tc.scrollHeight<=tc.clientHeight+1&&tc.scrollWidth<=tc.clientWidth+1; talentTipHide(); return ok; }),true,'the longest text of the tree fits the tooltip plate');
-    // a single press selects and never learns, and shows no tooltip of its own; the tooltip comes with hover (mouse) or a double tap / click
-    await press('.tl-bn[data-tl-tree="0"]'); const t1=trees[0].talents.find(x=>x[1]===1&&!x[7]);
-    if(touch){ await wait(450); await pg.tap('#tl_'+t1[0]);
-      assert.deepEqual(await pg.evaluate(id=>({tip:!!document.getElementById('tlCard'),sel:document.getElementById('tl_'+id).classList.contains('sel'),learn:!document.getElementById('tlLearn').disabled}),t1[0]),{tip:false,sel:true,learn:true},'a tap: selected, Learn on, no tooltip');
-      await wait(450); assert.deepEqual(await build(pg),{r:{}},'a tap learns nothing');
-      await pg.tap('#tl_'+t1[0]); await pg.tap('#tl_'+t1[0]); await wait(300); assert.deepEqual(await tip(pg),{id:t1[0],clear:true,in:true},'a double tap: the tooltip beside the talent');
-      assert.deepEqual(await build(pg),{r:{}},'a double tap learns nothing');
+    // v1489: a single press learns one rank (and selects it), and shows no tooltip of its own; the tooltip comes with hover (mouse) or a double tap / click
+    await press('.tl-bn[data-tl-tree="0"]'); const t1=trees[0].talents.find(x=>x[1]===1&&!x[7]); const rk0=(await build(pg)).r[t1[0]]|0;
+    if(touch){ await wait(450); await pg.tap('#tl_'+t1[0]); await pg.waitForFunction(([id,k])=>(G.talents.vael||{r:{}}).r[id]===k&&!TAL.busy,[t1[0],rk0+1]);
+      assert.deepEqual(await pg.evaluate(id=>({tip:!!document.getElementById('tlCard'),sel:document.getElementById('tl_'+id).classList.contains('sel'),learn:!document.getElementById('tlLearn').disabled}),t1[0]),{tip:false,sel:true,learn:true},'a tap: one rank, selected, Learn on, no tooltip');
+      await wait(450); assert.deepEqual(await build(pg),{r:{[t1[0]]:rk0+1}},'a tap learns exactly one rank');
+      await pg.tap('#tl_'+t1[0]); await pg.tap('#tl_'+t1[0]); await wait(600); assert.deepEqual(await tip(pg),{id:t1[0],clear:true,in:true},'a double tap: the tooltip beside the talent');
+      assert.deepEqual(await build(pg),{r:{[t1[0]]:rk0+1}},'a double tap learns nothing');
       await pg.tap('#tlPts'); assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'a tap elsewhere puts it away');
       await shot(pg,'kit-landscape-'+trees[0].id); }
     else { await pg.hover('#tl_'+t1[0]); assert.deepEqual(await tip(pg),{id:t1[0],clear:true,in:true},'hover: the tooltip beside the talent');
       const ta=await pg.evaluate(()=>{ const c=document.getElementById('tlCard'), m=/\/ui\/talents\/([A-Za-z]+)\/tooltip-notch-(\w+)\.png/.exec(c.querySelector('.tl-tbg').getAttribute('src')); return {el:m[1],notch:m[2],side:c.dataset.side,board:document.getElementById('tlPnl').dataset.el}; });
       assert.equal(ta.el,ta.board,'the tooltip art is the tree\'s element'); assert.equal({r:'left',l:'right',b:'top',t:'bottom'}[ta.side],ta.notch,'the notch faces the talent');
       await pg.mouse.move(5,5); assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),false,'the pointer leaves: it goes');
-      await pg.evaluate(id=>{ document.getElementById('tl_'+id).dispatchEvent(new MouseEvent('click',{bubbles:true})); },t1[0]); await wait(450);
+      await pg.evaluate(id=>{ document.getElementById('tl_'+id).dispatchEvent(new MouseEvent('click',{bubbles:true})); },t1[0]); await pg.waitForFunction(([id,k])=>(G.talents.vael||{r:{}}).r[id]===k&&!TAL.busy,[t1[0],rk0+1]); await wait(200);
       assert.deepEqual(await pg.evaluate(id=>({tip:!!document.getElementById('tlCard'),sel:document.getElementById('tl_'+id).classList.contains('sel')}),t1[0]),{tip:false,sel:true},'a click without hover: selected, no tooltip');
-      assert.deepEqual(await build(pg),{r:{}},'a click learns nothing'); await shot(pg,'kit-desktop-'+trees[0].id); }
+      assert.deepEqual(await build(pg),{r:{[t1[0]]:rk0+1}},'a click learns exactly one rank'); await shot(pg,'kit-desktop-'+trees[0].id); }
     assert.deepEqual(pg._errs,[],'no page errors'); await pg.context().close(); pg=null; }
 } finally{ if(pg) await pg.context().close(); await s.stop(); } });
 

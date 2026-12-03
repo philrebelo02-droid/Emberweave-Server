@@ -51,13 +51,12 @@ async function talents(pg,tag,touch,s,key){
   C.ok(p.el===p.want&&p.own&&p.frames>0&&p.framesLoaded===p.frames&&p.cells>=20&&p.icons===p.cells&&p.inside,tag+' Talent board, '+key+': the painted board ('+p.el+' kit, '+p.frames+' painted pieces loaded, '+p.cells+' talents with their icons, '+p.board+' px'+(p.short?', phone short layout':'')+')',p);
   const v1=t1(key);
   await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'center'}),v1[0]); await H.wait(400);
-  await press(pg,touch,'#tl_'+v1[0]); await H.wait(500);
-  const sel=await pg.evaluate(id=>({sel:document.getElementById('tl_'+id).classList.contains('sel'),learnOn:!document.getElementById('tlLearn').disabled,pts:document.getElementById('tlPts').textContent}),v1[0]);
-  const srv0=s.disk().led.talents;
-  C.ok(sel.sel&&sel.learnOn&&sel.pts===p.pts&&!(srv0&&srv0[key]),tag+' Talent board, '+key+': one '+(touch?'tap':'click')+' selects "'+v1[3]+'" and lights Learn, learns nothing (points still "'+sel.pts+'", server build empty)',{...sel,server:srv0&&srv0[key]||null});
-  await press(pg,touch,'#tlLearn'); await pg.waitForFunction(([k,id])=>(G.talents&&G.talents[k]||{r:{}}).r[id]===1,[key,v1[0]],{timeout:15000}).catch(()=>{}); await H.wait(500);
+  /* v1489 tap-to-learn: one tap / click learns one rank (the "1 pt" chip on the talent is what it spends) */
+  const cost0=await pg.evaluate(id=>{ const c=document.querySelector('#tl_'+id+' .tl-tc1'); return c&&getComputedStyle(c).display!=='none'?c.textContent:null; },v1[0]);
+  await press(pg,touch,'#tl_'+v1[0]); await pg.waitForFunction(([k,id])=>(G.talents&&G.talents[k]||{r:{}}).r[id]===1&&!TAL.busy,[key,v1[0]],{timeout:15000}).catch(()=>{}); await H.wait(500);
+  const sel=await pg.evaluate(id=>({sel:document.getElementById('tl_'+id).classList.contains('sel')}),v1[0]);
   const pts=await pg.evaluate(()=>document.getElementById('tlPts').textContent), srv=s.disk().led.talents;
-  C.ok(/^Points: 1 \/ 1$/.test(pts)&&srv&&srv[key]&&srv[key].r[v1[0]]===1,tag+' Talent board, '+key+': Learn learns it ("'+p.pts+'" -> "'+pts+'", server rank 1)',{pts,server:srv&&srv[key]});
+  C.ok(cost0==='1 pt'&&sel.sel&&/^Points: 1 \/ 1$/.test(pts)&&srv&&srv[key]&&srv[key].r[v1[0]]===1,tag+' Talent board, '+key+': "1 pt" on "'+v1[3]+'", one '+(touch?'tap':'click')+' learns it ("'+p.pts+'" -> "'+pts+'", server rank 1)',{cost0,...sel,pts,server:srv&&srv[key]});
   /* the tooltip: hover on the PC, a double tap on the phone */
   if(touch){ await pg.tap('#tl_'+v1[0]); await pg.tap('#tl_'+v1[0]); } else { await pg.mouse.move(3,3); await H.wait(150); await pg.hover('#tl_'+v1[0]); }
   await H.wait(400);
