@@ -30,7 +30,7 @@ let baseOk = true;
 if (HEADLESS) try { fs.mkdirSync(path.join(BD, 'server')); for (const f of ['emberweave-heroes.html', 'hero-profiles.js', 'hero-paths.js', 'server/temple-of-ash.js', 'server/patron-benefits.js', 'server/temple-effects.js'])
   fs.writeFileSync(path.join(BD, f), cp.execSync('git show ' + BASE_SHA + ':' + f, { cwd: ROOT, maxBuffer: 64 << 20 })); } catch (e) { baseOk = false; }
 const OLD = path.join(BD, 'emberweave-heroes.html');
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
 const run = load(HTML), R0 = baseOk && HEADLESS ? load(OLD) : null;
 let pass = 0, fail = 0;
 const ck = (name, ok, detail) => { if (ok) { pass++; console.log('  ok  ' + name); } else { fail++; console.log('  FAIL ' + name + (detail ? ' - ' + String(detail).slice(0, 700) : '')); } };

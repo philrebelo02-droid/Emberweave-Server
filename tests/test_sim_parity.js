@@ -50,8 +50,12 @@ const syl0=S.heroCombatStats('sylthaine',{level:10});
 ck('1a Mage + AP raises the ability line ('+syl0.atkM+' -> '+sylA.atkM+')', sylA.atkM===syl0.atkM+400);
 const vaA=S.heroCombatStats('vael',{level:10,ratings:{apowFlat:400}});
 const va0b=S.heroCombatStats('vael',{level:10});
-ck('1b Bruiser AP growth creates its small magic line, and AP flats stay off the physical line',
-  vaA.atkP===va0b.atkP && vaA.atkM===va0b.atkM+400);
+/* v1489 (Phil 3 Dec: growth by damage type): an Attack hero grows no Ability Power, so he has no magic line for AP flats to raise -
+   they stay off the physical line too. A hybrid (Aureth) still grows both, so his AP growth makes the magic line AP flats raise. */
+ck('1b an Attack hero grows no magic line, and AP flats stay off the physical line',
+  vaA.atkP===va0b.atkP && va0b.atkM===0 && vaA.atkM===0);
+{ const auA=S.heroCombatStats('aureth',{level:10,ratings:{apowFlat:400}}), au0=S.heroCombatStats('aureth',{level:10});
+  ck('1b2 a hybrid\'s AP growth creates his magic line, and AP flats raise only it', au0.atkM>0 && auA.atkM===au0.atkM+400 && auA.atkP===au0.atkP); }
 ck('1c Bruiser + Physical Attack raises his line', S.heroCombatStats('vael',{level:10,ratings:{atkFlat:400}}).atkP===va0b.atkP+400);
 // 2. Magic Penetration beats high MR — and does nothing against Armor
 const vsMR=hitK({},{mr:1200},'magic');
@@ -133,8 +137,9 @@ const C2=S.CORE;
   const glyphed=S.heroCombatStats('vael',{level:25,ratings:board});
   ck('8a a glyph board raises HP by exactly its flat', glyphed.maxHp===bare.maxHp+1200);
   ck('8b a glyph board raises the PHYSICAL line on a physical hero', glyphed.atkP===bare.atkP+60);
-  ck('8c Ability Power glyphs raise only the magic line created by role growth',
-     S.heroCombatStats('vael',{level:25,ratings:{apowFlat:400}}).atkM===bare.atkM+400);
+  ck('8c Ability Power glyphs raise only a magic line: none on an Attack hero (v1489: no AP growth), +400 on a hybrid\'s grown line',
+     S.heroCombatStats('vael',{level:25,ratings:{apowFlat:400}}).atkM===0 && bare.atkM===0
+     && S.heroCombatStats('aureth',{level:25,ratings:{apowFlat:400}}).atkM===S.heroCombatStats('aureth',{level:25}).atkM+400);
   ck('8d armour and magic resist arrive as RATINGS, converted by the same curve',
      glyphed.armor>bare.armor && glyphed.mr>bare.mr);
   ck('8e penetration glyphs arrive typed and separate', glyphed.armorPen>0 && glyphed.magicPen>0 && glyphed.armorPen===glyphed.magicPen);

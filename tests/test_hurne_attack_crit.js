@@ -21,7 +21,7 @@ const BASE_SHA = process.env.EW_BASE || 'd2d97a09';   // main before this change
 let OLD = process.env.EW_HTML_OLD;
 if (!OLD) { try { OLD = path.join(ROOT, '.test-hurne-base-control.html'); fs.writeFileSync(OLD, cp.execSync('git show ' + BASE_SHA + ':emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 }));
   const tmp = OLD; process.on('exit', () => { try { fs.unlinkSync(tmp); } catch (e) {} }); } catch (e) { OLD = null; } }
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
 const run = load(HTML);
 /* v1195: Hurne's DEATH (v1190 Batch 3, 12 streamed sheets death .. death12) is checked by tests/test_death_state.js; it goes back out here (as in the
    other per-hero tables, tests/helpers/death-1182.js) so this test keeps checking his eight states + crit. A streamed death sheet's anchors refer to

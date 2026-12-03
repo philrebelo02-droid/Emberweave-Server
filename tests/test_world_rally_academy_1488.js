@@ -44,9 +44,13 @@ test('combat-only spec applies all eight Academy channels without editing the or
   assert.ok(from>=0&&until>from);
   const c=vm.createContext({SIM});
   vm.runInContext(src.slice(from,until),c);
-  const base={key:'vael',level:60,fAtk:400,fHp:5800,fApow:200,techArmor:30,techMr:40,techHeal:20,ex:{techCrit:10,techCritRes:11,techHeal:20}};
+  // v1489: Ability Power growth follows the damage type, so an Attack hero (Vael) has no ability line and takes no Academy AP; a Mage takes all eight
+  const base={key:'sylthaine',level:60,fAtk:400,fHp:5800,fApow:200,techArmor:30,techMr:40,techHeal:20,ex:{techCrit:10,techCritRes:11,techHeal:20}};
   const a={atk:13,hp:170,ap:13,heal:14,armor:2,mr:2,crit:14,critres:14};
   const up=c.rallyAddAcademyToSpec(base,a);
   assert.deepEqual(JSON.parse(JSON.stringify(up)),{...base,fAtk:413,fHp:5970,fApow:213,techArmor:32,techMr:42,techHeal:34,ex:{techCrit:24,techCritRes:25,techHeal:34}});
   assert.equal(base.ex.techHeal,20);
+  const atk=c.rallyAddAcademyToSpec({...base,key:'vael'},a);
+  assert.equal(atk.fApow,200,'an Attack hero with no ability line gets no Academy Ability Power');
+  assert.equal(atk.fAtk,413);
 });

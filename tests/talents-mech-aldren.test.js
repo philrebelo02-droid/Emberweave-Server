@@ -61,12 +61,13 @@ test('Aldren / Field Notes: Field Notes, Close Study, Addendum, Index of Beasts,
   const L=lab(H,S(['be_1_1','be_2_1','be_12_1','be_7_1','be_11_1','be_3_1','be_4_1']),{foes:6,big:true}), {v,F}=L;
   assert.equal(stack(L,'fk'),3,'Field Kit: 1 Field Note per rank at the wave start'); assert.equal(stack(L,'fn'),0);
   V.step(1); near(v.apow,pS.ap*(1+0.01*3),'Index of Beasts: 0.2% x 5 ability power per note (the 3 Field Kit ones)');
-  const s=spirit(L); hold(s); V.step(2); const per=0.004*5+0.001*3; near(s.dmg,pS.dmg*(1+per*3),'Field Notes + Addendum: 0.4% x 5 + 0.1% x 3 attack per note to his summons');
+  const apK=v.apow/pS.ap;   // v1489: the Ink Spirit is a share of his Ability Power when it rises (Index of Beasts' notes included)
+  const s=spirit(L); hold(s); V.step(2); const per=0.004*5+0.001*3; near(s.dmg,pS.dmg*apK*(1+per*3),'Field Notes + Addendum: 0.4% x 5 + 0.1% x 3 attack per note to his summons',0.01);   // v1489: the Ink Spirit's damage is a share of his ABILITY POWER, so Index of Beasts' +3% AP reaches it too (rounded once at the summon, hence 1%)
   near(s.atkInterval,pS.ai/(1+0.003*3*3),'Close Study: 0.3% x 3 attack speed per note');
   near(lost(F[1],()=>V.hit(s,F[1],1000,{auto:true})),pS.hit,'Taxonomy: no class noted yet');
   kill(F[0]); assert.equal(stack(L,'fn'),0,'an enemy his summons never hit: no Field Note');
   V.hit(s,F[2],10,{auto:true}); kill(F[2]); assert.equal(stack(L,'fn'),1,'one they hit dies: a Field Note'); V.step(2);
-  near(s.dmg,pS.dmg*(1+per*4),'4 notes now'); near(v.apow,pS.ap*(1+0.01*4),'');
+  near(s.dmg,pS.dmg*apK*(1+per*4),'4 notes now',0.01); near(v.apow,pS.ap*(1+0.01*4),'');
   near(lost(F[1],()=>V.hit(s,F[1],1000,{auto:true})),pS.hit*1.10,'Taxonomy: 2% x 5 more against a class that has a note');
   const t0=s._summonT; for(const f of [F[1],F[3],F[4]]){ V.hit(s,f,10,{auto:true}); kill(f); } assert.equal(stack(L,'fn'),4); near(s._summonT,t0,'four notes: no Second Edition yet',1e-9);
   V.hit(s,F[5],10,{auto:true}); kill(F[5]); assert.equal(stack(L,'fn'),5); near(s._summonT,t0+2,'Second Edition: the 5th note adds 2 s to every summon',1e-9);

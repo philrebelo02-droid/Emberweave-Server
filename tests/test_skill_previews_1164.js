@@ -140,7 +140,7 @@ ck('recent remakes: Aureth v1153 ult + light/dark arms, Carn v1150, Deepcleft v1
       return tr.length+'@'+tr.join('#'); } finally{ autoUlt=svA; window._p2guard=false; } })()`)).digest('hex');
   const FIGHTS = [[11, ['korvux', 'aureth', 'veyr'], ['carn', 'deepcleft', 'hollow']], [12, ['hurne', 'konwu', 'vex'], ['rivet', 'zahri', 'sorrel']], [13, ['umbris', 'oakmir', 'lumi'], ['grosk', 'sylthaine', 'rafe']]];
   // 4 Nov 2026: the 2 Nov global engine changes (v1254 enemy nerf, v1258 resize, v1260 wave hold) undone so BASE (v1163) still compares (tests/helpers/global-1254-1260.js; test_size_1258 checks the resize)
-  const rn = load(require('./helpers/global-1254-1260.js').page(HTML)); require('./helpers/anim-meridian-rafe-1173.js').undoMR1173(rn); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(rn);   /* v1473: the swing cancel off on the side compared with BASE (tests/helpers/swing-cancel-1473.js) */   // v1173: Rafe's swing now lands on its fuse - this section checks the previews moved nothing else
+  const rn = load(require('./helpers/global-1254-1260.js').page(HTML)); require('./helpers/anim-meridian-rafe-1173.js').undoMR1173(rn); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(rn); require('./helpers/growth-1489.js').undoGrowth1489(rn);   /* v1473: the swing cancel off on the side compared with BASE (tests/helpers/swing-cancel-1473.js) */   // v1173: Rafe's swing now lands on its fuse - this section checks the previews moved nothing else
   const same = rb && FIGHTS.every(([s, a, f]) => trace(rn, s, a, f) === trace(rb, s, a, f));
   ck('6. ENGINE: whole seeded fights are tick-for-tick identical to BASE ' + BASE_SHA + ' (hp, x, y, alive, energy, swing timer)', same); }
 

@@ -32,7 +32,7 @@
  "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge": "{0} clés → Déverrouillage maître · +{1} % dégâts crit., +{2} % esquive",
  "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health": "{0} × chaman sanglier · {1} % de l’attaque du lanceur, {2} % des PV",
  "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health": "{0} × guerrier sanglier · {1} % de l’attaque du lanceur, {2} % des PV",
- "{0} × ink spirit · {1}% of the caster’s attack, {2}% of health": "{0} × esprit d’encre · {1} % de l’attaque du lanceur, {2} % des PV",
+ "{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × esprit d’encre · {1} % de la puissance magique du lanceur, {2} % des PV",
  "{0}% dodge while casting": "{0} % d’esquive en incantant",
  "{0}% target max HP + {1}% AP": "{0} % des PV max de la cible + {1} % PM",
  "{0}s all-damage immunity": "{0} s d’immunité à tous les dégâts",

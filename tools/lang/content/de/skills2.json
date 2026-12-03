@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"{0} Schlüssel → Meister-Entriegelung · +{1}% Krit-Schaden, +{2}% Ausweichen",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"{0} × Eber-Schamane · {1}% des Angriffs des Wirkers, {2}% des Lebens",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"{0} × Eberkrieger · {1}% des Angriffs des Wirkers, {2}% des Lebens",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"{0} × Ink Spirit · {1}% des Angriffs des Wirkers, {2}% des Lebens",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × Ink Spirit · {1}% der Fähigkeitsstärke des Wirkers, {2}% des Lebens",
 "{0}% dodge while casting":"{0}% Ausweichen beim Wirken",
 "{0}% target max HP + {1}% AP":"{0}% max. LP des Ziels + {1}% FS",
 "{0}s all-damage immunity":"{0}s Immunität gegen jeden Schaden",

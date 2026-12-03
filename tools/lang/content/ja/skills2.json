@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"鍵{0}本 → Master-Unlock · 会心ダメージ+{1}%、回避+{2}%",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"イノシシのシャーマン ×{0} · 術者の攻撃力の{1}%、HPの{2}%",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"イノシシ戦士 ×{0} · 術者の攻撃力の{1}%、HPの{2}%",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"Ink Spirit ×{0} · 術者の攻撃力の{1}%、HPの{2}%",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"Ink Spirit ×{0} · 術者の魔力の{1}%、HPの{2}%",
 "{0}% dodge while casting":"詠唱中 回避{0}%",
 "{0}% target max HP + {1}% AP":"対象の最大HPの{0}% + 魔力の{1}%",
 "{0}s all-damage immunity":"{0}秒間 全ダメージ無効",

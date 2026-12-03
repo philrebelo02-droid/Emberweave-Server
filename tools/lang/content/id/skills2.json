@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"{0} kunci → Buka Master · +{1}% kerusakan kritis, +{2}% menghindar",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"{0} × Boar Shaman · {1}% serangan perapal, {2}% HP",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"{0} × Boar Warrior · {1}% serangan perapal, {2}% HP",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"{0} × Ink Spirit · {1}% serangan perapal, {2}% HP",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × Ink Spirit · {1}% Kekuatan Sihir perapal, {2}% HP",
 "{0}% dodge while casting":"{0}% menghindar saat merapal",
 "{0}% target max HP + {1}% AP":"{0}% HP maks. target + {1}% Kekuatan Sihir",
 "{0}s all-damage immunity":"kebal semua kerusakan {0} dtk",

@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"{0} anahtar → Usta Kilit Açımı · +%{1} kritik hasar, +%{2} kaçınma",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"{0} × Boar Shaman · büyücünün saldırısının %{1}, canının %{2}",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"{0} × Boar Warrior · büyücünün saldırısının %{1}, canının %{2}",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"{0} × Ink Spirit · büyücünün saldırısının %{1}, canının %{2}",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × Ink Spirit · büyücünün yetenek gücünün %{1}, canının %{2}",
 "{0}% dodge while casting":"büyü yaparken %{0} kaçınma",
 "{0}% target max HP + {1}% AP":"hedefin maks. canının %{0} + Yetenek Gücünün %{1}",
 "{0}s all-damage immunity":"{0} sn tüm hasara bağışıklık",

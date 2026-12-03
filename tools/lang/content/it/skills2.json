@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"{0} chiavi → Sblocco Maestro · +{1}% danni critici, +{2}% schivata",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"{0} × sciamano cinghiale · {1}% dell’attacco dell’evocatore, {2}% della salute",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"{0} × guerriero cinghiale · {1}% dell’attacco dell’evocatore, {2}% della salute",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"{0} × Ink Spirit · {1}% dell’attacco dell’evocatore, {2}% della salute",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × Ink Spirit · {1}% del potere magico dell’evocatore, {2}% della salute",
 "{0}% dodge while casting":"{0}% schivata durante il lancio",
 "{0}% target max HP + {1}% AP":"{0}% PV max del bersaglio + {1}% PM",
 "{0}s all-damage immunity":"{0}s immunità a tutti i danni",
