@@ -20,12 +20,15 @@ test('distance, one line per player, cap and withdrawal',()=>{
   assert.equal(R.join(r,b,start,300_001),'too-far');
   assert.equal(R.join(r,b,start,300_000),null);
   assert.equal(R.join(r,b,start,0),'already-joined');
-  for(const uid of ['c','d','e']) assert.equal(R.join(r,{...b,uid},start,0),null);
-  assert.equal(R.join(r,{...b,uid:'f'},start,0),'full');
+  const helpers=['b','c','d','e','f','g','h','i','j'];
+  for(const uid of helpers.slice(1)) assert.equal(R.join(r,{...b,uid},start,0),null);
+  assert.equal(r.lines.length,10);
+  assert.equal(R.join(r,{...b,uid:'k'},start,0),'full');
+  assert.equal(R.join(r,{...b,uid:'j'},start,0),'already-joined');
   assert.equal(R.leave(r,'a',start),'starter');
   assert.equal(R.leave(r,'c',start),null);
-  assert.deepEqual(r.lines.map(x=>x.uid),['a','b','d','e']);
-  assert.equal(R.join(r,{...b,uid:'f'},start,0),null);
+  assert.deepEqual(r.lines.map(x=>x.uid),['a',...helpers.filter(x=>x!=='c')]);
+  assert.equal(R.join(r,{...b,uid:'k'},start,0),null);
 });
 test('twice the normal travel, schedule fixed, settlement due after restart',()=>{
   const r=make(5);

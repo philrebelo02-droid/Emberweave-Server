@@ -1,7 +1,7 @@
 'use strict';
 
 const WAIT_MINUTES=Object.freeze([5,10,30]);
-const MAX_LINES=5;
+const MAX_LINES=10;
 const JOIN_MS=300_000;
 const SLOWDOWN=2;
 

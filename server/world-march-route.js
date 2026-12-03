@@ -19,7 +19,7 @@ function capture(from,to,targetName,travelMs,gatherMs=0,pacing){
 /* 12 Nov (Grok, test_city_garrison_1237): a v1237 garrison line (kind 'garrison', or a won siege that stayed: station) waits in its site
    until recalled - its homeAt is ~100 years out, not arriveAt + travel. project() refused it, so /api/world/marches sent route:null and
    the map never drew the stationed line (the client's own check already allows it: stationed => homeAt >= arriveAt). */
-function stationedGarrison(m){ return !m.recall&&(m.kind==='garrison'||(m.kind==='siege'&&typeof m.station==='string')); }
+function stationedGarrison(m){ return !m.recall&&(m.kind==='garrison'||(m.kind==='rally'&&!m.resolved)||(m.kind==='siege'&&typeof m.station==='string')); }
 function project(march){
   const raw=march?.route;
   if(raw?.version!==1||raw.coordinateSpace!=='world-percent')return null;

@@ -38,6 +38,7 @@ const WORLD_WATCH_STATE=require('./server/world-watch-state.js');
 const WORLD_LOCATION=require('./server/world-location.js');
 const HERO_USAGE=require('./server/hero-usage.js');   /* v1427: which heroes players fight with (Soul Eater's statistics idea) */
 const WORLD_RALLY=require('./server/world-rally.js');
+const RALLY_ACADEMY=require('./server/world-rally-academy.js');
 const SKYFALL_SEASON_REWARDS=require('./server/skyfall-season-rewards.js');
 const SKYFALL_SEASON_REWARDS_ENABLED=process.env.SKYFALL_SEASON_REWARDS_ENABLED==='1';
 const WORLD_CITY_PAY=require('./server/world-city-pay.js');
@@ -2363,7 +2364,7 @@ function snapshotHeroFromServer(u, key, save, sOpts){
     if(d&&d.active){ const eq=(u.gear.equipped||{})[key]||{}; if(Object.values(eq).includes(aid)){ gearSkillSlot=d.slot;
       gearSkill={ id:d.id, name:d.active, type:d.activeType||null, params:d.activeParams||null, slot:d.slot }; } } }
   // v249: Academy research is SERVER-owned and reaches combat here (flats, ratings, fractions, AP multiplier)
-  const AC=acadCombat(u,sOpts);
+  const AC=rallyExtraAcademy(acadCombat(u,sOpts),sOpts?.academyExtra);
   /* v1094 (Temple of Ash v2): the four Temple bars are FLAT stats - health, attack (AD or AP by damage type), armor & MR,
      penetration - and go in here, beside the glyph flats, so the core builds them exactly as the client's makeUnit does.
      noTempleEffects (the card) skips only the blessing EFFECTS; the card's multiplier prices those. */
@@ -3055,13 +3056,13 @@ function warQueueSeasonRewards(t){
   let fresh=false;
   for(const row of SKYFALL_SEASON_REWARDS.placements(t)){
     const key=t.id+':'+row.gid;
-    if(jobs[key]||done[key])continue;
+    if(jobs[key]||done[key]||old.failed?.[key])continue;
     const ranks=SKYFALL_SEASON_REWARDS.rank(SKYFALL_SEASON_REWARDS.sentFor(t,row.gid));
     jobs[key]={...row,season:t.id,ranks};fresh=true;
   }
   if(!fresh)return false;
   for(const [k,v] of Object.entries(done))if(now-v>90*86400000&&!k.startsWith(t.id+':'))delete done[k];
-  DB.skyfallSeason={jobs,done};
+  DB.skyfallSeason={...old,jobs,done};
   return true;
 }
 function seasonGuildReward(g,job){
@@ -3108,7 +3109,7 @@ function seasonApplyReward(u,job,position){
 }
 function seasonPayJob(key,job){
   const current=seasonRewardsState();
-  if(!current.jobs[key]||current.done[key])return;
+  if(!current.jobs[key]||current.done[key])return {ok:true};
   const g=DB.guilds[job.gid], users=job.ranks.map(p=>DB.users[p.uid]).filter(u=>u&&!u.isNpc);
   const anchor=users[0]||DB.users[g?.leader]||Object.values(DB.users).find(u=>u&&!u.isNpc);
   if(!anchor)return;
@@ -3116,25 +3117,41 @@ function seasonPayJob(key,job){
   for(const u of users)if(!drafts.has(u.id))drafts.set(u.id,JSON.parse(JSON.stringify(u)));
   for(const p of job.ranks){const u=drafts.get(p.uid);if(u)seasonApplyReward(u,job,p);}
   const jobs={...current.jobs};delete jobs[key];
-  const extra={skyfallSeason:{jobs,done:{...current.done,[key]:Date.now()}}},guild=seasonGuildReward(g,job);
+  const extra={skyfallSeason:{...current,jobs,done:{...current.done,[key]:Date.now()}}},guild=seasonGuildReward(g,job);
   if(guild)extra.guilds={...DB.guilds,[job.gid]:guild};
   const draft=drafts.get(anchor.id);drafts.delete(anchor.id);
   return durableUserCommit(anchor,draft,DB.idem,'skyfall-season',[...drafts.values()],extra);
+}
+function seasonArchiveFailure(key,job){
+  const state=seasonRewardsState();
+  if(!state.jobs[key])return {ok:true};
+  const guild=DB.guilds?.[job.gid],anchor=DB.users[guild?.leader]||Object.values(DB.users).find(x=>!x.isNpc);
+  if(!anchor)return {ok:false,storageFailed:true};
+  const jobs={...state.jobs};delete jobs[key];
+  const failed={...state.failed,[key]:{job,heldAt:Date.now()}};
+  return durableUserCommit(anchor,JSON.parse(JSON.stringify(anchor)),DB.idem,'skyfall-season',[],{skyfallSeason:{...state,jobs,failed}});
 }
 let _seasonRewardRunning=false;
 async function seasonRewardTick(){
   if(!SKYFALL_SEASON_REWARDS_ENABLED||_seasonRewardRunning||PG_BOOT_PENDING)return;
   _seasonRewardRunning=true;
   try{
-    const t=DB.tournaments?.current;
-    if(t){
-      if(t.state==='bracket')warAdvance(t);
-      else if(t.state==='finished'&&warQueueSeasonRewards(t))writeDB();
-    }
+    try{
+      const t=DB.tournaments?.current;
+      if(t?.state==='bracket')warAdvance(t);
+      else if(t?.state==='finished'&&warQueueSeasonRewards(t))writeDB();
+    }catch(e){console.error('Skyfall seasonal rewards queue:',e.message);}
     for(const [key,job] of Object.entries(seasonRewardsState().jobs).slice(0,4)){
-      const ctx={};
-      _reqCtx.run(ctx,()=>seasonPayJob(key,job));
-      if(ctx.waits?.size)await Promise.all(ctx.waits);
+      try{
+        if((_seasonRewardFailures.get(key)||0)>=FEATURE_ITEM_RETRY_CAP){
+          const out=await featureDurableWork(()=>seasonArchiveFailure(key,job));
+          if(out?.ok){_seasonRewardFailures.delete(key);console.error('Skyfall reward held for manual retry:',key);}
+          continue;
+        }
+        const out=await featureDurableWork(()=>seasonPayJob(key,job));
+        if(out?.ok)_seasonRewardFailures.delete(key);
+        else if(!out?.storageFailed&&!out?.busy)throw Error(out?.code||'Missing reward result');
+      }catch(e){if(!e.storageFailed)featureFailures(_seasonRewardFailures,key,e);}
     }
   }catch(e){console.error('Skyfall seasonal reward:',e.message);}
   finally{_seasonRewardRunning=false;}
@@ -3301,9 +3318,9 @@ function heroCardPower(u,key,opt){
   if(!u||!SIM.HERO_BASE[key]) return 0;
   let p=0;
   let gf=null; try{ gf=(u.gear&&typeof gearHeroFlats==='function')?gearHeroFlats(u,key):null; }catch(e){ gf=null; }   /* v1316 (Phil 8 Nov): the gear totals the snapshot folds in (= client gearSockMul) */
-  const AC=acadCombat(u,opt); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
+  const AC=rallyExtraAcademy(acadCombat(u,opt),opt?.academyExtra); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
   let TL=null; try{ TL=talentListFor(u.led,key); }catch(e){ TL=null; }   /* 14 Nov 2026 talents: TL is null for a hero with nothing learned - then PC is untouched and every line below runs as before */
-  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
+  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct,academyExtra:opt?.academyExtra}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
   try{ const sk=ledSkillArr(u.led,key)||[]; for(let i=0;i<4;i++) p+=Math.max(0,((sk[i]|0)||1)-1)*20; }catch(e){}
   if(TL&&!(opt&&opt.noTalents)) p+=talentPowerFlat(key,TL);   /* opt.noTalents: heroGatePower (the decision number, WIRING/41d) */
   try{ p+=glyphHeroPower(u,key); }catch(e){}
@@ -5407,7 +5424,7 @@ function rallyLine(actor,ids,now){
   if([...worldCityMarches(actor,now),...worldMineMarches(actor,now)].some(m=>m?.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||
     ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,actor.id,k,now))) return rallyErr('busy');
   if(patronOpenMarches(actor,now)>=patronRow(led,'marches')) return rallyErr('armies-out');
-  return {ok:true,line:{uid:actor.id,name:String(actor.name||'').slice(0,40),heroIds:ids.slice(),marchId:uid()}};
+  return {ok:true,line:{uid:actor.id,name:String(actor.name||'').slice(0,40),heroIds:ids.slice(),marchId:uid(),power:siegeLinePower(actor,ids)}};
 }
 function rallyReserve(actor,line,r,now){
   worldCityMarches(actor,now).push({id:line.marchId,rallyId:r.id,kind:'rally',heroIds:line.heroIds.slice(),
@@ -5416,15 +5433,69 @@ function rallyReserve(actor,line,r,now){
 function rallyRelease(actor,line){
   if(actor) actor.worldCityMarches=(actor.worldCityMarches||[]).filter(m=>m.id!==line.marchId);
 }
+const RALLY_ACAD_FIELDS=Object.freeze({atk:'atkFlat',hp:'hpFlat',ap:'apFlat',heal:'healRating',armor:'armorRating',mr:'mrRating',crit:'critRating',critres:'critResRating'});
+function rallyExtraAcademy(base,flat){
+  if(!flat)return base;
+  const out={...base};
+  for(const [k,f] of Object.entries(RALLY_ACAD_FIELDS))out[f]=(out[f]||0)+(flat[k]||0);
+  return out;
+}
+function rallyAddAcademyToSpec(s,a){
+  const ap=((SIM.HERO_BASE[s.key]||{}).apow||0)>0||s.level>1;
+  return {...s,fAtk:s.fAtk+a.atk,fHp:s.fHp+a.hp,fApow:s.fApow+(ap?a.ap:0),techArmor:s.techArmor+a.armor,
+    techMr:s.techMr+a.mr,techHeal:s.techHeal+a.heal,
+    ex:{...s.ex,techCrit:s.ex.techCrit+a.crit,techCritRes:s.ex.techCritRes+a.critres,techHeal:s.ex.techHeal+a.heal}};
+}
+function rallyCalibratePower(actor,r,now){
+  const starter=r.lines[0],helpers=RALLY_ACADEMY.contribution(r.lines.slice(1));
+  const base=starter.power??siegeLinePower(actor,starter.heroIds),added=helpers.reduce((n,h)=>n+h.added,0);
+  const mix=Object.fromEntries(RALLY_ACADEMY.TRACKS.map(k=>[k,techGainSrv(k,0)]));
+  const wallPct=academyWallPct(actor,now);
+  const heroes=added?RALLY_ACADEMY.split(added,starter.heroIds.length,mix,
+    (i,academyExtra)=>heroCardPower(actor,starter.heroIds[i],{wallPct,academyExtra}))
+      .map((v,i)=>({key:starter.heroIds[i],...v})):[];
+  return {base,added,total:base+added,helpers,heroes};
+}
+function rallyAttackSnaps(line,r,actor,host,at){
+  const base=worldFightSnaps(line,actor,host,at);
+  if(!r.power?.heroes?.length||!line.specs?.length)return base;
+  const frozen=line.academy,pct=academyWallPct(actor,at);
+  const specs=frozen?worldAcademySpecs(frozen,pct,academyMarchCurrent(frozen,actor,at).full):line.specs;
+  const upgraded=host.snapFromSpecs(specs.map((s,i)=>rallyAddAcademyToSpec(s,r.power.heroes[i].points)));
+  if(upgraded.length!==base.length)throw Error('Incomplete Group Attack boost');
+  return upgraded.map((s,i)=>{
+    const old=base[i],scale=n=>Math.min(s.maxHp,Math.max(n>0?1:0,Math.floor(s.maxHp*(n||0)/Math.max(1,old.maxHp))));
+    return {...s,hp:scale(old.hp),worldEntryHpCap:scale(old.worldEntryHpCap??old.hp)};
+  });
+}
+function rallyCanAdvertise(r,viewer,now){
+  return r.guildId===viewer.guildId&&WORLD_RALLY.phaseAt(r,now)==='assembling'&&r.lines.length<WORLD_RALLY.MAX_LINES&&!r.lines.some(l=>l.uid===viewer.id);
+}
+function rallyBadge(viewer,now){
+  return WORLD_RALLY_ENABLED&&viewer.guildId?Object.values(rallyTable()).filter(r=>rallyCanAdvertise(r,viewer,now)).length:0;
+}
+function rallyMapPins(viewer,now){
+  if(!WORLD_RALLY_ENABLED||!rallyActor(viewer))return [];
+  return Object.values(rallyTable()).filter(r=>r.guildId===viewer.guildId&&WORLD_RALLY.phaseAt(r,now)==='assembling')
+    .map(r=>({id:r.id,x:r.target.x,y:r.target.y,openUntil:r.departAt,seats:r.lines.length,cap:WORLD_RALLY.MAX_LINES}));
+}
+function rallyGuildRows(viewer,now){
+  const rows=Object.values(rallyTable()).filter(r=>r.guildId===viewer.guildId);
+  const recent=rows.filter(r=>r.result).sort((a,b)=>b.endedAt-a.endedAt).slice(0,10);
+  const active=rows.filter(r=>r.phase==='assembling'||r.phase==='marching'||r.phase==='settled'&&r.homeAt>now);
+  return {rallies:[...new Set([...active,...recent])].map(r=>rallyView(r,viewer,now)),
+    activeIds:active.map(r=>r.id),recentIds:recent.map(r=>r.id),badge:rallyBadge(viewer,now),now};
+}
 function rallyView(r,viewer,now){
   const phase=WORLD_RALLY.phaseAt(r,now);
   return {id:r.id,starterId:r.starterId,target:r.target,phase,createdAt:r.createdAt,departAt:r.departAt,
-    arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:WORLD_RALLY.MAX_LINES,
+    arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:WORLD_RALLY.MAX_LINES,power:r.power||null,
     travelMs:r.travel||rallyRoute(r.origin,r.target,ensureLedger(DB.users[r.starterId]||viewer)).travel,
+    starterName:r.lines[0]?.name||null,endedAt:r.endedAt||null,mailId:r.lines.find(l=>l.uid===viewer.id)?.mailId||null,
     mine:r.lines.some(l=>l.uid===viewer.id),starter:r.starterId===viewer.id,
-    lines:r.lines.map(l=>({uid:l.uid,name:l.name,heroIds:l.heroIds.slice(),joinedAt:l.joinedAt})),
+    lines:r.lines.map(l=>({uid:l.uid,name:l.name,heroIds:l.heroIds.slice(),joinedAt:l.joinedAt,power:l.power||0})),
     eligible:phase==='assembling'&&!!viewer.worldLocation&&WORLD_LOCATION.marchSquares(viewer.worldLocation,r.origin)*60000<=WORLD_RALLY.JOIN_MS,
-    outcome:r.result?{won:r.result.won,winner:r.result.winner||null,blocked:!!r.result.blocked,seized:!!r.result.seized}:null,reason:r.reason||null};
+    outcome:r.result?{won:r.result.won,winner:r.result.winner||null,blocked:!!r.result.blocked,seized:!!r.result.seized,loot:r.result.loot||null}:null,reason:r.reason||null};
 }
 function rallyDurable(user,key,fn){
   const now=Date.now(), prior=key&&DB.idem?.[key];
@@ -5447,8 +5518,13 @@ function rallyDurable(user,key,fn){
   try{reply=fn(actor,table,other,now,extra);}finally{_worldSettlementPlanning=null;}
   if(!reply?.ok) return reply;
   if(feedback&&JSON.stringify(feedback)!==JSON.stringify(DB.feedback||[])) extra.feedback=feedback;
+  const kept=new Map();
+  for(const r of Object.values(table).filter(x=>x.result).sort((a,b)=>b.endedAt-a.endedAt)){
+    const rows=kept.get(r.guildId)||[];
+    if(rows.length<10){rows.push(r.id);kept.set(r.guildId,rows);}
+  }
   for(const [id,r] of Object.entries(table))
-    if(r.endedAt&&Math.max(r.endedAt,r.homeAt||0)<now-MARCH_KEEP_MS) delete table[id];
+    if(r.endedAt&&Math.max(r.endedAt,r.homeAt||0)<now-MARCH_KEEP_MS&&!kept.get(r.guildId)?.includes(id)) delete table[id];
   const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}}):DB.idem;
   const saved=durableUserCommit(user,actor,receipts,'world-rally',[...related.values()],extra);
   if(saved.ok)for(const msg of diagnostics)console.log(msg);
@@ -5467,6 +5543,7 @@ function rallyAction(me,op,b){
       const checked=rallyLine(actor,b.heroIds,now);
       if(!checked.ok) return checked;
       const r=WORLD_RALLY.create({id:uid(),guildId:actor.guildId,starter:checked.line,target:tar.target,origin:{...loc},now,wait:b.wait});
+      r.power=rallyCalibratePower(actor,r,now);
       table[r.id]=r;
       rallyReserve(actor,checked.line,r,now);
       return {ok:true,rally:rallyView(r,actor,now)};
@@ -5490,12 +5567,13 @@ function rallyAction(me,op,b){
       WORLD_RALLY.cancel(r,now,'starter');
       for(const line of r.lines) rallyRelease(other(line.uid),line);
     }
+    if(r.phase==='assembling'){const leader=other(r.starterId);if(leader)r.power=rallyCalibratePower(leader,r,now);}
     return {ok:true,rally:rallyView(r,actor,now)};
   });
 }
 
 function rallyMail(u,record){
-  if(u) u.pvpMail=[...(u.pvpMail||[]),{id:uid(),...record}].slice(-PVP_MAIL_KEEP);
+  if(u){ const row={id:uid(),...record};u.pvpMail=[...(u.pvpMail||[]),row].slice(-PVP_MAIL_KEEP);return row.id; }
 }
 function rallyCheckedLine(owner,line,r,host,at){
   if(!owner||owner.guildId!==r.guildId) return null;
@@ -5507,10 +5585,10 @@ function rallyCheckedLine(owner,line,r,host,at){
   const raw=host.snapFromSpecs(specs);
   if(raw.length!==line.heroIds.length) return null;
   const snaps=raw.map(s=>{const hp=WITCH.combatHp(w.state,s.key,s.maxHp);return {...s,hp,worldEntryHpCap:hp};});
-  return {march:m,snaps,academy:freezeWorldAcademy(owner,specs,pct)};
+  return {march:m,snaps,specs,academy:freezeWorldAcademy(owner,specs,pct)};
 }
 function rallyRoute(from,to,led){
-  const normal=patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000);
+  const normal=patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1));
   const fixture=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
   const regular=WORLD_VOID_TIMING.plan(from,to,normal),paced=WORLD_VOID_TIMING.plan(from,to,normal,WORLD_RALLY.SLOWDOWN);
   return {normal:regular.travelMs,travel:fixture?WORLD_RALLY.travelMs(fixture):paced.travelMs,pacing:fixture?undefined:paced.pacing};
@@ -5538,11 +5616,13 @@ function rallyLaunch(actor,r,other,at){
   pvpDayOf(actor).n++;
   for(const {line,owner,data} of checked){
     if(!data){rallyRelease(owner,line);continue;}
-    line.snaps=data.snaps;line.academy=data.academy;
+    line.power=siegeLinePower(owner,line.heroIds);
+    if(line.uid===r.starterId){line.snaps=data.snaps;line.specs=data.specs;line.academy=data.academy;}
     Object.assign(data.march,{depart:r.departAt,arriveAt:r.arriveAt,route:r.route});
     breakOwnShield(owner);
   }
   r.lines=checked.filter(x=>x.data).map(x=>x.line);
+  r.power=rallyCalibratePower(actor,r,at);
   return {ok:true};
 }
 function rallyDefenders(r,actor,other,host,at){
@@ -5550,10 +5630,7 @@ function rallyDefenders(r,actor,other,host,at){
     const site=WORLD_SIEGE.byId(r.target.id),holder=WORLD_SIEGE.holderOf(siegeState(),r.target.id);
     if(!site||cityGuardLevelRefusal(actor,site)||holder?.protectedUntil>at||holder&&WORLD_SIEGE.ownedBy(holder,actor)) return null;
     const sources=[], fought=[], snaps=siegeDefenders(holder,at,sources,fought), owners=new Map();
-    for(const line of holder?.garrison||[]){
-      if(!(+line.arriveAt<=at)) continue;
-      for(const s of line.snaps||[]) if(s.hp>0&&snaps.some(x=>x.key===s.key)&&!owners.has(s.key)) owners.set(s.key,line.uid);
-    }
+    for(const l of fought)for(const key of l.keys)owners.set(key,l.uid);
     for(const line of sources){
       const u=other(line.uid); if(!u) continue;
       const selected=snaps.filter(s=>line.keys.includes(s.key));
@@ -5646,11 +5723,11 @@ function rallyTurnHome(actor,r,line,now){
 }
 function rallyResolve(actor,r,other,at,extra){
   const host=simHost();if(!host)return rallyErr('battle');
-  const eligible=r.lines.filter(line=>other(line.uid)?.guildId===r.guildId);
+  const eligible=r.lines.filter(line=>line.uid===r.starterId&&other(line.uid)?.guildId===r.guildId);
   const def=actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)?rallyDefenders(r,actor,other,host,at):null;
   const chain=def?WORLD_RALLY.fightLines(eligible,def.snaps,(line,foe)=>{
     const u=other(line.uid);
-    const snaps=worldFightSnaps(line,u,host,at);
+    const snaps=rallyAttackSnaps(line,r,u,host,at);
     if(!snaps.some(s=>s.hp>0)) return {won:false,defenders:foe,skipped:true,outcomes:[]};
     if(!foe.length) return {won:true,defenders:[],outcomes:[],undefended:true};
     const seed=(r.seed+eligible.indexOf(line))>>>0, fight=host.auto(snaps,foe,seed);
@@ -5664,6 +5741,7 @@ function rallyResolve(actor,r,other,at,extra){
   const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
   WORLD_RALLY.finish(r,at,result);
   const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at):null;
+  if(loot)result.loot=loot;
   for(const line of r.lines){
     const owner=other(line.uid);if(!owner)continue;
     const fought=chain.results.find(f=>f.uid===line.uid);
@@ -5672,9 +5750,9 @@ function rallyResolve(actor,r,other,at,extra){
       if(w) WITCH.applyBattle(w.state,fought.outcomes,line.heroIds);
     }
     rallyTurnHome(owner,r,line,at);
-    rallyMail(owner,{kind:'attack-report',to:r.target.name,won:chain.won,t:at,marchId:r.id,
+    line.mailId=rallyMail(owner,{kind:'attack-report',to:r.target.name,won:chain.won,t:at,marchId:r.id,rallyPower:r.power||null,rallySeized:!!(def?.site&&winner),
       ...(line.uid===r.starterId&&loot?{loot}:{}),battle:fought?.game?{...fought.game,attacker:owner.name,defender:r.target.name,oppName:r.target.name}:undefined});
-    delete line.snaps;delete line.academy;
+    delete line.snaps;delete line.specs;delete line.academy;
   }
   if(def&&chain.results.some(f=>f.game)){
     const byOwner=new Map();
@@ -5699,10 +5777,13 @@ function rallyResolve(actor,r,other,at,extra){
         rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId});
       }
       const u=other(winner.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===winner.marchId), win=chain.results.find(f=>f.uid===winner.uid);
-      const snaps=(win?.entrySnaps||[]).map(s=>({...s,hp:win.outcomes.find(o=>o.key===s.key)?.hp||0})).filter(s=>s.hp>0);
+      const original=DB.worldRallies[r.id].lines.find(l=>l.uid===winner.uid);
+      const snaps=(original?worldFightSnaps(original,u,host,at):[]).map(s=>{
+        const o=win?.outcomes.find(o=>o.key===s.key),hp=Math.min(s.maxHp,Math.max(o?.hp>0?1:0,Math.floor((o?.hp||0)*s.maxHp/Math.max(1,o?.maxHp||s.maxHp))));
+        return {...s,hp,worldEntryHpCap:hp};
+      }).filter(s=>s.hp>0);
       const guild=DB.guilds[r.guildId],garrison=[],pay=cityPaySite(def.site)?WORLD_CITY_PAY.stay(at):null;
       if(m&&snaps.length){
-        const original=DB.worldRallies[r.id].lines.find(l=>l.uid===winner.uid);
         Object.assign(m,{kind:'garrison',siteId:def.site.id,siteName:r.target.name,station:def.site.id,
           depart:at-r.travel,arriveAt:at,homeAt:pay?pay.expiresAt+r.travel:at+WORLD_DEFEND_STATION_MS,route:r.route,resolved:false});
         garrison.push({marchId:m.id,uid:u.id,name:u.name,heroIds:winner.heroIds.slice(),snaps,
@@ -5728,22 +5809,56 @@ function rallyResolve(actor,r,other,at,extra){
   return {ok:true};
 }
 let _rallyTicking=false;
+const _rallyFailures=new Map(), _seasonRewardFailures=new Map();
+const FEATURE_ITEM_RETRY_CAP=3;
+function featureFailures(map,key,error){
+  const count=(map.get(key)||0)+1;map.set(key,count);
+  console.error('Feature item retry:',key,count,error.message);
+  return count;
+}
+async function featureDurableWork(fn,run=x=>x()){
+  const ctx={};
+  const out=await run(()=>_reqCtx.run(ctx,fn));
+  if(ctx.waits?.size)try{await Promise.all(ctx.waits);}catch(e){throw Object.assign(Error(e?.message||'Durable write failed'),{storageFailed:true});}
+  return out;
+}
+function rallyRollbackRemainder(actor,table,other,now,id,reason){
+  const r=table[id];
+  if(!r||!['assembling','marching'].includes(r.phase))return {ok:true};
+  for(const line of r.lines){rallyRelease(other(line.uid),line);delete line.snaps;delete line.specs;delete line.academy;}
+  r.phase='cancelled';r.reason=reason;r.endedAt=now;r.homeAt=now;r.rev++;
+  return {ok:true};
+}
 function rallyTick(){
-  if(!WORLD_RALLY_ENABLED||_rallyTicking||PG_BOOT_PENDING)return;
-  const at=Date.now(), ready=Object.values(rallyTable()).filter(r=>['due','arrived'].includes(WORLD_RALLY.phaseAt(r,at))).slice(0,8);
+  if(_rallyTicking||PG_BOOT_PENDING)return;
+  const at=Date.now(), ready=Object.values(rallyTable()).filter(r=>WORLD_RALLY_ENABLED?
+    ['due','arrived'].includes(WORLD_RALLY.phaseAt(r,at)):['assembling','marching'].includes(r.phase)).slice(0,8);
   if(!ready.length)return;
   _rallyTicking=true;
   (async()=>{
     for(const pending of ready){
-      const live=DB.users[pending.starterId]||pending.lines.map(l=>DB.users[l.uid]).find(Boolean);
-      if(!live)continue;
-      await simRun(()=>_reqCtx.run({},()=>rallyDurable(live,null,(actor,table,other,now,extra)=>{
-        const r=table[pending.id];if(!r)return rallyErr('closed');
-        const phase=WORLD_RALLY.phaseAt(r,at);
-        if(phase==='due')return rallyLaunch(actor,r,other,at);
-        if(phase==='arrived')return rallyResolve(actor,r,other,at,extra);
-        return rallyErr('closed');
-      })),'live');
+      try{
+        const live=DB.users[pending.starterId]||pending.lines.map(l=>DB.users[l.uid]).find(Boolean);
+        if(!live)continue;
+        const cancel=reason=>featureDurableWork(()=>rallyDurable(live,null,(a,t,o,n)=>rallyRollbackRemainder(a,t,o,n,pending.id,reason)));
+        if(!WORLD_RALLY_ENABLED||(_rallyFailures.get(pending.id)||0)>=FEATURE_ITEM_RETRY_CAP){
+          const out=await cancel(WORLD_RALLY_ENABLED?'battle-failed':'feature-off');
+          if(out?.ok){
+            if(WORLD_RALLY_ENABLED)console.error('Group Attack cancelled after repeated failures:',pending.id);
+            _rallyFailures.delete(pending.id);
+          }
+          continue;
+        }
+        const out=await featureDurableWork(()=>rallyDurable(live,null,(actor,table,other,now,extra)=>{
+          const r=table[pending.id];if(!r)return rallyErr('closed');
+          const phase=WORLD_RALLY.phaseAt(r,at);
+          if(phase==='due')return rallyLaunch(actor,r,other,at);
+          if(phase==='arrived')return rallyResolve(actor,r,other,at,extra);
+          return rallyErr('closed');
+        }),fn=>simRun(fn,'live'));
+        if(out?.ok||out?.code==='closed')_rallyFailures.delete(pending.id);
+        else if(!out?.storageFailed&&!out?.busy)throw Error(out?.code||'Missing result');
+      }catch(e){if(!e.storageFailed)featureFailures(_rallyFailures,pending.id,e);}
     }
   })().catch(e=>console.error('Group Attack tick:',e.message)).finally(()=>{_rallyTicking=false;});
 }
@@ -5792,6 +5907,7 @@ function cityChangeGuildBonuses(sieges,ids,owner,at){
     }
   }
 }
+function cityPayExpired(l,now){return Number.isFinite(l?.cityPay?.expiresAt)&&l.cityPay.expiresAt<=now;}
 function cityPayClock(l,now){
   const at=Math.max(+l.arriveAt||now,+DB.cityPayActivatedAt||now);
   return l.cityPay||WORLD_CITY_PAY.stay(at);
@@ -5827,12 +5943,14 @@ function cityPayProjection(site,l,at){
   return {each:rule.each,stationedAt:plan.stationedAt,expiresAt:plan.expiresAt,nextAt:due.nextAt,paidHours:plan.paidHours};
 }
 function cityPayTick(){
-  if(!WORLD_CITY_PAY_ENABLED||PG_BOOT_PENDING||!DB.cityPayActivatedAt)return;
+  if(PG_BOOT_PENDING)return;
+  if(WORLD_CITY_PAY_ENABLED&&!DB.cityPayActivatedAt)return;
   const at=Date.now();
   for(const [sid,h] of Object.entries(siegeState().sites)){
-    const site=WORLD_SIEGE.byId(sid);if(!cityPaySite(site)||!h?.garrison?.length)continue;
+    const site=WORLD_SIEGE.byId(sid);if(!site||WORLD_CITY_PAY_ENABLED&&!cityPaySite(site)||!h?.garrison?.length)continue;
     const due=h.garrison.find(l=>{
       if(l.arriveAt>at||!DB.users[l.uid])return false;
+      if(!WORLD_CITY_PAY_ENABLED)return cityPayExpired(l,at);
       if(!l.cityPay)return true;
       const clock=cityPayClock(l,at),p=WORLD_CITY_PAY.due(clock,at);
       return p.hours||p.expired;
@@ -5846,6 +5964,7 @@ function cityPayTick(){
       const keep=[];let changed=false;
       for(const l of hold.garrison||[]){
         if(l.arriveAt>at){keep.push(l);continue;}
+        if(!WORLD_CITY_PAY_ENABLED&&!cityPayExpired(l,at)){keep.push(l);continue;}
         const p=WORLD_CITY_PAY.due(cityPayClock(l,at),at);
         if(l.cityPay&&!p.hours&&!p.expired){keep.push(l);continue;}
         const owner=l.uid===u.id?u:other(l.uid);
@@ -5854,7 +5973,7 @@ function cityPayTick(){
           if(owner&&march&&!march.recall)Object.assign(march,siegeLineHome(march,at,'guild'));
           changed=true;continue;
         }
-        const settled=cityPayAccrue(owner,l,site,at);
+        const settled=WORLD_CITY_PAY_ENABLED?cityPayAccrue(owner,l,site,at):{expired:true};
         march.homeAt=l.cityPay.expiresAt+Math.max(1,march.arriveAt-march.depart);
         changed=true;
         if(settled.expired){
@@ -5913,11 +6032,11 @@ function siegeLineHome(march,now,why){
 /* v1237: the defenders of a held site - the arrived garrison lines in the order they came, each hero once, up to five (the castle
    Defend rule: the first lines fight, later lines fill the empty places); none = the NPC guards */
 function siegeDefenders(h,now,sources,fought){ const out=[], seen=new Set();
-  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||WORLD_CITY_PAY_ENABLED&&l.cityPay?.expiresAt<=now) continue;
+  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||cityPayExpired(l,now)) continue;
     const selected=[];
     for(const s of l.snaps){ if(out.length>=5) break; if(!s||!s.key||seen.has(s.key)||!(+s.hp>0)) continue; seen.add(s.key); out.push(JSON.parse(JSON.stringify(s))); selected.push(s.key); }
     if(sources&&l.academy&&selected.length) sources.push({uid:l.uid,keys:selected,academy:l.academy});
-    if(fought&&selected.length)fought.push({uid:l.uid,marchId:l.marchId});
+    if(fought&&selected.length)fought.push({uid:l.uid,marchId:l.marchId,keys:selected});
     if(out.length>=5) break; }
   return out; }
 function siegeFightEntry(march,me,owner,host,now){
@@ -11676,10 +11795,8 @@ async function api(req,res,url){
     if(!me) return send(res,401,{error:'auth'});
     const op=p.split('/')[4];
     if(!op&&req.method==='GET'){
-      if(!rallyActor(me)) return send(res,200,{ok:true,rallies:[]});
-      const now=Date.now(), rallies=Object.values(rallyTable()).filter(r=>r.guildId===me.guildId&&
-        (['assembling','marching'].includes(r.phase)||now-(r.endedAt||0)<3600000)).map(r=>rallyView(r,me,now));
-      return send(res,200,{ok:true,rallies,now});
+      if(!rallyActor(me)) return send(res,200,{ok:true,rallies:[],activeIds:[],recentIds:[],badge:0,now:Date.now()});
+      return send(res,200,{ok:true,...rallyGuildRows(me,Date.now())});
     }
     if(!op||req.method!=='POST') return send(res,405,rallyErr('method'));
     const b=await body(req);
@@ -11705,7 +11822,7 @@ async function api(req,res,url){
       const r=rallyTable()[m.rallyId];if(!r)continue;
       m.rallyPhase=WORLD_RALLY.phaseAt(r,now);m.rallyTarget=r.target;
     }
-    return send(res,200,{ok:true,locked:false,rallyEnabled:WORLD_RALLY_ENABLED,...rides});
+    return send(res,200,{ok:true,locked:false,rallyEnabled:WORLD_RALLY_ENABLED,rallyBadge:rallyBadge(me,now),rallyPins:rallyMapPins(me,now),...rides});
   }
   if(p==='/api/world/bookmarks' && (req.method==='GET'||req.method==='POST')){
     if(!me) return send(res,401,{error:'auth'});
@@ -12608,6 +12725,7 @@ async function api(req,res,url){
         level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1),
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
         ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallChampionUntil:+g.skyfallChampionUntil>Date.now()?+g.skyfallChampionUntil:0}:{}),
+        rallyEnabled:WORLD_RALLY_ENABLED,rallyBadge:rallyBadge(me,Date.now()),
         motd:g.motd||'', leader:g.leader, leaderName:nameOf(g.leader), cap:gCap(g),
         members:mem, count:mem.length, youLeader,
         /* v1372 */ ranks:g.ranks.map(r=>({id:r.id, name:r.name, perms:GUILD_PERMS.filter(k=>r.perms[k]===true)})),

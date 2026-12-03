@@ -9,11 +9,11 @@ const db=path.join(temp,'world.json');
 const keys=['vael','sylthaine','vireo','brannus','mirelle'];
 let proc,base,log='',rid=0;
 function freePort(){return new Promise((resolve,reject)=>{const s=net.createServer().on('error',reject).listen(0,'127.0.0.1',()=>{let n=s.address().port;s.close(()=>resolve(n));});});}
-async function start(admin=''){
+async function start(admin='',enabled=true){
   const port=await freePort();base='http://127.0.0.1:'+port;
   proc=spawn(process.execPath,['server.js'],{cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe'],
     env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',DB_STORE:'',DB_FILE:db,PORT:String(port),ADMIN_IDS:admin,
-      SIM_WORKERS:'0',SERVER_SECRET:'local-rally-fixture',WORLD_RALLY_ENABLED:'1',WORLD_CITY_TEST_MS:'350',
+      SIM_WORKERS:'0',SERVER_SECRET:'local-rally-fixture',WORLD_RALLY_ENABLED:enabled?'1':'0',WORLD_CITY_TEST_MS:'350',
       ACCOUNT_AUTHORITY:'',GITHUB_BACKUP_TOKEN:'',REG_PER_MIN:'1000',REG_ACCOUNTS_PER_IP:'1000'}});
   log='';proc.stderr.on('data',d=>{log=(log+d).slice(-8000);});
   const end=Date.now()+35_000;
@@ -95,8 +95,25 @@ async function until(player,id,pred){
   assert.equal((await yes(rally+'/start',a,body)).rally.id,r.id);
   assert.deepEqual((await yes(rally,x)).rallies,[]);
   assert.equal((await req(rally+'/join',x,{rallyId:r.id,requestId:'foreign',heroIds:keys})).data.code,'guild');
+  const waiting=await yes(rally,b);
+  assert.equal(waiting.badge,1);
+  assert.ok(waiting.activeIds.includes(r.id));
+  assert.equal((await yes('/api/world/marches',b)).rallyBadge,1);
+  assert.equal((await req('/api/guild/mine',b)).data.guild.rallyBadge,1);
   const join={rallyId:r.id,requestId:'join-1',heroIds:keys};
-  assert.equal((await yes(rally+'/join',b,join)).rally.lines.length,2);
+  const joined=(await yes(rally+'/join',b,join)).rally;
+  assert.equal(joined.lines.length,2);
+  assert.equal(joined.cap,10);
+  assert.equal((await yes(rally,b)).badge,0);
+  const row=joined.power,help=row.helpers[0];
+  assert.equal(help.uid,b.id);
+  assert.equal(help.added,help.power*.15);
+  assert.equal(row.total,row.base+help.added);
+  assert.equal(row.heroes.length,5);
+  for(const h of row.heroes){
+    assert.ok(Math.abs(h.power-row.added/5)<=row.added/5*.005,JSON.stringify({h,need:row.added/5}));
+    assert.ok(Object.values(h.points).every(n=>n>0));
+  }
   assert.equal((await yes(rally+'/join',b,join)).rally.lines.length,2);
   const busy=await req('/api/world/siege/start',b,{siteId:v.site.id,requestId:'overlap',heroIds:keys});
   assert.match(busy.data.error,/already marching/);
@@ -113,7 +130,15 @@ async function until(player,id,pred){
   assert.equal(done.outcome.won,true);
   assert.equal(done.arriveAt-done.departAt,700);
   assert.equal((await req(rally+'/join',b,{...join,requestId:'late'})).data.code,'closed');
-  const mail=(await yesReports(a));assert.equal(mail.filter(m=>m.marchId===r.id).length,1);
+  const mail=(await yesReports(a)),starterMail=mail.find(m=>m.marchId===r.id);
+  assert.equal(mail.filter(m=>m.marchId===r.id).length,1);
+  assert.equal(starterMail.battle.mineSnap.length,5);
+  assert.equal(starterMail.rallyPower.helpers.length,1);
+  assert.ok((await yes(rally,b)).recentIds.includes(r.id));
+  const helperMail=(await yesReports(b)).find(m=>m.marchId===r.id);
+  assert.ok(helperMail&&!helperMail.battle);
+  assert.equal((await yes(rally,b)).rallies.find(m=>m.id===r.id).mailId,helperMail.id);
+  assert.equal(helperMail.rallyPower.helpers[0].uid,b.id);
   await until(a,r.id,m=>m.phase==='done');
   const city=(await yes(rally+'/start',a,pick('city',v.site.id))).rally;
   await yes(rally+'/join',b,{rallyId:city.id,requestId:'city-join',heroIds:keys});
@@ -138,6 +163,28 @@ async function until(player,id,pred){
   await start(adm.id);
   assert.equal((await until(a,city.id,m=>m.outcome)).outcome.won,true);
   assert.equal((await yesReports(a)).filter(m=>m.marchId===city.id).length,1);
+  await stop();
+  world=JSON.parse(fs.readFileSync(db));
+  const expiry=Date.now()+600_000;
+  world.users[b.id].worldWars={[d.id]:{readyAt:Date.now()-1000,expireAt:expiry}};
+  fs.writeFileSync(db,JSON.stringify(world));
+  await start(adm.id);
+  const pending=(await yes(rally+'/start',b,pick('castle',d.id))).rally;
+  assert.ok((await yes('/api/world/marches',b)).marches.some(m=>m.rallyId===pending.id));
+  await stop();await start(adm.id,false);
+  const stopBy=Date.now()+9000;
+  let released=false;
+  while(Date.now()<stopBy){
+    const now=await yes('/api/world/marches',b);
+    assert.equal(now.rallyEnabled,false);
+    if(!now.marches.some(m=>m.rallyId===pending.id)){released=true;break;}
+    await sleep(150);
+  }
+  assert.ok(released,'feature off releases reservations');
+  await stop();
+  world=JSON.parse(fs.readFileSync(db));
+  assert.equal(world.worldRallies[pending.id].reason,'feature-off');
+  assert.equal(world.users[b.id].witch?.wounds?.[keys[0]],undefined);
   console.log('Rally HTTP: closed guild scope, replay-safe reservations, busy heroes, offline dispatch + castle and city resolution, one try each, surviving garrison, restart without duplicate mail.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await stop();const absolute=path.resolve(temp);assert.equal(path.dirname(absolute),path.resolve(os.tmpdir()));assert.ok(path.basename(absolute).startsWith('ew-rally-1488-'));fs.rmSync(absolute,{recursive:true,force:true});});
 async function yesReports(p){const {data}=await req('/api/pvp/reports',p);assert.ok(Array.isArray(data.reports));return data.reports;}

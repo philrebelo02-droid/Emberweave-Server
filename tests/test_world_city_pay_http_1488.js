@@ -9,11 +9,11 @@ const db=path.join(temp,'world.json');
 const keys=['vael','sylthaine','vireo','brannus','mirelle'];
 let proc,base,log='',rid=0;
 function freePort(){return new Promise((resolve,reject)=>{const s=net.createServer().on('error',reject).listen(0,'127.0.0.1',()=>{let n=s.address().port;s.close(()=>resolve(n));});});}
-async function start(admin=''){
+async function start(admin='',payEnabled=true){
   const port=await freePort();base='http://127.0.0.1:'+port;
   proc=spawn(process.execPath,['server.js'],{cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe'],
     env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',DB_STORE:'',DB_FILE:db,PORT:String(port),ADMIN_IDS:admin,
-      SIM_WORKERS:'0',SERVER_SECRET:'local-rally-fixture',WORLD_RALLY_ENABLED:'1',WORLD_CITY_PAY_ENABLED:'1',WORLD_CITY_TEST_MS:'350',
+      SIM_WORKERS:'0',SERVER_SECRET:'local-rally-fixture',WORLD_RALLY_ENABLED:'1',WORLD_CITY_PAY_ENABLED:payEnabled?'1':'0',WORLD_CITY_TEST_MS:'350',
       ACCOUNT_AUTHORITY:'',GITHUB_BACKUP_TOKEN:'',REG_PER_MIN:'1000',REG_ACCOUNTS_PER_IP:'1000'}});
   log='';proc.stderr.on('data',d=>{log=(log+d).slice(-8000);});
   const end=Date.now()+35_000;
@@ -139,5 +139,24 @@ async function spin(fn){for(let i=0;i<36;i++){const result=await fn();if(result)
   assert.equal(world.users[a.id].led.txs.filter(x=>x.src==='city-garrison-hour').length,2);
   const defense=world.users[a.id].led.txs.filter(x=>x.src==='city-garrison-defense');
   assert.deepEqual(defense.map(x=>x.d.guildCoins),[20,20]);
+  const h0=world.worldSieges.sites[site.id],l0=h0.garrison[0],when=Date.now()-1000;
+  l0.cityPay.expiresAt=when;
+  const m0=world.users[a.id].worldCityMarches.find(m=>m.id===l0.marchId);
+  m0.homeAt=when+350;
+  const ld=world.users[a.id].led.acad,before=ld.res.iron;
+  ld.incAt=Date.now()-3600000;ld.incCarry=0;
+  fs.writeFileSync(db,JSON.stringify(world));
+  await start(admin.id,false);
+  await yes('/api/academy/collect',a,{requestId:'base-collect-'+(++rid)});
+  assert.equal(JSON.parse(fs.readFileSync(db)).users[a.id].led.acad.res.iron,before+Math.floor(base));
+  const baseIncome=await req('/api/academy',a);
+  assert.equal(baseIncome.data.res.iron,before+Math.floor(base));
+  await yes('/api/academy/collect',a,{requestId:'base-collect-'+(++rid)});
+  assert.equal((await req('/api/academy',a)).data.res.iron,baseIncome.data.res.iron);
+  await spin(async()=>!(await rows()).some(l=>l.marchId===l0.marchId));
+  assert.ok((await reports(a)).some(r=>r.kind==='city-garrison-expired'&&r.marchId===l0.marchId));
+  await stop();
+  world=JSON.parse(fs.readFileSync(db));
+  assert.equal(world.users[a.id].led.txs.filter(x=>x.src==='city-garrison-hour').length,2);
   console.log('City pay HTTP: historical Academy rate and guild boundary, capital gate, two lines per player, hourly pay/caps, 18h expiry and mail, immediate restation, two defending-line rewards and restart without duplicate credit.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await stop();const absolute=path.resolve(temp);assert.equal(path.dirname(absolute),path.resolve(os.tmpdir()));assert.ok(path.basename(absolute).startsWith('ew-city-pay-1488-'));fs.rmSync(absolute,{recursive:true,force:true});});
