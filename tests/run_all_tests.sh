@@ -144,6 +144,8 @@ node tests/test_war_bracket.js || FAILED=1
 node tests/test_campaign_curve.js || FAILED=1
 note "test_stage_curve_1489.js (lockdown v1489 Smooth stage curve, Phil 29 Nov Bosses may jump more: every Normal / Elite / Veteran card never drops and no non-boss stage rises over 20%; only the cards of 1-1..1-3, 1-5..1-9, 10-1..10-3 moved; Elite x1.5 / Veteran x2; CONTROL: 04516018d jumps at exactly 1-4, 1-7, 10-1)"
 node tests/test_stage_curve_1489.js || FAILED=1
+note "test_passive_swing_1489.js (Phil 3 Dec Fix passives too: no basic-attack blow lands under a timed passive clip; engine tick-for-tick identical with and without the renderer fix; CONTROL: the v1473 renderer lands some)"
+node tests/test_passive_swing_1489.js || FAILED=1
 note "test_early_ultimates_1489.js (Phil 3 Dec Make 1-3 and 1-4 need one: starter trio at the new-player level (from first-clear XP) on 1-1..1-5 with / without ultimates on the real engine; 1-1/1-2 easy, 1-3/1-4 won with ultimates and lost without, 1-5 unchanged; only 1-3/1-4 enemies tuned, all portals; CONTROL: 04516018d 1-3/1-4 won without)"
 node tests/test_early_ultimates_1489.js || FAILED=1
 node tests/test_farm_map.js || FAILED=1
@@ -704,6 +706,8 @@ note "test_autopause_modes_1489.js (lockdown v1489 Auto-pause, needs playwright:
 node tests/test_autopause_modes_1489.js || FAILED=1
 note "test_war_name_1489.js (Phil 3 Dec, needs playwright: declare war -> the castle's map name is red with 'War in mm:ss' under it (same font as Lv, over neither the Lv line nor the castle), ticking down; a player, a bot and one who declared war on you; reload keeps it (server war list); war started -> still red, countdown gone; war ended -> normal blue; 1280x720 + 844x390)"
 node tests/test_war_name_1489.js || FAILED=1
+note "test_tap_to_learn_1489.js (Phil 3 Dec Build it, needs playwright: one tap learns a talent and shows its cost on the talent; locked / no-points taps say why; phone 844x390 and desktop 1280x720; temp DB, never live)"
+node tests/test_tap_to_learn_1489.js || FAILED=1
 note "test_screens_herolist_1454.js (lockdown 25 Nov, needs playwright: Heroes list dropdowns fit and sit above the cards, 5-a-row centred grid, tabs keep their place, phone short Talents layout hides when closed, star track colours from the screen pixels)"
 node tests/test_screens_herolist_1454.js || FAILED=1
 note "test_screens_heroboards_1454.js (lockdown 25 Nov, needs playwright: six-slot glyph board + current rank, painted talent board select / Learn / tooltip at 1280x720 and 844x390)"
