@@ -1,5 +1,5 @@
 'use strict';
-const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
+const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm'),crypto=require('node:crypto');
 const h=fs.readFileSync(process.argv[2]||'emberweave-heroes.html','utf8'), code=h.match(/const EW_LANG_V=(\{[^\r\n]+\});/)[1];
 const versions=JSON.parse(code), inline=JSON.parse(h.match(/const EW_LANG_EN=(\{[^\r\n]+\});/)[1]);
 assert.match(h,/openRallyPicker\('start',\{id:c.id,name:c.name,x:c.x,y:c.y,type:'castle'\}\)/);
@@ -13,7 +13,9 @@ assert.match(h,/data-rally-tab/);
 assert.match(h,/function rallyOpenReport/);
 const keys='tab castle started_by power go_target start_hint recent city_taken travel_time lobby rules empty join leave wait minutes departs arrives resolving cancelled victory defeat report failed guild too_far tries full closed unavailable'.split(' ').map(k=>'rally.'+k);
 for(const lang of Object.keys(versions)){
-  const json=JSON.parse(fs.readFileSync('lang/'+lang+'.json','utf8'));
+  const raw=fs.readFileSync('lang/'+lang+'.json');
+  assert.equal(versions[lang],crypto.createHash('sha1').update(raw).digest('hex').slice(0,8),lang+' locale cache hash');
+  const json=JSON.parse(raw);
   for(const k of keys){
     assert.equal(typeof json[k],'string',lang+' '+k);
     assert.deepEqual(json[k].match(/\{[^}]+\}/g)?.sort(),inline[k].match(/\{[^}]+\}/g)?.sort(),lang+' '+k);

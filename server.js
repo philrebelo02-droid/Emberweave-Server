@@ -12000,7 +12000,8 @@ async function api(req,res,url){
          march travelled, was refused and sat unresolved. Today's settled attacks + today's open marches on real players. */
       if(d){ const dk=nyDayKey(), done=(me.pvpDay&&me.pvpDay.k===dk)?(me.pvpDay.n|0):0;
         const open=marches.filter(m=>!m.resolved&&m.kind!=='defend'&&DB.users[m.defId]).length;   /* v1016 (Guild #6): every open march on a real player counts, whatever day it left - one from yesterday arrives today */
-        if(done+open>=attackCap(me)||WORLD_RALLY_ENABLED&&!rallyTryAvailable(me,null)) return {ok:false,error:'No city attacks left today.'}; }   /* v1092: EGP sets the daily number */
+        if(done+open>=attackCap(me)) return {ok:false,error:'No city attacks left today.'};
+        if(WORLD_RALLY_ENABLED&&!rallyTryAvailable(me,null)) return {ok:false,error:'No city attacks left today.'}; }   /* v1092: EGP sets the daily number */
       if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(ensureLedger(me),'marches')) return {ok:false,error:'All your armies are out ('+patronRow(ensureLedger(me),'marches')+' at your patron level).'};   /* v1093 */

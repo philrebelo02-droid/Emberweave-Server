@@ -17,8 +17,15 @@ const done=code=>{ try{srv.kill();}catch(e){} if(srv.exitCode!==null||srv.signal
 
 (async()=>{
   console.log('== v2 systems ship ON by default (no Railway variable needed) ==');
-  await new Promise(r=>setTimeout(r,1800));
-  const m=await req('GET','/api/manifest');
+  let m=null,last=null;
+  const readyBy=Date.now()+12000;
+  while(Date.now()<readyBy&&srv.exitCode===null){
+    try{m=await req('GET','/api/manifest');if(m?.flags)break;}
+    catch(e){last=e;}
+    await new Promise(r=>setTimeout(r,150));
+  }
+  if(!m?.flags)throw Error('isolated server did not reach manifest readiness'+(last?' ('+last.code+')':'')+(srv.exitCode!==null?' exit '+srv.exitCode:''));
+
   ck('the production manifest answers', !!m.flags, JSON.stringify(m).slice(0,120));
   ck('DUNGEON_V2_ENABLED defaults to true', m.flags&&m.flags.DUNGEON_V2_ENABLED===true, String(m.flags&&m.flags.DUNGEON_V2_ENABLED));
   ck('GEAR_V2_ENABLED defaults to true', m.flags&&m.flags.GEAR_V2_ENABLED===true, String(m.flags&&m.flags.GEAR_V2_ENABLED));
