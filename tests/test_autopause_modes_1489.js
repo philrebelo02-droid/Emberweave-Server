@@ -74,7 +74,7 @@ const arenaUsed = async srv => { const r = await srv.api('/api/arena/opponents')
         const f0 = await foes(); await hide(pg, true); await H.wait(150); await pg.evaluate(() => document.getElementById('restartBtn').click()); await hide(pg, false);
         await pg.waitForFunction(() => state === 'battle' && !ended && !paused && units.some(u => u.team === 'enemy'), null, { timeout: 20000 }).catch(() => {});
         const f1 = await foes(), md = await pg.evaluate(() => CUR.mode), bn = await pg.evaluate(() => (document.getElementById('banner') || {}).textContent || '');
-        C.ok(f1 === f0 && md === mode && (mode === 'dungeon' || !/RAID/i.test(bn)), mode + ': Restart Stage replays the same fight (same foes, same mode' + (mode === 'dungeon' ? '; the legacy dungeon's own opening banner is the RAID line)' : ', no RAID banner)'), { f0: f0.slice(0, 80), f1: f1.slice(0, 80), md, bn: bn.slice(0, 60) }); }
+        C.ok(f1 === f0 && md === mode && (mode === 'dungeon' || !/RAID/i.test(bn)), mode + ': Restart Stage replays the same fight (same foes, same mode' + (mode === 'dungeon' ? '; the legacy dungeon opens with the RAID line itself)' : ', no RAID banner)'), { f0: f0.slice(0, 80), f1: f1.slice(0, 80), md, bn: bn.slice(0, 60) }); }
       if (mode === 'arena') {
         const u0 = await arenaUsed(srv);
         await hide(pg, true); await H.wait(150); await pg.evaluate(() => document.getElementById('exitBtn').click()); await hide(pg, false); await H.wait(600);
