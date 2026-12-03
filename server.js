@@ -5076,7 +5076,7 @@ function campaignHeroSpec(u,key,opt){
     ex:{ techCrit:AC?AC.critRating:0, techCritRes:AC?AC.critResRating:0,   /* v1099: crit / crit resist RATINGS (mulsFromTotals x 0.0005) */
          techHeal:AC?(AC.healRating||0):0,   /* Academy v2 (11 Oct): Healing & Shielding rating -> healPow (mulsFromTotals); techHeal below -> shieldStrMul */
          equip:{} },
-    fAtk:tt.atk+SF.atk+(AC?AC.atkFlat:0), fHp:tt.hp+SF.hp+(AC?AC.hpFlat:0), fApow:tt.apow+((((SIM.HERO_BASE[key]||{}).apow||0)>0||ledHeroLevel(led,key)>1)?SF.apow:0)+((AC&&(((SIM.HERO_BASE[key]||{}).apow||0)>0||ledHeroLevel(led,key)>1))?AC.apFlat:0),   /* = the core: AP flats only where the hero has an ability line (base or level growth) */
+    fAtk:tt.atk+SF.atk+(AC?AC.atkFlat:0), fHp:tt.hp+SF.hp+(AC?AC.hpFlat:0), fApow:tt.apow+(SIM.hasAbilityLine(key,ledHeroLevel(led,key))?SF.apow:0)+((AC&&SIM.hasAbilityLine(key,ledHeroLevel(led,key)))?AC.apFlat:0),   /* = the core: AP flats only where the hero has an ability line (base or level growth); v1489: the damage type decides AP growth (sim.js hasAbilityLine) */
     techArmor:(AC?AC.armorRating:0)+SF.armor, techMr:(AC?AC.mrRating:0)+SF.mr, techHeal:AC?(AC.healRating||0):0,   /* v1369: + star Armor / MR (flat rating, = the core's armorRating) */
     apMul:1,
     skillLv:ledSkillArr(led,key).slice(), gearSkill, templeBonuses:templeBonusesFor(u,key)
@@ -5100,7 +5100,7 @@ function academyMarchChanged(frozen,u,pct,now){
 function worldAcademySpecs(frozen,pct,full=frozen.full){
   const delta=k=>Math.round((full[k]||0)*pct/100)-Math.round((frozen.full[k]||0)*frozen.pct/100);
   return frozen.specs.map(s=>{
-    const ap=((SIM.HERO_BASE[s.key]||{}).apow||0)>0||s.level>1;
+    const ap=SIM.hasAbilityLine(s.key,s.level);   /* v1489 */
     return {...s,fAtk:s.fAtk+delta('atkFlat'),fHp:s.fHp+delta('hpFlat'),
       fApow:s.fApow+(ap?delta('apFlat'):0),techArmor:s.techArmor+delta('armorRating'),
       techMr:s.techMr+delta('mrRating'),techHeal:s.techHeal+delta('healRating'),
@@ -5441,7 +5441,7 @@ function rallyExtraAcademy(base,flat){
   return out;
 }
 function rallyAddAcademyToSpec(s,a){
-  const ap=((SIM.HERO_BASE[s.key]||{}).apow||0)>0||s.level>1;
+  const ap=SIM.hasAbilityLine(s.key,s.level);   /* v1489 */
   return {...s,fAtk:s.fAtk+a.atk,fHp:s.fHp+a.hp,fApow:s.fApow+(ap?a.ap:0),techArmor:s.techArmor+a.armor,
     techMr:s.techMr+a.mr,techHeal:s.techHeal+a.heal,
     ex:{...s.ex,techCrit:s.ex.techCrit+a.crit,techCritRes:s.ex.techCritRes+a.critres,techHeal:s.ex.techHeal+a.heal}};

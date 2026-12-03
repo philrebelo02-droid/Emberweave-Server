@@ -51,7 +51,7 @@ const lvAll = L => { const lv = { academy: L }; TRACKS.forEach(k => { lv[k] = L;
 function serverUnit(SA, key, L) { const R = {}, XT = {}; SA.acadApply(R, XT, L ? SA.acadCombatOf(lvAll(L)) : null);
   return SIM.heroCombatStats(key, Object.assign({}, OPT, { ratings: R, extra: XT })); }
 // the spec exactly as snapshotHeroFromServer builds it from acadCombat (the static check below pins those lines)
-function specFrom(SA, key, L) { const AC = L ? SA.acadCombatOf(lvAll(L)) : null, ap = (SIM.HERO_BASE[key].apow || 0) > 0 || OPT.level > 1;
+function specFrom(SA, key, L) { const AC = L ? SA.acadCombatOf(lvAll(L)) : null, ap = SIM.hasAbilityLine(key, OPT.level);   // v1489: AP growth follows the damage type
   return { key, level: 100, stars: 5, pips: 0, ref: 0, glyphRank: 6, tt: {}, ex: { techCrit: AC ? AC.critRating : 0, techCritRes: AC ? AC.critResRating : 0, techHeal: AC ? AC.healRating : 0, equip: {} },
     fAtk: AC ? AC.atkFlat : 0, fHp: AC ? AC.hpFlat : 0, fApow: (AC && ap) ? AC.apFlat : 0, techArmor: AC ? AC.armorRating : 0, techMr: AC ? AC.mrRating : 0, techHeal: AC ? AC.healRating : 0, apMul: 1, skillLv: [1, 1, 1, 1] }; }
 const clientUnit = (SA, key, L) => host.snapFromSpecs([specFrom(SA, key, L)])[0];
@@ -83,7 +83,7 @@ for (const L of [30, 60]) { const bad = sweep(S, L);
     'client owned-hero helpers at 60 = server acadCombat (AP ' + cl.ap + ', Armor ' + cl.ar + ', MR ' + cl.mr + ', crit ' + (cl.m.crit * 100).toFixed(2) + ' points of 100)'); }
 { // the server snapshot sends what specFrom assumes
   const snap = srv.slice(srv.indexOf('ex:{ techCrit:AC?AC.critRating:0'), srv.indexOf('skillLv:ledSkillArr(led,key).slice(), gearSkill, templeBonuses'));
-  ok(/techCritRes:AC\?AC\.critResRating:0/.test(snap) && /fApow:tt\.apow\+(\(\(\(\(SIM\.HERO_BASE\[key\]\|\|\{\}\)\.apow\|\|0\)>0\|\|ledHeroLevel\(led,key\)>1\)\?SF\.apow:0\)\+)?\(\(AC&&\(\(\(SIM\.HERO_BASE\[key\]\|\|\{\}\)\.apow\|\|0\)>0\|\|ledHeroLevel\(led,key\)>1\)\)\?AC\.apFlat:0\)/.test(snap)
+  ok(/techCritRes:AC\?AC\.critResRating:0/.test(snap) && /fApow:tt\.apow\+\(SIM\.hasAbilityLine\(key,ledHeroLevel\(led,key\)\)\?SF\.apow:0\)\+\(\(AC&&SIM\.hasAbilityLine\(key,ledHeroLevel\(led,key\)\)\)\?AC\.apFlat:0\)/.test(snap)   /* v1489: the ability-line test now follows the damage type (sim.js hasAbilityLine) */
     && /techArmor:\(?AC\?AC\.armorRating:0\)?(\+SF\.armor)?, techMr:\(?AC\?AC\.mrRating:0\)?(\+SF\.mr)?/.test(snap) && /apMul:1,/.test(snap),   /* v1370: + the star track's flat Armor / MR (SF) beside Academy's */
     'snapshotHeroFromServer sends crit ratings, the AP flat (ability heroes), Armor / MR ratings and apMul 1');
   ok(!/critFrac|dmgRedFrac|apMul:AC/.test(srv), 'no server path still sends an Academy fraction or multiplier'); }

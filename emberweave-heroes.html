@@ -4908,10 +4908,30 @@ const TANK_HP_GROWTH={Attack:70, Magic:54};
 /* v1020 (Phil 4 Oct: 'marksmen, assassins should have higher crit'): a class's BASE crit chance - glyph crit points (20 = 1%) and
    ascension stack on top; the 60% overall cap still applies. MUST stay identical in emberweave-heroes.html and server/combat-core.js. */
 const CLASS_BASE_CRIT={Marksman:0.10, Assassin:0.10, Bruiser:0.03, Mage:0.02, Tank:0, Support:0};
+/* v1489 (Phil 3 Dec 2026, lockdown "Damage type growth" + "Level growth by class and row"; his 21 Sep rule "if hes attack damage he gains attack damage,
+   if hes a mage tank he gains ability power, if hes hybrid he gains both"): growth stays BY CLASS (each class sits in its own row), and inside a class
+   the damage type picks which offensive stat grows. Attack heroes: the class's Attack growth, no Ability Power (it never reaches their damage).
+   Hybrids: the class's Attack AND Ability Power growth, as before. Magic heroes and healers: the MAGIC row below - Ability Power is the main growth,
+   plus a little Attack because their basic attacks still hit with Attack. Numbers picked so a level 100 hero deals about what it did before
+   (measured per hero: audit/growth-by-damage-type-03DEC2026.md). Monsters and heroes with their own authored growth are untouched.
+   HP / Armor / Magic Resist growth is unchanged. MUST stay identical in emberweave-heroes.html and server/sim.js. */
+const MAGIC_GROWTH={
+  Tank    :{dmg:0.3, apow:0.4},
+  Bruiser :{dmg:0.4, apow:1.75},   /* no Magic Bruiser yet - the class numbers swapped */
+  Assassin:{dmg:1.0, apow:1.1},
+  Marksman:{dmg:0.4, apow:2.2},    /* no Magic Marksman yet - the class numbers swapped */
+  Support :{dmg:0.5, apow:1.0},
+  Mage    :{dmg:0.4, apow:0.6} };
+function growthOffense(g,t){ if(!t||t.monster||t.growth) return {dmg:g.dmg, apow:g.apow};
+  const d=t.damageProfile||'Attack';
+  if(d==='Hybrid') return {dmg:g.dmg, apow:g.apow};
+  if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return m; }
+  return {dmg:g.dmg, apow:0}; }
 // additive growth for a hero type at a level (null for monsters / unknown roles -> caller keeps lvlScale)
 function roleGrow(t,lvl){ const g=t&&(t.growth||ROLE_GROWTH[t.role]); if(!g) return null; const n=Math.max(0,(lvl|0)-1);
   const gh=(t.role==='Tank'&&TANK_HP_GROWTH[t.damageProfile]!=null)?TANK_HP_GROWTH[t.damageProfile]:g.hp;
-  return {hp:gh*n, dmg:g.dmg*n, apow:g.apow*n, armor:g.armor*n, mr:g.mr*n}; }
+  const go=growthOffense(g,t);   /* v1489: the damage type picks the offensive growth */
+  return {hp:gh*n, dmg:go.dmg*n, apow:go.apow*n, armor:g.armor*n, mr:g.mr*n}; }
 /* v1397 (Phil 17 Nov: "raise the base health of all classes now" / "everyone double + 1000 for everyone but tanks" / "thats at 100"; asked: the +1000 scales in with level, monsters and bosses double too): base HP x HP_MULT for heroes and monsters; every hero class but Tank also gets +HP_BONUS_L100 x (level-1)/99. Flat bonuses (glyphs, stars, Academy) are unchanged. MUST stay identical in emberweave-heroes.html and server/sim.js. */
 const HP_MULT=2, HP_BONUS_L100=1000;
 function hpBonusAt(t,lvl){ return (t&&t.role&&t.role!=='Tank')?HP_BONUS_L100*Math.max(0,Math.min(99,(lvl|0)-1))/99:0; }
@@ -13281,7 +13301,7 @@ function makeUnit(key,team,x,y,levelOverride,extra){
     greenCd:(rank>=1&&kit.green)?kit.green.cd*0.5:0, blueCd:(rank>=2&&kit.blue)?((extra&&extra.campaignHero&&kit.blue.enemyCd)||kit.blue.cd)*0.6:0, pass:null,
     glyphDR:mul.dr||0, glyphRegen:mul.regen||0, glyphCrit:Math.min(0.6,(mul.crit||0)+((HERO_TYPES[key]&&!t.monster&&CLASS_BASE_CRIT[t.role])||0)), critRes:mul.critRes||0, energyReg:mul.energyReg||0,
     skillLv: S?((S.skillLv||[1,1,1,1]).slice()):(owned?skillLvArr(key).slice():((extra&&extra.enemySkillLv)?[0,0,0,0].map(()=>Math.max(1,Math.min(100,(levelOverride|0)||1))):[1,1,1,1])),   /* v1310 (Phil 8 Nov: "scale enemies skill by their level in campaign and vault" / "not level 1"): a campaign / Vault enemy casts at skill level = its own level */ passMul:1, _castSM:1, apMul: S?(S.apMul||1):(owned?abilityPowerMul():(t.ap||1)),
-    apow: Math.round(BL.apow*sm*(S?(S.apMul||1):(owned?abilityPowerMul():1)))+(S?(S.fApow||0):(owned?heroFlatApow(key)+((BL.apow||0)>0?techFlat('ap'):0):0))+TBF.apFlat, healPowMul:1+(owned?(mul.healPow||0):0), hybrid:!!t.hybrid, _frozenT:0, _chillStacks:0, _chillT:0, _blizzT:0, _stormT:0, _darkStance:false,
+    apow: Math.round(BL.apow*sm*(S?(S.apMul||1):(owned?abilityPowerMul():1)))+(S?(S.fApow||0):(owned?(sockStatTotal(key).apow||0)+((BL.apow||0)>0?starFlat(key).apow+techFlat('ap'):0):0))   /* v1489: star AP, like Academy AP, only reaches a hero with an ability line - the server's snapshot gates both the same way (sim.js hasAbilityLine) */+TBF.apFlat, healPowMul:1+(owned?(mul.healPow||0):0), hybrid:!!t.hybrid, _frozenT:0, _chillStacks:0, _chillT:0, _blizzT:0, _stormT:0, _darkStance:false,
     gearSkill:(S&&S.gearSkill)?Object.assign({used:false},JSON.parse(JSON.stringify(S.gearSkill))):null,
     dots:[], hots:[], shield:0, shieldT:0, hasteT:0, hasteMul:1, dmgBuffT:0, dmgBuffMul:1, drT:0, drMul:1, mortalT:0, forcedTarget:null, forcedTargetT:0};
   // v247 (COMBAT CORE, client side): TYPED defense — Armor mitigates PHYSICAL hits, MR mitigates

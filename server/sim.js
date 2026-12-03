@@ -173,6 +173,25 @@ const ROLE_GROWTH={
   Mage    :{hp:23,dmg:0.6,apow:0.5,armor:1, mr:4} };   /* v1020 (Phil 4 Oct: mages too strong) apow 2.0 -> 0.5; Phil 4 Oct "they certainly shouldnt be tanky": Mage mr 8 -> 4, Support 7 -> 4 (the Marksman/Assassin rate; 8 is the Tank rate) */
 /* v1019 (Phil 4 Oct: "magic tanks should have about 18k hp, melee tanks about 22k" - glyphs and base stats, at max): a Tank's HP growth per level depends on its damage profile. MUST stay identical in emberweave-heroes.html and server/sim.js. */
 const TANK_HP_GROWTH={Attack:70, Magic:54};
+/* v1489 (Phil 3 Dec 2026, lockdown "Damage type growth" + "Level growth by class and row"; his 21 Sep rule "if hes attack damage he gains attack damage,
+   if hes a mage tank he gains ability power, if hes hybrid he gains both"): growth stays BY CLASS (each class sits in its own row), and inside a class
+   the damage type picks which offensive stat grows. Attack heroes: the class's Attack growth, no Ability Power (it never reaches their damage).
+   Hybrids: the class's Attack AND Ability Power growth, as before. Magic heroes and healers: the MAGIC row below - Ability Power is the main growth,
+   plus a little Attack because their basic attacks still hit with Attack. Numbers picked so a level 100 hero deals about what it did before
+   (measured per hero: audit/growth-by-damage-type-03DEC2026.md). Monsters and heroes with their own authored growth are untouched.
+   HP / Armor / Magic Resist growth is unchanged. MUST stay identical in emberweave-heroes.html and server/sim.js. */
+const MAGIC_GROWTH={
+  Tank    :{dmg:0.3, apow:0.4},
+  Bruiser :{dmg:0.4, apow:1.75},   /* no Magic Bruiser yet - the class numbers swapped */
+  Assassin:{dmg:1.0, apow:1.1},
+  Marksman:{dmg:0.4, apow:2.2},    /* no Magic Marksman yet - the class numbers swapped */
+  Support :{dmg:0.5, apow:1.0},
+  Mage    :{dmg:0.4, apow:0.6} };
+function growthOffense(g,t){ if(!t||t.monster||t.growth) return {dmg:g.dmg, apow:g.apow};
+  const d=t.damageProfile||'Attack';
+  if(d==='Hybrid') return {dmg:g.dmg, apow:g.apow};
+  if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return m; }
+  return {dmg:g.dmg, apow:0}; }
 /* Returns a COPY of the hero base with every stat advanced to `lvl`. Heroes whose role is missing
    from the table fall back to the old 0.05/level multiplier so nothing can resolve to null. */
 /* v1397 (Phil 17 Nov: "raise the base health of all classes now" / "everyone double + 1000 for everyone but tanks" / "thats at 100"; asked: the +1000 scales in with level, monsters and bosses double too): base HP x HP_MULT for heroes and monsters; every hero class but Tank also gets +HP_BONUS_L100 x (level-1)/99. Flat bonuses (glyphs, stars, Academy) are unchanged. MUST stay identical in emberweave-heroes.html and server/sim.js. */
@@ -183,9 +202,15 @@ function baseAtLevel(b,lvl){
   if(!g){ const s=1+0.05*n;
     o.hp=(b.hp||0)*s*HP_MULT; o.dmg=(b.dmg||0)*s; o.apow=(b.apow||0)*s; o.armor=(b.armor||0)*s; o.mr=(b.mr||0)*s; return o; }
   const gh=(b.role==='Tank'&&TANK_HP_GROWTH[b.damageProfile]!=null)?TANK_HP_GROWTH[b.damageProfile]:g.hp;
-  o.hp=((b.hp||0)+gh*n)*HP_MULT+(b.role!=='Tank'?HP_BONUS_L100*Math.min(99,n)/99:0); o.dmg=(b.dmg||0)+g.dmg*n; o.apow=(b.apow||0)+g.apow*n;
+  o.hp=((b.hp||0)+gh*n)*HP_MULT+(b.role!=='Tank'?HP_BONUS_L100*Math.min(99,n)/99:0); const go=growthOffense(g,b);   /* v1489: the damage type picks the offensive growth */
+  o.dmg=(b.dmg||0)+go.dmg*n; o.apow=(b.apow||0)+go.apow*n;
   o.armor=(b.armor||0)+g.armor*n; o.mr=(b.mr||0)+g.mr*n; return o;
 }
+
+/* v1489: does this hero have an ability line (any Ability Power) at this level? Base AP, or AP growth from its damage type. Attack heroes with no base AP
+   never do now (their growth gives no AP). The server's spec builders send Academy / star AP flats only where this is true - the same test as the
+   client's makeUnit (BL.apow>0). Before v1489 every class grew AP, so this was the old `base apow>0 || level>1`. */
+function hasAbilityLine(key,lvl){ const b=HERO_BASE[key]; return !!b && (baseAtLevel(b,Math.max(1,(lvl|0)||1)).apow||0)>0; }
 
 function heroCombatStats(key, opts){
   const b=HERO_BASE[key]; if(!b) return null;
@@ -259,7 +284,7 @@ function resolveTwoWaveBattle(teamSnaps, enemyWaveSnaps, seed){
   return { result:{won:true}, waveResults };
 }
 
-module.exports={ HERO_BASE, HERO_PROFILES, PURPLE_FURY, PURPLE_AP, purpleApMul, mulberry32, seedFrom, heroCombatStats, makeLine, resolveLineBattle, resolveTwoWaveBattle, lineState, qualificationEstimate: resolveTwoWaveBattle, CORE,
+module.exports={ HERO_BASE, HERO_PROFILES, hasAbilityLine, MAGIC_GROWTH, PURPLE_FURY, PURPLE_AP, purpleApMul, mulberry32, seedFrom, heroCombatStats, makeLine, resolveLineBattle, resolveTwoWaveBattle, lineState, qualificationEstimate: resolveTwoWaveBattle, CORE,
   STAR_FLAT, STAR_FLAT_KEYS, REFINE_TIERS, REFINE_START, REFINE_MAX, REFINE_TRACK_V, refineClamp, refineTierIndex, refineTierAt, starFlatFrom, refineFromOld,
   /* v1372 AFFINITIES: elements + the six class edges, ON in every fight this file decides (Arena, Skyfall lines, war marches, the Vault /
      elite / trial estimates) - they live in the shared core's applyDamage / applyHeal / resolveBattle (server/combat-core.js, the mirror of the
