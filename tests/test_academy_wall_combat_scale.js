@@ -3,10 +3,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const server=fs.readFileSync(process.argv[2]||'server.js','utf8');
 const html=fs.readFileSync(process.argv[3]||'emberweave-heroes.html','utf8');
 const take=(s,from,to)=>{const a=s.indexOf(from),b=s.indexOf(to,a);assert(a>=0&&b>a,from);return s.slice(a,b);};
-const sc=vm.createContext({wallView:u=>({pct:u.wallPct})});
+const sc=vm.createContext({wallView:u=>({pct:u.wallPct}),SKYFALL_SEASON_REWARDS_ENABLED:false});
 vm.runInContext(take(server,'const TECH_BASE_SRV=','function learnResCostSrv')+
   take(server,'function academyWallPct(u','/* ---- v250'),sc);
-const cc=vm.createContext({G:{tech:{}},LED:{st:{wall:{pct:100}}}});
+const cc=vm.createContext({G:{tech:{}},LED:{st:{wall:{pct:100}}},skyfallAcademyBonus:()=>0});
 vm.runInContext(take(html,'const TECH_BASE=','// v1099: Ability Power research'),cc);
 const lv=Object.fromEntries(['atk','hp','ap','armor','mr','crit','critres','heal'].map(k=>[k,35]));
 cc.G.tech=lv;

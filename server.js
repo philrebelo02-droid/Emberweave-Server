@@ -38,6 +38,8 @@ const WORLD_WATCH_STATE=require('./server/world-watch-state.js');
 const WORLD_LOCATION=require('./server/world-location.js');
 const HERO_USAGE=require('./server/hero-usage.js');   /* v1427: which heroes players fight with (Soul Eater's statistics idea) */
 const WORLD_RALLY=require('./server/world-rally.js');
+const SKYFALL_SEASON_REWARDS=require('./server/skyfall-season-rewards.js');
+const SKYFALL_SEASON_REWARDS_ENABLED=process.env.SKYFALL_SEASON_REWARDS_ENABLED==='1';
 const WORLD_CITY_PAY=require('./server/world-city-pay.js');
 const WORLD_CITY_PAY_ENABLED=process.env.WORLD_CITY_PAY_ENABLED==='1';
 const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasis / World Tree sieges (shared with the client) */
@@ -2105,8 +2107,18 @@ function acadCollect(A,now=Date.now()){ let changed=false;
   changed=acadIncome(A,now)||changed;
   return changed; }
 function academyWallPct(u,now){ return !u||u.isNpc?100:Math.max(0,Math.min(100,wallView(u,now).pct)); }
+function academySkyfallBonus(A,at=Date.now()){return SKYFALL_SEASON_REWARDS_ENABLED?SKYFALL_SEASON_REWARDS.active(A?.skyfallBoost,at):0;}
+function academySkyfallView(A,at=Date.now()){
+  const n=academySkyfallBonus(A,at);return {bonus:n,endsAt:n?A.skyfallBoost.expiresAt:0,serverNow:at};
+}
+function acadWithSkyfall(A,n){
+  if(!n)return A;
+  const lv={...A.lv};for(const k of SKYFALL_SEASON_REWARDS.TRACKS)lv[k]=(lv[k]|0)+n;
+  return {lv};
+}
 function acadCombat(u,opt){ const led=u&&u.led; if(!led||!led.acad) return null;
-  return acadCombatOf(led.acad, opt?.skyfall||u.isNpc?100:(opt?.wallPct??academyWallPct(u))); }
+  const now=opt?.now??Date.now();
+  return acadCombatOf(acadWithSkyfall(led.acad,u.isNpc?0:academySkyfallBonus(led.acad,now)), opt?.skyfall||u.isNpc?100:(opt?.wallPct??academyWallPct(u,now))); }
 /* v1099: Academy research in battle = flats and ratings only. Academy v2 (11 Oct): no Defense; Healing & Shielding is one rating that
    lands on healPow AND shieldStr (20 = 1% each). An old lv.def is ignored. */
 function acadCombatOf(A,pct=100){
@@ -3033,6 +3045,100 @@ function warEscrowRewards(t){   // AUDIT: pay into a per-USER pending list the m
   }
   if(changed) writeDB(paid);   // v1124: the tournament (shared world) + exactly the members paid
 }
+
+/* Only a bracket whose registration closes under this feature earns the new
+   rewards. A small payout queue survives removal of the full battle bracket. */
+function seasonRewardsState(){return DB.skyfallSeason||{jobs:{},done:{}};}
+function warQueueSeasonRewards(t){
+  if(!SKYFALL_SEASON_REWARDS_ENABLED||!t?.seasonRewardEligible)return false;
+  const old=seasonRewardsState(),now=Date.now(),jobs={...old.jobs},done={...old.done};
+  let fresh=false;
+  for(const row of SKYFALL_SEASON_REWARDS.placements(t)){
+    const key=t.id+':'+row.gid;
+    if(jobs[key]||done[key])continue;
+    const ranks=SKYFALL_SEASON_REWARDS.rank(SKYFALL_SEASON_REWARDS.sentFor(t,row.gid));
+    jobs[key]={...row,season:t.id,ranks};fresh=true;
+  }
+  if(!fresh)return false;
+  for(const [k,v] of Object.entries(done))if(now-v>90*86400000&&!k.startsWith(t.id+':'))delete done[k];
+  DB.skyfallSeason={jobs,done};
+  return true;
+}
+function seasonGuildReward(g,job){
+  if(!g)return null;
+  const next={...g},base=SKYFALL_SEASON_REWARDS.PLACES[job.place];
+  next.level=Math.max(1,next.level|0);
+  next.exp=(next.exp|0)+base.guildExp;
+  while(next.level<7&&next.exp>=1000*next.level){next.exp-=1000*next.level;next.level++;}
+  if(next.level>=7)next.exp=0;
+  if(job.place==='champion')next.skyfallChampionUntil=job.endedAt+SKYFALL_SEASON_REWARDS.TERM_MS;
+  return next;
+}
+function seasonApplyReward(u,job,position){
+  const entries=Array.isArray(u.skyfallSeasonPaid)?u.skyfallSeasonPaid:[];
+  if(entries.includes(job.season))return;
+  const spec=SKYFALL_SEASON_REWARDS.reward(job.place,position.share);
+  if(!spec)return;
+  const led=ensureLedger(u),A=ensureAcad(u),lv=ledPlayerLevel(led);
+  const resEach=resShopAmount(lv)*spec.resources;
+  const gold=Math.max(0,Math.min(goldShopAmount(lv)*spec.gold,ECON_CAP.gold-led.gold));
+  const gems=Math.max(0,Math.min(spec.diamonds,ECON_CAP.gems-led.gems));
+  const guildCoins=Math.max(0,Math.min(spec.guildCoins,ECON_CAP.guildCoins-(led.guildCoins|0)));
+  led.gold+=gold;led.gems+=gems;led.guildCoins=(led.guildCoins|0)+guildCoins;
+  A.res=A.res||{};
+  A.scrolls=(A.scrolls|0)+spec.scrolls;
+  for(const r of ACADEMY_ECON.RESOURCES)A.res[r]=(A.res[r]|0)+resEach;
+  if(spec.teleport)worldTravelState(u).teleScrolls+=spec.teleport;
+  let shields=0;
+  if(spec.shields){
+    const before=Math.max(0,u.shields|0);
+    shields=Math.max(0,Math.min(spec.shields,9999-before));
+    u.shields=before+shields;
+  }
+  const boost=SKYFALL_SEASON_REWARDS.boost(job.season,spec.academy,job.endedAt);
+  if(!A.skyfallBoost||(+A.skyfallBoost.at||0)<=boost.at)A.skyfallBoost=boost;
+  if(spec.title)u.skyfallChampionUntil=Math.max(+u.skyfallChampionUntil||0,boost.expiresAt);
+  u.skyfallSeasonPaid=[...entries,job.season].slice(-16);
+  const prize={gold,gems,guildCoins,scrolls:spec.scrolls,teleport:spec.teleport,shields,resEach,
+    resources:spec.resources,goldPacks:spec.gold,academy:spec.academy,endsAt:boost.expiresAt,title:spec.title};
+  const delta={gold,gems,guildCoins,academyScrolls:spec.scrolls,teleportScrolls:spec.teleport,shieldItems:shields};
+  for(const r of ACADEMY_ECON.RESOURCES)delta[r]=resEach;
+  cityPayLedger(u,'skyfall:season:'+job.season,delta);
+  rallyMail(u,{kind:'skyfall-season',t:job.endedAt,season:job.season,place:job.place,share:position.share,rank:position.rank,prize});
+}
+function seasonPayJob(key,job){
+  const current=seasonRewardsState();
+  if(!current.jobs[key]||current.done[key])return;
+  const g=DB.guilds[job.gid], users=job.ranks.map(p=>DB.users[p.uid]).filter(u=>u&&!u.isNpc);
+  const anchor=users[0]||DB.users[g?.leader]||Object.values(DB.users).find(u=>u&&!u.isNpc);
+  if(!anchor)return;
+  const drafts=new Map([[anchor.id,JSON.parse(JSON.stringify(anchor))]]);
+  for(const u of users)if(!drafts.has(u.id))drafts.set(u.id,JSON.parse(JSON.stringify(u)));
+  for(const p of job.ranks){const u=drafts.get(p.uid);if(u)seasonApplyReward(u,job,p);}
+  const jobs={...current.jobs};delete jobs[key];
+  const extra={skyfallSeason:{jobs,done:{...current.done,[key]:Date.now()}}},guild=seasonGuildReward(g,job);
+  if(guild)extra.guilds={...DB.guilds,[job.gid]:guild};
+  const draft=drafts.get(anchor.id);drafts.delete(anchor.id);
+  return durableUserCommit(anchor,draft,DB.idem,'skyfall-season',[...drafts.values()],extra);
+}
+let _seasonRewardRunning=false;
+async function seasonRewardTick(){
+  if(!SKYFALL_SEASON_REWARDS_ENABLED||_seasonRewardRunning||PG_BOOT_PENDING)return;
+  _seasonRewardRunning=true;
+  try{
+    const t=DB.tournaments?.current;
+    if(t){
+      if(t.state==='bracket')warAdvance(t);
+      else if(t.state==='finished'&&warQueueSeasonRewards(t))writeDB();
+    }
+    for(const [key,job] of Object.entries(seasonRewardsState().jobs).slice(0,4)){
+      const ctx={};
+      _reqCtx.run(ctx,()=>seasonPayJob(key,job));
+      if(ctx.waits?.size)await Promise.all(ctx.waits);
+    }
+  }catch(e){console.error('Skyfall seasonal reward:',e.message);}
+  finally{_seasonRewardRunning=false;}
+}
 function getTournament(){
   DB.tournaments=DB.tournaments||{};
   const now=warNow(), wk=warWeekKey(now);
@@ -3047,6 +3153,7 @@ function getTournament(){
                    on their account before the week is dropped. */
       try{ for(let i=0;i<8 && prev.state!=='finished';i++){ const v=prev.version; warAdvance(prev); if(prev.version===v) break; } }catch(err){}
       try{ if(prev.state==='finished') warEscrowRewards(prev); }catch(err){}
+      warQueueSeasonRewards(prev);
       /* v799 - THE REPORTS ARE NOT KEPT. Eight finished tournaments in full came to 432 MB at the
          scale this is built for (a level 7 guild holds 60 players; 16 guilds x ~5 lines is 4,800
          registered lines and 9,000 board defenders across the four rounds, 48.1 MB a week), and
@@ -3508,13 +3615,16 @@ function warLockMatch(t,m){ // 6 PM: snapshot every line into its citadel; unass
         if(ci==null) continue;
         side.citadels[ci].defenders.push(hydrate(L)); held.add(tag);
         m.eventLog.push({t:warNow(),e:'LATE_LINE',member:L.memberId,line:L.line|0,lane:ci}); } } }
+  if(SKYFALL_SEASON_REWARDS_ENABLED&&t.seasonRewardEligible)m.seasonSent=Object.fromEntries(Object.entries(m.sides).map(([gid,side])=>[gid,SKYFALL_SEASON_REWARDS.sentRows(side)]));
   m.state='live'; m.version++; m.eventLog.push({t:warNow(),e:'WAR_LOCKED'});
 }
 function warSurvivorHpPct(side){ let hp=0,max=0;
   for(const c of side.citadels) for(const d of c.defenders){ for(let i=0;i<d.lineSnapshot.length;i++){ max+=d.lineSnapshot[i].maxHp; if(d.alive) hp+=Math.max(0,d.hpState[i].hp); } }
   return max?hp/max:0; }
 function warDestroyedCount(m,gid){ const opp=Object.keys(m.sides).find(x=>x!==gid); return opp?m.sides[opp].citadels.filter(c=>c.destroyed).length:0; }
-function warFinishMatch(t,m,winnerGid,why){ m.state='finished'; m.winnerGuildId=winnerGid; m.version++; m.eventLog.push({t:warNow(),e:'FINISHED',winner:winnerGid,why}); }
+function warFinishMatch(t,m,winnerGid,why){ m.state='finished'; m.winnerGuildId=winnerGid;
+  if(SKYFALL_SEASON_REWARDS_ENABLED&&m.seasonSent)m.seasonEndedAt=Date.now();
+  m.version++; m.eventLog.push({t:warNow(),e:'FINISHED',winner:winnerGid,why}); }
 /* v676 (Phil): "the only win condition is 3/5+ towers won wins." Towers decide it. The
    surviving-HP step is gone - warSurvivorHpPct skipped dead lines, so a guild that was wiped out in
    three lanes scored HIGHER than one worn down across five, which is the opposite of what it read
@@ -3531,6 +3641,7 @@ function warTiebreak(t,m){
 function warAdvance(t){ // lazy state machine, called on every /api/guild-war request
   const now=warNow(); let changed=false;
   if(t.state==='registration' && now>=t.registrationLocksAt){
+    if(SKYFALL_SEASON_REWARDS_ENABLED)t.seasonRewardEligible=true;
     // AUDIT C8: qualification is computed AT the Monday lock, not at signup. Registration held only
     // {guildId, registeredAt}; here every registered guild's power pool is recomputed from CURRENT
     // server data (current members, current ledger-backed lines), then the top 16 are seeded.
@@ -3573,7 +3684,9 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
       }
     }
   }
-  if(changed){ t.version++; writeDB(); }
+  const seasonal=warQueueSeasonRewards(t);
+  if(changed)t.version++;
+  if(changed||seasonal)writeDB();
   return t;
 }
 function warMatchOfGuild(t,gid){ if(!t.rounds) return null;
@@ -3599,11 +3712,12 @@ function warDefPower(d){
 const WAR_LINES_CACHE = new Map();
 const WAR_LINES_TTL_MS = 15000;
 function warLiveLines(uid, fresh){
-  const k=String(uid), hit=WAR_LINES_CACHE.get(k), now=Date.now();
-  if(!fresh && hit && (now-hit.t)<WAR_LINES_TTL_MS) return hit.v;
-  const u=DB.users[k]; let v=[];
+  const k=String(uid), hit=WAR_LINES_CACHE.get(k), now=Date.now(),u=DB.users[k];
+  const boost=academySkyfallBonus(u?.led?.acad,now);
+  if(!fresh&&hit&&hit.boost===boost&&(now-hit.t)<WAR_LINES_TTL_MS)return hit.v;
+  let v=[];
   try{ v=u?buildRegisteredLines(u):[]; }catch(e){ return hit?hit.v:[]; }
-  WAR_LINES_CACHE.set(k,{t:now,v});
+  WAR_LINES_CACHE.set(k,{t:now,v,boost});
   return v;
 }
 function warSideView(m,gid,full,meId){ const s=m.sides[gid]; if(!s) return null;
@@ -4953,13 +5067,21 @@ function campaignHeroSpec(u,key,opt){
   { const _tl=talentListFor(led,key); if(_tl) _spec.talents=_tl; }   /* 14 Nov 2026 talents: on the spec only when the hero has learned something */
   return _spec;
 }
-// Freeze the build and earned research at march creation. At combat entry only the wall factor changes.
+// Freeze the build and base research at march creation. Wall state and a timed Skyfall bonus can change before combat entry.
 function freezeWorldAcademy(u,specs,pct){
-  const full=acadCombat(u,{wallPct:100});
-  return full?{full,specs,pct}:null;
+  const now=Date.now(), full=acadCombat(u,{wallPct:100,now});
+  return full?{full,specs,pct,...(SKYFALL_SEASON_REWARDS_ENABLED?{baseLv:{...u.led.acad.lv},bonus:academySkyfallBonus(u.led.acad,now)}:{})}:null;
 }
-function worldAcademySpecs(frozen,pct){
-  const delta=k=>Math.round((frozen.full[k]||0)*pct/100)-Math.round((frozen.full[k]||0)*frozen.pct/100);
+function academyMarchCurrent(frozen,u,now){
+  if(!frozen?.baseLv)return {full:frozen?.full,bonus:frozen?.bonus};
+  const bonus=academySkyfallBonus(u?.led?.acad,now);
+  return {bonus,full:bonus===frozen.bonus?frozen.full:acadCombatOf(acadWithSkyfall({lv:frozen.baseLv},bonus))};
+}
+function academyMarchChanged(frozen,u,pct,now){
+  return !!frozen&&(pct!==frozen.pct||frozen.baseLv&&academySkyfallBonus(u?.led?.acad,now)!==frozen.bonus);
+}
+function worldAcademySpecs(frozen,pct,full=frozen.full){
+  const delta=k=>Math.round((full[k]||0)*pct/100)-Math.round((frozen.full[k]||0)*frozen.pct/100);
   return frozen.specs.map(s=>{
     const ap=((SIM.HERO_BASE[s.key]||{}).apow||0)>0||s.level>1;
     return {...s,fAtk:s.fAtk+delta('atkFlat'),fHp:s.fHp+delta('hpFlat'),
@@ -4972,8 +5094,9 @@ function worldAcademySpecs(frozen,pct){
 function worldFightSnaps(source,u,host,now,pct=academyWallPct(u,now)){
   const frozen=source.academy, old=source.snaps;
   if(!frozen||!u||!old?.length) return old;   // pre-rule marches have only the original replay inputs
-  if(pct===frozen.pct) return old;
-  const byKey=new Map(host.snapFromSpecs(worldAcademySpecs(frozen,pct)).map(s=>[s.key,s]));
+  if(!academyMarchChanged(frozen,u,pct,now)) return old;
+  const {full}=academyMarchCurrent(frozen,u,now);
+  const byKey=new Map(host.snapFromSpecs(worldAcademySpecs(frozen,pct,full)).map(s=>[s.key,s]));
   return old.map(prev=>{
     const s=byKey.get(prev.key);
     if(!s) throw new Error('Incomplete frozen World Map line');
@@ -5024,6 +5147,7 @@ function _adoptUser(id,draft){ const live=DB.users[id];
   for(const k of Object.keys(live)) if(!Object.prototype.hasOwnProperty.call(draft,k)) delete live[k];
   Object.assign(live,draft); DB.users[id]=live; }
 const DURABLE_USER_POLICIES=Object.freeze({
+  'skyfall-season':{related:true,fields:['skyfallSeason','guilds']},
   'world-rally':{related:true,fields:['worldRallies','worldSieges','feedback']},
   'quest-chain':{related:false,fields:['feedback','reports']},
   'world-location':{related:false,fields:null},'world-move':{related:false,fields:null},
@@ -5752,6 +5876,7 @@ function siegePublic(now,me){ const s=siegeState(), out={};
     const row={type:h.type==='guild'?'guild':'player',id:String(h.id||''),name:h.name,since:+h.since||0,protectedUntil:+h.protectedUntil||0,
       lines:lines.length,cap:WORLD_SIEGE.garrisonCap(site)};
     const policy=cityPaySite(site); if(policy)row.cityPay={each:policy.each,tier:policy.tier,bonus:policy.bonus};
+    if(SKYFALL_SEASON_REWARDS_ENABLED&&h.type==='guild'&&+DB.guilds?.[h.id]?.skyfallChampionUntil>now)row.skyfallGuildUntil=+DB.guilds[h.id].skyfallChampionUntil;
     if(me&&WORLD_SIEGE.ownedBy(h,me)) row.garrison=lines.map(l=>({marchId:String(l.marchId||''),uid:String(l.uid||''),name:String(l.name||'Player'),
       heroIds:Array.isArray(l.heroIds)?l.heroIds.slice(0,5):[],power:l.power|0,arriveAt:+l.arriveAt||0,mine:l.uid===me.id,
       ...(policy?{cityPay:cityPayProjection(site,l,now)}:{})}));
@@ -5805,8 +5930,11 @@ function siegeFightEntry(march,me,owner,host,now){
       const i=foe.findIndex(f=>f.key===s.key); if(i>=0) foe[i]=s;
     }
   }
-  const academy=march.academy&&march.academy.pct!==entryPct
-    ?{...march.academy,pct:entryPct,specs:worldAcademySpecs(march.academy,entryPct)}:march.academy;
+  let academy=march.academy;
+  if(academyMarchChanged(academy,me,entryPct,now)){
+    const active=academyMarchCurrent(academy,me,now);
+    academy={...academy,...active,pct:entryPct,specs:worldAcademySpecs(academy,entryPct,active.full)};
+  }
   return {snaps,foe,academy};
 }
 /* v1240 (Phil 31 Oct: "im not in a guild anymore, i should instantly not own this"): only a guild holds a site. After any guild change
@@ -6392,6 +6520,8 @@ function devRosterApply(tgt,led,act,n){
 function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlayerLevel(led)>=WITCH.UNLOCK_LEVEL) worldLocation(u);
   return { rev:led.rev, tester:isTester(u)?1:0, notice:noticeView(), amail:adminMailView(u), comps:compView(u), born:+led.migratedAt||0, gold:led.gold, gems:led.gems, guildCoins:led.guildCoins|0, arenaCoins:Math.max(0,u.coins|0), renames:u.renames|0, patron:patronView(u,led), shields:Math.max(0,u.shields|0), shieldUntil:((+u.shieldUntil||0)>Date.now()?+u.shieldUntil:0), beginnerShieldUntil:beginnerShieldUntil(u), px:led.px, playerLevel:ledPlayerLevel(led),   /* v1079: arena coins are the server's (scan #2) */
     hero:led.hero, unlocked:led.unlocked, frags:led.frags, xpPotions:led.xpPotions||{}, xpPotionUsed:led.xpPotionUsed||{}, tutVexXpBase:led.tutVexXpBase|0, eqMats:led.eqMats||{},   // v273: materials are ledger-owned
+    ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallBoost:academySkyfallView(led.acad),skyfallChampionUntil:+u.skyfallChampionUntil>Date.now()?+u.skyfallChampionUntil:0,
+      skyfallGuildUntil:+DB.guilds?.[u.guildId]?.skyfallChampionUntil>Date.now()?+DB.guilds[u.guildId].skyfallChampionUntil:0}:{}),
     skill:led.skill||{}, talents:(TALENTS_ON?(led.talents||{}):undefined), talentResetGems:(TALENTS_ON?TALENT_RESET_GEMS:undefined), temple:templeClientState(led), wall:wallView(u),
     gshopLeft:gshopLeftView(led), gshopCd:gshopCdView(led),   /* v1391: Guild Shop weekly caps left + cooldown ms left */
     marketToday:{used:((led.marketDay&&led.marketDay.k===nyDayKey())?(led.marketDay.frags|0):0), max:12},   /* v998 (Market audit #12): the daily fragment cap, shown on the Market */
@@ -7108,6 +7238,8 @@ function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cit
   for(const u of Object.values(DB.users)){ if(!u||u.delReq||!WORLD_LOCATION.valid(u.worldLocation)) continue; seen.add(u.id);   /* v1232: a pending deletion is hidden */
     const line=(Array.isArray(u.wall)&&u.wall.length?u.wall:(u.team||[]));
     const row={ id:u.id, name:u.name, rank:u.rank||null, level:ledPlayerLevel(ensureLedger(u)),
+      ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallGuildUntil:+DB.guilds?.[u.guildId]?.skyfallChampionUntil>now?+DB.guilds[u.guildId].skyfallChampionUntil:0,
+        skyfallChampionUntil:+u.skyfallChampionUntil>now?+u.skyfallChampionUntil:0}:{}),
       academy:(u.led&&u.led.acad&&u.led.acad.lv)?(u.led.acad.lv.academy|0):undefined,
       power:serverTeamPower(line,u)|0, region:u.worldLocation.region, x:u.worldLocation.x, y:u.worldLocation.y, guildId:u.guildId||null,
       shieldUntil:(+u.shieldUntil||0)>now?+u.shieldUntil:0,
@@ -11274,7 +11406,8 @@ async function api(req,res,url){
     if(p==='/api/academy'){   // a read that pays income commits it durably before answering (3 Oct release review)
       if(rateLimited(req,'acadread',60,60000)) return send(res,429,{error:'Slow down.'});   /* v991 (Temple+Academy audit #6): each read can be a full save */
       const r=durableReadCommit(me,'academy-read',d=>{ const DA=ensureAcad(d); acadCollect(DA);
-        return { lv:DA.lv, learn:DA.learn, res:DA.res, scrolls:DA.scrolls|0, speedGemsPerHour:ACAD_SPEED_GEMS_PER_HOUR, max:TECH_MAX_SRV, academyMax:ACADEMY_ECON.MAX_LEVEL, incomePerHour:acadIncomeRate(DA),...(WORLD_CITY_PAY_ENABLED?{cityIncomePct:DA.cityIncomePct|0}:{}) }; });
+        return { lv:DA.lv, learn:DA.learn, res:DA.res, scrolls:DA.scrolls|0, speedGemsPerHour:ACAD_SPEED_GEMS_PER_HOUR, max:TECH_MAX_SRV, academyMax:ACADEMY_ECON.MAX_LEVEL, incomePerHour:acadIncomeRate(DA),...(WORLD_CITY_PAY_ENABLED?{cityIncomePct:DA.cityIncomePct|0}:{}),
+          ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallBoost:academySkyfallView(DA)}:{}) }; });
       return r.ok?send(res,200,r.view):send(res,503,{ok:false,storageFailed:true,error:r.error}); }
     if(req.method!=='POST') return send(res,404,{error:'academy'});   /* v991 (audit #14): checked BEFORE the income pass, which changed the account on a 404 */
     if(A&&p!=='/api/academy/collect')acadCollect(A);   // finished research and hourly income apply on every touch (the POST routes save through idem); v1356: collect applies it inside its own durable commit
@@ -11879,7 +12012,7 @@ async function api(req,res,url){
         return {ok:true,snaps:march.snaps,foe:march.foe,seed:march.seed,engine:march.engine||null};
       }
       if(!march.fightPreparedAt){
-        const changed=(line,u)=>line.academy&&u&&line.academy.pct!==academyWallPct(u,now);
+        const changed=(line,u)=>u&&academyMarchChanged(line.academy,u,academyWallPct(u,now),now);
         if(changed(march,me)||(march.foeAcademy||[]).some(l=>changed(l,lineOwner(l.uid))))
           return {ok:false,unverified:true,needsFightEntry:true,error:'Battle inputs changed - prepare the siege again.'};
       }
@@ -12473,6 +12606,7 @@ async function api(req,res,url){
       return { id:g.id, name:g.name, banner:g.banner||null,   /* v769 */
         level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1),
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
+        ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallChampionUntil:+g.skyfallChampionUntil>Date.now()?+g.skyfallChampionUntil:0}:{}),
         motd:g.motd||'', leader:g.leader, leaderName:nameOf(g.leader), cap:gCap(g),
         members:mem, count:mem.length, youLeader,
         /* v1372 */ ranks:g.ranks.map(r=>({id:r.id, name:r.name, perms:GUILD_PERMS.filter(k=>r.perms[k]===true)})),
@@ -13436,6 +13570,7 @@ if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port st
    and the World Tree pieces, undone if it fails - not the synchronous whole-world saveDB it did every second (on the bench a 10-player
    world stalled the event loop up to ~470 ms a tick; a real world takes seconds). */
 setInterval(rallyTick,250).unref();
+setInterval(seasonRewardTick,2000).unref();
 setInterval(cityPayTick,5000).unref();
 let _worldTreeTicking=false;
 setInterval(()=>{if(!WORLD_TREE_CONTROL_ENABLED||!DB.worldTreeControl||_worldTreeTicking)return;_worldTreeTicking=true;
