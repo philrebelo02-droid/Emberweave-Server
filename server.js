@@ -37,6 +37,7 @@ const WORLD_VOID_TIMING=require('./server/world-void-timing.js');
 const WORLD_WATCH_STATE=require('./server/world-watch-state.js');
 const WORLD_LOCATION=require('./server/world-location.js');
 const HERO_USAGE=require('./server/hero-usage.js');   /* v1427: which heroes players fight with (Soul Eater's statistics idea) */
+const WORLD_RALLY=require('./server/world-rally.js');
 const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasis / World Tree sieges (shared with the client) */
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
@@ -5020,6 +5021,7 @@ function _adoptUser(id,draft){ const live=DB.users[id];
   for(const k of Object.keys(live)) if(!Object.prototype.hasOwnProperty.call(draft,k)) delete live[k];
   Object.assign(live,draft); DB.users[id]=live; }
 const DURABLE_USER_POLICIES=Object.freeze({
+  'world-rally':{related:true,fields:['worldRallies','worldSieges','feedback']},
   'quest-chain':{related:false,fields:['feedback','reports']},
   'world-location':{related:false,fields:null},'world-move':{related:false,fields:null},
   'world-mine':{related:false,fields:null},'world-city-recall':{related:false,fields:null},
@@ -5236,6 +5238,384 @@ function worldLocation(u){
 /* v1235 CITY SIEGE: the shared holder table DB.worldSieges = {version:1, rev, sites:{siteId:{type:'guild'|'player', id, name, since,
    protectedUntil, by, byName, marchId}}} - a top-level piece of the world store (saved and backed up with the world). siegeDurable
    runs a siege route on a copy of the player AND of the table, and commits both in one save before the reply (tag world-siege). */
+
+/* Group Attack assembles server-side. Per-account reservation marches are visible to
+   the existing hero and army-slot checks and are committed with the shared lobby. */
+const WORLD_RALLY_ENABLED=process.env.WORLD_RALLY_ENABLED==='1';
+const rallyErr=code=>({ok:false,code});
+const rallyTable=()=>DB.worldRallies||{};
+function rallyActor(me){return me&&!me.isNpc&&me.guildId&&DB.guilds?.[me.guildId];}
+function rallyTarget(actor,type,id,now,origin,prior){
+  if(type==='city'){
+    const site=WORLD_SIEGE.byId(id);
+    if(site?.kind!=='city') return rallyErr('target');
+    const denied=WORLD_SIEGE.refusal({site,castle:origin,holder:WORLD_SIEGE.holderOf(siegeState(),id),me:actor,now});
+    if(denied) return rallyErr('target-unavailable');
+    return {ok:true,target:{type,id,name:site.name,x:site.x,y:site.y}};
+  }
+  if(type!=='castle') return rallyErr('target');
+  const live=Object.hasOwn(DB.users,id)?DB.users[id]:null;
+  const bot=!live&&worldBotTarget(actor,id);
+  const d=live&&JSON.parse(JSON.stringify(live));
+  const dest=d?worldLocation(d):bot;
+  if(!dest||d&&(d.id===actor.id||d.guildId&&d.guildId===actor.guildId)) return rallyErr('target');
+  if(d&&castleShieldedUntil(d)>now) return rallyErr('shielded');
+  if(prior&&(prior.x!==dest.x||prior.y!==dest.y)) return rallyErr('target-moved');
+  const war=worldWarState(actor)[id];
+  if(!war||war.expireAt<=now||war.readyAt>now) return rallyErr('war-preparing');
+  return {ok:true,target:{type,id,name:String(d?.name||bot?.name||'').slice(0,40),x:dest.x,y:dest.y,npc:!d}};
+}
+function rallyTryAvailable(actor,ignore){
+  const dk=nyDayKey(), done=actor.pvpDay?.k===dk?(actor.pvpDay.n|0):0;
+  const open=(actor.worldCityMarches||[]).filter(m=>m&&!m.resolved&&m.kind!=='defend'&&DB.users[m.defId]).length;
+  const reserved=Object.values(rallyTable()).filter(r=>r.id!==ignore&&r.starterId===actor.id&&r.phase==='assembling').length;
+  return done+open+reserved<attackCap(actor);
+}
+function rallyLine(actor,ids,now){
+  const led=ensureLedger(actor), w=witchState(actor,now);
+  if(!Array.isArray(ids)||!ids.length||ids.length>5||new Set(ids).size!==ids.length||
+    ids.some(k=>typeof k!=='string'||!Object.hasOwn(SIM.HERO_BASE,k)||!ownsHeroK(led,k))) return rallyErr('line');
+  if(!w||ids.some(k=>WITCH.health(w.state,k)<=0)) return rallyErr('fallen');
+  if([...worldCityMarches(actor,now),...worldMineMarches(actor,now)].some(m=>m?.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||
+    ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,actor.id,k,now))) return rallyErr('busy');
+  if(patronOpenMarches(actor,now)>=patronRow(led,'marches')) return rallyErr('armies-out');
+  return {ok:true,line:{uid:actor.id,name:String(actor.name||'').slice(0,40),heroIds:ids.slice(),marchId:uid()}};
+}
+function rallyReserve(actor,line,r,now){
+  worldCityMarches(actor,now).push({id:line.marchId,rallyId:r.id,kind:'rally',heroIds:line.heroIds.slice(),
+    depart:now,arriveAt:r.departAt,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false});
+}
+function rallyRelease(actor,line){
+  if(actor) actor.worldCityMarches=(actor.worldCityMarches||[]).filter(m=>m.id!==line.marchId);
+}
+function rallyView(r,viewer,now){
+  const phase=WORLD_RALLY.phaseAt(r,now);
+  return {id:r.id,starterId:r.starterId,target:r.target,phase,createdAt:r.createdAt,departAt:r.departAt,
+    arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:WORLD_RALLY.MAX_LINES,
+    mine:r.lines.some(l=>l.uid===viewer.id),starter:r.starterId===viewer.id,
+    lines:r.lines.map(l=>({uid:l.uid,name:l.name,heroIds:l.heroIds.slice(),joinedAt:l.joinedAt})),
+    eligible:phase==='assembling'&&!!viewer.worldLocation&&WORLD_LOCATION.marchSquares(viewer.worldLocation,r.origin)*60000<=WORLD_RALLY.JOIN_MS,
+    outcome:r.result?{won:r.result.won,winner:r.result.winner||null,blocked:!!r.result.blocked,seized:!!r.result.seized}:null,reason:r.reason||null};
+}
+function rallyDurable(user,key,fn){
+  const now=Date.now(), prior=key&&DB.idem?.[key];
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true) return prior.resp;
+  if(PG_BOOT_PENDING) return {ok:false,storageFailed:true,code:'storage'};
+  const actor=JSON.parse(JSON.stringify(user)), table=JSON.parse(JSON.stringify(rallyTable())), related=new Map();
+  const other=id=>{
+    if(id===actor.id) return actor;
+    if(!Object.hasOwn(DB.users,id)) return null;
+    if(!related.has(id)) related.set(id,JSON.parse(JSON.stringify(DB.users[id])));
+    return related.get(id);
+  };
+  const extra={worldRallies:table};
+  if(_worldSettlementPlanning) throw Error('Nested rally settlement planning');
+  const diagnostics=[];let reply;
+  const staged={...DB};
+  let feedback;
+  Object.defineProperty(staged,'feedback',{get(){return feedback??=(DB.feedback||[]).slice();},set(v){feedback=v;}});
+  _worldSettlementPlanning={db:staged,diagnostics};
+  try{reply=fn(actor,table,other,now,extra);}finally{_worldSettlementPlanning=null;}
+  if(!reply?.ok) return reply;
+  if(feedback&&JSON.stringify(feedback)!==JSON.stringify(DB.feedback||[])) extra.feedback=feedback;
+  for(const [id,r] of Object.entries(table))
+    if(r.endedAt&&Math.max(r.endedAt,r.homeAt||0)<now-MARCH_KEEP_MS) delete table[id];
+  const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}}):DB.idem;
+  const saved=durableUserCommit(user,actor,receipts,'world-rally',[...related.values()],extra);
+  if(saved.ok)for(const msg of diagnostics)console.log(msg);
+  return saved.ok?reply:saved;
+}
+function rallyAction(me,op,b){
+  return rallyDurable(me,me.id+':worldrally:'+op+':'+b.requestId,(actor,table,other,now)=>{
+    if(!rallyActor(actor)) return rallyErr('guild');
+    const loc=worldLocation(actor);
+    if(!loc) return rallyErr('locked');
+    if(op==='start'){
+      if(!WORLD_RALLY.WAIT_MINUTES.includes(b.wait)) return rallyErr('wait');
+      if(!rallyTryAvailable(actor,null)) return rallyErr('tries');
+      const tar=rallyTarget(actor,b.targetType,b.targetId,now,loc);
+      if(!tar.ok) return tar;
+      const checked=rallyLine(actor,b.heroIds,now);
+      if(!checked.ok) return checked;
+      const r=WORLD_RALLY.create({id:uid(),guildId:actor.guildId,starter:checked.line,target:tar.target,origin:{...loc},now,wait:b.wait});
+      table[r.id]=r;
+      rallyReserve(actor,checked.line,r,now);
+      return {ok:true,rally:rallyView(r,actor,now)};
+    }
+    const r=Object.hasOwn(table,b.rallyId)?table[b.rallyId]:null;
+    if(!r||r.guildId!==actor.guildId) return rallyErr('not-found');
+    if(WORLD_RALLY.phaseAt(r,now)!=='assembling') return rallyErr('closed');
+    if(op==='join'){
+      const checked=rallyLine(actor,b.heroIds,now);
+      if(!checked.ok) return checked;
+      const refused=WORLD_RALLY.join(r,checked.line,now,WORLD_LOCATION.marchSquares(loc,r.origin)*60000);
+      if(refused) return rallyErr(refused);
+      rallyReserve(actor,checked.line,r,now);
+    }else if(op==='leave'){
+      const line=r.lines.find(l=>l.uid===actor.id);
+      const refused=WORLD_RALLY.leave(r,actor.id,now);
+      if(refused) return rallyErr(refused);
+      rallyRelease(actor,line);
+    }else if(op==='cancel'){
+      if(r.starterId!==actor.id) return rallyErr('starter');
+      WORLD_RALLY.cancel(r,now,'starter');
+      for(const line of r.lines) rallyRelease(other(line.uid),line);
+    }
+    return {ok:true,rally:rallyView(r,actor,now)};
+  });
+}
+
+function rallyMail(u,record){
+  if(u) u.pvpMail=[...(u.pvpMail||[]),{id:uid(),...record}].slice(-PVP_MAIL_KEEP);
+}
+function rallyCheckedLine(owner,line,r,host,at){
+  if(!owner||owner.guildId!==r.guildId) return null;
+  const m=(owner.worldCityMarches||[]).find(x=>x.id===line.marchId&&x.rallyId===r.id&&!x.resolved);
+  const w=witchState(owner,at), led=ensureLedger(owner);
+  if(!m||!w||line.heroIds.some(k=>!ownsHeroK(led,k)||WITCH.health(w.state,k)<=0)) return null;
+  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct}));
+  if(specs.some(x=>!x)) return null;
+  const raw=host.snapFromSpecs(specs);
+  if(raw.length!==line.heroIds.length) return null;
+  const snaps=raw.map(s=>{const hp=WITCH.combatHp(w.state,s.key,s.maxHp);return {...s,hp,worldEntryHpCap:hp};});
+  return {march:m,snaps,academy:freezeWorldAcademy(owner,specs,pct)};
+}
+function rallyRoute(from,to,led){
+  const normal=patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000);
+  const fixture=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
+  const fast=WORLD_VOID_TIMING.plan(from,to,WORLD_RALLY.travelMs(normal));
+  return {normal,travel:fixture||fast.travelMs,pacing:fixture?null:fast.pacing};
+}
+function rallyLaunch(actor,r,other,at){
+  const stop=reason=>{
+    WORLD_RALLY.cancel(r,at,reason);
+    for(const line of r.lines) rallyRelease(other(line.uid),line);
+    return {ok:true};
+  };
+  if(actor.id!==r.starterId||!rallyActor(actor)||actor.guildId!==r.guildId) return stop('guild');
+  const loc=worldLocation(actor);
+  if(!loc||loc.x!==r.origin.x||loc.y!==r.origin.y) return stop('origin-moved');
+  if(!rallyTryAvailable(actor,r.id)) return stop('tries');
+  const target=rallyTarget(actor,r.target.type,r.target.id,at,loc,r.target);
+  if(!target.ok) return stop(target.code);
+  const host=simHost();
+  if(!host) return rallyErr('battle');
+  const checked=r.lines.map(line=>({line,owner:other(line.uid)})).map(x=>({...x,data:rallyCheckedLine(x.owner,x.line,r,host,at)}));
+  if(!checked[0]?.data) return stop('leader-line');
+  const timing=rallyRoute(loc,target.target,ensureLedger(actor));
+  WORLD_RALLY.launch(r,timing.normal,timing.travel);
+  r.route=WORLD_MARCH_ROUTE.capture(loc,r.target,r.target.name,r.travel,0,timing.pacing);
+  r.seed=crypto.randomBytes(4).readUInt32BE(0);
+  pvpDayOf(actor).n++;
+  for(const {line,owner,data} of checked){
+    if(!data){rallyRelease(owner,line);continue;}
+    line.snaps=data.snaps;line.academy=data.academy;
+    Object.assign(data.march,{depart:r.departAt,arriveAt:r.arriveAt,route:r.route});
+    breakOwnShield(owner);
+  }
+  r.lines=checked.filter(x=>x.data).map(x=>x.line);
+  return {ok:true};
+}
+function rallyDefenders(r,actor,other,host,at){
+  if(r.target.type==='city'){
+    const site=WORLD_SIEGE.byId(r.target.id),holder=WORLD_SIEGE.holderOf(siegeState(),r.target.id);
+    if(!site||holder?.protectedUntil>at||holder&&WORLD_SIEGE.ownedBy(holder,actor)) return null;
+    const sources=[], snaps=siegeDefenders(holder,at,sources), owners=new Map();
+    for(const line of holder?.garrison||[]){
+      if(!(+line.arriveAt<=at)) continue;
+      for(const s of line.snaps||[]) if(s.hp>0&&snaps.some(x=>x.key===s.key)&&!owners.has(s.key)) owners.set(s.key,line.uid);
+    }
+    for(const line of sources){
+      const u=other(line.uid); if(!u) continue;
+      const selected=snaps.filter(s=>line.keys.includes(s.key));
+      for(const s of worldFightSnaps({academy:line.academy,snaps:selected},u,host,at)){
+        const i=snaps.findIndex(f=>f.key===s.key);if(i>=0) snaps[i]=s;
+      }
+    }
+    const guards=snaps.length?snaps:host.mineGarrison(WORLD_SIEGE.guardNode(site));
+    if(!guards?.length) return null;
+    return {snaps:guards,owners,site,holder};
+  }
+  if(r.target.npc){
+    const b=worldBotTarget(actor,r.target.id);
+    if(!b||b.x!==r.target.x||b.y!==r.target.y||!b.team?.length) return null;
+    const snaps=b.team.map(snapshotNpcHero).filter(Boolean).map(s=>({...s,hp:s.maxHp,worldEntryHpCap:s.maxHp}));
+    return snaps.length?{snaps,owners:new Map(),bot:true}:null;
+  }
+  const d=other(r.target.id);
+  if(!d||d.guildId===r.guildId||castleShieldedUntil(d)>at||d.worldLocation?.x!==r.target.x||d.worldLocation?.y!==r.target.y) return null;
+  const led=ensureLedger(d), w=witchState(d,at);
+  const roster=rosterKeys((d.wall?.length?d.wall:d.team)||[]);
+  const own=k=>ownsHeroK(led,k), standing=(u,k)=>{const h=witchState(u,at);return !h||WITCH.health(h.state,k)>0;};
+  const keys=(roster.some(own)?roster.filter(own):STARTER_HEROES.filter(own)).filter(k=>!w||WITCH.health(w.state,k)>0);
+  const group=keys.slice(0,5).map(k=>({u:d,k}));
+  const seen=new Set(group.map(x=>x.k));
+  for(const id of worldGarrisonOwners(d.id,at,actor.id)){
+    const u=other(id);if(!u||u.guildId!==d.guildId)continue;
+    for(const m of (u.worldCityMarches||[]).filter(x=>x.kind==='defend'&&!x.resolved&&x.defId===d.id&&x.arriveAt<=at)){
+      for(const k of m.heroIds||[]){
+        if(group.length>=5||seen.has(k)||!ownsHeroK(ensureLedger(u),k)||!standing(u,k))continue;
+        seen.add(k);group.push({u,k});
+      }
+    }
+  }
+  const specs=group.map(x=>campaignHeroSpec(x.u,x.k));if(specs.some(s=>!s))return null;
+  const raw=specs.length?host.snapFromSpecs(specs):[];
+  if(raw.length!==group.length)return null;
+  return {d,owners:new Map(group.map(x=>[x.k,x.u.id])),snaps:raw.map((s,i)=>{
+    const h=witchState(group[i].u,at),hp=h?WITCH.combatHp(h.state,s.key,s.maxHp):s.maxHp;
+    return {...s,hp,worldEntryHpCap:hp};
+  })};
+}
+function rallyBattleOutcome(snaps,digest,side){
+  return snaps.map(s=>{
+    const row=digest.u.find(u=>Array.isArray(u)&&u[0]===s.key&&u[1]===side);
+    const hp=row&&row[2]?Math.max(0,Math.min(s.worldEntryHpCap??s.hp,+row[3]||0)):0;
+    return {key:s.key,maxHp:s.maxHp,hp};
+  });
+}
+function rallyCastleLoot(actor,r,def,winning,at){
+  const loot={gold:0,guildCoins:0};
+  if(!winning) return loot;
+  const real=def.d, defended=!!def.snaps.length, led=ensureLedger(actor), day=pvpDayOf(actor);
+  if(defended){
+    if(def.bot){
+      const dk=nyDayKey();if(led.earnDay?.k!==dk)led.earnDay={k:dk};
+      const mul=1+((DB.guilds[r.guildId]?.level||1)*.04),gold=Math.round((200+(r.seed%400))*mul);
+      loot.gold=Math.max(0,Math.min(1200,gold,20000-(led.earnDay['gold:march']|0),ECON_CAP.gold-led.gold));
+      loot.guildCoins=Math.max(0,Math.min(40,400-(led.earnDay['guildCoins:march']|0),ECON_CAP.guildCoins-(led.guildCoins|0)));
+      if(loot.gold){creditGold(actor,led,loot.gold,'world-bot-march');led.earnDay['gold:march']=(led.earnDay['gold:march']|0)+loot.gold;}
+      if(loot.guildCoins){led.guildCoins=(led.guildCoins|0)+loot.guildCoins;led.earnDay['guildCoins:march']=(led.earnDay['guildCoins:march']|0)+loot.guildCoins;}
+      if(loot.gold||loot.guildCoins)ledTx(actor,'world-bot-march',{gold:loot.gold,guildCoins:loot.guildCoins});
+      return loot;
+    }
+    const gold=400;
+    loot.gold=Math.max(0,Math.min(gold,8000-(day.gold|0),ECON_CAP.gold-led.gold));
+    loot.guildCoins=Math.max(0,Math.min(40,400-(day.coins|0),ECON_CAP.guildCoins-(led.guildCoins|0)));
+    if(loot.gold) {creditGold(actor,led,loot.gold,'city-pvp');day.gold=(day.gold|0)+loot.gold;}
+    if(loot.guildCoins) {led.guildCoins=(led.guildCoins|0)+loot.guildCoins;day.coins=(day.coins|0)+loot.guildCoins;}
+    if(loot.gold||loot.guildCoins) ledTx(actor,'city-pvp',{gold:loot.gold,guildCoins:loot.guildCoins});
+    for(const key of r.lines[0].heroIds){const h=led.hero[key];if(h)h.xp=Math.min(99000000,(h.xp||0)+50);}
+  }
+  if(real){
+    const hit={drop:0};
+    const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor),actor.name,r.departAt,hit);
+    const plunder=defended?cityPlunder(actor,real,hit.drop,at):null;
+    if(plunder) loot.plunder=plunder;
+    rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct:Math.round(wallDur(real,at).pct),wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
+  }
+  return loot;
+}
+function rallyTurnHome(actor,r,line,now){
+  const m=worldCityMarches(actor,now).find(x=>x.id===line.marchId);
+  if(!m) return null;
+  const home=worldLocation(actor)||r.origin,timing=rallyRoute(home,r.target,ensureLedger(actor));
+  Object.assign(m,{depart:now-timing.travel,arriveAt:now,homeAt:now+timing.travel,
+    route:WORLD_MARCH_ROUTE.capture(home,r.target,r.target.name,timing.travel,0,timing.pacing),resolved:true,resolvedAt:now});
+  r.homeAt=Math.max(r.homeAt,m.homeAt);
+  return m;
+}
+function rallyResolve(actor,r,other,at,extra){
+  const host=simHost();if(!host)return rallyErr('battle');
+  const eligible=r.lines.filter(line=>other(line.uid)?.guildId===r.guildId);
+  const def=actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)?rallyDefenders(r,actor,other,host,at):null;
+  const chain=def?WORLD_RALLY.fightLines(eligible,def.snaps,(line,foe)=>{
+    const u=other(line.uid);
+    const snaps=worldFightSnaps(line,u,host,at);
+    if(!snaps.some(s=>s.hp>0)) return {won:false,defenders:foe,skipped:true,outcomes:[]};
+    if(!foe.length) return {won:true,defenders:[],outcomes:[],undefended:true};
+    const seed=(r.seed+eligible.indexOf(line))>>>0, fight=host.auto(snaps,foe,seed);
+    let d;
+    try{d=JSON.parse(fight.digest);}catch(_){}
+    if(!d||!Array.isArray(d.u)||d.won!==fight.won) throw Error('Incomplete Group Attack battle result');
+    const losses=rallyBattleOutcome(foe,d,'enemy'), outcomes=rallyBattleOutcome(snaps,d,'ally');
+    const defenders=foe.map((s,i)=>({...s,hp:losses[i].hp,worldEntryHpCap:losses[i].hp})).filter(s=>s.hp>0);
+    return {won:fight.won,defenders,outcomes,entrySnaps:snaps,game:{v:2,seed,mineSnap:snaps,foe,won:fight.won,engine:host.buildVersion||null}};
+  }):{won:false,winner:null,results:[],defenders:[]};
+  const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
+  WORLD_RALLY.finish(r,at,result);
+  const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at):null;
+  for(const line of r.lines){
+    const owner=other(line.uid);if(!owner)continue;
+    const fought=chain.results.find(f=>f.uid===line.uid);
+    if(fought?.outcomes?.length){
+      const w=witchState(owner,at);
+      if(w) WITCH.applyBattle(w.state,fought.outcomes,line.heroIds);
+    }
+    rallyTurnHome(owner,r,line,at);
+    rallyMail(owner,{kind:'attack-report',to:r.target.name,won:chain.won,t:at,marchId:r.id,
+      ...(line.uid===r.starterId&&loot?{loot}:{}),battle:fought?.game?{...fought.game,attacker:owner.name,defender:r.target.name,oppName:r.target.name}:undefined});
+    delete line.snaps;delete line.academy;
+  }
+  if(def&&chain.results.some(f=>f.game)){
+    const byOwner=new Map();
+    for(const s of def.snaps){
+      const owner=def.owners.get(s.key);if(!owner)continue;
+      if(!byOwner.has(owner))byOwner.set(owner,[]);
+      byOwner.get(owner).push({key:s.key,maxHp:s.maxHp,hp:chain.defenders.find(f=>f.key===s.key)?.hp||0});
+    }
+    for(const [id,rows] of byOwner){
+      const owner=other(id),w=owner&&witchState(owner,at);
+      if(w)WITCH.applyBattle(w.state,rows,rows.map(x=>x.key));
+      if(owner&&id!==def.d?.id&&!def.site)rallyMail(owner,{kind:'defend-report',from:actor.name,to:r.target.name,won:chain.won,t:at,marchId:r.id});
+    }
+  }
+  if(def?.d&&!chain.won)rallyMail(def.d,{from:actor.name,won:false,t:at,verified:true,marchId:r.id});
+  if(def?.site){
+    const sieges=JSON.parse(JSON.stringify(siegeState())), h=sieges.sites[def.site.id];
+    if(winner){
+      for(const l of h?.garrison||[]){
+        const u=other(l.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===l.marchId);
+        if(m&&!m.recall) Object.assign(m,siegeLineHome(m,at,'displaced'));
+        rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId});
+      }
+      const u=other(winner.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===winner.marchId), win=chain.results.find(f=>f.uid===winner.uid);
+      const snaps=(win?.entrySnaps||[]).map(s=>({...s,hp:win.outcomes.find(o=>o.key===s.key)?.hp||0})).filter(s=>s.hp>0);
+      const guild=DB.guilds[r.guildId],garrison=[];
+      if(m&&snaps.length){
+        const original=DB.worldRallies[r.id].lines.find(l=>l.uid===winner.uid);
+        Object.assign(m,{kind:'garrison',siteId:def.site.id,siteName:r.target.name,station:def.site.id,
+          depart:at-r.travel,arriveAt:at,homeAt:at+WORLD_DEFEND_STATION_MS,route:r.route,resolved:false});
+        garrison.push({marchId:m.id,uid:u.id,name:u.name,heroIds:winner.heroIds.slice(),snaps,
+          academy:original?.academy,power:siegeLinePower(u,winner.heroIds),arriveAt:at,since:at});
+      }
+      sieges.sites[def.site.id]={type:'guild',id:r.guildId,name:guild.name,since:at,protectedUntil:at+WORLD_SIEGE.protectionMs(def.site),
+        by:actor.id,byName:actor.name,marchId:r.id,garrison};
+      result.seized=true;
+      sieges.rev=(sieges.rev|0)+1;
+      extra.worldSieges=sieges;
+    }else if(h?.garrison?.length){
+      for(const l of h.garrison){
+        if(l.arriveAt>at)continue;
+        l.snaps=(l.snaps||[]).map(s=>def.owners.get(s.key)!==l.uid?s:{...s,hp:chain.defenders.find(f=>f.key===s.key)?.hp||0});
+        rallyMail(other(l.uid),{kind:'garrison-report',from:actor.name,to:r.target.name,held:true,t:at,marchId:l.marchId});
+      }
+      sieges.rev=(sieges.rev|0)+1;
+      extra.worldSieges=sieges;
+    }
+  }
+  return {ok:true};
+}
+let _rallyTicking=false;
+function rallyTick(){
+  if(!WORLD_RALLY_ENABLED||_rallyTicking||PG_BOOT_PENDING)return;
+  const at=Date.now(), ready=Object.values(rallyTable()).filter(r=>['due','arrived'].includes(WORLD_RALLY.phaseAt(r,at))).slice(0,8);
+  if(!ready.length)return;
+  _rallyTicking=true;
+  (async()=>{
+    for(const pending of ready){
+      const live=DB.users[pending.starterId]||pending.lines.map(l=>DB.users[l.uid]).find(Boolean);
+      if(!live)continue;
+      await simRun(()=>_reqCtx.run({},()=>rallyDurable(live,null,(actor,table,other,now,extra)=>{
+        const r=table[pending.id];if(!r)return rallyErr('closed');
+        const phase=WORLD_RALLY.phaseAt(r,at);
+        if(phase==='due')return rallyLaunch(actor,r,other,at);
+        if(phase==='arrived')return rallyResolve(actor,r,other,at,extra);
+        return rallyErr('closed');
+      })),'live');
+    }
+  })().catch(e=>console.error('Group Attack tick:',e.message)).finally(()=>{_rallyTicking=false;});
+}
 function siegeState(){ const s=DB.worldSieges; return (s&&typeof s==='object'&&s.sites&&typeof s.sites==='object')?s:{version:1,rev:0,sites:{}}; }
 /* v1237 CITY GARRISON (blueprint 04 "CITY GARRISON v1237"): a holder record also keeps garrison:[{marchId, uid, name, heroIds, snaps,
    power, arriveAt, since}] - one entry per stationed line (cap WORLD_SIEGE.garrisonCap: 8, a capital 10). Everyone reads the count
@@ -11026,11 +11406,35 @@ async function api(req,res,url){
 
   // ---- WORLD MAP: every registered player's castle (server-assigned position).
   //      The client shows these as REAL cities and fills the rest of each region with NPC bots. ----
+
+  if(WORLD_RALLY_ENABLED&&/^\/api\/world\/rallies(?:\/(?:start|join|leave|cancel))?$/.test(p)){
+    if(!me) return send(res,401,{error:'auth'});
+    const op=p.split('/')[4];
+    if(!op&&req.method==='GET'){
+      if(!rallyActor(me)) return send(res,200,{ok:true,rallies:[]});
+      const now=Date.now(), rallies=Object.values(rallyTable()).filter(r=>r.guildId===me.guildId&&
+        (['assembling','marching'].includes(r.phase)||now-(r.endedAt||0)<3600000)).map(r=>rallyView(r,me,now));
+      return send(res,200,{ok:true,rallies,now});
+    }
+    if(!op||req.method!=='POST') return send(res,405,rallyErr('method'));
+    const b=await body(req);
+    if(!/^[a-z0-9_-]{1,48}$/i.test(b?.requestId||'')||typeof b.requestId!=='string'||
+      (op==='start'?typeof b.targetId!=='string'||b.targetId.length>100:
+        typeof b.rallyId!=='string'||b.rallyId.length>48)) return send(res,400,rallyErr('request'));
+    const out=rallyAction(me,op,b);
+    return send(res,out.storageFailed?503:out.ok?200:400,out);
+  }
   if(p==='/api/world/marches' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});
     if(!me.led||ledPlayerLevel(me.led)<WITCH.UNLOCK_LEVEL)
       return send(res,200,{ok:true,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
-    return send(res,200,{ok:true,locked:false,...WORLD_MARCH_STATE.summarize(me,Date.now())});
+    const now=Date.now(), rides=WORLD_MARCH_STATE.summarize(me,now);
+    if(WORLD_RALLY_ENABLED) for(const m of rides.marches){
+      if(!m.rallyId)continue;
+      const r=rallyTable()[m.rallyId];if(!r)continue;
+      m.rallyPhase=WORLD_RALLY.phaseAt(r,now);m.rallyTarget=r.target;
+    }
+    return send(res,200,{ok:true,locked:false,rallyEnabled:WORLD_RALLY_ENABLED,...rides});
   }
   if(p==='/api/world/bookmarks' && (req.method==='GET'||req.method==='POST')){
     if(!me) return send(res,401,{error:'auth'});
@@ -11106,6 +11510,7 @@ async function api(req,res,url){
     if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return send(res,200,prior.resp);
     if(PG_BOOT_PENDING)return send(res,503,{ok:false,storageFailed:true,error:'World storage restore pending.'});
     const draft=JSON.parse(JSON.stringify(me)),march=worldCityMarches(draft,now).find(m=>m.id===b.marchId);
+    if(march?.kind==='rally') return send(res,400,rallyErr('rally-control'));
     if(!march)return send(res,400,{ok:false,error:'No owned city march.'});
     if(march.recall)return send(res,200,march.recallReceipt||march.receipt);   // v1237: a garrison line keeps its recall receipt apart
     if(march.kind==='garrison'||march.station){   /* v1237 CITY GARRISON: a garrison line (outbound or stationed) leaves the site's garrison and marches home */
@@ -11204,7 +11609,7 @@ async function api(req,res,url){
          march travelled, was refused and sat unresolved. Today's settled attacks + today's open marches on real players. */
       if(d){ const dk=nyDayKey(), done=(me.pvpDay&&me.pvpDay.k===dk)?(me.pvpDay.n|0):0;
         const open=marches.filter(m=>!m.resolved&&m.kind!=='defend'&&DB.users[m.defId]).length;   /* v1016 (Guild #6): every open march on a real player counts, whatever day it left - one from yesterday arrives today */
-        if(done+open>=attackCap(me)) return {ok:false,error:'No city attacks left today.'}; }   /* v1092: EGP sets the daily number */
+        if(done+open>=attackCap(me)||WORLD_RALLY_ENABLED&&!rallyTryAvailable(me,null)) return {ok:false,error:'No city attacks left today.'}; }   /* v1092: EGP sets the daily number */
       if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(ensureLedger(me),'marches')) return {ok:false,error:'All your armies are out ('+patronRow(ensureLedger(me),'marches')+' at your patron level).'};   /* v1093 */
@@ -12875,6 +13280,7 @@ if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port st
    later) carries on from the fights already fetched. The tick saves like a World Tree request - a group save of the injured players
    and the World Tree pieces, undone if it fails - not the synchronous whole-world saveDB it did every second (on the bench a 10-player
    world stalled the event loop up to ~470 ms a tick; a real world takes seconds). */
+setInterval(rallyTick,250).unref();
 let _worldTreeTicking=false;
 setInterval(()=>{if(!WORLD_TREE_CONTROL_ENABLED||!DB.worldTreeControl||_worldTreeTicking)return;_worldTreeTicking=true;
   simRunLive(()=>_reqCtx.run({},()=>worldTreeRun(null,'tick',{})),'worldtree').then(out=>{if(out&&out.busy)LIVE_STATS.tickBusy=(LIVE_STATS.tickBusy|0)+1;},e=>console.error('World Tree tick:',e.message)).finally(()=>{_worldTreeTicking=false;});},1000).unref();
