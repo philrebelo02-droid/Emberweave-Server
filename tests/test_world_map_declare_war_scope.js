@@ -6,7 +6,7 @@ assert(a>=0&&b>a);
 let seq=0; const calls=[],wars=[],reports=[];
 const c=vm.createContext({ACC:{token:'old'},api:(...q)=>new Promise(resolve=>calls.push({q,resolve})),uid8:()=>String(++seq),
   resultReplyLost:r=>!r||r.error==='offline',langMsg:x=>x,ewT:k=>k,escapeHTML:x=>x,bannerMsg(){},
-  pushWar:(...r)=>wars.push(r),marchReport:(...r)=>reports.push(r)});
+  pushWar:(...r)=>wars.push(r),wmWarDeclared(){},marchReport:(...r)=>reports.push(r)});
 vm.runInContext(s.slice(g>=0?g:a,b),c);
 const target={id:'castle',name:'Castle',real:true};
 (async()=>{

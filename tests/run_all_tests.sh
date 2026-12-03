@@ -702,6 +702,8 @@ note "test_screens_energy_1450.js (lockdown 25 Nov, needs playwright: portrait e
 node tests/test_screens_energy_1450.js || FAILED=1
 note "test_autopause_modes_1489.js (lockdown v1489 Auto-pause, needs playwright: real campaign / dungeon / Vault / Arena / Province / Well fights; leaving the app pauses, battleTime frozen while away, Resume runs it again; Restart Stage only where it rebuilds the same fight (never Arena); Quit -> Arena screen / Vault screen / map; Arena Quit spends no attempt)"
 node tests/test_autopause_modes_1489.js || FAILED=1
+note "test_war_name_1489.js (Phil 3 Dec, needs playwright: declare war -> the castle's map name is red with 'War in mm:ss' under it (same font as Lv, over neither the Lv line nor the castle), ticking down; a player, a bot and one who declared war on you; reload keeps it (server war list); war started -> still red, countdown gone; war ended -> normal blue; 1280x720 + 844x390)"
+node tests/test_war_name_1489.js || FAILED=1
 note "test_screens_herolist_1454.js (lockdown 25 Nov, needs playwright: Heroes list dropdowns fit and sit above the cards, 5-a-row centred grid, tabs keep their place, phone short Talents layout hides when closed, star track colours from the screen pixels)"
 node tests/test_screens_herolist_1454.js || FAILED=1
 note "test_screens_heroboards_1454.js (lockdown 25 Nov, needs playwright: six-slot glyph board + current rank, painted talent board select / Learn / tooltip at 1280x720 and 844x390)"

@@ -6152,6 +6152,21 @@ function worldWarState(u){
   if(!u.worldWars||typeof u.worldWars!=='object'||Array.isArray(u.worldWars)) u.worldWars={};
   return u.worldWars;
 }
+/* v1489 (Phil 3 Dec: "When i declare war on someone their name should turn red and the timer countdown on declare war should appear until
+   their name"): the World Map reads its war names from here, so they survive a reload. Read only - the war rules are untouched.
+   out = the wars this player declared (castle id -> readyAt / expireAt); in = the players who declared war on this player. The
+   "who declared on whom" index is rebuilt at most every 5 s (and at once after a declaration), never a scan of every player per call. */
+let _warOnIndex=null,_warOnIndexAt=0;
+function worldWarsOn(defId,now){
+  if(!_warOnIndex||now-_warOnIndexAt>5000){ _warOnIndex=new Map(); _warOnIndexAt=now;
+    for(const u of Object.values(DB.users)){ const ww=u&&u.worldWars; if(!ww||typeof ww!=='object') continue;
+      for(const [id,w] of Object.entries(ww)) if(w&&+w.expireAt>now){ let l=_warOnIndex.get(id); if(!l) _warOnIndex.set(id,l=[]); l.push({id:u.id,readyAt:+w.readyAt||0,expireAt:+w.expireAt}); } } }
+  return (_warOnIndex.get(defId)||[]).filter(w=>w.expireAt>now&&DB.users[w.id]);
+}
+function worldWarsView(u,now){
+  const out=[]; for(const [id,w] of Object.entries((u.worldWars&&typeof u.worldWars==='object')?u.worldWars:{})) if(w&&+w.expireAt>now) out.push({id,readyAt:+w.readyAt||0,expireAt:+w.expireAt});
+  return {out,in:worldWarsOn(u.id,now)};
+}
 /* v1097 (sweep 9 Oct #12): DEFEND and SCOUT reach the server.
    Defend: a guild ally's squad marches (half the attack time) to a guildmate's castle and stays until recalled. On an attack the castle's
    own standing wall heroes fight first in the line; the stationed allies fill the empty places, up to five (a hero key fights once).
@@ -11888,6 +11903,7 @@ async function api(req,res,url){
     if(!reply?.ok)return send(res,400,reply);
     const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:at,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
     const out=durableUserCommit(me,actor,receipts,'world-war',related);
+    _warOnIndexAt=0;   /* v1489: the war-name index sees the new declaration on the next map read */
     return send(res,out.ok?200:503,out.ok?reply:out);
   }
   if(p==='/api/world/city/recall'){
@@ -12345,12 +12361,13 @@ async function api(req,res,url){
           if(e&&have.has(e.tile)) out.set(id,e.row); else gone.add(id); } }   // removed, or moved out of the tiles the client holds
       /* the player's war targets and march targets always come back, wherever they are */
       const tgt=new Set(Object.keys((me.worldWars&&typeof me.worldWars==='object')?me.worldWars:{}));
+      const wars=worldWarsView(me,Date.now()); for(const w of wars.in) tgt.add(w.id);   /* v1489: whoever declared war on you comes back too (red name + countdown) */
       for(const m of (Array.isArray(me.worldCityMarches)?me.worldCityMarches:[])) if(m&&!m.resolved&&m.defId) tgt.add(String(m.defId));
       const targets=[]; for(const id of tgt){ const e=_cityRows.get(id); if(e) targets.push(e.row); }
       const view=new Set([...want,...have]), bots=[];
       if(worldLocation(me)) for(const regionKey of WORLD_LOCATION.REGION_KEYS) for(const bt of worldBotRoster(me,regionKey)) if(view.has(cityTileOf(bt.x,bt.y))||tgt.has(bt.id)) bots.push(bt);
       for(const id of gone) out.delete(id);
-      return send(res,200,{ rev:_cityEpoch+'.'+_cityRev, reset, tiles:[...want], cities:[...out.values()], gone:[...gone], targets, bots, myGuildId: me.guildId||null }); } }   /* v1127: the whole-map list (no since) and the whole-map delta (since, no tiles) are gone - see the zoom gate */
+      return send(res,200,{ rev:_cityEpoch+'.'+_cityRev, reset, tiles:[...want], cities:[...out.values()], gone:[...gone], targets, bots, wars, myGuildId: me.guildId||null }); } }   /* v1127: the whole-map list (no since) and the whole-map delta (since, no tiles) are gone - see the zoom gate */
 
   if(p==='/api/world/city' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   /* v1124: one castle's defending team, fetched when the player taps it */
     if(rateLimited(req,'wcity:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
