@@ -106,6 +106,10 @@ function brokenTree(name, intact) {
   { /* v1473 (Phil 29 Nov): the ult / hard CC cancel a basic attack's pending blow - switched off in this copy so the fights still compare with 59eaefba;
        tests/test_battle_rules_1464.js (line 6) checks the cancel itself */
     const p = path.join(dir, 'emberweave-heroes.html'); fs.writeFileSync(p, require('./helpers/growth-1489.js').undoText(require('./helpers/swing-cancel-1473.js').undoText(fs.readFileSync(p, 'utf8')))); }
+  { /* v1489 (Phil 3 Dec: growth by damage type; "Ship it, but fix Aldren"): Attack / Ability Power growth (and with it the server's ability-line
+       test for Academy / star AP flats, sim.js hasAbilityLine) also lives in server/sim.js - undone there like the page, so the fights still compare
+       with 59eaefba; tests/test_sim_parity.js and audit/growth-by-damage-type-03DEC2026.md check v1489 itself */
+    const p = path.join(dir, 'server/sim.js'); fs.writeFileSync(p, require('./helpers/growth-1489.js').undoText(fs.readFileSync(p, 'utf8'))); }
   { /* v1289 (Phil 5 Nov: "Yenna, sorrel, gruel" -> 1 star): their stars also live in the server copy - undone like the page, so the
        fights still compare with 59eaefba */
     const undoStars = (f, re) => { const p = path.join(dir, f); if (!fs.existsSync(p)) return; let s = fs.readFileSync(p, 'utf8'); for (const k of ['gruel', 'sorrel', 'yenna']) s = s.replace(re(k), m => m.replace(/(stars"?:\s*)1/, '$12')); fs.writeFileSync(p, s); };

@@ -14,7 +14,10 @@ const freePort=()=>new Promise((resolve,reject)=>{const s=net.createServer();s.o
 async function run(){
   const port=await freePort(),base='http://127.0.0.1:'+port;
   const start=async()=>{
-    server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,PORT:String(port),DB_FILE:dbFile},stdio:'ignore',windowsHide:true});
+    /* 3 Dec 2026 (suite 1203-121531, digestMatch=null / server: undefined): this test starts its OWN server, which never got the suite's v1462
+       SIM_RESOLVE_WAIT_MS=10000, so on a loaded suite host the campaign replay missed the live 1.2 s window and the answer came back deferred
+       (no digest yet) - 14 of the last 25 suite runs, before and after v1489. SIM_RESOLVE_WAIT_MS=1 reproduces it exactly; the replay itself matches. */
+    server=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,SIM_RESOLVE_WAIT_MS:process.env.SIM_RESOLVE_WAIT_MS||'10000',PORT:String(port),DB_FILE:dbFile},stdio:'ignore',windowsHide:true});
     for(const _t0=Date.now();Date.now()-_t0<60000&&!(server&&server.exitCode!==null);){try{if((await fetch(base+'/health')).ok)return;}catch(_){}await delay(100);}   /* 11 Nov: a 60 s deadline, not an iteration count */
     throw new Error('throwaway server did not start');
   };
