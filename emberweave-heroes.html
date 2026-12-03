@@ -1657,6 +1657,13 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 .tl-pnl > .tl-ask{position:absolute;left:24px;right:24px;top:110px;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.7)}
 /* the tooltip: the kit's tooltip-notch art at its own shape, the notch facing the talent. Only on hover (mouse) or a double tap / double click.
    Laid out in the kit's logical pixels and scaled (talentTipPlace) so its text is readable; the text is fitted to the plate, never past it. */
+/* v1489 the talent board's own note (why a tap learned nothing): a small dark pill just under the board's header, on top of the talent grid (or at
+   the top of the part of the board that is on screen when the header is scrolled away), in the board's font, inside its width, two lines at most,
+   never over the header (banners / Points / Learn / Reset); it fades after 2.5 s and a new one replaces the old */
+#tlNoteMsg{position:absolute;left:30px;right:30px;top:112px;z-index:6;display:flex;justify-content:center;pointer-events:none;transition:opacity .35s}
+#tlNoteMsg.out{opacity:0}
+#tlNoteMsg span{max-width:100%;box-sizing:border-box;padding:7px 16px;border-radius:16px;background:rgba(8,8,12,.9);box-shadow:0 0 0 1.5px var(--tl-hi),0 4px 14px rgba(0,0,0,.6);
+  font:700 16px/1.25 Georgia,'Times New Roman',serif;color:#fff;text-align:center;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 #tlCard.tl-tip{position:fixed;z-index:100000;left:0;top:0;transform-origin:0 0;pointer-events:none;text-align:left;--tl-tt:#3a2a1a}
 #tlCard .tl-tbg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 #tlCard .tl-tbody{position:absolute;width:255px;height:101px}
@@ -35515,7 +35522,7 @@ setTimeout(()=>{ glyphV2Sync(); }, 2500);                // early glyph sync so 
    The trees (talents-data.js) and the rules (talents.js, the same file the server uses) are loaded by script tags; the learned talents are the
    server's (led.talents), mirrored into G.talents by adoptLedger. The tab exists only while the ledger carries `talents` (server switch on)
    and the hero has trees. This is the screen only: nothing here touches a fight. */
-const TAL={tree:{}, sel:null, tip:null, ask:null, busy:false, icons:null, iconsV:'', iconsAsked:false, tapId:null, tapAt:0, tapT:0, tapFor:null, wired:false, short:false, keepScroll:0, rsz:false, u:0, hs:0};
+const TAL={tree:{}, note:null, noteT:0, sel:null, tip:null, ask:null, busy:false, icons:null, iconsV:'', iconsAsked:false, tapId:null, tapAt:0, tapT:0, tapFor:null, wired:false, short:false, keepScroll:0, rsz:false, u:0, hs:0};
 /* a short game window (a phone held in landscape is about 390 px tall): the Talents tab uses its short layout (#heroDetail.tl-short). Measured from
    the game's own view, because a phone held upright shows the same landscape game turned on its side and a media query would not see it. */
 function talentsShort(){ try{ return ewGameView().height<=500; }catch(e){ return false; } }
@@ -35741,16 +35748,28 @@ function talentTap(key,id,c){ const now=Date.now(), dbl=(TAL.tapId===id&&now-TAL
   TAL.tapFor={key,id}; TAL.tapT=setTimeout(()=>{ const f=talentTapFlush(); if(f) talentTapLearn(f.key,f.id); },400); }
 /* One point into one talent. The same request pattern as a skill upgrade (skillUpgrade): the page checks first, the server decides,
    apiOnce re-sends the same requestId on a lost reply or a refused save, and the returned ledger is the truth. No offline path. */
+/* v1489: a talent message (plain text) goes on the board itself while the board is showing (talentNote), else to the banner as before */
+const TL_NOTE_MS=2500;
+function talentNoteShow(){ const old=document.getElementById('tlNoteMsg'); if(old) old.remove(); clearTimeout(TAL.noteT);
+  const n=TAL.note, pn=document.getElementById('tlPnl'); if(!n||!pn||n.key!==detailHero) return;
+  const left=n.until-Date.now(); if(left<=0){ TAL.note=null; return; }
+  const d=document.createElement('div'); d.id='tlNoteMsg'; d.setAttribute('role','status'); const s=document.createElement('span'); s.textContent=n.text; d.appendChild(s); pn.appendChild(d);
+  try{ const pw=document.getElementById('tlPw'), r=pw.ewGameRect(), V=ewGameView(), u=TAL.u||1, hd=document.getElementById('heroDetail'), hr=hd?hd.ewGameRect():{top:0,bottom:V.height};
+    const visTop=Math.max(r.top,hr.top,0), y=Math.max(r.top+107*u,visTop+6);   // under the header, or the top of what is on screen
+    d.style.top=Math.round((y-r.top)/u)+'px'; }catch(e){}
+  TAL.noteT=setTimeout(()=>{ d.classList.add('out'); TAL.noteT=setTimeout(()=>{ d.remove(); if(TAL.note===n) TAL.note=null; },350); },Math.max(0,left-350)); }
+function talentSay(key,text){ if(document.getElementById('tlPnl')&&heroTab==='talents'&&detailHero===key){ TAL.note={key,text:String(text),until:Date.now()+TL_NOTE_MS}; talentNoteShow(); }
+  else bannerMsg(escapeHTML(String(text))); }
 async function talentLearn(key,id){ if(TAL.busy) return false;
-  const why=talentLearnRestriction(key,talentBuild(key),id); if(why){ bannerMsg(escapeHTML(why)); return false; }
-  if(!(ACC&&ACC.token)){ bannerMsg(ewT('net.connection_lost')); return false; }
+  const why=talentLearnRestriction(key,talentBuild(key),id); if(why){ talentSay(key,why); return false; }
+  if(!(ACC&&ACC.token)){ talentSay(key,ewT('net.connection_lost')); return false; }
   TAL.busy=true; const lb=document.getElementById('tlLearn'); if(lb) lb.disabled=true;
   let r=null; try{ r=await apiOnce('talent','/api/talents/learn',{key,id}); }catch(e){ r={error:'offline'}; } finally{ TAL.busy=false; }
   if(r&&r.busy){ talentLearnState(); return false; }
   if(!r||r.error||!r.ok){
     const reason=r?.talentReason;
     const text=reason&&talentReasonText(key,reason.code,reason.vars,reason.relatedId);
-    bannerMsg(text?escapeHTML(text):r&&r.error?(r.error==='offline'?ewT('net.connection_lost'):escapeHTML(String(langMsg(r.error)))):ewT('talent.learn_failed'));
+    talentSay(key,text?text:r&&r.error?(r.error==='offline'?ewT('net.connection_lost'):String(langMsg(r.error))):ewT('talent.learn_failed'));
     try{ await ledgerSync(); }catch(e){} if(heroTab==='talents'&&detailHero===key) renderHeroDetail(); return false; }
   adoptLedger(r.ledger); saveG(); try{ updateHubChrome(); }catch(e){} try{ heroUpDotsRefresh(key); }catch(e){}   /* the hero card's dot follows at once */
   if(heroTab==='talents'&&detailHero===key) renderHeroDetail(); return true; }
@@ -35805,7 +35824,7 @@ function talentsWire(body,key){ const board=body.querySelector('#tlBoard'), host
   if(!TAL.wired){ TAL.wired=true;   // once: a press anywhere but on the talent puts the tooltip away; scrolling keeps a double-tapped one beside its talent
     document.addEventListener('pointerdown',e=>{ const tb=e.target&&e.target.closest&&e.target.closest('[data-tl-tree]'); if(!tb) talentTreeTipHide(); if(!TAL.tip) return; const tg=e.target, c=tg&&tg.closest&&tg.closest('.tl-cell'); if(c&&c.dataset.tl===TAL.tip.id) return; talentTipHide(); },true);
     document.addEventListener('scroll',()=>{ if(!TAL.tip) return; if(TAL.tip.pin) talentTipPlace(); else talentTipHide(); },true); }
-  talentLearnState();
+  talentLearnState(); talentNoteShow();   // v1489: a talent note still running survives the redraw
   if(TAL.tip&&TAL.tip.key===key&&document.getElementById('tl_'+TAL.tip.id)) talentTipShow(key,TAL.tip.id,TAL.tip.pin); else talentTipHide(); }
 /* v1400/v1401: keep the tab bar below the pinned Heroes/close row, in game coordinates even on a rotated phone. */
 function heroDetailWireTabs(body,key,focusTab){

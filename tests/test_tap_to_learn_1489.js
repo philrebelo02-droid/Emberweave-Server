@@ -5,7 +5,9 @@
        and covers no other talent or rank badge; the board fits the screen;
      - one tap (one click) learns EXACTLY one rank: the points left go down by the shown cost (1), the server saved it (its DB) and agrees;
      - a double tap / double click only reads (tooltip), it spends nothing;
-     - a locked talent (tier not open) and an unaffordable one (no points left) learn nothing on a tap and say why in the banner;
+     - a locked talent (tier not open) and an unaffordable one (no points left) learn nothing on a tap and say why in a small note ON the
+       board (not the big banner): inside the board, under its header (never over the tree tabs / Points / Learn / Reset), 2 lines at most, gone
+       after ~2.5 s, one at a time - checked in German (the longest) too, at 844x390, 1024x768 and 1280x720;
      - the header's Learn button still puts one more point into the selected talent (the kept path), Reset keeps its 1000-diamond confirm.
    Run: node --test tests/test_tap_to_learn_1489.js
    Screenshots (before = the base page served in place of this one, after = this page): set TAP_SHOTS=<folder>. */
@@ -37,8 +39,9 @@ async function browser(){ if(_browser) return _browser; const {chromium}=require
   try{ _browser=await launch(); }catch(e){ _browser=await launch({channel:'chrome'}); } return _browser; }
 test.after(async()=>{ if(_browser) await _browser.close(); });
 /* the game, signed in as the seeded player; `html` = another page served in place of this one (the "before" screenshots) */
-async function game(port,w,h,touch,html){ const b=await browser();
+async function game(port,w,h,touch,html,lang){ const b=await browser();
   const ctx=await b.newContext(Object.assign({viewport:{width:w,height:h}},touch?{hasTouch:true,isMobile:true,deviceScaleFactor:2}:{}));
+  if(lang) await ctx.addInitScript(l=>{ try{ localStorage.setItem('ew_lang',l); }catch(e){} },lang);
   await ctx.addInitScript(tok=>{ try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,name:'Tap Learn',rank:1,coins:0,id:'tap-learn-user',created:Date.now()-1000})); }catch(e){}
     const Px=new Proxy(function(){},{get:(t,k)=>k==='then'?undefined:(k===Symbol.toPrimitive?()=>0:(['value','currentTime','sampleRate'].includes(k)?0:Px)),apply:()=>Px,construct:()=>Px,set:()=>true});
     window.AudioContext=function(){ return Px; }; window.webkitAudioContext=window.AudioContext; },token);
@@ -55,6 +58,17 @@ const openTalents=async(pg,key)=>{ await pg.evaluate(key=>{ document.querySelect
 const rank=(pg,key,id)=>pg.evaluate(([key,id])=>((G.talents&&G.talents[key])||{r:{}}).r[id]|0,[key,id]);
 const pts=pg=>pg.evaluate(()=>document.getElementById('tlPts').textContent);
 const left=(key,b,lv)=>T.pointsTotal(lv)-T.spent(key,b||{r:{}}).total;
+/* the board's note: its text, lines, inside the board panel, clear of the header controls, and the big banner not used */
+const note=pg=>pg.evaluate(()=>{ const n=document.getElementById('tlNoteMsg'); const b=document.getElementById('banner'), big=!!(b&&b.classList.contains('show')&&b.textContent.trim());
+  if(!n) return {shown:false,big,count:0}; const s=n.querySelector('span'), r=s.getBoundingClientRect(), pn=document.getElementById('tlPw').getBoundingClientRect(), V={w:innerWidth,h:innerHeight};
+  const lh=parseFloat(getComputedStyle(s).lineHeight)*(r.height/s.offsetHeight||1), pad=(parseFloat(getComputedStyle(s).paddingTop)+parseFloat(getComputedStyle(s).paddingBottom))*(r.height/s.offsetHeight||1);
+  const hit=q=>{ const o=q.getBoundingClientRect(); return Math.min(r.right,o.right)-Math.max(r.left,o.left)>0.5&&Math.min(r.bottom,o.bottom)-Math.max(r.top,o.top)>0.5; };
+  return {shown:true,big,count:document.querySelectorAll('#tlNoteMsg').length,text:s.textContent,lines:Math.round((r.height-pad)/lh),clipped:s.scrollHeight>s.clientHeight+1,
+    inBoard:r.left>=pn.left-0.5&&r.right<=pn.right+0.5&&r.top>=pn.top-0.5&&r.bottom<=pn.bottom+0.5, onScreen:r.left>=0&&r.right<=V.w&&r.top>=0&&r.bottom<=V.h,
+    overHeader:[...document.querySelectorAll('#tlPnl .tl-bn,#tlPlq,#tlLearn,#tlReset')].filter(hit).map(e=>e.id||e.className), fontPx:Math.round(parseFloat(getComputedStyle(s).fontSize)*(r.width/s.offsetWidth||1))}; });
+const noteOk=(n,what)=>{ assert.equal(n.shown,true,what+': the note shows on the board'); assert.equal(n.big,false,what+': not the big banner'); assert.equal(n.count,1,what+': one note at a time');
+  assert.equal(n.inBoard,true,what+': inside the talent board'); assert.equal(n.onScreen,true,what+': on the screen'); assert.deepEqual(n.overHeader,[],what+': never over the header controls');
+  assert.ok(n.lines<=2&&!n.clipped,what+': two lines at most ('+n.lines+')'); assert.ok(n.fontPx>=10&&n.fontPx<=22,what+': the board\'s font size ('+n.fontPx+' px)'); };
 const banner=pg=>pg.evaluate(()=>{ const b=document.getElementById('banner'); return b&&b.classList.contains('show')?b.textContent.trim():''; });
 const clearBanner=pg=>pg.evaluate(()=>{ const b=document.getElementById('banner'); if(b){ b.classList.remove('show'); b.textContent=''; } try{ bannerMsg._html=null; }catch(e){} });
 const press=(pg,touch,sel)=>touch?pg.tap(sel):pg.click(sel);
@@ -71,7 +85,7 @@ const chips=pg=>pg.evaluate(()=>{ const out={can:0,chip:0,wrong:[],bad:[],texts:
 /* nothing of the hero panel is wider than the screen; the board is inside its panel */
 const fits=pg=>pg.evaluate(()=>{ const V=ewGameView(), out=[]; for(const el of document.querySelectorAll('#heroDetailBody .tl-panel,#tlPw,.tl-cell,.tl-bn,#tlCard')){ const r=el.ewGameRect(); if(r.width&&(r.left<-1||r.right>V.width+1)) out.push((el.id||el.className)+' '+Math.round(r.left)+'..'+Math.round(r.right)+' of '+V.width); } return out.slice(0,5); });
 
-for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1280,720,false,'desktop-1280x720']]){
+for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1024,768,true,'tablet-1024x768'],[1280,720,false,'desktop-1280x720']]){
   test('tap-to-learn at '+tag+': one '+(touch?'tap':'click')+' learns exactly one rank, the cost is on the talent, locked / unaffordable say why',async()=>{ const s=await server(); let pg; try{
     // BEFORE (screenshots only): the base page, where a tap only selects
     if(SHOTS&&BASE){ const old=cp.execFileSync('git',['show',BASE+':emberweave-heroes.html'],{cwd:root,maxBuffer:256*1024*1024}).toString('utf8');
@@ -106,7 +120,7 @@ for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1280,720,false,'de
     assert.equal(await pg.evaluate(id=>{ const c=document.querySelector('#tl_'+id+' .tl-tc1'); return !!c&&getComputedStyle(c).display!=='none'; },deep[0]),false,'no cost chip on a locked talent');
     await press(pg,touch,'#tl_'+deep[0]); await wait(1000);
     assert.equal(await rank(pg,'vael',deep[0]),0,'a locked talent does not learn'); assert.deepEqual(s.disk().led.talents.vael,{r:{[first[0]]:1}},'nothing reached the server');
-    assert.match(await banner(pg),/Spend \d+ more points? in this tree to open this tier\./,'the tap says why');
+    { const n=await note(pg); noteOk(n,'locked'); assert.match(n.text,/^Spend \d+ more points? in this tree to open this tier\.$/,'the tap says why'); }
     await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-'+tag+'-4-locked-tap-says-why');
     // the kept path: the header's Learn button puts one more point into the selected talent
     await clearBanner(pg); await pg.evaluate(id=>{ talentTipHide(); talentSelect('vael',id); document.getElementById('tlPw').scrollIntoView({block:'end'}); },first[0]); await wait(300);
@@ -120,11 +134,33 @@ for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1280,720,false,'de
     assert.equal((await chips(pg)).chip,0,'no points left: no talent shows a cost');
     await clearBanner(pg); await press(pg,touch,'#tl_'+o[1][0]); await wait(1000);
     assert.equal(await rank(pg,ONE,o[1][0]),0,'an unaffordable talent does not learn'); assert.deepEqual(s.disk().led.talents[ONE],{r:{[o[0][0]]:1}},'nothing more reached the server');
-    assert.match(await banner(pg),/No talent points left\./,'the tap says why');
+    { const n=await note(pg); noteOk(n,'no points'); assert.equal(n.text,'No talent points left.','the tap says why'); }
+    await wait(2600); assert.equal((await note(pg)).shown,false,'the note is gone after ~2.5 s');
     await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-'+tag+'-5-no-points-tap-says-why');
     // the server is still the authority: a direct learn past the points is refused
     const direct=await pg.evaluate(([k,id])=>api('/api/talents/learn','POST',{key:k,id,requestId:'tap-direct-'+Date.now()}),[ONE,o[1][0]]); assert.equal(direct.ok,false); assert.match(direct.error,/No talent points left/);
     assert.deepEqual(await fits(pg),[],'the board still fits the screen');
+    assert.deepEqual(pg._errs,[],'no page errors');
+  } finally{ if(pg) await pg.context().close(); await s.stop(); } });
+}
+/* the longest language: German. Both notes (tier not open, no points) at the three sizes; a second note replaces the first. */
+for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1024,768,true,'tablet-1024x768'],[1280,720,false,'desktop-1280x720']]){
+  test('German, '+tag+': the why-note fits the board in the longest language, one at a time',async()=>{ const s=await server(); let pg; try{
+    pg=await game(s.port,w,h,touch,null,'de');
+    assert.equal(await pg.evaluate(()=>LANG.cur),'de');
+    await openTalents(pg,'vael'); const deep=T.trees('vael')[0].talents.find(t=>t[1]===2&&!t[7]);
+    await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'center'}),deep[0]); await wait(450);
+    await press(pg,touch,'#tl_'+deep[0]); await wait(1000);
+    const want=await pg.evaluate(id=>talentLearnRestriction('vael',talentBuild('vael'),id),deep[0]);
+    { const n=await note(pg); noteOk(n,'de locked'); assert.equal(n.text,want); assert.match(n.text,/Gib noch \d+ Punkte/); }
+    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-de-'+tag+'-4-locked-tap-says-why');
+    // one at a time: a second why replaces the first
+    await wait(450); await pg.evaluate(id=>talentSay('vael','x '+id),deep[0]); assert.equal((await note(pg)).count,1,'a new note replaces the old');
+    await openTalents(pg,ONE); const o=T.trees(ONE)[0].talents.filter(t=>t[1]===1&&!t[7]);
+    await press(pg,touch,'#tl_'+o[0][0]); await pg.waitForFunction(([k,id])=>(((G.talents||{})[k])||{r:{}}).r[id]===1&&!TAL.busy,[ONE,o[0][0]],{timeout:15000}); await wait(500);
+    await press(pg,touch,'#tl_'+o[1][0]); await wait(1000);
+    { const n=await note(pg); noteOk(n,'de no points'); assert.equal(n.text,'Keine Talentpunkte übrig.'); }
+    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-de-'+tag+'-5-no-points-tap-says-why');
     assert.deepEqual(pg._errs,[],'no page errors');
   } finally{ if(pg) await pg.context().close(); await s.stop(); } });
 }
