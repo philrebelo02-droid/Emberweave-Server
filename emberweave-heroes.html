@@ -13871,7 +13871,13 @@ function sfxDashT(D){ let t=D.t||0, n=0; while(t<(D.dur||0)&&n<100000){ t+=SIM_S
 /* the audio-clock time of the frame that draws battle time T: ticks still in this frame's batch are drawn now; a later tick j is drawn when the
    render clock has fed the accumulator j ticks (it carries _bacc of a tick already) */
 function sfxAtT(T){ const now=SND.ctx.currentTime, j=Math.round((T-battleTime)/SIM_STEP)-(SFX.left|0); if(j<=0) return now;
-  const r=(SFX.mr>0)?SFX.mr:sfxRate();   /* sfxFrame: the nominal clock, or a slow device's clamped one */ return now+(j-Math.max(0,Math.min(1,_bacc||0)))*SIM_STEP/r+SFX_DRAW_LAG; }
+  const r=(SFX.mr>0)?SFX.mr:sfxRate();   /* sfxFrame: the nominal clock, or a slow device's clamped one */
+  /* v1489 (3 Dec): the fight clock is fed by the frame's own timestamp (rAF `now` in loop()), not by the moment this code runs. In a fight's
+     first ~1.5 s the browser often starts a frame's callback 50-150 ms after that timestamp (the new fight's first draws), so the fight stood
+     that far behind the audio clock and a blow projected from `now` sounded early (Grosk's first punch -34..-202 ms). SFX.fl = how late this
+     frame's callback started (set by loop(), up to its 50 ms clamp - beyond it the fight does not catch up): project from the frame's time.
+     Sound only; later frames start ~1 ms late, so they are unchanged. */
+  return now-(SFX.fl||0)+(j-Math.max(0,Math.min(1,_bacc||0)))*SIM_STEP/r+SFX_DRAW_LAG; }
 /* JUST IN TIME: a sound for a battle moment T waits in SFX.q and is handed to the audio clock only when its start is near (its peak +
    SFX_LOOK of real time away), so a pause, a speed change or a slow frame between the queue and the moment cannot leave it early or late */
 const SFX_LOOK=0.06;
@@ -40860,7 +40866,7 @@ function loop(now){let dt=(now-last)/1000;last=now;
       _bacc += dt * SIM_HZ * spd * ((CUR.mode==='replay')?1:BATTLE_PACE);
       let n=Math.floor(_bacc); if(n>8)n=8;   // cap-before-subtract: a frame hitch never drops steps
       _bacc-=n;
-      { const _t0=perfMark(); SFX.loop=1; try{ for(let i=0;i<n&&!ended;i++){ SFX.left=n-1-i; if(GSPLIT.active) gsplitStep(SIM_STEP); else updateBattle(SIM_STEP); if(SFX.q.length) sfxPump(); } SFX.left=0; sfxFrame(); } finally{ SFX.loop=0; SFX.left=0; } if(PERF.on)PERF.sim+=performance.now()-_t0; }   /* v1138: SFX.loop - a sound plays only from a fight the player is watching */
+      { const _t0=perfMark(); SFX.loop=1; SFX.fl=Math.max(0,Math.min(0.05,(performance.now()-now)/1000)); try{ for(let i=0;i<n&&!ended;i++){ SFX.left=n-1-i; if(GSPLIT.active) gsplitStep(SIM_STEP); else updateBattle(SIM_STEP); if(SFX.q.length) sfxPump(); } SFX.left=0; sfxFrame(); } finally{ SFX.loop=0; SFX.left=0; SFX.fl=0; } if(PERF.on)PERF.sim+=performance.now()-_t0; }   /* v1138: SFX.loop - a sound plays only from a fight the player is watching */
       if(OL.active&&OL.host){ OL.tick+=dt; if(OL.tick>0.05){OL.tick=0; relay({k:'state',u:units.map(serializeUnit)}); } } }
   }
   else if(state==='battle'&&ended){shots.forEach(s=>s.t+=dt);particles.forEach(p=>{p.t+=dt;});
