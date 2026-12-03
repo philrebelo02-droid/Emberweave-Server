@@ -1717,6 +1717,12 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 #heroDetail.tl-short .tl-ask span{flex:1 1 100%}
 #heroDetail.tl-short .tl-ask .btn{flex:1}
 #heroDetail.tl-short .tl-pw{margin:0 auto;flex:none}
+/* v1489 (Phil 3 Dec: "All the same wide screen" / "Why are some talent screens still skinny and some wide. Should all be the same"): the short Talents layout
+   above is now the Talents tab at EVERY size (talentsShort), pop-out and full screen. While Talents shows, the pop-out widens to the phone's proportion
+   (560 x 390, about 1.44 to 1) of the window's height (--tl-win-w, set by talentsWinW), never past 96% of the screen, and the board fills it (talentsFit):
+   the phone picture, scaled up. Every other tab keeps its 560 px window; a tab switch eases the width over 0.2 s instead of jumping. */
+#heroDetail.popout.active{transition:width .2s ease-out}
+#heroDetail.popout.tl-short{width:min(var(--tl-win-w,560px),96%)!important}
 /* six tabs in the row (Talents is there): every label stays on one line beside its icon */
 .hd-tabbar.hd-six{gap:3px}
 .hd-tabbar.hd-six .hd-tab{flex:1 1 auto;min-width:0;padding:8px 3px;font-size:11px;white-space:nowrap;letter-spacing:-.1px}
@@ -35531,7 +35537,13 @@ setTimeout(()=>{ glyphV2Sync(); }, 2500);                // early glyph sync so 
 const TAL={tree:{}, note:null, noteT:0, sel:null, tip:null, ask:null, busy:false, icons:null, iconsV:'', iconsAsked:false, tapId:null, tapAt:0, tapT:0, tapFor:null, wired:false, short:false, keepScroll:0, rsz:false, u:0, hs:0};
 /* a short game window (a phone held in landscape is about 390 px tall): the Talents tab uses its short layout (#heroDetail.tl-short). Measured from
    the game's own view, because a phone held upright shows the same landscape game turned on its side and a media query would not see it. */
-function talentsShort(){ try{ return ewGameView().height<=500; }catch(e){ return false; } }
+/* v1489 (Phil 3 Dec: "All the same wide screen"): no longer only a short window - every size uses it, so the Talents tab looks the same everywhere. */
+function talentsShort(){ return true; }
+/* v1489: the hero window's width while Talents shows: the phone's 560 x 390 proportion of the window's own height (560 at a 390 px phone, ~1027 at
+   1280 x 720, ~820 on a tablet whose window is shorter than its screen), at least 560, never past 96% of the game's width. The window's height never
+   depends on its width, so this cannot feed back. The board's width follows from it (talentsFit), the same in the pop-out and on the full screen. */
+function talentsWinW(){ try{ const V=ewGameView(), cap=V.width*0.96, hd=document.getElementById('heroDetail'), H=(hd&&hd.offsetHeight>100)?hd.offsetHeight:V.height;
+  return Math.round(Math.max(Math.min(560,cap),Math.min(cap,H*560/390))); }catch(e){ return 560; } }
 function talentsOn(key){ try{ return !!(G.talents&&typeof G.talents==='object'&&typeof TALENTS!=='undefined'&&TALENTS.has(key)); }catch(e){ return false; } }
 function talentBuild(key){ return (G.talents&&G.talents[key])||{r:{}}; }
 /* Talent names and texts in the player's language (talents RC, 16 Nov 2026): lang/<code>.talents.json (ChatGPT's translations, built by
@@ -35655,6 +35667,7 @@ function talentsFit(_try){ const pw=document.getElementById('tlPw'), pn=document
      (width 0 -> the 240 px fallback that made boards small) - wait for the next frame; the panel is width:100% of the hero panel, so every hero gets the same board. */
   /* v1400 (Phil 17 Nov: "The talents panel sometimes shrink and cuts off the 4th one"): the board was measured inside a panel it had already stretched (a scale
      kept from a wider moment kept itself) - collapse the board first, so only the panel's own width counts */
+  { const h=document.getElementById('heroDetail'), v=talentsWinW()+'px'; if(h&&h.style.getPropertyValue('--tl-win-w')!==v) h.style.setProperty('--tl-win-w',v); }   // v1489: the wide window follows the view
   pw.style.width='1px';
   if(!panel.clientWidth&&(_try|0)<20){ requestAnimationFrame(()=>talentsFit((_try|0)+1)); return; }
   const V=ewGameView(), cs=getComputedStyle(panel), padX=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0), padY=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
@@ -35664,8 +35677,10 @@ function talentsFit(_try){ const pw=document.getElementById('tlPw'), pn=document
        "The text should appear only as a tool tip when I hover or double tap"): no info column - the board is the whole panel wide and scrolls */
     /* v1403 (Phil 17 Nov: "Sorry keep this size" / "the larger size you can only see 1 talent at a time" - then the full screen still drew the big one): the board is never
        wider than in the pop-out (506 px there), so every window shows the same board */
-    const H=Math.max(120,panel.clientHeight-padY-ih), W=Math.min(TL_BOARD_MAX_SHORT,Math.max(200,panel.clientWidth-padX));
-    u=Math.max(0.3,Math.min(W/TLS.W,1.25)); hs=Math.floor(H); }
+    /* v1489 (Phil 3 Dec: "All the same wide screen"): the cap grows with the wide window (506 px in the 560 px phone window = its width less 54 px of frame),
+       so a bigger screen shows the same board scaled up; the full screen still matches the pop-out */
+    const H=Math.max(120,panel.clientHeight-padY-ih), W=Math.min(Math.max(TL_BOARD_MAX_SHORT,talentsWinW()-(560-TL_BOARD_MAX_SHORT)),Math.max(200,panel.clientWidth-padX));
+    u=Math.max(0.3,Math.min(W/TLS.W,3)); hs=Math.floor(H); }
   else { const hostW=panel.clientWidth; const W=Math.min(TL_BOARD_MAX,Math.max(240,hostW-padX)); u=Math.min(W/TLS.W,1.25);   /* v1403: never wider than the pop-out's board */
     hs=Math.round(Math.max((TLS.HEAD+2.6*TLS.PITCH)*u,Math.min(TLS.H*u,V.height-70))); }
   u=Math.round(u*1000)/1000; TAL.u=u; TAL.hs=hs;
@@ -35797,9 +35812,11 @@ async function talentReset(key){ if(TAL.busy) return false;
 /* after every redraw of the hero panel: wire the Talents tab, or put its tooltip away when another tab (or hero) is showing */
 function talentsWire(body,key){ const board=body.querySelector('#tlBoard'), host=document.getElementById('heroDetail');
   TAL.short=!!(board&&talentsShort());
-  if(host){ const was=host.classList.contains('tl-short'); host.classList.toggle('tl-short',TAL.short); if(TAL.short&&!was) host.scrollTop=0; }   // only while the Talents tab shows: every other tab keeps its layout
+  if(host){ host.style.setProperty('--tl-win-w',talentsWinW()+'px');   // v1489: the wide Talents window (CSS reads it only while .tl-short is on)
+    const was=host.classList.contains('tl-short'); host.classList.toggle('tl-short',TAL.short); if(TAL.short&&!was) host.scrollTop=0; }   // only while the Talents tab shows: every other tab keeps its layout
   if(!TAL.rsz){ TAL.rsz=true; window.addEventListener('resize',()=>{ try{ if(heroTab!=='talents'||!detailHero||!document.getElementById('tlBoard')) return;
-    if(talentsShort()!==TAL.short) renderHeroDetail(); else { talentsFit(); if(document.getElementById('tlCard')) talentTipPlace(); } }catch(e){} }); }
+    if(talentsShort()!==TAL.short) renderHeroDetail(); else { talentsFit(); if(document.getElementById('tlCard')) talentTipPlace(); }
+    setTimeout(()=>{ try{ if(heroTab==='talents'&&document.getElementById('tlPw')) talentsFit(); }catch(e){} },80); }catch(e){} }); }   // v1489: again once the game's view has caught up (it refits ~30 ms after a resize)
   if(!board){ talentTipHide(); talentTreeTipHide(); TAL.sel=null; TAL.ask=null; return; }
   /* v1402 (Phil 17 Nov: "Found another bug" - the same board at the pop-out size on the full screen): the board was measured during the render, and the
      window became pop-out / full screen only after it, so it kept the other mode's size. Now it re-measures whenever the space it sits in changes size
@@ -35845,6 +35862,9 @@ function heroDetailWireTabs(body,key,focusTab){
       if(tc&&bar){ tc.style.minHeight=''; const need=hr.bottom-top-bar.ewGameRect().height-8; if(tc.ewGameRect().height<need) tc.style.minHeight=Math.ceil(need)+'px'; }
       const d=nb.ewGameRect().top-top; if(Math.abs(d)>1) host.scrollTop+=d; };
     fix(); requestAnimationFrame(fix);
+    /* v1489 (Phil 3 Dec: "All the same wide screen"): leaving Talents, the wide window eases back to 560 px over 0.2 s and the hero card above the tabs grows
+       taller as it narrows - keep the tab row pinned on every frame of that, so it never drops down the window */
+    { const t0=performance.now(), loop=()=>{ fix(); if(performance.now()-t0<400) requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
   });
   if(focusTab&&host?.classList.contains('active')) tabs.find(b=>b.dataset.tab===focusTab)?.focus({preventScroll:true});
 }
