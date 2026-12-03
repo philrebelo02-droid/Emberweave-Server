@@ -136,5 +136,5 @@ async function until(player,id,pred){
   assert.equal((await until(a,city.id,m=>m.outcome)).outcome.won,true);
   assert.equal((await yesReports(a)).filter(m=>m.marchId===city.id).length,1);
   console.log('Rally HTTP: closed guild scope, replay-safe reservations, busy heroes, offline dispatch + castle and city resolution, one try each, surviving garrison, restart without duplicate mail.');
-})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await stop();fs.rmSync(temp,{recursive:true,force:true});});
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await stop();const absolute=path.resolve(temp);assert.equal(path.dirname(absolute),path.resolve(os.tmpdir()));assert.ok(path.basename(absolute).startsWith('ew-rally-1488-'));fs.rmSync(absolute,{recursive:true,force:true});});
 async function yesReports(p){const {data}=await req('/api/pvp/reports',p);assert.ok(Array.isArray(data.reports));return data.reports;}

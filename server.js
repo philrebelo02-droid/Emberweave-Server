@@ -38,6 +38,8 @@ const WORLD_WATCH_STATE=require('./server/world-watch-state.js');
 const WORLD_LOCATION=require('./server/world-location.js');
 const HERO_USAGE=require('./server/hero-usage.js');   /* v1427: which heroes players fight with (Soul Eater's statistics idea) */
 const WORLD_RALLY=require('./server/world-rally.js');
+const WORLD_CITY_PAY=require('./server/world-city-pay.js');
+const WORLD_CITY_PAY_ENABLED=process.env.WORLD_CITY_PAY_ENABLED==='1';
 const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasis / World Tree sieges (shared with the client) */
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
@@ -2058,20 +2060,21 @@ function acadNormalize(A){ if(!A||typeof A!=='object') return A;
   for(const k of Object.keys(A.learn)) if(!ACAD_TRACKS.includes(k)) delete A.learn[k];
   return A; }
 function ensureAcad(u){ const led=ensureLedger(u);
-  if(led.acad) return acadNormalize(led.acad);
+  if(led.acad) return cityPrimeAcademy(u,acadNormalize(led.acad));
   const A={ lv:{academy:0,atk:0,hp:0,ap:0,heal:0,armor:0,mr:0,crit:0,critres:0}, learn:{}, res:{iron:0,crystal:0,silver:0,coal:0}, mineDay:null };
   if((led.migratedAt||0) && led.migratedAt<ACADEMY_CUTOFF){ const sv=parseSaveOf(u);
     const t=sv.tech||{}; for(const k of ACAD_TRACKS){ const v=t[k]|0; if(v>0) A.lv[k]=Math.min(TECH_MAX_SRV,v); }
     const r=sv.res||{}; for(const k of ['iron','crystal','silver','coal']){ if((r[k]|0)>0) A.res[k]=Math.min(99999,r[k]|0); } }
-  led.acad=A; led.rev++; return A; }
+  led.acad=A; led.rev++; return cityPrimeAcademy(u,A); }
 function acadTrackMax(track){ return track==='academy'?ACADEMY_ECON.MAX_LEVEL:TECH_MAX_SRV; }   /* Phil 3 Oct: Academy to 120; stat tracks stay at 60 */
 /* Phil 3 Oct 2026: the Academy level pays all four resources per hour, free (its next upgrade's cost over 24 + 2(N-1) h, never less
    than the level below). Whole units only; incAt keeps the remainder, so nothing is paid twice or lost. Level 0 earns nothing and
    does not bank time. */
+function acadIncomeRate(A){return ACADEMY_ECON.ratePerHour(A.lv.academy|0)*(1+(WORLD_CITY_PAY_ENABLED?(A.cityIncomePct|0)/100:0));}
 function acadIncome(A,until){
   if(!(A.incAt>0)){ A.incAt=until; return true; }
   if(A.incAt>=until) return false;
-  const rate=ACADEMY_ECON.ratePerHour(A.lv.academy|0);
+  const rate=acadIncomeRate(A);
   if(!(rate>0)){ A.incAt=until; A.incCarry=0; return true; }
   const raw=(+A.incCarry||0)+rate*(until-A.incAt)/3600000, units=Math.floor(raw);
   if(!(units>0)) return false;
@@ -2094,7 +2097,7 @@ function acadCollect(A,now=Date.now()){ let changed=false;
   if(ad&&now>=ad){
     changed=acadIncome(A,ad)||changed;
     // Carry fractional RESOURCE units across a rate change, never old-level elapsed time.
-    A.incCarry=(+A.incCarry||0)+ACADEMY_ECON.ratePerHour(A.lv.academy|0)*Math.max(0,ad-A.incAt)/3600000;
+    A.incCarry=(+A.incCarry||0)+acadIncomeRate(A)*Math.max(0,ad-A.incAt)/3600000;
     A.incAt=Math.max(A.incAt,ad);
   }
   for(const k in A.learn){ if(!ACAD_TRACKS.includes(k)){ delete A.learn[k]; changed=true; continue; }   /* Academy v2: a retired track (def) is cancelled */
@@ -5248,6 +5251,7 @@ function rallyActor(me){return me&&!me.isNpc&&me.guildId&&DB.guilds?.[me.guildId
 function rallyTarget(actor,type,id,now,origin,prior){
   if(type==='city'){
     const site=WORLD_SIEGE.byId(id);
+    if(cityGuardLevelRefusal(actor,site))return rallyErr('capital-level');
     if(site?.kind!=='city') return rallyErr('target');
     const denied=WORLD_SIEGE.refusal({site,castle:origin,holder:WORLD_SIEGE.holderOf(siegeState(),id),me:actor,now});
     if(denied) return rallyErr('target-unavailable');
@@ -5419,8 +5423,8 @@ function rallyLaunch(actor,r,other,at){
 function rallyDefenders(r,actor,other,host,at){
   if(r.target.type==='city'){
     const site=WORLD_SIEGE.byId(r.target.id),holder=WORLD_SIEGE.holderOf(siegeState(),r.target.id);
-    if(!site||holder?.protectedUntil>at||holder&&WORLD_SIEGE.ownedBy(holder,actor)) return null;
-    const sources=[], snaps=siegeDefenders(holder,at,sources), owners=new Map();
+    if(!site||cityGuardLevelRefusal(actor,site)||holder?.protectedUntil>at||holder&&WORLD_SIEGE.ownedBy(holder,actor)) return null;
+    const sources=[], fought=[], snaps=siegeDefenders(holder,at,sources,fought), owners=new Map();
     for(const line of holder?.garrison||[]){
       if(!(+line.arriveAt<=at)) continue;
       for(const s of line.snaps||[]) if(s.hp>0&&snaps.some(x=>x.key===s.key)&&!owners.has(s.key)) owners.set(s.key,line.uid);
@@ -5434,7 +5438,7 @@ function rallyDefenders(r,actor,other,host,at){
     }
     const guards=snaps.length?snaps:host.mineGarrison(WORLD_SIEGE.guardNode(site));
     if(!guards?.length) return null;
-    return {snaps:guards,owners,site,holder};
+    return {snaps:guards,owners,site,holder,fought};
   }
   if(r.target.npc){
     const b=worldBotTarget(actor,r.target.id);
@@ -5566,25 +5570,27 @@ function rallyResolve(actor,r,other,at,extra){
     if(winner){
       for(const l of h?.garrison||[]){
         const u=other(l.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===l.marchId);
-        if(m&&!m.recall) Object.assign(m,siegeLineHome(m,at,'displaced'));
+        if(m&&!m.recall){if(l.arriveAt<=at)cityPayAccrue(u,l,def.site,at);Object.assign(m,siegeLineHome(m,at,'displaced'));}
         rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId});
       }
       const u=other(winner.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===winner.marchId), win=chain.results.find(f=>f.uid===winner.uid);
       const snaps=(win?.entrySnaps||[]).map(s=>({...s,hp:win.outcomes.find(o=>o.key===s.key)?.hp||0})).filter(s=>s.hp>0);
-      const guild=DB.guilds[r.guildId],garrison=[];
+      const guild=DB.guilds[r.guildId],garrison=[],pay=cityPaySite(def.site)?WORLD_CITY_PAY.stay(at):null;
       if(m&&snaps.length){
         const original=DB.worldRallies[r.id].lines.find(l=>l.uid===winner.uid);
         Object.assign(m,{kind:'garrison',siteId:def.site.id,siteName:r.target.name,station:def.site.id,
-          depart:at-r.travel,arriveAt:at,homeAt:at+WORLD_DEFEND_STATION_MS,route:r.route,resolved:false});
+          depart:at-r.travel,arriveAt:at,homeAt:pay?pay.expiresAt+r.travel:at+WORLD_DEFEND_STATION_MS,route:r.route,resolved:false});
         garrison.push({marchId:m.id,uid:u.id,name:u.name,heroIds:winner.heroIds.slice(),snaps,
-          academy:original?.academy,power:siegeLinePower(u,winner.heroIds),arriveAt:at,since:at});
+          academy:original?.academy,power:siegeLinePower(u,winner.heroIds),arriveAt:at,since:at,...(pay?{cityPay:pay}:{})});
       }
       sieges.sites[def.site.id]={type:'guild',id:r.guildId,name:guild.name,since:at,protectedUntil:at+WORLD_SIEGE.protectionMs(def.site),
         by:actor.id,byName:actor.name,marchId:r.id,garrison};
+      cityChangeGuildBonuses(sieges,[h?.type==='guild'?h.id:null,r.guildId],other,at);
       result.seized=true;
       sieges.rev=(sieges.rev|0)+1;
       extra.worldSieges=sieges;
     }else if(h?.garrison?.length){
+      if(cityPaySite(def.site)&&chain.results.some(x=>x.game))for(const line of def.fought||[])cityPayDefense(other(line.uid));
       for(const l of h.garrison){
         if(l.arriveAt>at)continue;
         l.snaps=(l.snaps||[]).map(s=>def.owners.get(s.key)!==l.uid?s:{...s,hp:chain.defenders.find(f=>f.key===s.key)?.hp||0});
@@ -5616,6 +5622,126 @@ function rallyTick(){
     }
   })().catch(e=>console.error('Group Attack tick:',e.message)).finally(()=>{_rallyTicking=false;});
 }
+
+const cityPaySite=site=>WORLD_CITY_PAY_ENABLED?WORLD_CITY_PAY.rule(site,WORLD_SIEGE.isCapital(site)):null;
+function cityGuildBonus(guildId,sieges=siegeState()){
+  if(!WORLD_CITY_PAY_ENABLED||!guildId||!DB.guilds?.[guildId])return {pct:0,sites:[]};
+  const owned=Object.entries(sieges.sites||{}).filter(([,h])=>h?.type==='guild'&&h.id===guildId)
+    .map(([id])=>WORLD_SIEGE.byId(id)).filter(Boolean);
+  return WORLD_CITY_PAY.top(owned,WORLD_SIEGE.isCapital);
+}
+function citySetAcademyRate(A,pct,at){
+  const old=A.cityIncomePct|0;
+  if(old===pct){A.cityIncomePct=pct;return;}
+  if(A.incAt>0&&A.incAt<at){
+    acadCollect(A,at);
+    if(A.incAt<at){
+      A.incCarry=(+A.incCarry||0)+acadIncomeRate(A)*(at-A.incAt)/WORLD_CITY_PAY.HOUR;
+      A.incAt=at;
+    }
+  }
+  A.cityIncomePct=pct;
+}
+function cityPrimeAcademy(u,A){
+  if(WORLD_CITY_PAY_ENABLED&&A.cityIncomePct===undefined){
+    const at=+DB.cityPayActivatedAt||Date.now();
+    citySetAcademyRate(A,cityGuildBonus(u.guildId).pct,at);
+  }
+  return A;
+}
+function cityMembershipRate(u,afterGuildId,at){
+  if(!WORLD_CITY_PAY_ENABLED||!u?.led?.acad)return;
+  const A=cityPrimeAcademy(u,acadNormalize(u.led.acad));
+  citySetAcademyRate(A,cityGuildBonus(afterGuildId).pct,at);
+}
+function cityChangeGuildBonuses(sieges,ids,owner,at){
+  if(!WORLD_CITY_PAY_ENABLED)return;
+  for(const id of new Set(ids.filter(Boolean))){
+    const before=cityGuildBonus(id).pct, after=cityGuildBonus(id,sieges).pct;
+    if(before===after)continue;
+    for(const member of DB.guilds[id]?.members||[]){
+      if(!DB.users[member]?.led?.acad)continue;
+      const u=owner(member);if(!u||u.guildId!==id||!u.led?.acad)continue;
+      const A=cityPrimeAcademy(u,acadNormalize(u.led.acad));
+      citySetAcademyRate(A,after,at);
+    }
+  }
+}
+function cityPayClock(l,now){
+  const at=Math.max(+l.arriveAt||now,+DB.cityPayActivatedAt||now);
+  return l.cityPay||WORLD_CITY_PAY.stay(at);
+}
+function cityPayLedger(u,src,d){
+  const led=ensureLedger(u);
+  led.txs=[...(led.txs||[]),{id:uid(),t:Date.now(),src,d}].slice(-LEDGER_TX_KEEP);
+  led.rev++;
+}
+function cityPayAccrue(u,l,site,at){
+  const rule=cityPaySite(site);
+  if(!rule||!u||!l)return null;
+  const plan=l.cityPay=cityPayClock(l,at), due=WORLD_CITY_PAY.due(plan,at);
+  if(due.hours){
+    const A=ensureAcad(u), delta={};
+    for(const r of ACADEMY_ECON.RESOURCES){delta[r]=rule.each*due.hours;A.res[r]=(A.res[r]|0)+delta[r];}
+    plan.paidHours=due.through;
+    cityPayLedger(u,'city-garrison-hour',delta);
+  }
+  return due;
+}
+function cityPayDefense(u){
+  if(!WORLD_CITY_PAY_ENABLED||!u)return;
+  const L=ensureLedger(u),d=pvpDayOf(u),coins=WORLD_CITY_PAY.defenseCoins(d.coins,L.guildCoins|0,ECON_CAP.guildCoins);
+  if(coins){d.coins=(d.coins|0)+coins;L.guildCoins=(L.guildCoins|0)+coins;cityPayLedger(u,'city-garrison-defense',{guildCoins:coins});}
+}
+function cityGuardLevelRefusal(actor,site){
+  return cityPaySite(site)?.tier==='capital'&&(+DB.guilds[actor.guildId]?.level||0)<3;
+}
+function cityPayProjection(site,l,at){
+  const rule=cityPaySite(site);if(!rule)return null;
+  const plan=cityPayClock(l,at),due=WORLD_CITY_PAY.due(plan,at);
+  return {each:rule.each,stationedAt:plan.stationedAt,expiresAt:plan.expiresAt,nextAt:due.nextAt,paidHours:plan.paidHours};
+}
+function cityPayTick(){
+  if(!WORLD_CITY_PAY_ENABLED||PG_BOOT_PENDING||!DB.cityPayActivatedAt)return;
+  const at=Date.now();
+  for(const [sid,h] of Object.entries(siegeState().sites)){
+    const site=WORLD_SIEGE.byId(sid);if(!cityPaySite(site)||!h?.garrison?.length)continue;
+    const due=h.garrison.find(l=>{
+      if(l.arriveAt>at||!DB.users[l.uid])return false;
+      if(!l.cityPay)return true;
+      const clock=cityPayClock(l,at),p=WORLD_CITY_PAY.due(clock,at);
+      return p.hours||p.expired;
+    });
+    if(!due)continue;
+    const leader=DB.users[due.uid],ctx={};
+    const clock=cityPayClock(due,at),d=WORLD_CITY_PAY.due(clock,at);
+    const key=leader.id+':city-pay:'+due.marchId+':'+d.through;
+    _reqCtx.run(ctx,()=>siegeDurable(leader,key,(u,sieges,other)=>{
+      const hold=sieges.sites[sid];if(!hold)return {ok:false};
+      const keep=[];let changed=false;
+      for(const l of hold.garrison||[]){
+        if(l.arriveAt>at){keep.push(l);continue;}
+        const p=WORLD_CITY_PAY.due(cityPayClock(l,at),at);
+        if(l.cityPay&&!p.hours&&!p.expired){keep.push(l);continue;}
+        const owner=l.uid===u.id?u:other(l.uid);
+        const march=owner&&worldCityMarches(owner,at).find(m=>m.id===l.marchId);
+        if(!owner||!march||march.recall||hold.type!=='guild'||owner.guildId!==hold.id){
+          if(owner&&march&&!march.recall)Object.assign(march,siegeLineHome(march,at,'guild'));
+          changed=true;continue;
+        }
+        const settled=cityPayAccrue(owner,l,site,at);
+        march.homeAt=l.cityPay.expiresAt+Math.max(1,march.arriveAt-march.depart);
+        changed=true;
+        if(settled.expired){
+          Object.assign(march,siegeLineHome(march,l.cityPay.expiresAt,'city-pay-expired'));
+          rallyMail(owner,{kind:'city-garrison-expired',to:site.name,t:l.cityPay.expiresAt,marchId:l.marchId});
+        }else keep.push(l);
+      }
+      if(!changed)return {ok:false};
+      hold.garrison=keep;sieges.rev=(sieges.rev|0)+1;return {ok:true};
+    }));
+  }
+}
 function siegeState(){ const s=DB.worldSieges; return (s&&typeof s==='object'&&s.sites&&typeof s.sites==='object')?s:{version:1,rev:0,sites:{}}; }
 /* v1237 CITY GARRISON (blueprint 04 "CITY GARRISON v1237"): a holder record also keeps garrison:[{marchId, uid, name, heroIds, snaps,
    power, arriveAt, since}] - one entry per stationed line (cap WORLD_SIEGE.garrisonCap: 8, a capital 10). Everyone reads the count
@@ -5625,8 +5751,10 @@ function siegePublic(now,me){ const s=siegeState(), out={};
     const lines=Array.isArray(h.garrison)?h.garrison:[];
     const row={type:h.type==='guild'?'guild':'player',id:String(h.id||''),name:h.name,since:+h.since||0,protectedUntil:+h.protectedUntil||0,
       lines:lines.length,cap:WORLD_SIEGE.garrisonCap(site)};
+    const policy=cityPaySite(site); if(policy)row.cityPay={each:policy.each,tier:policy.tier,bonus:policy.bonus};
     if(me&&WORLD_SIEGE.ownedBy(h,me)) row.garrison=lines.map(l=>({marchId:String(l.marchId||''),uid:String(l.uid||''),name:String(l.name||'Player'),
-      heroIds:Array.isArray(l.heroIds)?l.heroIds.slice(0,5):[],power:l.power|0,arriveAt:+l.arriveAt||0,mine:l.uid===me.id}));
+      heroIds:Array.isArray(l.heroIds)?l.heroIds.slice(0,5):[],power:l.power|0,arriveAt:+l.arriveAt||0,mine:l.uid===me.id,
+      ...(policy?{cityPay:cityPayProjection(site,l,now)}:{})}));
     out[id]=row; }
   return {rev:s.rev|0,sites:out}; }
 /* v1237: `other(id)` hands the planner a draft of another player (a garrison owner a won siege sends home); every draft it handed out
@@ -5658,11 +5786,12 @@ function siegeLineHome(march,now,why){
   return fields; }
 /* v1237: the defenders of a held site - the arrived garrison lines in the order they came, each hero once, up to five (the castle
    Defend rule: the first lines fight, later lines fill the empty places); none = the NPC guards */
-function siegeDefenders(h,now,sources){ const out=[], seen=new Set();
-  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)) continue;
+function siegeDefenders(h,now,sources,fought){ const out=[], seen=new Set();
+  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||WORLD_CITY_PAY_ENABLED&&l.cityPay?.expiresAt<=now) continue;
     const selected=[];
     for(const s of l.snaps){ if(out.length>=5) break; if(!s||!s.key||seen.has(s.key)||!(+s.hp>0)) continue; seen.add(s.key); out.push(JSON.parse(JSON.stringify(s))); selected.push(s.key); }
     if(sources&&l.academy&&selected.length) sources.push({uid:l.uid,keys:selected,academy:l.academy});
+    if(fought&&selected.length)fought.push({uid:l.uid,marchId:l.marchId});
     if(out.length>=5) break; }
   return out; }
 function siegeFightEntry(march,me,owner,host,now){
@@ -5696,7 +5825,9 @@ function siegeSettleGuilds(now){
     const lines=Array.isArray(h.garrison)?h.garrison:[], keep=[];
     for(const l of lines){ const u=DB.users[l.uid];
       if(holderOk&&(h.type!=='guild'||(u&&u.guildId===h.id))){ keep.push(l); continue; }
-      if(u){ const m=worldCityMarches(u,now).find(x=>x&&x.id===l.marchId); if(m&&!m.recall) Object.assign(m,siegeLineHome(m,now,'guild')); touched.add(u.id); }
+      if(u){ const m=worldCityMarches(u,now).find(x=>x&&x.id===l.marchId); if(m&&!m.recall){
+        if(l.arriveAt<=now)cityPayAccrue(u,l,WORLD_SIEGE.byId(sid),now);
+        Object.assign(m,siegeLineHome(m,now,'guild')); } touched.add(u.id); }
       changed=true; }
     if(keep.length!==lines.length) h.garrison=keep;
     if(!holderOk){ delete s.sites[sid]; changed=true; } }
@@ -9370,7 +9501,7 @@ async function api(req,res,url){
            /api/world/mine route (client-sent amount, unused by the client) keeps its 15 clamp. */
         const mineLv=Math.max(1,Math.min(10,march.node.level|0));
         const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
-        const minerMul=mineGuild?1+((mineGuild.level||1)*0.03):1;
+        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100;
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const take=(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
         if(_st.epoch===_ep){ _st.used[march.node.id]=(_st.used[march.node.id]|0)+take; try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
@@ -11143,7 +11274,7 @@ async function api(req,res,url){
     if(p==='/api/academy'){   // a read that pays income commits it durably before answering (3 Oct release review)
       if(rateLimited(req,'acadread',60,60000)) return send(res,429,{error:'Slow down.'});   /* v991 (Temple+Academy audit #6): each read can be a full save */
       const r=durableReadCommit(me,'academy-read',d=>{ const DA=ensureAcad(d); acadCollect(DA);
-        return { lv:DA.lv, learn:DA.learn, res:DA.res, scrolls:DA.scrolls|0, speedGemsPerHour:ACAD_SPEED_GEMS_PER_HOUR, max:TECH_MAX_SRV, academyMax:ACADEMY_ECON.MAX_LEVEL, incomePerHour:ACADEMY_ECON.ratePerHour(DA.lv.academy|0) }; });
+        return { lv:DA.lv, learn:DA.learn, res:DA.res, scrolls:DA.scrolls|0, speedGemsPerHour:ACAD_SPEED_GEMS_PER_HOUR, max:TECH_MAX_SRV, academyMax:ACADEMY_ECON.MAX_LEVEL, incomePerHour:acadIncomeRate(DA),...(WORLD_CITY_PAY_ENABLED?{cityIncomePct:DA.cityIncomePct|0}:{}) }; });
       return r.ok?send(res,200,r.view):send(res,503,{ok:false,storageFailed:true,error:r.error}); }
     if(req.method!=='POST') return send(res,404,{error:'academy'});   /* v991 (audit #14): checked BEFORE the income pass, which changed the account on a 404 */
     if(A&&p!=='/api/academy/collect')acadCollect(A);   // finished research and hourly income apply on every touch (the POST routes save through idem); v1356: collect applies it inside its own durable commit
@@ -11181,7 +11312,7 @@ async function api(req,res,url){
         writeDB(); return {ok:true, track, hours, use, gems, done:!(A.learn[track]>Date.now()), learn:A.learn, lv:A.lv, res:A.res, scrolls:A.scrolls|0, ledger:{gems:led.gems,gold:led.gold}};
       }); return send(res, out.storageFailed?503:(out.ok===false?400:200), out); }
     if(p==='/api/academy/collect'){   /* v991 (audit #13): saved before it answers, like the GET */
-      const r=durableReadCommit(me,'academy-read',d=>{ const DA=ensureAcad(d); const changed=acadCollect(DA,true); return { ok:true, changed, lv:DA.lv, learn:DA.learn }; });
+      const r=durableReadCommit(me,'academy-read',d=>{ const DA=ensureAcad(d); const changed=acadCollect(DA); return { ok:true, changed, lv:DA.lv, learn:DA.learn }; });
       return r.ok?send(res,200,r.view):send(res,503,{ok:false,storageFailed:true,error:r.error}); }
     if(p==='/api/world/mine'){ const out=idem(me.id+':mine:'+reqId,()=>{
         const rk=String(b.res||''); if(!['iron','crystal','silver','coal'].includes(rk)) return {ok:false,error:'Unknown resource.'};
@@ -11429,6 +11560,12 @@ async function api(req,res,url){
     if(!me.led||ledPlayerLevel(me.led)<WITCH.UNLOCK_LEVEL)
       return send(res,200,{ok:true,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
     const now=Date.now(), rides=WORLD_MARCH_STATE.summarize(me,now);
+    if(WORLD_CITY_PAY_ENABLED)for(const row of rides.marches){
+      if(!row.garrison||!row.siteId)continue;
+      const site=WORLD_SIEGE.byId(row.siteId),h=site&&siegeState().sites[site.id];
+      const l=h?.garrison?.find(l=>l.marchId===row.id&&l.uid===me.id);
+      if(l)row.cityPay=cityPayProjection(site,l,now);
+    }
     if(WORLD_RALLY_ENABLED) for(const m of rides.marches){
       if(!m.rallyId)continue;
       const r=rallyTable()[m.rallyId];if(!r)continue;
@@ -11515,7 +11652,10 @@ async function api(req,res,url){
     if(march.recall)return send(res,200,march.recallReceipt||march.receipt);   // v1237: a garrison line keeps its recall receipt apart
     if(march.kind==='garrison'||march.station){   /* v1237 CITY GARRISON: a garrison line (outbound or stationed) leaves the site's garrison and marches home */
       const sieges=JSON.parse(JSON.stringify(siegeState())), sid=String(march.station||march.siteId||''), h=sieges.sites[sid], site=WORLD_SIEGE.byId(sid);
-      if(h&&Array.isArray(h.garrison)){ const n=h.garrison.length; h.garrison=h.garrison.filter(l=>l.marchId!==march.id); if(h.garrison.length!==n) sieges.rev=(sieges.rev|0)+1; }
+      if(h&&Array.isArray(h.garrison)){ const n=h.garrison.length;
+        const own=h.garrison.find(l=>l.marchId===march.id&&l.uid===me.id);
+        if(own&&own.arriveAt<=now)cityPayAccrue(draft,own,site,now);
+        h.garrison=h.garrison.filter(l=>l.marchId!==march.id); if(h.garrison.length!==n) sieges.rev=(sieges.rev|0)+1; }
       const fields=siegeLineHome(march,now,'recalled'), reply=Object.assign({},fields.recallReceipt,{lines:WORLD_SIEGE.garrisonCount(h),cap:site?WORLD_SIEGE.garrisonCap(site):null});
       fields.recallReceipt=reply; Object.assign(march,fields);
       const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});
@@ -11678,11 +11818,12 @@ async function api(req,res,url){
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,patronMarchMs(led,distance*60000));
         const travel=fixtureMs||timing.travelMs;
+        const pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now+travel):null;
         const march={id:uid(),kind:'garrison',siteId:site.id,siteName:site.name,station:site.id,heroIds:ids,depart:now,arriveAt:now+travel,
-          homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,target,route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
+          homeAt:pay?pay.expiresAt+travel:now+WORLD_DEFEND_STATION_MS,resolved:false,target,route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
         marches.push(march);
         const rec=sieges.sites[site.id]; rec.garrison=(Array.isArray(rec.garrison)?rec.garrison:[]).concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),
-          heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),power:siegeLinePower(me,ids),arriveAt:march.arriveAt,since:now}]);
+          heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),power:siegeLinePower(me,ids),arriveAt:march.arriveAt,since:now,...(pay?{cityPay:pay}:{})}]);
         sieges.rev=(sieges.rev|0)+1;
         return {ok:true,marchId:march.id,siteId:site.id,siteName:site.name,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,
           lines:rec.garrison.length,cap:WORLD_SIEGE.garrisonCap(site)};
@@ -11691,6 +11832,7 @@ async function api(req,res,url){
         const loc=worldLocation(me), site=WORLD_SIEGE.byId(String(b.siteId||''));
         if(!loc) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
         if(!site) return {ok:false,error:'No such site.'};
+        if(cityGuardLevelRefusal(me,site))return {ok:false,code:'capital-level',error:'Capitals require a level 3 guild.'};
         const why=WORLD_SIEGE.refusal({site,castle:loc,holder:WORLD_SIEGE.holderOf(sieges,site.id),me,now});
         if(why) return {ok:false,error:why,distance:WORLD_SIEGE.distance(loc,site)};
         if(site.kind==='tree'||site.kind==='oasis'){ let open=false; try{ const c=WORLD_TREE_CALENDAR.snapshot(DB,{now}); open=!!(c.configured&&c.phase==='event'); }catch(e){}
@@ -11707,7 +11849,7 @@ async function api(req,res,url){
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
         if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
         /* v1237: a garrisoned site is defended by its lines' heroes (frozen now, like the guards); no arrived line = the NPC guards */
-        const held=WORLD_SIEGE.holderOf(sieges,site.id), foeAcademy=[], defenders=siegeDefenders(held,now,foeAcademy);
+        const held=WORLD_SIEGE.holderOf(sieges,site.id), foeAcademy=[], fought=[], defenders=siegeDefenders(held,now,foeAcademy,fought);
         const foe=defenders.length?defenders:host.mineGarrison(WORLD_SIEGE.guardNode(site));
         if(!Array.isArray(foe)||!foe.length||(!defenders.length&&foe.length!==5)) return {ok:false,error:'The site guards could not be resolved.'};
         const target={x:site.x,y:site.y};   // Phil 30 Oct: "should march to the center of the city"
@@ -11715,7 +11857,7 @@ async function api(req,res,url){
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,patronMarchMs(led,distance*60000/WORLD_SIEGE.ATTACK_SPEED))   /* v1248 (Phil 1 Nov): an attack on a city, oasis or the World Tree marches at 2x speed - it goes to the site centre */;
         const travel=fixtureMs||timing.travelMs, seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;
-        const march={id:uid(),kind:'siege',siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,academy:freezeWorldAcademy(me,specs,wallPct),foeAcademy,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',
+        const march={id:uid(),kind:'siege',siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,academy:freezeWorldAcademy(me,specs,wallPct),foeAcademy,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',foeLines:fought,
           depart:now,arriveAt:now+travel,homeAt:now+travel*2,resolved:false,target,
           route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
         marches.push(march);
@@ -11767,11 +11909,14 @@ async function api(req,res,url){
       let seized=false, note='', garrisoned=false, sentHome=0; const noteReasons=[];
       const holder=WORLD_SIEGE.holderOf(sieges,site.id), g=me.guildId&&DB.guilds?.[me.guildId];
       // v1237: the line that stays - the squad as the fight left it (a hero the fight killed does not defend)
-      const station=()=>{ const rec=sieges.sites[site.id], lines=Array.isArray(rec.garrison)?rec.garrison:[];
+      const station=()=>{ const rec=sieges.sites[site.id], lines=Array.isArray(rec.garrison)?rec.garrison:[],pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now):null;
         if(lines.length>=WORLD_SIEGE.garrisonCap(site)){ note=(note?note+' ':'')+'The garrison of '+site.name+' is full - your army marches home.'; noteReasons.push({kind:'garrison-full'}); return; }
         const snaps=march.snaps.map(s=>{ const o=outcomes.find(x=>x.key===s.key); const hp=o?o.hp:0; return {...s,hp,worldEntryHpCap:hp}; }).filter(s=>s.hp>0);
-        rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:march.arriveAt,since:now}]);
-        sieges.rev=(sieges.rev|0)+1; march.station=site.id; march.homeAt=now+WORLD_DEFEND_STATION_MS; garrisoned=true; };
+        rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:pay?now:march.arriveAt,since:now,...(pay?{cityPay:pay}:{})}]);
+        sieges.rev=(sieges.rev|0)+1; march.station=site.id;
+        if(pay){const back=Math.max(1,march.arriveAt-march.depart);march.depart=now-back;march.arriveAt=now;march.homeAt=pay.expiresAt+back;}
+        else march.homeAt=now+WORLD_DEFEND_STATION_MS;
+        garrisoned=true; };
       if(won){
         if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); station(); }
         else if(holder&&holder.protectedUntil>now){
@@ -11780,16 +11925,20 @@ async function api(req,res,url){
           note=site.name+' was taken by '+holder.name+' first - it is protected for '+(site.kind==='city'?clock.h+'h '+clock.m+'m':minutes+' more min')+'.';
           noteReasons.push({kind:'protected',minutes,holder:holder.name});
         }
+        else if(cityGuardLevelRefusal(me,site)){note='Capitals require a level 3 guild.';noteReasons.push({kind:'capital-level'});}
         else if(!g){ note='Join a guild to take '+site.name+'.'; noteReasons.push({kind:'join-guild'}); }   // v1237: only a guild takes a site (left the guild while marching)
         else {
           /* v1237: the old garrison goes home - each line's march (its owner's account, committed in this same save) turns for home */
           for(const l of (holder&&Array.isArray(holder.garrison)?holder.garrison:[])){ const owner=l.uid===me.id?me:other(l.uid); if(!owner) continue;
             const m=worldCityMarches(owner,now).find(x=>x&&x.id===l.marchId); if(!m||m.recall) continue;
+            if(l.arriveAt<=now)cityPayAccrue(owner,l,site,now);
             Object.assign(m,siegeLineHome(m,now,'displaced')); sentHome++;
             if(owner!==me){ owner.pvpMail=owner.pvpMail||[]; owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held:false,t:now,marchId:m.id}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); } }
           sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:now,protectedUntil:now+WORLD_SIEGE.protectionMs(site),by:me.id,byName:me.name,marchId:march.id,garrison:[]};
+          cityChangeGuildBonuses(sieges,[holder?.type==='guild'?holder.id:null,me.guildId],lineOwner,now);
           sieges.rev=(sieges.rev|0)+1; seized=true; station(); }
       } else if(march.defenders==='garrison'&&holder&&Array.isArray(holder.garrison)){   // v1237: the garrison held - its owners get a war mail line
+        if(cityPaySite(site))for(const row of march.foeLines||[])cityPayDefense(lineOwner(row.uid));
         for(const uidOf of new Set(holder.garrison.map(l=>l.uid))){ const owner=other(uidOf); if(!owner) continue;
           owner.pvpMail=owner.pvpMail||[]; owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held:true,t:now}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); } }
       march.resolved=true; march.resolvedAt=now;
@@ -11797,7 +11946,7 @@ async function api(req,res,url){
       march.receipt={ok:true,won,seized,garrisoned,sentHome,note,noteReasons,siteId:site.id,siteName:site.name,holder:WORLD_SIEGE.holderOf(sieges,site.id),
         lines:WORLD_SIEGE.garrisonCount(hr),cap:WORLD_SIEGE.garrisonCap(site),homeAt:march.homeAt,defenders:march.defenders||'guards',injuries,
         digestMatch:match,replayIncident:!match&&!otherBuild,otherBuild,playerTruth:true,replay:{seed:march.seed>>>0,snaps:march.snaps,foe:march.foe,engine:march.engine||null},witch:witchView(me,now)};
-      delete march.snaps; delete march.academy; delete march.foeAcademy;
+      delete march.snaps; delete march.academy; delete march.foeAcademy; delete march.foeLines;
       return march.receipt;
     }),'live');
     if(out&&out.ok&&flag) feedbackDesyncSignal(me,flag.signal,flag.detail,'battle integrity');   // v1455 lockdown: a desync diagnostic, not a cheat
@@ -11805,7 +11954,10 @@ async function api(req,res,url){
   }
   if(p==='/api/world/sieges' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});
-    const now=Date.now(); return send(res,200,{ok:true,serverNow:now,...siegePublic(now,me),armies:{out:patronOpenMarches(me,now),cap:patronRow(ensureLedger(me),'marches')},myId:me.id,myGuildId:me.guildId||null});
+    const now=Date.now(),guild=DB.guilds?.[me.guildId];
+    const pay=WORLD_CITY_PAY_ENABLED?{cityGuildLevel:guild?.level||0,cityBonus:cityGuildBonus(me.guildId),
+      cityPay:Object.fromEntries(WORLD_SIEGE.sites().filter(cityPaySite).map(s=>[s.id,cityPaySite(s)]))}:{};
+    return send(res,200,{ok:true,serverNow:now,...siegePublic(now,me),...pay,armies:{out:patronOpenMarches(me,now),cap:patronRow(ensureLedger(me),'marches')},myId:me.id,myGuildId:me.guildId||null});
   }
   if((p==='/api/world/relocate'||p==='/api/world/buy-scrolls') && req.method==='POST'){
     if(!me) return send(res,401,{error:'auth'});
@@ -12320,6 +12472,7 @@ async function api(req,res,url){
       const myPerms = guildPermsOf(g,me.id);
       return { id:g.id, name:g.name, banner:g.banner||null,   /* v769 */
         level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1),
+        ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
         motd:g.motd||'', leader:g.leader, leaderName:nameOf(g.leader), cap:gCap(g),
         members:mem, count:mem.length, youLeader,
         /* v1372 */ ranks:g.ranks.map(r=>({id:r.id, name:r.name, perms:GUILD_PERMS.filter(k=>r.perms[k]===true)})),
@@ -12542,6 +12695,7 @@ async function api(req,res,url){
       if((g.members||[]).length>=gCap(g)) return send(res,400,{error:'Your guild is full.'});
       const joinedAt=Date.now(), cooldown=guildJoinCooldown(tu,joinedAt); if(cooldown) return send(res,429,cooldown);
       tu.guildJoinTimes=[...guildJoinTimes(tu,joinedAt),joinedAt];
+      cityMembershipRate(tu,g.id,joinedAt);
       g.members.push(tid); tu.guildId=g.id; g.reqs=g.reqs.filter(r=>r.id!==tid); guildRanksEnsure(g); delete g.memberRank[tid];   /* v1372 (ChatGPT check): every join starts as Member */
       g.log=g.log||[]; g.log.push({sys:1,tx:tu.name+' joined the guild.',t:Date.now()}); if(g.log.length>100)g.log=g.log.slice(-100);
       writeDB([me.id,tu.id]);   /* v1124: the guild (shared world) + the leader + the new member */ return send(res,200,{ guild:guildView(g) }); }
@@ -12550,7 +12704,7 @@ async function api(req,res,url){
       warPoolForget(g.id);
       if(!(g.members||[]).includes(b.id)) return send(res,400,{error:'Not a member.'});
       if(!guildCanKick(g,me.id,b.id)) return send(res,403,{error:'You can only remove members of a lower rank.'});   /* v1372 */
-      g.members=g.members.filter(x=>x!==b.id); if(g.memberRank) delete g.memberRank[b.id]; const tu=DB.users[b.id]; if(tu&&tu.guildId===g.id) delete tu.guildId;
+      g.members=g.members.filter(x=>x!==b.id); if(g.memberRank) delete g.memberRank[b.id]; const tu=DB.users[b.id]; if(tu&&tu.guildId===g.id){cityMembershipRate(tu,null,Date.now());delete tu.guildId;}
       g.log=g.log||[]; g.log.push({sys:1,tx:nameOf(b.id)+' was removed from the guild.',t:Date.now()}); guildLogCap(g);
       warDropMember(g.id,String(b.id));   /* Grok bug hunt 12 Nov: off the Skyfall board until the lock too */
       siegeSettleGuilds(Date.now());   /* v1240: the removed member's garrison lines march home */
@@ -12622,13 +12776,13 @@ async function api(req,res,url){
         return saved(); }
       return send(res,404,{error:'not found'});
     }
-    if(p==='/api/guild/disband'){ for(const mid of (g.members||[])){ const mu=DB.users[mid]; if(mu&&mu.guildId===g.id) delete mu.guildId; }
+    if(p==='/api/guild/disband'){ for(const mid of (g.members||[])){ const mu=DB.users[mid]; if(mu&&mu.guildId===g.id){cityMembershipRate(mu,null,Date.now());delete mu.guildId;} }
       delete DB.guilds[g.id]; warDropDeletedGuild(g.id); siegeSettleGuilds(Date.now()); writeDB([me.id,...(g.members||[])]); return send(res,200,{ ok:true, disbanded:true }); }   /* v1240: its sites go */   // v1124: every member's guildId
 
     if(p==='/api/guild/leave'){ if(!g) return send(res,400,{error:'You are not in a guild.'});
       warPoolForget(g.id);
       if(g.leader===me.id && (g.members||[]).length>1) return send(res,400,{error:'Transfer leadership to another member before you leave.'});
-      g.members=(g.members||[]).filter(x=>x!==me.id); delete me.guildId; if(g.memberRank) delete g.memberRank[me.id];   /* v1372 (ChatGPT check): a rank never survives leaving */
+      g.members=(g.members||[]).filter(x=>x!==me.id); cityMembershipRate(me,null,Date.now()); delete me.guildId; if(g.memberRank) delete g.memberRank[me.id];   /* v1372 (ChatGPT check): a rank never survives leaving */
       if((g.members||[]).length===0){ delete DB.guilds[g.id]; warDropDeletedGuild(g.id); siegeSettleGuilds(Date.now()); writeDB([me.id]); return send(res,200,{ ok:true, disbanded:true }); }
       g.log=g.log||[]; g.log.push({sys:1,tx:me.name+' left the guild.',t:Date.now()}); guildLogCap(g);
       warDropMember(g.id,me.id);   /* Grok bug hunt 12 Nov: leaving during prep takes your lines off the Skyfall board */
@@ -13240,6 +13394,7 @@ const BOOT_FILE_M=(function(){ try{ return fs.statSync(DB_FILE).mtimeMs; }catch(
 function bootFinish(){ if(_booted) return;
   if(_DB_LOAD_FAILED){ _worldLoadRefusal(_DB_LOAD_FAILED,['PostgreSQL had no world to restore either']); process.exit(1); }   // v1183: never seed over a world that did not load
   _booted=true; PG_BOOT_PENDING=false;
+  if(WORLD_CITY_PAY_ENABLED&&!DB.cityPayActivatedAt){DB.cityPayActivatedAt=Date.now();_bootDirty=true;}
   seed(); migrateAdminRoles(); testerLaunchSweep(); /* v1376: PREBETA off = the test accounts leave the live world */ migrateLogins1253(); /* v1253 */ migrateTokenHashes(); migrateDeviceKeys(); migrateHeroKeys1023();   /* v1023: first, so every later migration sees the new keys */ migrateTankGlyphPath();   /* v1019 */ migrateGlyphPaths1022();   /* v1022 */ migrateGlyphDefenseAv2();   /* Academy v2 */ migrateAurethGlyphPath();   /* v1369 */   // stamp role:admin from ADMIN_IDS; hash any plaintext tokens (v241: the Vault, like the Campaign, refuses to boot without its authored table)
   migrateLegacyFeedback();
   migrateBlockedWorldCastles();
@@ -13281,6 +13436,7 @@ if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port st
    and the World Tree pieces, undone if it fails - not the synchronous whole-world saveDB it did every second (on the bench a 10-player
    world stalled the event loop up to ~470 ms a tick; a real world takes seconds). */
 setInterval(rallyTick,250).unref();
+setInterval(cityPayTick,5000).unref();
 let _worldTreeTicking=false;
 setInterval(()=>{if(!WORLD_TREE_CONTROL_ENABLED||!DB.worldTreeControl||_worldTreeTicking)return;_worldTreeTicking=true;
   simRunLive(()=>_reqCtx.run({},()=>worldTreeRun(null,'tick',{})),'worldtree').then(out=>{if(out&&out.busy)LIVE_STATS.tickBusy=(LIVE_STATS.tickBusy|0)+1;},e=>console.error('World Tree tick:',e.message)).finally(()=>{_worldTreeTicking=false;});},1000).unref();
