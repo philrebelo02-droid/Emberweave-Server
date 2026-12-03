@@ -177,7 +177,8 @@ async function until(player,id,pred){
   while(Date.now()<stopBy){
     const now=await yes('/api/world/marches',b);
     assert.equal(now.rallyEnabled,false);
-    if(!now.marches.some(m=>m.rallyId===pending.id)){released=true;break;}
+    const saved=JSON.parse(fs.readFileSync(db)).worldRallies[pending.id];
+    if(saved?.reason==='feature-off'&&!now.marches.some(m=>m.rallyId===pending.id)){released=true;break;}
     await sleep(150);
   }
   assert.ok(released,'feature off releases reservations');

@@ -5958,7 +5958,8 @@ function cityPayTick(){
     if(!due)continue;
     const leader=DB.users[due.uid],ctx={};
     const clock=cityPayClock(due,at),d=WORLD_CITY_PAY.due(clock,at);
-    const key=leader.id+':city-pay:'+due.marchId+':'+d.through;
+    // The expiration can share the same hour as an already-paid installment.
+    const key=leader.id+':city-pay:'+due.marchId+':'+d.through+(d.expired?':exp':'');
     _reqCtx.run(ctx,()=>siegeDurable(leader,key,(u,sieges,other)=>{
       const hold=sieges.sites[sid];if(!hold)return {ok:false};
       const keep=[];let changed=false;
