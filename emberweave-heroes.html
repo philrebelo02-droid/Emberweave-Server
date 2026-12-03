@@ -9505,6 +9505,8 @@ function dropSwing(u){ if(!u) return; const due=[];   // the battle time each ca
   if(u._fuse&&u._fuse.length&&u._fuse.some(F=>F.auto)) u._fuse=u._fuse.filter(F=>{ if(F.auto){ due.push(battleTime+F.t); return false; } return true; });
   if((u._boltT||0)>0){ due.push(battleTime+u._boltT); u._boltT=0; u._boltTgt=null; }   // Umbris: his auto's orb is held in his hand on its own timer (_boltT) until the release cell - cancelled the same way
   if(due.length&&typeof sfxDropSwing==='function') sfxDropSwing(u,due); }   // and the cancelled blows' swing sounds (queued to peak on the blow) never play - sound only
+/* v1489 (render only, read by syncMesh): has this unit a basic attack's blow still on its way - a tagged fuse (fuseStrike auto) or Umbris's orb in hand? */
+function _swingPending(u){ return !!((u._fuse&&u._fuse.length&&u._fuse.some(F=>F.auto))||((u._boltT||0)>0)); }
 function setResultVerdict(w,s){ resultWon=!!w; if(!w){ resultStars=0; } else resultStars=(s!=null)?((s|0)||0):3; }
 let gameSpeed=1,autoUlt=false,autoPendingTarget=null,screenFlash=0,aiming=null,aimTX=0,aimTY=0,paused=false;
 const BATTLE_PACE=0.82;
@@ -20351,7 +20353,7 @@ function syncMesh(u,dt){const g=u.mesh;if(!g)return;
           const _passFree=!u._passFired && !!(u.anim&&u.anim.passive) && !u.anim.passive.event && !_ctlNow;   /* v1126: an `event` passive clip (Hollow's mist - it means "that blow missed") is never idle filler, not even before it first fires */
           const _cand=[];
           if(u.anim&&u.anim.idle)    _cand.push(['idle',    clipDur(u.anim.idle)]);
-          if(_passFree)              _cand.push(['passive', clipDur(u.anim.passive)]);
+          if(_passFree && !_swingPending(u)) _cand.push(['passive', clipDur(u.anim.passive)]);   /* v1489: never the passive sheet while a basic attack's blow is on its way (see SWING BEFORE PASSIVE) */
           /* v523 - the gap is when the next action can actually HAPPEN, not when its cooldown
              expires. A swing with atkCd at 0 is still blocked while _castT runs (the whole cast,
              the ult included), and a skill is blocked by _castT and by _recentAtk. Reading the raw
@@ -20400,6 +20402,17 @@ function syncMesh(u,dt){const g=u.mesh;if(!g)return;
               if(!_ctl && u._abilAnim==='passive' && (u._abilHold||0)>0 && u.anim.passive && (u._abilHold||0)*1.6<clipDur(u.anim.passive)) u._passMute=true; } }
           if(u._passMute){ if(!_ctl && u._abilAnim==='passive' && (u._abilHold||0)>0){ if(st==='passive') st=(u._hitHold>0)?'hit':((walking)?'walk':((u._atkHold>0)?_atkSt:'idle')); }
             else u._passMute=false; } }
+        /* v1489 SWING BEFORE PASSIVE (Phil 3 Dec: "Fix passives too"; his rule "Never cancel an auto attack, unless to use the ult, or CC", and his
+           8 Sep ladder ATTACK > PASSIVE). v1473 left ~2% of basic-attack blows landing while a timed passive's clip had the screen - the passive took
+           it mid-swing, or a swing rolled while it showed - so the hit came with no swing. The blow is NOT cancelled (the fight is untouched): while
+           the unit has a basic-attack blow pending (_swingPending - a tagged fuse, or Umbris's orb in hand), the passive's clip waits and the screen
+           shows what it would without the passive (the swing while it runs, else idle / walk / hit, as the v1131 skip does). Once the blow has landed
+           the passive plays in the hold it has left (fitted like any one-shot, up to 1.6x) or, with too little left, its body clip is skipped
+           (_passMute) - its effect and FX plate already fired. Render only: only the render notes _passSwHold / _passMute are written here. */
+        { const _swP=_swingPending(u);
+          if(st==='passive' && u._abilAnim==='passive' && (u._abilHold||0)>0 && _swP){ st=(u._hitHold>0)?'hit':((walking)?'walk':((u._atkHold>0)?_atkSt:'idle')); u._passSwHold=true; }
+          else if(u._passSwHold){ u._passSwHold=false;
+            if(st==='passive' && u._abilAnim==='passive' && u.anim.passive && (u._abilHold||0)*1.6<clipDur(u.anim.passive)){ u._passMute=true; st=(u._hitHold>0)?'hit':((walking)?'walk':((u._atkHold>0)?_atkSt:'idle')); } } }
         const rising=(u._riseT>0 && u.anim.rise);   // climbing out of the floor overrides everything
         if(rising) st='rise';
         // Channelled ultimates (Blizzard / Thunder Shower): once the cast clip has finished
@@ -20470,7 +20483,7 @@ function syncMesh(u,dt){const g=u.mesh;if(!g)return;
            the drawn clip to the waiting swing's ~2 s hold and snapped it back to cell 0 (Ambrel's green, Hollow's drop under a passive). Render only. */
         const _osOwn=(u._passOver&&st===u._passOver.st)?u._passOver.hold:(u._abilHold||0);   /* v1131: a clip held for a passive is fitted to its OWN hold, not the passive's */
         const _osSk=(st!==_atkSt && st!=='hit' && (st===u._abilAnim || (u._passOver&&st===u._passOver.st)));
-        const _osH=_osSk?_osOwn:Math.max(_osOwn,u._atkHold||0,u._hitHold||0);
+        const _osH=_osSk?_osOwn:Math.max((u._passSwHold||u._passMute)&&u._abilAnim==='passive'?0:_osOwn,u._atkHold||0,u._hitHold||0);   /* v1489: a swing / flinch shown while a passive waits (or is skipped) is fitted to its own hold, not the passive's */
         const _osDur=clipDur(A)/((st===_atkSt)?(u._atkSpdMul||1):1);   // v1024: a sped swing is judged at its sped length
         const _osFit=(u._osMax||0)>0 && _osDur>(u._osMax||0) && _osDur<=(u._osMax||0)*1.6;
         const _osFrac=(_osH>0 && _osFit && st!=='walk' && st!=='idle' && !rising && A.n>1)
