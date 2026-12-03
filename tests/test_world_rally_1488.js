@@ -27,11 +27,11 @@ test('distance, one line per player, cap and withdrawal',()=>{
   assert.deepEqual(r.lines.map(x=>x.uid),['a','b','d','e']);
   assert.equal(R.join(r,{...b,uid:'f'},start,0),null);
 });
-test('three times travel, schedule fixed, settlement due after restart',()=>{
+test('twice the normal travel, schedule fixed, settlement due after restart',()=>{
   const r=make(5);
-  assert.equal(R.travelMs(120_000),40_000);
+  assert.equal(R.travelMs(120_000),240_000);
   R.launch(r,120_000);
-  assert.equal(r.arriveAt,r.departAt+40_000);
+  assert.equal(r.arriveAt,r.departAt+240_000);
   const loaded=JSON.parse(JSON.stringify(r));
   assert.equal(R.phaseAt(loaded,r.arriveAt-1),'marching');
   assert.equal(R.phaseAt(loaded,r.arriveAt),'arrived');
@@ -50,4 +50,17 @@ test('defender casualties carry and a single win stops further fights',()=>{
   assert.deepEqual(fought,[['a',60],['b',20]]);
   assert.deepEqual(chain.results.map(x=>x.uid),['a','b']);
   assert.equal(chain.winner,'b');
+});
+
+test('long castle route crossing the Void uses twice the rounded regular march at every endpoint',()=>{
+  const normal=1_993_807,from={x:7.4,y:7.4},to={x:97.1,y:97.1},V=require('../server/world-void-timing.js');
+  const a=V.plan(from,to,normal),b=V.plan(from,to,normal,R.SLOWDOWN);
+  assert.ok(a.pacing.insideFraction>0);
+  assert.equal(b.travelMs,2*a.travelMs);
+  const r=make(5);
+  R.launch(r,a.travelMs,b.travelMs);
+  assert.equal(r.arriveAt-r.departAt,2*a.travelMs);
+  assert.equal(r.homeAt-r.arriveAt,2*a.travelMs);
+  assert.equal(V.matches(from,to,b.travelMs,b.pacing),true);
+  assert.equal(V.matches(from,to,b.travelMs+1,b.pacing),false);
 });

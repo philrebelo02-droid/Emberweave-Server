@@ -3,7 +3,7 @@
 const WAIT_MINUTES=Object.freeze([5,10,30]);
 const MAX_LINES=5;
 const JOIN_MS=300_000;
-const SPEED=3;
+const SLOWDOWN=2;
 
 function create({id,guildId,starter,target,origin,now,wait}){
   if(!WAIT_MINUTES.includes(wait)) return null;
@@ -39,7 +39,7 @@ function leave(r,uid,now){
 
 function travelMs(normalMs){
   if(!Number.isFinite(normalMs)||normalMs<0) throw new RangeError('Invalid rally travel time');
-  return Math.max(1,Math.round(normalMs/SPEED));
+  return Math.max(1,SLOWDOWN*Math.round(normalMs));
 }
 
 function launch(r,normalMs,plannedMs=travelMs(normalMs)){
@@ -83,4 +83,4 @@ function fightLines(lines,initialDefenders,resolve){
   return {won:false,winner:null,results,defenders};
 }
 
-module.exports={WAIT_MINUTES,MAX_LINES,JOIN_MS,SPEED,create,phaseAt,join,leave,travelMs,launch,cancel,finish,fightLines};
+module.exports={WAIT_MINUTES,MAX_LINES,JOIN_MS,SLOWDOWN,create,phaseAt,join,leave,travelMs,launch,cancel,finish,fightLines};

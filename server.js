@@ -5420,6 +5420,7 @@ function rallyView(r,viewer,now){
   const phase=WORLD_RALLY.phaseAt(r,now);
   return {id:r.id,starterId:r.starterId,target:r.target,phase,createdAt:r.createdAt,departAt:r.departAt,
     arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:WORLD_RALLY.MAX_LINES,
+    travelMs:r.travel||rallyRoute(r.origin,r.target,ensureLedger(DB.users[r.starterId]||viewer)).travel,
     mine:r.lines.some(l=>l.uid===viewer.id),starter:r.starterId===viewer.id,
     lines:r.lines.map(l=>({uid:l.uid,name:l.name,heroIds:l.heroIds.slice(),joinedAt:l.joinedAt})),
     eligible:phase==='assembling'&&!!viewer.worldLocation&&WORLD_LOCATION.marchSquares(viewer.worldLocation,r.origin)*60000<=WORLD_RALLY.JOIN_MS,
@@ -5511,8 +5512,8 @@ function rallyCheckedLine(owner,line,r,host,at){
 function rallyRoute(from,to,led){
   const normal=patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000);
   const fixture=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-  const fast=WORLD_VOID_TIMING.plan(from,to,WORLD_RALLY.travelMs(normal));
-  return {normal,travel:fixture||fast.travelMs,pacing:fixture?null:fast.pacing};
+  const regular=WORLD_VOID_TIMING.plan(from,to,normal),paced=WORLD_VOID_TIMING.plan(from,to,normal,WORLD_RALLY.SLOWDOWN);
+  return {normal:regular.travelMs,travel:fixture?WORLD_RALLY.travelMs(fixture):paced.travelMs,pacing:fixture?undefined:paced.pacing};
 }
 function rallyLaunch(actor,r,other,at){
   const stop=reason=>{

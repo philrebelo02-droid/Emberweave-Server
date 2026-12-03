@@ -6,7 +6,8 @@ assert.match(h,/openRallyPicker\('start',\{id:c.id,name:c.name,x:c.x,y:c.y,type:
 assert.match(h,/openRallyPicker\('start',\{id:site.id,name:site.name,x:site.x,y:site.y,type:'city'\}\)/);
 assert.match(h,/openRallyPicker\('join',r.target,r.id\)/);
 assert.match(h,/for\(const n of \[5,10,30\]\)s\.add\(new Option/);
-const keys='lobby rules empty join leave wait minutes departs arrives resolving cancelled victory defeat report failed guild too_far tries full closed unavailable'.split(' ').map(k=>'rally.'+k);
+assert.match(h,/rally\.travel_time.*fmtDur\(r\.travelMs\)/);
+const keys='travel_time lobby rules empty join leave wait minutes departs arrives resolving cancelled victory defeat report failed guild too_far tries full closed unavailable'.split(' ').map(k=>'rally.'+k);
 for(const lang of Object.keys(versions)){
   const json=JSON.parse(fs.readFileSync('lang/'+lang+'.json','utf8'));
   for(const k of keys){

@@ -91,6 +91,7 @@ async function until(player,id,pred){
   const body=pick('castle',d.id);
   const r=(await yes(rally+'/start',a,body)).rally;
   assert.equal(r.departAt-r.createdAt,300_000);
+  assert.equal(r.travelMs,700);
   assert.equal((await yes(rally+'/start',a,body)).rally.id,r.id);
   assert.deepEqual((await yes(rally,x)).rallies,[]);
   assert.equal((await req(rally+'/join',x,{rallyId:r.id,requestId:'foreign',heroIds:keys})).data.code,'guild');
@@ -110,7 +111,7 @@ async function until(player,id,pred){
   await start(adm.id);
   const done=await until(a,r.id,m=>m.outcome);
   assert.equal(done.outcome.won,true);
-  assert.equal(done.arriveAt-done.departAt,350);
+  assert.equal(done.arriveAt-done.departAt,700);
   assert.equal((await req(rally+'/join',b,{...join,requestId:'late'})).data.code,'closed');
   const mail=(await yesReports(a));assert.equal(mail.filter(m=>m.marchId===r.id).length,1);
   await until(a,r.id,m=>m.phase==='done');
@@ -125,6 +126,8 @@ async function until(player,id,pred){
   await start(adm.id);
   const cityDone=await until(a,city.id,m=>m.outcome);
   assert.equal(cityDone.outcome.won,true);
+  assert.equal(cityDone.arriveAt-cityDone.departAt,700);
+  assert.equal(cityDone.travelMs,700);
   const {data:s}=await req('/api/world/sieges',a);
   assert.equal(s.sites[v.site.id].id,made.data.guild.id);
   assert.equal(s.sites[v.site.id].garrison.length,1);

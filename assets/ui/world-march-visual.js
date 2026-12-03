@@ -19,8 +19,8 @@
     return !!(p&&s&&p.version===1&&p.rule==='void-half-speed'
       &&Number.isSafeInteger(p.normalTravelMs)&&p.normalTravelMs>=0
       &&p.entryFraction===s.a&&p.exitFraction===s.b&&p.insideFraction===s.f
-      &&Number.isSafeInteger(r.travelMs)&&r.travelMs===Math.round(p.normalTravelMs*(1+s.f))
-      &&Object.keys(p).length===6);
+      &&Number.isSafeInteger(r.travelMs)&&r.travelMs===(p.scale??1)*Math.round(p.normalTravelMs*(1+s.f))
+      &&(p.scale===undefined?Object.keys(p).length===6:p.scale===2&&Object.keys(p).length===7));
   }
   function paced(r,p,reverse){
     p=Math.max(0,Math.min(1,p));
