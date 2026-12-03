@@ -400,7 +400,7 @@ test('painted panel: the kit, each tree in its element, four columns, no tier co
     for(let i=0;i<trees.length;i++){ await press('.tl-bn[data-tl-tree="'+i+'"]');
       const v=await pg.evaluate(()=>{ const pn=document.getElementById('tlPnl'), el=pn.dataset.el, key=detailHero, tr=TALENTS.trees(key)[TAL.tree[key]|0];
         const imgs=[...pn.querySelectorAll('img.tl-fr')].map(i=>i.getAttribute('src')).concat([...pn.querySelectorAll('.tl-hdr,.tl-board,.tl-capb,.tl-plq,.tl-btn,.tl-rk,.tl-ln')].map(e=>e.style.backgroundImage||e.style.getPropertyValue('--tl-learn-art')));   /* the Learn plate (v1421) is painted through --tl-learn-art */
-        const u=TAL.u, pr=pn.getBoundingClientRect(), ic=getComputedStyle(pn.querySelector('.tl-cell .tl-ic'));
+        const u=TAL.u*(TAL.k||1), pr=pn.getBoundingClientRect(),   /* v1489c: on screen the board is also scaled with the whole Talents window */ ic=getComputedStyle(pn.querySelector('.tl-cell .tl-ic'));
         const xs=[...new Set([...pn.querySelectorAll('.tl-cell')].map(c=>{ const r=c.getBoundingClientRect(); return Math.round(((r.left+r.right)/2-pr.left)/u); }))].sort((a,b)=>a-b);
         return {el,want:talentTreeElement(key,tr.id),own:imgs.every(x=>x.includes('/ui/talents/'+el+'/')),n:imgs.length,
           banners:[...document.querySelectorAll('.tl-bn')].map(b=>b.dataset.el+'|'+/\/ui\/talents\/([A-Za-z]+)\//.exec(b.style.backgroundImage)[1]),bannerWant:TALENTS.trees(key).map(t=>talentTreeElement(key,t.id)+'|'+talentTreeElement(key,t.id)),
