@@ -233,19 +233,25 @@
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "vexmite",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "shellwark",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     }
    ],
    [
@@ -253,19 +259,25 @@
      "key": "sootwing imp",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "ooznik",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     }
    ],
    [
@@ -273,19 +285,25 @@
      "key": "cinder skulk",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     }
    ]
   ],
@@ -331,19 +349,25 @@
      "key": "shellwark",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "sootwing imp",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "cinder skulk",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     }
    ],
    [
@@ -351,19 +375,25 @@
      "key": "cindertusk",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "skarrn",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "grushak",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     }
    ],
    [
@@ -374,25 +404,33 @@
      "dmgMul": 1.2633,
      "isHero": true,
      "rewardHero": true,
-     "rank": 0
+     "rank": 0,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "skarrn",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "cindertusk",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "sootwing imp",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     }
    ]
   ],

@@ -144,6 +144,8 @@ node tests/test_war_bracket.js || FAILED=1
 node tests/test_campaign_curve.js || FAILED=1
 note "test_stage_curve_1489.js (lockdown v1489 Smooth stage curve, Phil 29 Nov Bosses may jump more: every Normal / Elite / Veteran card never drops and no non-boss stage rises over 20%; only the cards of 1-1..1-3, 1-5..1-9, 10-1..10-3 moved; Elite x1.5 / Veteran x2; CONTROL: 04516018d jumps at exactly 1-4, 1-7, 10-1)"
 node tests/test_stage_curve_1489.js || FAILED=1
+note "test_early_ultimates_1489.js (Phil 3 Dec Make 1-3 and 1-4 need one: starter trio at the new-player level (from first-clear XP) on 1-1..1-5 with / without ultimates on the real engine; 1-1/1-2 easy, 1-3/1-4 won with ultimates and lost without, 1-5 unchanged; only 1-3/1-4 enemies tuned, all portals; CONTROL: 04516018d 1-3/1-4 won without)"
+node tests/test_early_ultimates_1489.js || FAILED=1
 node tests/test_farm_map.js || FAILED=1
 node tests/test_flags_default.js || FAILED=1
 node tests/test_power_sources.js || FAILED=1

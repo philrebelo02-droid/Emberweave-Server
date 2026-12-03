@@ -45,8 +45,9 @@ for (const m in FILES) { const b = badSteps(old(FILES[m]), m).map(x => x.split('
 // only recommendedPower moved, only on the listed stages, Elite = Normal x1.5, Veteran = Normal x2
 for (const m in FILES) { const N = cur(FILES[m]), O = old(FILES[m]), om = Object.fromEntries(O.map(s => [s.id, s])), bad = [];
   if (N.length !== O.length) bad.push('count');
-  for (const s of N) { const o = om[s.id], a = Object.assign({}, s), b = Object.assign({}, o); delete a.recommendedPower; delete b.recommendedPower;
-    if (JSON.stringify(a) !== JSON.stringify(b)) bad.push(s.id + ' other fields moved');
+  for (const s of N) { const o = om[s.id], early = s.id === '1-3' || s.id === '1-4';   // v1489 early ultimates: 1-3 / 1-4 enemies carry tuneHp / tuneDmg (tests/test_early_ultimates_1489.js)
+    const drop = x => JSON.stringify(x, (k, v) => (k === 'recommendedPower' || (early && (k === 'tuneHp' || k === 'tuneDmg'))) ? undefined : v);
+    if (drop(s) !== drop(o)) bad.push(s.id + ' other fields moved');
     const want = NEW[s.id] ? Math.round(NEW[s.id] * MUL[m]) : o.recommendedPower;
     if (s.recommendedPower !== want) bad.push(s.id + ' ' + s.recommendedPower + ' != ' + want); }
   ck(m + ': only recommendedPower moved, only on ' + Object.keys(NEW).join(' ') + (m === 'normal' ? '' : ' (= Normal x' + MUL[m] + ')'), bad.length === 0, bad.slice(0, 8)); }
