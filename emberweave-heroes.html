@@ -36873,7 +36873,7 @@ function tutReady(){ checkTutorial(); if(G.tutDone) return false; return TUTORIA
 async function setTutorialGuideMode(skip){
   if(setTutorialGuideMode.busy)return;
   setTutorialGuideMode.busy=true;
-  const old={skipped:G.tutSkipped,started:G.tutStarted,focus:G.tutFocusStep};
+  const old={skipped:G.tutSkipped,started:G.tutStarted,focus:G.tutFocusStep}, from=state;   // the screen the player tapped Skip / Resume on
   try{
     // A fresh guest/account must adopt its cloud save before this preference changes.
     if(ACC.token){ for(let i=0;i<30&&!_cloudReady;i++)await new Promise(r=>setTimeout(r,100));
@@ -36886,8 +36886,12 @@ async function setTutorialGuideMode(skip){
     document.querySelectorAll('.tut-target-glow').forEach(el=>el.classList.remove('tut-target-glow'));
     document.querySelectorAll('#tutOffer').forEach(el=>el.remove());
     updateHubChrome();
-    if(skip){show('home');bannerMsg(ewT('tut.skipped'));}
-    else {renderTutorial();bannerMsg(ewT('tut.resumed'));}
+    /* v1489 (suite 1203-125621, test_fold_sweep_1200): the cloud save is awaited first, and on a slow connection the player has often moved
+       on by the time it answers (e.g. opened the World Map). Going to town / redrawing the tutorial then yanked them off that screen (the
+       World Map's 20 s "unavailable" never showed, its lookup no longer on screen). Only the screen the choice was made on moves. */
+    const stay=state===from;
+    if(skip){ if(stay)show('home'); bannerMsg(ewT('tut.skipped')); }
+    else { if(stay)renderTutorial(); bannerMsg(ewT('tut.resumed')); }
   }catch(e){
     G.tutSkipped=old.skipped; G.tutStarted=old.started; G.tutFocusStep=old.focus;
     saveGLocalOnly(); bannerMsg(ewT('tut.not_saved'));
