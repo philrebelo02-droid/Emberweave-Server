@@ -4,7 +4,7 @@
   "node": 1,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 435,
+  "recommendedPower": 695,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -106,7 +106,7 @@
   "node": 2,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 477,
+  "recommendedPower": 833,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -204,7 +204,7 @@
   "node": 3,
   "mode": "elite",
   "checkpoint": "guardian",
-  "recommendedPower": 477,
+  "recommendedPower": 999,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -233,19 +233,25 @@
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "vexmite",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "shellwark",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     }
    ],
    [
@@ -253,19 +259,25 @@
      "key": "sootwing imp",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "ooznik",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     }
    ],
    [
@@ -273,19 +285,25 @@
      "key": "cinder skulk",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     },
     {
      "key": "grushak",
      "lvl": 3,
      "hpMul": 1.4759,
-     "dmgMul": 0.8292
+     "dmgMul": 0.8292,
+     "tuneHp": 1.9,
+     "tuneDmg": 1.567
     }
    ]
   ],
@@ -331,19 +349,25 @@
      "key": "shellwark",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "sootwing imp",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "cinder skulk",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     }
    ],
    [
@@ -351,19 +375,25 @@
      "key": "cindertusk",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "skarrn",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "grushak",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     }
    ],
    [
@@ -374,25 +404,33 @@
      "dmgMul": 1.2633,
      "isHero": true,
      "rewardHero": true,
-     "rank": 0
+     "rank": 0,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "skarrn",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "cindertusk",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     },
     {
      "key": "sootwing imp",
      "lvl": 4,
      "hpMul": 1.8146,
-     "dmgMul": 1.2633
+     "dmgMul": 1.2633,
+     "tuneHp": 1.3,
+     "tuneDmg": 1.202
     }
    ]
   ],
@@ -410,7 +448,7 @@
   "node": 5,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 1199,
+  "recommendedPower": 1437,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -520,7 +558,7 @@
   "node": 6,
   "mode": "elite",
   "checkpoint": "guardian",
-  "recommendedPower": 1199,
+  "recommendedPower": 1724,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -618,7 +656,7 @@
   "node": 7,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 3018,
+  "recommendedPower": 2067,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -726,7 +764,7 @@
   "node": 8,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 3106,
+  "recommendedPower": 2480,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -854,7 +892,7 @@
   "node": 9,
   "mode": "elite",
   "checkpoint": "guardian",
-  "recommendedPower": 3154,
+  "recommendedPower": 2975,
   "targetLevel": 5,
   "recommendedQuality": "Green",
   "qualityMinHeroLevel": 5,
@@ -11757,7 +11795,7 @@
   "node": 91,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 54686,
+  "recommendedPower": 34395,
   "targetLevel": 65,
   "recommendedQuality": "Gold",
   "qualityMinHeroLevel": 65,
@@ -11918,7 +11956,7 @@
   "node": 92,
   "mode": "elite",
   "checkpoint": "normal",
-  "recommendedPower": 55058,
+  "recommendedPower": 41274,
   "targetLevel": 65,
   "recommendedQuality": "Gold",
   "qualityMinHeroLevel": 65,
@@ -12069,7 +12107,7 @@
   "node": 93,
   "mode": "elite",
   "checkpoint": "guardian",
-  "recommendedPower": 55058,
+  "recommendedPower": 49529,
   "targetLevel": 65,
   "recommendedQuality": "Gold",
   "qualityMinHeroLevel": 65,

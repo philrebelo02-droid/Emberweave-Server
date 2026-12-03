@@ -142,6 +142,10 @@ node tests/test_glyph_flow.js || FAILED=1
 node tests/test_vault_gate.js || FAILED=1
 node tests/test_war_bracket.js || FAILED=1
 node tests/test_campaign_curve.js || FAILED=1
+note "test_stage_curve_1489.js (lockdown v1489 Smooth stage curve, Phil 29 Nov Bosses may jump more: every Normal / Elite / Veteran card never drops and no non-boss stage rises over 20%; only the cards of 1-1..1-3, 1-5..1-9, 10-1..10-3 moved; Elite x1.5 / Veteran x2; CONTROL: 04516018d jumps at exactly 1-4, 1-7, 10-1)"
+node tests/test_stage_curve_1489.js || FAILED=1
+note "test_early_ultimates_1489.js (Phil 3 Dec Make 1-3 and 1-4 need one: starter trio at the new-player level (from first-clear XP) on 1-1..1-5 with / without ultimates on the real engine; 1-1/1-2 easy, 1-3/1-4 won with ultimates and lost without, 1-5 unchanged; only 1-3/1-4 enemies tuned, all portals; CONTROL: 04516018d 1-3/1-4 won without)"
+node tests/test_early_ultimates_1489.js || FAILED=1
 node tests/test_farm_map.js || FAILED=1
 node tests/test_flags_default.js || FAILED=1
 node tests/test_power_sources.js || FAILED=1
@@ -696,6 +700,8 @@ note "test_screens_glyphs_1450.js (lockdown 25 Nov, needs playwright: six-slot g
 node tests/test_screens_glyphs_1450.js || FAILED=1
 note "test_screens_energy_1450.js (lockdown 25 Nov, needs playwright: portrait energy bars = real energy every few ticks of a real 1-1 fight, Vireo and Sylthaine joining mid-fight)"
 node tests/test_screens_energy_1450.js || FAILED=1
+note "test_autopause_modes_1489.js (lockdown v1489 Auto-pause, needs playwright: real campaign / dungeon / Vault / Arena / Province / Well fights; leaving the app pauses, battleTime frozen while away, Resume runs it again; Restart Stage only where it rebuilds the same fight (never Arena); Quit -> Arena screen / Vault screen / map; Arena Quit spends no attempt)"
+node tests/test_autopause_modes_1489.js || FAILED=1
 note "test_screens_herolist_1454.js (lockdown 25 Nov, needs playwright: Heroes list dropdowns fit and sit above the cards, 5-a-row centred grid, tabs keep their place, phone short Talents layout hides when closed, star track colours from the screen pixels)"
 node tests/test_screens_herolist_1454.js || FAILED=1
 note "test_screens_heroboards_1454.js (lockdown 25 Nov, needs playwright: six-slot glyph board + current rank, painted talent board select / Learn / tooltip at 1280x720 and 844x390)"

@@ -40751,6 +40751,9 @@ document.getElementById('exitBtn').onclick=()=>{ paused=false; ended=true; docum
      (/api/arena/start, v1450). The same opponent with the same squad plays the same fight again; starting any other fight spends the
      attempt as a forfeit (no rank, no reward), so quitting never dodges a loss. */
   if(CUR&&CUR.mode==='arena'){ clearBattle(); show('arena'); try{ evictUnusedArt(G.team); }catch(e){} return; }
+  /* v1489 (lockdown line "Auto-pause"): Quit mid-Vault (and the old dungeon) lands on the Vault screen, where CONTINUE goes - it went to the hub.
+     Nothing is sent and nothing is spent: the floor's open attempt stays until the next start replaces it (a Vault start costs nothing). */
+  if(CUR&&(CUR.mode==='vault'||CUR.mode==='dungeon')){ clearBattle(); show('dungeon'); try{ evictUnusedArt(G.team); }catch(e){} return; }
   if(CUR&&CUR.mode==='replay'){ const rr=_replayReturn; _replayReturn=null; clearBattle();
     if(rr){ try{ rr(); return; }catch(e){} } show('home'); return; }
   clearBattle();

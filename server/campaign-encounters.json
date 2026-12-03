@@ -3,7 +3,7 @@
     "id": "1-1",
     "node": 1,
     "checkpoint": "normal",
-    "recommendedPower": 290,
+    "recommendedPower": 463,
     "rewards": {
       "firstGold": 150,
       "repeatGold": 70,
@@ -153,7 +153,7 @@
     "id": "1-2",
     "node": 2,
     "checkpoint": "normal",
-    "recommendedPower": 318,
+    "recommendedPower": 555,
     "rewards": {
       "firstGold": 180,
       "repeatGold": 100,
@@ -295,7 +295,7 @@
     "id": "1-3",
     "node": 3,
     "checkpoint": "guardian",
-    "recommendedPower": 318,
+    "recommendedPower": 666,
     "rewards": {
       "firstGold": 210,
       "repeatGold": 130,
@@ -319,19 +319,25 @@
           "key": "grushak",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         },
         {
           "key": "vexmite",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         },
         {
           "key": "shellwark",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         }
       ],
       [
@@ -339,19 +345,25 @@
           "key": "sootwing imp",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         },
         {
           "key": "ooznik",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         },
         {
           "key": "grushak",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         }
       ],
       [
@@ -359,13 +371,17 @@
           "key": "cinder skulk",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         },
         {
           "key": "grushak",
           "lvl": 3,
           "hpMul": 0.6701,
-          "dmgMul": 0.8117
+          "dmgMul": 0.8117,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         },
         {
           "key": "tick",
@@ -374,7 +390,9 @@
           "dmgMul": 0.8117,
           "isHero": true,
           "rewardHero": true,
-          "rank": 0
+          "rank": 0,
+          "tuneHp": 1.9,
+          "tuneDmg": 1.567
         }
       ]
     ],
@@ -459,19 +477,25 @@
           "key": "shellwark",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "sootwing imp",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "cinder skulk",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         }
       ],
       [
@@ -479,19 +503,25 @@
           "key": "cindertusk",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "skarrn",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "grushak",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         }
       ],
       [
@@ -499,25 +529,33 @@
           "key": "grushak",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "skarrn",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "cindertusk",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         },
         {
           "key": "sootwing imp",
           "lvl": 4,
           "hpMul": 0.8854,
-          "dmgMul": 1.1507
+          "dmgMul": 1.1507,
+          "tuneHp": 1.3,
+          "tuneDmg": 1.202
         }
       ]
     ],
@@ -545,7 +583,7 @@
     "id": "1-5",
     "node": 5,
     "checkpoint": "normal",
-    "recommendedPower": 799,
+    "recommendedPower": 958,
     "rewards": {
       "firstGold": 270,
       "repeatGold": 190,
@@ -699,7 +737,7 @@
     "id": "1-6",
     "node": 6,
     "checkpoint": "guardian",
-    "recommendedPower": 799,
+    "recommendedPower": 1149,
     "rewards": {
       "firstGold": 300,
       "repeatGold": 220,
@@ -801,7 +839,7 @@
     "id": "1-7",
     "node": 7,
     "checkpoint": "normal",
-    "recommendedPower": 2012,
+    "recommendedPower": 1378,
     "rewards": {
       "firstGold": 330,
       "repeatGold": 250,
@@ -949,7 +987,7 @@
     "id": "1-8",
     "node": 8,
     "checkpoint": "normal",
-    "recommendedPower": 2071,
+    "recommendedPower": 1653,
     "rewards": {
       "firstGold": 360,
       "repeatGold": 280,
@@ -1121,7 +1159,7 @@
     "id": "1-9",
     "node": 9,
     "checkpoint": "guardian",
-    "recommendedPower": 2103,
+    "recommendedPower": 1983,
     "rewards": {
       "firstGold": 390,
       "repeatGold": 310,
@@ -14272,7 +14310,7 @@
     "id": "10-1",
     "node": 91,
     "checkpoint": "normal",
-    "recommendedPower": 36458,
+    "recommendedPower": 22930,
     "rewards": {
       "firstGold": 3078,
       "repeatGold": 2981,
@@ -14444,7 +14482,7 @@
     "id": "10-2",
     "node": 92,
     "checkpoint": "normal",
-    "recommendedPower": 36705,
+    "recommendedPower": 27516,
     "rewards": {
       "firstGold": 3114,
       "repeatGold": 3018,
@@ -14640,7 +14678,7 @@
     "id": "10-3",
     "node": 93,
     "checkpoint": "guardian",
-    "recommendedPower": 36705,
+    "recommendedPower": 33019,
     "rewards": {
       "firstGold": 3150,
       "repeatGold": 3054,

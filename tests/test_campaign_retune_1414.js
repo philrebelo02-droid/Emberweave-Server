@@ -26,7 +26,10 @@ ck('Normal: every enemy is the pre-retune value x d (HP) / x d^0.7 (damage)', ba
 ck('chapter 1 is never harder than before (d <= 1)', N.filter(s => s.id.startsWith('1-')).every(s => D[s.id] <= 1));
 ck('no stage is harder than before (every d <= 1)', N.every(s => D[s.id] <= 1));
 ck('chapters 7-16 are easier on the whole (mean d < 0.8)', (a => a.reduce((x, y) => x + y, 0) / a.length)(N.filter(s => +s.id.split('-')[0] >= 7).map(s => D[s.id])) < 0.8);
-ck('recommended power unchanged', N.every(s => s.recommendedPower === on[s.id].recommendedPower));
+// v1489 (lockdown 'Smooth stage curve', Phil 29 Nov 'Bosses may jump more'): the stage card of 1-1..1-3, 1-5..1-9 and 10-1..10-3 moved onto a
+// +20%-a-step ramp (tests/test_stage_curve_1489.js pins those) - the retune itself left every card where it was
+const V1489 = new Set(['1-1', '1-2', '1-3', '1-5', '1-6', '1-7', '1-8', '1-9', '10-1', '10-2', '10-3']);
+ck('recommended power unchanged (v1489 smooth-curve stages aside)', N.every(s => V1489.has(s.id) || s.recommendedPower === on[s.id].recommendedPower));
 // v1429: tuneHp / tuneDmg are a later per-stage tune on top of the retune (16-10 Irix x1.2, tests/test_irix_wall_cauldron_1429.js) - not part of this check
 // v1430: 16-10's companion hero was swapped for the tank Rhukk (companionSwap, tests/test_irix_final_boss_1430.js) - put the authored companion back for this check
 /* v1452 (lockdown audit, glyphs line 21): the 21 fragment kinds no board uses were replaced in the reward tables (tests/fixtures/v1452_retired_fragments.json) -
@@ -37,8 +40,8 @@ const unretire = (o, s) => { const c = JSON.parse(JSON.stringify(o)), gl = (c.re
   if (RETIRED.has(c.farmFragment)) c.farmFragment = s.farmFragment; return c; };
 const unswap = s => { if (!s.companionSwap) return s; const c = JSON.parse(JSON.stringify(s)), sw = c.companionSwap; delete c.companionSwap;
   c.waves = c.waves.map(w => w.map(u => (u.isHero && u.key === sw.in && !u.rewardHero) ? { key: sw.out, lvl: u.lvl, hpMul: u.hpMul, dmgMul: u.dmgMul, isHero: true, rewardHero: true, rank: u.rank } : u)); return c; };
-ck('waves, monsters, bosses and rewards unchanged - only hpMul / dmgMul / difficultyTune moved',
-  N.every(s => { const o = on[s.id]; const strip = x => JSON.stringify(x, (k, v) => (k === 'hpMul' || k === 'dmgMul' || k === 'difficultyTune' || k === 'tuneHp' || k === 'tuneDmg' || k === 'addedFragments' || k === 'fragmentKinds') ? undefined : v);   /* v1457: fragmentKinds = Phil's 26 Nov stage lists (1-2 stages per kind per portal, tests/test_phil_answers_1457.js) */ return strip(unswap(s)) === strip(unretire(o, s)); }));
+ck('waves, monsters, bosses and rewards unchanged - only hpMul / dmgMul / difficultyTune moved (and the v1489 cards, checked above)',
+  N.every(s => { const o = on[s.id]; const strip = x => JSON.stringify(x, (k, v) => (k === 'hpMul' || k === 'dmgMul' || k === 'difficultyTune' || k === 'recommendedPower' || k === 'tuneHp' || k === 'tuneDmg' || k === 'addedFragments' || k === 'fragmentKinds') ? undefined : v);   /* v1457: fragmentKinds = Phil's 26 Nov stage lists (1-2 stages per kind per portal, tests/test_phil_answers_1457.js) */ return strip(unswap(s)) === strip(unretire(o, s)); }));
 for (const f of ['veteran-campaign-encounters.json', 'elite-campaign-encounters.json']) {
   const V = cur(f), OV = Object.fromEntries(old(f).map(s => [s.id, s])), b = [];
   for (const v of V) { const o = OV[v.id], n = nn[v.id], q = on[v.id];
