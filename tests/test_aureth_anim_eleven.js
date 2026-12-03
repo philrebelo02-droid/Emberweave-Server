@@ -27,7 +27,7 @@ const BASE_SHA = process.env.EW_BASE || '34ce183a';   // live v1152, before this
 let OLD = process.env.EW_HTML_OLD;
 if (!OLD) { try { OLD = path.join(ROOT, '.test-aureth-anim-base.html'); fs.writeFileSync(OLD, cp.execSync('git show ' + BASE_SHA + ':emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 }));
   const tmp = OLD; process.on('exit', () => { try { fs.unlinkSync(tmp); } catch (e) {} }); } catch (e) { OLD = null; } }
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
 const run = load(HTML);
 require('./helpers/hero61-1263.js').undoHero61_1263(run);   // 4 Nov 2026: v1263 Hero 61 (a later release, after BASE) back out, so the every-other-hero BASE checks keep testing what they were written for
 require('./helpers/art-18oct-undo.js').undoArt18Oct(run);   // the 18 Oct art (Iver, Joss, Ambrel, seven Grok FX: a later release) goes back to v1199's - its own tests check it

@@ -22,7 +22,7 @@ const BASE_SHA = process.env.EW_BASE || '25d88920';   // live v1140
 const H = fs.readFileSync(HTML, 'utf8');
 let pass = 0, fail = 0;
 const ck = (name, ok, detail) => { if (ok) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (detail !== undefined ? ' - ' + detail : '')); } };
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
 let OLD = null, baseHtml = '';
 try { baseHtml = cp.execSync('git show ' + BASE_SHA + ':emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 }).toString();
   OLD = path.join(ROOT, '.test-debuff-feet-base-' + process.pid + '.html'); fs.writeFileSync(OLD, baseHtml);

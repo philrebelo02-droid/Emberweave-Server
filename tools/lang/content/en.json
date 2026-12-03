@@ -3222,7 +3222,7 @@
 "{0} screen texts that were still in English (including the Achievement Journal) are now translated into all {1} languages.":"patch_notes",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"skill",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"skill",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"skill",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"skill",
 "{0}% chance of double gold when buying gold":"patron_benefit",
 "{0}% chance to dodge attacks while casting or channeling":"skill",
 "{0}% dodge while casting":"skill",

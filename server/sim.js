@@ -188,7 +188,7 @@ const MAGIC_GROWTH={
   Support :{dmg:0.5, apow:1.0},
   Mage    :{dmg:0.4, apow:0.6} };
 function growthOffense(g,t){ if(!t||t.monster||t.growth) return {dmg:g.dmg, apow:g.apow};
-  const d=t.damageProfile||'Attack';
+  const d=t.damageProfile;   /* no profile = Attack (the last line) */
   if(d==='Hybrid') return {dmg:g.dmg, apow:g.apow};
   if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return m; }
   return {dmg:g.dmg, apow:0}; }

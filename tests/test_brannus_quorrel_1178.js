@@ -22,7 +22,7 @@ let baseOk = true;
 try { fs.mkdirSync(path.join(BD, 'server')); for (const f of ['emberweave-heroes.html', 'hero-profiles.js', 'hero-paths.js', 'server/temple-of-ash.js', 'server/patron-benefits.js', 'server/temple-effects.js'])
   fs.writeFileSync(path.join(BD, f), cp.execSync('git show ' + BASE_SHA + ':' + f, { cwd: ROOT, maxBuffer: 64 << 20 })); } catch (e) { baseOk = false; }
 const OLD = path.join(BD, 'emberweave-heroes.html');
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/rim-breaker-1180.js').undoRim1180(r); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   // v1180: Rim Breaker as v1178 (tests/test_rim_breaker_1180.js checks the glide and the pierce)
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/rim-breaker-1180.js').undoRim1180(r); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); return r; };   // v1180: Rim Breaker as v1178 (tests/test_rim_breaker_1180.js checks the glide and the pierce)
 const run = load(HTML), R0 = baseOk ? load(OLD) : null;
 require('./helpers/hero61-1263.js').undoHero61_1263(run);   // 4 Nov 2026: v1263 Hero 61 (a later release, after BASE) back out, so the every-other-hero BASE checks keep testing what they were written for
 require('./helpers/tolley-fx-1197.js').undoTolleyFx1197(run);   // v1197: Tolley's FX entries, ownFx tags and his FX1123_WARM / SKP_OWNFX rows (a later release) go back to v1195's - tests/test_tolley_fx_1197.js checks them

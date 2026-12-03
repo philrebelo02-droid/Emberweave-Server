@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"{0}把鑰匙 → 大師解鎖 · 暴擊傷害+{1}%，閃避+{2}%",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"{0} × 野豬薩滿 · 施法者{1}%的攻擊、{2}%的生命值",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"{0} × 野豬戰士 · 施法者{1}%的攻擊、{2}%的生命值",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"{0} × Ink Spirit · 施法者{1}%的攻擊、{2}%的生命值",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × Ink Spirit · 施法者{1}%的法術強度、{2}%的生命值",
 "{0}% dodge while casting":"施法時閃避{0}%",
 "{0}% target max HP + {1}% AP":"目標最大生命值{0}% + {1}%法術強度",
 "{0}s all-damage immunity":"{0}秒免疫所有傷害",

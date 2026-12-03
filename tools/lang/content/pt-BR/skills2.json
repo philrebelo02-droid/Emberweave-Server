@@ -32,7 +32,7 @@
  "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge": "{0} chaves → Desbloqueio Mestre · +{1}% dano crít., +{2}% esquiva",
  "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health": "{0} × xamã javali · {1}% do ataque do conjurador, {2}% da vida",
  "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health": "{0} × guerreiro javali · {1}% do ataque do conjurador, {2}% da vida",
- "{0} × ink spirit · {1}% of the caster’s attack, {2}% of health": "{0} × espírito de tinta · {1}% do ataque do conjurador, {2}% da vida",
+ "{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × espírito de tinta · {1}% do poder de habilidade do conjurador, {2}% da vida",
  "{0}% dodge while casting": "{0}% de esquiva ao conjurar",
  "{0}% target max HP + {1}% AP": "{0}% da vida máx. do alvo + {1}% PH",
  "{0}s all-damage immunity": "{0}s de imunidade a todo dano",

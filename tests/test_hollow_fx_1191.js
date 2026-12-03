@@ -18,7 +18,7 @@ const BASE_SHA = process.env.EW_BASE || '659d7d2f';   // live v1190 (deaths stre
 let OLD = process.env.EW_HTML_OLD;
 if (!OLD) { try { OLD = path.join(ROOT, '.test-hfx1191-base.html'); fs.writeFileSync(OLD, cp.execSync('git show ' + BASE_SHA + ':emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 }));
   const tmp = OLD; process.on('exit', () => { try { fs.unlinkSync(tmp); } catch (e) {} }); } catch (e) { OLD = null; } }
-const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
+const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); const r = src => vm.runInContext(src, h.ctx); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); return r; };   /* v1473: the swing cancel off (tests/helpers/swing-cancel-1473.js) - BASE predates it */
 const run = load(HTML), R0 = OLD ? load(OLD) : null;
 require('./helpers/tolley-fx-1197.js').undoTolleyFx1197(run);   // v1197: Tolley's FX entries, ownFx tags and his FX1123_WARM / SKP_OWNFX rows (a later release) go back to v1195's - tests/test_tolley_fx_1197.js checks them
 require('./helpers/hero61-1263.js').undoHero61_1263(run);   // 4 Nov 2026 (Claude): v1263 Hero 61 (a later release, after BASE) back out - his hero61_heal / hero61_bubble FX2_DEF entries are not Hollow's change; tests/test_hero61_fx.js checks them

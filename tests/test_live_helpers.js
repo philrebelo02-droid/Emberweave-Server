@@ -260,7 +260,7 @@ function mainThreadOf(dir, html) {
        and the server's combat-core (EW_AFFINITIES_OFF, read at load, so a fresh copy of this tree's server modules is loaded for it). */
     const hereU = (() => { const sd = path.join(R.root, 'server'), keep = {}; for (const k of Object.keys(require.cache)) if (k.startsWith(sd)) { keep[k] = require.cache[k]; delete require.cache[k]; }
       process.env.EW_AFFINITIES_OFF = '1';
-      try { return mainThreadOf(R.root, require('./helpers/swing-cancel-1473.js').page(require('./helpers/global-1254-1260.js').page(path.join(R.root, 'emberweave-heroes.html')))); }   /* v1473: the swing cancel off too - 15ddba3f predates it */
+      try { return mainThreadOf(R.root, require('./helpers/growth-1489.js').page(require('./helpers/swing-cancel-1473.js').page(require('./helpers/global-1254-1260.js').page(path.join(R.root, 'emberweave-heroes.html'))))); }   /* v1473: the swing cancel off too - 15ddba3f predates it */
       finally { delete process.env.EW_AFFINITIES_OFF; for (const k of Object.keys(require.cache)) if (k.startsWith(sd)) delete require.cache[k]; Object.assign(require.cache, keep); } })();
     const noSz = args => JSON.parse(JSON.stringify(args, (k, v) => k === 'sz' ? undefined : v));
     const sameBase = all.filter(x => { const a = hereU[x.m](...noSz(x.args)), c = base[x.m](...x.args); if (x.m === 'worldtree') { delete a.engine; delete c.engine; } return JSON.stringify(a) === JSON.stringify(c); }).length;

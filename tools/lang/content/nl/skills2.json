@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"{0} sleutels → Meester-ontgrendeling · +{1}% kritieke schade, +{2}% ontwijking",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"{0} × everzwijnsjamaan · {1}% van de aanval van de caster, {2}% van de HP",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"{0} × everzwijnkrijger · {1}% van de aanval van de caster, {2}% van de HP",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"{0} × Ink Spirit · {1}% van de aanval van de caster, {2}% van de HP",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"{0} × Ink Spirit · {1}% van de vermogenskracht van de caster, {2}% van de HP",
 "{0}% dodge while casting":"{0}% ontwijking tijdens casten",
 "{0}% target max HP + {1}% AP":"{0}% max. HP van doelwit + {1}% VK",
 "{0}s all-damage immunity":"{0}s immuun voor alle schade",

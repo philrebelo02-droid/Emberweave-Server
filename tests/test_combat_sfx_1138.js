@@ -138,7 +138,7 @@ try {
   const runL = load(HTML), runQ = load(HTML), runB = OLD ? load(OLD) : null;
   /* v1473: the sound-on / sound-off fights compare with a BASE from before the swing cancel - it is switched off on their side (tests/helpers/swing-cancel-1473.js);
      the timing runs below (phone, slow device) keep it on, so the sound is checked on today's engine */
-  [runL, runQ].forEach(r => require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r));
+  [runL, runQ].forEach(r => { require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(r); require('./helpers/growth-1489.js').undoGrowth1489(r); });
   [runL, runQ, runB].forEach(r => r && r(HASH));
   /* v1142: Carn now has a crit clip, so by the v532 crit-clip rule (engine code, unchanged) his swing crit is rolled at the wind-up - same chance,
      earlier in the battle RNG stream. BASE gets the same rule by giving its Carn a crit clip with the OLD attack timing (render data only), exactly
@@ -161,7 +161,7 @@ try {
   {   // CONTROL 1: the trace sees a moved swing
     const F = FIGHTS[0]; const moved = fight(runL, F, true, `BATTLE_ANIM.vex=JSON.parse(JSON.stringify(BATTLE_ANIM.vex)); BATTLE_ANIM.vex.attack.relFrac=0.7; units.forEach(u=>{ if(u.key==='vex') u.anim=BATTLE_ANIM.vex; });`);
     ck('CONTROL: the same fight with Vex\'s swing moved (relFrac 0.7) diverges - the trace sees a timing change', moved.h !== res[0].base.h);
-    const runC = load(HTML); runC(HASH); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(runC);   // v1473: compared with BASE, so the cancel is off as in runL
+    const runC = load(HTML); runC(HASH); require('./helpers/swing-cancel-1473.js').undoSwingCancel1473(runC); require('./helpers/growth-1489.js').undoGrowth1489(runC);   // v1473: compared with BASE, so the cancel is off as in runL
     const leak = fight(runC, F, true, `const _sa=sfxAtk; sfxAtk=function(u,d,m){ if(u) u.atkCd+=0.001; return _sa.apply(this,arguments); };`);
     ck('CONTROL: a sound hook that touches a unit (atkCd + 0.001 per attack sound) diverges from BASE', leak.h !== res[0].base.h);
   }

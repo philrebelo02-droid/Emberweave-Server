@@ -32,7 +32,7 @@
 "{0} keys → Master-Unlock · +{1}% crit dmg, +{2}% dodge":"열쇠 {0}개 → Master-Unlock · 치명타 피해 +{1}%, 회피 +{2}%",
 "{0} × boar shaman · {1}% of the caster’s attack, {2}% of health":"멧돼지 주술사 ×{0} · 시전자 공격력의 {1}%, 체력의 {2}%",
 "{0} × boar warrior · {1}% of the caster’s attack, {2}% of health":"멧돼지 전사 ×{0} · 시전자 공격력의 {1}%, 체력의 {2}%",
-"{0} × ink spirit · {1}% of the caster’s attack, {2}% of health":"Ink Spirit ×{0} · 시전자 공격력의 {1}%, 체력의 {2}%",
+"{0} × ink spirit · {1}% of the caster’s Ability Power, {2}% of health":"Ink Spirit ×{0} · 시전자 주문력의 {1}%, 체력의 {2}%",
 "{0}% dodge while casting":"시전 중 회피 {0}%",
 "{0}% target max HP + {1}% AP":"대상 최대 체력의 {0}% + 주문력의 {1}%",
 "{0}s all-damage immunity":"{0}초 모든 피해 면역",
