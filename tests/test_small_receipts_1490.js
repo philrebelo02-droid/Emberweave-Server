@@ -64,15 +64,15 @@ function partB() {
   ctx.DB.users.u1.gold += 7;   // something else after the fight
   const again = ctx.idem('u1:cresolve:r1', () => { throw Error('paid twice'); });
   ok(runs === 1 && ctx.DB.users.u1.gold === 157 && again.reward.gold === 50 && again.ledger.gold === 157, 'a resend inside the window replays the receipt with the current ledger and never pays again');
-  rec.t = Date.now() - 29 * 60000; ctx.idem.prunedAt = 0;
+  rec.t = Date.now() - 29 * 60000; ctx.receiptPrune.at = 0;
   ok(ctx.idem('u1:cresolve:r1', () => { throw Error('paid twice'); }).reward.gold === 50, 'still answered from the receipt at 29 min');
   ctx.DB.idem['u1:skillup:s1'] = { t: Date.now() - 50 * 60000, resp: { ok: true, level: 3 } };
   ctx.DB.idem['acctdel:z'] = { t: Date.now() - 50 * 60000, resp: { ok: true, ledger: { keep: 1 } } };
-  rec.t = Date.now() - 31 * 60000; ctx.idem.prunedAt = 0;
+  rec.t = Date.now() - 31 * 60000; ctx.receiptPrune.at = 0;
   let late = 0; ctx.idem('u1:other:x', () => { late++; return { ok: true }; });
   ok(!ctx.DB.idem['u1:cresolve:r1'], 'a campaign receipt is pruned after its 30 min keep');
   ok(ctx.DB.idem['u1:skillup:s1'] && ctx.DB.idem['acctdel:z'] && ctx.DB.idem['acctdel:z'].resp.ledger.keep === 1, 'other receipts keep their hour; a receipt with no player owner is kept whole');
-  ctx.DB.idem['u1:skillup:s1'].t = Date.now() - 61 * 60000; ctx.idem.prunedAt = 0; ctx.idem('u1:other:y', () => ({ ok: true }));
+  ctx.DB.idem['u1:skillup:s1'].t = Date.now() - 61 * 60000; ctx.receiptPrune.at = 0; ctx.idem('u1:other:y', () => ({ ok: true }));
   ok(!ctx.DB.idem['u1:skillup:s1'], 'and are pruned after 1 h as before');
   // the old-world migration in isolation
   ctx.DB.idem = { 'u1:cresolve:old': { t: Date.now() - 40 * 60000, resp: { ok: true, ledger: { rev: 1, hero: {}, a: 1 } } }, 'u1:cresolve:new': { t: Date.now() - 60000, resp: { ok: true, reward: { gold: 9 }, ledger: { rev: 1, hero: {}, a: 1 } } },
@@ -114,7 +114,7 @@ function partMem() {
 }
 
 function partPrune() {
-  console.log('(b3) receipts expire a little at a time (receiptPrune: at most RECEIPT_PRUNE_MAX a call, the walk stops at the young ones)');
+  console.log('(b3) receipts expire a little at a time (receiptPrune: at most RECEIPT_PRUNE_MAX a call, every 5 s; queued as written, only the queue fronts are read)');
   const a = src.indexOf('const RECEIPT_KEEP_MS='), b = src.indexOf('function _receiptOwner', a);
   const touched = new Set(), ctx = vm.createContext({ DB: { idem: {} }, Date, Set, String, Math, Object, _touchOwner: k => touched.add(String(k).split(':')[0]) });
   vm.runInContext(src.slice(a, src.indexOf(';', a) + 1) + String.fromCharCode(10) + src.slice(src.indexOf('/* v1490 RECEIPTS EXPIRE', a), b), ctx);
@@ -124,13 +124,21 @@ function partPrune() {
   for (let i = 0; i < 20000; i++) ctx.DB.idem['y' + i + ':cresolve:' + i] = { t: now - 60000 };            // young fights
   const first = ctx.receiptPrune(now);
   ok(first === max, 'one call drops ' + first + ' receipts (the cap), not all 5,000 at once');
-  let calls = 1, total = first; for (let n; (n = ctx.receiptPrune(now + calls)) > 0; calls++) total += n;
+  ok(ctx.receiptPrune(now + 1000) === 0, 'at most one prune every 5 s (idem() and durableCommit share it)');
+  let calls = 1, total = first; for (let n; (n = ctx.receiptPrune(now + calls * 5000)) > 0; calls++) total += n;
   const left = Object.keys(ctx.DB.idem);
   ok(total === 5000 && left.length === 23000 && !left.some(k => /:cresolve:/.test(k) && k[0] === 'o'), 'over ' + calls + ' calls every expired fight receipt went; the 3,000 1 h receipts and 20,000 young fights stay');
   ok(touched.size === 900, 'each owner of a dropped receipt is marked for saving (' + touched.size + ' players)');
-  let seen = 0; const p = new Proxy(ctx.DB.idem, { ownKeys: t => Reflect.ownKeys(t), getOwnPropertyDescriptor: (t, k) => Reflect.getOwnPropertyDescriptor(t, k), get: (t, k) => { seen++; return t[k]; } });
-  ctx.DB.idem = p; ctx.receiptPrune(now + 100);
-  ok(seen < 9000, 'a later call stops at the first young receipt: ' + seen + ' of 23,000 read');
+  // receipts written through _rkn (every write site) are queued: a prune reads only the front of each queue, not the table
+  let seen = 0; const raw = ctx.DB.idem, p = new Proxy(raw, { ownKeys: t => { seen += 1e6; return Reflect.ownKeys(t); }, get: (t, k) => { seen++; return t[k]; } });
+  ctx.DB.idem = p; const t1 = now + 40 * 60000;
+  for (let i = 0; i < 3000; i++) { const k = 'z' + i + ':cresolve:' + i; raw[k] = { t: t1 }; ctx._rqPush(k, t1); }   // new fights at t1
+  ctx.receiptPrune.fullAt = t1; seen = 0; const n2 = ctx.receiptPrune(t1 + 10 * 60000);   // 10 min after the new fights: the 20,000 older fights (51 min) and the 3,000 1 h receipts (90 min) are past their keep
+  ok(n2 === max && seen < 3 * max, 'a prune reads the queue fronts only: ' + seen + ' table reads for ' + n2 + ' drops (no walk of the ' + (left.length + 3000) + ' receipts)');
+  let n3, tot2 = n2; for (let c = 1; (n3 = ctx.receiptPrune(t1 + 10 * 60000 + c * 5000)) > 0; c++) tot2 += n3;
+  ok(tot2 === 23000 && Object.keys(raw).length === 3000, 'every receipt past its keep went (' + tot2 + '), the 3,000 new fights stay');
+  raw['z5:cresolve:5'] = { t: t1 + 20 * 60000 }; ctx._rqPush('z5:cresolve:5', t1 + 20 * 60000);   // rewritten later: its first queue entry must not drop it
+  ctx.receiptPrune(t1 + 45 * 60000); ok(raw['z5:cresolve:5'] && !raw['z6:cresolve:6'], 'a receipt rewritten later keeps its new keep; the others of its time go');
 }
 
 async function fights(S, p, n, tag) {

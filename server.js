@@ -303,7 +303,7 @@ function _dpk(k,sub){ if(typeof _store!=='undefined'&&_store.split) _store.markP
 /* v1134 RECEIPT INDEX (server/world-store.js): every request receipt written into DB.idem is noted, so a save finds its players'
    receipts without walking the whole table (14% of the main thread at 2,500 players). A receipt nobody notes is still found by the
    store's full walk (table replaced, boot, every ~30 s on sweep slice 0). */
-function _rkn(k){ if(typeof _store!=='undefined'&&_store.split) _store.noteReceipt(k); }
+function _rkn(k){ if(typeof _rqPush==='function') _rqPush(k,Date.now()); if(typeof _store!=='undefined'&&_store.split) _store.noteReceipt(k); }   // v1490: + the prune queue (receiptPrune)
 function _touchOwner(k){ const i=String(k).indexOf(':'); if(i>0){ const o=k.slice(0,i); if(DB.users&&DB.users[o]) _touch(o); } }
 function _takeSlice(){ if(!_slicePending) return null; _slicePending=false; return {slice:_sliceNext,of:STORE_SLICES}; }
 function _sliceDone(sl){ if(!sl) return; _sliceNext=(_sliceNext+1)%STORE_SLICES; _sliceAt=Date.now(); }
@@ -2518,7 +2518,7 @@ const DURABLE_IDEM_KINDS=new Set(['bonusres','dresolve','dsweep','salv','witch',
    mails total"): every request receipt (idem, durable planners, world routes) is kept 3600000 ms (was 24 h). A city attack's full
    report now lives in both players' war mail instead; the settled march (kept 2 days) blocks a late retry from paying twice. */
 function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
-  if(!(now-(idem.prunedAt||0)<5000)){ idem.prunedAt=now; receiptPrune(now); }   // v1037: once a minute, not per call (v1128: the owner is marked dirty) (v1490: each kind's own keep)
+  receiptPrune(now);   // v1037: once a minute, not per call (v1128: the owner is marked dirty) (v1490: each kind's own keep)
   if(DB.idem[key] && now-DB.idem[key].t<=receiptKeepMs(key) && !(opts&&opts.retryFailed&&DB.idem[key].resp&&DB.idem[key].resp.ok===false)) return receiptReply(key,DB.idem[key]);   // v1490: a small receipt + the current ledger
   let du=opts&&opts.durableUser;
   if(!du){ const i=key.indexOf(':'), j=i>0?key.indexOf(':',i+1):-1; if(j>i&&DURABLE_IDEM_KINDS.has(key.slice(i+1,j))&&DB.users[key.slice(0,i)]) du=DB.users[key.slice(0,i)]; }
@@ -2575,16 +2575,30 @@ function _memStats(){ const m=process.memoryUsage(), now=Date.now();
   return {rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,external:m.external,arrayBuffers:m.arrayBuffers,receipts:_memCount.receipts,fightReceipts:_memCount.fightReceipts,users:_memCount.users}; }
 /* v1490 RECEIPTS EXPIRE A LITTLE AT A TIME (S1 copy soak 4 Dec 2026: from minute 30 - when fight receipts start to expire - the
    once-a-minute prune deleted ~2,500 receipts at once and marked ~1,500 players dirty, and the next saves re-diffed them all: a 2-3 s
-   stop of every request once a minute). Now every 5 s, at most RECEIPT_PRUNE_MAX receipts. The table is walked in insertion order
-   (= the order receipts were made): the walk stops at the first receipt younger than the shortest keep - every later one is younger
-   still - except a small table (tests, a quiet server) and one full walk every 10 min (a receipt rewritten in place keeps its old
-   place in the order). A receipt still lasts its kind's keep (receiptKeepMs); it now goes within ~5 s of that, not ~60 s. */
+   stop of every request once a minute). Now at most every 5 s and at most RECEIPT_PRUNE_MAX receipts a time.
+   A walk of the whole table (~100k receipts at 2,000 players) cost ~6% of the main thread even when it stopped early (for...in lists
+   every key first), so receipts are queued as they are written (_rkn): one queue per keep (fight 30 min, the rest 1 h), each in the
+   order written, so a prune only looks at the front of each queue. A queue entry whose receipt was rewritten later (a newer entry
+   follows) or is gone is dropped. The queues are filled from the table at the first prune (boot: the receipts loaded from disk), a
+   small table (tests, a quiet server) is walked whole, and the whole table is walked once an hour as a safety net (a receipt table
+   handed in whole by an old-style commit is not queued key by key). A receipt still lasts its kind's keep (receiptKeepMs); it goes within ~5 s of that. */
 const RECEIPT_PRUNE_MAX=2000;
-function receiptPrune(now){ if(!DB.idem) return 0; let n=0; const minKeep=Math.min(RECEIPT_KEEP_MS,RECEIPT_FIGHT_KEEP_MS);
-  let walkAll=!(now-(receiptPrune.fullAt||0)<600000); if(walkAll) receiptPrune.fullAt=now;
-  let seen=0; for(const k in DB.idem){ seen++; const r=DB.idem[k], age=now-(r&&r.t);
-    if(age>receiptKeepMs(k)){ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); if(n>=RECEIPT_PRUNE_MAX) break; continue; }
-    if(!walkAll&&seen>5000&&age<=minKeep) break; }
+const _rq={f:{k:[],t:[],h:0},o:{k:[],t:[],h:0}};
+function _rqOf(k){ return RECEIPT_FIGHT_KINDS.has(receiptKind(k))?_rq.f:_rq.o; }
+function _rqPush(k,t){ const q=_rqOf(k); q.k.push(k); q.t.push(t); }
+function _rqSeed(){ for(const q of [_rq.f,_rq.o]){ q.k=[]; q.t=[]; q.h=0; }
+  const all=[]; for(const k in DB.idem){ const r=DB.idem[k]; all.push([k,+(r&&r.t)||0]); }
+  all.sort((x,y)=>x[1]-y[1]); for(const [k,t] of all) _rqPush(k,t); receiptPrune.tbl=DB.idem; }
+function receiptPrune(now){ if(!DB.idem) return 0; if(now-(receiptPrune.at||0)<5000) return 0; receiptPrune.at=now; let n=0;
+  const drop=k=>{ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); };
+  if(!receiptPrune.tbl||now-(receiptPrune.fullAt||0)>=3600000){ receiptPrune.fullAt=now; _rqSeed(); }
+  else if(_rq.f.k.length-_rq.f.h+_rq.o.k.length-_rq.o.h<5000){ _rqSeed(); }   // small: the whole table again (cheap) - also catches receipts written without _rkn
+  for(const q of [_rq.f,_rq.o]){
+    while(q.h<q.k.length&&n<RECEIPT_PRUNE_MAX){ const k=q.k[q.h], qt=q.t[q.h], keep=receiptKeepMs(k);
+      if(now-qt<=keep) break;   // this entry and every later one in this queue are still inside their keep
+      q.h++; const r=DB.idem[k]; if(!r) continue;
+      if(now-(+r.t||0)>keep) drop(k); }   // else: rewritten later - its newer entry is further back
+    if(q.h>65536){ q.k=q.k.slice(q.h); q.t=q.t.slice(q.h); q.h=0; } }
   return n; }
 function receiptKind(key){ const k=String(key), i=k.indexOf(':'); if(i<0) return ''; const j=k.indexOf(':',i+1); return j<0?k.slice(i+1):k.slice(i+1,j); }
 function receiptKeepMs(key){ return RECEIPT_FIGHT_KINDS.has(receiptKind(key))?RECEIPT_FIGHT_KEEP_MS:RECEIPT_KEEP_MS; }
@@ -4821,10 +4835,10 @@ async function skyInLine(key,fn){
   const prev=q.tail; let release; q.tail=new Promise(r=>{ release=r; }); const t0=Date.now();
   try{ await prev; if(Date.now()-t0>SKY_LINE_WAIT_MS){ LIVE_STATS.lineWait=(LIVE_STATS.lineWait|0)+1; return LIVE_BUSY(); } return await fn(); }
   finally{ release(); if(--q.n===0) _skyLines.delete(key); } }
-function _campaignSimCandidates(me,b){ try{   // read-only: helpers run on a clone (portalProg fills in missing records)
-    if(!me||!me.led) return []; const led=JSON.parse(JSON.stringify(me.led));   // v1490: the ledger only (was the whole account) - nothing else is read
-    const aid=String(b.attemptId||''); let mode=null, a=null;
-    for(const m of PORTAL_MODES){ const pr=portalProg(led,m); if(pr && pr.att && pr.att.id===aid){ mode=m; a=pr.att; break; } }
+function _campaignSimCandidates(me,b){ try{   // read-only: reads the attempt id on the ledger, hands the in-memory recording to the helpers
+    if(!me||!me.led) return []; const led=me.led;   // v1490: no copy at all - only the attempt record is read, nothing is written
+    const aid=String(b.attemptId||''); let mode=null, a=null;   // (a copy of the ledger - ~31 KB with its logs full - was 4.4% of the main thread at 2,000 players)
+    for(const m of PORTAL_MODES){ const pr=m==='normal'?led.camp:(led.portals&&led.portals[m]); if(pr && pr.att && pr.att.id===aid){ mode=m; a=pr.att; break; } }   // = portalProg() without its fill-in
     const rec=campRec(a);   // v1124: the recording is in memory, not on the account
     if(!a || !rec || !Array.isArray(rec.snaps) || !rec.snaps.length) return [];
     const st=portalStageOf(mode,a.node); if(!st) return [];
@@ -5266,7 +5280,7 @@ function durableCommit(user,key,fn,opts={}){
        place at most once a minute (every lookup checks the 24 h limit itself). */
     const proto=receipts&&Object.getPrototypeOf(receipts), overlay=!!proto&&Object.getPrototypeOf(proto)!==null;   // any realm's Object.prototype has no prototype; the live table does
     const now=Date.now(); let pruned=false;
-    if(DB.idem&&!(now-(durableCommit.prunedAt||0)<5000)){ durableCommit.prunedAt=now; pruned=true; receiptPrune(now); }   // v1490: each kind's own keep
+    if(DB.idem&&receiptPrune(now)>0) pruned=true;   // v1490: each kind's own keep
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){   // v1036: adopt now, group save, undo exactly what was there if that save fails
       // v1037: _adoptUser only swaps top-level fields (old nested objects are never written), so a shallow copy undoes it exactly
       const prevUsers=[user.id,...related.map(o=>o.id)].map(id=>[id,DB.users[id]?Object.assign({},DB.users[id]):undefined]);
