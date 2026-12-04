@@ -95,7 +95,7 @@ function createEngine(o) {
   const CKPT_BYTES = Math.max(1 << 12, o.ckptBytes || 128 << 20), CKPT_MS = Math.max(1000, o.ckptMs || 10 * 60000);   // bench 12 Oct: 2 MB/s of journal under war + chat + play - a checkpoint about once a minute rewrites the touched base shards (~1.5 MB/s); boot replays at most ~128 MB
   const st = { gen: 0, baseGens: null, pieces: {}, core: '{}', journals: [], cur: null, curBytes: 0, pend: emptyPend(),
     ckpt: null, lastCkptAt: Date.now(), ckptRetryAt: 0, lazy: [], broken: false, ready: false };
-  const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0 };
+  const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, ckptSlow: [], journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0 };
   const P = n => path.join(dir, n);
   /* v1183 (world-load guard, kept in the journal layout): the manifest gets a hard-link copy in <DB_FILE>.m (`recover` reads it),
      every file it names that this step wrote is flushed with it - ONE syncfs, not an fsync per file - BEFORE the swap, and the swap
@@ -210,7 +210,7 @@ function createEngine(o) {
     if (!st.ckpt) { if (!due()) return false;
       try { rotate(); } catch (e) { st.ckptRetryAt = Date.now() + 30000; stats.ckptAborted++; console.error('world store: journal rotation failed (' + e.message + ') - retried in 30 s'); return false; }
       return true; }
-    const c = st.ckpt, t0 = Date.now();
+    const c = st.ckpt, t0 = Date.now(), kind = c.todo.length ? 'shard' : 'commit';
     try {
       if (c.todo.length) {
         const s = c.todo.shift(), m = c.byShard.get(s), parse = x => x === null ? null : JSON.parse(x);
@@ -244,6 +244,7 @@ function createEngine(o) {
     }
     stats.ckptActive = !!st.ckpt;
     const ms = Date.now() - t0; c.ms += ms; if (ms > stats.ckptMaxStepMs) stats.ckptMaxStepMs = ms; stats.ckptMs += ms;
+    if (ms >= 200) { stats.ckptSlow.push({ kind, ms, at: t0 }); if (stats.ckptSlow.length > 8) stats.ckptSlow.shift(); }   // v1490: which steps are slow (save-stats)
     return true;
   }
   function unlinkSome(n) { const b = st.lazy.splice(0, n); for (const f of b) { try { fs.unlinkSync(f); } catch (e) {} } stats.lazy = st.lazy.length; return b.length; }

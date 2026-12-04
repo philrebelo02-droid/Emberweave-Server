@@ -70,12 +70,13 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
      full save of its own: a world-file swap this worker had in hand must not land after it - checked right before every swap */
   global.__ewStoreReplaced = () => ctl.length > 2 && Atomics.load(ctl, 2) === 1;
   const queue = []; let lazy = [], scheduled = false, poisonedUpTo = -1; const ctx = { engine: null, sync: false };
-  const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
+  let lastStepAt = 0; const CKPT_STEP_GAP_MS = Math.max(0, +process.env.DB_CKPT_STEP_GAP_MS || 100);
+  const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { lastStepAt = Date.now(); try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
   const LAZY_BATCH = 64;
   const kick = () => { if (!scheduled) { scheduled = true; setImmediate(pump); } };
   function pump() {
-    scheduled = false;
-    while (queue.length) {
+    scheduled = false; let did = false;
+    while (queue.length) { did = true;
       /* v1490 GROUP COMMIT (server/store-journal.js syncNow): the journal-only saves already waiting are appended together and made
          durable by ONE fsync before any of them is answered (each used to pay its own fsync - 2-2.5 s queues on a busy shared SSD) */
       const recOnly = j => !!(ctx.engine && ctx.engine.deferSync && !j.drain && j.ops.length && j.ops.every(op => op.j === 'rec'));
@@ -97,9 +98,12 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
         port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, journal: ctx.engine ? Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats) : undefined });
         Atomics.store(ctl, 0, j.seq); Atomics.notify(ctl, 0);
       }
-      ckptStep();   // a checkpoint advances one shard per save (per group) even when saves never stop
+      /* v1490 SAVES FIRST (S1 copy soak 4 Dec 2026, 2,000 players, quiet disk: a step after every save halved this worker's save rate while
+         a checkpoint ran - ~500 shard steps of ~20 ms - and campaign start/resolve waited 1.5-5 s every ~4 min). After saves, a step runs
+         only if none ran in the last CKPT_STEP_GAP_MS (a checkpoint still ends while saves never stop); with no save waiting, it steps freely. */
+      if (Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep();
     }
-    if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
+    if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
     if (lazy.length) {   // idle: remove superseded files a batch at a time - a new job always goes first
       const batch = lazy.splice(0, lazy.length > 16 * LAZY_BATCH ? 4 * LAZY_BATCH : LAZY_BATCH);
       for (const f of batch) { try { fs.unlinkSync(f); } catch (e) {} }
