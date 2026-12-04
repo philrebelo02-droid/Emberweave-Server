@@ -13344,8 +13344,38 @@ function assetSizes1154(){ if(_assetSizes1154) return _assetSizes1154; const out
   const walk=(rel)=>{ let ents=[]; try{ ents=fs.readdirSync(path.join(__dirname,rel),{withFileTypes:true}); }catch(e){ return; }
     for(const d of ents){ const r=rel+'/'+d.name; if(d.isDirectory()) walk(r); else if(d.isFile()){ try{ out['/'+r]=fs.statSync(path.join(__dirname,r)).size; }catch(e){} } } };
   walk('assets'); return (_assetSizes1154=out); }
+/* v1490 EDGE CACHE (Phil 4 Dec 2026: "Make all downloads go through either their own internet or cloudfare") - see server/edge-shell.js.
+   /play answers a ~40 KB shell; its big inline blocks are /b/<BUILD_ID>/<sha256-16>.js|.css (immutable, stored by Cloudflare as .js/.css).
+   EDGE_SHELL=0 in /etc/emberweave.env (+ restart) turns the split off: /play is the one-file page again. /play?ew_full=1 is always the
+   one-file page (the shell's last-resort fallback). The last 3 splits are kept so a page fetched just before the file changed still loads. */
+const EDGE=require('./server/edge-shell');
+const EDGE_ON=process.env.EDGE_SHELL!=='0';
+const _edgeSplits=[];   // newest first: {etag, build, shell, chunks}
+const EDGE_ROOT_JS=new Set(['/hero61.js','/talents.js','/talents-data.js','/talents-tree-element.js','/talents-fx.js','/talents-power.js','/hero-profiles.js','/hero-paths.js',
+  '/world-realm.js','/server/temple-of-ash.js','/server/patron-benefits.js','/server/temple-effects.js','/server/survivors-core.js']);
+function edgeFileFor(p){ if(EDGE_ROOT_JS.has(p)) return p.slice(1);
+  if(/^\/assets\/[A-Za-z0-9_\/.-]+\.js$/.test(p) && p.indexOf('..')===-1) return p.slice(1); return null; }
+function edgeSplit(buf){ const etag=etagOf(buf); const hit=_edgeSplits.find(s=>s.etag===etag); if(hit) return hit;
+  let sp; try{ sp=EDGE.split(buf,{ fileTag:(p)=>{ const f=edgeFileFor(p); if(!f) return null;
+    try{ return crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,f))).digest('hex').slice(0,10); }catch(e){ return null; } } }); }
+  catch(e){ console.error('edge split failed:', e && e.message); return null; }
+  const s={etag, build:sp.build, shell:sp.shell, chunks:sp.chunks}; _edgeSplits.unshift(s); if(_edgeSplits.length>3) _edgeSplits.length=3; return s; }
+function edgeCurrent(cb){ fs.readFile(GAME_FILE,(e,buf)=>cb(e?null:edgeSplit(buf))); }
+/* the Cache-Control a static file gets, by what its URL proves: null = the old default, false = 404 (the URL names other bytes) */
+function edgeCacheFor(req,file,buf){ if(!req) return null; let u; try{ u=new URL(req.url,'http://x'); }catch(e){ return null; }
+  const eb=u.searchParams.get('eb');
+  if(eb!==null){ if(EDGE.ebMatches(eb,buf)) return EDGE.IMMUTABLE;
+    if(_edgeSplits[0]&&eb.indexOf(_edgeSplits[0].build+'-')===0) _edgeSplits.length=0;   // the CURRENT shell names old bytes (a file changed under it): the next /play re-splits
+    return false; }
+  const v=u.searchParams.get('v');
+  if(/^lang\//.test(file)) return v && v===crypto.createHash('sha1').update(buf).digest('hex').slice(0,8) ? EDGE.IMMUTABLE : null;   // ?v= = sha1-8 of the file (tools/lang/build.js)
+  if(file==='patchnotes.json') return v && v===(_edgeSplits[0]?_edgeSplits[0].build:localBuildId()) ? 'public, max-age=3600' : null;
+  if(/^assets\/icons\//.test(file)) return 'public, max-age=86400';
+  return null; }
 function serveFile(res, file, type, urlPath, req){ fs.readFile(path.join(__dirname,file),(e,buf)=>{
-  if(!e){ if(req) return sendBody(req,res,buf,type,'no-cache',file);
+  if(!e){ const ec=edgeCacheFor(req,file,buf);
+    if(ec===false){ res.writeHead(404,{'Cache-Control':'no-store'}); res.end(); return; }
+    if(req) return sendBody(req,res,buf,type,ec||'no-cache',file);
     res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache'}); res.end(buf); return; }
   remoteAsset(urlPath||('/'+file)).then(r=>{ if(!r){res.writeHead(404);res.end();return;}
     if(req) return sendBody(req,res,r.buf,type||r.ct,'no-cache',file);
@@ -13392,6 +13422,7 @@ const server=http.createServer((req,res)=>{
   if(p.startsWith('/api/')&&_shedNow(req,p)){ const ms=1000+Math.floor(Math.random()*1000); res.setHeader('Retry-After',String(Math.ceil(ms/1000)));   // v1134: early busy, before any work
     return send(res,503,{ok:false,busy:true,retry:true,storageFailed:true,retryAfterMs:ms,error:'The server is busy - try again in a moment.'}); }
   if(p.startsWith('/api/')) SHED_STATS.passed++;
+  if(p.startsWith('/api/')) res.setHeader('Cache-Control','no-store');   /* v1490: no API answer is ever stored by Cloudflare or the phone (a route may still set its own no-store) */
   if(p.startsWith('/api/')) return _reqCtx.run({}, ()=>api(req,res,url)).catch(err=>{
     if(res.headersSent) return;
     if(err && err.code==='WORLD_STORAGE_FAILURE')return send(res,503,{ok:false,storageFailed:true,error:err.message});
@@ -13421,7 +13452,7 @@ const server=http.createServer((req,res)=>{
   if(p==='/hero-paths.js') return serveFile(res,'hero-paths.js','application/javascript',null,req);
   /* v1265 LANGUAGES step 1: one small file per language (lang/<code>.json, e.g. es, pt-BR, zh-Hant); the client fetches only the chosen one,
      at ?v=<hash of its text>. The pattern admits a language code and nothing else (no path can leave lang/). */
-  if(/^\/lang\/[a-z]{2}(?:-[A-Za-z]{2,4})?(?:\.content|\.talents)?\.json$/.test(p))   /* v1271: + lang/<code>.content.json; talents RC: + lang/<code>.talents.json */ return serveFile(res,p.slice(1),'application/json; charset=utf-8',null,req);
+  if(/^\/lang\/[a-z]{2}(?:-[A-Za-z]{2,4})?(?:\.content|\.talents)?\.json(?:\.bin)?$/.test(p))   /* v1271: + lang/<code>.content.json; talents RC: + lang/<code>.talents.json; v1490: + .bin = the same file at a path Cloudflare stores (sw.js asks for it) */ return serveFile(res,p.slice(1).replace(/\.bin$/,''),'application/json; charset=utf-8',null,req);
   if(p==='/world-realm.js') return serveFile(res,'world-realm.js','application/javascript',null,req);   /* v1226: the realm map's cells, shared with the server */
   if(p==='/server/temple-of-ash.js') return serveFile(res,'server/temple-of-ash.js','application/javascript',null,req);
   if(p==='/server/patron-benefits.js') return serveFile(res,'server/patron-benefits.js','application/javascript',null,req);   /* v1093: Phil's benefit chart, shared with the client */
@@ -13442,16 +13473,24 @@ const server=http.createServer((req,res)=>{
      trust the app, so it opens the site full-screen with no browser bar. Without this route the path fell through to the game page. */
   if(p==='/.well-known/assetlinks.json') return serveFile(res,'.well-known/assetlinks.json','application/json',null,req);
   // PWA icons live in assets/icons/ now (kept off the repo root); the public URLs stay the same.
-  if(p==='/icon-192.png') return serveFile(res,'assets/icons/icon-192.png','image/png');
-  if(p==='/icon-512.png') return serveFile(res,'assets/icons/icon-512.png','image/png');
-  if(p==='/icon-512-maskable.png') return serveFile(res,'assets/icons/icon-512-maskable.png','image/png');
-  if(p==='/apple-touch-icon.png') return serveFile(res,'assets/icons/apple-touch-icon.png','image/png');
-  if(p==='/patchnotes.json') return serveFile(res,'patchnotes.json','application/json',null,req);
+  if(p==='/icon-192.png') return serveFile(res,'assets/icons/icon-192.png','image/png',null,req);
+  if(p==='/icon-512.png') return serveFile(res,'assets/icons/icon-512.png','image/png',null,req);
+  if(p==='/icon-512-maskable.png') return serveFile(res,'assets/icons/icon-512-maskable.png','image/png',null,req);
+  if(p==='/apple-touch-icon.png') return serveFile(res,'assets/icons/apple-touch-icon.png','image/png',null,req);
+  if(p==='/patchnotes.json'||p==='/patchnotes.json.bin') return serveFile(res,'patchnotes.json','application/json',null,req);   /* v1490: ?v=<this build> -> stored 1 h; .bin = a path Cloudflare stores (sw.js) */
   // static asset folder: images, icons, animation sheets. Served straight from the repo (local file first,
   // GAME_URL proxy as a fallback) so the game HTML can stay tiny — the images live here, not baked into the page.
+  /* v1490: the game page's code + style chunks (server/edge-shell.js). Only a hash this server cut from a real file is answered. */
+  if(p.startsWith('/b/')){ const bm=/^\/b\/([A-Za-z0-9._-]{1,40})\/([0-9a-f]{16}\.(?:js|css))$/.exec(p);
+    const find=()=>{ if(bm) for(const s of _edgeSplits) if(s.build===bm[1]&&s.chunks.has(bm[2])) return s.chunks.get(bm[2]); return null; };
+    const send1=(c)=>{ if(!c){ res.writeHead(404,{'Cache-Control':'no-store'}); res.end(); return; } sendBody(req,res,c.buf,c.type,EDGE.IMMUTABLE,'b'); };
+    if(!bm) return send1(null);
+    const c0=find(); if(c0) return send1(c0);
+    return edgeCurrent(()=>send1(find())); }   // after a restart the first chunk request (e.g. edge_warm) cuts the split itself
   if(p.startsWith('/assets/')){
-    const rel=path.normalize(p.replace(/^\/+/,''));                 // strip leading slash, collapse the path
+    let rel=path.normalize(p.replace(/^\/+/,''));                 // strip leading slash, collapse the path
     if(rel.indexOf('..')!==-1 || p.indexOf('\0')!==-1){ res.writeHead(400); res.end(); return; }
+    { const at=EDGE.aliasTarget(rel); if(at) rel=at; }   /* v1490: x.glb.bin / x.m4a.bin / x.json.bin = the same file at a path Cloudflare stores (sw.js asks for it) */
     const ext=path.extname(rel).toLowerCase();
     const MIME={'.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.svg':'image/svg+xml','.mp4':'video/mp4','.webm':'video/webm','.json':'application/json','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.ttf':'font/ttf','.m4a':'audio/mp4','.mp3':'audio/mpeg'};   // v1124: hero voices (AAC .m4a)
     const type=MIME[ext]||'application/octet-stream';
@@ -13472,7 +13511,8 @@ const server=http.createServer((req,res)=>{
         res.end(head?undefined:buf.subarray(st,en+1)); return; }
       res.writeHead(200,{'Content-Type':type,'Content-Length':total,'Accept-Ranges':'bytes','Cache-Control':CC}); res.end(head?undefined:buf); });
     return fs.readFile(path.join(__dirname,rel),(e,buf)=>{
-      if(!e) return sendBody(req,res,buf,type,CC,rel);
+      if(!e){ const ec=edgeCacheFor(req,rel,buf); if(ec===false){ res.writeHead(404,{'Cache-Control':'no-store'}); res.end(); return; }
+        return sendBody(req,res,buf,type,ec||CC,rel); }
       remoteAsset('/'+rel).then(r=>{ if(!r){res.writeHead(404);res.end();return;} sendBody(req,res,r.buf,type||r.ct,CC,rel); });
     });
   }
@@ -13493,7 +13533,9 @@ const server=http.createServer((req,res)=>{
       'if(!(n>=1&&n<=9))n=1;try{localStorage.setItem("ew_server",String(n));}catch(e){}'+
       'location.replace("https://"+(n===1?"emberweaveheroes.com":"s"+n+".emberweaveheroes.com")+"/play"+(location.hash||""));})();</script>'); }
   // everything else (/play, /?room deep links, other paths) -> the game (local file if bundled, else GAME_URL).
-  fs.readFile(GAME_FILE,(e,buf)=>{ if(!e){ return sendBody(req,res,buf,'text/html; charset=utf-8','no-cache, must-revalidate','game'); }
+  fs.readFile(GAME_FILE,(e,buf)=>{ if(!e){
+      if(EDGE_ON && url.searchParams.get('ew_full')!=='1'){ const sp=edgeSplit(buf); if(sp) return sendBody(req,res,sp.shell,'text/html; charset=utf-8','no-cache, must-revalidate','game'); }   // v1490: the shell
+      return sendBody(req,res,buf,'text/html; charset=utf-8','no-cache, must-revalidate','game'); }
     remoteAsset('/').then(r=>{ if(!r){res.writeHead(502);res.end('Game source unavailable. Set GAME_URL to your game link.');return;}
       sendBody(req,res,r.buf,'text/html; charset=utf-8','no-cache, must-revalidate','game'); }); });
 });

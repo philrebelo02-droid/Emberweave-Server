@@ -18,6 +18,19 @@ const SHELL_CACHE = 'ember-shell-' + BUILD;   // versioned: wiped on every deplo
 const ASSET_CACHE = 'ember-assets-v1';        // persistent: survives deploys
 const SHELL = ['/play', '/', '/manifest.webmanifest', '/icon-192.png?v=lumi1', '/icon-512.png?v=lumi1', '/icon-512-maskable.png?v=lumi1', '/apple-touch-icon.png?v=lumi1', '/hero-profiles.js?v=r1263', '/hero-paths.js?v=r1263'];
 
+/* v1490 EDGE CACHE (Phil 4 Dec 2026: "Make all downloads go through either their own internet or cloudfare"). Cloudflare stores a file
+   by its extension and skips .json / .glb / .m4a / .wav (cf-cache-status DYNAMIC: every phone's copy came from the house). The server
+   answers the SAME file at <path>.bin, which Cloudflare does store, so the worker asks for that and hands the page the answer as if
+   it were the original URL (same bytes, same Content-Type). An older server without the .bin path (404) -> the original URL, as before. */
+const EDGE_ALIAS = /^\/(?:assets\/.+|lang\/[^/]+|patchnotes)\.(?:json|glb|gltf|m4a|wav)$/;
+function edgeFetch(req) {
+  const url = new URL(req.url);
+  if (url.origin !== location.origin || !EDGE_ALIAS.test(url.pathname) || req.headers.has('range')) return fetch(req);
+  if (url.pathname === '/patchnotes.json' && !url.searchParams.has('v')) return fetch(req);
+  url.pathname += '.bin';
+  return fetch(url.href, { credentials: 'same-origin', cache: req.cache === 'only-if-cached' ? 'default' : req.cache })
+    .then(res => (res && res.ok) ? res : fetch(req), () => fetch(req));
+}
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(SHELL_CACHE).then(c => c.addAll(SHELL).catch(()=>{})));
@@ -72,7 +85,7 @@ self.addEventListener('fetch', (e) => {
       const current = await cache.match(req);
       if (current) return current;
       try {
-        const response = await fetch(req);
+        const response = await edgeFetch(req);
         if (response.ok) {
           await cache.put(req, response.clone()).catch(()=>{});
           return response;
@@ -100,7 +113,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.open(ASSET_CACHE).then(c => c.match(req).then(hit => {
         if (hit && versioned) return hit;                                          // immutable: done
-        const net = fetch(req).then(res => {
+        const net = edgeFetch(req).then(res => {
           if (res && res.ok) c.put(req, res.clone()).catch(()=>{});
           return res;
         }).catch(() => hit);
@@ -108,6 +121,25 @@ self.addEventListener('fetch', (e) => {
         return net;
       }))
     );
+    return;
+  }
+
+  /* v1490: the page's code + style chunks (/b/<build>/<sha256>.js|.css) never change under their URL - cache first, kept with this
+     build's shell (wiped with it on the next deploy), so the installed app also opens offline. */
+  if (url.origin === location.origin && url.pathname.startsWith('/b/')) {
+    e.respondWith(caches.open(SHELL_CACHE).then(c => c.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res && res.ok) c.put(req, res.clone()).catch(()=>{});
+      return res;
+    }))));
+    return;
+  }
+  /* v1490: the patch notes at ?v=<build> come from Cloudflare (.bin, see edgeFetch); offline -> the last copy, as before */
+  if (url.origin === location.origin && url.pathname === '/patchnotes.json' && url.searchParams.has('v')) {
+    e.respondWith(edgeFetch(req).then(res => {
+      const copy = res.clone();
+      caches.open(SHELL_CACHE).then(c => c.put(req, copy)).catch(()=>{});
+      return res;
+    }).catch(() => caches.match(req).then(m => m || Response.error())));
     return;
   }
 

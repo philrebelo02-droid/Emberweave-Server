@@ -121,14 +121,14 @@ try {
     for (const _t0 = Date.now(); Date.now() - _t0 < 60000; ) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await new Promise(r => setTimeout(r, 150)); }   /* 11 Nov: a 60 s deadline, not an iteration count (was 100 tries) */
     // 7. COMPRESSION
     const raw = fs.readFileSync(HTML);
-    const r1 = await get('/play', { 'accept-encoding': 'gzip, deflate, br' });
+    const r1 = await get('/play?ew_full=1', { 'accept-encoding': 'gzip, deflate, br' });   /* v1490: /play is the edge shell (test_edge_cache_1490.js); the one-file page is /play?ew_full=1 */
     const ok1 = r1.s === 200 && r1.h['content-encoding'] === 'br' && /^"[\w+/=]{20,}"$/.test(r1.h.etag || '') && zlib.brotliDecompressSync(r1.b).equals(raw);
-    ck('/play goes out brotli with a content ETag and decodes to the file byte for byte (' + raw.length + ' -> ' + r1.b.length + ' bytes)', ok1, r1.s + ' ' + r1.h['content-encoding'] + ' ' + r1.h.etag);
-    const r304 = await get('/play', { 'accept-encoding': 'br', 'if-none-match': r1.h.etag });
+    ck('/play?ew_full=1 goes out brotli with a content ETag and decodes to the file byte for byte (' + raw.length + ' -> ' + r1.b.length + ' bytes)', ok1, r1.s + ' ' + r1.h['content-encoding'] + ' ' + r1.h.etag);
+    const r304 = await get('/play?ew_full=1', { 'accept-encoding': 'br', 'if-none-match': r1.h.etag });
     ck('If-None-Match with that ETag -> 304 Not Modified and no body (a launch with nothing deployed downloads nothing)', r304.s === 304 && r304.b.length === 0, r304.s + ' ' + r304.b.length);
-    const rg = await get('/play', { 'accept-encoding': 'gzip' }), rp = await get('/play', {});
+    const rg = await get('/play?ew_full=1', { 'accept-encoding': 'gzip' }), rp = await get('/play?ew_full=1', {});
     ck('gzip for a gzip-only client; identity (no Content-Encoding, the exact bytes) with no Accept-Encoding', rg.h['content-encoding'] === 'gzip' && zlib.gunzipSync(rg.b).equals(raw) && !rp.h['content-encoding'] && rp.b.equals(raw));
-    let best = r1.b.length; for (let i = 0; i < 60 && best >= r1.b.length; i++) { await new Promise(r => setTimeout(r, 500)); best = (await get('/play', { 'accept-encoding': 'br' })).b.length; }
+    let best = r1.b.length; for (let i = 0; i < 60 && best >= r1.b.length; i++) { await new Promise(r => setTimeout(r, 500)); best = (await get('/play?ew_full=1', { 'accept-encoding': 'br' })).b.length; }
     ck('the page reaches brotli quality 11 in the background (' + r1.b.length + ' -> ' + best + ' bytes, still the same ETag)', best < r1.b.length * 0.95);
     const js = await get('/hero-profiles.js', { 'accept-encoding': 'br' }), js2 = await get('/assets/anim/tiers_1141.json?v=1158', { 'accept-encoding': 'br' }), sw = await get('/sw.js', { 'accept-encoding': 'gzip' });
     ck('JS and JSON go out compressed with an ETag (hero-profiles.js, tiers_1141.json, sw.js)', js.h['content-encoding'] === 'br' && js2.h['content-encoding'] === 'br' && sw.h['content-encoding'] === 'gzip' && !!js.h.etag && !!js2.h.etag);
