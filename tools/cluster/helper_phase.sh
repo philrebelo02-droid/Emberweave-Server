@@ -1,7 +1,7 @@
 #!/bin/bash
 # helper_phase.sh - the cluster's battle-helper layout (v1490, 4 Dec 2026). REPLACES the 7 Oct phase table (phases 1-6) of
 # "Operating procedure/tools/helper_phase.sh": servers no longer open on a date, they open on their own when the open one is full
-# (FRONT_CAP player accounts, server/front-door.js), so the helper layout can no longer wait for a person to run a phase switch.
+# (FRONT_CAP players online, held 60 s, server/front-door.js), so the helper layout can no longer wait for a person to run a phase switch.
 # ONE layout, written once, that stays right at every opening:
 #
 # Phil, 4 Dec 2026 (today's orders):
