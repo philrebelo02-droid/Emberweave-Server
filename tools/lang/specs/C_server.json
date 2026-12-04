@@ -626,7 +626,12 @@
   "err.at_most_heroes": "At most {n} heroes.",
   "err.the_aether_vault_climbs_on": "The Aether Vault climbs on its own ladder.",
   "err.result_must_be_true_or_false": "Result must be true or false.",
-  "err.raid_next_boss_at_reset": "The next raid boss arrives at the daily reset."
+  "err.raid_next_boss_at_reset": "The next raid boss arrives at the daily reset.",
+  "err.guild_join_cooldown": "Guild join cooldown.",
+  "err.castle_waiting_to_relocate": "The castle is waiting to relocate.",
+  "err.no_more_resource_buys_today": "No more resource buys today.",
+  "err.resource_offer_changed": "Resource offer changed.",
+  "err.research_changed_open_academy": "Research changed. Open the Academy again."
  },
  "edits": []
 }
