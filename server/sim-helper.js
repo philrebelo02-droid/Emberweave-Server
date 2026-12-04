@@ -38,6 +38,17 @@ const cfg = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
 if (typeof cfg.key !== 'string' || cfg.key.length < 24) { console.error('sim-helper: config needs a key of 24+ characters'); process.exit(2); }
 const PORT = +cfg.port || 8890, HOST = cfg.host || '0.0.0.0', KEY = Buffer.from(cfg.key);
 const cpus = os.cpus().length;
+/* v1491 SIGN-IN HASHES (Phil 4 Dec 2026: "Increase the amount of players we can do if possible ... Less lag for players also"): a helper
+   whose config has `hash` (a number of hashes at once, or true = all cores but one) also works out password hashes for its servers
+   when their own hash slots are full - the same PBKDF2 (server/hash-wire.js), sealed both ways under its key, nothing kept or logged.
+   No `hash` = no hashing (the default: a machine is only given passwords when its owner opts it in). Its own thread pool is sized
+   for it here, before anything uses the pool. */
+const HASH_WIRE = require('./hash-wire.js');
+let HASH_SLOTS = cfg.hash === true ? Math.max(1, cpus - 1) : Math.max(0, Math.min(cpus, Math.floor(+cfg.hash || 0)));
+if (HASH_SLOTS && !HASH_WIRE.selfTest()) { console.error('sim-helper: PBKDF2 self-test failed - no sign-in hashing on this machine'); HASH_SLOTS = 0; }
+if (HASH_SLOTS && !process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = String(Math.max(4, HASH_SLOTS + 2));
+let hashInFlight = 0;
+const hashStats = { hashes: 0, hashRefusedBusy: 0, hashBad: 0, hashErrors: 0, hashMsTotal: 0 };
 const shareWorkers = cfg.share ? Math.max(1, Math.round(cpus * Math.min(1, +cfg.share))) : 0;
 const basePriority = cfg.nice !== undefined ? +cfg.nice : os.constants.priority.PRIORITY_LOW;
 const MODES = {
@@ -104,6 +115,27 @@ setInterval(() => { try { if (require('./sim-host.js').fingerprint(GAME) !== FP)
 
 function keyOk(req) { const k = Buffer.from(String(req.headers['x-helper-key'] || '')); return k.length === KEY.length && crypto.timingSafeEqual(k, KEY); }
 function reply(res, code, obj) { const b = JSON.stringify(obj); res.writeHead(code, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(b) }); res.end(b); }
+/* v1491: a sign-in hash. 503 = not now (the server hashes it itself): hashing off, another server's, this machine busy (its own game
+   server strained or the rest of the machine over its busy limit) or every hash slot taken. The answer names the job it answers. */
+const hashBusy = () => homeStrained || others > MODES[mode].busy || hashInFlight >= HASH_SLOTS;
+function hashRoute(req, res) {
+  if (!HASH_SLOTS) { req.resume(); return reply(res, 404, { error: 'not found' }); }
+  if (!keyOk(req)) { stats.refusedKey++; req.resume(); return reply(res, 401, { error: 'key' }); }
+  let body = '', size = 0;
+  req.on('data', d => { size += d.length; if (size > 64 * 1024) { req.destroy(); return; } body += d; });
+  req.on('end', () => {
+    let msg, job; try { msg = JSON.parse(body); } catch (e) { return reply(res, 400, { error: 'json' }); }
+    if (!serves(msg.from)) return reply(res, 503, { busy: true, serves: SERVE });
+    if (hashBusy()) { hashStats.hashRefusedBusy++; return reply(res, 503, { busy: true }); }
+    try { job = HASH_WIRE.open(cfg.key, 'job', msg.sealed); } catch (e) { hashStats.hashBad++; return reply(res, 400, { error: 'sealed' }); }
+    if (!HASH_WIRE.jobOk(job)) { hashStats.hashBad++; return reply(res, 400, { error: 'job' }); }
+    hashInFlight++; const t0 = Date.now();
+    HASH_WIRE.pbkdf2Job(job.pass, job.salt, job.iters, (e, key) => { hashInFlight--;
+      if (e) { hashStats.hashErrors++; return reply(res, 503, { busy: true }); }
+      hashStats.hashes++; hashStats.hashMsTotal += Date.now() - t0;
+      reply(res, 200, { sealed: HASH_WIRE.seal(cfg.key, 'ans', { n: job.n, hash: key.toString('hex') }) }); });
+  });
+}
 const METHODS = new Set(['auto', 'campaign', 'raid', 'replay', 'worldtree', 'line']);   // v1129: World Tree and Skyfall fights (sim-worker.js)
 
 const server = http.createServer((req, res) => {
@@ -111,8 +143,10 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && route === '/health') {
     if (/(^|&)war=major(&|$)/.test(query || '') && ROLE === 'pc') askMajor();   // major mode is the PC's (v1040); cluster roles are fixed
     return reply(res, 200, { ok: true, fp: FP, role: ROLE, serves: SERVE, mode, priority: os.getPriority(0), limit: MODES[mode].workers, busy: busy(),
-      homeStrained, others: +others.toFixed(2), ready: pool.stats.ready, size: POOL_SIZE, inFlight, ...stats });
+      homeStrained, others: +others.toFixed(2), ready: pool.stats.ready, size: POOL_SIZE, inFlight, ...stats,
+      hash: HASH_SLOTS, hashInFlight, hashBusy: hashBusy(), ...hashStats });   // v1491
   }
+  if (req.method === 'POST' && route === '/hash') return hashRoute(req, res);   // v1491
   if (req.method !== 'POST' || route !== '/battle') return reply(res, 404, { error: 'not found' });
   if (!keyOk(req)) { stats.refusedKey++; req.resume(); return reply(res, 401, { error: 'key' }); }
   let body = '', size = 0;
@@ -132,4 +166,4 @@ const server = http.createServer((req, res) => {
 });
 server.listen(PORT, HOST, () => console.log('sim-helper (' + ROLE + ', serves ' + (SERVE === 'any' ? 'any server' : 'server ' + SERVE.join('+')) + '): ' + POOL_SIZE
   + ' battle workers (normal ' + MODES.normal.workers + ' at once, priority ' + MODES.normal.priority + '; major ' + MODES.major.workers + ') on ' + HOST + ':' + PORT
-  + ', engine ' + FP.slice(0, 12)));
+  + ', engine ' + FP.slice(0, 12) + (HASH_SLOTS ? ', ' + HASH_SLOTS + ' sign-in hashes at once' : '')));

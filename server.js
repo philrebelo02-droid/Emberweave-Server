@@ -528,17 +528,50 @@ const PBKDF2_ITERS=210000;
 const HASH_CONCURRENCY=Math.max(1, parseInt(process.env.HASH_CONCURRENCY||'0',10) || Math.max(2, Math.min(4, (()=>{ const os=require('os'); return (typeof os.availableParallelism==='function')?os.availableParallelism():os.cpus().length; })()>>1)));
 const HASH_STATS={ n:0, failed:0, running:0, queued:0, maxQueued:0, maxWaitMs:0, lastMs:0, maxMs:0, concurrency:HASH_CONCURRENCY };
 const _hashQ=[];
+/* v1491 SIGN-IN HASHES ON THE HELPERS (Phil 4 Dec 2026: "Increase the amount of players we can do if possible ... Less lag for players
+   also"). The S1 copy run of 4 Dec topped out at ~34 password sign-ins / new accounts a second (HASH_CONCURRENCY 4 x ~117 ms per
+   210k hash): 3,000 sign-ins in a minute waited up to 27 s. The hash itself is unchanged (same salt, iterations, length, digest) and
+   is still never on the main thread. What changed: when every local slot is busy, a hash goes to a battle helper that OFFERS hashing
+   (its config `hash`; server/sim-helper.js /hash) and has a free hash slot - sealed both ways under that helper's key
+   (server/hash-wire.js: AES-256-GCM, nothing readable on the LAN, the answer bound to its job). A refusal, an error or a timeout puts
+   the job back at the FRONT of the local queue, so a helper can only make a hash sooner, never different or missing. Every
+   HASH_SPOT_EVERY-th helper answer is worked out again here when a local slot is free; a different answer stops that helper's hashing
+   for good (logged). Order: local slot free -> local; else helper slot free -> helper; else wait in line (oldest first). */
+const HASH_SPOT_EVERY=Math.max(1,+(process.env.HASH_SPOT_EVERY||50));
+Object.assign(HASH_STATS,{ remote:0, remoteDone:0, remoteFailed:0, spotChecked:0, spotMismatch:0, remoteMaxMs:0 });
+function _hashLocal(job){ HASH_STATS.running++; const t0=Date.now(); if(t0-job.qt>HASH_STATS.maxWaitMs) HASH_STATS.maxWaitMs=t0-job.qt;
+  let fin=false;
+  const done=(e, key)=>{ if(fin) return; fin=true; HASH_STATS.running--; const ms=Date.now()-t0; HASH_STATS.lastMs=ms; if(ms>HASH_STATS.maxMs) HASH_STATS.maxMs=ms;
+    _hashPump();
+    if(e){ HASH_STATS.failed++; job.reject(e); } else { HASH_STATS.n++; job.resolve(key.toString('hex')); } };
+  try{ crypto.pbkdf2(job.pass, job.salt, job.iters, 32, 'sha256', done); }catch(e){ done(e); } }   // a bad pass/salt type throws here, as pbkdf2Sync did
+function _hashPool(){ try{ return (typeof _SIM_POOL!=='undefined'&&_SIM_POOL&&typeof _SIM_POOL.runHash==='function')?_SIM_POOL:null; }catch(e){ return null; } }   // never starts a pool just for this
+let _hashHooked=false;
+function _hashRemote(job){
+  const pool=_hashPool(); if(!pool) return false;
+  if(!_hashHooked&&typeof pool.onFree==='function'){ _hashHooked=true; pool.onFree(_hashPump); }   // a helper came back: waiting hashes go
+  if(typeof job.pass!=='string'||typeof job.salt!=='string'||!Number.isInteger(job.iters)||job.iters<1000||!pool.hashRoom()) return false;   // only the shapes the server makes go out
+  HASH_STATS.remote++; const t0=Date.now(); if(t0-job.qt>HASH_STATS.maxWaitMs) HASH_STATS.maxWaitMs=t0-job.qt;
+  pool.runHash(job.pass, job.salt, job.iters).then(({hash:hex,url})=>{ HASH_STATS.remoteDone++; HASH_STATS.n++; const ms=Date.now()-t0; if(ms>HASH_STATS.remoteMaxMs) HASH_STATS.remoteMaxMs=ms;
+      job.resolve(hex);
+      if(HASH_STATS.remoteDone%HASH_SPOT_EVERY===0&&HASH_STATS.running<HASH_CONCURRENCY&&!_hashQ.length){   // the spot check: only on a free local slot
+        _hashLocal({ pass:job.pass, salt:job.salt, iters:job.iters, qt:Date.now(), resolve:mine=>{ HASH_STATS.spotChecked++;
+          if(mine!==hex){ HASH_STATS.spotMismatch++; pool.hashDisable(url); console.error('sign-in hash helper '+url+' gave a different hash - not used for hashing again'); } }, reject:()=>{} }); } },
+    ()=>{ HASH_STATS.remoteFailed++; _hashQ.unshift(job); HASH_STATS.queued=_hashQ.length; })
+    .finally(_hashPump);
+  return true; }
+function _hashPump(){
+  while(_hashQ.length){
+    if(HASH_STATS.running<HASH_CONCURRENCY){ _hashLocal(_hashQ.shift()); continue; }
+    if(_hashRemote(_hashQ[0])){ _hashQ.shift(); continue; }
+    break; }
+  HASH_STATS.queued=_hashQ.length; }
 function hashPassAsync(pass, salt, iters){
   return new Promise((resolve, reject)=>{
-    const qt=Date.now();
-    const run=()=>{ HASH_STATS.running++; const t0=Date.now(); if(t0-qt>HASH_STATS.maxWaitMs) HASH_STATS.maxWaitMs=t0-qt;
-      let fin=false;
-      const done=(e, key)=>{ if(fin) return; fin=true; HASH_STATS.running--; const ms=Date.now()-t0; HASH_STATS.lastMs=ms; if(ms>HASH_STATS.maxMs) HASH_STATS.maxMs=ms;
-        const nx=_hashQ.shift(); HASH_STATS.queued=_hashQ.length; if(nx) nx();
-        if(e){ HASH_STATS.failed++; reject(e); } else { HASH_STATS.n++; resolve(key.toString('hex')); } };
-      try{ crypto.pbkdf2(pass, salt, iters||60000, 32, 'sha256', done); }catch(e){ done(e); } };   // a bad pass/salt type throws here, as pbkdf2Sync did
-    if(HASH_STATS.running<HASH_CONCURRENCY) run();
-    else { _hashQ.push(run); HASH_STATS.queued=_hashQ.length; if(_hashQ.length>HASH_STATS.maxQueued) HASH_STATS.maxQueued=_hashQ.length; } }); }
+    const job={ pass, salt, iters:iters||60000, qt:Date.now(), resolve, reject };
+    if(!_hashQ.length&&HASH_STATS.running<HASH_CONCURRENCY) return _hashLocal(job);
+    if(!_hashQ.length&&_hashRemote(job)) return;
+    _hashQ.push(job); HASH_STATS.queued=_hashQ.length; if(_hashQ.length>HASH_STATS.maxQueued) HASH_STATS.maxQueued=_hashQ.length; _hashPump(); }); }
 async function makeCredAsync(pass){ const salt=crypto.randomBytes(16).toString('hex'); return { salt, iters:PBKDF2_ITERS, hash:await hashPassAsync(pass,salt,PBKDF2_ITERS) }; }
 async function checkPassAsync(u,pass){ try{ const a=Buffer.from(u.hash||'','hex'), b=Buffer.from(await hashPassAsync(pass||'',u.salt,u.iters),'hex');
   return a.length===b.length && crypto.timingSafeEqual(a,b); }catch(e){ return false; } }   // RE-AUDIT: constant-time compare
@@ -2914,8 +2947,11 @@ const _etFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12
    so a tournament's schedule carried the millisecond it happened to be created at, and two
    computations of the same week disagreed by up to 999ms. The audit measured 1-33ms of drift
    across ten weeks. */
-function etOffsetMs(t){ const g={}; for(const p of _etFmt.formatToParts(new Date(t))) g[p.type]=p.value;
-  return Math.floor(t/1000)*1000-Date.UTC(+g.year,+g.month-1,+g.day,(+g.hour)%24,+g.minute,+g.second); }
+/* v1491 (war profile 4 Dec 2026: Intl formatToParts here was ~1% of the main thread - nyDayKey runs it on most requests): the New York
+   offset only changes on a whole UTC hour (every New York change of time is a whole hour, at 2:00 local), so it is worked out once per
+   UTC hour and kept (a small table on the function itself, so the two lines still stand alone). Same answer for every t. */
+function etOffsetMs(t){ const h=Math.floor(t/3600000), c=etOffsetMs._c||(etOffsetMs._c=new Map()); let v=c.get(h); if(v===undefined){ const g={}; for(const p of _etFmt.formatToParts(new Date(t))) g[p.type]=p.value;
+  v=Math.floor(t/1000)*1000-Date.UTC(+g.year,+g.month-1,+g.day,(+g.hour)%24,+g.minute,+g.second); if(c.size>256) c.clear(); c.set(h,v); } return v; }
 /* v1065 (Phil 8 Oct: "0900 always"): the game day runs 09:00 -> 09:00 New York time for EVERY daily reset - the server counted
    midnight while the screens counted 09:00, so for 9 hours a night they disagreed. A key is the NY date of (t - 9 h). */
 const GAME_DAY_START_MS=9*3600000;
@@ -5203,7 +5239,7 @@ const DURABLE_USER_POLICIES=Object.freeze({
   'world-siege':{related:true,fields:['worldSieges']}   // v1235: a siege march / result; a seize writes the shared holder table. v1237: related = the garrison owners a won siege sends home
 });
 function durableCommit(user,key,fn,opts={}){
-  function finish(draft,receipts,extra,related,diagnostics,legacyTag){
+  function finish(draft,receipts,extra,related,diagnostics,legacyTag,subs){
     /* v1037: `receipts` is either the whole receipt table (old callers) or an OVERLAY - an object whose prototype is the live
        table and whose own keys are the new receipts. An overlay is applied key by key (O(1)); expired receipts are pruned in
        place at most once a minute (every lookup checks the 24 h limit itself). */
@@ -5217,12 +5253,15 @@ function durableCommit(user,key,fn,opts={}){
       const ids=[user.id,...related.map(o=>o.id)], prevI=DB.idem||{}, prevKeys=[];
       /* v1127: the shared pieces this commit changes - its staged stores, and 'idem' when a receipt is not a player's (or the
          hourly prune ran); a whole receipt table handed in (not an overlay) is not known piece by piece: every piece is compared */
-      let pieces=Object.keys(extra); if(pruned) pieces.push('idem');
+      /* v1491: an extra field named in subs changed only in those keys - the save is told the keys (_dpk), not the whole piece */
+      const subOf=k=>subs&&Object.prototype.hasOwnProperty.call(subs,k)&&Array.isArray(subs[k])&&typeof _store!=='undefined'&&_store.split;
+      let pieces=Object.keys(extra).filter(k=>!subOf(k)); if(pruned) pieces.push('idem');
       const coreReceipt=k=>{ const c=k.indexOf(':'); return !(c>0&&Object.prototype.hasOwnProperty.call(DB.users,k.slice(0,c))); };
       if(overlay){ if(!DB.idem) DB.idem={};
         for(const k of Object.keys(receipts)){ typeof _rkn==='function'&&_rkn(k); prevKeys.push([k,Object.prototype.hasOwnProperty.call(DB.idem,k),DB.idem[k]]); const c=k.indexOf(':'); if(c>0) ids.push(k.slice(0,c)); if(coreReceipt(k)) pieces.push('idem'); } }
       else { if(receipts!==prevI) pieces=null; for(const k in receipts) if(prevI[k]!==receipts[k]){ const c=k.indexOf(':'); if(c>0) ids.push(k.slice(0,c)); } }   // v1037
       _adoptUser(user.id,draft);for(const other of related)_adoptUser(other.id,other);Object.assign(DB,extra);
+      for(const k of Object.keys(extra)) if(subOf(k)) for(const sk of subs[k]) _dpk(k,sk);   // v1491
       if(overlay) Object.assign(DB.idem,receipts); else DB.idem=receipts;
       _holdReply(_joinBatch(()=>{
         for(const [id,u] of prevUsers){ if(u===undefined) delete DB.users[id]; else _adoptUser(id,u); }
@@ -5243,13 +5282,13 @@ function durableCommit(user,key,fn,opts={}){
   }
   // Internal preplanned compatibility path; no route accepts these options from clients.
   // Keeps old transaction whitelists, related-account atomicity and exact error replies.
-  if(opts?.prepared){const {draft,receipts,tag,related=[],extra=null}=opts.prepared;
+  if(opts?.prepared){const {draft,receipts,tag,related=[],extra=null,subs=null}=opts.prepared;
     const policy=Object.prototype.hasOwnProperty.call(DURABLE_USER_POLICIES,tag)?DURABLE_USER_POLICIES[tag]:null;if(!policy)throw Error('Unknown durable user transaction');
     if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'World storage restore pending.'};
     if(related.length&&!policy.related)throw Error('Related accounts require world-war transaction');
     if(extra&&(!policy.fields||Object.keys(extra).some(k=>!policy.fields.includes(k))))throw Error(tag==='quest-chain'?'Invalid quest diagnostic fields':'Invalid settlement fields');
     for(const other of related)if(!other||typeof other.id!=='string'||other.id===user.id||!DB.users[other.id])throw Error('Invalid related world account');
-    return finish(draft,receipts,extra||{},related,[],tag);
+    return finish(draft,receipts,extra||{},related,[],tag,subs);
   }
   // Trusted synchronous migration contract: mutate only draft/declared staged fields.
   // Never write raw DB or another live user in fn; shared/cross-user routes need a
@@ -5292,12 +5331,17 @@ const _STAGED=Symbol('staged'), ATTACK_COPY_STATS={accounts:0,fieldsCopied:0,byt
 function _stageValue(v,depth){
   if(depth>0&&v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.toJSON!=='function'){ const pr=Object.getPrototypeOf(v); if(pr===Object.prototype||pr===null) return _stageAccount(v,depth-1); }
   const s=JSON.stringify(v); ATTACK_COPY_STATS.fieldsCopied++; ATTACK_COPY_STATS.bytesCopied+=s?s.length:0; return s===undefined?undefined:JSON.parse(s); }
+/* v1491: war mail (pvpMail, up to 200 reports, each with its fight - 100+ KB on a war player) is copied as a new list of the SAME report
+   objects: a planner only adds reports (push) and trims the list (slice) and never changes a report, so the commit is what a whole
+   copy would have been, without copying every past fight on each landing (~8% of the main thread in the 4 Dec war profile). */
+const _STAGE_SHALLOW=new Set(['pvpMail']);
+function _stageShallow(v){ ATTACK_COPY_STATS.shallow=(ATTACK_COPY_STATS.shallow|0)+1; return v.slice(); }
 function _stageAccount(live,depth){
   const out={}, copied=new Map(), touched=new Set();
   Object.defineProperty(out,_STAGED,{value:{live,copied,touched},enumerable:false});
   for(const k of Object.keys(live)){ const v=live[k]; if(v===undefined||typeof v==='function'||typeof v==='symbol') continue;   // a JSON copy leaves these out too
     Object.defineProperty(out,k,{enumerable:true,configurable:true,
-      get(){ if(!touched.has(k)){ touched.add(k); copied.set(k,_stageValue(v,depth)); } return copied.get(k); },
+      get(){ if(!touched.has(k)){ touched.add(k); copied.set(k,(depth===1&&_STAGE_SHALLOW.has(k)&&Array.isArray(v))?_stageShallow(v):_stageValue(v,depth)); } return copied.get(k); },
       set(nv){ touched.add(k); copied.set(k,nv); }}); }
   return out; }
 function _unstage(o){ const S=o&&typeof o==='object'?o[_STAGED]:null; if(!S) return o;
@@ -5318,6 +5362,42 @@ function _usersOverlay(base,over){ const gone=new Set(), own=k=>Object.prototype
     ownKeys(t){ const ks=Reflect.ownKeys(t).filter(k=>!gone.has(k)); for(const k of Reflect.ownKeys(over)) if(!ks.includes(k)) ks.push(k); return ks; },
     getOwnPropertyDescriptor(t,k){ if(own(k)) return {value:over[k],writable:true,enumerable:true,configurable:true}; if(gone.has(k)) return undefined; return Reflect.getOwnPropertyDescriptor(t,k); },
     defineProperty(t,k,d){ over[k]=d.value; gone.delete(k); return true; } }); }
+/* v1491 WAR WATCH COPIED ENTRY BY ENTRY (Phil 4 Dec 2026: "Increase the amount of players we can do if possible ... Less lag for players
+   also"; S1 copy run 4 Dec: 11 landings/s on top of 2,000 players waited 2-4 s, 27/s 12 s and 11% errors, main thread 87 -> 99%). Every
+   city landing JSON-copied the WHOLE war watch (DB.watch: every player's last 20 attacks - 724 KB on the copy's start world, growing in a
+   war) to add one line to the attacker's own entry, committed it as a new whole object, and the save then stringified and diffed the
+   whole watch again. The planner now sees a view of the watch that copies (the same JSON round trip) only the entries it reads or
+   writes; the commit is the live watch with exactly those entries replaced (a shallow copy - the untouched entries are the same
+   objects, never read, so never changed), and the save is told those entries only (a per-entry patch, as the planner's own
+   _dpk('watch', id) mark already named). Same watch, same save content, same fight - tests/test_war_watch_1491.js. */
+const _KEYED=Symbol('keyedStage'), _KEYED_GONE=Symbol('gone');
+function _stageKeyed(live){
+  const base=(live&&typeof live==='object'&&!Array.isArray(live))?live:{}, over=new Map(), readded=new Set();
+  const ownBase=k=>Object.prototype.hasOwnProperty.call(base,k);
+  const absent=k=>over.has(k)?over.get(k)===_KEYED_GONE:!ownBase(k);
+  const put=(k,v)=>{ if(absent(k)){ over.delete(k); if(ownBase(k)) readded.add(k); } over.set(k,v); };   // a new (or re-added) key goes to the end, as on a plain object
+  const read=k=>{ if(over.has(k)){ const v=over.get(k); return v===_KEYED_GONE?undefined:v; }
+    if(ownBase(k)){ const s=JSON.stringify(base[k]), c=s===undefined?undefined:JSON.parse(s); over.set(k,c); ATTACK_COPY_STATS.watchEntries=(ATTACK_COPY_STATS.watchEntries|0)+1; return c; }
+    return undefined; };
+  const S={ base, over,
+    keys(){ return [...over.keys()]; },
+    /* the committed watch: the live one as it is NOW (planning is synchronous, so it is the base) with these entries applied, in the
+       key order a whole copy would have had (a deleted and re-added entry moves to the end, as on a plain object) */
+    commit(now){ const cur=(now&&typeof now==='object')?now:{}, out={};
+      for(const k of Object.keys(cur)){ if(over.has(k)){ const v=over.get(k); if(v===_KEYED_GONE||readded.has(k)) continue; if(v!==undefined) out[k]=v; } else out[k]=cur[k]; }
+      for(const [k,v] of over) if(v!==_KEYED_GONE&&v!==undefined&&(!Object.prototype.hasOwnProperty.call(cur,k)||readded.has(k))) out[k]=v;
+      return out; } };
+  return new Proxy({},{
+    get(t,k){ if(k===_KEYED) return S; if(typeof k==='symbol') return Reflect.get(Object.prototype,k); const v=read(k); if(v!==undefined||over.has(k)||ownBase(k)) return v; return Reflect.get(Object.prototype,k); },
+    set(t,k,v){ if(typeof k==='symbol') return false; put(k,v); return true; },
+    deleteProperty(t,k){ if(typeof k==='symbol') return true; over.delete(k); over.set(k,_KEYED_GONE); readded.delete(k); return true; },
+    has(t,k){ if(typeof k==='symbol') return false; if(over.has(k)) return over.get(k)!==_KEYED_GONE; return ownBase(k)||(k in Object.prototype); },
+    ownKeys(){ const ks=[]; for(const k of Object.keys(base)){ if(over.has(k)&&(over.get(k)===_KEYED_GONE||readded.has(k))) continue; ks.push(k); }
+      for(const [k,v] of over) if(v!==_KEYED_GONE&&(!ownBase(k)||readded.has(k))) ks.push(k); return ks; },
+    getOwnPropertyDescriptor(t,k){ if(typeof k==='symbol') return undefined; if(over.has(k)?over.get(k)===_KEYED_GONE:!ownBase(k)) return undefined;
+      return { value:read(k), writable:true, enumerable:true, configurable:true }; },
+    defineProperty(t,k,d){ if(typeof k==='symbol') return false; put(k,d.value); return true; },
+    getPrototypeOf(){ return Object.prototype; } }); }
 function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extraIds = guild allies whose stationed Defend squads may fight (and be wounded) here */
   const now=Date.now(),prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
@@ -5328,7 +5408,7 @@ function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extr
   /* v1037: the four shared stores are copied the first time the battle reads or writes them (was: deep-copied on every attack,
      ~20 ms on Server 2 under the war load). One that is never touched is not part of the commit - it is unchanged. */
   for(const f of ['watch','feedback','reports','meta']) Object.defineProperty(staged,f,{enumerable:true,configurable:true,
-    get(){ if(!Object.prototype.hasOwnProperty.call(lazy,f)) lazy[f]=JSON.parse(JSON.stringify(DB[f]||(f==='feedback'||f==='reports'?[]:{}))); return lazy[f]; },
+    get(){ if(!Object.prototype.hasOwnProperty.call(lazy,f)) lazy[f]=f==='watch'?_stageKeyed(DB.watch):JSON.parse(JSON.stringify(DB[f]||(f==='feedback'||f==='reports'?[]:{}))); return lazy[f]; },   /* v1491: the watch entry by entry */
     set(v){ lazy[f]=v; }});
   if(DB.users[defId]&&defId!==user.id){const defender=_stageAccount(DB.users[defId],1);ATTACK_COPY_STATS.accounts++;staged.users[defId]=defender;related.push(defender);}   /* v1127 */
   for(const xid of extraIds||[]) if(DB.users[xid]&&xid!==user.id&&xid!==defId&&!related.some(r=>r.id===xid)){const ally=_stageAccount(DB.users[xid],1);ATTACK_COPY_STATS.accounts++;staged.users[xid]=ally;related.push(ally);}
@@ -5348,8 +5428,10 @@ function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extr
   finally{_worldSettlementPlanning=null;}
   if(!reply?.ok)return reply;
   const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
-  const extra={...lazy};   // v1037: only the stores the battle touched
-  const out=durableUserCommit(user,_unstage(actor),receipts,'world-city-settlement',related.map(_unstage),extra);   /* v1127: the committed accounts are plain objects */
+  const extra={...lazy}, subs={};   // v1037: only the stores the battle touched
+  if(Object.prototype.hasOwnProperty.call(extra,'watch')){ const W=extra.watch&&extra.watch[_KEYED];   /* v1491: the touched entries on the live watch; the save is told them by name */
+    if(W){ const ks=W.keys(); if(!ks.length) delete extra.watch; else { extra.watch=W.commit(DB.watch); subs.watch=ks; } } }
+  const out=durableUserCommit(user,_unstage(actor),receipts,'world-city-settlement',related.map(_unstage),extra,subs);   /* v1127: the committed accounts are plain objects */
   if(out.ok)for(const message of diagnostics)console.log(message);
   return out.ok?reply:out;
 }
@@ -5377,8 +5459,8 @@ function questChainDurable(user,rid){
   if(saved.ok)for(const message of diagnostics)console.log(message);
   return saved.ok?reply:saved;
 }
-function durableUserCommit(user,draft,receipts,tag,related=[],extra=null){
-  return durableCommit(user,null,null,{prepared:{draft,receipts,tag,related,extra}});
+function durableUserCommit(user,draft,receipts,tag,related=[],extra=null,subs=null){   /* v1491: subs = {field: [keys]} - an extra field whose change is exactly these keys */
+  return durableCommit(user,null,null,{prepared:{draft,receipts,tag,related,extra,subs}});
 }
 function worldLocation(u){
   if(!u||u.isNpc) return null;   /* v1080 (scan 2 #4): an arena bot has no castle - asking used to give the bot a player ledger (ensureLedger) and drop its ladder power for good */
@@ -6116,8 +6198,13 @@ function worldMoveDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'World move storage restore pending.'};
-  const draft=JSON.parse(JSON.stringify(user)),reply=fn(draft);
+  /* v1491 (war profile 4 Dec 2026: every march start JSON-copied the WHOLE account - war mail with its fights is 100+ KB - ~8% of the
+     main thread at 20 marches/s): the planner gets the v1127 copy-on-first-touch view, as a landing does (tests/test_attack_copy.js);
+     the commit is its touched fields' copies with the untouched originals. */
+  const staged=_stageAccount(user,1); ATTACK_COPY_STATS.moves=(ATTACK_COPY_STATS.moves|0)+1;
+  const reply=fn(staged);
   if(!reply?.ok)return reply;
+  const draft=_unstage(staged);
   const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
   const committed=durableCommit(user,null,null,{prepared:{draft,receipts,tag:'world-move'}});
   if(!committed.ok)return committed;
