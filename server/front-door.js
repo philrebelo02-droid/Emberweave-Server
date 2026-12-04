@@ -4,13 +4,16 @@
    to that"). Replaces the v1130 rule (new players went to the first server under 1,500 ACTIVE players, every server listed).
 
    - The servers are an ORDERED list (S1, S2, S3 ...). Exactly ONE of them is OPEN to new players at a time.
-   - A server is full when it holds CAP player accounts (env FRONT_CAP, default 2000 - the one setting; the load test sets the real
-     number). Counted: accounts that play on that server (bots, test accounts, admins, LT- load-test accounts and guests linked to an
-     account are left out). Online players never count.
+   - A server is full when CAP players are ONLINE on it at the same time, held for the whole hold window (env FRONT_CAP, default
+     2000 - the one setting; the load test sets the real number. FRONT_HOLD_MS, default 60 s). Phil, 4 Dec 2026 (later the same day):
+     "I'm thinking 1500 online players, actively online not signed up" / "I want 2000 per server". Online = the server's own "online"
+     (a player whose signed-in requests reached it in the last 5 minutes - the dev panel's Online now), bots, test accounts, admins and
+     LT- load-test accounts left out. HELD = the lowest online count seen over the last FRONT_HOLD_MS (holdTracker below), so one
+     spike never opens a server. Player ACCOUNTS are still counted and shown (status, admin), but no longer open anything.
    - When the open server's count reaches the cap, the NEXT server opens on its own. It never goes back: a server that has opened
      stays opened (the "open" mark only moves forward), so a few deleted accounts never reopen a full server and new players never
      flip back and forth.
-   - Every game server runs this decider and polls the others' /api/front/status (accounts + the open mark each one holds). The open
+   - Every game server runs this decider and polls the others' /api/front/status (online, held, accounts + the open mark each holds). The open
      mark is the furthest any server has seen, so Server 1 being down never loses it and every server agrees within one poll.
    - Placement for a NEW player (a fresh install): the open server. If it does not answer, the newest server before it that does
      (a full server takes a few more rather than a later server opening early); nothing answers -> null (the client keeps
@@ -38,9 +41,10 @@ function parseServers(spec, defCap) {
 function defaultServers(defCap) {
   return parseServers(Object.keys(DEFAULT_URLS).map(id => id + '|' + DEFAULT_URLS[id]).join(','), defCap);
 }
-/* a count is known when it answered ok, is a number, and is fresh (read within staleMs and the server says it is fresh) */
+/* a count is known when it answered ok, its held online count is a number, and it is fresh (read within staleMs and the server says
+   it is fresh) */
 function known(st, now, staleMs) {
-  return !!st && st.ok === true && typeof st.accounts === 'number' && Number.isFinite(st.accounts) && st.accounts >= 0
+  return !!st && st.ok === true && typeof st.held === 'number' && Number.isFinite(st.held) && st.held >= 0
     && typeof st.gotAt === 'number' && now - st.gotAt <= staleMs && (+st.ageMs || 0) <= staleMs;
 }
 function indexOf(list, id) { return id === undefined || id === null ? -1 : list.findIndex(s => s.id === String(id)); }
@@ -51,14 +55,15 @@ function openIndex(list, statuses, saved, now, staleMs) {
   let i = Math.max(0, indexOf(list, saved));
   for (const st of statuses.values()) if (st && st.ok === true) i = Math.max(i, indexOf(list, st.open));
   while (i < list.length - 1) { const st = statuses.get(list[i].id);
-    if (known(st, now, staleMs) && st.accounts >= list[i].cap) i++; else break; }
+    if (known(st, now, staleMs) && st.held >= list[i].cap) i++; else break; }
   return i;
 }
 function pick(list, statuses, saved, now, staleMs) {
   staleMs = num(staleMs, DEFAULT_STALE_MS);
   const oi = openIndex(list, statuses, saved, now, staleMs);
   const rows = list.map((s, i) => { const st = statuses.get(s.id), k = known(st, now, staleMs);
-    return { id: s.id, state: i < oi ? 'full' : i === oi ? 'open' : 'closed', up: k, accounts: k ? st.accounts : null, cap: s.cap }; });
+    return { id: s.id, state: i < oi ? 'full' : i === oi ? 'open' : 'closed', up: k, online: k ? (st.online == null ? st.held : st.online) : null,
+      held: k ? st.held : null, accounts: k && typeof st.accounts === 'number' ? st.accounts : null, cap: s.cap }; });
   const open = oi >= 0 ? list[oi].id : null;
   let server = null, reason = 'no server';
   if (oi >= 0 && rows[oi].up) { server = open; reason = 'the open server'; }
@@ -67,7 +72,20 @@ function pick(list, statuses, saved, now, staleMs) {
   return { server, open, reason, rows };
 }
 
-/* The live decider. opts: servers, selfId, selfCount() -> {accounts, ageMs}, loadOpen() -> saved id, saveOpen(id, from) (called when
+/* "Held for the whole window": samples (time, online) go in; held(t) is the LOWEST online count seen from t - holdMs to t (the
+   sample in force at the window's start included), or 0 until the server has watched a whole window (a just-started server never
+   opens the next one on its first reading). */
+function holdTracker(holdMs) {
+  holdMs = num(holdMs, 60000);
+  const xs = [];
+  function add(t, n) { xs.push({ t, n: Math.max(0, +n || 0) });
+    while (xs.length > 1 && xs[1].t <= t - holdMs) xs.shift(); }   // keep one sample at or before the window's start
+  function held(t) { if (!xs.length || xs[0].t > t - holdMs) return 0;
+    let m = Infinity; for (const x of xs) if (x.t <= t) m = Math.min(m, x.n); return m === Infinity ? 0 : m; }
+  return { add, held, holdMs, get samples() { return xs.length; } };
+}
+
+/* The live decider. opts: servers, selfId, selfCount() -> {online, held, accounts, ageMs}, loadOpen() -> saved id, saveOpen(id, from) (called when
    the mark moves forward), fetch, now, staleMs, pollMs, timeoutMs. */
 function createDecider(opts) {
   const list = opts.servers || [], selfId = opts.selfId ? String(opts.selfId) : '', selfCount = opts.selfCount || (() => null);
@@ -79,7 +97,7 @@ function createDecider(opts) {
   const statuses = new Map(); let timer = null, busy = null, ready = null;
   function readSelf() { if (!selfId || indexOf(list, selfId) < 0) return;
     let c = null; try { c = selfCount(); } catch (e) { c = null; }
-    if (c && typeof c.accounts === 'number') statuses.set(selfId, { ok: true, accounts: c.accounts, open: saved, ageMs: Math.max(0, +c.ageMs || 0), gotAt: now() });
+    if (c && typeof c.held === 'number') statuses.set(selfId, { ok: true, online: c.online, held: c.held, accounts: c.accounts, open: saved, ageMs: Math.max(0, +c.ageMs || 0), gotAt: now() });
     else statuses.set(selfId, { ok: false, gotAt: now() }); }
   async function pollOne(s) {
     if (s.id === selfId) return readSelf();
@@ -87,8 +105,8 @@ function createDecider(opts) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
     try { const r = await fetchImpl(s.url + '/api/front/status', { signal: ctl.signal, headers: { accept: 'application/json' } });
       const j = r && r.ok ? await r.json() : null;
-      if (j && j.ok && typeof j.accounts === 'number' && (j.id === undefined || j.id === '' || String(j.id) === s.id))
-        statuses.set(s.id, { ok: true, accounts: j.accounts, open: j.open === undefined || j.open === null ? null : String(j.open), ageMs: Math.max(0, +j.ageMs || 0), gotAt: now() });
+      if (j && j.ok && typeof j.held === 'number' && (j.id === undefined || j.id === '' || String(j.id) === s.id))
+        statuses.set(s.id, { ok: true, online: j.online, held: j.held, accounts: j.accounts, open: j.open === undefined || j.open === null ? null : String(j.open), ageMs: Math.max(0, +j.ageMs || 0), gotAt: now() });
       else statuses.set(s.id, { ok: false, gotAt: now() });
     } catch (e) { statuses.set(s.id, { ok: false, gotAt: now() }); }
     finally { clearTimeout(t); } }
@@ -109,5 +127,5 @@ function createDecider(opts) {
   return { list, statuses, poll, decide, opened, openId, start, stop, staleMs, pollMs, get ready() { return ready || Promise.resolve(); } };
 }
 
-module.exports = { parseServers, defaultServers, known, openIndex, pick, createDecider,
+module.exports = { parseServers, defaultServers, known, openIndex, pick, createDecider, holdTracker,
   DEFAULT_CAP, DEFAULT_STALE_MS, DEFAULT_POLL_MS, DEFAULT_URLS };

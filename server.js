@@ -4489,20 +4489,27 @@ let _SIM_COLLECT=null, _SIM_POOL;
    help"): during the World Tree event (the calendar's 24 h 'event' phase) battle helpers are asked for major-war mode. */
 const SERVER_ID=String(process.env.SERVER_ID||((String(process.env.SERVER_NAME||'').match(/(\d+)\s*$/)||[])[1])||'');   // v1041: "1".."4"
 /* v1490 ONE SERVER OPEN (Phil 4 Dec 2026: "I dont want 5 servers open. I want 1 server open, and when the game reaches 2000 it opens
-   server 2, when server 2 reaches 2000 it opens the next."). Replaces v1130's active-player placement. The count is PLAYER ACCOUNTS on
-   this server (frontAccounts): every player here except bots, test accounts, admins, LT- load-test accounts and guests linked to an
-   account; on Server 1 (which also holds the game-wide record of every account) only the accounts that have played here (lastSeen,
-   the v1130 "s1" rule). Cached FRONT_COUNT_MS (5 s). The cap is ONE setting, FRONT_CAP (default 2000). The open mark is saved in
+   server 2, when server 2 reaches 2000 it opens the next."; later the same day: "I'm thinking 1500 online players, actively online
+   not signed up" / "I want 2000 per server"). Replaces v1130's active-player placement. What opens the next server is PLAYERS ONLINE
+   on this server at once (frontCount().online): a player (frontPlayer) whose signed-in requests reached this server in the last
+   FRONT_ONLINE_MS (5 min - the same "online" as the dev panel's Online now), HELD for FRONT_HOLD_MS (60 s: the lowest online count
+   over the last minute, front-door.js holdTracker) so one spike never opens a server. Player ACCOUNTS (every player here except bots,
+   test accounts, admins, LT- load-test accounts and guests linked to an account; on Server 1 only accounts that have played here) are
+   still counted and shown in /api/front/status and the dev panel status. Cached FRONT_COUNT_MS (5 s). The cap is ONE setting,
+   FRONT_CAP (default 2000). The open mark is saved in
    DB.frontOpen {open, at, log} and only moves forward (server/front-door.js). On: FRONT_SERVERS ("id|url|cap,..." in order) or, by
    default, any server with SERVER_ID 1-5 that is not a test copy (NODE_ENV=test) or a sim tab (CLOCK_FILE). */
 const FRONT_COUNT_MS=Math.max(250,+(process.env.FRONT_COUNT_MS||5000)||5000);
-let _frontCount={accounts:0,at:0};
+const FRONT_ONLINE_MS=5*60000, FRONT_HOLD_MS=Math.max(1000,+(process.env.FRONT_HOLD_MS||60000)||60000);
+let _frontCount={accounts:0,online:0,held:0,at:0}, _frontHold=null;
 function frontPlayer(u){ if(!u||u.isNpc||crewAcct(u)) return false; if(u.guest&&u.linkedTo) return false;
   if(!ACCOUNT_AUTHORITY && !u.guest && !u.lastSeen) return false;   // Server 1: a game-wide record of an account that plays only on Server 2-5
   return true; }
-function frontAccounts(){ const now=Date.now(); if(now-_frontCount.at<FRONT_COUNT_MS) return _frontCount;
-  let n=0; if(typeof DB!=='undefined' && DB && DB.users) for(const u of Object.values(DB.users)) if(frontPlayer(u)) n++;
-  _frontCount={accounts:n,at:now}; return _frontCount; }
+function frontCount(){ const now=Date.now(); if(now-_frontCount.at<FRONT_COUNT_MS) return _frontCount;
+  let n=0, on=0; if(typeof DB!=='undefined' && DB && DB.users) for(const u of Object.values(DB.users)) if(frontPlayer(u)){ n++; if(now-(u.lastSeen||0)<FRONT_ONLINE_MS) on++; }
+  if(!_frontHold) _frontHold=require('./server/front-door.js').holdTracker(FRONT_HOLD_MS);
+  _frontHold.add(now,on);
+  _frontCount={accounts:n,online:on,held:_frontHold.held(now),at:now}; return _frontCount; }
 let _frontDecider;
 function frontDecider(){
   if(_frontDecider!==undefined) return _frontDecider;
@@ -4515,10 +4522,10 @@ function frontDecider(){
   else if(/^[1-5]$/.test(SERVER_ID) && process.env.NODE_ENV!=='test' && !process.env.CLOCK_FILE
     && (SERVER_ID==='1' ? !ACCOUNT_AUTHORITY : String(ACCOUNT_AUTHORITY).replace(/\/+$/,'')===FD.DEFAULT_URLS[1])) list=FD.defaultServers(process.env.FRONT_CAP);
   if(!list || !list.length){ _frontDecider=null; return null; }
-  _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontAccounts(); return {accounts:c.accounts, ageMs:Date.now()-c.at}; },
+  _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontCount(); return {online:c.online, held:c.held, accounts:c.accounts, ageMs:Date.now()-c.at}; },
     loadOpen:()=>(DB && DB.frontOpen && DB.frontOpen.open) || null,
     saveOpen:(id,from)=>{ const fo=DB.frontOpen=DB.frontOpen||{}; fo.open=String(id); fo.at=Date.now();
-      fo.log=(Array.isArray(fo.log)?fo.log:[]).concat([{ open:String(id), from:from==null?null:String(from), at:fo.at, here:frontAccounts().accounts }]).slice(-20);
+      fo.log=(Array.isArray(fo.log)?fo.log:[]).concat([{ open:String(id), from:from==null?null:String(from), at:fo.at, here:frontCount().held, accounts:frontCount().accounts }]).slice(-20);
       console.log('[servers] Server '+id+' is now open to new players (was Server '+from+')');
       try{ writeDBNow([],['frontOpen']); }catch(e){} },
     staleMs:process.env.FRONT_STALE_MS, pollMs:process.env.FRONT_POLL_MS });
@@ -7446,13 +7453,13 @@ async function api(req,res,url){
      over the files THIS device saves, so its MB figures are the files it really keeps, not the whole origin's storage. */
   if(p==='/api/asset-sizes' && req.method==='GET') return send(res,200,{ok:true,sizes:assetSizes1154()});
   /* v1490: this server's player-account count + the open mark it holds, and the new-player placement (server/front-door.js) */
-  if(p==='/api/front/status' && req.method==='GET'){ const c=frontAccounts(), d=frontDecider();
-    return send(res,200,{ ok:true, id:SERVER_ID, accounts:c.accounts, ageMs:Math.max(0,Date.now()-c.at), open:d?d.openId():null }); }
+  if(p==='/api/front/status' && req.method==='GET'){ const c=frontCount(), d=frontDecider();
+    return send(res,200,{ ok:true, id:SERVER_ID, online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, ageMs:Math.max(0,Date.now()-c.at), open:d?d.openId():null }); }
   if(p==='/api/front/assign' && req.method==='GET'){ const d=frontDecider();
     if(!d) return send(res,200,{ ok:true, server:null, open:null, off:true, rows:[] });
     await Promise.race([d.ready, new Promise(r=>setTimeout(r,2000))]);   // a just-started poller answers after its first round
     const r=d.decide(); return send(res,200,{ ok:true, server:r.server===null?null:+r.server, open:r.open===null?null:+r.open, reason:r.reason,
-      rows:r.rows.map(x=>({ id:+x.id, state:x.state, up:x.up, accounts:x.accounts, cap:x.cap })) }); }
+      rows:r.rows.map(x=>({ id:+x.id, state:x.state, up:x.up, online:x.online, held:x.held, accounts:x.accounts, cap:x.cap })) }); }
   /* v1184 SIGN-UP GATE: Server 1's account calls from Servers 2-5 (link secret checked) are not counted against the per-address limit -
      every player of a server arrives from that ONE address, so a sign-up burst on Server 2 met 240 a minute and its players were told
      "Slow down" (seen on the load-test copies). Each satellite still limits its own players per address before it calls Server 1. */
@@ -8115,6 +8122,8 @@ async function api(req,res,url){
         uptimeS:Math.round(process.uptime()), now, accounts:us.length, online:us.filter(u=>(u.lastSeen||0)>=now-5*60000).length,
         guests:us.filter(u=>u.guest).length, testers:us.filter(testerTagged).length, banned:us.filter(u=>banInfo(u)).length,
         backups:{ count:n, last, pinned:pin?{ real:pin.real|0, at:pin.at||0 }:null }, notice:DB.notice||null, prebeta:PREBETA,
+        front:(()=>{ const d=frontDecider(); if(!d) return null; const c=frontCount(), me1=d.list.find(x=>x.id===String(SERVER_ID));   // v1490: what opens the next server
+          return { online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, cap:me1?me1.cap:null, open:d.openId() }; })(),
         openReports:(Array.isArray(DB.reports)?DB.reports:[]).filter(r=>r&&!r.resolved&&r.kind!=='balance'&&r.meta!=='test-bots').length+(Array.isArray(DB.feedback)?DB.feedback:[]).filter(x=>x&&!feedbackIsAuto(x)&&!x.adminDone).length,
         errors:ERR_RING.slice(-25).reverse(), saveFails:ERR_RING.filter(x=>/save|write|storage|journal|fsync/i.test(x.m)).length }); }
     if(p==='/api/admin/feedback' && req.method==='GET'){ const all=url.searchParams.get('all')==='1';
