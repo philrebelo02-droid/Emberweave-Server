@@ -16,7 +16,11 @@
 const BUILD='1796328140000';
 const SHELL_CACHE = 'ember-shell-' + BUILD;   // versioned: wiped on every deploy
 const ASSET_CACHE = 'ember-assets-v1';        // persistent: survives deploys
-const SHELL = ['/play', '/', '/manifest.webmanifest', '/icon-192.png?v=lumi1', '/icon-512.png?v=lumi1', '/icon-512-maskable.png?v=lumi1', '/apple-touch-icon.png?v=lumi1', '/hero-profiles.js?v=r1263', '/hero-paths.js?v=r1263'];
+/* v1491 FIRST DOWNLOAD (Phil 4 Dec 2026: "Increase ... the speed for download"): the install no longer pre-downloads the three big
+   home-screen icons (icon-512 497 KB, icon-512-maskable 528 KB, apple-touch-icon 76 KB = 1.1 MB, a third of a new player's first screen
+   after the page itself). They are only read when the game is added to a home screen, and the phone asks for them then (manifest /
+   <link rel=apple-touch-icon>, Cloudflare-stored .png). icon-192 stays: it is the page's own tab icon (offline too). Same files, same art. */
+const SHELL = ['/play', '/', '/manifest.webmanifest', '/icon-192.png?v=lumi1', '/hero-profiles.js?v=r1263', '/hero-paths.js?v=r1263'];
 
 /* v1490 EDGE CACHE (Phil 4 Dec 2026: "Make all downloads go through either their own internet or cloudfare"). Cloudflare stores a file
    by its extension and skips .json / .glb / .m4a / .wav (cf-cache-status DYNAMIC: every phone's copy came from the house). The server

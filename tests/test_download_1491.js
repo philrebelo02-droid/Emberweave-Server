@@ -4,6 +4,7 @@
 //   B. the copy Cloudflare keeps is the best one: the page's big code chunk is brotli'd at boot; once its q11 copy is in, the chunk answers
 //      immutable and smaller than q5; a long-lived br answer is never "immutable" while it is still the q5 copy (no-store instead).
 //   C. a tiny compression cache (ZCACHE_MAX_MB=1) still answers every file correctly (eviction, not wrong bytes).
+//   E. sw.js no longer pre-downloads the 3 big home-screen icons at install (1.1 MB); the manifest still names all 4 and they are served.
 //   D. art, sounds and video are NOT re-encoded or compressed (the same bytes, the same headers as before) - lossless means untouched.
 // Control: on v1490 (bc8ad6884) A fails (.glb is application/octet-stream, uncompressed).
 'use strict';
@@ -63,6 +64,14 @@ const cc = x => String(x.h['cache-control'] || '');
     for (const [f, ty] of media) { if (!fs.existsSync(path.join(ROOT, f))) { ok(false, f + ' in the tree'); continue; }
       const r = await S.get('/' + f, { 'accept-encoding': 'gzip, deflate, br' });
       ok(r.s === 200 && !r.h['content-encoding'] && r.wire.equals(fs.readFileSync(path.join(ROOT, f))) && r.h['content-type'] === ty, f + ': the file\'s own bytes, not re-encoded or compressed (' + ty + ')'); }
+
+    console.log('E. the install does not pre-download the home-screen icons');
+    { const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), shellList = (sw.match(/const SHELL = \[[^\]]*\]/) || [''])[0];
+      ok(/'\/play'/.test(shellList) && /icon-192\.png/.test(shellList) && /manifest\.webmanifest/.test(shellList), 'sw.js precache still holds /play, the manifest and the tab icon (icon-192)', shellList);
+      ok(!/icon-512|apple-touch-icon/.test(shellList), 'sw.js precache no longer holds icon-512, icon-512-maskable, apple-touch-icon (1.1 MB)', shellList);
+      const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.webmanifest'), 'utf8')), srcs = (man.icons || []).map(i => i.src);
+      ok(['/icon-192.png?v=lumi1', '/icon-512.png?v=lumi1', '/icon-512-maskable.png?v=lumi1', '/apple-touch-icon.png?v=lumi1'].every(u => srcs.includes(u)), 'the manifest still names all four icons (home-screen install unchanged)', srcs.join(','));
+      for (const u of srcs) { const r = await S.get(u); const f = path.join(ROOT, 'assets/icons', u.split('?')[0].slice(1)); ok(r.s === 200 && r.wire.equals(fs.readFileSync(f)), u + ': still served, the same file'); } }
 
     console.log('B. the copy Cloudflare keeps is the q11 one');
     const shell = await S.get('/play', { 'accept-encoding': 'br' });
