@@ -708,6 +708,8 @@ note "test_war_name_1489.js (Phil 3 Dec, needs playwright: declare war -> the ca
 node tests/test_war_name_1489.js || FAILED=1
 note "test_tap_to_learn_1489.js (Phil 3 Dec Build it, needs playwright: one tap learns a talent and shows its cost on the talent; locked / no-points taps say why; phone 844x390 and desktop 1280x720; temp DB, never live)"
 node tests/test_tap_to_learn_1489.js || FAILED=1
+note "test_affinity_tutorial_copy_1490.js (Light and Dark tutorial copy and locale cache versions)"
+node tests/test_affinity_tutorial_copy_1490.js || FAILED=1
 note "test_screens_herolist_1454.js (lockdown 25 Nov, needs playwright: Heroes list dropdowns fit and sit above the cards, 5-a-row centred grid, tabs keep their place, phone short Talents layout hides when closed, star track colours from the screen pixels)"
 node tests/test_screens_herolist_1454.js || FAILED=1
 note "test_screens_heroboards_1454.js (lockdown 25 Nov, needs playwright: six-slot glyph board + current rank, painted talent board select / Learn / tooltip at 1280x720 and 844x390)"
