@@ -37,12 +37,13 @@ function recorder(target) {
   const R = { rows: [], inflight: 0, last: Date.now(), phase: 'splash', t0: Date.now() };
   const srv = http.createServer((req, res) => {
     const row = { phase: R.phase, t: Date.now() - R.t0, method: req.method, url: req.url, range: req.headers.range || '', status: 0, enc: '', type: '', bytes: 0 };
-    R.rows.push(row); R.inflight++; R.last = Date.now();
-    const done = () => { if (row._done) return; row._done = 1; R.inflight--; R.last = Date.now(); };
+    const bg = /^\/api\/|^\/version\.json/.test(req.url);   // the game's own polling (version.json every 10 s, the API) never ends a phase early or keeps it open
+    R.rows.push(row); if (!bg) { R.inflight++; R.last = Date.now(); }
+    const done = () => { if (row._done) return; row._done = 1; if (!bg) { R.inflight--; R.last = Date.now(); } };
     const up = http.request({ host: '127.0.0.1', port: target, method: req.method, path: req.url, headers: req.headers }, ur => {
       row.status = ur.statusCode; row.enc = ur.headers['content-encoding'] || ''; row.type = ur.headers['content-type'] || ''; row.cc = ur.headers['cache-control'] || '';
       res.writeHead(ur.statusCode, ur.headers);
-      ur.on('data', d => { row.bytes += d.length; R.last = Date.now(); res.write(d); });
+      ur.on('data', d => { row.bytes += d.length; if (!bg) R.last = Date.now(); res.write(d); });
       ur.on('end', () => { res.end(); done(); }); ur.on('error', () => { res.end(); done(); });
     });
     up.on('error', () => { try { res.writeHead(502); res.end(); } catch (_) {} done(); });
@@ -62,10 +63,12 @@ async function walk(browser, mode, temp) {
   console.log('\n== mode ' + mode + (mode === 'full' ? ' (EDGE_SHELL=0: the one-file page, as live on 4 Dec)' : ' (page shell + /b/ chunks)') + ' ==');
   const port = await freePort(), pport = await freePort();
   const child = startServer(port, temp, mode === 'full' ? { EDGE_SHELL: '0' } : {});
-  ok(await up(port), mode + ': throwaway server up');
+  const isUp = await up(port); ok(isUp, mode + ': throwaway server up');
+  if (!isUp) { try { console.log(fs.readFileSync(path.join(temp, 'srv-' + port + '.log'), 'utf8').split(/\r?\n/).slice(-25).join(' | ')); } catch (e) {} }
   const { R, srv } = recorder(port); await new Promise(r => srv.listen(pport, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + pport;
-  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, screen: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,   // a phone held sideways
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' });
   /* a stand-in AudioContext (no sound card on a CT): the game still FETCHES every sound a real phone would, only the decode is faked */
   await ctx.addInitScript(() => { const node = () => ({ connect() {}, disconnect() {}, start() {}, stop() {}, onended: null, buffer: null, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} }, frequency: { value: 0, setValueAtTime() {} }, pan: { value: 0 }, playbackRate: { value: 1 } });
     function AC() { return { state: 'running', currentTime: 0, sampleRate: 44100, destination: {}, resume() { return Promise.resolve(); }, suspend() { return Promise.resolve(); }, close() { return Promise.resolve(); },
@@ -106,7 +109,14 @@ async function walk(browser, mode, temp) {
     await delay(800);
     await page.evaluate(() => { try { if (state === 'menu' && (!G.team || !G.team.filter(Boolean).length)) { const sq = ['vael', 'sylthaine', 'vireo']; G.squads = G.squads || {}; G.squads.campaign = sq.slice(); G.team = sq.slice(); } } catch (e) {} });
     if (await page.$('#startBtn')) await page.click('#startBtn', { force: true }).catch(() => {});
-    await page.waitForFunction(() => typeof state !== 'undefined' && state === 'battle' && typeof units !== 'undefined' && units.some(u => u.team === 'ally'), null, { timeout: 120000 }).catch(() => {});
+    const inB = () => page.waitForFunction(() => typeof state !== 'undefined' && state === 'battle' && typeof units !== 'undefined' && units.some(u => u.team === 'ally'), null, { timeout: 60000 }).then(() => true, () => false);
+    if (!(await inB())) {   /* the Battle button path did not open the fight here: start 1-1 the way the button does (test_live_campaign) */
+      console.log('  (fight via the button did not open: state ' + await page.evaluate(() => state + ' modal ' + !!document.querySelector('#smBattle') + ' startBtn ' + !!document.querySelector('#startBtn')) + ' - starting 1-1 as the button does)');
+      await page.evaluate(async () => { try { document.querySelectorAll('#stageModal').forEach(m => m.classList.remove('active')); } catch (e) {} const sq = ['vael', 'sylthaine', 'vireo']; CUR = { node: 1, mode: 'campaign', portal: 'normal' };
+        const s = await api('/api/campaign/start', 'POST', { mode: 'normal', node: 1, heroIds: sq, requestId: 'dl' + Date.now() }); if (!s || !s.ok) return;
+        CUR.attemptId = s.attemptId; CUR.cwaves = (s.stage && s.stage.waves) || null; CUR.serverSnaps = s.snaps; CUR.seed = s.seed >>> 0; CUR.engine = s.engine;
+        G.squads = G.squads || {}; G.squads.campaign = sq.slice(); G.team = sq.slice(); startBattle(); });
+      await inB(); }
     const inFight = await page.evaluate(() => state === 'battle');
     await delay(4000); await quiet(R); reached.fight = inFight ? Date.now() - R.t0 : 0;
   } catch (e) { console.log('  walk error: ' + (e && e.message)); }
