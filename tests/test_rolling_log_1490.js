@@ -61,6 +61,13 @@ ok(caught, 'CONTROL: an apply that ignores the shift (v1489) is caught (' + caug
   ok(!p.o.led.q && p.o.led.s.txs, '(b) a log edited in the middle (and pushed) is written whole, not shifted'); }
 { const t = { h: '[1,2', l: '3', n: 7 }; ok(D.shiftOf('[2,3,4]', t, '#' + 'wrong') === null, '(b) a shift whose rebuilt old text does not hash to the old signature is refused'); }
 
+// (e) memory: the signature keeps a COPY of each log's head - a slice would keep the whole ~33 KB log text alive per player
+{ require('v8').setFlagsFromString('--expose-gc'); const gc = require('vm').runInNewContext('gc'); const sigs = []; gc(); const h0 = process.memoryUsage().heapUsed;
+  for (let p = 0; p < 1000; p++) { const u = { led: { rev: 1, txs: [], battleReceipts: [] } }; for (let i = 0; i < 300; i++) u.led.txs.push({ id: 't' + i + '_' + p, t: 1796400000000 + i, src: 'campaign:resolve', d: { gold: i } });
+    for (let i = 0; i < 40; i++) u.led.battleReceipts.push({ t: i, seed: i * p, verify: 'ok' }); sigs.push(D.diff(u, null).sig); }
+  gc(); const per = Math.round((process.memoryUsage().heapUsed - h0) / sigs.length); global.__keep = sigs;
+  ok(per < 8000, '(e) a player signature with two capped logs keeps ' + per + ' B in memory (the log text is ~' + JSON.stringify(Array.from({ length: 300 }, (_, i) => ({ id: 't' + i + '_1', t: 1796400000000 + i, src: 'campaign:resolve', d: { gold: i } }))).length + ' B)'); }
+
 // (c) + (d) a real split store
 const WS = require('../server/world-store.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-roll-')), file = path.join(tmp, 'w.json');

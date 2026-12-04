@@ -23,6 +23,7 @@
    'journal-v2' (server/store-journal.js): older code refuses such a world instead of skipping the shift. */
 const crypto = require('crypto');
 const BIG = 1024, SMALL = 48, HEAD = 1024;
+const own = s => JSON.parse(JSON.stringify(s));   // a copy of its own: a slice would keep the whole ~33 KB log text alive in the signature (V8 sliced strings)
 /* the shift that turns the old array (its signature `oldSig`, its head/last/length in `t`) into the new array text S:
    {d, add} (add = the new entries' JSON text without brackets, '' = none) or null (not a proven drop-front + append) */
 function shiftOf(S, t, oldSig) {
@@ -85,7 +86,7 @@ function diff(u, prev, wantWhole) {
         const m = new Map(); let r = null;
         for (let i = 0; i < keys.length; i++) { m.set(keys[i], sig(parts[i]));
           const av = v[keys[i]]; if (Array.isArray(av) && av.length && parts[i].length > BIG) {   // v1490: a big array - kept for the shift proof
-            const l = J(av[av.length - 1]); (r || (r = new Map())).set(keys[i], { h: parts[i].slice(0, HEAD), l: l === undefined ? 'null' : l, n: parts[i].length }); } }
+            const l = J(av[av.length - 1]); (r || (r = new Map())).set(keys[i], { h: own(parts[i].slice(0, HEAD)), l: l === undefined ? 'null' : l, n: parts[i].length }); } }
         next.set(k, r ? { k: 'o', m, r } : { k: 'o', m }); const p = prev && prev.get(k);
         let b = null; if (wholeParts) { b = body(); wholeParts.push(JSON.stringify(k) + ':{' + b + '}'); }
         if (p && p.k === 'o') {
