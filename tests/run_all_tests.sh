@@ -245,6 +245,8 @@ note "test_group_save_1036.js (v1036: 60 durable actions at once share a few who
 node tests/test_group_save_1036.js || FAILED=1
 note "test_battle_workers_1036.js (v1036: city battles run on a worker thread and replay to the same winner on the ordinary engine; SIM_WORKERS=0 control)"
 node tests/test_battle_workers_1036.js || FAILED=1
+note "test_small_receipts_1490.js (v1490: a request receipt keeps the answer without its ledger + an outcome hash; campaign resolve receipts last 30 min >= the client retry window read from the page, the rest 1 h; a resend with the SAME requestId pays once on a real split-store server; ~0.7 KB per fight on disk vs ~6.4 KB; an old world with whole receipts loads small; heap vs MemoryHigh check; control f0fb8b6fb saves whole answers)"
+node tests/test_small_receipts_1490.js || FAILED=1
 note "test_world_store_1037.js (v1037: per-player storage - partial saves, all-or-nothing commits, hard-kill survival, split <-> one-file conversion; one-file control)"
 node tests/test_world_store_1037.js || FAILED=1
 note "test_world_load_guard_1183.js (v1183: a world that will not load never becomes an empty world; durable saves; pinned backup; push guard; recover tool; live-code control fails)"
