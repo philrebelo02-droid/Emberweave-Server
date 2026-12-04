@@ -614,6 +614,7 @@
   "err.gear_temper_max": "Already at Temper 30.",
   "err.gear_dust_cost": "Not enough Forge Dust (next use: {dust} dust).",
   "err.gear_bound_hero": "That item is bound to {hero}.",
+  "err.server_not_open_yet": "Server {n} is not open yet - new players start on Server {m}.",
   "err.no_squad_was_sent": "No squad was sent.",
   "err.a_hero_cannot_walk_two_lanes": "A hero cannot walk two lanes.",
   "err.that_result_arrived_too_fast": "That result arrived too fast to count.",
