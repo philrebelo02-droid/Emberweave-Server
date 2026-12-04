@@ -76,14 +76,28 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
   function pump() {
     scheduled = false;
     while (queue.length) {
-      const j = queue.shift(), t0 = Date.now(); let err = null;
-      if (j.epoch <= poisonedUpTo) err = { message: 'an earlier save failed', code: 'SAVE_POISONED' };
-      else { const e = runOps(j.ops, ctx); if (e) { err = { message: e.message, code: e.code || 'EIO' }; poisonedUpTo = j.epoch; } }
-      if (!err && j.lazy) for (const f of j.lazy) lazy.push(f);
-      if (j.drain && lazy.length) { for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; }   // flush(): superseded files too
-      port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, journal: ctx.engine ? Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats) : undefined });
-      Atomics.store(ctl, 0, j.seq); Atomics.notify(ctl, 0);
-      ckptStep();   // a checkpoint advances one shard per save even when saves never stop
+      /* v1490 GROUP COMMIT (server/store-journal.js syncNow): the journal-only saves already waiting are appended together and made
+         durable by ONE fsync before any of them is answered (each used to pay its own fsync - 2-2.5 s queues on a busy shared SSD) */
+      const recOnly = j => !!(ctx.engine && ctx.engine.deferSync && !j.drain && j.ops.length && j.ops.every(op => op.j === 'rec'));
+      const group = [queue.shift()];
+      if (recOnly(group[0])) while (queue.length && group.length < 256 && recOnly(queue[0])) group.push(queue.shift());
+      const multi = group.length > 1, res = [], t0 = Date.now();
+      if (multi) ctx.engine.deferSync(true);
+      try {
+        for (const j of group) { let err = null;
+          if (j.epoch <= poisonedUpTo) err = { message: 'an earlier save failed', code: 'SAVE_POISONED' };
+          else { const e = runOps(j.ops, ctx); if (e) { err = { message: e.message, code: e.code || 'EIO' }; poisonedUpTo = j.epoch; } }
+          res.push({ j, err }); }
+      } finally { if (multi) ctx.engine.deferSync(false); }
+      if (multi) { try { ctx.engine.syncNow(); } catch (e) {   // not durable: every save of the group fails (the store is broken - the next save is full)
+        for (const r of res) { if (!r.err) r.err = { message: e.message, code: e.code || 'EIO' }; if (r.j.epoch > poisonedUpTo) poisonedUpTo = r.j.epoch; } } }
+      for (const { j, err } of res) {
+        if (!err && j.lazy) for (const f of j.lazy) lazy.push(f);
+        if (j.drain && lazy.length) { for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; }   // flush(): superseded files too
+        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, journal: ctx.engine ? Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats) : undefined });
+        Atomics.store(ctl, 0, j.seq); Atomics.notify(ctl, 0);
+      }
+      ckptStep();   // a checkpoint advances one shard per save (per group) even when saves never stop
     }
     if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
     if (lazy.length) {   // idle: remove superseded files a batch at a time - a new job always goes first
@@ -125,6 +139,7 @@ function create(opts) {
   function handle(m) {
     const w = waiting.get(m.seq); if (!w) return; waiting.delete(m.seq);
     stats.inFlight = waiting.size; timeIt(m.ms); stats.lazyQueued = m.lazy; stats.unlinked = Atomics.load(ctl, 1); if (m.journal) stats.journal = m.journal;
+    if (m.group > 1) { stats.grouped = (stats.grouped || 0) + 1; if (m.group > (stats.maxGroup || 0)) stats.maxGroup = m.group; }   // v1490 group commit: saves answered by a shared fsync
     let e = null; if (m.err) { e = Error('world save: ' + m.err.message); e.code = m.err.code; }
     settle(w, e);
   }

@@ -146,7 +146,7 @@ function createEngine(o) {
     if (core !== null && core !== undefined) json += ',"c":' + core;
     json += '}';
     const line = frame(json);
-    try { fs.appendFileSync(P(st.cur), line); if (o.sync) SAFE.fsyncFile(P(st.cur)); }   // v1183: the line is the commit - on the disk before the save is answered
+    try { fs.appendFileSync(P(st.cur), line); if (o.sync) { if (st.defer) st.unsynced = true; else SAFE.fsyncFile(P(st.cur)); } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any of them is answered)
     catch (e) { st.broken = true; throw e; }   // a torn line may be on disk: nothing is appended after it - the next save is full
     st.curBytes += line.length; stats.appends++; stats.appendBytes += line.length; stats.journalBytes = st.curBytes;
     for (const [id, s, whole] of units) { const l = st.pend.u.get(id); if (!l || s === null || whole) st.pend.u.set(id, [s]); else l.push(s); }
@@ -249,7 +249,12 @@ function createEngine(o) {
   function unlinkSome(n) { const b = st.lazy.splice(0, n); for (const f of b) { try { fs.unlinkSync(f); } catch (e) {} } stats.lazy = st.lazy.length; return b.length; }
   // the sync path (DB_STORE_IO=sync, tools): run a due checkpoint to the end
   function settle() { let guard = 0; while (step() && guard++ < 100000) {} unlinkSome(st.lazy.length); }
-  return { init, record, full, step, due, unlinkSome, settle, stats, get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
+  /* v1490 GROUP COMMIT (S1 copy soak 4 Dec 2026: with the SSD shared by a busy neighbour one fsync took 100-500 ms, and every queued
+     save paid its own - eight saves in the queue waited eight fsyncs, 2-2.5 s). The io worker appends the lines of every save already
+     waiting (defer), then ONE fsync of the journal makes them all durable, and only then are any of them answered. */
+  function deferSync(on) { st.defer = !!on; }
+  function syncNow() { if (!st.unsynced) return; try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
+  return { init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
 }
 
 module.exports = { createEngine, shardOfN, parseJournal, foldJournals, applyUnits, applyPatches, applyPiece, lineHash, frame, J_FILE };
