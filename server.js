@@ -1218,10 +1218,26 @@ function sanitizeSave(u, roster){
 /* v1183: written temp + fsync + rename; the newest 48 kept by MTIME (not by name); backups/pinned-last-real.json keeps the last
    world with real players (no NPCs, guests or LT- test accounts) and is never rotated, never replaced by a world with 0 real
    players or with less than half of the pinned count (world-safety.js backupWorld). */
-function backupDB(){ if(_DB_LOAD_FAILED) return; try{
+function backupDB(){ if(_DB_LOAD_FAILED) return;
+  if(_store.split&&process.env.BACKUP_IN_PROCESS!=='1'&&!PG_BOOT_PENDING) return backupChild();   /* v1490: see backupChild */
+  try{
   const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) });
   if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)');
 }catch(e){ console.error('backup failed:', e.message); } }
+/* v1490 THE HOURLY BACKUP IN A CHILD PROCESS (S1 copy soak 4 Dec 2026, 2,000 players: stringifying the ~195 MB world and writing it twice
+   on the main thread stopped every request for seconds once an hour, then a 10-20 s pile-up). With the split store every acknowledged
+   change is already on disk: server/backup-child.js reads the committed world from the store files and writes the same backup
+   (temp + fsync + rename, rotation, pinned copy - now a hard link) at the lowest CPU priority. One at a time; if the child cannot run,
+   the backup is made here as before. BACKUP_IN_PROCESS=1 = the old way. */
+let _backupChild=null;
+function backupChild(){ if(_backupChild){ console.error('backup: the previous backup is still running - this hour is skipped'); return; }
+  const t0=Date.now(), env=Object.assign({},process.env); delete env.NODE_OPTIONS;
+  let ch; try{ ch=require('child_process').execFile(process.execPath,['--max-old-space-size=2048',path.join(__dirname,'server','backup-child.js'),DB_FILE,String(Math.max(2,+process.env.BACKUP_KEEP||48))],{env,timeout:20*60000,maxBuffer:1<<20},(err,stdout)=>{ _backupChild=null;
+      let r=null; try{ r=JSON.parse(String(stdout||'').trim().split(String.fromCharCode(10)).pop()); }catch(e){}
+      if(r&&r.ok){ console.log('backup '+r.name+' written by the backup process in '+r.ms+' ms ('+r.real+' real players'+(r.pinned?', pinned':'')+')'); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)'); }
+      else console.error('backup failed (backup process, '+(Date.now()-t0)+' ms): '+((r&&r.error)||(err&&err.message)||'no answer')); }); }
+  catch(e){ console.error('backup process could not start ('+e.message+') - backing up here'); _backupChild=null; try{ const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) }); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy); }catch(e2){ console.error('backup failed:', e2.message); } return; }
+  _backupChild=ch; try{ require('os').setPriority(ch.pid,19); }catch(e){} }
 
 // off-site backup: push the whole DB to a private GitHub repo.
 // Enabled only when GITHUB_BACKUP_TOKEN and GITHUB_BACKUP_REPO ("owner/repo") are both set.
@@ -1236,7 +1252,16 @@ async function pushBackupToGitHub(){
     const iso=new Date().toISOString();
     const ts=iso.slice(0,10)+'_'+iso.slice(11,13)+iso.slice(14,16); // YYYY-MM-DD_HHMM (UTC)
     const relPath='Player Data Backups/emberweave-playerdata-'+ts+'.json';
-    const body=JSON.stringify(DB);
+    /* v1490 (S1 soak 4 Dec 2026): the push sent JSON.stringify(DB) built on the main thread - ~195 MB at 2,000 players, a multi-second
+       stop of the game every 6 h - and GitHub's contents API refuses a file over 100 MB anyway. It now sends the newest hourly backup
+       file (read without blocking), and a world too big for the API is skipped with a clear log line instead of freezing the game. */
+    let body=null; try{ const bdir=path.join(path.dirname(DB_FILE),'backups'), fsp=require('fs').promises;
+      const names=(await fsp.readdir(bdir)).filter(f=>/^db-.*\.json$/.test(f)); let best=null;
+      for(const f of names){ const st=await fsp.stat(path.join(bdir,f)).catch(()=>null); if(st&&(!best||st.mtimeMs>best.m)) best={f,m:st.mtimeMs,size:st.size}; }
+      if(best&&Date.now()-best.m<2*3600000){ if(best.size>95*1048576){ console.error('off-site backup SKIPPED: the world is '+Math.round(best.size/1048576)+' MB - over the GitHub contents API limit (100 MB); the hourly backups on this server still run'); return; }
+        body=await fsp.readFile(path.join(bdir,best.f),'utf8'); } }catch(e){ body=null; }
+    if(body===null) body=JSON.stringify(DB);
+    if(body.length>95*1048576){ console.error('off-site backup SKIPPED: the world is '+Math.round(body.length/1048576)+' MB - over the GitHub contents API limit (100 MB)'); return; }
     const res=await fetch('https://api.github.com/repos/'+repo+'/contents/'+encodeURI(relPath), {
       method:'PUT',
       headers:{ 'Authorization':'Bearer '+token, 'Accept':'application/vnd.github+json',
@@ -2544,8 +2569,10 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
    the resolve closed its attempt, so the late resend answers "No matching campaign battle" and the reward stays booked once. */
 const RECEIPT_KEEP_MS=3600000, RECEIPT_FIGHT_KEEP_MS=30*60000, RECEIPT_FIGHT_KINDS=new Set(['cresolve']);
 /* v1490: process memory + the receipt table size for the save-stats reads (the soak test reads them every 10 s) */
-function _memStats(){ const m=process.memoryUsage(), ks=DB.idem?Object.keys(DB.idem):[]; let f=0; for(const k of ks) if(receiptKind(k)==='cresolve') f++;
-  return {rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,external:m.external,arrayBuffers:m.arrayBuffers,receipts:ks.length,fightReceipts:f,users:Object.keys(DB.users||{}).length}; }
+let _memCount=null;
+function _memStats(){ const m=process.memoryUsage(), now=Date.now();
+  if(!_memCount||now-_memCount.at>30000){ const ks=DB.idem?Object.keys(DB.idem):[]; let f=0; for(const k of ks) if(receiptKind(k)==='cresolve') f++; _memCount={at:now,receipts:ks.length,fightReceipts:f,users:Object.keys(DB.users||{}).length}; }   // the counts walk ~100k keys: at most every 30 s
+  return {rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,external:m.external,arrayBuffers:m.arrayBuffers,receipts:_memCount.receipts,fightReceipts:_memCount.fightReceipts,users:_memCount.users}; }
 function receiptKind(key){ const k=String(key), i=k.indexOf(':'); if(i<0) return ''; const j=k.indexOf(':',i+1); return j<0?k.slice(i+1):k.slice(i+1,j); }
 function receiptKeepMs(key){ return RECEIPT_FIGHT_KINDS.has(receiptKind(key))?RECEIPT_FIGHT_KEEP_MS:RECEIPT_KEEP_MS; }
 function _receiptOwner(key){ const k=String(key), i=k.indexOf(':'); if(i<=0) return null; const o=k.slice(0,i); return (DB.users&&Object.prototype.hasOwnProperty.call(DB.users,o))?DB.users[o]:null; }
@@ -2957,8 +2984,10 @@ const _etFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12
    so a tournament's schedule carried the millisecond it happened to be created at, and two
    computations of the same week disagreed by up to 999ms. The audit measured 1-33ms of drift
    across ten weeks. */
-function etOffsetMs(t){ const g={}; for(const p of _etFmt.formatToParts(new Date(t))) g[p.type]=p.value;
-  return Math.floor(t/1000)*1000-Date.UTC(+g.year,+g.month-1,+g.day,(+g.hour)%24,+g.minute,+g.second); }
+function etOffsetMs(t){ const C=etOffsetMs._c||(etOffsetMs._c=new Map()), hk=Math.floor(t/3600000); let off=Number.isFinite(hk)?C.get(hk):undefined; if(off===undefined){ const g={}; for(const p of _etFmt.formatToParts(new Date(t))) g[p.type]=p.value;
+  off=Math.floor(t/1000)*1000-Date.UTC(+g.year,+g.month-1,+g.day,(+g.hour)%24,+g.minute,+g.second); if(Number.isFinite(hk)&&Number.isFinite(off)){ if(C.size>=512) C.clear(); C.set(hk,off); } } return off; }
+/* v1490 (S1 soak 4 Dec 2026: Intl formatToParts was ~5% of the main thread at 2,000 players - nyDayKey on every request): New York
+   changes its offset only on a whole UTC hour (06:00 / 07:00 UTC), so the offset is cached per UTC hour - the same number, computed once. */
 /* v1065 (Phil 8 Oct: "0900 always"): the game day runs 09:00 -> 09:00 New York time for EVERY daily reset - the server counted
    midnight while the screens counted 09:00, so for 9 hours a night they disagreed. A key is the NY date of (t - 9 h). */
 const GAME_DAY_START_MS=9*3600000;
@@ -4780,7 +4809,7 @@ async function skyInLine(key,fn){
   try{ await prev; if(Date.now()-t0>SKY_LINE_WAIT_MS){ LIVE_STATS.lineWait=(LIVE_STATS.lineWait|0)+1; return LIVE_BUSY(); } return await fn(); }
   finally{ release(); if(--q.n===0) _skyLines.delete(key); } }
 function _campaignSimCandidates(me,b){ try{   // read-only: helpers run on a clone (portalProg fills in missing records)
-    const u=JSON.parse(JSON.stringify(me)), led=u.led; if(!led) return [];
+    if(!me||!me.led) return []; const led=JSON.parse(JSON.stringify(me.led));   // v1490: the ledger only (was the whole account) - nothing else is read
     const aid=String(b.attemptId||''); let mode=null, a=null;
     for(const m of PORTAL_MODES){ const pr=portalProg(led,m); if(pr && pr.att && pr.att.id===aid){ mode=m; a=pr.att; break; } }
     const rec=campRec(a);   // v1124: the recording is in memory, not on the account
@@ -5022,7 +5051,7 @@ const CAMP_SESSION_MS=24*60*60*1000; // a player may spend hours fighting or lea
    Stamina is still paid at start and saved with the stub (today's rule); a restart loses the recording, and the stub then resolves
    as an interrupted fight with its stamina returned - the same as an expired or abandoned attempt. An accepted resolve drops the
    recording (a 60 s grace keeps a retried resolve replayable); a flagged one keeps its transcript in led.battleIncidents. */
-const _CAMP_REC=new Map();
+const _CAMP_REC=new Map(); let _campRecPrunedAt=0;
 const CAMP_REC_HEAVY=['snaps','specs','teamSnapshot','seed','stream','clock'];
 function campRec(a){ if(!a||typeof a!=='object'||!a.id) return null;
   let r=_CAMP_REC.get(a.id);
@@ -5032,7 +5061,7 @@ function campRec(a){ if(!a||typeof a!=='object'||!a.id) return null;
   if(r) for(const k of CAMP_REC_HEAVY) if(a[k]!==undefined) delete a[k];   // the stub stays small (it reaches disk with the next save)
   return r||null; }
 function campRecDrop(a,grace){ const r=a&&a.id&&_CAMP_REC.get(a.id); if(!r) return; if(grace) r.doneAt=Date.now(); else _CAMP_REC.delete(a.id); }
-function campRecPrune(){ const now=Date.now();
+function campRecPrune(){ const now=Date.now(); if(now-_campRecPrunedAt<2000) return; _campRecPrunedAt=now;   // v1490: at most every 2 s (was every start + resolve: ~4% of the main thread at 2,000 players)
   for(const [k,r] of _CAMP_REC) if((r.doneAt&&now-r.doneAt>60000)||now-(r.startedAt||0)>CAMP_SESSION_MS+60000) _CAMP_REC.delete(k); }
 const SKILL_MAX_SRV=100, SKILL_COST_R_SRV=1.04;  /* 12 Sep 2026 - must match the client's SKILL_MAX / SKILL_COST_R exactly. */
 const SKILL_UP_BASE_SRV=[300,220,260,400];   // mirrors the client's SKILL_UP_BASE (ult / green / blue / passive)

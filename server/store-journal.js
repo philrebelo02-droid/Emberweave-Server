@@ -100,15 +100,17 @@ function createEngine(o) {
   /* v1183 (world-load guard, kept in the journal layout): the manifest gets a hard-link copy in <DB_FILE>.m (`recover` reads it),
      every file it names that this step wrote is flushed with it - ONE syncfs, not an fsync per file - BEFORE the swap, and the swap
      itself is flushed (its directory). o.sync false = DB_FSYNC=0 (dev timing runs only). */
-  function manifest(m, files) {
+  function manifest(m, files, light) {   // v1490 light: every file in `files` is already on the disk (or empty) - fsync these + the manifest, no whole-filesystem flush
     const tmp = file + '.store.tmp', parent = path.dirname(file), copy = 'manifest-' + m.gen + '.json';
-    const s = '{"__store":"split-v1","layout":"journal-v1","gen":' + m.gen + ',"count":' + SHARDS + ',"shards":null,"baseGens":' + JSON.stringify(m.baseGens) +
+    const s = '{"__store":"split-v1","layout":"journal-v2","gen":' + m.gen + ',"count":' + SHARDS + ',"shards":null,"baseGens":' + JSON.stringify(m.baseGens) +
       ',"pieces":' + JSON.stringify(m.pieces) + ',"core":' + m.core + ',"journals":' + JSON.stringify(m.journals) + '}';
     fs.writeFileSync(tmp, s);
     let linked = false;
     if (o.mdir) { try { fs.mkdirSync(o.mdir, { recursive: true }); try { fs.unlinkSync(path.join(o.mdir, copy)); } catch (e) {} fs.linkSync(tmp, path.join(o.mdir, copy)); linked = true; } catch (e) {} }
     try {
-      if (o.sync) { const t0 = Date.now(); SAFE.flushBatch((files || []).map(P).concat([tmp]), linked ? [dir, o.mdir, parent] : [dir, parent], dir); stats.lastSyncMs = Date.now() - t0; }
+      if (o.sync) { const t0 = Date.now(), fl = (files || []).map(P).concat([tmp]), dl = linked ? [dir, o.mdir, parent] : [dir, parent];
+        if (light) { for (const f of fl) SAFE.fsyncFile(f); for (const d of dl) SAFE.fsyncDir(d); } else SAFE.flushBatch(fl, dl, dir);
+        stats.lastSyncMs = Date.now() - t0; }
       if (global.__ewStoreReplaced && global.__ewStoreReplaced()) { const e = Error('world store: this io worker was replaced - not committing'); e.code = 'EREPLACED'; throw e; }   // v1185
       fs.renameSync(tmp, file);
     } catch (e) { if (linked) { try { fs.unlinkSync(path.join(o.mdir, copy)); } catch (e2) {} } throw e; }
@@ -136,6 +138,7 @@ function createEngine(o) {
   /* one save: the players / receipts / pieces / core it changed. The line is built and hashed here (off the main thread). */
   function record(units, receipts, pieces, core) {
     if (!st.ready || st.broken || !st.cur) { const e = Error('world store: the journal is not open (a full save must come first)'); e.code = 'EJOURNAL'; throw e; }
+    if (!st.v2) { st.gen++; manifest(cur(), [], true); st.v2 = true; }   // v1490: the manifest says journal-v2 BEFORE the first line that may hold a shift - older code then refuses this world instead of misreading it
     let json = '{"u":{', first = true;
     for (const [id, s] of units) { json += (first ? '' : ',') + JSON.stringify(id) + ':' + (s === null ? 'null' : s); first = false; }
     json += '}'; if (receipts && receipts.length) { json += ',"i":{'; first = true; for (const [k, s] of receipts) { json += (first ? '' : ',') + JSON.stringify(k) + ':' + (s === null ? 'null' : s); first = false; } json += '}'; }
@@ -172,7 +175,7 @@ function createEngine(o) {
       if (sweep) { const keep = new Set(written); let files = []; try { files = fs.readdirSync(dir); } catch (e) {}
         for (const f of files) if ((/^\d+-\d+\.json$/.test(f) || /^p-[A-Za-z0-9_$]{1,64}-\d+\.json$/.test(f) || J_FILE.test(f)) && !keep.has(f)) st.lazy.push(P(f)); }
       st.gen = g; st.baseGens = m.baseGens; st.pieces = pieces; st.core = core; st.journals = [j]; st.cur = j; st.curBytes = 0;
-      st.pend = emptyPend(); st.broken = false; st.ready = true; st.lastCkptAt = Date.now();
+      st.pend = emptyPend(); st.broken = false; st.ready = true; st.lastCkptAt = Date.now(); st.v2 = true;
       stats.fulls++; stats.journalBytes = 0; stats.pendingUnits = 0; stats.lazy = st.lazy.length;
       return bytes;
     } catch (e) { for (const n of written) { try { fs.unlinkSync(P(n)); } catch (e2) {} } throw e; }
@@ -183,7 +186,7 @@ function createEngine(o) {
   function rotate() {   // a new empty journal after the current one: appends go there; the old ones are folded into a new base
     const g = st.gen + 1, j = 'j-' + g + '.log';
     fs.writeFileSync(P(j), '');
-    try { manifest({ gen: g, baseGens: st.baseGens, pieces: st.pieces, core: st.core, journals: st.journals.concat(j) }, [j]); }
+    try { manifest({ gen: g, baseGens: st.baseGens, pieces: st.pieces, core: st.core, journals: st.journals.concat(j) }, [j], true); }   // v1490: one empty file - no whole-filesystem flush
     catch (e) { try { fs.unlinkSync(P(j)); } catch (e2) {} throw e; }
     const old = st.journals.slice();
     st.gen = g; st.journals = st.journals.concat(j); st.cur = j; st.curBytes = 0; stats.rotations++;
@@ -215,15 +218,16 @@ function createEngine(o) {
         const baseName = s + '-' + st.baseGens[s] + '.json';
         const shard = applyUnits(JSON.parse(fs.readFileSync(P(baseName), 'utf8')), users, receipts);
         const n = s + '-' + c.g + '.json'; fs.writeFileSync(P(n), JSON.stringify(shard)); c.written.push(n); c.baseGens[s] = c.g; stats.ckptShards++;
+        if (o.sync) SAFE.fsyncFile(P(n));   // v1490: on the disk now, one shard at a time - the commit's flush no longer pushes ~190 MB at once (S1 soak: 6.4 s with every save waiting)
       } else {
         const pieces = Object.assign({}, st.pieces), gone = [];
         for (const [k, l] of c.frozen.p) {
           const base = st.pieces[k] ? JSON.parse(fs.readFileSync(P(st.pieces[k]), 'utf8')) : undefined, v = applyPiece(base, l.map(x => x === null ? null : JSON.parse(x)));
           if (st.pieces[k]) gone.push(st.pieces[k]); if (v === undefined) { delete pieces[k]; continue; }
-          const n = 'p-' + k + '-' + c.g + '.json'; fs.writeFileSync(P(n), JSON.stringify(v)); c.written.push(n); pieces[k] = n; }
+          const n = 'p-' + k + '-' + c.g + '.json'; fs.writeFileSync(P(n), JSON.stringify(v)); c.written.push(n); pieces[k] = n; if (o.sync) SAFE.fsyncFile(P(n)); }
         const core = c.frozen.c !== null ? c.frozen.c : st.core, journals = st.journals.filter(j => !c.old.includes(j));
         const mg = st.gen + 1;
-        manifest({ gen: mg, baseGens: c.baseGens, pieces, core, journals }, c.written);
+        manifest({ gen: mg, baseGens: c.baseGens, pieces, core, journals }, c.written, true);   // v1490: each shard was fsynced when written (S1 soak: the old whole-filesystem flush here took 6-10 s with every save waiting)
         for (let s = 0; s < SHARDS; s++) if (c.baseGens[s] !== st.baseGens[s]) st.lazy.push(P(s + '-' + st.baseGens[s] + '.json'));
         for (const f of gone) st.lazy.push(P(f)); for (const f of c.old) st.lazy.push(P(f));
         st.gen = mg; st.baseGens = c.baseGens; st.pieces = pieces; st.core = core; st.journals = journals; st.ckpt = null; st.lastCkptAt = Date.now();

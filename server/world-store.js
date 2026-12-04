@@ -53,6 +53,9 @@
         or, with the game stopped: `node server/world-store.js downgrade <DB_FILE>` (split-v1 - c9f40cd8 and older read it);
      2. only then deploy c9f40cd8. Started on a journal world it exits at once with "shard 0 is not in the manifest" and writes
         nothing - do step 1 and start again.
+   ROLLBACK from v1490 (journal-v2: lines may hold the rolling-log shift "q", server/store-diff.js) to v1489 or older: v1489 refuses a
+   journal-v2 world ("shard 0 is not in the manifest", writes nothing). Do step 1 above on v1490 (DB_STORE_JOURNAL=0 restart, or
+   `node server/world-store.js downgrade <DB_FILE>` with the game stopped), then deploy the older code; its first save writes journal-v1.
    To 59eaefba or older: DB_STORE_PIECES=0 (split-v1; the journal is off with it), as above. DB_STORE_IO=sync puts every file
    operation back on the main thread (server/store-io.js). */
 const fs = require('fs'), path = require('path');
@@ -65,7 +68,7 @@ const PIECE_KEY = /^[A-Za-z0-9_$]{1,64}$/, PIECE_FILE = /^p-([A-Za-z0-9_$]{1,64}
 const STORE_FILE_RX = '^(\\d+-\\d+|p-[A-Za-z0-9_$]{1,64}-\\d+)\\.json$';   // v1128: every shard and piece file name (the sweep after a failed save)
 const SAFE = require('./world-safety.js');   // v1183 world-load guard: durable writes, the .m manifest copies, recover
 const STORE_IO = require('./store-io.js'), J = require('./store-journal.js'), DIFF = require('./store-diff.js'), crypto = require('crypto');
-const JLAYOUT = 'journal-v1';   // v1128: base shards + an append-only per-player journal (server/store-journal.js)
+const JLAYOUT = 'journal-v2', JLAYOUTS = new Set(['journal-v1', 'journal-v2']);   // v1128: base shards + an append-only per-player journal (server/store-journal.js). v1490: written as journal-v2 (lines may hold the rolling-log shift "q", server/store-diff.js); v1 is still read
 /* v1134 PIECE DIRTY FLAGS (S1 copy run 12 Oct 2026 on 6bfeb24d: almost every save named no pieces, so prepareJournal stringified all
    ~20 shared pieces - ~3 MB: tokens 0.87, feedback 0.85, watch 0.72 MB, ipAccounts, byName, reports - only to find 19.8 of 20
    unchanged: 30-58 ms a save, a third of the main thread). The big pieces below are FLAGGED: a save looks at a flagged piece only
@@ -138,7 +141,7 @@ function create(file, opts) {
     for (const sk of keys) {
       const s = Object.prototype.hasOwnProperty.call(val, sk) ? DIFF.J(val[sk]) : undefined;
       if (s === undefined) { if (e.m.has(sk)) { dels.push(sk); e.m.delete(sk); } continue; }
-      const g = DIFF.sig(s); if (e.m.get(sk) !== g) { sets.push(JSON.stringify(sk) + ':' + s); e.m.set(sk, g); }
+      const g = DIFF.sig(s); if (e.m.get(sk) !== g) { sets.push(JSON.stringify(sk) + ':' + s); e.m.set(sk, g); if (e.r) e.r.delete(sk); }   // v1490: no shift proof for a key written here
     }
     if (!sets.length && !dels.length) return null;
     return '{"o":{"v":{"s":{' + sets.join(',') + '}' + (dels.length ? ',"x":' + JSON.stringify(dels) : '') + '}}}';
@@ -179,7 +182,7 @@ function create(file, opts) {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     st.pnames = null; st.plast = new Map(); st.pflag = new Set(); st.shash = new Map(); st.pdirty.clear(); st.psub.clear();
     if (!raw || raw.__store !== FORMAT) { st.names = null; st.layout = 'file'; st.jstate = null; st.jinitSent = false; return raw; }   // the one-file world: the next split save writes every shard
-    const jl = raw.layout === JLAYOUT, pieced = raw.layout === LAYOUT || jl;
+    const jl = JLAYOUTS.has(raw.layout), pieced = raw.layout === LAYOUT || jl;
     const shardNames = jl ? (Array.isArray(raw.baseGens) ? Object.fromEntries(raw.baseGens.map((g, s) => [s, g > 0 ? s + '-' + g + '.json' : null]).filter(x => x[1])) : null) : shardNamesOf(raw);
     const db = Object.assign({}, raw.core || {});
     if (pieced) {
@@ -520,7 +523,7 @@ function create(file, opts) {
 /* Tools outside the server (setpass, restores): readWorld/writeWorld take any layout. writeWorld keeps the file's layout.
    Stop the game first - it keeps the world in memory and writes it back. */
 function readWorld(file) { return create(file).load(); }
-function layoutOf(file) { try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return r && r.__store === FORMAT ? (r.layout === JLAYOUT ? 'journal' : r.layout === LAYOUT ? 'pieces' : 'split-v1') : 'file'; } catch (e) { return 'file'; } }
+function layoutOf(file) { try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return r && r.__store === FORMAT ? (JLAYOUTS.has(r.layout) ? 'journal' : r.layout === LAYOUT ? 'pieces' : 'split-v1') : 'file'; } catch (e) { return 'file'; } }
 function writeWorld(file, db) {
   const lay = layoutOf(file);
   if (lay === 'file') { SAFE.writeAtomic(file, JSON.stringify(db), '.tool.tmp'); return; }   // v1183: fsync + rename + fsync dir
@@ -529,9 +532,9 @@ function writeWorld(file, db) {
 
 // v1128: every file under <DB_FILE>.d the manifest names (base / shard files, pieces, journals) - tools and tests
 function namedFiles(file) { const r = JSON.parse(fs.readFileSync(file, 'utf8')); if (!r || r.__store !== FORMAT) return new Set();
-  const shards = r.layout === JLAYOUT ? (r.baseGens || []).map((g, s) => g > 0 ? s + '-' + g + '.json' : null).filter(Boolean) : Object.values(shardNamesOf(r) || {});
+  const shards = JLAYOUTS.has(r.layout) ? (r.baseGens || []).map((g, s) => g > 0 ? s + '-' + g + '.json' : null).filter(Boolean) : Object.values(shardNamesOf(r) || {});
   return new Set([...shards, ...Object.values(r.pieces || {}), ...(r.journals || [])]); }
-module.exports = { create, readWorld, writeWorld, layoutOf, namedFiles, shardOf, ownerOf, shardNamesOf, SHARDS, FORMAT, LAYOUT, JLAYOUT, FLAGGED_PIECES };
+module.exports = { create, readWorld, writeWorld, layoutOf, namedFiles, shardOf, ownerOf, shardNamesOf, SHARDS, FORMAT, LAYOUT, JLAYOUT, JLAYOUTS, FLAGGED_PIECES };
 
 // CLI (stop the game first):
 //   node server/world-store.js export <DB_FILE> <out.json>   - the whole world as one plain JSON file (any layout)

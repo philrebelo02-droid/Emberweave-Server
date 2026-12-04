@@ -247,6 +247,10 @@ note "test_battle_workers_1036.js (v1036: city battles run on a worker thread an
 node tests/test_battle_workers_1036.js || FAILED=1
 note "test_small_receipts_1490.js (v1490: a request receipt keeps the answer without its ledger + an outcome hash; campaign resolve receipts last 30 min >= the client retry window read from the page, the rest 1 h; a resend with the SAME requestId pays once on a real split-store server; ~0.7 KB per fight on disk vs ~6.4 KB; an old world with whole receipts loads small; heap vs MemoryHigh check; control f0fb8b6fb saves whole answers)"
 node tests/test_small_receipts_1490.js || FAILED=1
+note "test_rolling_log_1490.js (v1490: capped logs in the ledger - led.txs, led.battleReceipts - go to the save journal as drop-front + append (~0.2 KB, was ~26 KB a fight); 3,000 random edits give back the player; a middle edit is written whole; journal-v2 manifest before the first such line; a v1 world loads; v1489 refuses a v2 world; control: an apply ignoring the shift is caught)"
+node tests/test_rolling_log_1490.js || FAILED=1
+note "test_backup_child_1490.js (v1490: the hourly backup is written by a child process from the committed store files - equal to the world, journal included; the pinned backup is a hard link; the pin rule is unchanged; the off-site push sends the newest backup file and skips a world over 100 MB; checkpoint shards fsynced one by one, no whole-filesystem flush at the commit)"
+node tests/test_backup_child_1490.js || FAILED=1
 note "test_world_store_1037.js (v1037: per-player storage - partial saves, all-or-nothing commits, hard-kill survival, split <-> one-file conversion; one-file control)"
 node tests/test_world_store_1037.js || FAILED=1
 note "test_world_load_guard_1183.js (v1183: a world that will not load never becomes an empty world; durable saves; pinned backup; push guard; recover tool; live-code control fails)"
