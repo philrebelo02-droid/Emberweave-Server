@@ -66,7 +66,12 @@ async function walk(browser, mode, temp) {
   const { R, srv } = recorder(port); await new Promise(r => srv.listen(pport, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + pport;
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1 });
-  await ctx.addInitScript(() => { try { window.AudioContext = undefined; window.webkitAudioContext = undefined; } catch (e) {} });
+  /* a stand-in AudioContext (no sound card on a CT): the game still FETCHES every sound a real phone would, only the decode is faked */
+  await ctx.addInitScript(() => { const node = () => ({ connect() {}, disconnect() {}, start() {}, stop() {}, onended: null, buffer: null, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} }, frequency: { value: 0, setValueAtTime() {} }, pan: { value: 0 }, playbackRate: { value: 1 } });
+    function AC() { return { state: 'running', currentTime: 0, sampleRate: 44100, destination: {}, resume() { return Promise.resolve(); }, suspend() { return Promise.resolve(); }, close() { return Promise.resolve(); },
+      createGain: node, createBufferSource: node, createOscillator: node, createBiquadFilter: node, createDynamicsCompressor: node, createStereoPanner: node, createMediaElementSource: node, createBuffer() { return { duration: 1, getChannelData() { return new Float32Array(1); } }; },
+      decodeAudioData(a, ok) { const b = { duration: 1, length: 44100, numberOfChannels: 2, sampleRate: 44100, getChannelData() { return new Float32Array(1); } }; if (ok) ok(b); return Promise.resolve(b); } }; }
+    try { window.AudioContext = AC; window.webkitAudioContext = AC; } catch (e) {} });
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e.message || e)));
   const reached = {};
   try {
@@ -76,7 +81,7 @@ async function walk(browser, mode, temp) {
     await quiet(R); reached.splash = Date.now() - R.t0;
 
     R.phase = 'signin';
-    await page.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); });
+    await page.click('.splashPlay', { force: true }).catch(() => page.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); }));   // a real tap: it also unlocks sound (pointerdown), as on a phone
     await page.waitForFunction(() => { const g = document.getElementById('authGate'); return !!(g && getComputedStyle(g).display !== 'none' && g.getBoundingClientRect().width > 0); }, null, { timeout: 60000 }).catch(() => {});
     await quiet(R); reached.signin = Date.now() - R.t0;
 
