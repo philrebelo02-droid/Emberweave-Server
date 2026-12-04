@@ -2518,7 +2518,7 @@ const DURABLE_IDEM_KINDS=new Set(['bonusres','dresolve','dsweep','salv','witch',
    mails total"): every request receipt (idem, durable planners, world routes) is kept 3600000 ms (was 24 h). A city attack's full
    report now lives in both players' war mail instead; the settled march (kept 2 days) blocks a late retry from paying twice. */
 function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
-  if(!(now-(idem.prunedAt||0)<60000)){ idem.prunedAt=now; for(const k of Object.keys(DB.idem)){ if(now-DB.idem[k].t>receiptKeepMs(k)){ delete DB.idem[k]; if(typeof _touchOwner==='function') _touchOwner(k); } } }   // v1037: once a minute, not per call (v1128: the owner is marked dirty) (v1490: each kind's own keep)
+  if(!(now-(idem.prunedAt||0)<5000)){ idem.prunedAt=now; receiptPrune(now); }   // v1037: once a minute, not per call (v1128: the owner is marked dirty) (v1490: each kind's own keep)
   if(DB.idem[key] && now-DB.idem[key].t<=receiptKeepMs(key) && !(opts&&opts.retryFailed&&DB.idem[key].resp&&DB.idem[key].resp.ok===false)) return receiptReply(key,DB.idem[key]);   // v1490: a small receipt + the current ledger
   let du=opts&&opts.durableUser;
   if(!du){ const i=key.indexOf(':'), j=i>0?key.indexOf(':',i+1):-1; if(j>i&&DURABLE_IDEM_KINDS.has(key.slice(i+1,j))&&DB.users[key.slice(0,i)]) du=DB.users[key.slice(0,i)]; }
@@ -2573,6 +2573,19 @@ let _memCount=null;
 function _memStats(){ const m=process.memoryUsage(), now=Date.now();
   if(!_memCount||now-_memCount.at>30000){ const ks=DB.idem?Object.keys(DB.idem):[]; let f=0; for(const k of ks) if(receiptKind(k)==='cresolve') f++; _memCount={at:now,receipts:ks.length,fightReceipts:f,users:Object.keys(DB.users||{}).length}; }   // the counts walk ~100k keys: at most every 30 s
   return {rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,external:m.external,arrayBuffers:m.arrayBuffers,receipts:_memCount.receipts,fightReceipts:_memCount.fightReceipts,users:_memCount.users}; }
+/* v1490 RECEIPTS EXPIRE A LITTLE AT A TIME (S1 copy soak 4 Dec 2026: from minute 30 - when fight receipts start to expire - the
+   once-a-minute prune deleted ~2,500 receipts at once and marked ~1,500 players dirty, and the next saves re-diffed them all: a 2-3 s
+   stop of every request once a minute). Now every 5 s, at most RECEIPT_PRUNE_MAX receipts. The table is walked in insertion order
+   (= the order receipts were made): the walk stops at the first receipt younger than the shortest keep - every later one is younger
+   still - except a small table (tests, a quiet server) and one full walk every 10 min (a receipt rewritten in place keeps its old
+   place in the order). A receipt still lasts its kind's keep (receiptKeepMs); it now goes within ~5 s of that, not ~60 s. */
+const RECEIPT_PRUNE_MAX=2000;
+function receiptPrune(now){ if(!DB.idem) return 0; let n=0; const minKeep=Math.min(RECEIPT_KEEP_MS,RECEIPT_FIGHT_KEEP_MS);
+  let walkAll=!(now-(receiptPrune.fullAt||0)<600000); if(walkAll) receiptPrune.fullAt=now;
+  let seen=0; for(const k in DB.idem){ seen++; const r=DB.idem[k], age=now-(r&&r.t);
+    if(age>receiptKeepMs(k)){ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); if(n>=RECEIPT_PRUNE_MAX) break; continue; }
+    if(!walkAll&&seen>5000&&age<=minKeep) break; }
+  return n; }
 function receiptKind(key){ const k=String(key), i=k.indexOf(':'); if(i<0) return ''; const j=k.indexOf(':',i+1); return j<0?k.slice(i+1):k.slice(i+1,j); }
 function receiptKeepMs(key){ return RECEIPT_FIGHT_KINDS.has(receiptKind(key))?RECEIPT_FIGHT_KEEP_MS:RECEIPT_KEEP_MS; }
 function _receiptOwner(key){ const k=String(key), i=k.indexOf(':'); if(i<=0) return null; const o=k.slice(0,i); return (DB.users&&Object.prototype.hasOwnProperty.call(DB.users,o))?DB.users[o]:null; }
@@ -5253,7 +5266,7 @@ function durableCommit(user,key,fn,opts={}){
        place at most once a minute (every lookup checks the 24 h limit itself). */
     const proto=receipts&&Object.getPrototypeOf(receipts), overlay=!!proto&&Object.getPrototypeOf(proto)!==null;   // any realm's Object.prototype has no prototype; the live table does
     const now=Date.now(); let pruned=false;
-    if(DB.idem&&!(now-(durableCommit.prunedAt||0)<60000)){ durableCommit.prunedAt=now; pruned=true; for(const k of Object.keys(DB.idem)) if(now-DB.idem[k].t>receiptKeepMs(k)){ delete DB.idem[k]; if(typeof _touchOwner==='function') _touchOwner(k); } }   // v1490: each kind's own keep
+    if(DB.idem&&!(now-(durableCommit.prunedAt||0)<5000)){ durableCommit.prunedAt=now; pruned=true; receiptPrune(now); }   // v1490: each kind's own keep
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){   // v1036: adopt now, group save, undo exactly what was there if that save fails
       // v1037: _adoptUser only swaps top-level fields (old nested objects are never written), so a shallow copy undoes it exactly
       const prevUsers=[user.id,...related.map(o=>o.id)].map(id=>[id,DB.users[id]?Object.assign({},DB.users[id]):undefined]);

@@ -113,6 +113,26 @@ function partMem() {
   ok(perHour < 100, 'at the load test ~28 fights/s, the 30 min of campaign receipts hold ~' + Math.round(perHour) + ' MB (v1489: ~' + Math.round(whole.heap * 28 * 3600 / 1048576) + ' MB for its hour)');
 }
 
+function partPrune() {
+  console.log('(b3) receipts expire a little at a time (receiptPrune: at most RECEIPT_PRUNE_MAX a call, the walk stops at the young ones)');
+  const a = src.indexOf('const RECEIPT_KEEP_MS='), b = src.indexOf('function _receiptOwner', a);
+  const touched = new Set(), ctx = vm.createContext({ DB: { idem: {} }, Date, Set, String, Math, Object, _touchOwner: k => touched.add(String(k).split(':')[0]) });
+  vm.runInContext(src.slice(a, src.indexOf(';', a) + 1) + String.fromCharCode(10) + src.slice(src.indexOf('/* v1490 RECEIPTS EXPIRE', a), b), ctx);
+  const now = 10 * 3600000, max = vm.runInContext('RECEIPT_PRUNE_MAX', ctx);
+  for (let i = 0; i < 5000; i++) ctx.DB.idem['o' + (i % 900) + ':cresolve:' + i] = { t: now - 40 * 60000 };   // fights past their 30 min
+  for (let i = 0; i < 3000; i++) ctx.DB.idem['o' + i + ':buy:' + i] = { t: now - 40 * 60000 };              // 1 h receipts, 40 min old: kept
+  for (let i = 0; i < 20000; i++) ctx.DB.idem['y' + i + ':cresolve:' + i] = { t: now - 60000 };            // young fights
+  const first = ctx.receiptPrune(now);
+  ok(first === max, 'one call drops ' + first + ' receipts (the cap), not all 5,000 at once');
+  let calls = 1, total = first; for (let n; (n = ctx.receiptPrune(now + calls)) > 0; calls++) total += n;
+  const left = Object.keys(ctx.DB.idem);
+  ok(total === 5000 && left.length === 23000 && !left.some(k => /:cresolve:/.test(k) && k[0] === 'o'), 'over ' + calls + ' calls every expired fight receipt went; the 3,000 1 h receipts and 20,000 young fights stay');
+  ok(touched.size === 900, 'each owner of a dropped receipt is marked for saving (' + touched.size + ' players)');
+  let seen = 0; const p = new Proxy(ctx.DB.idem, { ownKeys: t => Reflect.ownKeys(t), getOwnPropertyDescriptor: (t, k) => Reflect.getOwnPropertyDescriptor(t, k), get: (t, k) => { seen++; return t[k]; } });
+  ctx.DB.idem = p; ctx.receiptPrune(now + 100);
+  ok(seen < 9000, 'a later call stops at the first young receipt: ' + seen + ' of 23,000 read');
+}
+
 async function fights(S, p, n, tag) {
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -212,7 +232,7 @@ async function partE(fixed) {
 }
 
 (async () => {
-  partA(); partB(); partMem();
+  partA(); partB(); partMem(); partPrune();
   { console.log('(f) heap limit vs the service memory limit (server/memory-fit.js, logged at boot)');
     const MF = require('../server/memory-fit.js'), G = 2 ** 30;
     ok(!MF.judge(4288, 3 * G, 4 * G).ok, 'v1489 S1 settings (heap 4096 = 4288 MB in V8, MemoryHigh 3G, MemoryMax 4G) are reported as a mismatch');
