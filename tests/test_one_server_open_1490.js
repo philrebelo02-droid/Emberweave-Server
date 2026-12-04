@@ -248,7 +248,9 @@ async function partD(ctx) {
   ok(h.role === 'dedicated', 'CONTROL: still dedicated while open is 1');
   open = '3';
   for (const t0 = Date.now(); Date.now() - t0 < 15000 && h.role !== 'shared'; await delay(500)) h = await health();
-  ok(h.role === 'shared' && h.serves === 'any' && h.priority === 10, 'its server opens (open 3): the helper turns shared on its own (' + h.role + ', serves ' + JSON.stringify(h.serves) + ', priority ' + h.priority + ')');
+  // the shared nice is 10; a process already running nicer (the cluster suite runs every job at nice 19) cannot go below its own nice
+  const wantNice = process.platform === 'win32' ? 10 : Math.max(10, os.getPriority(0));
+  ok(h.role === 'shared' && h.serves === 'any' && h.priority === wantNice, 'its server opens (open 3): the helper turns shared on its own at nice ' + wantNice + ' (' + h.role + ', serves ' + JSON.stringify(h.serves) + ', priority ' + h.priority + ')');
 }
 
 (async () => { const ctx = { dirs: [] };
