@@ -631,7 +631,9 @@
   "err.castle_waiting_to_relocate": "The castle is waiting to relocate.",
   "err.no_more_resource_buys_today": "No more resource buys today.",
   "err.resource_offer_changed": "Resource offer changed.",
-  "err.research_changed_open_academy": "Research changed. Open the Academy again."
+  "err.research_changed_open_academy": "Research changed. Open the Academy again.",
+  "err.capitals_require_a_level_3_guild": "Capitals require a level 3 guild.",
+  "err.battle_inputs_changed_prepare_siege": "Battle inputs changed - prepare the siege again."
  },
  "edits": []
 }
