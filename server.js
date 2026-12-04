@@ -4301,6 +4301,7 @@ function banInfo(u){
 function adminNodeLabel(n){ n=n|0; return n>0?(Math.ceil(n/10)+'-'+(((n-1)%10)+1)):'none'; }
 /* FULL progress reset (Phil 26 Aug: "Reset all progress" must really reset everything) - the player's own Reset all progress and, v1379, the dev
    panel's Reset progress on a player (which first keeps a copy in u.preReset so Undo reset can put it back). */
+const STARTER_GOLD=1000, STARTER_GEMS=300;   // a new account's opening gold / diamonds (ensureLedger; v1490 the launch reset gives the same)
 const PRE_RESET_KEYS=['led','econ','glyphs','gear','dust','flag','roster','team','wall'];
 function resetProgressOf(u){
   delete u.glyphs; delete u.gear; u.dust=0;
@@ -4437,7 +4438,6 @@ function ensureLedger(u){
      every new account with 200/0 instead of the 1,000/300 starter. Take the LARGER of the save and
      the starter instead: a fresh player gets the starter, a guest who earned keeps their earnings,
      and a guest who spent down is topped back up (harmless, and in the player's favour). */
-  const STARTER_GOLD=1000, STARTER_GEMS=300;
   const led={ v:1, migratedAt:Date.now(), rev:1, refTrack:SIM.REFINE_TRACK_V,
     gold:Math.max(0,Math.min(ECON_CAP.gold, Math.floor(Number(sv.gold)||0))),
     gems:Math.max(0,Math.min(ECON_CAP.gems, Math.floor(Number(sv.gems)||0))),
@@ -4488,33 +4488,61 @@ let _SIM_COLLECT=null, _SIM_POOL;
 /* v1040 (Phil 6 Oct 2026: "if there is major war going on, like world tree day, my computer gives a little more than low priority
    help"): during the World Tree event (the calendar's 24 h 'event' phase) battle helpers are asked for major-war mode. */
 const SERVER_ID=String(process.env.SERVER_ID||((String(process.env.SERVER_NAME||'').match(/(\d+)\s*$/)||[])[1])||'');   // v1041: "1".."4"
-/* v1130 (Phil 12 Oct 2026: "auto open server 2 at 1500 players and start making new downloads join there"). ACTIVE PLAYERS = accounts
-   (guests too) with an authenticated request in the last 5 minutes - the same measure as the dev "players online" view; the client's
-   15 s heartbeat keeps an open game inside it. A Map of id -> last seen (only the active ones, pruned when counted), the count cached
-   FRONT_COUNT_MS (2 s). The placement itself is server/front-door.js; every live server polls the others' /api/front/status.
-   On: FRONT_SERVERS ("id|url|threshold|release,..." in order) or, by default, any server with SERVER_ID 1-5 that is not a test copy
-   (NODE_ENV=test) or a sim tab (CLOCK_FILE) - the five LAN addresses with FRONT_THRESHOLD (1500) / FRONT_RELEASE (1300). */
-const FRONT_ACTIVE_MS=5*60000, FRONT_COUNT_MS=Math.max(250,+(process.env.FRONT_COUNT_MS||2000)||2000);
-const _frontSeen=new Map(); let _frontSeeded=false, _frontCount={active:0,at:0};
-function frontSeen(u){ if(u&&u.id&&!u.isNpc) _frontSeen.set(u.id,Date.now()); }
-function frontActive(){ const now=Date.now(); if(now-_frontCount.at<FRONT_COUNT_MS) return _frontCount;
-  if(!_frontSeeded && typeof DB!=='undefined' && DB && DB.users){ _frontSeeded=true;   // after a restart: whoever was seen in the last 5 minutes
-    for(const u of Object.values(DB.users)) if(u && !u.isNpc && now-(u.lastSeen||0)<FRONT_ACTIVE_MS && !_frontSeen.has(u.id)) _frontSeen.set(u.id,u.lastSeen); }
-  let n=0; for(const [id,t] of _frontSeen){ if(now-t>=FRONT_ACTIVE_MS) _frontSeen.delete(id); else n++; }
-  _frontCount={active:n,at:now}; return _frontCount; }
+/* v1490 ONE SERVER OPEN (Phil 4 Dec 2026: "I dont want 5 servers open. I want 1 server open, and when the game reaches 2000 it opens
+   server 2, when server 2 reaches 2000 it opens the next."; later the same day: "I'm thinking 1500 online players, actively online
+   not signed up" / "I want 2000 per server"). Replaces v1130's active-player placement. What opens the next server is PLAYERS ONLINE
+   on this server at once (frontCount().online): a player (frontPlayer) whose signed-in requests reached this server in the last
+   FRONT_ONLINE_MS (5 min - the same "online" as the dev panel's Online now), HELD for FRONT_HOLD_MS (60 s: the lowest online count
+   over the last minute, front-door.js holdTracker) so one spike never opens a server. Player ACCOUNTS (every player here except bots,
+   test accounts, admins, LT- load-test accounts and guests linked to an account; on Server 1 only accounts that have played here) are
+   still counted and shown in /api/front/status and the dev panel status. Cached FRONT_COUNT_MS (5 s). The cap is ONE setting,
+   FRONT_CAP (default 2000). The open mark is saved in
+   DB.frontOpen {open, at, log} and only moves forward (server/front-door.js). On: FRONT_SERVERS ("id|url|cap,..." in order) or, by
+   default, any server with SERVER_ID 1-5 that is not a test copy (NODE_ENV=test) or a sim tab (CLOCK_FILE). */
+const FRONT_COUNT_MS=Math.max(250,+(process.env.FRONT_COUNT_MS||5000)||5000);
+const FRONT_ONLINE_MS=5*60000, FRONT_HOLD_MS=Math.max(1000,+(process.env.FRONT_HOLD_MS||60000)||60000);
+let _frontCount={accounts:0,online:0,held:0,at:0}, _frontHold=null;
+function frontPlayer(u){ if(!u||u.isNpc||crewAcct(u)) return false; if(u.guest&&u.linkedTo) return false;
+  if(!ACCOUNT_AUTHORITY && !u.guest && !u.lastSeen) return false;   // Server 1: a game-wide record of an account that plays only on Server 2-5
+  return true; }
+function frontCount(){ const now=Date.now(); if(now-_frontCount.at<FRONT_COUNT_MS) return _frontCount;
+  let n=0, on=0; if(typeof DB!=='undefined' && DB && DB.users) for(const u of Object.values(DB.users)) if(frontPlayer(u)){ n++; if(now-(u.lastSeen||0)<FRONT_ONLINE_MS) on++; }
+  if(!_frontHold) _frontHold=require('./server/front-door.js').holdTracker(FRONT_HOLD_MS);
+  _frontHold.add(now,on);
+  _frontCount={accounts:n,online:on,held:_frontHold.held(now),at:now}; return _frontCount; }
 let _frontDecider;
 function frontDecider(){
   if(_frontDecider!==undefined) return _frontDecider;
   const FD=require('./server/front-door.js');
   let list=null;
-  if(process.env.FRONT_SERVERS) list=FD.parseServers(process.env.FRONT_SERVERS, process.env.FRONT_THRESHOLD, process.env.FRONT_RELEASE);
-  else if(/^[1-5]$/.test(SERVER_ID) && process.env.NODE_ENV!=='test' && !process.env.CLOCK_FILE) list=FD.defaultServers(process.env.FRONT_THRESHOLD, process.env.FRONT_RELEASE);
+  if(process.env.FRONT_SERVERS) list=FD.parseServers(process.env.FRONT_SERVERS, process.env.FRONT_CAP);
+  /* the five LAN servers by default only on the real cluster: Server 1 with no account server above it, Servers 2-5 linked to Server 1's
+     LAN address - a local test server that only borrows a SERVER_ID (its account server is 127.0.0.1) never reads the live counts
+     and never refuses its own test players */
+  else if(/^[1-5]$/.test(SERVER_ID) && process.env.NODE_ENV!=='test' && !process.env.CLOCK_FILE
+    && (SERVER_ID==='1' ? !ACCOUNT_AUTHORITY : String(ACCOUNT_AUTHORITY).replace(/\/+$/,'')===FD.DEFAULT_URLS[1])) list=FD.defaultServers(process.env.FRONT_CAP);
   if(!list || !list.length){ _frontDecider=null; return null; }
-  _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontActive(); return {active:c.active, ageMs:Date.now()-c.at}; },
+  _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontCount(); return {online:c.online, held:c.held, accounts:c.accounts, ageMs:Date.now()-c.at}; },
+    loadOpen:()=>(DB && DB.frontOpen && DB.frontOpen.open) || null,
+    saveOpen:(id,from)=>{ const fo=DB.frontOpen=DB.frontOpen||{}; fo.open=String(id); fo.at=Date.now();
+      fo.log=(Array.isArray(fo.log)?fo.log:[]).concat([{ open:String(id), from:from==null?null:String(from), at:fo.at, here:frontCount().held, accounts:frontCount().accounts }]).slice(-20);
+      console.log('[servers] Server '+id+' is now open to new players (was Server '+from+')');
+      try{ writeDBNow([],['frontOpen']); }catch(e){} },
     staleMs:process.env.FRONT_STALE_MS, pollMs:process.env.FRONT_POLL_MS });
   _frontDecider.start();
-  console.log('new-player placement on: '+list.map(s=>'S'+s.id+' '+s.threshold+'/'+s.release).join(', '));
+  console.log('one server open: '+list.map(s=>'S'+s.id+' cap '+s.cap).join(', ')+' - open now S'+_frontDecider.openId());
   return _frontDecider; }
+/* v1490: a server that has NOT opened yet (after the open one) starts no new player. Returns the refusal body, or null. gid = the
+   game-wide account about to get a player here (null = a brand-new sign-up). An account that already has a player here always passes.
+   Before refusing it polls once more, so a server that opened a moment ago is never refused on an old count. */
+async function newPlayerRefusal(gid){
+  const d=frontDecider(); if(!d || !SERVER_ID) return null;
+  if(gid && DB.byGid && DB.byGid[gid] && DB.users[DB.byGid[gid]]) return null;
+  if(d.opened(SERVER_ID)) return null;
+  try{ await Promise.race([d.poll(), new Promise(r=>setTimeout(r,2500))]); }catch(e){}
+  if(d.opened(SERVER_ID)) return null;
+  const open=+d.openId()||1;
+  return { error:'Server '+(+SERVER_ID)+' is not open yet - new players start on Server '+open+'.', serverClosed:true, openServer:open }; }
 /* v1105 (10 Oct 2026, Phil: "Have to restart sims"): the calendar's event window ran on S2 and S4 with the World Tree still switched
    off (sites enabled:false) - no war, no battles asked - and it held Phil's PC in major mode, which suspends every simulation, for
    the whole 24 h. Only a World Tree that is ON is a major war. */
@@ -7424,13 +7452,14 @@ async function api(req,res,url){
   /* v1154: bytes of every file under assets/ (path -> size), walked once per process. The Settings 'Update all features' card sums it
      over the files THIS device saves, so its MB figures are the files it really keeps, not the whole origin's storage. */
   if(p==='/api/asset-sizes' && req.method==='GET') return send(res,200,{ok:true,sizes:assetSizes1154()});
-  /* v1130: this server's active-player count (cached, a few seconds old at most) and the new-player placement (server/front-door.js) */
-  if(p==='/api/front/status' && req.method==='GET'){ const c=frontActive(); return send(res,200,{ ok:true, id:SERVER_ID, active:c.active, ageMs:Math.max(0,Date.now()-c.at) }); }
+  /* v1490: this server's player-account count + the open mark it holds, and the new-player placement (server/front-door.js) */
+  if(p==='/api/front/status' && req.method==='GET'){ const c=frontCount(), d=frontDecider();
+    return send(res,200,{ ok:true, id:SERVER_ID, online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, ageMs:Math.max(0,Date.now()-c.at), open:d?d.openId():null }); }
   if(p==='/api/front/assign' && req.method==='GET'){ const d=frontDecider();
-    if(!d) return send(res,200,{ ok:true, server:null, off:true, rows:[] });
+    if(!d) return send(res,200,{ ok:true, server:null, open:null, off:true, rows:[] });
     await Promise.race([d.ready, new Promise(r=>setTimeout(r,2000))]);   // a just-started poller answers after its first round
-    const r=d.decide(); return send(res,200,{ ok:true, server:r.server===null?null:+r.server, reason:r.reason,
-      rows:r.rows.map(x=>({ id:+x.id, state:x.state, active:x.active, threshold:x.threshold })) }); }
+    const r=d.decide(); return send(res,200,{ ok:true, server:r.server===null?null:+r.server, open:r.open===null?null:+r.open, reason:r.reason,
+      rows:r.rows.map(x=>({ id:+x.id, state:x.state, up:x.up, online:x.online, held:x.held, accounts:x.accounts, cap:x.cap })) }); }
   /* v1184 SIGN-UP GATE: Server 1's account calls from Servers 2-5 (link secret checked) are not counted against the per-address limit -
      every player of a server arrives from that ONE address, so a sign-up burst on Server 2 met 240 a minute and its players were told
      "Slow down" (seen on the load-test copies). Each satellite still limits its own players per address before it calls Server 1. */
@@ -7511,6 +7540,7 @@ async function api(req,res,url){
         const r=await authorityCall('/api/internal/account/google',{credential:b.credential,nonce:b.nonce,linkGid:current&&!current.guest?current.gid:null,ip:clientIP(req),deviceId:b.deviceId});
         if(!r||r.status!==200||!r.body?.gid)return authFail(res,'google','authority-'+(r?r.status:'down'),r?.status||503,{error:r?.body?.error||'Accounts are unreachable.'},current);
         const data=r.body;created=!!data.created;
+        if(!(current?.guest&&created)){const _no=await newPlayerRefusal(data.gid);if(_no)return send(res,403,_no);}   /* v1490 */
         if(current?.guest&&created){DB.byGid=DB.byGid||{};DB.byGid[data.gid]=current.id;}
         u=await linkedUser(data.gid,data.name,null,{login:data.login});u.google=data.google;u.googleOnly=!!data.googleOnly;applyAcctState(u,data.st);
       }else{const r=await googleResolve(b.credential,b.nonce,current,clientIP(req),b.deviceId);u=r.u;created=r.created;}
@@ -7559,6 +7589,7 @@ async function api(req,res,url){
         const r=await authorityCall('/api/internal/account/facebook',{accessToken:b.accessToken,linkGid:current&&!current.guest?current.gid:null,ip:clientIP(req),deviceId:b.deviceId});
         if(!r||r.status!==200||!r.body?.gid)return authFail(res,'facebook','authority-'+(r?r.status:'down'),r?.status||503,{error:r?.body?.error||'Accounts are unreachable.'},current);
         const data=r.body;created=!!data.created;
+        if(!(current?.guest&&created)){const _no=await newPlayerRefusal(data.gid);if(_no)return send(res,403,_no);}   /* v1490 */
         if(current?.guest&&created){DB.byGid=DB.byGid||{};DB.byGid[data.gid]=current.id;}
         u=await linkedUser(data.gid,data.name,null,{login:data.login});u.facebook=data.facebook;u.facebookOnly=!!data.facebookOnly;applyAcctState(u,data.st);
       }else{const r=await facebookResolve(b.accessToken,current,clientIP(req),b.deviceId);u=r.u;created=r.created;}
@@ -7607,6 +7638,7 @@ async function api(req,res,url){
     if(String(b.pass).length<8) return send(res,400,{error:'Password must be at least 8 characters.'});
     /* v1184 SIGN-UP GATE: the password is hashed first, on the thread pool and on THIS server (Servers 2-5 send Server 1 the finished
        hash), so the caps, the name check and the account below still run in one synchronous step after the last await here. */
+    { const _gu=authUser(req); if(!(_gu&&_gu.guest)){ const _no=await newPlayerRefusal(null); if(_no) return send(res,403,_no); } }   /* v1490: a server not open yet takes no new sign-up (a guest here upgrades in place) */
     const cred=await makeCredAsync(b.pass);
     // v328 — caps run BEFORE the guest-upgrade branch. The live client always registers as a signed-in guest,
     // so the device/network caps below were dead code and guest→upgrade→logout→new guest looped forever.
@@ -7668,7 +7700,7 @@ async function api(req,res,url){
     // (v328: device / network caps now run above, before the guest-upgrade branch)
     const id=uid(), c=cred;
     const u={ id, name, hash:c.hash, salt:c.salt, iters:c.iters, rank:nextJoinRank(), coins:0, team:defaultTeam(), wall:defaultTeam(),
-      roster:{}, lastDaily:0, cityX:Math.round(Math.random()*1000), cityY:Math.round(Math.random()*1000), created:Date.now() };
+      roster:{}, lastDaily:0, cityX:Math.round(Math.random()*1000), cityY:Math.round(Math.random()*1000), created:Date.now(), lastSeen:Date.now() };   /* v1490: lastSeen = a player of this server from the start (frontPlayer) */
     if(b.roster && typeof b.roster==='object') u.roster=sanitizeSave(u, b.roster);   // RE-AUDIT: imports go through the same clamps as /api/save
     // AUDIT (critical): registering a name NEVER grants a role — admin only via stored role/env.
     u.login=name; DB.users[id]=u; DB.byName[name.toLowerCase()]=id; nameIdxPut(u); loginIdxPut(u); _dpk('byName',name.toLowerCase()); if(deviceId){ DB.devices[deviceId]=(DB.devices[deviceId]||0)+1; _dpk('devices',deviceId); }
@@ -7696,6 +7728,7 @@ async function api(req,res,url){
        (so an old guest device can sign back in and upgrade in place through /api/register). ALLOW_NEW_GUESTS=1 is for local test and
        sim servers only - the live servers never set it. */
     if(!u && !ALLOW_NEW_GUESTS) return send(res,403,{error:'Create an account or sign in to play.', guestsClosed:true});
+    if(!u){ { const _no=await newPlayerRefusal(null); if(_no) return send(res,403,_no); }   /* v1490: a server not open yet starts no new player */ }
     if(!u){
       // 30 Sep 2026 hardening: 20/min per IP still allowed ~28,800 real accounts a day per IP (each a full DB write).
       if(rateLimited(req,'guestday',15,86400000)) return send(res,429,{error:'Too many new guest accounts from this network today.'});
@@ -7871,6 +7904,7 @@ async function api(req,res,url){
       if(r.status===200 && r.body && r.body.gid){ gid=r.body.gid; name=r.body.name; st=r.body.st||null; } }
     else { const g=handoffRedeem(code); const au=g&&DB.users[g]; if(au){ gid=au.id; name=au.name; } }
     if(!gid) return send(res,400,{error:'That switch link expired - sign in on this server.'});
+    if(ACCOUNT_AUTHORITY){ { const _no=await newPlayerRefusal(gid); if(_no) return send(res,403,_no); }   /* v1490: a server not open yet starts no new player */ }
     const u = ACCOUNT_AUTHORITY ? await linkedUser(gid, name, null) : DB.users[gid];
     if(ACCOUNT_AUTHORITY) applyAcctState(u, st);   // v1035: ban / password change follow the account
     dropTokens(u.id); const tok=issueToken(u.id); writeDB();
@@ -7893,6 +7927,7 @@ async function api(req,res,url){
       if(r && r.status===200 && r.body && r.body.gid && b.auto && r.body.s1 && !(DB.byGid&&DB.byGid[r.body.gid])){
         const lid=DB.byName[String(r.body.name||'').toLowerCase()], lu=lid&&DB.users[lid];
         if(!(lu && !lu.gid && !lu.guest && !lu.isNpc)) return send(res,409,{ error:'This account plays on Server 1.', homeServer:1 }); }
+      if(r && r.status===200 && r.body && r.body.gid){ { const _no=await newPlayerRefusal(r.body.gid); if(_no) return send(res,403,_no); }   /* v1490: a server not open yet starts no new player */ }
       if(r && r.status===200 && r.body && r.body.gid){ const touched=[], keep=!!(tagOk && r.body.trusted && tagOk.gid===r.body.gid);
         const u=await linkedUser(r.body.gid, r.body.name, b.pass, keep?{ keepCopy:true, tag:r.body.tag, touched, login:r.body.login }:{ tag:r.body.tag, touched, login:r.body.login }); delete u.loginFails;
         if(r.body.st){ u.passSeenAt=+r.body.st.passAt||0; if(applyAcctState(u, r.body.st)) writeDB(); }   // v1035: the password was just checked - current (v1184: a state change saves everything, as before)
@@ -7928,6 +7963,7 @@ async function api(req,res,url){
       const r=await authorityCall('/api/internal/account/reset-verify',{ name:b.name, code:b.code, newPass:b.newPass, newCred, ip:clientIP(req) });
       if(!r) return send(res,503,{error:'Accounts are unreachable right now - try again in a minute.'});
       if(r.status!==200 || !r.body || !r.body.gid) return send(res,r.status||400,{error:(r.body&&r.body.error)||'Reset failed.'});
+      { const _no=await newPlayerRefusal(r.body.gid); if(_no) return send(res,403,_no); }   /* v1490: a server not open yet starts no new player */ 
       const lu=await linkedUser(r.body.gid, r.body.name, b.newPass, { cred:newCred, tag:r.body.tag }); if(r.body.st){ lu.passSeenAt=+r.body.st.passAt||0; applyAcctState(lu, r.body.st); } dropTokens(lu.id);
       if(isBanned(lu)){ writeDB(); return send(res,403,banResp(lu)); }   /* v1097 */
       const _dc=!!r.body.delCancelled||acctDelCancel(lu);   /* v1232 */
@@ -7940,7 +7976,7 @@ async function api(req,res,url){
     return send(res,200,{ ok:true, token:tok, profile:profileFor(r.u), deletionCancelled:r.delCancelled||undefined }); }
 
   const me=authUser(req);
-  if(me){ me.lastSeen=Date.now(); frontSeen(me); _touch(me.id); }   // presence, for the dev "players online" view; v1130: + the active count new players are placed by; v1128: marked dirty - the sweep writes it (no clean player is stringified)
+  if(me){ me.lastSeen=Date.now(); _touch(me.id); }   // presence, for the dev "players online" view (v1490: also what makes an account a Server 1 player, frontPlayer); v1128: marked dirty - the sweep writes it (no clean player is stringified)
 
   /* 30 Aug (Phil) — A BAN LOCKS THE ACCOUNT OUT, IT DOES NOT TAKE ANYTHING FROM IT.
      Nothing is rolled back and nothing is deleted: the account simply cannot act until the ban
@@ -8086,6 +8122,8 @@ async function api(req,res,url){
         uptimeS:Math.round(process.uptime()), now, accounts:us.length, online:us.filter(u=>(u.lastSeen||0)>=now-5*60000).length,
         guests:us.filter(u=>u.guest).length, testers:us.filter(testerTagged).length, banned:us.filter(u=>banInfo(u)).length,
         backups:{ count:n, last, pinned:pin?{ real:pin.real|0, at:pin.at||0 }:null }, notice:DB.notice||null, prebeta:PREBETA,
+        front:(()=>{ const d=frontDecider(); if(!d) return null; const c=frontCount(), me1=d.list.find(x=>x.id===String(SERVER_ID));   // v1490: what opens the next server
+          return { online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, cap:me1?me1.cap:null, open:d.openId() }; })(),
         openReports:(Array.isArray(DB.reports)?DB.reports:[]).filter(r=>r&&!r.resolved&&r.kind!=='balance'&&r.meta!=='test-bots').length+(Array.isArray(DB.feedback)?DB.feedback:[]).filter(x=>x&&!feedbackIsAuto(x)&&!x.adminDone).length,
         errors:ERR_RING.slice(-25).reverse(), saveFails:ERR_RING.filter(x=>/save|write|storage|journal|fsync/i.test(x.m)).length }); }
     if(p==='/api/admin/feedback' && req.method==='GET'){ const all=url.searchParams.get('all')==='1';
@@ -13770,7 +13808,34 @@ function bootFinish(){ if(_booted) return;
   server.listen(PORT,()=>{ setTimeout(()=>{ try{ edgePrewarm(); }catch(e){} },1500);   /* v1491 */ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
     console.log('Emberweave cloud server on http://localhost:'+PORT); console.log('   Seeded '+Object.keys(DB.users).filter(id=>DB.users[id].isNpc).length+' NPC cities · live PvP '+(WSS?'ON':'off')+'. Open the URL to play / install the app.'); });
 }
-if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port stays closed, until this resolves
+/* v1490 LAUNCH RESET (Phil 4 Dec 2026: "First when the server opens all accounts that isnt a dev gets wiped to zero egp and level 1,
+   complete progress reset"). ONLY with --launch-reset on the command line - never at a normal boot, never by a deploy. The game service
+   must be stopped (refused when anything answers on PORT). Without --apply it prints the plan and writes nothing; with --apply --server N
+   (N = this server's SERVER_ID) it writes a full backup (backups/pre-launch-reset-<time>.json, never rotated) that must read back, then
+   resets (server/launch-reset.js), saves the whole world and exits. tools/cluster/launch_reset.sh runs it on one server. */
+async function launchResetCli(){
+  const LR=require('./server/launch-reset.js'), A=process.argv.slice(2), apply=A.includes('--apply'), si=A.indexOf('--server'), sv=si>=0?String(A[si+1]||''):'';
+  const die=(m,c)=>{ console.error('launch reset: '+m); process.exit(c||2); };
+  if(_DB_LOAD_FAILED) die('the world did not load - nothing done');
+  if(PG) die('a PostgreSQL mirror is configured (DATABASE_URL) - the launch reset works on the world file only; nothing done');
+  let live=false; try{ const r=await fetch('http://127.0.0.1:'+PORT+'/api/health',{signal:AbortSignal.timeout(1500)}); live=!!(r&&r.status); }catch(e){}
+  if(live) die('a game server answers on port '+PORT+' - stop it first (systemctl stop emberweave); nothing done');
+  const h={ isDev, testerTagged, usernameOf, resetProgressOf, defaultTeam, randTeam, botName, BOT_COUNT, deleteAccountData, dropTokens, STARTER_GOLD, STARTER_GEMS };
+  const p=LR.plan(DB,h); console.log(LR.summary(p, SERVER_ID));
+  if(A.includes('--json')) console.log(JSON.stringify({ server:SERVER_ID||null, devs:p.devs, testers:p.testers, reset:p.reset.length, loadTest:p.loadTest.length, bots:p.bots, guildsKept:p.guildsKept, guildsRemoved:p.guildsRemoved }));
+  if(!apply){ console.log('DRY RUN - nothing was changed. To reset this server: node server.js --launch-reset --apply --server '+(SERVER_ID||'<its SERVER_ID>')); process.exit(0); }
+  if(!SERVER_ID || sv!==String(SERVER_ID)) die('--server '+(sv||'(missing)')+' does not name this server (SERVER_ID '+(SERVER_ID||'unset')+') - nothing done');
+  const bdir=path.join(path.dirname(DB_FILE),'backups'), file=path.join(bdir,'pre-launch-reset-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json');
+  try{ fs.mkdirSync(bdir,{recursive:true}); _safety.writeAtomic(file, JSON.stringify(DB), '.tmp');
+    const back=JSON.parse(fs.readFileSync(file,'utf8')); if(!_safety.isWorld(back) || Object.keys(back.users).length!==Object.keys(DB.users).length) throw new Error('it does not read back whole'); }
+  catch(e){ die('the backup failed ('+e.message+') - nothing changed', 3); }
+  console.log('backup written: '+file);
+  const r=LR.apply(DB,h,p);
+  if(!writeDBSync()) die('the save failed - the world file may be as before; the backup is '+file, 4);
+  console.log('LAUNCH RESET DONE on Server '+SERVER_ID+': '+r.reset+' accounts reset, '+r.devs+' dev accounts kept, '+r.removed+' load-test accounts removed, '+r.bots+' bots made again. Start the game service.');
+  process.exit(0); }
+if(process.argv.slice(2).includes('--launch-reset')) launchResetCli().catch(e=>{ console.error('launch reset failed: '+(e&&e.stack||e)); process.exit(5); });
+else if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port stays closed, until this resolves
   (async()=>{ try{ await pgSetup(); const got=await pgLoad();
     if(got && _safety.isWorld(got.db) && (_DB_LOAD_FAILED || got.mtime>BOOT_FILE_M)){ DB=got.db; if(_DB_LOAD_FAILED){ _DB_LOAD_FAILED=null; _bootDirty=true; console.error('World file did not load - the world was restored from PostgreSQL.'); } else console.log('World state loaded from PostgreSQL (newer than the file mirror).'); }
     else { _bootDirty=true; console.log(got===null?'PostgreSQL seeded from the current world state.':'File mirror is newer than PostgreSQL — keeping the file and re-publishing it.'); }

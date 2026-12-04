@@ -535,6 +535,7 @@ module.exports = { create, readWorld, writeWorld, layoutOf, namedFiles, shardOf,
 
 // CLI (stop the game first):
 //   node server/world-store.js export <DB_FILE> <out.json>   - the whole world as one plain JSON file (any layout)
+//   node server/world-store.js import <DB_FILE> <in.json>    - v1490: put a whole-world JSON (an export / a launch-reset backup) back as the world
 //   node server/world-store.js downgrade <DB_FILE>           - rewrite a pieces-layout world as split-v1 (code before v1127 reads it)
 //   node server/world-store.js layout <DB_FILE>              - print the layout: file | split-v1 | pieces | journal
 //   node server/world-store.js recover <DB_FILE> [--write] [--core <backup.json>]   - v1183: rebuild a damaged/missing manifest from
@@ -542,6 +543,8 @@ module.exports = { create, readWorld, writeWorld, layoutOf, namedFiles, shardOf,
 if (require.main === module) {
   const args = process.argv.slice(2), [cmd, a, b] = args;
   if (cmd === 'export' && a && b) { fs.writeFileSync(b, JSON.stringify(readWorld(a))); console.log('exported ' + a + ' -> ' + b); }
+  else if (cmd === 'import' && a && b) { const db = JSON.parse(fs.readFileSync(b, 'utf8')); if (!SAFE.isWorld(db)) { console.error(b + ' is not a whole world - nothing done'); process.exit(2); }
+    writeWorld(a, db); console.log('imported ' + b + ' -> ' + a + ' (' + layoutOf(a) + ', ' + Object.keys(db.users || {}).length + ' players)'); }
   else if (cmd === 'downgrade' && a) { const was = layoutOf(a); if (was === 'file') { console.log(a + ' is a one-file world - nothing to do'); }
     else { const s = create(a, { split: true, pieces: false, journal: false }); const db = s.load(); s.write(db, null); console.log('downgraded ' + a + ' (' + was + ' -> ' + layoutOf(a) + ', ' + Object.keys(db.users || {}).length + ' players)'); } }
   else if (cmd === 'layout' && a) console.log(layoutOf(a));

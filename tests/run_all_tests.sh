@@ -144,6 +144,8 @@ node tests/test_war_bracket.js || FAILED=1
 node tests/test_campaign_curve.js || FAILED=1
 note "test_stage_curve_1489.js (lockdown v1489 Smooth stage curve, Phil 29 Nov Bosses may jump more: every Normal / Elite / Veteran card never drops and no non-boss stage rises over 20%; only the cards of 1-1..1-3, 1-5..1-9, 10-1..10-3 moved; Elite x1.5 / Veteran x2; CONTROL: 04516018d jumps at exactly 1-4, 1-7, 10-1)"
 node tests/test_stage_curve_1489.js || FAILED=1
+note "test_passive_swing_1489.js (Phil 3 Dec Fix passives too: no basic-attack blow lands under a timed passive clip; engine tick-for-tick identical with and without the renderer fix; CONTROL: the v1473 renderer lands some)"
+node tests/test_passive_swing_1489.js || FAILED=1
 note "test_early_ultimates_1489.js (Phil 3 Dec Make 1-3 and 1-4 need one: starter trio at the new-player level (from first-clear XP) on 1-1..1-5 with / without ultimates on the real engine; 1-1/1-2 easy, 1-3/1-4 won with ultimates and lost without, 1-5 unchanged; only 1-3/1-4 enemies tuned, all portals; CONTROL: 04516018d 1-3/1-4 won without)"
 node tests/test_early_ultimates_1489.js || FAILED=1
 node tests/test_farm_map.js || FAILED=1
@@ -153,6 +155,8 @@ node tests/test_prayer_authority.js || FAILED=1
 node tests/test_world_mine_durable.js || FAILED=1
 node tests/test_watch_privacy.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
+note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
+node tests/test_world_march_picker_stability_1488.js || FAILED=1
 note "test_tower_server.js (3 Oct audit P0: the Tower of Trials is server-owned; v948 numbers floor by floor)"
 node tests/test_tower_server.js || FAILED=1
 note "test_durable_buildings.js (3 Oct audit: Vault/Hut/Emberdraft/trial/Well answer 503 on a failed save, nothing moves)"
@@ -429,6 +433,8 @@ note "test_living_tallow_1102.js (v1102: Living Tallow encase 1 s + 0.015 s per 
 node tests/test_living_tallow_1102.js || FAILED=1
 note "test_skill_levels_1112.js (v1112: skill levels - bug fixes, per-level gains, level-100 nerfs; fight, card and hover agree at 1/50/100; controls: old wrong-way DR, uncapped shred)"
 node tests/test_skill_levels_1112.js || FAILED=1
+note "test_dandra_tooltip_1490.js (Queen's Call tooltip and compact readout match the cast at levels 1, 50 and 100)"
+node tests/test_dandra_tooltip_1490.js || FAILED=1
 note "test_gruel_anim_nine.js (v1103: Gruel's nine approved animations - sheets on disk, grids fit, timing, kit unchanged; control: a broken copy fails)"
 node tests/test_gruel_anim_nine.js || FAILED=1
 note "test_grosk_anim_eight.js (v1112: Grosk's eight approved animations - sheets, grids, Hammer Fists punches at full extension 1.083/2.0/2.833 s, Croc Drop slam on the landing 2.833 s; controls: the instant flurry and a broken grid fail)"
@@ -465,8 +471,10 @@ note "test_auto_ult_healer_1103.js (v1103: healer ults that also hit enemies fir
 node tests/test_auto_ult_healer_1103.js || FAILED=1
 note "test_combat_sfx_1138.js (v1138 combat sound: every Phil pick -> assets/audio/sfx (227 files, new ?v=1138), manifest = page SFX_DATA, every hero an attack sound; loudness re-measured within +-2 LU of -16 LUFS-M + Phil's offsets (control: +8 dB fails); 11 whole fights with the sound path LIVE tick-identical to BASE and to sound off (controls: a moved swing and a hook touching a unit diverge); every sound PEAK within one 33 ms frame of the frame its blow / release / arrival is drawn on an uneven phone clock at speed 1 and 2 (control: a 0.1 s wrong peak fails); Vex 3 cuts / 3 files on the tempest slash cells, Croc Drop lift-off + landing, Hammer Fists x3, Ceraline wax reuse, Tick once; every hero every slot sounds)"
 node tests/test_combat_sfx_1138.js || FAILED=1
-note "test_front_door_1130.js (v1130: new players go to the next server - S1 below 1500 -> S1, at 1500 -> S2, hysteresis to 1300, S1 down -> S2, a stale count is unknown, existing accounts never move, the list still joins a busy S1; real servers + the page in Chromium; controls)"
-node tests/test_front_door_1130.js || FAILED=1
+note "test_one_server_open_1490.js (Phil 4 Dec: 1 server open, the next opens at the cap: only S1 open at start, a closed server refuses a new player, the account that reaches the cap (FRONT_CAP=2) opens S2, players already on a closed server still sign in, S1 down before/after S2 opened, the open mark survives a restart; the page list + placement in node; the battle helper beside a closed server turns shared when it opens; controls)"
+node tests/test_one_server_open_1490.js || FAILED=1
+note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
+node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"
 EW_PART=1/3 node tests/test_won_never_defeat_1145.js || FAILED=1
 EW_PART=2/3 node tests/test_won_never_defeat_1145.js || FAILED=1
@@ -712,6 +720,10 @@ note "test_autopause_modes_1489.js (lockdown v1489 Auto-pause, needs playwright:
 node tests/test_autopause_modes_1489.js || FAILED=1
 note "test_war_name_1489.js (Phil 3 Dec, needs playwright: declare war -> the castle's map name is red with 'War in mm:ss' under it (same font as Lv, over neither the Lv line nor the castle), ticking down; a player, a bot and one who declared war on you; reload keeps it (server war list); war started -> still red, countdown gone; war ended -> normal blue; 1280x720 + 844x390)"
 node tests/test_war_name_1489.js || FAILED=1
+note "test_tap_to_learn_1489.js (Phil 3 Dec Build it, needs playwright: one tap learns a talent and shows its cost on the talent; locked / no-points taps say why; phone 844x390 and desktop 1280x720; temp DB, never live)"
+node tests/test_tap_to_learn_1489.js || FAILED=1
+note "test_affinity_tutorial_copy_1490.js (Light and Dark tutorial copy and locale cache versions)"
+node tests/test_affinity_tutorial_copy_1490.js || FAILED=1
 note "test_screens_herolist_1454.js (lockdown 25 Nov, needs playwright: Heroes list dropdowns fit and sit above the cards, 5-a-row centred grid, tabs keep their place, phone short Talents layout hides when closed, star track colours from the screen pixels)"
 node tests/test_screens_herolist_1454.js || FAILED=1
 note "test_screens_heroboards_1454.js (lockdown 25 Nov, needs playwright: six-slot glyph board + current rank, painted talent board select / Learn / tooltip at 1280x720 and 844x390)"
