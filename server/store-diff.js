@@ -48,7 +48,7 @@ function shiftOf(S, t, oldSig) {
   }
   return null;
 }
-const md5 = s => crypto.createHash('md5').update(s).digest('base64');
+const md5 = typeof crypto.hash === 'function' ? s => crypto.hash('md5', s, 'base64') : s => crypto.createHash('md5').update(s).digest('base64');   // v1490: the one-shot hash (Node 20.12+) - the same digest, ~2x faster on small parts
 const sig = s => s.length <= SMALL ? s : '#' + md5(s);
 const J = x => { const s = JSON.stringify(x); return s === undefined ? undefined : s; };
 const put = (o, k, v) => { if (k === '__proto__') Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }); else o[k] = v; };   // as JSON.parse would
@@ -83,11 +83,13 @@ function diff(u, prev, wantWhole) {
       for (const sk of Object.keys(v)) { const s = J(v[sk]); if (s === undefined) continue; keys.push(sk); parts.push(s); total += sk.length + s.length + 4; }
       const body = () => keys.map((sk, i) => JSON.stringify(sk) + ':' + parts[i]).join(',');
       if (total > BIG) {
-        const m = new Map(); let r = null;
-        for (let i = 0; i < keys.length; i++) { m.set(keys[i], sig(parts[i]));
+        const m = new Map(), p = prev && prev.get(k), pr = p && p.k === 'o' && p.r ? p.r : null; let r = null;
+        for (let i = 0; i < keys.length; i++) { const g = sig(parts[i]); m.set(keys[i], g);
           const av = v[keys[i]]; if (Array.isArray(av) && av.length && parts[i].length > BIG) {   // v1490: a big array - kept for the shift proof
-            const l = J(av[av.length - 1]); (r || (r = new Map())).set(keys[i], { h: own(parts[i].slice(0, HEAD)), l: l === undefined ? 'null' : l, n: parts[i].length }); } }
-        next.set(k, r ? { k: 'o', m, r } : { k: 'o', m }); const p = prev && prev.get(k);
+            const same = pr && pr.has(keys[i]) && p.m.get(keys[i]) === g;   // unchanged since the last write: the same head / last entry / length
+            let t; if (same) t = pr.get(keys[i]); else { const l = J(av[av.length - 1]); t = { h: own(parts[i].slice(0, HEAD)), l: l === undefined ? 'null' : l, n: parts[i].length }; }
+            (r || (r = new Map())).set(keys[i], t); } }
+        next.set(k, r ? { k: 'o', m, r } : { k: 'o', m });
         let b = null; if (wholeParts) { b = body(); wholeParts.push(JSON.stringify(k) + ':{' + b + '}'); }
         if (p && p.k === 'o') {
           const sets = [], q = [];
