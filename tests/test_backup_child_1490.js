@@ -29,7 +29,7 @@ for (let i = 0; i < 50; i++) delete db.users['u' + i]; S.write(db, Array.from({ 
 const r2 = run();
 ok(r2.ok && !r2.pinned && fs.statSync(path.join(bdir, SAFE.PIN)).ino === a.ino, '(c) a world that lost most of its real players is backed up (' + r2.name + ') but the pinned backup stays (' + r2.pinWhy + ')');
 const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-ok(/if\(_store\.split&&process\.env\.BACKUP_IN_PROCESS!=='1'&&!PG_BOOT_PENDING\) return backupChild\(\);/.test(src) && /backup-child\.js/.test(src), '(d) backupDB hands a split-store backup to the backup process');
+ok(/_store\.split&&process\.env\.BACKUP_IN_PROCESS!=='1'&&.*?\) return backupChild\(\);/.test(src) && /backup-child\.js/.test(src), '(d) backupDB hands a split-store backup to the backup process');
 const push = src.slice(src.indexOf('async function pushBackupToGitHub'), src.indexOf('// --- email:'));
 ok(/fsp\.readFile\(/.test(push) && /95\*1048576/.test(push) && push.indexOf('body=JSON.stringify(DB)') > push.indexOf('fsp.readFile('), '(d) the off-site push sends the newest backup file and skips a world over 100 MB');
 const jsrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'store-journal.js'), 'utf8');

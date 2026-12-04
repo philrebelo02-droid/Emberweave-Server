@@ -45,7 +45,8 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   const s1=await call('/api/guild/raid/resolve',{attemptId:rs.data.attemptId,inputLog:[],requestId:'rd-1'});
   ok(s1.status===200&&s1.data.ok===true,'with the disk back the same requestId books the fight ('+JSON.stringify(s1.data).slice(0,90)+')');
   const s2=await call('/api/guild/raid/resolve',{attemptId:rs.data.attemptId,inputLog:[],requestId:'rd-1'});
-  ok(JSON.stringify(s2.data)===JSON.stringify(s1.data),'a repeat answers the same body');
+  { const noLed=d=>{ const o=Object.assign({},d); delete o.ledger; return JSON.stringify(o); };   // v1490: a resend answers the booked result with the CURRENT ledger view (small receipts)
+    ok(noLed(s2.data)===noLed(s1.data)&&(!s1.data.ledger||!!s2.data.ledger),'a repeat answers the same body (the ledger view is the current one)'); }
   const after=await led();
   ok((after.guildCoins|0)===before.coins+((s1.data.reward&&s1.data.reward.guildCoins)|0),'guild coins paid once');
   await stop(); const d=disk(); await start();

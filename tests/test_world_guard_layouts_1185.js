@@ -58,7 +58,8 @@ const copyDir = (a, b) => fs.cpSync(a, b, { recursive: true });
         if (layout === 'journal') { await R.sleep(1100); st.write(db, [ids[0]], ['chat']); }   // a due checkpoint folds the journal (sync io: right here)
         // 1. every swap of the world file: a flush before it and a folder fsync after it; journal lines fsynced
         const ev = I.ev, swaps = ev.map((e, i) => e === 'rename:' + path.basename(file) ? i : -1).filter(i => i >= 0);
-        const goodSwaps = swaps.every(i => ev.slice(0, i).lastIndexOf('flush') > ev.slice(0, i).lastIndexOf('rename:' + path.basename(file)) && ev[i + 1] === 'fsyncDir');
+        const flushedAt = pre => Math.max(pre.lastIndexOf('flush'), pre.lastIndexOf('fsyncFile:' + path.basename(file) + '.store.tmp'));   // v1490: a rotation / checkpoint commit fsyncs its (already synced) files + the manifest instead of a whole-filesystem flush
+        const goodSwaps = swaps.every(i => flushedAt(ev.slice(0, i)) > ev.slice(0, i).lastIndexOf('rename:' + path.basename(file)) && ev[i + 1] === 'fsyncDir');
         const jsync = layout !== 'journal' || ev.some(e => /^fsyncFile:j-\d+\.log$/.test(e));
         if (round === 1 || round === 6) ok(swaps.length > 0 && goodSwaps && jsync, layout + ' round ' + round + ': ' + swaps.length + ' manifest swap(s), each after a flush and followed by a folder fsync' + (layout === 'journal' ? '; the journal line fsynced' : '') + ' (' + ev.filter(e => !/^rename:(?!emberweave)/.test(e)).slice(0, 8).join(' ') + ')');
         else if (!(swaps.length > 0 && goodSwaps && jsync)) ok(false, layout + ' round ' + round + ': a swap without flush / fsync: ' + ev.join(' '));

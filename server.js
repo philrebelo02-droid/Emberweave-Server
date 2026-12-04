@@ -1219,7 +1219,7 @@ function sanitizeSave(u, roster){
    world with real players (no NPCs, guests or LT- test accounts) and is never rotated, never replaced by a world with 0 real
    players or with less than half of the pinned count (world-safety.js backupWorld). */
 function backupDB(){ if(_DB_LOAD_FAILED) return;
-  if(_store.split&&process.env.BACKUP_IN_PROCESS!=='1'&&!PG_BOOT_PENDING) return backupChild();   /* v1490: see backupChild */
+  if(typeof _store!=='undefined'&&_store.split&&process.env.BACKUP_IN_PROCESS!=='1'&&!(typeof PG_BOOT_PENDING!=='undefined'&&PG_BOOT_PENDING)) return backupChild();   /* v1490: see backupChild */
   try{
   const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) });
   if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)');
