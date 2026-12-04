@@ -191,7 +191,7 @@ MD_BR=$(curl -s -H 'Accept-Encoding: br' --compressed $B/play | md5sum | cut -d'
 ck "PERF: the compressed client decodes byte-identical" "$MD_SRC" "$MD_BR"
 VH=$(curl -s -D- -H 'Accept-Encoding: br' -o /dev/null $B/play | grep -i '^vary')
 ck "PERF: Vary: Accept-Encoding is set (proxy-safe)" 'Accept-Encoding' "$VH"
-AH=$(curl -s -D- -o /dev/null $B/assets/icons/icon-192.png | grep -i '^cache-control')
+AH=$(curl -s -D- -o /dev/null $B/assets/anim/vael/vael_attack.webp | grep -i '^cache-control')   # v1490: a real art sheet; icons are public, max-age=86400 (1 day, test_edge_cache_1490.js) so a new icon shows the next day
 ck "PERF: art is immutably cached (no daily revalidation on phones)" 'immutable' "$AH"
 
 # ===== v255 (80/20 contract §9 + release gate 5): the live manifest =====
