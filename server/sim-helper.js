@@ -45,11 +45,11 @@ const MODES = {
   major: { workers: Math.max(1, Math.min(+cfg.majorWorkers || +cfg.workers || shareWorkers || 8, cpus)), busy: +cfg.majorBusyCpu || +cfg.busyCpu || 0.8,
     priority: cfg.nice !== undefined ? +cfg.nice : os.constants.priority.PRIORITY_BELOW_NORMAL },
 };
-const SERVE = Array.isArray(cfg.serve) ? cfg.serve.map(String) : 'any', ROLE = cfg.role || (cfg.share ? (cfg.share >= 1 ? 'dedicated' : 'shared') : 'pc');
+let SERVE = Array.isArray(cfg.serve) ? cfg.serve.map(String) : 'any', ROLE = cfg.role || (cfg.share ? (cfg.share >= 1 ? 'dedicated' : 'shared') : 'pc');
 const serves = from => SERVE === 'any' || (from !== undefined && from !== null && SERVE.includes(String(from)));
 // v1041: a helper beside a game server asks that server whether it is strained; a strained server never offers help
-let homeStrained = false;
-if (cfg.strainUrl) setInterval(async () => { try { const j = await (await fetch(cfg.strainUrl, { signal: AbortSignal.timeout(1500) })).json(); homeStrained = !!j.strained; }
+let homeStrained = false, strainUrl = cfg.strainUrl || null;
+setInterval(async () => { if (!strainUrl) return; try { const j = await (await fetch(strainUrl, { signal: AbortSignal.timeout(1500) })).json(); homeStrained = !!j.strained; }
   catch (e) { homeStrained = false; } }, 2000).unref();
 const HOLD_MS = +cfg.majorHoldMs || 90000;
 let mode = 'normal', majorUntil = 0;
@@ -61,6 +61,25 @@ function setMode(m) {
 function askMajor() { majorUntil = Date.now() + HOLD_MS; setMode('major'); }
 setInterval(() => { if (mode === 'major' && Date.now() > majorUntil) setMode('normal'); }, 1000).unref();
 try { os.setPriority(0, MODES.normal.priority); } catch (e) { console.error('sim-helper: could not set priority: ' + e.message); }
+/* v1490 ONE SERVER OPEN (Phil 4 Dec 2026): a server's next neighbour opens on its own when the open one is full, so the helper beside
+   a not-yet-open game server can no longer wait for someone to run helper_phase.sh. Config:
+     openUrl  - its own game server's /api/front/status ({id, open}); whenOpen - the config it switches to once that server has opened
+                (open >= its own id): {role:'shared', share, busyCpu, nice, serve, strainUrl}.
+   Until then it is what its config says (a dedicated helper: all of the machine). The switch is one way, like the open mark. */
+function goShared(why) {
+  const w = cfg.whenOpen || {}; if (ROLE === 'shared') return;
+  ROLE = w.role || 'shared'; SERVE = Array.isArray(w.serve) ? w.serve.map(String) : 'any';
+  const n = Math.max(1, Math.round(cpus * Math.min(1, +w.share || 0.5)));
+  for (const m of ['normal', 'major']) { MODES[m].workers = Math.min(MODES[m].workers, n); MODES[m].busy = +w.busyCpu || 0.5; MODES[m].priority = w.nice !== undefined ? +w.nice : 10; }
+  strainUrl = w.strainUrl || strainUrl;
+  try { os.setPriority(0, MODES[mode].priority); } catch (e) { console.error('sim-helper: could not set priority: ' + e.message); }
+  console.log('sim-helper: ' + why + ' - now shared (' + MODES.normal.workers + ' battles at once, busy over ' + MODES.normal.busy + ', priority ' + MODES.normal.priority + ')');
+}
+if (cfg.openUrl && cfg.whenOpen) { const checkOpen = async () => { if (ROLE === 'shared') return;
+    try { const j = await (await fetch(cfg.openUrl, { signal: AbortSignal.timeout(1500) })).json();
+      if (j && j.ok && j.id !== undefined && j.id !== null && j.id !== '' && j.open !== undefined && j.open !== null && +j.open >= +j.id) goShared('server ' + j.id + ' is open (open ' + j.open + ')'); }
+    catch (e) {} };
+  checkOpen(); setInterval(checkOpen, 10000).unref(); }
 
 const FP = require('./sim-host.js').fingerprint(GAME);
 const POOL_SIZE = Math.max(MODES.normal.workers, MODES.major.workers);

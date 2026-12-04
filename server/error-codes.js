@@ -550,6 +550,7 @@ const PATTERNS=[
   ["your_troops_are_out_recall_them","Your troops are out ({out}) - recall them or wait until they are home to teleport.","^Your troops are out \\(([\\s\\S]*?)\\) - recall them or wait until they are home to teleport\\.$",["out"]],
   ["gear_dust_cost","Not enough Forge Dust (next use: {dust} dust).","^Not enough Forge Dust \\(next use: ([\\s\\S]*?) dust\\)\\.$",["dust"]],
   ["gear_bound_hero","That item is bound to {hero}.","^That item is bound to (.+)\\.$",["hero"]],
+  ["server_not_open_yet","Server {n} is not open yet - new players start on Server {m}.","^Server ([\\s\\S]*?) is not open yet - new players start on Server ([\\s\\S]*?)\\.$",["n","m"]],   // v1490: a server that has not opened yet starts no new player
   ["need_2_fresh_unbound_items_bound","Need 2 fresh unbound {prevQ} items (bound gear can never be an ingredient).","^Need 2 fresh unbound ([\\s\\S]*?) items \\(bound gear can never be an ingredient\\)\\.$",["prevQ"]],
   ["no_more_elite_stage_resets_today","No more Elite stage resets today ({v} a day at your level).","^No more Elite stage resets today \\(([\\s\\S]*?) a day at your level\\)\\.$",["v"]],
   ["the_starless_well_opens_at_account","The Starless Well opens at account level {normal} (you are {lvl}).","^The Starless Well opens at account level ([\\s\\S]*?) \\(you are ([\\s\\S]*?)\\)\\.$",["normal","lvl"]],
