@@ -70,7 +70,7 @@ async function up(port) { for (const t0 = Date.now(); Date.now() - t0 < 60000;) 
 const J = async (port, p, opt) => { try { const r = await fetch('http://127.0.0.1:' + port + p, opt); let j = null; try { j = await r.json(); } catch (_) {} return { status: r.status, j: j || {} }; } catch (e) { return { status: 0, j: {} }; } };
 const post = (port, p, b, tok) => J(port, p, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { 'x-token': tok } : {}) }, body: JSON.stringify(b || {}) });
 const assign = async port => (await J(port, '/api/front/assign')).j;
-const stopped = c => new Promise(r => { if (!c || c.exitCode !== null) return r(); c.once('exit', r); c.kill(); });
+const stopped = c => new Promise(r => { if (!c || c.exitCode !== null) return r(); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch (_) {} r(); }, 5000); c.once('exit', () => { clearTimeout(t); r(); }); c.kill(); });   // never hang on a server that will not stop
 
 async function partB(ctx) {
   console.log('B. real servers (cap 2; Server 2 cap 5)');

@@ -4301,6 +4301,7 @@ function banInfo(u){
 function adminNodeLabel(n){ n=n|0; return n>0?(Math.ceil(n/10)+'-'+(((n-1)%10)+1)):'none'; }
 /* FULL progress reset (Phil 26 Aug: "Reset all progress" must really reset everything) - the player's own Reset all progress and, v1379, the dev
    panel's Reset progress on a player (which first keeps a copy in u.preReset so Undo reset can put it back). */
+const STARTER_GOLD=1000, STARTER_GEMS=300;   // a new account's opening gold / diamonds (ensureLedger; v1490 the launch reset gives the same)
 const PRE_RESET_KEYS=['led','econ','glyphs','gear','dust','flag','roster','team','wall'];
 function resetProgressOf(u){
   delete u.glyphs; delete u.gear; u.dust=0;
@@ -4437,7 +4438,6 @@ function ensureLedger(u){
      every new account with 200/0 instead of the 1,000/300 starter. Take the LARGER of the save and
      the starter instead: a fresh player gets the starter, a guest who earned keeps their earnings,
      and a guest who spent down is topped back up (harmless, and in the player's favour). */
-  const STARTER_GOLD=1000, STARTER_GEMS=300;
   const led={ v:1, migratedAt:Date.now(), rev:1, refTrack:SIM.REFINE_TRACK_V,
     gold:Math.max(0,Math.min(ECON_CAP.gold, Math.floor(Number(sv.gold)||0))),
     gems:Math.max(0,Math.min(ECON_CAP.gems, Math.floor(Number(sv.gems)||0))),
@@ -13722,7 +13722,34 @@ function bootFinish(){ if(_booted) return;
   server.listen(PORT,()=>{ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
     console.log('Emberweave cloud server on http://localhost:'+PORT); console.log('   Seeded '+Object.keys(DB.users).filter(id=>DB.users[id].isNpc).length+' NPC cities · live PvP '+(WSS?'ON':'off')+'. Open the URL to play / install the app.'); });
 }
-if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port stays closed, until this resolves
+/* v1490 LAUNCH RESET (Phil 4 Dec 2026: "First when the server opens all accounts that isnt a dev gets wiped to zero egp and level 1,
+   complete progress reset"). ONLY with --launch-reset on the command line - never at a normal boot, never by a deploy. The game service
+   must be stopped (refused when anything answers on PORT). Without --apply it prints the plan and writes nothing; with --apply --server N
+   (N = this server's SERVER_ID) it writes a full backup (backups/pre-launch-reset-<time>.json, never rotated) that must read back, then
+   resets (server/launch-reset.js), saves the whole world and exits. tools/cluster/launch_reset.sh runs it on one server. */
+async function launchResetCli(){
+  const LR=require('./server/launch-reset.js'), A=process.argv.slice(2), apply=A.includes('--apply'), si=A.indexOf('--server'), sv=si>=0?String(A[si+1]||''):'';
+  const die=(m,c)=>{ console.error('launch reset: '+m); process.exit(c||2); };
+  if(_DB_LOAD_FAILED) die('the world did not load - nothing done');
+  if(PG) die('a PostgreSQL mirror is configured (DATABASE_URL) - the launch reset works on the world file only; nothing done');
+  let live=false; try{ const r=await fetch('http://127.0.0.1:'+PORT+'/api/health',{signal:AbortSignal.timeout(1500)}); live=!!(r&&r.status); }catch(e){}
+  if(live) die('a game server answers on port '+PORT+' - stop it first (systemctl stop emberweave); nothing done');
+  const h={ isDev, testerTagged, usernameOf, resetProgressOf, defaultTeam, randTeam, botName, BOT_COUNT, deleteAccountData, dropTokens, STARTER_GOLD, STARTER_GEMS };
+  const p=LR.plan(DB,h); console.log(LR.summary(p, SERVER_ID));
+  if(A.includes('--json')) console.log(JSON.stringify({ server:SERVER_ID||null, devs:p.devs, testers:p.testers, reset:p.reset.length, loadTest:p.loadTest.length, bots:p.bots, guildsKept:p.guildsKept, guildsRemoved:p.guildsRemoved }));
+  if(!apply){ console.log('DRY RUN - nothing was changed. To reset this server: node server.js --launch-reset --apply --server '+(SERVER_ID||'<its SERVER_ID>')); process.exit(0); }
+  if(!SERVER_ID || sv!==String(SERVER_ID)) die('--server '+(sv||'(missing)')+' does not name this server (SERVER_ID '+(SERVER_ID||'unset')+') - nothing done');
+  const bdir=path.join(path.dirname(DB_FILE),'backups'), file=path.join(bdir,'pre-launch-reset-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json');
+  try{ fs.mkdirSync(bdir,{recursive:true}); _safety.writeAtomic(file, JSON.stringify(DB), '.tmp');
+    const back=JSON.parse(fs.readFileSync(file,'utf8')); if(!_safety.isWorld(back) || Object.keys(back.users).length!==Object.keys(DB.users).length) throw new Error('it does not read back whole'); }
+  catch(e){ die('the backup failed ('+e.message+') - nothing changed', 3); }
+  console.log('backup written: '+file);
+  const r=LR.apply(DB,h,p);
+  if(!writeDBSync()) die('the save failed - the world file may be as before; the backup is '+file, 4);
+  console.log('LAUNCH RESET DONE on Server '+SERVER_ID+': '+r.reset+' accounts reset, '+r.devs+' dev accounts kept, '+r.removed+' load-test accounts removed, '+r.bots+' bots made again. Start the game service.');
+  process.exit(0); }
+if(process.argv.slice(2).includes('--launch-reset')) launchResetCli().catch(e=>{ console.error('launch reset failed: '+(e&&e.stack||e)); process.exit(5); });
+else if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port stays closed, until this resolves
   (async()=>{ try{ await pgSetup(); const got=await pgLoad();
     if(got && _safety.isWorld(got.db) && (_DB_LOAD_FAILED || got.mtime>BOOT_FILE_M)){ DB=got.db; if(_DB_LOAD_FAILED){ _DB_LOAD_FAILED=null; _bootDirty=true; console.error('World file did not load - the world was restored from PostgreSQL.'); } else console.log('World state loaded from PostgreSQL (newer than the file mirror).'); }
     else { _bootDirty=true; console.log(got===null?'PostgreSQL seeded from the current world state.':'File mirror is newer than PostgreSQL — keeping the file and re-publishing it.'); }

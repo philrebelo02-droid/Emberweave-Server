@@ -467,6 +467,8 @@ note "test_combat_sfx_1138.js (v1138 combat sound: every Phil pick -> assets/aud
 node tests/test_combat_sfx_1138.js || FAILED=1
 note "test_one_server_open_1490.js (Phil 4 Dec: 1 server open, the next opens at the cap: only S1 open at start, a closed server refuses a new player, the account that reaches the cap (FRONT_CAP=2) opens S2, players already on a closed server still sign in, S1 down before/after S2 opened, the open mark survives a restart; the page list + placement in node; the battle helper beside a closed server turns shared when it opens; controls)"
 node tests/test_one_server_open_1490.js || FAILED=1
+note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
+node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"
 EW_PART=1/3 node tests/test_won_never_defeat_1145.js || FAILED=1
 EW_PART=2/3 node tests/test_won_never_defeat_1145.js || FAILED=1
