@@ -22,7 +22,7 @@
    (the same md5 the plain compare trusts), else the whole value is written as before. Journal lines with "q" are layout
    'journal-v2' (server/store-journal.js): older code refuses such a world instead of skipping the shift. */
 const crypto = require('crypto');
-const BIG = 1024, SMALL = 48, HEAD = 1024;
+const BIG = 1024, SMALL = 128, HEAD = 1024;   // v1490: SMALL 48 -> 128 - a part up to 128 chars is kept as its text, not hashed (S1 copy soak: ~185 md5 calls a save were ~30% of the save diff; +~1.8 KB a player)
 const own = s => JSON.parse(JSON.stringify(s));   // a copy of its own: a slice would keep the whole ~33 KB log text alive in the signature (V8 sliced strings)
 /* the shift that turns the old array (its signature `oldSig`, its head/last/length in `t`) into the new array text S:
    {d, add} (add = the new entries' JSON text without brackets, '' = none) or null (not a proven drop-front + append) */
