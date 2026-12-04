@@ -13316,28 +13316,60 @@ function pickEnc(req){ return pickEncStr(req.headers&&req.headers['accept-encodi
    battle helpers; a minified client would run different code from the replay. Compression only. */
 const _zbig=new Set();   // enc:etag of q11 jobs in flight
 function etagOf(buf){ return '"'+crypto.createHash('sha1').update(buf).digest('base64').slice(0,27)+'"'; }
-function zbuf(etag, enc, buf){
+/* v1491 FIRST DOWNLOAD (Phil 4 Dec 2026: "Increase ... the speed for download"). Lossless only (Phil: never cut visual or sound quality):
+   1. 3D MODELS ARE COMPRESSED. .glb went out as application/octet-stream, uncompressed: a survivors hero 6.2-8.3 MB, an avatar ~1.4 MB.
+      Brotli takes them to 35-41% (heroes) / 54-60% (avatars) of that, byte for byte the same model after the phone unpacks it.
+      They are now model/gltf-binary + brotli/gzip (BIN_COMPRESSIBLE); their Cache-Control is unchanged (30 days immutable). q11 is
+      skipped for them (12 s of CPU for 5% more); a buffer over ZASYNC_MIN is compressed on the thread pool, never on the event loop.
+   2. THE COPY CLOUDFLARE KEEPS IS THE BEST ONE. A long-lived answer (immutable / max-age >= 1 day) over 256 KB that is still at q5
+      (q11 running) goes out "no-store", so the edge does not keep the q5 copy for a year; once q11 lands the same URL answers q11 with its
+      real Cache-Control. The page chunks are cut and compressed at boot (edgePrewarm), so this window is the first ~10 s after a restart.
+   3. THE CACHE IS BOUNDED BY BYTES, NOT CLEARED. It was "more than 60 entries -> drop everything" (q11 copies included). Now the least
+      recently used entries go first once ZCACHE_MAX bytes are held. */
+const BIN_COMPRESSIBLE=/^model\/gltf/;
+const ZASYNC_MIN=1048576, ZCACHE_MAX=+process.env.ZCACHE_MAX_MB>0 ? (+process.env.ZCACHE_MAX_MB)*1048576 : 96*1048576;
+let _zbytes=0;
+function zput(ck, out){ const old=_zcache.get(ck); if(old){ _zbytes-=old.length; _zcache.delete(ck); }
+  _zcache.set(ck,out); _zbytes+=out.length;
+  for(const [k,v] of _zcache){ if(_zbytes<=ZCACHE_MAX || k===ck) break; _zcache.delete(k); _zbytes-=v.length; } }
+function zget(ck){ const hit=_zcache.get(ck); if(hit){ _zcache.delete(ck); _zcache.set(ck,hit); } return hit; }   // touch = most recent
+const zq5=(buf)=>({params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5, [zlib.constants.BROTLI_PARAM_LGWIN]:buf.length>4194304?24:22, [zlib.constants.BROTLI_PARAM_SIZE_HINT]:buf.length}});
+function zq11Start(ck, buf, out){ if(_zbig.has(ck)) return; _zbig.add(ck);
+  zlib.brotliCompress(buf,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:11, [zlib.constants.BROTLI_PARAM_LGWIN]:24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]:buf.length}},(e,b11)=>{
+    _zbig.delete(ck); const cur=_zcache.get(ck)||out; if(!e && b11 && b11.length<cur.length) zput(ck,b11); _z11done.add(ck); }); }
+const _z11done=new Set();   // enc:etag whose q11 has run (its best copy is in the cache, or q5 was already as small)
+const zWantsQ11=(enc,buf,type)=>enc==='br' && buf.length>262144 && !BIN_COMPRESSIBLE.test(type||'');
+function zbuf(etag, enc, buf, type){
   const ck=enc+':'+etag;
-  const hit=_zcache.get(ck); if(hit) return hit;
+  const hit=zget(ck); if(hit){ if(zWantsQ11(enc,buf,type) && !_z11done.has(ck)) zq11Start(ck,buf,hit); return hit; }
   let out;
-  try{ out = enc==='br'
-    ? zlib.brotliCompressSync(buf,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]:buf.length}})
-    : zlib.gzipSync(buf,{level:9}); }catch(e){ return null; }
-  if(_zcache.size>60) _zcache.clear();
-  _zcache.set(ck,out);
-  if(enc==='br' && buf.length>262144 && !_zbig.has(ck)){ _zbig.add(ck);
-    zlib.brotliCompress(buf,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:11, [zlib.constants.BROTLI_PARAM_LGWIN]:24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]:buf.length}},(e,b11)=>{
-      _zbig.delete(ck); if(!e && b11 && b11.length<out.length) _zcache.set(ck,b11); }); }
+  try{ out = enc==='br' ? zlib.brotliCompressSync(buf,zq5(buf)) : zlib.gzipSync(buf,{level:9}); }catch(e){ return null; }
+  zput(ck,out);
+  if(zWantsQ11(enc,buf,type)) zq11Start(ck,buf,out);
   return out; }
+/* the same, off the event loop (big buffers): resolves to the compressed bytes or null */
+function zbufAsync(etag, enc, buf, type){
+  const ck=enc+':'+etag, hit=zget(ck);
+  if(hit){ if(zWantsQ11(enc,buf,type) && !_z11done.has(ck)) zq11Start(ck,buf,hit); return Promise.resolve(hit); }
+  return new Promise(res=>{ const cb=(e,out)=>{ if(e||!out) return res(null); if(!_zcache.has(ck)) zput(ck,out); if(zWantsQ11(enc,buf,type)) zq11Start(ck,buf,_zcache.get(ck)||out); res(_zcache.get(ck)||out); };
+    try{ if(enc==='br') zlib.brotliCompress(buf,zq5(buf),cb); else zlib.gzip(buf,{level:9},cb); }catch(e){ res(null); } }); }
+/* a long-lived answer whose best (q11) copy is not ready yet must not be kept by Cloudflare or the phone (see 2. above) */
+function zEdgeCC(cacheCtl, enc, buf, type, tag){
+  if(!zWantsQ11(enc,buf,type) || _z11done.has(enc+':'+tag)) return cacheCtl;
+  const c=String(cacheCtl||''), m=/max-age=(\d+)/.exec(c);
+  return (/immutable/.test(c) || (m && +m[1]>=86400)) && !/no-store|private/.test(c) ? 'no-store' : cacheCtl; }
 function sendBody(req,res,buf,type,cacheCtl,key){
-  const comp=!!(type&&COMPRESSIBLE.test(type)&&buf.length>1024);
+  const comp=!!(type&&(COMPRESSIBLE.test(type)||BIN_COMPRESSIBLE.test(type))&&buf.length>1024);
   const head={'Content-Type':type,'Cache-Control':cacheCtl};
   if(comp){ const tag=etagOf(buf); head['ETag']=tag; head['Vary']='Accept-Encoding';
     const inm=String((req.headers&&req.headers['if-none-match'])||'');
     if(inm && inm.split(',').some(t=>t.trim().replace(/^W\//,'')===tag)){ res.writeHead(304,head); res.end(); return; }
     const enc=pickEnc(req);
-    if(enc){ const z=zbuf(tag, enc, buf);
-      if(z){ head['Content-Encoding']=enc; res.writeHead(200,head); res.end(z); return; } } }
+    if(enc){
+      const fin=(z)=>{ if(!z){ head['Cache-Control']=cacheCtl; res.writeHead(200,head); res.end(buf); return; }
+        head['Content-Encoding']=enc; head['Cache-Control']=zEdgeCC(cacheCtl,enc,buf,type,tag); res.writeHead(200,head); res.end(z); };
+      if(buf.length>ZASYNC_MIN && !_zcache.has(enc+':'+tag)) return void zbufAsync(tag,enc,buf,type).then(fin,()=>fin(null));
+      return fin(zbuf(tag, enc, buf, type)); } }
   res.writeHead(200,head); res.end(buf); }
 let _assetSizes1154=null;
 function assetSizes1154(){ if(_assetSizes1154) return _assetSizes1154; const out={};
@@ -13361,6 +13393,9 @@ function edgeSplit(buf){ const etag=etagOf(buf); const hit=_edgeSplits.find(s=>s
   catch(e){ console.error('edge split failed:', e && e.message); return null; }
   const s={etag, build:sp.build, shell:sp.shell, chunks:sp.chunks}; _edgeSplits.unshift(s); if(_edgeSplits.length>3) _edgeSplits.length=3; return s; }
 function edgeCurrent(cb){ fs.readFile(GAME_FILE,(e,buf)=>cb(e?null:edgeSplit(buf))); }
+/* v1491: at boot, cut the split and brotli its chunks (q5 now, q11 on the thread pool), so the copy Cloudflare keeps of each chunk is the
+   q11 one (sendBody answers no-store until it is) and the first player after a deploy does not wait for a compression */
+function edgePrewarm(){ if(!EDGE_ON) return; edgeCurrent(sp=>{ if(!sp) return; for(const c of sp.chunks.values()) if(c.buf.length>1024) zbufAsync(etagOf(c.buf),'br',c.buf,c.type); }); }
 /* the Cache-Control a static file gets, by what its URL proves: null = the old default, false = 404 (the URL names other bytes) */
 function edgeCacheFor(req,file,buf){ if(!req) return null; let u; try{ u=new URL(req.url,'http://x'); }catch(e){ return null; }
   const eb=u.searchParams.get('eb');
@@ -13492,7 +13527,7 @@ const server=http.createServer((req,res)=>{
     if(rel.indexOf('..')!==-1 || p.indexOf('\0')!==-1){ res.writeHead(400); res.end(); return; }
     { const at=EDGE.aliasTarget(rel); if(at) rel=at; }   /* v1490: x.glb.bin / x.m4a.bin / x.json.bin = the same file at a path Cloudflare stores (sw.js asks for it) */
     const ext=path.extname(rel).toLowerCase();
-    const MIME={'.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.svg':'image/svg+xml','.mp4':'video/mp4','.webm':'video/webm','.json':'application/json','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.ttf':'font/ttf','.m4a':'audio/mp4','.mp3':'audio/mpeg'};   // v1124: hero voices (AAC .m4a)
+    const MIME={'.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.svg':'image/svg+xml','.mp4':'video/mp4','.webm':'video/webm','.json':'application/json','.js':'application/javascript','.css':'text/css','.woff2':'font/woff2','.ttf':'font/ttf','.m4a':'audio/mp4','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.gltf':'model/gltf+json'};   // v1124: hero voices (AAC .m4a); v1491: 3D models get their own type, so they are compressed (BIN_COMPRESSIBLE) - Cache-Control unchanged
     const type=MIME[ext]||'application/octet-stream';
     // v252: art is immutable per deploy (?v= cache-busters + the service worker own invalidation),
     // so it gets a 30-day cache instead of a daily revalidation round-trip on every phone launch.
@@ -13732,7 +13767,7 @@ function bootFinish(){ if(_booted) return;
   console.log('DB file: '+DB_FILE+'  '+(DB_PERSISTENT?'(persistent)':'(EPHEMERAL — accounts WILL be wiped on redeploy! Add a Railway Volume mounted at /data, or set DB_FILE to a volume path.)'));
   console.log('Player accounts loaded: '+realAccts+' (real players: '+_safety.realPlayerCount(DB)+')');
   server.prependListener('error', e=>{ if(e&&(e.code==='EADDRINUSE'||e.code==='EACCES')){ console.error('Port '+PORT+' unavailable ('+e.code+') - exiting without touching the world file (another server owns it).'); process.exit(98); } });   /* v1371: a port clash used to fall into _backstop and leave a zombie running timers + DB writes; prepended because ws's own listener (added first) re-throws */
-  server.listen(PORT,()=>{ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
+  server.listen(PORT,()=>{ setTimeout(()=>{ try{ edgePrewarm(); }catch(e){} },1500);   /* v1491 */ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
     console.log('Emberweave cloud server on http://localhost:'+PORT); console.log('   Seeded '+Object.keys(DB.users).filter(id=>DB.users[id].isNpc).length+' NPC cities · live PvP '+(WSS?'ON':'off')+'. Open the URL to play / install the app.'); });
 }
 if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the port stays closed, until this resolves

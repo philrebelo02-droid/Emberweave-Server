@@ -164,8 +164,8 @@ const probe = async (st) => { const r = guardRun({ ss: {}, href: 'https://emberw
     const chunkUrls = [...shell.matchAll(/(?:src|href)="(\/b\/[^"]+)"/g)].map(m => m[1]);
     const served = new Map(); let allImm = true, types = true;
     for (const u of chunkUrls) { const x = await get(u, { 'accept-encoding': 'br' }); served.set(u.split('/').pop(), { buf: x.b });
-      if (x.s !== 200 || cc(x) !== IMM) allImm = false; if (!(u.endsWith('.js') ? /^application\/javascript; charset=utf-8/ : /^text\/css; charset=utf-8/).test(x.h['content-type'])) types = false; }
-    ok(chunkUrls.length >= 4 && allImm, 'every chunk: 200, ' + IMM + ' (' + chunkUrls.length + ')');
+      if (x.s !== 200 || (cc(x) !== IMM && !(cc(x) === 'no-store' && x.b.length > 262144))) allImm = false;   /* v1491: a big chunk whose q11 copy is not in yet is no-store (Cloudflare must not keep the q5 copy) - test_download_1491 B */ if (!(u.endsWith('.js') ? /^application\/javascript; charset=utf-8/ : /^text\/css; charset=utf-8/).test(x.h['content-type'])) types = false; }
+    ok(chunkUrls.length >= 4 && allImm, 'every chunk: 200, ' + IMM + ' (v1491: or no-store while a big chunk q11 copy is being made) (' + chunkUrls.length + ')');
     ok(types, 'chunks: application/javascript / text/css with charset=utf-8 (the page is utf-8)');
     ok(E.inlineBack(play.b, served) === rawText, 'the SERVED shell + SERVED chunks put back = the file byte for byte');
     const gz = await get(chunkUrls.find(u => u.endsWith('.js')), { 'accept-encoding': 'gzip' }), idn = await get(chunkUrls.find(u => u.endsWith('.js')));
