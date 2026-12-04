@@ -499,7 +499,7 @@ note "test_first_download_1491.js (v1491 FIRST DOWNLOAD, needs playwright, ~4 mi
 node tests/test_first_download_1491.js || FAILED=1
 note "test_download_1491.js (v1491 SMALLER FIRST DOWNLOAD, node only: .glb 3D models brotli/gzip as model/gltf-binary, unpacked = the file exactly, also at .glb.bin, Cache-Control unchanged, 304; art/sound/video untouched; the big page chunk is kept by Cloudflare only as its q11 copy (no-store before); a 1 MB compression cache still answers every file exactly)"
 node tests/test_download_1491.js || FAILED=1
-note "test_fx_preload_1491.js (v1491 spell-sheet preload, needs playwright: every hero and monster - the sheets the battle loader preloads for it)"
+note "test_fx_preload_1491.js (v1491 SPELL SHEETS PER FIGHT, node only: walks every hero and monster kit - skills, ultimates, passives, own FX, autos, talents - all still preloaded; the only sheets dropped vs v1490 are Ceraline's wax art for fighters that never lay wax; 1-1 carries no wax art)"
 node tests/test_fx_preload_1491.js || FAILED=1
 note "test_offline_art_1154.js (v1154 OFFLINE ART LIST - Settings Update all features saves what THIS device loads: phone = phone tier files, desktop = trimmed files, originals only where a screen paints them (idle/walk, Skills previews); every listed URL 200, no v1154-retired file; card = N of N files and the list's MB (/api/asset-sizes), equal to the bytes really cached after a download; a device holding the old v1153 set fetches only the tier files, clears the replaced originals within the quarter cap and fights Carn + Aureth with no 404; CONTROL: the v1153 page lists no tier file)"
 node tests/test_offline_art_1154.js || FAILED=1

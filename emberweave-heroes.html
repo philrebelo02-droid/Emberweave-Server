@@ -6597,14 +6597,17 @@ function fxSheetKeys(keys,core){ const out=new Set(), F=(typeof FX2_DEF!=='undef
     /* a sheet the effect CODE names after another hero (a helper's per-hero table) is that hero's, not this fighter's: only fighters in this fight bring theirs */
     const fk=(keys||[]).filter(Boolean).map(String), HK=Object.keys(HT||{}).concat(Object.keys(MT||{})).filter(h=>h.length>=3&&!fk.includes(h)), addC=n=>{ if(fk.some(k=>n.indexOf(k)===0)||!HK.some(h=>n.indexOf(h)===0)) out.add(n); };
     if(SK) for(const k in SK){ const n=SK[k]; if(F[n]||P[n]) out.add(n); }
+    const FW=new Set(), GT=[];   /* v1491: state fields the fight's fighters write; the gated art of their skill types */
     (keys||[]).filter(Boolean).forEach(k=>{ const t=(HT&&HT[k])||(MT&&MT[k])||{}, ab=t.ability, kit=((typeof KITS!=='undefined')&&KITS[k])||{}, mk=((typeof MONSTER_KITS!=='undefined')&&MONSTER_KITS[k])||{};
       walk(HA&&HA[k],0); walk(TF&&TF[k],0); walk(W1&&W1[k],0); walk(W2&&W2[k],0); if(ab&&UD) walk(UD[ab],0);
       const types=new Set(), own=new Set(); if(ab) types.add(ab);
       for(const K of [kit,mk]) for(const s in K){ const r=K[s]; if(r&&typeof r==='object'){ if(r.type) types.add(r.type); if(r.pass) types.add(r.pass); if(r.ownFx) own.add(r.ownFx); } }
       if(HA&&HA[k]&&HA[k].ownFx) own.add(HA[k].ownFx);
       for(const o of own){ if(OW&&OW[o]&&(F[OW[o]]||P[OW[o]])) out.add(OW[o]); for(const n of (CI.own[o]||[])) addC(n); }
-      for(const ty of types) for(const n of (CI.type[ty]||[])) addC(n);
-      for(const K of [kit,mk]) for(const s in K){ const r=K[s]; if(r&&r.pass&&CI.passOf) for(const n of CI.passOf(r.pass)) addC(n); } }); }
+      for(const ty of types){ for(const n of (CI.type[ty]||[])) addC(n); for(const f of (CI.wr&&CI.wr[ty])||[]) FW.add(f); if(CI.gate&&CI.gate[ty]) GT.push(CI.gate[ty]); }
+      for(const K of [kit,mk]) for(const s in K){ const r=K[s]; if(r&&r.pass&&CI.passOf){ for(const n of CI.passOf(r.pass)) addC(n); for(const f of CI.passWr(r.pass)) FW.add(f); } } });
+    /* v1491: art a skill draws only on state another skill lays (nova shattering a wax coat) comes along only when someone in the fight lays it */
+    for(const g of GT) for(const f in g) if(FW.has(f)) for(const n of g[f]) addC(n); }
   return [...out]; }
 /* v1452: the sheets each skill type's effect code and each own-FX branch names, read once from the code itself (the effect switch in _doEffectCore
    and abilArt's own-FX branches), with the sheets named by the art helpers those branches call (one level: functions that load sheets). */
@@ -6620,12 +6623,25 @@ function fxCodeSheets(){ if(fxCodeSheets._m) return fxCodeSheets._m; const m={ty
     for(const n of Object.getOwnPropertyNames(G)){ let f=null; try{ f=G[n]; }catch(e){} if(typeof f!=='function') continue; let src=''; try{ src=Function.prototype.toString.call(f); }catch(e){} if(!src||/\[native code\]/.test(src)) continue;
       all.push(src); if(src.length<60000&&/fx2Tex\(|FX2_DEF\[|_fxPlateTex\(/.test(src)) art.push({src,sh:lit(src),fl:new Set([...src.matchAll(/\.(_[A-Za-z]\w{2,})\b/g)].map(x=>x[1]))}); }
     const fUse={}; for(const a of art) for(const f of a.fl) fUse[f]=(fUse[f]||0)+1;
-    const linked=blk=>{ const s=new Set(); for(const x of blk.matchAll(/\.(_[A-Za-z]\w{2,})\s*=(?!=)/g)){ const f=x[1]; if(!(fUse[f]>0&&fUse[f]<=3)) continue; for(const a of art) if(a.fl.has(f)) a.sh.forEach(n=>s.add(n)); } return [...s]; };
-    m.passOf=p=>{ if(m.pass[p]) return m.pass[p]; const s=new Set(), needle='pass.'+p;
-      for(const src of all){ let i=src.indexOf(needle); while(i>=0){ if(!/\w/.test(src.charAt(i+needle.length))){ const w=src.slice(i,i+1500); deep(w).forEach(n=>s.add(n)); linked(w).forEach(n=>s.add(n)); } i=src.indexOf(needle,i+1); } }
-      return (m.pass[p]=[...s]); };
-    m.pass={};
-    const core=String(_doEffectCore).split(/\n\s*case '/); for(let i=1;i<core.length;i++){ const b=core[i], t=b.slice(0,b.indexOf("'")); if(t) m.type[t]=(m.type[t]||[]).concat(deep(b),linked(b)); }
+    /* v1491 (smaller first download): a field set back to 0 / null is the state ENDING, not art starting - only a real write brings the art
+       (Shellwark's generic 'nova' clears a Sealing Wax coat it never lays, so it no longer brought Ceraline's wax pool / eruption) */
+    const linked=blk=>{ const s=new Set(); for(const x of blk.matchAll(/\.(_[A-Za-z]\w{2,})\s*=(?!=)\s*(?!(?:0|null|false|undefined)\b(?!\.))/g)){ const f=x[1]; if(!(fUse[f]>0&&fUse[f]<=3)) continue; for(const a of art) if(a.fl.has(f)) a.sh.forEach(n=>s.add(n)); } return [...s]; };
+    /* v1491: the state fields a block really writes (not a reset), and the art a block draws only while it CONSUMES another fighter's state:
+       a helper called between a read of an art-linked field and that field's reset (nova: "if the target is coated, shatter the coat, clear it").
+       That art is preloaded only when some fighter in the fight writes the field (m.gate / m.wr, used by fxSheetKeys). */
+    const artF=f=>fUse[f]>0&&fUse[f]<=3, wrOf=blk=>{ const s=new Set(); for(const x of blk.matchAll(/\.(_[A-Za-z]\w{2,})\s*=(?!=)\s*(?!(?:0|null|false|undefined)\b(?!\.))/g)) if(artF(x[1])) s.add(x[1]); return [...s]; };
+    const gateOf=blk=>{ const wr=new Set(wrOf(blk)), cut=[], g={}; for(const x of blk.matchAll(/\.(_[A-Za-z]\w{2,})\s*=\s*(?:0|null|false)\b(?!\.)/g)){ const f=x[1]; if(!artF(f)||wr.has(f)) continue;
+        const before=blk.slice(0,x.index); let r=-1; for(const y of before.matchAll(new RegExp('\\.'+f+'\\b(?!\\s*=(?!=))','g'))) r=y.index; if(r<0) continue; cut.push([r,x.index,f]); }
+      if(!cut.length) return null; let rest=''; let at=0; cut.sort((a,b)=>a[0]-b[0]); for(const [a,b] of cut){ if(a>=at){ rest+=blk.slice(at,a); at=b; } else at=Math.max(at,b); } rest+=blk.slice(at);
+      const keep=new Set(deep(rest)); for(const [a,b,f] of cut){ const gs=deep(blk.slice(a,b)).filter(n=>!keep.has(n)); if(gs.length) g[f]=[...new Set((g[f]||[]).concat(gs))]; }
+      return {rest,g}; };
+    m.passOf=p=>{ if(m.pass[p]) return m.pass[p]; const s=new Set(), w2=new Set(), needle='pass.'+p;
+      for(const src of all){ let i=src.indexOf(needle); while(i>=0){ if(!/\w/.test(src.charAt(i+needle.length))){ const w=src.slice(i,i+1500); deep(w).forEach(n=>s.add(n)); linked(w).forEach(n=>s.add(n)); wrOf(w).forEach(f=>w2.add(f)); } i=src.indexOf(needle,i+1); } }
+      m.passW[p]=[...w2]; return (m.pass[p]=[...s]); };
+    m.passWr=p=>{ m.passOf(p); return m.passW[p]||[]; };
+    m.pass={}; m.passW={}; m.wr={}; m.gate={};
+    const core=String(_doEffectCore).split(/\n\s*case '/); for(let i=1;i<core.length;i++){ const b=core[i], t=b.slice(0,b.indexOf("'")); if(t){ const G=gateOf(b); m.type[t]=(m.type[t]||[]).concat(deep(G?G.rest:b),linked(b)); m.wr[t]=(m.wr[t]||[]).concat(wrOf(b));
+        if(G) for(const f in G.g){ const o=(m.gate[t]=m.gate[t]||{}); o[f]=(o[f]||[]).concat(G.g[f]); } } }
     const aa=(typeof abilArt==='function')?String(abilArt).split(/ownFx===?'/):[]; for(let i=1;i<aa.length;i++){ const b=aa[i], t=b.slice(0,b.indexOf("'")); if(t) m.own[t]=(m.own[t]||[]).concat(deep(b.slice(0,4000))); }
   }catch(e){}
   fxCodeSheets._m=m; return m; }
