@@ -155,6 +155,8 @@ node tests/test_prayer_authority.js || FAILED=1
 node tests/test_world_mine_durable.js || FAILED=1
 node tests/test_watch_privacy.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
+note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
+node tests/test_world_march_picker_stability_1488.js || FAILED=1
 note "test_tower_server.js (3 Oct audit P0: the Tower of Trials is server-owned; v948 numbers floor by floor)"
 node tests/test_tower_server.js || FAILED=1
 note "test_durable_buildings.js (3 Oct audit: Vault/Hut/Emberdraft/trial/Well answer 503 on a failed save, nothing moves)"

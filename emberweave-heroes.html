@@ -4177,6 +4177,8 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 .mc-overlay{position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:grid;place-items:center}
 .mc-card{box-sizing:border-box;display:flex;flex-direction:column;width:min(94%,600px);height:min(640px,calc(var(--ew-game-height,100dvh) * .86));min-height:0;padding:14px;border:1px solid #2a3550;border-radius:14px;overflow:hidden;background:#141b2b}
 .mc-header{flex:none;min-width:0;display:grid;gap:6px;padding-bottom:8px}
+.mc-notice:empty{display:none}
+.mc-notice:not(:empty){min-width:0;padding:5px 8px;border:1px solid #925852;border-radius:6px;background:#281c25;color:#ffd3c9;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
 .mc-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
 .mc-head-row strong,.mc-summary{overflow-wrap:anywhere}
 .mc-summary{color:#9baac3;font-size:11px;min-width:0}
@@ -31967,7 +31969,7 @@ function rallyStatus(r,now){
   return ewT('rally.resolving');
 }
 const _rallyRequestIds=new Map();
-async function rallyPost(op,data,identity){
+async function rallyPost(op,data,identity,onError=bannerMsg){
   const key=op+JSON.stringify(data);
   if(_rallyRequestIds.identity!==identity){_rallyRequestIds.clear();_rallyRequestIds.identity=identity;}
   let id=_rallyRequestIds.get(key);
@@ -31979,7 +31981,7 @@ async function rallyPost(op,data,identity){
   if(!r?.ok){
     const codes={guild:'rally.guild','too-far':'rally.too_far',tries:'rally.tries',full:'rally.full',closed:'rally.closed',
       shielded:'rally.unavailable','war-preparing':'rally.unavailable','target-unavailable':'rally.unavailable','target-moved':'rally.unavailable','capital-level':'citypay.capital_level'};
-    bannerMsg(ewT(codes[r?.code]||'rally.failed'));return false;
+    onError(ewT(codes[r?.code]||'rally.failed'));return false;
   }
   await syncWorldMarches(true);
   return rallyIdentity()===identity;
@@ -34050,9 +34052,10 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
   const ov=document.createElement('div');ov.className='mc-overlay';
   ov.innerHTML='<section class="mc-card" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><header class="mc-header">'
     +'<div class="mc-head-row"><strong id="mcTitle">'+verb+' · '+target+'</strong><button type="button" class="btn sm secondary" id="mcX" aria-label="'+escapeHTML(ewT('common.close'))+'">'+uiIcon('close')+'</button></div>'
-    +'<div class="mc-head-row"><div id="mcSummary" class="mc-summary"></div><button type="button" class="btn" id="mcGo">'+verb+' '+uiIcon('play')+'</button></div></header>'
+    +'<div class="mc-head-row"><div id="mcSummary" class="mc-summary"></div><button type="button" class="btn" id="mcGo">'+verb+' '+uiIcon('play')+'</button></div>'
+    +(rally?'<div id="mcNotice" class="mc-notice" role="alert"></div>':'')+'</header>'
     +'<div id="mcRoster" class="mc-roster"></div></section>';
-  const list=ov.querySelector('#mcRoster'),summary=ov.querySelector('#mcSummary'),go=ov.querySelector('#mcGo');
+  const list=ov.querySelector('#mcRoster'),summary=ov.querySelector('#mcSummary'),go=ov.querySelector('#mcGo'),notice=ov.querySelector('#mcNotice');
   ov.querySelector('#mcX').onclick=()=>ov.remove();
   if(rallyStart){
     const l=document.createElement('label'),s=document.createElement('select');l.className='mc-wait';
@@ -34078,8 +34081,9 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
     if(!sel.size||submitting)return;
     if(!rally){startMarch(ctype,c,[...sel]);ov.remove();return;}
     go.disabled=true;submitting=true;if(identity!==rallyIdentity()){ov.remove();return;}
+    notice.textContent='';
     const payload=rallyStart?{targetId:c.id,targetType:c.rallyTarget.type,heroIds:[...sel],wait}:{rallyId:c.rallyId,heroIds:[...sel]};
-    if(await rallyPost(rallyStart?'start':'join',payload,identity)){ov.remove();openRallyPanel();}
+    if(await rallyPost(rallyStart?'start':'join',payload,identity,msg=>{if(ov.isConnected)notice.textContent=msg;})){ov.remove();openRallyPanel();}
     else if(ov.isConnected){submitting=false;render();}
   };
   document.body.appendChild(ov);render();
