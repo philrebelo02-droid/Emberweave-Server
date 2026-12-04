@@ -310,6 +310,7 @@ async function run() {
     assert.equal(persistedCastle.y,castle.y);
     const secondNode=map.nodes.find(n=>n.level===1&&n.id!==node.id);
     assert.ok(secondNode);
+    const timedT0=Date.now();   // v1490: the recall below sends the troops home after as long as they have been out - measured from here
     const timed=await request('POST','/api/world/mine/start',{
       mineId:secondNode.id,heroIds:['vael','sylthaine','vireo'],requestId:'mine-production-timer'
     },admin.token);
@@ -332,7 +333,9 @@ async function run() {
     assert.equal(outTele.ok,false); assert.match(String(outTele.error||''),/troops are out/);
     const recalled=await request('POST','/api/world/mine/recall',{marchId:timed.marchId,requestId:'mine-recall-home'},admin.token);
     assert.equal(recalled.ok,true,JSON.stringify(recalled));
-    await new Promise(r=>setTimeout(r,1300));
+    /* v1490 (suite 1204-122744 failed here: "Your troops are out (1)"): the trip back takes max(1 s, the time they were out) (server.js
+       /api/world/mine/recall), which on a loaded suite host is more than the old fixed 1.3 s - wait for that, plus 300 ms */
+    await new Promise(r=>setTimeout(r,Math.max(1000,Date.now()-timedT0)+300));
     const occupied=new Set(map.nodes.flatMap(n=>L.GEO.mineKeys(n.x,n.y)));   // v1227: a mine holds the 4 cells around its intersection
     const otherCities=await wholeMap(admin.token);
     for(const c of otherCities.cities||[]) for(const k of L.footKeys(c.x,c.y)) occupied.add(k);
