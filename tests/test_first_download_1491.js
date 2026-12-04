@@ -62,9 +62,10 @@ function brSize(port, url) {
 async function walk(browser, mode, temp) {
   console.log('\n== mode ' + mode + (mode === 'full' ? ' (EDGE_SHELL=0: the one-file page, as live on 4 Dec)' : ' (page shell + /b/ chunks)') + ' ==');
   const port = await freePort(), pport = await freePort();
-  const child = startServer(port, temp, mode === 'full' ? { EDGE_SHELL: '0' } : {});
+  const wtemp = fs.mkdtempSync(path.join(temp, mode + '-'));   // its own folder: the world store refuses to start a new world beside another's backups
+  const child = startServer(port, wtemp, mode === 'full' ? { EDGE_SHELL: '0' } : {});
   const isUp = await up(port); ok(isUp, mode + ': throwaway server up');
-  if (!isUp) { try { console.log(fs.readFileSync(path.join(temp, 'srv-' + port + '.log'), 'utf8').split(/\r?\n/).slice(-25).join(' | ')); } catch (e) {} }
+  if (!isUp) { try { console.log(fs.readFileSync(path.join(wtemp, 'srv-' + port + '.log'), 'utf8').split(/\r?\n/).slice(-25).join(' | ')); } catch (e) {} }
   const { R, srv } = recorder(port); await new Promise(r => srv.listen(pport, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + pport;
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, screen: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,   // a phone held sideways
