@@ -453,6 +453,8 @@ note "test_rivet_tooltip_1493.js (Smoke Bomb description matches the applied slo
 node tests/test_rivet_tooltip_1493.js || FAILED=1
 note "test_vaelora_tooltip_1494.js (Featherfang description and all 16 content packs agree)"
 node tests/test_vaelora_tooltip_1494.js || FAILED=1
+note "test_swampcall_tooltip_1497.js (Swampcall tooltip and all 16 content packs agree)"
+node tests/test_swampcall_tooltip_1497.js || FAILED=1
 note "test_gruel_anim_nine.js (v1103: Gruel's nine approved animations - sheets on disk, grids fit, timing, kit unchanged; control: a broken copy fails)"
 node tests/test_gruel_anim_nine.js || FAILED=1
 note "test_grosk_anim_eight.js (v1112: Grosk's eight approved animations - sheets, grids, Hammer Fists punches at full extension 1.083/2.0/2.833 s, Croc Drop slam on the landing 2.833 s; controls: the instant flurry and a broken grid fail)"
