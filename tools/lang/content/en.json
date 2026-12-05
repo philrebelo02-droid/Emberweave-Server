@@ -2685,7 +2685,7 @@
 "Three undead boar warriors claw their way up out of the floor and fight for him":"skill",
 "Throws her bone boomerang through the enemy line; it deals greater damage while returning.":"skill",
 "Throws the bronze wheel at the furthest enemy within {0} m. It strikes and stuns every enemy it passes through on the way.":"skill",
-"Throws the ice-feather chakram through two enemies.":"skill",
+"Throws an ice-feather chakram that hits every enemy in its path.":"skill",
 "Thunder Guard":"skill_name",
 "Thunder Talons":"monster_skill_name",
 "Tick counts every blow as a Stroke, and every {0} Strokes mark another Hour that makes it harder to stop. Flywheel builds Spin that armours the great wheel for the rest of the wave. The signature: when Tick should die, it does not mind, and keeps striking.":"talent_tree_tooltip",
