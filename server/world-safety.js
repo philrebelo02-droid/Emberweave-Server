@@ -85,6 +85,15 @@ function pinVerdict(real, pinnedReal) {
   return { pin: true, why: real + ' real players' };
 }
 // one hourly backup: db-<stamp>.json (atomic + fsync), rotation by mtime, then the pinned copy if this world earns it
+/* v1490 (S1 soak 4 Dec 2026: the hourly backup wrote the ~195 MB world twice - the backup and the pinned copy - with an fsync each):
+   the pinned copy is a HARD LINK to the backup just written (same bytes, no second write; rotating the backup later only removes its
+   own name). Where links are not possible (another filesystem, Windows without them) it is written as before. */
+function pinFrom(src, pin, body) {
+  const tmp = pin + '.tmp', dir = path.dirname(pin);
+  try { try { fs.unlinkSync(tmp); } catch (e) {} fs.linkSync(src, tmp); fsyncDir(dir); fs.renameSync(tmp, pin); fsyncDir(dir); return 'link'; }
+  catch (e) { try { fs.unlinkSync(tmp); } catch (e2) {} }
+  writeAtomic(pin, body !== undefined ? body : fs.readFileSync(src, 'utf8'), '.tmp'); return 'copy';
+}
 function backupWorld(db, dbFile, opts) {
   opts = opts || {};
   const bdir = path.join(path.dirname(dbFile), 'backups'); fs.mkdirSync(bdir, { recursive: true });
@@ -93,7 +102,7 @@ function backupWorld(db, dbFile, opts) {
   writeAtomic(path.join(bdir, name), body, '.tmp');
   const rotated = rotateBackups(bdir, opts.keep || 48);
   const meta = readPinMeta(bdir), v = pinVerdict(real, meta ? meta.real : 0);
-  if (v.pin) { writeAtomic(path.join(bdir, PIN), body, '.tmp'); writeAtomic(path.join(bdir, PIN_META), JSON.stringify({ real, at: now.getTime(), from: name }), '.tmp'); }
+  if (v.pin) { pinFrom(path.join(bdir, name), path.join(bdir, PIN), body); writeAtomic(path.join(bdir, PIN_META), JSON.stringify({ real, at: now.getTime(), from: name }), '.tmp'); }
   return { name, real, rotated, pinned: v.pin, pinWhy: v.why, pinnedReal: v.pin ? real : (meta ? meta.real : 0) };
 }
 // the off-site push: skip a world with no real players, or one that lost more than half of the pinned backup's

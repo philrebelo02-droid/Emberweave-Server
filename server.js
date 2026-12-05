@@ -303,7 +303,7 @@ function _dpk(k,sub){ if(typeof _store!=='undefined'&&_store.split) _store.markP
 /* v1134 RECEIPT INDEX (server/world-store.js): every request receipt written into DB.idem is noted, so a save finds its players'
    receipts without walking the whole table (14% of the main thread at 2,500 players). A receipt nobody notes is still found by the
    store's full walk (table replaced, boot, every ~30 s on sweep slice 0). */
-function _rkn(k){ if(typeof _store!=='undefined'&&_store.split) _store.noteReceipt(k); }
+function _rkn(k){ if(typeof _rqPush==='function') _rqPush(k,Date.now()); if(typeof _store!=='undefined'&&_store.split) _store.noteReceipt(k); }   // v1490: + the prune queue (receiptPrune)
 function _touchOwner(k){ const i=String(k).indexOf(':'); if(i>0){ const o=k.slice(0,i); if(DB.users&&DB.users[o]) _touch(o); } }
 function _takeSlice(){ if(!_slicePending) return null; _slicePending=false; return {slice:_sliceNext,of:STORE_SLICES}; }
 function _sliceDone(sl){ if(!sl) return; _sliceNext=(_sliceNext+1)%STORE_SLICES; _sliceAt=Date.now(); }
@@ -1218,10 +1218,26 @@ function sanitizeSave(u, roster){
 /* v1183: written temp + fsync + rename; the newest 48 kept by MTIME (not by name); backups/pinned-last-real.json keeps the last
    world with real players (no NPCs, guests or LT- test accounts) and is never rotated, never replaced by a world with 0 real
    players or with less than half of the pinned count (world-safety.js backupWorld). */
-function backupDB(){ if(_DB_LOAD_FAILED) return; try{
+function backupDB(){ if(_DB_LOAD_FAILED) return;
+  if(typeof _store!=='undefined'&&_store.split&&process.env.BACKUP_IN_PROCESS!=='1'&&!(typeof PG_BOOT_PENDING!=='undefined'&&PG_BOOT_PENDING)) return backupChild();   /* v1490: see backupChild */
+  try{
   const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) });
   if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)');
 }catch(e){ console.error('backup failed:', e.message); } }
+/* v1490 THE HOURLY BACKUP IN A CHILD PROCESS (S1 copy soak 4 Dec 2026, 2,000 players: stringifying the ~195 MB world and writing it twice
+   on the main thread stopped every request for seconds once an hour, then a 10-20 s pile-up). With the split store every acknowledged
+   change is already on disk: server/backup-child.js reads the committed world from the store files and writes the same backup
+   (temp + fsync + rename, rotation, pinned copy - now a hard link) at the lowest CPU priority. One at a time; if the child cannot run,
+   the backup is made here as before. BACKUP_IN_PROCESS=1 = the old way. */
+let _backupChild=null;
+function backupChild(){ if(_backupChild){ console.error('backup: the previous backup is still running - this hour is skipped'); return; }
+  const t0=Date.now(), env=Object.assign({},process.env); delete env.NODE_OPTIONS;
+  let ch; try{ ch=require('child_process').execFile(process.execPath,['--max-old-space-size=2048',path.join(__dirname,'server','backup-child.js'),DB_FILE,String(Math.max(2,+process.env.BACKUP_KEEP||48))],{env,timeout:20*60000,maxBuffer:1<<20},(err,stdout)=>{ _backupChild=null;
+      let r=null; try{ r=JSON.parse(String(stdout||'').trim().split(String.fromCharCode(10)).pop()); }catch(e){}
+      if(r&&r.ok){ console.log('backup '+r.name+' written by the backup process in '+r.ms+' ms ('+r.real+' real players'+(r.pinned?', pinned':'')+')'); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)'); }
+      else console.error('backup failed (backup process, '+(Date.now()-t0)+' ms): '+((r&&r.error)||(err&&err.message)||'no answer')); }); }
+  catch(e){ console.error('backup process could not start ('+e.message+') - backing up here'); _backupChild=null; try{ const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) }); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy); }catch(e2){ console.error('backup failed:', e2.message); } return; }
+  _backupChild=ch; try{ require('os').setPriority(ch.pid,19); }catch(e){} }
 
 // off-site backup: push the whole DB to a private GitHub repo.
 // Enabled only when GITHUB_BACKUP_TOKEN and GITHUB_BACKUP_REPO ("owner/repo") are both set.
@@ -1236,7 +1252,16 @@ async function pushBackupToGitHub(){
     const iso=new Date().toISOString();
     const ts=iso.slice(0,10)+'_'+iso.slice(11,13)+iso.slice(14,16); // YYYY-MM-DD_HHMM (UTC)
     const relPath='Player Data Backups/emberweave-playerdata-'+ts+'.json';
-    const body=JSON.stringify(DB);
+    /* v1490 (S1 soak 4 Dec 2026): the push sent JSON.stringify(DB) built on the main thread - ~195 MB at 2,000 players, a multi-second
+       stop of the game every 6 h - and GitHub's contents API refuses a file over 100 MB anyway. It now sends the newest hourly backup
+       file (read without blocking), and a world too big for the API is skipped with a clear log line instead of freezing the game. */
+    let body=null; try{ const bdir=path.join(path.dirname(DB_FILE),'backups'), fsp=require('fs').promises;
+      const names=(await fsp.readdir(bdir)).filter(f=>/^db-.*\.json$/.test(f)); let best=null;
+      for(const f of names){ const st=await fsp.stat(path.join(bdir,f)).catch(()=>null); if(st&&(!best||st.mtimeMs>best.m)) best={f,m:st.mtimeMs,size:st.size}; }
+      if(best&&Date.now()-best.m<2*3600000){ if(best.size>95*1048576){ console.error('off-site backup SKIPPED: the world is '+Math.round(best.size/1048576)+' MB - over the GitHub contents API limit (100 MB); the hourly backups on this server still run'); return; }
+        body=await fsp.readFile(path.join(bdir,best.f),'utf8'); } }catch(e){ body=null; }
+    if(body===null) body=JSON.stringify(DB);
+    if(body.length>95*1048576){ console.error('off-site backup SKIPPED: the world is '+Math.round(body.length/1048576)+' MB - over the GitHub contents API limit (100 MB)'); return; }
     const res=await fetch('https://api.github.com/repos/'+repo+'/contents/'+encodeURI(relPath), {
       method:'PUT',
       headers:{ 'Authorization':'Bearer '+token, 'Accept':'application/vnd.github+json',
@@ -2493,13 +2518,13 @@ const DURABLE_IDEM_KINDS=new Set(['bonusres','dresolve','dsweep','salv','witch',
    mails total"): every request receipt (idem, durable planners, world routes) is kept 3600000 ms (was 24 h). A city attack's full
    report now lives in both players' war mail instead; the settled march (kept 2 days) blocks a late retry from paying twice. */
 function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
-  if(!(now-(idem.prunedAt||0)<60000)){ idem.prunedAt=now; for(const k of Object.keys(DB.idem)){ if(now-DB.idem[k].t>3600000){ delete DB.idem[k]; if(typeof _touchOwner==='function') _touchOwner(k); } } }   // v1037: once a minute, not per call (v1128: the owner is marked dirty)
-  if(DB.idem[key] && now-DB.idem[key].t<=3600000 && !(opts&&opts.retryFailed&&DB.idem[key].resp&&DB.idem[key].resp.ok===false)) return DB.idem[key].resp;
+  receiptPrune(now);   // v1037: once a minute, not per call (v1128: the owner is marked dirty) (v1490: each kind's own keep)
+  if(DB.idem[key] && now-DB.idem[key].t<=receiptKeepMs(key) && !(opts&&opts.retryFailed&&DB.idem[key].resp&&DB.idem[key].resp.ok===false)) return receiptReply(key,DB.idem[key]);   // v1490: a small receipt + the current ledger
   let du=opts&&opts.durableUser;
   if(!du){ const i=key.indexOf(':'), j=i>0?key.indexOf(':',i+1):-1; if(j>i&&DURABLE_IDEM_KINDS.has(key.slice(i+1,j))&&DB.users[key.slice(0,i)]) du=DB.users[key.slice(0,i)]; }
   if(du&&_worldSettlementPlanning) du=null;   /* inside a world planning window the outer durable commit owns the write */
   if(du&&PG_BOOT_PENDING) return {ok:false,storageFailed:true,error:'Storage restore pending. Retry the same request.'};
-  if(!du){ const resp=fn(); DB.idem[key]={t:now,resp}; typeof _rkn==='function'&&_rkn(key);
+  if(!du){ const resp=fn(); DB.idem[key]=receiptMake(key,now,resp); typeof _rkn==='function'&&_rkn(key);
     if(opts&&opts.retryFailed&&resp&&resp.ok===false){ delete DB.idem[key]; return resp; }
     writeDBNow();                       // the receipt lands with the reward, or neither does
     return resp; }
@@ -2514,7 +2539,7 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
   const rollback=()=>{ _adoptUser(du.id,snap); if(DB.dungeonProgress){ if(dpHad) DB.dungeonProgress[du.id]=dpSnap; else delete DB.dungeonProgress[du.id]; }
     if(fbSnap) DB.feedback=fbSnap; else delete DB.feedback; if(rpSnap) DB.reports=rpSnap; else delete DB.reports; typeof _dp==='function'&&_dp('feedback','reports'); };
   let resp; _durableIdemActive=true; try{ resp=fn(); } catch(e){ rollback(); throw e; } finally { _durableIdemActive=false; }
-  DB.idem[key]={t:now,resp}; typeof _rkn==='function'&&_rkn(key);
+  DB.idem[key]=receiptMake(key,now,resp); typeof _rkn==='function'&&_rkn(key);
   if(opts&&opts.retryFailed&&resp&&resp.ok===false){ delete DB.idem[key]; return resp; }
   if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; undo on failure
     _holdReply(_joinBatch(()=>{ console.error('Durable idem save failed - account rolled back'); rollback(); if(DB.idem) delete DB.idem[key]; }, [du.id, key.slice(0,Math.max(0,key.indexOf(':')))]), 'Save failed. Retry the same request.');
@@ -2524,6 +2549,78 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
     return {ok:false,storageFailed:true,error:'Save failed. Retry the same request.'}; }
   try{ pgSave(); }catch(e){}
   return resp; }
+
+/* v1490 SMALL RECEIPTS (S1 copy load test 4 Dec 2026, Phil: "2,000 / 2,500"). A receipt used to keep the WHOLE answer for an hour - a
+   campaign resolve answer is ~6.7 KB, almost all of it the player's ledger view. After 31 min of 2,000-2,500 players the receipts were
+   701 MB of an 816 MB saved world (cresolve 616 MB), every shard save rewrote them, the server hit its 3 GB memory limit after ~100k
+   fights an hour and froze 1-10 s. What a retry needs is only "this request was booked, and this is what it paid":
+   - receiptMake keeps the answer WITHOUT its `ledger` (the player's whole wallet/hero view) and notes rv:1; the reward, verdict, stars,
+     cost, results etc. stay exactly as answered. h = a hash of the full original answer (the outcome it proves).
+   - receiptReply gives a resent request that answer with the player's CURRENT ledger view (which already holds the booked reward - the
+     same view GET /api/ledger gives). Nothing is applied again: the request is answered from its receipt, as before.
+   - A receipt whose owner is no player (shared receipts, deleted accounts), or that carried no WHOLE ledger view (rev + hero; a part
+     such as the Academy's {gold} is tiny and is kept as answered), is kept as it was.
+   HOW LONG (receiptKeepMs): every receipt still lasts 1 h (Phil 6 Oct; attack reports and their war-inbox copy are untouched), except a
+   campaign resolve (cresolve, 92% of all receipts in the test), which lasts RECEIPT_FIGHT_KEEP_MS = 30 min - the client's measured
+   retry window with margin (emberweave-heroes.html, v1150/v1249/v1200): 7 sends of the SAME requestId, each at most 45 s
+   (EW_REQ_TIMEOUT.write), 1.5 s x 1..6 apart = 346.5 s; then resultWaitServer re-sends while the server is down for up to 15 min
+   (+5 s wait, 10 s health check, 45 s send) = 16 min; together ~21.8 min (tests/test_small_receipts_1490.js reads these numbers from
+   the page and fails if the keep is shorter). A resolve resent even later (a server down for longer than that) still cannot pay twice:
+   the resolve closed its attempt, so the late resend answers "No matching campaign battle" and the reward stays booked once. */
+const RECEIPT_KEEP_MS=3600000, RECEIPT_FIGHT_KEEP_MS=30*60000, RECEIPT_FIGHT_KINDS=new Set(['cresolve']);
+/* v1490: process memory + the receipt table size for the save-stats reads (the soak test reads them every 10 s) */
+let _memCount=null;
+function _memStats(){ const m=process.memoryUsage(), now=Date.now();
+  if(!_memCount||now-_memCount.at>30000){ const ks=DB.idem?Object.keys(DB.idem):[]; let f=0; for(const k of ks) if(receiptKind(k)==='cresolve') f++; _memCount={at:now,receipts:ks.length,fightReceipts:f,users:Object.keys(DB.users||{}).length}; }   // the counts walk ~100k keys: at most every 30 s
+  return {rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,external:m.external,arrayBuffers:m.arrayBuffers,receipts:_memCount.receipts,fightReceipts:_memCount.fightReceipts,users:_memCount.users}; }
+/* v1490 RECEIPTS EXPIRE A LITTLE AT A TIME (S1 copy soak 4 Dec 2026: from minute 30 - when fight receipts start to expire - the
+   once-a-minute prune deleted ~2,500 receipts at once and marked ~1,500 players dirty, and the next saves re-diffed them all: a 2-3 s
+   stop of every request once a minute). Now at most every 5 s and at most RECEIPT_PRUNE_MAX receipts a time.
+   A walk of the whole table (~100k receipts at 2,000 players) cost ~6% of the main thread even when it stopped early (for...in lists
+   every key first), so receipts are queued as they are written (_rkn): one queue per keep (fight 30 min, the rest 1 h), each in the
+   order written, so a prune only looks at the front of each queue. A queue entry whose receipt was rewritten later (a newer entry
+   follows) or is gone is dropped. The queues are filled from the table at the first prune (boot: the receipts loaded from disk), a
+   small table (tests, a quiet server) is walked whole, and the whole table is walked once an hour as a safety net (a receipt table
+   handed in whole by an old-style commit is not queued key by key). A receipt still lasts its kind's keep (receiptKeepMs); it goes within ~5 s of that. */
+const RECEIPT_PRUNE_MAX=2000;
+const _rq={f:{k:[],t:[],h:0},o:{k:[],t:[],h:0}};
+function _rqOf(k){ return RECEIPT_FIGHT_KINDS.has(receiptKind(k))?_rq.f:_rq.o; }
+function _rqPush(k,t){ const q=_rqOf(k); q.k.push(k); q.t.push(t); }
+function _rqSeed(){ for(const q of [_rq.f,_rq.o]){ q.k=[]; q.t=[]; q.h=0; }
+  const all=[]; for(const k in DB.idem){ const r=DB.idem[k]; all.push([k,+(r&&r.t)||0]); }
+  all.sort((x,y)=>x[1]-y[1]); for(const [k,t] of all) _rqPush(k,t); receiptPrune.tbl=DB.idem; }
+function receiptPrune(now){ if(!DB.idem) return 0; if(now-(receiptPrune.at||0)<5000) return 0; receiptPrune.at=now; let n=0;
+  const drop=k=>{ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); };
+  if(!receiptPrune.tbl||now-(receiptPrune.fullAt||0)>=3600000){ receiptPrune.fullAt=now; _rqSeed(); }
+  else if(_rq.f.k.length-_rq.f.h+_rq.o.k.length-_rq.o.h<5000){ _rqSeed(); }   // small: the whole table again (cheap) - also catches receipts written without _rkn
+  for(const q of [_rq.f,_rq.o]){
+    while(q.h<q.k.length&&n<RECEIPT_PRUNE_MAX){ const k=q.k[q.h], qt=q.t[q.h], keep=receiptKeepMs(k);
+      if(now-qt<=keep) break;   // this entry and every later one in this queue are still inside their keep
+      q.h++; const r=DB.idem[k]; if(!r) continue;
+      if(now-(+r.t||0)>keep) drop(k); }   // else: rewritten later - its newer entry is further back
+    if(q.h>65536){ q.k=q.k.slice(q.h); q.t=q.t.slice(q.h); q.h=0; } }
+  return n; }
+function receiptKind(key){ const k=String(key), i=k.indexOf(':'); if(i<0) return ''; const j=k.indexOf(':',i+1); return j<0?k.slice(i+1):k.slice(i+1,j); }
+function receiptKeepMs(key){ return RECEIPT_FIGHT_KINDS.has(receiptKind(key))?RECEIPT_FIGHT_KEEP_MS:RECEIPT_KEEP_MS; }
+function _receiptOwner(key){ const k=String(key), i=k.indexOf(':'); if(i<=0) return null; const o=k.slice(0,i); return (DB.users&&Object.prototype.hasOwnProperty.call(DB.users,o))?DB.users[o]:null; }
+function receiptSlim(key,resp){ const L=resp&&typeof resp==='object'&&!Array.isArray(resp)?resp.ledger:null;
+  if(!L||typeof L!=='object'||!('rev' in L)||!('hero' in L)||!_receiptOwner(key)) return null;   // only a whole ledger view (a part like {gold} is kept as answered)
+  const out={}; for(const k of Object.keys(resp)) if(k!=='ledger') out[k]=resp[k]; return out; }
+function receiptMake(key,t,resp){ const slim=receiptSlim(key,resp); if(!slim) return {t,resp};
+  let h=null; try{ if(typeof sha256hex==='function') h=sha256hex(JSON.stringify(resp)); }catch(e){}
+  const r={t,resp:slim,rv:1}; if(h) r.h=h; return r; }
+function receiptReply(key,rec){ if(!rec) return undefined; const resp=rec.resp; if(rec.rv!==1||!resp||typeof resp!=='object') return resp;
+  const u=_receiptOwner(key); if(!u||typeof ledgerView!=='function') return resp;
+  let ledger; try{ ledger=ledgerView(u); }catch(e){ return resp; }
+  return Object.assign({},resp,{ledger}); }
+/* v1490: a world saved before small receipts - every receipt past its keep goes, every one still kept loses its ledger copy. Returns
+   how many changed (bootFinish then saves the whole world once, so every shard is rewritten small). */
+function migrateSmallReceipts(now){ if(!DB.idem||typeof DB.idem!=='object') return 0; now=now||Date.now(); let n=0;
+  for(const k of Object.keys(DB.idem)){ const r=DB.idem[k]; if(!r||typeof r!=='object'||!Number.isFinite(r.t)) continue;
+    if(now-r.t>receiptKeepMs(k)){ delete DB.idem[k]; n++; continue; }
+    if(r.rv===1||!receiptSlim(k,r.resp)) continue;
+    const nr=receiptMake(k,r.t,r.resp); for(const x of Object.keys(r)) if(!(x in nr)&&x!=='resp') nr[x]=r[x]; DB.idem[k]=nr; n++; }
+  return n; }
 
 /* Monster roster mirror (client MONSTER_TYPES essentials). Vault fights are REAL client
    battles vs monsters, campaign-style. Floors are PRE-DETERMINED: the lineup for a floor
@@ -2914,8 +3011,10 @@ const _etFmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12
    so a tournament's schedule carried the millisecond it happened to be created at, and two
    computations of the same week disagreed by up to 999ms. The audit measured 1-33ms of drift
    across ten weeks. */
-function etOffsetMs(t){ const g={}; for(const p of _etFmt.formatToParts(new Date(t))) g[p.type]=p.value;
-  return Math.floor(t/1000)*1000-Date.UTC(+g.year,+g.month-1,+g.day,(+g.hour)%24,+g.minute,+g.second); }
+function etOffsetMs(t){ const C=etOffsetMs._c||(etOffsetMs._c=new Map()), hk=Math.floor(t/3600000); let off=Number.isFinite(hk)?C.get(hk):undefined; if(off===undefined){ const g={}; for(const p of _etFmt.formatToParts(new Date(t))) g[p.type]=p.value;
+  off=Math.floor(t/1000)*1000-Date.UTC(+g.year,+g.month-1,+g.day,(+g.hour)%24,+g.minute,+g.second); if(Number.isFinite(hk)&&Number.isFinite(off)){ if(C.size>=512) C.clear(); C.set(hk,off); } } return off; }
+/* v1490 (S1 soak 4 Dec 2026: Intl formatToParts was ~5% of the main thread at 2,000 players - nyDayKey on every request): New York
+   changes its offset only on a whole UTC hour (06:00 / 07:00 UTC), so the offset is cached per UTC hour - the same number, computed once. */
 /* v1065 (Phil 8 Oct: "0900 always"): the game day runs 09:00 -> 09:00 New York time for EVERY daily reset - the server counted
    midnight while the screens counted 09:00, so for 9 hours a night they disagreed. A key is the NY date of (t - 9 h). */
 const GAME_DAY_START_MS=9*3600000;
@@ -4764,10 +4863,10 @@ async function skyInLine(key,fn){
   const prev=q.tail; let release; q.tail=new Promise(r=>{ release=r; }); const t0=Date.now();
   try{ await prev; if(Date.now()-t0>SKY_LINE_WAIT_MS){ LIVE_STATS.lineWait=(LIVE_STATS.lineWait|0)+1; return LIVE_BUSY(); } return await fn(); }
   finally{ release(); if(--q.n===0) _skyLines.delete(key); } }
-function _campaignSimCandidates(me,b){ try{   // read-only: helpers run on a clone (portalProg fills in missing records)
-    const u=JSON.parse(JSON.stringify(me)), led=u.led; if(!led) return [];
-    const aid=String(b.attemptId||''); let mode=null, a=null;
-    for(const m of PORTAL_MODES){ const pr=portalProg(led,m); if(pr && pr.att && pr.att.id===aid){ mode=m; a=pr.att; break; } }
+function _campaignSimCandidates(me,b){ try{   // read-only: reads the attempt id on the ledger, hands the in-memory recording to the helpers
+    if(!me||!me.led) return []; const led=me.led;   // v1490: no copy at all - only the attempt record is read, nothing is written
+    const aid=String(b.attemptId||''); let mode=null, a=null;   // (a copy of the ledger - ~31 KB with its logs full - was 4.4% of the main thread at 2,000 players)
+    for(const m of PORTAL_MODES){ const pr=m==='normal'?led.camp:(led.portals&&led.portals[m]); if(pr && pr.att && pr.att.id===aid){ mode=m; a=pr.att; break; } }   // = portalProg() without its fill-in
     const rec=campRec(a);   // v1124: the recording is in memory, not on the account
     if(!a || !rec || !Array.isArray(rec.snaps) || !rec.snaps.length) return [];
     const st=portalStageOf(mode,a.node); if(!st) return [];
@@ -5007,7 +5106,7 @@ const CAMP_SESSION_MS=24*60*60*1000; // a player may spend hours fighting or lea
    Stamina is still paid at start and saved with the stub (today's rule); a restart loses the recording, and the stub then resolves
    as an interrupted fight with its stamina returned - the same as an expired or abandoned attempt. An accepted resolve drops the
    recording (a 60 s grace keeps a retried resolve replayable); a flagged one keeps its transcript in led.battleIncidents. */
-const _CAMP_REC=new Map();
+const _CAMP_REC=new Map(); let _campRecPrunedAt=0;
 const CAMP_REC_HEAVY=['snaps','specs','teamSnapshot','seed','stream','clock'];
 function campRec(a){ if(!a||typeof a!=='object'||!a.id) return null;
   let r=_CAMP_REC.get(a.id);
@@ -5017,7 +5116,7 @@ function campRec(a){ if(!a||typeof a!=='object'||!a.id) return null;
   if(r) for(const k of CAMP_REC_HEAVY) if(a[k]!==undefined) delete a[k];   // the stub stays small (it reaches disk with the next save)
   return r||null; }
 function campRecDrop(a,grace){ const r=a&&a.id&&_CAMP_REC.get(a.id); if(!r) return; if(grace) r.doneAt=Date.now(); else _CAMP_REC.delete(a.id); }
-function campRecPrune(){ const now=Date.now();
+function campRecPrune(){ const now=Date.now(); if(now-_campRecPrunedAt<2000) return; _campRecPrunedAt=now;   // v1490: at most every 2 s (was every start + resolve: ~4% of the main thread at 2,000 players)
   for(const [k,r] of _CAMP_REC) if((r.doneAt&&now-r.doneAt>60000)||now-(r.startedAt||0)>CAMP_SESSION_MS+60000) _CAMP_REC.delete(k); }
 const SKILL_MAX_SRV=100, SKILL_COST_R_SRV=1.04;  /* 12 Sep 2026 - must match the client's SKILL_MAX / SKILL_COST_R exactly. */
 const SKILL_UP_BASE_SRV=[300,220,260,400];   // mirrors the client's SKILL_UP_BASE (ult / green / blue / passive)
@@ -5209,7 +5308,7 @@ function durableCommit(user,key,fn,opts={}){
        place at most once a minute (every lookup checks the 24 h limit itself). */
     const proto=receipts&&Object.getPrototypeOf(receipts), overlay=!!proto&&Object.getPrototypeOf(proto)!==null;   // any realm's Object.prototype has no prototype; the live table does
     const now=Date.now(); let pruned=false;
-    if(DB.idem&&!(now-(durableCommit.prunedAt||0)<60000)){ durableCommit.prunedAt=now; pruned=true; for(const k of Object.keys(DB.idem)) if(now-DB.idem[k].t>3600000){ delete DB.idem[k]; if(typeof _touchOwner==='function') _touchOwner(k); } }
+    if(DB.idem&&receiptPrune(now)>0) pruned=true;   // v1490: each kind's own keep
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){   // v1036: adopt now, group save, undo exactly what was there if that save fails
       // v1037: _adoptUser only swaps top-level fields (old nested objects are never written), so a shallow copy undoes it exactly
       const prevUsers=[user.id,...related.map(o=>o.id)].map(id=>[id,DB.users[id]?Object.assign({},DB.users[id]):undefined]);
@@ -5262,7 +5361,7 @@ function durableCommit(user,key,fn,opts={}){
   if(!Array.isArray(fields)||new Set(fields).size!==fields.length||fields.some(k=>!allowed.includes(k)))throw Error('Invalid durable staged fields');
   const now=Date.now(),prior=DB.idem?.[key];
   if(prior&&now<prior.t)return {ok:false,error:'Request clock precedes its saved receipt.'};
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
+  if(prior&&now-prior.t<=receiptKeepMs(key)&&prior.resp?.ok===true)return receiptReply(key,prior);   // v1490: a small receipt + the current ledger
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'Storage restore pending.'};
   if(_worldSettlementPlanning)throw Error('Nested durable planning');
   /* v1134: the staged stores are copied the first time the planner reads or writes them, and only those go into the commit (and
@@ -5276,7 +5375,7 @@ function durableCommit(user,key,fn,opts={}){
   try{reply=fn(draft,staged);if(reply&&typeof reply.then==='function')throw Error('Durable planner must be synchronous');}
   finally{_worldSettlementPlanning=null;}
   if(reply?.ok!==true)return reply;
-  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key (v1490: a small receipt)
   for(const field of fields) if(Object.prototype.hasOwnProperty.call(lazy,field)) extra[field]=lazy[field];   // v1134: only the stores the planner touched
   const committed=finish(draft,receipts,extra,[],diagnostics,null);
   return committed.ok?reply:committed;
@@ -5320,7 +5419,7 @@ function _usersOverlay(base,over){ const gone=new Set(), own=k=>Object.prototype
     defineProperty(t,k,d){ over[k]=d.value; gone.delete(k); return true; } }); }
 function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extraIds = guild allies whose stationed Defend squads may fight (and be wounded) here */
   const now=Date.now(),prior=DB.idem?.[key];
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'World storage restore pending.'};
   if(_worldSettlementPlanning)throw Error('Nested world settlement planning');
   const actor=_stageAccount(user,1),related=[]; ATTACK_COPY_STATS.accounts++;   /* v1127: copy on first touch (was JSON.parse(JSON.stringify(user))) */
@@ -5347,7 +5446,7 @@ function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extr
   try{reply=fn(actor,staged);if(reply&&typeof reply.then==='function')throw Error('Settlement planner must be synchronous');}
   finally{_worldSettlementPlanning=null;}
   if(!reply?.ok)return reply;
-  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
   const extra={...lazy};   // v1037: only the stores the battle touched
   const out=durableUserCommit(user,_unstage(actor),receipts,'world-city-settlement',related.map(_unstage),extra);   /* v1127: the committed accounts are plain objects */
   if(out.ok)for(const message of diagnostics)console.log(message);
@@ -5356,7 +5455,7 @@ function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extr
 function questChainDurable(user,rid){
   const now=Date.now(),key=user.id+':qchain:'+rid,prior=DB.idem?.[key];
   if(prior&&now<prior.t)return {ok:false,error:'Quest request clock precedes its saved receipt.'};
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'Quest storage restore pending.'};
   if(_worldSettlementPlanning)throw Error('Nested quest planning');
   const draft=JSON.parse(JSON.stringify(user)),staged={...DB,users:{...DB.users,[user.id]:draft},feedback:JSON.parse(JSON.stringify(DB.feedback||[])),reports:JSON.parse(JSON.stringify(DB.reports||[]))},diagnostics=[];
@@ -5372,7 +5471,7 @@ function questChainDurable(user,rid){
     if(st.gems){got.gems=creditGems(draft,led,st.gems,'quest-chain:'+st.node);}
     ledTx(draft,'quest-chain:'+st.node,got);reply={ok:true,step:led.quests.chainStep,got,ledger:ledgerView(draft)};
   }finally{_worldSettlementPlanning=null;}
-  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
   const saved=durableCommit(user,null,null,{prepared:{draft,receipts,tag:'quest-chain',extra:{feedback:staged.feedback,reports:staged.reports}}});
   if(saved.ok)for(const message of diagnostics)console.log(message);
   return saved.ok?reply:saved;
@@ -5527,7 +5626,7 @@ function rallyView(r,viewer,now){
 }
 function rallyDurable(user,key,fn){
   const now=Date.now(), prior=key&&DB.idem?.[key];
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true) return prior.resp;
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true) return receiptReply(key,prior);
   if(PG_BOOT_PENDING) return {ok:false,storageFailed:true,code:'storage'};
   const actor=JSON.parse(JSON.stringify(user)), table=JSON.parse(JSON.stringify(rallyTable())), related=new Map();
   const other=id=>{
@@ -5553,7 +5652,7 @@ function rallyDurable(user,key,fn){
   }
   for(const [id,r] of Object.entries(table))
     if(r.endedAt&&Math.max(r.endedAt,r.homeAt||0)<now-MARCH_KEEP_MS&&!kept.get(r.guildId)?.includes(id)) delete table[id];
-  const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}}):DB.idem;
+  const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)}):DB.idem;
   const saved=durableUserCommit(user,actor,receipts,'world-rally',[...related.values()],extra);
   if(saved.ok)for(const msg of diagnostics)console.log(msg);
   return saved.ok?reply:saved;
@@ -6035,14 +6134,14 @@ function siegePublic(now,me){ const s=siegeState(), out={};
    is committed in the SAME save as the attacker and the holder table (tag world-siege, related). */
 function siegeDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true) return prior.resp;
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true) return receiptReply(key,prior);
   if(PG_BOOT_PENDING) return {ok:false,storageFailed:true,error:'World storage restore pending.'};
   const draft=JSON.parse(JSON.stringify(user)), before=JSON.stringify(siegeState()), sieges=JSON.parse(before), related=new Map();
   const other=id=>{ id=String(id||''); if(!id||id===user.id||!DB.users[id]) return null;
     if(!related.has(id)) related.set(id,JSON.parse(JSON.stringify(DB.users[id]))); return related.get(id); };
   const reply=fn(draft,sieges,other);
   if(!reply?.ok) return reply;
-  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});
   const extra=JSON.stringify(sieges)!==before?{worldSieges:sieges}:null;
   const committed=durableUserCommit(user,draft,receipts,'world-siege',[...related.values()],extra);
   if(!committed.ok) return committed;
@@ -6114,11 +6213,11 @@ function siegeSettleGuilds(now){
 function siegeLinePower(u,ids){ let p=0; for(const k of ids){ try{ p+=heroCardPower(u,k)|0; }catch(e){} } return p; }
 function worldMoveDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'World move storage restore pending.'};
   const draft=JSON.parse(JSON.stringify(user)),reply=fn(draft);
   if(!reply?.ok)return reply;
-  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
   const committed=durableCommit(user,null,null,{prepared:{draft,receipts,tag:'world-move'}});
   if(!committed.ok)return committed;
   return reply;
@@ -6221,12 +6320,12 @@ function worldCityMarches(u,now=Date.now()){
 // pay again. Keep every unfinished trip; discard only old, settled mine history.
 function worldMineDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
-  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return prior.resp;
+  if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'Mine storage restore pending.'};
   const draft=JSON.parse(JSON.stringify(user));
   const reply=fn(draft);
   if(!reply?.ok)return reply;
-  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
   const committed=durableUserCommit(user,draft,receipts,'world-mine');
   if(!committed.ok)return committed;
   return reply;
@@ -6292,7 +6391,7 @@ function worldTreePublicScore(now){const view=WORLD_TREE_SCORE.view(DB.worldTree
 function worldTreeRun(actor,action,payload,now=Date.now(),receiptKey=null){
   if(!WORLD_TREE_CONTROL_ENABLED)return {ok:false,error:'World Tree event disabled'};
   const injured=new Map();
-  if(receiptKey&&DB.idem?.[receiptKey]&&now-DB.idem[receiptKey].t<3600000)return DB.idem[receiptKey].resp;
+  if(receiptKey&&DB.idem?.[receiptKey]&&now-DB.idem[receiptKey].t<3600000)return receiptReply(receiptKey,DB.idem[receiptKey]);
   const sites=worldTreeWindow(now),prior={version:1,control:DB.worldTreeControl||null,score:DB.worldTreeScore||null,finals:DB.worldTreeFinals||{},guilds:DB.worldTreeGuilds||{}};
   const result=WORLD_TREE_LIFECYCLE.run(prior,{enabled:WORLD_TREE_CONTROL_ENABLED,window:sites.eventWindow,now,
     actorId:actor?.id,guildId:actor?.guildId,action,payload},worldTreeHooks(now,sites,injured),DB.guilds);
@@ -6310,7 +6409,7 @@ function worldTreeRun(actor,action,payload,now=Date.now(),receiptKey=null){
   const reply={ok:true,marchId:result.marchId,control:WORLD_TREE_CONTROL.publicState(result.state.control,actor?.id,actor?.guildId,now)};
   const fields={worldTreeControl:result.state.control,worldTreeScore:result.state.score,worldTreeFinals:result.state.finals,worldTreeGuilds:result.state.guilds};
   const users={...DB.users};for(const [id,witch]of injured)users[id]={...users[id],witch};
-  const receipts=receiptKey?{...(DB.idem||{}),[receiptKey]:{t:now,resp:reply}}:DB.idem;
+  const receipts=receiptKey?{...(DB.idem||{}),[receiptKey]:receiptMake(receiptKey,now,reply)}:DB.idem;
   if(PG_BOOT_PENDING)throw Error('World Tree storage restore pending');
   // This lane must not use writeDBNow: it swallows disk failures. Persist before memory/ack.
   if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){   // v1036: inside a request - adopt, group save, undo on failure
@@ -7999,7 +8098,7 @@ async function api(req,res,url){
     const v=HERO_USAGE.view(heroUsageSources(),nyDayKey(),days,group);
     v.authority=!ACCOUNT_AUTHORITY; return send(res,200,Object.assign({ok:true},v)); }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -8030,7 +8129,7 @@ async function api(req,res,url){
   if((p==='/api/admin/ban'||p==='/api/admin/unban') && req.method==='POST'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const b=await body(req); const rid=String(b.requestId||'').slice(0,48); if(!rid) return send(res,400,{error:'requestId required'});
     DB.idem=DB.idem||{}; const key=me.id+':aban:'+rid, prev=DB.idem[key];
-    if(prev&&Date.now()-prev.t<=3600000) return send(res,prev.status||200,prev.resp);
+    if(prev&&Date.now()-prev.t<=3600000) return send(res,prev.status||200,receiptReply(key,prev));
     const out=await adminBan(b, p==='/api/admin/unban');
     if(out.status===200){ DB.idem[key]={t:Date.now(),resp:out.body,status:200}; _rkn(key); if(writeDBNow()===false) return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); }
     return send(res,out.status,out.body); }
@@ -11909,7 +12008,7 @@ async function api(req,res,url){
     const b=await body(req),rid=String(b.requestId||'').slice(0,48);
     if(!rid) return send(res,400,{ok:false,error:'requestId required'});
     const key=me.id+':worldwar:'+rid,at=Date.now(),prior=DB.idem?.[key];
-    if(prior&&at-prior.t<=3600000&&prior.resp?.ok===true)return send(res,200,prior.resp);
+    if(prior&&at-prior.t<=3600000&&prior.resp?.ok===true)return send(res,200,receiptReply(key,prior));
     if(PG_BOOT_PENDING)return send(res,503,{ok:false,storageFailed:true,error:'World storage restore pending.'});
     const actor=JSON.parse(JSON.stringify(me)),related=[];
     const reply=((me)=>{
@@ -11934,7 +12033,7 @@ async function api(req,res,url){
       return {ok:true,defId:targetId,...war};
     })(actor);
     if(!reply?.ok)return send(res,400,reply);
-    const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:at,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+    const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,at,reply)});   // v1037: a receipt overlay - finish() writes the one key
     const out=durableUserCommit(me,actor,receipts,'world-war',related);
     _warOnIndexAt=0;   /* v1489: the war-name index sees the new declaration on the next map read */
     return send(res,out.ok?200:503,out.ok?reply:out);
@@ -11945,7 +12044,7 @@ async function api(req,res,url){
     const b=await body(req),rid=String(b.requestId||'').slice(0,48);
     if(!rid||typeof b.marchId!=='string'||!b.marchId)return send(res,400,{ok:false,error:'March and requestId required'});
     const key=me.id+':worldcity:recall:'+rid,now=Date.now(),prior=DB.idem?.[key];
-    if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return send(res,200,prior.resp);
+    if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return send(res,200,receiptReply(key,prior));
     if(PG_BOOT_PENDING)return send(res,503,{ok:false,storageFailed:true,error:'World storage restore pending.'});
     const draft=JSON.parse(JSON.stringify(me)),march=worldCityMarches(draft,now).find(m=>m.id===b.marchId);
     if(march?.kind==='rally') return send(res,400,rallyErr('rally-control'));
@@ -11959,7 +12058,7 @@ async function api(req,res,url){
         h.garrison=h.garrison.filter(l=>l.marchId!==march.id); if(h.garrison.length!==n) sieges.rev=(sieges.rev|0)+1; }
       const fields=siegeLineHome(march,now,'recalled'), reply=Object.assign({},fields.recallReceipt,{lines:WORLD_SIEGE.garrisonCount(h),cap:site?WORLD_SIEGE.garrisonCap(site):null});
       fields.recallReceipt=reply; Object.assign(march,fields);
-      const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});
+      const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});
       const out=durableUserCommit(me,draft,receipts,'world-siege',[],{worldSieges:sieges});
       return send(res,out.ok?200:503,out.ok?reply:out);
     }
@@ -11972,7 +12071,7 @@ async function api(req,res,url){
     if(!planned.ok)return send(res,400,planned);
     const reply={ok:true,recalled:true,marchId:march.id,heroIds:march.heroIds.slice(),depart:planned.depart,arriveAt:planned.arriveAt,homeAt:planned.homeAt,route:planned.route};
     Object.assign(march,{depart:planned.depart,arriveAt:planned.arriveAt,homeAt:planned.homeAt,route:planned.route,recall:planned.recall,resolved:true,resolvedAt:now,receipt:reply});
-    const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:{t:now,resp:reply}});   // v1037: a receipt overlay - finish() writes the one key
+    const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
     const out=durableUserCommit(me,draft,receipts,'world-city-recall');
     return send(res,out.ok?200:503,out.ok?reply:out);
   }
@@ -12504,9 +12603,9 @@ async function api(req,res,url){
     // verdict/reward — it never re-applies rank, coins, gold, or fragments.
     const areqId=String(b.requestId||'').slice(0,48); if(!areqId) return send(res,400,{error:'requestId required'});
     const akey=me.id+':arena:'+areqId;
-    DB.idem=DB.idem||{}; if(DB.idem[akey]) return send(res,200,DB.idem[akey].resp);
+    DB.idem=DB.idem||{}; if(DB.idem[akey]) return send(res,200,receiptReply(akey,DB.idem[akey]));
     { const _p=me._arenaPend; if(_p&&Array.isArray(_p.mySnaps)&&Array.isArray(_p.foeSnaps)) try{ await simPrefetch([{m:'auto',args:[_p.mySnaps,_p.foeSnaps,_p.seed>>>0]}],SIM_RESOLVE_WAIT_MS); }catch(e){} }   /* v1450: the verdict on a battle worker when one is free */
-    if(DB.idem[akey]) return send(res,200,DB.idem[akey].resp);
+    if(DB.idem[akey]) return send(res,200,receiptReply(akey,DB.idem[akey]));
     const _aSnapMe=JSON.parse(JSON.stringify(me)), _aRp=Array.isArray(DB.reports)?DB.reports.slice():null, _aFb=Array.isArray(DB.feedback)?DB.feedback.slice():null;   /* v981: taken before anything below can touch the account */
     /* v1017 (release review #8): no write reaches the disk mid-route - ledTx used to flush the gold/milestone reward before the
        receipt existed, so a crash between them paid a retry twice. The final save below is the only write; the section is synchronous. */
@@ -12559,7 +12658,7 @@ async function api(req,res,url){
         if(milestoneGems>0){ milestoneGems=creditGems(me,led,milestoneGems,'arena:rank-milestone'); ledTx(me,'arena:rank-milestone',{gems:milestoneGems}); } } }
     let glyphFrags=null; if(won && glyphsEnabledFor(me) && me.glyphs && me.glyphs.migratedAt){ glyphFrags=glyphGrantNamedList(me, arenaGlyphFragsFor(me.rank)); }   // Correction Spec v1: named, rank-deterministic — no random family roll
     const aresp={ rank:me.rank, delta:r.delta, reward, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
-    DB.idem[akey]={t:Date.now(),resp:aresp}; _rkn(akey);
+    DB.idem[akey]=receiptMake(akey,Date.now(),aresp); _rkn(akey);   /* v1490: a small receipt */
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; a failed save rolls both accounts back
       _holdReply(_joinBatch(()=>{ console.error('Arena result save failed - both accounts rolled back');
         _adoptUser(me.id,_aSnapMe); _adoptUser(_aOppId,_aSnapOpp); if(DB.idem) delete DB.idem[akey];
@@ -13195,7 +13294,7 @@ async function api(req,res,url){
          (boss HP, contribution, guild exp/level/log, the spent attempt). A failed save answers 503 with nothing moved and the
          attempt still open; the same requestId then books it once. The checks and the replay change nothing, so they run first. */
       const rkey=me.id+':graidres:'+reqId, prior=DB.idem&&DB.idem[rkey];
-      if(prior&&prior.resp&&prior.resp.ok===true&&Date.now()-prior.t<=3600000) return send(res,200,prior.resp);
+      if(prior&&prior.resp&&prior.resp.ok===true&&Date.now()-prior.t<=3600000) return send(res,200,receiptReply(rkey,prior));   // v1490: written small by durableCommit
       const r0=ensureRaid(g); r0.att=r0.att||{};
       const a=r0.att[me.id];
       if(!a || a.id!==String(b.attemptId||'')) return send(res,200,{ok:false, error:'No matching raid battle.', raid:raidView(g)});
@@ -13508,7 +13607,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
@@ -13792,8 +13891,10 @@ function bootFinish(){ if(_booted) return;
   migrateGearToHeroLists();   /* v1336 */
   nameIdxRebuild();   /* v1184: the look-alike name index, built from the loaded world */
   engineSeenBoot();   /* v1391: when this server first ran its engine (the other-build grace clock; set once, never moved) */
+  { const n=migrateSmallReceipts(Date.now()); if(n){ console.log('small receipts (v1490): '+n+' old receipts made small or dropped - one full save'); _bootDirty=true; } }
   if(_bootDirty){ _bootDirty=false; writeDB(); }       // flush whatever the restore window suppressed
   if(_store.layoutMismatch){ console.log('world store: '+_store.layout+' on disk, '+(_store.pieces?'pieces':'split-v1')+' configured - one full save converts it'); writeDB(); }   /* v1127: an old-format world (one file, split-v1) is converted by its first save; DB_STORE_PIECES=0 converts back (rollback) */
+  try{ const _mf=require('./server/memory-fit.js'), _r=_mf.check(require('v8')); (_r.ok?console.log:console.error)(_mf.line(_r)); }catch(e){}   /* v1490: heap limit vs the service's MemoryHigh/Max (logged, changes nothing) */
   backupDB(); setInterval(backupDB, 60*60*1000);   // snapshot on boot, then hourly (keeps ~48)
     setTimeout(pushBackupToGitHub, 30000); setInterval(pushBackupToGitHub, 6*60*60*1000);   // off-site GitHub backup: ~30s after boot, then every 6h (no-op unless GITHUB_BACKUP_TOKEN + GITHUB_BACKUP_REPO are set)
   const realAccts=Object.values(DB.users).filter(u=>!u.isNpc).length;

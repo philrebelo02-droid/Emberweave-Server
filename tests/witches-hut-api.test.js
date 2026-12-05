@@ -1,4 +1,5 @@
 'use strict';
+const sameReply=r=>{ if(!r||typeof r!=='object'||!r.ledger) return r; const o=Object.assign({},r); o.ledger=!!r.ledger; return o; };
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -147,7 +148,7 @@ async function run() {
     const retry=await request('POST','/api/pvp/attack',{
       defId:foe.profile.id,marchId:cityMarch.marchId,requestId:'witch-raid-1'
     },admin.token);
-    assert.deepEqual(retry,attack,'retry cannot inflict damage twice');
+    assert.deepEqual(sameReply(retry),sameReply(attack),'retry cannot inflict damage twice');   /* v1490: a resend is answered from a small receipt with the CURRENT ledger view (time fields such as wall.fullAt move) */
     /* v1016 (re-audit Guild #6): a march that arrives after the day's 20 attacks are used is SETTLED (no fight, no loot) - a refusal
        was never committed, so the march stayed open and counted against every later day's start cap */
     { const nyDay=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()-9*3600000));   /* v1081: the GAME day (starts 09:00 ET since v1065) - the calendar date failed this test every night 00:00-09:00 ET */
@@ -249,7 +250,7 @@ async function run() {
     const healedRetry=await request('POST','/api/witch/heal',{
       hero:target.key,requestId:'witch-heal-1'
     },foe.token);
-    assert.deepEqual(healedRetry,healed,'heal retry cannot spend brew twice');
+    assert.deepEqual(sameReply(healedRetry),sameReply(healed),'heal retry cannot spend brew twice');   /* v1490: a resend is answered from a small receipt with the CURRENT ledger view (time fields such as wall.fullAt move) */
     const purchased=await request('POST','/api/witch/buy-brew',{
       tier:'first',requestId:'witch-buy-1'
     },foe.token);
@@ -258,7 +259,7 @@ async function run() {
     const purchasedRetry=await request('POST','/api/witch/buy-brew',{
       tier:'first',requestId:'witch-buy-1'
     },foe.token);
-    assert.deepEqual(purchasedRetry,purchased,'shop retry cannot charge diamonds twice');
+    assert.deepEqual(sameReply(purchasedRetry),sameReply(purchased),'shop retry cannot charge diamonds twice');   /* v1490: a resend is answered from a small receipt with the CURRENT ledger view (time fields such as wall.fullAt move) */
     const node=map.nodes.find(n=>n.level===1);
     assert.ok(node);
     const mining=await request('POST','/api/world/mine/start',{
@@ -404,7 +405,7 @@ async function run() {
     const moveRetry=await request('POST','/api/world/relocate',{
       kind:'targeted',...firstTarget,requestId:'world-free-teleport'
     },admin.token);
-    assert.deepEqual(moveRetry,move,'teleport retry does not consume another use');
+    assert.deepEqual(sameReply(moveRetry),sameReply(move),'teleport retry does not consume another use');   /* v1490: a resend is answered from a small receipt with the CURRENT ledger view (time fields such as wall.fullAt move) */
     const secondTarget=freeTarget(castle.region,L.castleKey(move.x,move.y));
     const noScroll=await request('POST','/api/world/relocate',{
       kind:'targeted',...secondTarget,requestId:'world-no-scroll'
