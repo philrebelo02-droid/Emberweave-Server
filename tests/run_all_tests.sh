@@ -245,6 +245,8 @@ note "test_account_wide_1035.js (v1035: a ban and a password reset on the accoun
 node tests/test_account_wide_1035.js || FAILED=1
 note "test_signup_gate_1184.js (v1184: password hashing off the main thread, each server hashes its own players, look-alike name index = the old scan, lockout, three real servers)"
 node tests/test_signup_gate_1184.js || FAILED=1
+note "test_signin_hash_helpers_1491.js (v1491 sign-in hashes on the helpers: sealed wire, real server + helper - every stored hash = pbkdf2Sync 210k, wrong passwords refused, no password on the wire or in logs, wrong key / no-hash helper fall back to local, a lying helper is caught by the spot check, main thread answers during a burst)"
+node tests/test_signin_hash_helpers_1491.js || FAILED=1
 note "test_group_save_1036.js (v1036: 60 durable actions at once share a few whole-world saves; a failed save answers 503, reaches no disk and is undone)"
 node tests/test_group_save_1036.js || FAILED=1
 note "test_battle_workers_1036.js (v1036: city battles run on a worker thread and replay to the same winner on the ordinary engine; SIM_WORKERS=0 control)"
@@ -283,6 +285,8 @@ note "test_world_pieces.js (v1127 shared-world pieces: a chat line writes only t
 node tests/test_world_pieces.js || FAILED=1
 note "test_attack_copy.js (v1127 per-attack copy on first touch: 8 attack pairs x 2 rounds give replies and accounts identical to 59eaefba's whole copies, fewer bytes copied; a copy that hides the hero ledger is caught)"
 node tests/test_attack_copy.js || FAILED=1
+note "test_war_watch_1491.js (v1491 faster map landings: the New York offset kept per UTC hour = v1490 at 100k+ times; the war watch copied entry by entry acts like a whole copy (400 random runs); real attacks with a 1,500-entry watch give replies, accounts and watch identical to v1490, one entry copied per landing)"
+node tests/test_war_watch_1491.js || FAILED=1
 note "test_helper_roles.js (v1127 helper roles: the mode table, a war spike never puts live battles on the async node while the campaign backlog drains at the reserved rate, live gets every slot when nothing waits, the nodes are borrowed only when every live helper is down, the PC leans async on a long backlog, event-driven dispatch; 59eaefba pool control)"
 node tests/test_helper_roles.js || FAILED=1
 note "test_check_backlog.js (v1127 check recordings in <DB_FILE>.checks, not the player shards: receipts carry a marker only, a hard kill loses no waiting check, orphans dropped, a helper drains them, flagged fights keep their recording; 59eaefba control)"

@@ -131,8 +131,9 @@ function create(gameFile, opts = {}) {
       h.limit = +j.limit || 1; h.cpu = typeof j.others === 'number' ? j.others : null; h.theirInFlight = typeof j.inFlight === 'number' ? j.inFlight : null; h.mode = j.mode || null; h.role = j.role || null;
       const slotsFull = !!j.busy && !j.homeStrained && typeof j.inFlight === 'number' && j.inFlight >= h.limit;   // v1124: busy only because its slots are full
       h.ok = j.fp === opts.fp && serves && (!j.busy || slotsFull) && j.ready > 0;   // a full helper stays in the list (its 503 is a short backoff); a busy MACHINE is left alone
-      h.why = j.fp !== opts.fp ? 'other build' : !serves ? 'serves others' : j.busy ? 'busy' : j.ready > 0 ? '' : 'loading'; }
-    catch (e) { h.ok = false; h.why = 'unreachable'; }
+      h.why = j.fp !== opts.fp ? 'other build' : !serves ? 'serves others' : j.busy ? 'busy' : j.ready > 0 ? '' : 'loading';
+      h.hashLimit = Math.max(0, Math.floor(+j.hash || 0)); h.hashUp = serves && h.hashLimit > 0 && !j.homeStrained; }   // v1491: sign-in hashes need no engine match
+    catch (e) { h.ok = false; h.why = 'unreachable'; h.hashUp = false; }
     helperView(); if (h.ok) freed();
   }
   // v1127 event-driven dispatch: whoever waits for a helper slot is woken when one frees (at most once per tick)
@@ -281,12 +282,39 @@ function create(gameFile, opts = {}) {
     if (waiting.length >= queueMax) { stats.rejectedFull++; return Promise.reject(new Error('battle queue full')); }
     return new Promise((resolve, reject) => { waiting.push({ id: ++seq, method, args, resolve, reject, at: Date.now() }); pump(); });
   }
+  /* v1491 SIGN-IN HASHES ON THE HELPERS (server.js hashPassAsync): a helper whose /health offers `hash` slots takes a password hash
+     when the server's own hash slots are full. hashRoom() = some such helper has a free slot now; runHash() sends one sealed job
+     (server/hash-wire.js) to the lowest tier with the most free hash slots and resolves with {hash (hex), url}, or rejects (the server
+     then hashes it itself). A 503 = a short backoff; 401/404 = that helper does not hash for us until its next health poll says so;
+     hashDisable(url) = a helper whose answer failed the server's spot check, never asked again. */
+  const HASH_WIRE = require('./hash-wire.js'), hashTimeoutMs = opts.hashTimeoutMs || +process.env.HASH_HELPER_TIMEOUT_MS || 3000;
+  stats.hash = { sent: 0, done: 0, busy: 0, failed: 0, disabled: 0, msTotal: 0 };
+  const hashUsable = (h, now) => h.hashUp && !h.disabled && !h.hashOff && (h.hashMine | 0) < (h.hashLimit | 0) && now >= (h.hashBackoff || 0);
+  function hashRoom() { if (closed) return false; const now = Date.now(); return helpers.some(h => hashUsable(h, now)); }
+  async function runHash(pass, salt, iters) {
+    const now = Date.now(); let best = null;
+    for (const h of helpers) { if (!hashUsable(h, now)) continue; const free = h.hashLimit - (h.hashMine | 0);
+      if (!best || h.tier < best.h.tier || (h.tier === best.h.tier && free > best.free)) best = { h, free }; }
+    if (!best) throw new Error('no hash helper free');
+    const h = best.h, n = require('crypto').randomBytes(12).toString('hex'), t0 = Date.now();
+    h.hashMine = (h.hashMine | 0) + 1; stats.hash.sent++;
+    try {
+      const r = await fetch(h.url + '/hash', { method: 'POST', headers: { 'content-type': 'application/json', 'x-helper-key': h.key },
+        body: JSON.stringify({ from: opts.self || undefined, sealed: HASH_WIRE.seal(h.key, 'job', { pass, salt, iters, n }) }), signal: AbortSignal.timeout(hashTimeoutMs) });
+      if (r.status !== 200) { if (r.status === 401 || r.status === 404) h.hashUp = false; else { h.hashBackoff = Date.now() + 500; stats.hash.busy++; } throw new Error('hash helper ' + r.status); }
+      const a = HASH_WIRE.open(h.key, 'ans', (await r.json()).sealed);
+      if (!a || a.n !== n || typeof a.hash !== 'string' || !/^[0-9a-f]{64}$/.test(a.hash)) throw new Error('hash helper: bad answer');
+      stats.hash.done++; stats.hash.msTotal += Date.now() - t0; return { hash: a.hash, url: h.url };
+    } catch (e) { stats.hash.failed++; throw e; }
+    finally { h.hashMine--; freed(); }
+  }
+  function hashDisable(url) { const h = helpers.find(x => x.url === url); if (h && !h.hashOff) { h.hashOff = true; stats.hash.disabled++; } }
   function close() { closed = true; for (const j of liveQ.splice(0)) j.reject(busyErr('closed')); for (const s of workers) { try { s.w.terminate(); } catch (e) {} } }
   /* v1043: STRAINED (what this server's own helper is told - "a strained server never offers help") = running late in at least 3 of the
      last 5 seconds, or battles queuing here. One slow second (a full save) is not strain: it used to lock a quiet server's helper out for
      10 s (measured 6 Oct: 20 of 75 samples on a server whose own CPU use had a median of 7%). stressed() - when THIS server hands its
      battles to helpers - stays as sensitive as before. */
   const sustained = () => lagWindow.filter(x => x > stressLagMs).length >= 3;
-  return { run, runLive, close, stats, checkCapacity, canTake, onFree: f => { freeListeners.push(f); }, strained: () => sustained() || waiting.length >= stressQueue, lagMs: () => lastLag, get queued() { return waiting.length; } };
+  return { run, runLive, close, stats, hashRoom, runHash, hashDisable, checkCapacity, canTake, onFree: f => { freeListeners.push(f); }, strained: () => sustained() || waiting.length >= stressQueue, lagMs: () => lastLag, get queued() { return waiting.length; } };
 }
 module.exports = { create };
