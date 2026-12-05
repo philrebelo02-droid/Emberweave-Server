@@ -814,6 +814,8 @@ note "test_vault_enrage_1458.js (v1458 Phil 26 Nov 'they all need their own enra
 node tests/test_vault_enrage_1458.js || FAILED=1
 note "test_damage_done_1388.js (v1388 Damage Done, needs playwright: the panel after every fight, damage = health lost, healing counted, four sizes; v1471 every row keeps heal + taken)"
 node tests/test_damage_done_1388.js || FAILED=1
+note "test_spire_floating_stick_1498.cjs (v1498 Swarm Spire phone controls, needs playwright: the stick appears where the left-half finger lands and follows it, a second finger fires a skill / the ULT while the hero keeps moving, no stick on the right half / Pause / HUD / a skill; desktop WASD + mouse unchanged)"
+node tests/test_spire_floating_stick_1498.cjs || FAILED=1
 note "test_lang_coverage.js (player-facing localization browser crawler)"
 node tests/test_lang_coverage.js || FAILED=1
 rm -f probe-db-*.json
