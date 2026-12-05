@@ -8038,6 +8038,7 @@ function abilityMeta(key,idx){ const t=HERO_TYPES[key],kit=KITS[key]; if(!t||!ki
     if(d.dur)seg.push((d.channel?'Channels ':'Lasts ')+d.dur+'s'); seg.push('Ultimate — charges with energy'); }
   else if(idx===1||idx===2){ const ab=idx===1?kit.green:kit.blue; if(!ab)return ''; const sc=scaleLabelFor(t,KIT_SCALE[ab.type]);
     let rad=ab.radius; if(['hookline','frozenorb'].includes(ab.type)) rad=ab.range; if(!rad && ['freeze','chainlight','stun','slow','mortal','dot','creeprot'].includes(ab.type)) rad=t.range;
+    if(ab.type==='chainlight') rad=Math.max(rad||0,kitCrossRowCastFloor(key,t,mel));   /* Display initial cast reach, not the per-hop jumpRange. */
     const _sm=skillMul(skillLevel(key,idx));   /* v1112: the ratio at his level, as the fight uses it */
     const s=(ab.armorMul!=null)?fmtScale(punchArmorPct(ab,skillLevel(key,idx)),0,'Armor'):fmtScale(ab.mul&&kitShownMul(ab)*_sm, ab.dps&&kitShownDps(ab)*_sm, sc); if(s)seg.push(s);   /* v1308: Hammer Fists scales off Armor */
     for(const c of ccMetaSegs(ab)) seg.push(c);                /* v791 - the control it applies */
@@ -16570,6 +16571,11 @@ function debuffArtAll(u,o,tgt,aimCtr,type,snap){
       if(fo&&a._sprRef) fo.follow=a;
     }catch(e){} finally{ _fxAllow=false; window._fxTgtH=null; window._fxTgtU=null; window._fxAboveBar=false; window._fxBelowFeet=false; window._fxAtH=null; window._fxDir=1; window._fxDxW=0; } });
 }
+function kitCrossRowCastFloor(key,t,melee){
+  const depth=heroFormationDepth(key), role=(t&&t.role)||'', profile=(t&&t.damageProfile)||'';
+  const caster=(role==='Mage'||role==='Support'||profile==='Magic'||profile==='Healer');
+  return (!t.monster&&!melee&&((depth>2&&caster)||(depth>0&&depth<=2&&(caster||role==='Marksman'))))?28*METER:0;
+}
 function kitReady(u,ab){ const ty=ab.type;
   if(ty==='summonmirage' && livingSummonsOf(u,ab.key||'zahri mirage')>=(SUMMON_CAPS[ab.key||'zahri mirage']||1)+(u._zhCap||0)) return false;   /* TALENT HOOK (guarded field): A Herd Again's second mirage (only Zahri's mechanics set _zhCap) */   // v546: the mirage lives until it dies - the blue waits, it never re-fires into a full cap
   if(ty==='hot'){const l=lowestAlly(u);return l&&l.hp/l.maxHp<0.92;}
@@ -16586,9 +16592,7 @@ function kitReady(u,ab){ const ty=ab.type;
      the opposing mid row; mid-row casters and Marksmen must reach the opposing back row. Those
      cross-row gaps are ~26.7 m on the diagonal field, so their targeted Green/Blue cast reach has
      a 28 m floor. This changes ability readiness only; basic attacks keep their authored range. */
-  const depth=heroFormationDepth(u.key), role=(u.t&&u.t.role)||'', profile=(u.t&&u.t.damageProfile)||'';
-  const caster=(role==='Mage'||role==='Support'||profile==='Magic'||profile==='Healer');
-  const crossRowCast=(!u.t.monster&&!u.melee&&((depth>2&&caster)||(depth>0&&depth<=2&&(caster||role==='Marksman'))))?28*METER:0;
+  const crossRowCast=kitCrossRowCastFloor(u.key,u.t,u.melee);
   return dist(u,ne) <= Math.max(u.range||60*UNIT_SIZE, u.reach||0, crossRowCast) + bodyR(u) + bodyR(ne) + ((ty==='shred'&&u._zhLc)||0);   /* TALENT HOOK (guarded field): Zahri's Lance Charge starts Solar Impalement up to 4 m farther out (only her mechanics set _zhLc) */   // v534: a long melee casts from its reach
 }
 const _KIT_ANYWHERE={defensive:1,lifestealbuff:1,warcry:1,selfheal:1,harmonyshield:1,heal:1,summonwarriors:1,summonshaman:1,summonmirage:1,dawnward:1,mendburst:1,duality:1,worldtree:1,own:1,mine:1,region:1};
