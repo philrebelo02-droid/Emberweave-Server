@@ -27,6 +27,7 @@
   .sk.cool { border-color:#ffffff33; color:var(--dim); } .sk small { font-size:13px; font-variant-numeric:tabular-nums; color:#fff; }
   .sk .k { position:absolute; top:-6px; right:-4px; font-size:10px; background:var(--panel); border-radius:6px; padding:1px 4px; color:var(--dim); }
   #stick { position:fixed; left:30px; bottom:calc(30px + env(safe-area-inset-bottom,0)); width:120px; height:120px; border-radius:50%; background:#ffffff10; border:2px solid #ffffff22; }
+  #stick { opacity:.45; transition:opacity .18s ease-out; touch-action:none; } #stick.live { opacity:1; transition:none; } #stick.fading { opacity:0; }   /* v1498 floating stick: a faint hint at rest */
   #knob { position:absolute; left:40px; top:40px; width:40px; height:40px; border-radius:50%; background:#ffffff40; }
   #pick { position:fixed; inset:0; display:none; background:#000a; align-items:center; justify-content:center; flex-direction:column; gap:12px; padding:16px; }
   #pick h2 { margin:0 0 6px; color:var(--gold); }
@@ -243,13 +244,52 @@
   if (!matchMedia('(pointer:coarse)').matches && !(navigator.maxTouchPoints > 0)) document.documentElement.classList.add('nostick');
   const keys = {}; addEventListener('keydown', e => { if (/^(arrow|space)/i.test(e.code) || e.key === ' ') e.preventDefault(); keys[e.key.toLowerCase()] = 1; if (e.code === 'Space') ultReq = true; const n = +e.key; if (n >= 1 && n <= KIT.length) skillReq = n - 1; }); addEventListener('keyup', e => keys[e.key.toLowerCase()] = 0);
   // touch joystick
-  const stick = document.getElementById('stick'), knob = document.getElementById('knob'); let sid = null, scx = 0, scy = 0, smx = 0, smy = 0;
-  stick.addEventListener('pointerdown', e => { sid = e.pointerId; const r = stick.getBoundingClientRect(); scx = r.left + r.width / 2; scy = r.top + r.height / 2; stick.setPointerCapture(sid); move(e); });
-  stick.addEventListener('pointermove', e => { if (e.pointerId === sid) move(e); });
-  const letGo = () => { sid = null; smx = smy = 0; knob.style.transform = ''; };   // a lost press lets go too: the stick never keeps following the pointer
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => stick.addEventListener(ev, letGo)); addEventListener('blur', letGo);
-  function move(e) { let dx = e.clientX - scx, dy = e.clientY - scy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } smx = dx / m; smy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
-  document.getElementById('ult').onclick = () => ultReq = true;
+  /* v1498 FLOATING STICK + MOVE-AND-CAST (tester, Phil agrees, 5 Dec 2026): the stick appears where a finger first lands on the LEFT half of
+     the field (below the HUD, never on Pause, ULT or a skill button), centred on that touch, and follows that finger; on release it fades
+     back to a faint resting spot bottom-left. It owns ONLY its own finger (pointerId): a second finger on a skill or the ULT fires it while
+     the hero keeps moving. Before: the ULT fired on 'click', which phones do not send for a tap made while another finger is down, and the
+     stick let go on ANY pointercancel / lostpointercapture it saw - a second finger could start the browser's two-finger gesture, which
+     cancels the stick finger, and the hero stopped. Desktop is unchanged: WASD / arrows, mouse clicks on ULT, skills on press. */
+  const stick = document.getElementById('stick'), knob = document.getElementById('knob'); let sid = null, scx = 0, scy = 0, smx = 0, smy = 0, stickFade = 0;
+  const running = () => !!(S && !S.ended && !paused && !S.choice);
+  const inRect = (el, x, y, pad) => { if (!el || el.hidden) return false; const r = el.getBoundingClientRect();
+    return r.width > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad; };
+  function stickZone(e) {   // may this press start the stick?
+    if (sid != null || !running()) return false;
+    const onStick = stick.contains(e.target);
+    if (e.pointerType === 'mouse' && !onStick) return false;                 // a mouse only works the resting stick, as before (desktop: hidden)
+    if (!onStick && e.target !== cv && e.target !== document.body && e.target !== document.documentElement) return false;   // a button, a panel: not the stick
+    const x = e.clientX, y = e.clientY, hud = document.getElementById('hud').getBoundingClientRect();
+    if (x >= innerWidth * 0.5 || y <= hud.bottom) return false;              // left half, below the HUD bar
+    if ([document.getElementById('quit'), document.getElementById('ult'), ...document.querySelectorAll('#skills .sk')].some(b => inRect(b, x, y, 6))) return false;
+    return true; }
+  function placeStick(x, y) { const R = stick.offsetWidth / 2 || 60; scx = Math.min(Math.max(x, R + 4), innerWidth - R - 4); scy = Math.min(Math.max(y, R + 4), innerHeight - R - 4);
+    stick.style.left = (scx - R) + 'px'; stick.style.top = (scy - R) + 'px'; stick.style.bottom = 'auto'; }
+  addEventListener('pointerdown', e => {
+    if (!stickZone(e)) return;
+    clearTimeout(stickFade); sid = e.pointerId;
+    if (e.pointerType === 'mouse') { const r = stick.getBoundingClientRect(); scx = r.left + r.width / 2; scy = r.top + r.height / 2; }   // the mouse: the fixed stick, as before
+    else { placeStick(e.clientX, e.clientY); stick.classList.add('live'); stick.classList.remove('fading'); }
+    try { stick.setPointerCapture(sid); } catch (_) {}
+    move(e); });
+  addEventListener('pointermove', e => { if (e.pointerId === sid) move(e); });
+  const letGo = () => { if (sid == null) return; sid = null; smx = smy = 0; knob.style.transform = ''; stick.classList.remove('live'); stick.classList.add('fading');
+    clearTimeout(stickFade); stickFade = setTimeout(() => { stick.style.left = stick.style.top = stick.style.bottom = ''; stick.classList.remove('fading'); }, 180); };   // back to the resting hint
+  ['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, e => { if (e.pointerId === sid) letGo(); }));
+  stick.addEventListener('lostpointercapture', e => { if (e.pointerId === sid) letGo(); });   // a lost press lets go too: the stick never keeps following the pointer
+  addEventListener('blur', letGo);
+  // the stick follows its finger: past the rim the base slides along behind it
+  function move(e) { let dx = e.clientX - scx, dy = e.clientY - scy; const d = Math.hypot(dx, dy), m = 50;
+    if (d > m) { if (stick.classList.contains('live')) { placeStick(e.clientX - dx * m / d, e.clientY - dy * m / d); dx = e.clientX - scx; dy = e.clientY - scy; const d2 = Math.hypot(dx, dy); if (d2 > m) { dx *= m / d2; dy *= m / d2; } }
+      else { dx *= m / d; dy *= m / d; } }
+    smx = dx / m; smy = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+  /* no browser gesture (pinch, two-finger pan) while the run is on: it would cancel the stick finger (iOS ignores user-scalable=no) */
+  document.addEventListener('touchmove', e => { if (running()) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', e => { if (running()) e.preventDefault(); });
+  // the ULT: a finger fires it on press (a second finger never gets a 'click'); the mouse and the keyboard keep their click
+  let ultTouchAt = -1e9;
+  document.getElementById('ult').addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.button !== 0) return; e.preventDefault(); ultTouchAt = performance.now(); ultReq = true; });
+  document.getElementById('ult').onclick = () => { if (performance.now() - ultTouchAt < 800) return; ultReq = true; };
   /* LINNET 3D PILOT (Phil 24 Oct: "set up the threadseer pilot"). One rigged model, 1024 px textures (92 MB -> 5 MB).
      The camera looks down at the field; the model turns to face the way the hero moves and always walks (Phil 24 Oct: "her run, turn it into a walk"); standing still holds the walk's first frame. */
   let H3 = null; const seenShot = new WeakSet();
