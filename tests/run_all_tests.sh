@@ -435,6 +435,8 @@ note "test_skill_levels_1112.js (v1112: skill levels - bug fixes, per-level gain
 node tests/test_skill_levels_1112.js || FAILED=1
 note "test_dandra_tooltip_1490.js (Queen's Call tooltip and compact readout match the cast at levels 1, 50 and 100)"
 node tests/test_dandra_tooltip_1490.js || FAILED=1
+note "test_rivet_tooltip_1493.js (Smoke Bomb description matches the applied slow and keeps its translation template)"
+node tests/test_rivet_tooltip_1493.js || FAILED=1
 note "test_gruel_anim_nine.js (v1103: Gruel's nine approved animations - sheets on disk, grids fit, timing, kit unchanged; control: a broken copy fails)"
 node tests/test_gruel_anim_nine.js || FAILED=1
 note "test_grosk_anim_eight.js (v1112: Grosk's eight approved animations - sheets, grids, Hammer Fists punches at full extension 1.083/2.0/2.833 s, Croc Drop slam on the landing 2.833 s; controls: the instant flurry and a broken grid fail)"
