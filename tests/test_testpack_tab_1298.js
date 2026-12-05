@@ -1,6 +1,7 @@
 /* v1298 (Phil 6 Nov: "also please put it in a seperate tab" / "put it in limited"): the real $1 TEST PACK is in the Limited tab of the
    diamond shop and not among the Diamonds chests. Real server (temp DB) + real page (Chromium). CONTROL: TP_ROOT=<a pre-v1298 checkout> must FAIL.
-   v1461: the TEST PACK is dev-only - a dev account (ADMIN_IDS) sees it in Limited; a player's Limited tab does not list it. */
+   v1461: the TEST PACK is dev-only - a dev account (ADMIN_IDS) sees it in Limited; a player's Limited tab does not list it.
+   v1475 (Phil 30 Nov: "And remove the test pack"): the TEST PACK is gone for everyone - no Limited tab (dev or player) lists it. */
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net'), cp = require('child_process');
 const ROOT = process.env.TP_ROOT || path.join(__dirname, '..'), control = !!process.env.TP_ROOT;
 let pass = 0, fail = 0; const ck = (c, m, d) => { if (c) { pass++; console.log('  ok   ' + m); } else { fail++; console.log('  FAIL ' + m + (d ? ' - ' + String(d).slice(0, 300) : '')); } };
@@ -37,7 +38,8 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     ck(hasTab, 'the shop has the Limited tab');
     if (hasTab) { await pg.click('.st2-tab[data-tab="limited"]'); await delay(800); }
     const tst = await names();
-    ck(hasTab && tst.length === 1 && /TEST PACK \(REAL PURCHASE DONT CLICK\)/.test(tst[0]) && /\$1\.00/.test(tst[0]), 'Limited tab: only the TEST PACK at $1.00', tst.join(' | '));
+    const devSrv = await pg.evaluate(async () => (await api('/api/shop/offers')).offers || []);
+    ck(hasTab && !tst.some(n => /TEST PACK/.test(n)) && !devSrv.some(o => o.id === 'testpack'), 'v1475 (Phil 30 Nov: "And remove the test pack"): even a dev account Limited tab lists no TEST PACK and the server does not offer it', tst.join(' | ') + ' / ' + devSrv.map(o => o.id).join());
     if (process.env.TP_SHOT) await pg.screenshot({ path: process.env.TP_SHOT });
     /* v1461: a player (not a dev account) never sees it */
     await pg.evaluate(async () => { closeHudShop(); const r = await api('/api/login', 'POST', { name: 'tpPlayer', pass: 'password1' }); ACC.token = r.token; ACC.id = r.profile.id; ACC.name = r.profile.name; ACC.admin = !!r.profile.admin; openHudShop('gem'); st2Tab = 'limited'; renderGemShop(); });

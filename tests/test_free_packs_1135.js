@@ -1,7 +1,8 @@
 // v1135 - pre-beta free packs (Phil 14 Oct 2026: "make the shop diamond packs available to all players without them having to pay
-// anything" / "we will turn it off in december"). Real HTTP against local servers: switch ON (default) every player can take a pack
+// anything" / "we will turn it off in december"). Real HTTP against local servers: switch ON (until v1475) every player could take a pack
 // for free, credited by the server at usd 0 and never counted toward EGP; switch OFF (SHOP_FREE_PACKS=0) the shop is "coming soon".
-// CONTROL: run with BASE=<dir of an older checkout> - the free claim must FAIL there.
+// v1475 (Phil 30 Nov): packs are paid now - the default server refuses the free claim like the switch-OFF server.
+// CONTROL: run with BASE=<a pre-v1475 checkout (ba161f426)> - the "free packs OFF" checks must FAIL there.
 'use strict';
 const assert = require('assert'), cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const root = process.env.BASE ? path.resolve(process.env.BASE) : path.resolve(__dirname, '..');
@@ -20,23 +21,20 @@ async function boot(env) {
   return { call, guest, stop: () => new Promise(r => { child.once('exit', r); child.kill(); }) };
 }
 (async () => {
+  /* v1475 (Phil 30 Nov 2026: "Ok its time to make all my packs in game cost real money"; chose "Packs paid now, keep testers"): FREE_PACKS
+     is false - the free pre-beta claim is closed on the default server, only a verified Google Play receipt credits a pack. */
   const A = await boot({});
   try {
     const offers = await A.call('/api/shop/offers', null, A.guest);
-    ok(offers.status === 200 && offers.body.freePacks === true, 'the server reports free packs ON');
+    ok(offers.status === 200 && offers.body.freePacks === false, 'v1475: the server reports free packs OFF (packs are paid)');
     const led0 = L((await A.call('/api/ledger', null, A.guest)).body);
-    ok(led0.shop && led0.shop.freePacks === true, 'the ledger tells the client (shop.freePacks) so the shop shows FREE');
-    const g0 = led0.gems, egp0 = JSON.stringify(led0.patron);
+    ok(led0.shop && led0.shop.freePacks === false, 'the ledger tells the client (shop.freePacks false) so the shop never shows FREE');
+    const g0 = led0.gems;
     const buy = await A.call('/api/shop/purchase', { offerId: 'd1200', provider: 'prebeta', requestId: 'f1' }, A.guest);
-    ok(buy.status === 200 && buy.body.ok && buy.body.granted.gems === 1250, 'a normal player takes 1,250 diamonds for free');
-    ok(buy.body.granted.patron && buy.body.granted.patron.base > 0, 'v1139: a free pack counts toward EGP/Patron like the paid pack (base ' + (buy.body.granted.patron && buy.body.granted.patron.base) + ')');
-    const led1 = L((await A.call('/api/ledger', null, A.guest)).body);
-    ok(led1.gems >= g0 + 1250, 'the diamonds (plus any Patron rebate) are on the server ledger');
-    ok(JSON.stringify(led1.patron) !== egp0, 'v1139: EGP/Patron state moved by the free pack');
-    const again = await A.call('/api/shop/purchase', { offerId: 'd1200', provider: 'prebeta', requestId: 'f1' }, A.guest);
-    ok(L((await A.call('/api/ledger', null, A.guest)).body).gems === led1.gems, 'the same request id is not paid twice');
+    ok(buy.status === 403 && /coming soon/i.test(buy.body.error || ''), 'v1475: a normal player can no longer take a diamond pack for free');
     const plan = await A.call('/api/shop/purchase', { offerId: 'cluster', provider: 'prebeta', requestId: 'f2' }, A.guest);
-    ok(plan.body.ok && plan.body.granted.planDays === 14, 'a daily plan (Cluster Pack) is free too: 14 days');
+    ok(plan.status === 403 && !plan.body.ok, 'v1475: a daily plan (Cluster Pack) is not free either');
+    ok(L((await A.call('/api/ledger', null, A.guest)).body).gems === g0, 'no diamonds were granted by the refused free claims');
     const paid = await A.call('/api/shop/purchase', { offerId: 'd500', provider: 'test', requestId: 'f3' }, A.guest);
     ok(paid.status === 403, "the dev-only 'test' provider is still closed to players");
   } finally { await A.stop(); }
