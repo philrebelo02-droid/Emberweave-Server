@@ -59,7 +59,8 @@ RS=$(curl -s -X POST $B/api/campaign/resolve -H "$H" -H 'content-type: applicati
 ck "a declared win with no end state is refused as unverified" '"unverified":true' "$RS"
 ck "an unverified resolve records no win" '"won":true' "$RS" invert
 RS2=$(curl -s -X POST $B/api/campaign/resolve -H "$H" -H 'content-type: application/json' -d "{\"attemptId\":\"$AID\",\"requestId\":\"c2\",\"won\":true}")
-[ "$RS" == "$RS2" ] && { PASS=$((PASS+1)); echo "  ✓ duplicate resolve tx returns the SAME grant (idempotent)"; } || { FAIL=$((FAIL+1)); echo "  ✗ duplicate resolve differed"; }
+# v1497 (small receipts from claude/receipts-1490): a resend is answered from the receipt with the CURRENT ledger view (rev and time fields such as wall.fullAt move), so the answer is compared without its ledger
+[ "$(printf %s "$RS" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const o=JSON.parse(s);if(o&&o.ledger)o.ledger=true;process.stdout.write(JSON.stringify(o))}catch(e){process.stdout.write(s)}})')" == "$(printf %s "$RS2" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const o=JSON.parse(s);if(o&&o.ledger)o.ledger=true;process.stdout.write(JSON.stringify(o))}catch(e){process.stdout.write(s)}})')" ] && { PASS=$((PASS+1)); echo "  ✓ duplicate resolve tx returns the SAME grant (idempotent)"; } || { FAIL=$((FAIL+1)); echo "  ✗ duplicate resolve differed"; }
 
 # ===== v258 (Launch Blueprint v1): CHAPTER BOSSES ARE A HARD PLAYER-LEVEL GATE =====
 # Normal stages may be attempted early; stage N-10 requires player level N*10.
@@ -119,7 +120,8 @@ ck "pity rule visible" '"pity"' "$PS"
 W1=$(curl -s -X POST $B/api/pool/wish -H "$H" -H 'content-type: application/json' -d '{"pool":"gold","n":1,"requestId":"w1"}')
 ck "gold wish rolls server-side" '"results"' "$W1"
 W1B=$(curl -s -X POST $B/api/pool/wish -H "$H" -H 'content-type: application/json' -d '{"pool":"gold","n":1,"requestId":"w1"}')
-[ "$W1" == "$W1B" ] && { PASS=$((PASS+1)); echo "  ✓ duplicate wish tx returns the SAME result"; } || { FAIL=$((FAIL+1)); echo "  ✗ duplicate wish rerolled"; }
+# v1497 (small receipts from claude/receipts-1490): a resend is answered from the receipt with the CURRENT ledger view (rev and time fields such as wall.fullAt move), so the answer is compared without its ledger
+[ "$(printf %s "$W1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const o=JSON.parse(s);if(o&&o.ledger)o.ledger=true;process.stdout.write(JSON.stringify(o))}catch(e){process.stdout.write(s)}})')" == "$(printf %s "$W1B" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const o=JSON.parse(s);if(o&&o.ledger)o.ledger=true;process.stdout.write(JSON.stringify(o))}catch(e){process.stdout.write(s)}})')" ] && { PASS=$((PASS+1)); echo "  ✓ duplicate wish tx returns the SAME result"; } || { FAIL=$((FAIL+1)); echo "  ✗ duplicate wish rerolled"; }
 
 # SHOP (server counts + prices)
 SH=$(curl -s -X POST $B/api/shop/buy -H "$H" -H 'content-type: application/json' -d '{"what":"food","requestId":"f1"}')

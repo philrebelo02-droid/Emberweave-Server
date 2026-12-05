@@ -97,14 +97,15 @@ function unit(WSX, journal, check, opts) {
   return out;
 }
 
-async function serverPart(dir, tag, check) {
+async function serverPart(dir, tag, check, ST) {   /* v1497: ST = that tree's own world store (a v1490+ store writes journal-v2, which the control's older code refuses to load) */
+  ST = ST || WS;
   const S = await R.server({ dir, env: { DB_STORE_SWEEP_MS: '16000', RL_MUL: '1000', ALLOW_NEW_GUESTS: '1' /* v1181: new guests are off by default since v1144 */ } });
   const B = await R.boot(S, tag, 4, { world: false });
   await S.kill();
-  const w = WS.readWorld(S.db);   // ~3 MB of shared pieces, as Server 1
+  const w = ST.readWorld(S.db);   // ~3 MB of shared pieces, as Server 1
   for (let i = 0; i < 20000; i++) w.tokens['f'.repeat(30) + i] = { id: B.players[i % 4].id, iat: 1, exp: 9e15 };
   w.feedback = w.feedback || []; for (let i = 0; i < 3000; i++) w.feedback.push({ id: 'FB-x' + i, userId: B.players[0].id, kind: 'bug', text: 'y'.repeat(300), t: i, received: false });
-  WS.writeWorld(S.db, w);
+  ST.writeWorld(S.db, w);
   await S.start(B.adminId); await R.sleep(1500);
   try {
     const [p0, p1, p2, p3] = B.players, st0 = (await B.stat()).store;
@@ -126,7 +127,7 @@ async function serverPart(dir, tag, check) {
     const st2 = (await B.stat()).store;
     check(st2.undeclaredPieces === 0 && st2.pieceMissed === 0, 'no shared piece changed without a mark (verify ' + st2.undeclaredPieces + ' ' + (st2.undeclaredPieceNames || []).join(',') + ', audit ' + st2.pieceMissed + ' ' + (st2.pieceMissedNames || []).join(',') + ')');
     await S.kill();
-    const back = WS.readWorld(S.db), tk = require('node:crypto').createHash('sha256');
+    const back = ST.readWorld(S.db), tk = require('node:crypto').createHash('sha256');
     const hash = t => require('node:crypto').createHash('sha256').update(String(t)).digest('hex');
     check(!back.tokens[hash(li.body.token)] && back.tokens[hash(g.body.token)] && back.users[g.body.profile.id] && back.byName[g.body.profile.name.toLowerCase()] === g.body.profile.id
       && Object.values(back.guestByDevice || {}).includes(g.body.profile.id) && back.feedback.some(f => f.text === 'the bridge is broken') && back.watch[p3.id] && back.watch[p3.id].attacks[0].name === 'Northgate'
@@ -147,7 +148,7 @@ async function serverPart(dir, tag, check) {
     const dir = R.controlTree(CONTROL), misses = [];
     const WC = require(path.join(dir, 'server', 'world-store.js'));
     const cj = unit(WC, true, (c, m) => { if (!c) misses.push(m); });
-    let cs = null; try { cs = await serverPart(dir, 'pc', (c, m) => { if (!c) misses.push(m); }); } catch (e) { misses.push('threw: ' + e.message.slice(0, 160)); }
+    let cs = null; try { cs = await serverPart(dir, 'pc', (c, m) => { if (!c) misses.push(m); }, WC); } catch (e) { misses.push('threw: ' + e.message.slice(0, 160)); }
     misses.forEach(m => console.log('  control fails as it must: ' + m));
     R.ok(misses.length >= 2 && cj.b1 > cj.flaggedBytes && cs && cs.msPerSave > 3 * mine.msPerSave,
       'CONTROL: ' + CONTROL + ' stringified ' + cj.b1 + ' B for a one-player save (all ' + cj.flaggedBytes + ' B of flagged pieces) and spent ' + (cs ? cs.msPerSave.toFixed(1) : '?') + ' ms a cloud save (this tree ' + mine.msPerSave.toFixed(1) + ' ms)');

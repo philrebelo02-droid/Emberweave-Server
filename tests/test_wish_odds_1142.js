@@ -87,7 +87,8 @@ const TABLE={full3:0.03,full2:0.10,frag3:0.25,frag2:0.32,glyphFull:0.20,glyphNex
   const rid=R(), u1=await call('/api/stamina/use-item',{requestId:rid}); L=await led();
   ok(u1.status===200&&u1.data.ok===true&&L.stamina.v===620&&L.stamItems===1,'one Ember Roast adds exactly 120 stamina and spends one (500 -> '+L.stamina.v+', items '+L.stamItems+')');
   const u1b=await call('/api/stamina/use-item',{requestId:rid}); L=await led();
-  ok(JSON.stringify(u1b.data)===JSON.stringify(u1.data)&&L.stamina.v===620&&L.stamItems===1,'a replayed requestId returns the same receipt and pays once ('+L.stamina.v+', items '+L.stamItems+')');
+  const noLed=r=>{ if(!r||typeof r!=='object'||!r.ledger) return r; const o=Object.assign({},r); o.ledger=true; return o; };   // v1497 (small receipts from claude/receipts-1490): a resend is answered from the receipt with the CURRENT ledger view (rev and time fields such as wall.fullAt move), so the answer is compared without its ledger
+  ok(JSON.stringify(noLed(u1b.data))===JSON.stringify(noLed(u1.data))&&L.stamina.v===620&&L.stamItems===1,'a replayed requestId returns the same receipt and pays once ('+L.stamina.v+', items '+L.stamItems+')');
   const nr=await call('/api/stamina/use-item',{}); ok(nr.status===400,'no requestId is refused ('+nr.status+')');
   const u2=await call('/api/stamina/use-item',{requestId:R()}); L=await led();
   ok(u2.data.ok===true&&L.stamina.v===740&&L.stamItems===0,'the second roast adds 120 more (740: '+L.stamina.v+', items '+L.stamItems+')');

@@ -16,7 +16,8 @@ async function call(route,data){ const r=await fetch(base+route,{method:data?'PO
 const led=async()=>{ const l=(await call('/api/ledger')).data; return l.ledger||l; };
 const disk=()=>JSON.parse(fs.readFileSync(dbFile,'utf8'));
 async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(db,db.users[id]); fs.writeFileSync(dbFile,JSON.stringify(db)); await start(); }
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const noLed=r=>{ if(!r||typeof r!=='object'||!r.ledger) return r; const o=Object.assign({},r); o.ledger=true; return o; };   // v1497 (small receipts from claude/receipts-1490): a resend is answered from the receipt with the CURRENT ledger view (rev and time fields such as wall.fullAt move), so the answer is compared without its ledger
+const same=(a,b)=>JSON.stringify(noLed(a))===JSON.stringify(noLed(b));
 (async()=>{ try{
   port=await freePort(); base='http://127.0.0.1:'+port; await start();
   const g=await call('/api/guest',{deviceId:'wallr-'+Date.now()}); token=g.data.token; id=g.data.profile.id; await call('/api/ledger');

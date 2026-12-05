@@ -39,7 +39,8 @@ async function main() {
     attemptId: start.json.attemptId, requestId: 'pt-resolve-1',
     inputLog: [], digest: witnessed, won: true, stars: 3,
   });
-  assert.equal(same.json.ledger.rev, resolve.json.ledger.rev);
+  { const a = {...resolve.json}, b = {...same.json}; delete a.ledger; delete b.ledger; assert.deepEqual(b, a); }   // v1497 (small receipts from claude/receipts-1490): a resend is answered from the receipt with the CURRENT ledger view (rev and time fields such as wall.fullAt move), so the answer is compared without its ledger
+  assert.equal(same.json.ledger.camp.cleared, resolve.json.ledger.camp.cleared);   // paid once: still one stage cleared
   const second = await api('/api/campaign/resolve', 'POST', {
     attemptId: start.json.attemptId, requestId: 'pt-resolve-2',
     inputLog: [], digest: witnessed, won: true, stars: 3,
