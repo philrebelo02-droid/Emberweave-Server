@@ -750,6 +750,8 @@ note "screen_lockdown_citywall.js (lockdown 25 Nov round 2, needs playwright: Ci
 node tests/screen_lockdown_citywall.js || FAILED=1
 note "screen_lockdown_island.js (lockdown 25 Nov round 2, needs playwright: Island of Trials title + gold-framed labels, Training Province art at 844x390 / 390x844, Drill 1 reward text, Swarm Spire hero select lobby)"
 node tests/screen_lockdown_island.js || FAILED=1
+note "test_province_back_1496.js (tester 5 Dec via Phil, needs playwright: a province stage screen has a Back; its Back, X and tap outside go one step back to the Training Province list; back from a province fight lands on the stage screen; Backspace steps back; the list X returns to the island - desktop, phone, phone portrait)"
+node tests/test_province_back_1496.js || FAILED=1
 note "screen_lockdown_island_emberdraft.js (lockdown 25 Nov round 2, needs playwright: Emberdraft title screen, players panel, drag to buy, drag a hero + second finger, hero info panel, your avatar, rank insignia, rival avatar)"
 node tests/screen_lockdown_island_emberdraft.js || FAILED=1
 note "screen_lockdown_forge.js (lockdown 25 Nov round 2, needs playwright: Forge painted hall, title art, Dust + Resonance banner at 5 sizes)"
