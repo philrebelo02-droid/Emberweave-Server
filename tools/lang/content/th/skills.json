@@ -171,7 +171,7 @@
  "The court is called to order: every enemy in the area is struck, held, and forbidden to cast.": "ศาลเปิดพิจารณา: ศัตรูทุกตัวในพื้นที่ถูกโจมตี ถูกตรึง และถูกห้ามร่ายเวท",
  "The more damage Vael takes, the harder he hits: +{0}% damage for every {1}% of his max health he has lost this fight, up to +{2}%.": "ยิ่ง Vael รับความเสียหายมาก ยิ่งโจมตีแรง: ความเสียหาย +{0}% ต่อทุก {1}% ของพลังชีวิตสูงสุดที่เสียไปในการต่อสู้นี้ สูงสุด +{2}%",
  "The sting slows their hands. Sting an already-stung foe and they fall asleep until struck": "เหล็กไนทำให้มือของพวกมันช้าลง ต่อยศัตรูที่ถูกต่อยอยู่แล้วซ้ำ มันจะหลับจนกว่าจะถูกโจมตี",
- "The swamp swallows the two farthest enemies: each is rooted and silenced for {0} seconds.": "หนองน้ำกลืนศัตรูสองตัวที่ไกลที่สุด: แต่ละตัวถูกตรึงและใบ้เป็นเวลา {0} วินาที",
+ "The swamp opens beneath the two farthest enemies, rooting and silencing enemies it catches.": "หนองน้ำเปิดใต้เท้าศัตรูสองตัวที่อยู่ไกลที่สุด ตรึงและใบ้ศัตรูที่ติดอยู่ในหนองน้ำ",
  "Three undead boar warriors claw their way up out of the floor and fight for him": "นักรบหมูป่าอันเดดสามตัวตะกายขึ้นมาจากพื้นและสู้เพื่อเขา",
  "Throws her bone boomerang through the enemy line; it deals greater damage while returning.": "ขว้างบูมเมอแรงกระดูกผ่านแนวศัตรู สร้างความเสียหายมากขึ้นขณะย้อนกลับ",
  "Throws the bronze wheel at the furthest enemy within {0} m. It strikes and stuns every enemy it passes through on the way.": "ขว้างวงล้อสำริดใส่ศัตรูที่ไกลที่สุดในระยะ {0} ม. โจมตีและทำให้ศัตรูทุกตัวที่มันผ่านระหว่างทางมึนงง",

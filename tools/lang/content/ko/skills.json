@@ -171,7 +171,7 @@
  "The court is called to order: every enemy in the area is struck, held, and forbidden to cast.": "개정합니다: 범위 안의 모든 적이 공격받고, 묶이며, 시전이 금지됩니다.",
  "The more damage Vael takes, the harder he hits: +{0}% damage for every {1}% of his max health he has lost this fight, up to +{2}%.": "Vael은 피해를 많이 받을수록 더 세게 칩니다: 이번 전투에서 잃은 최대 체력 {1}%마다 주는 피해 +{0}%, 최대 +{2}%.",
  "The sting slows their hands. Sting an already-stung foe and they fall asleep until struck": "침에 쏘이면 손이 느려집니다. 이미 쏘인 적을 다시 쏘면 공격받을 때까지 잠듭니다",
- "The swamp swallows the two farthest enemies: each is rooted and silenced for {0} seconds.": "늪이 가장 먼 적 둘을 삼킵니다: 각각 {0}초 동안 속박되고 침묵합니다.",
+ "The swamp opens beneath the two farthest enemies, rooting and silencing enemies it catches.": "가장 멀리 있는 적 둘의 발밑에 늪이 열려, 휘말린 적을 속박하고 침묵시킵니다.",
  "Three undead boar warriors claw their way up out of the floor and fight for him": "언데드 멧돼지 전사 셋이 바닥을 할퀴며 기어 나와 그를 위해 싸웁니다",
  "Throws her bone boomerang through the enemy line; it deals greater damage while returning.": "뼈 부메랑을 적 전열로 던집니다. 돌아올 때 더 큰 피해를 줍니다.",
  "Throws the bronze wheel at the furthest enemy within {0} m. It strikes and stuns every enemy it passes through on the way.": "{0}m 안에서 가장 먼 적에게 청동 바퀴를 던집니다. 지나가는 길의 모든 적을 맞히고 기절시킵니다.",
