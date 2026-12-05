@@ -8039,6 +8039,7 @@ function abilityMeta(key,idx){ const t=HERO_TYPES[key],kit=KITS[key]; if(!t||!ki
   else if(idx===1||idx===2){ const ab=idx===1?kit.green:kit.blue; if(!ab)return ''; const sc=scaleLabelFor(t,KIT_SCALE[ab.type]);
     let rad=ab.radius; if(['hookline','frozenorb'].includes(ab.type)) rad=ab.range; if(!rad && ['freeze','chainlight','stun','slow','mortal','dot','creeprot'].includes(ab.type)) rad=t.range;
     if(ab.type==='chainlight') rad=Math.max(rad||0,kitCrossRowCastFloor(key,t,mel));   /* Display initial cast reach, not the per-hop jumpRange. */
+    if(ab.type==='knockstun'&&ab.pierce) rad=ab.pierce.range||10*METER;   /* Rim Breaker's throw reach, not its caster's basic attack range. */
     const _sm=skillMul(skillLevel(key,idx));   /* v1112: the ratio at his level, as the fight uses it */
     const s=(ab.armorMul!=null)?fmtScale(punchArmorPct(ab,skillLevel(key,idx)),0,'Armor'):fmtScale(ab.mul&&kitShownMul(ab)*_sm, ab.dps&&kitShownDps(ab)*_sm, sc); if(s)seg.push(s);   /* v1308: Hammer Fists scales off Armor */
     for(const c of ccMetaSegs(ab)) seg.push(c);                /* v791 - the control it applies */

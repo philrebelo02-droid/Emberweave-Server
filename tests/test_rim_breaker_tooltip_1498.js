@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');
+const path=require('node:path'),vm=require('node:vm');
+const {ctx}=require('../server/sim-host.js').load(path.join(__dirname,'..','emberweave-heroes.html'));
+const run=expr=>vm.runInContext(expr,ctx);
+const tooltip=run("skillDesc('brannus',1,false)");
+const range=run("+(KITS.brannus.green.pierce.range/METER).toFixed(1)");
+assert.match(tooltip,new RegExp(' · Range '+range+' m · '),tooltip);
+assert.doesNotMatch(tooltip,/Range Melee/);
+assert.match(tooltip,/Stun 2\.45s/);
+console.log('Rim Breaker shows the authored 10 m throw range and preserves the stun readout');

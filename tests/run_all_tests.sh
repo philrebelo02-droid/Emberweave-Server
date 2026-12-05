@@ -457,6 +457,8 @@ note "test_swampcall_tooltip_1497.js (Swampcall tooltip and all 16 content packs
 node tests/test_swampcall_tooltip_1497.js || FAILED=1
 note "test_fritz_range_tooltip_1497.js (Fritz initial cast reach differs from jump distance)"
 node tests/test_fritz_range_tooltip_1497.js || FAILED=1
+note "test_rim_breaker_tooltip_1498.js (Rim Breaker shows its wheel throw range)"
+node tests/test_rim_breaker_tooltip_1498.js || FAILED=1
 note "test_gruel_anim_nine.js (v1103: Gruel's nine approved animations - sheets on disk, grids fit, timing, kit unchanged; control: a broken copy fails)"
 node tests/test_gruel_anim_nine.js || FAILED=1
 note "test_grosk_anim_eight.js (v1112: Grosk's eight approved animations - sheets, grids, Hammer Fists punches at full extension 1.083/2.0/2.833 s, Croc Drop slam on the landing 2.833 s; controls: the instant flurry and a broken grid fail)"
