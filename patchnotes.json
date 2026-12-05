@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.48","date":"5 December 2026","time":"02:50 ET","title":"Smoother servers","items":["Servers handle busy times better: faster sign-ins and steadier saves when many players are online."]},
     {"ver":"1.9.47","date":"5 December 2026","time":"01:05 ET","title":"Easier way back in the Training Province","items":["Each province screen in the Training Province now has a Back button that returns you to the list of provinces.","Closing a province screen, or tapping outside it, now also returns you to that list instead of leaving the Training Province."]},
     {"ver":"1.9.46","date":"4 December 2026","time":"23:12 ET","title":"Diamond packs are now real purchases","items":["Diamond packs and daily packs in the shop are now real purchases through Google Play in the Android app.","The $1 test pack has been removed from the shop.","In the browser, diamond packs show as coming soon.","Vaelora's Featherfang description now says it hits every enemy in its path."]},
     {"ver":"1.9.45","date":"4 December 2026","time":"20:50 ET","title":"Small fixes","items":["Rivet's Smoke Bomb description now shows the real slow time (1.4 s).","The website now lists Assassins with the other hero roles."]},
