@@ -8210,7 +8210,7 @@ function _skillEffectStrRaw(key,idx,atk,hp,ap){ const t=HERO_TYPES[key],kit=KITS
        from ccSecFor, which keeps a channelled control at its channel. */
     if(t.ability==='deepchoir') return '{i:s:silence} '+ccSecFor(d,'silence')+'s silence in 8m, re-sung every '+(d.tick||1)+'s for '+(d.dur||5)+'s \u00b7 {i:s:heal} each silenced enemy heals the ally nearest it for '+Math.round(apw*0.30*sm)+' per second \u00b7 no damage';
     if(t.ability==='quietwings') return '{i:s:sleep} '+ccSecFor(d,'sleep')+'s sleep all · {i:s:attack} team +'+lvPct(skLvNum('quietwings',d,lv)-1);
-    if(t.ability==='openeverydoor') return ''+(d.lock||1.6)+'s lock all · {i:s:energy} steal '+(d.steal||35)+' · {i:t:apow} '+Math.round(apw*(d.mul||0.9)*sm)+' +1% per energy stolen';
+    if(t.ability==='openeverydoor') return ''+(+ccDur(d.lock||1.6).toFixed(2))+'s lock all · {i:s:energy} steal '+(d.steal||35)+' · {i:t:apow} '+Math.round(apw*(d.mul||0.9)*sm)+' +1% per energy stolen';
     if(t.ability==='rewind') return '{i:s:heal} team health from '+(d.back||5)+'s ago + revive at '+lvPct(skLvNum('rewind',d,lv));
     if(t.ability==='hivemind') return ''+(d.n||30)+' bees · {i:s:heal} '+Math.round(hp*(d.healPct||0.02)*sm*10)+' team heal';
     if(t.ability==='summonshaman') return 'summons an Elder Ink Horror · '+(d.dur||22)+'s · '+summonShareStr(d.key||'ink horror',skLvNum('summonshaman',d,lv));
