@@ -746,6 +746,8 @@ note "test_tap_to_learn_1489.js (Phil 3 Dec Build it, needs playwright: one tap 
 node tests/test_tap_to_learn_1489.js || FAILED=1
 note "test_affinity_tutorial_copy_1490.js (Light and Dark tutorial copy and locale cache versions)"
 node tests/test_affinity_tutorial_copy_1490.js || FAILED=1
+note "test_bonus13_forced_voice_1499.js (v1499 Phil 6 Dec: the guided tutorial carries on into Bonus 1-3 and is not done until it is cleared; old finished/skipped saves are not forced; Skip/Resume/server-cleared/lost-run cases; the 14 Bonus talk lines are voiced in English - each key has its .m4a, mute/Voices off/other languages play nothing; headless)"
+node tests/test_bonus13_forced_voice_1499.js || FAILED=1
 note "test_screens_herolist_1454.js (lockdown 25 Nov, needs playwright: Heroes list dropdowns fit and sit above the cards, 5-a-row centred grid, tabs keep their place, phone short Talents layout hides when closed, star track colours from the screen pixels)"
 node tests/test_screens_herolist_1454.js || FAILED=1
 note "test_screens_heroboards_1454.js (lockdown 25 Nov, needs playwright: six-slot glyph board + current rank, painted talent board select / Learn / tooltip at 1280x720 and 844x390)"

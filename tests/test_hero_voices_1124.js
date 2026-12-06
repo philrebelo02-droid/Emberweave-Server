@@ -26,7 +26,7 @@ const APPROVED = {
 };
 try {
   const src = fs.readFileSync(HTML, 'utf8');
-  const M = run(`(()=>{ try{ return {hv:JSON.parse(JSON.stringify(HERO_VOICES)), a:JSON.parse(JSON.stringify(AUDIO_MAP)), l:JSON.parse(JSON.stringify(LORE_AUDIO))}; }catch(e){ return {err:e.message}; } })()`);
+  const M = run(`(()=>{ try{ return {hv:JSON.parse(JSON.stringify(HERO_VOICES)), a:JSON.parse(JSON.stringify(AUDIO_MAP)), l:JSON.parse(JSON.stringify(LORE_AUDIO)), g:(typeof FTUT_VOICE!=='undefined'?JSON.parse(JSON.stringify(FTUT_VOICE)):{})}; }catch(e){ return {err:e.message}; } })()`);
   ck('HERO_VOICES exists and declares Vael: no ult lines (v1127) and his lore read', !M.err && M.hv.vael && Array.isArray(M.hv.vael.ult) && M.hv.vael.ult.length === 0 && M.hv.vael.lore > 0, JSON.stringify(M));
   if (M.err) throw new Error('no HERO_VOICES: ' + M.err);
   const wantUlt = Object.keys(M.hv).flatMap(k => M.hv[k].ult.map((v, i) => 'hero.' + k + '.ult.' + (i + 1))).sort();
@@ -34,8 +34,8 @@ try {
   ck('v1127: ult voice lines are switched off for every hero (HERO_ULT_VOICES false) and no hero voice key is in AUDIO_MAP',
     run('HERO_ULT_VOICES') === false && Object.keys(M.a).filter(k => /^hero\./.test(k)).length === 0, JSON.stringify(Object.keys(M.a)));
   ck('LORE_AUDIO is exactly the heroes with a lore read (Vael)', JSON.stringify(Object.keys(M.l).sort()) === JSON.stringify(Object.keys(M.hv).filter(k => M.hv[k].lore).sort()) && M.l.vael === 'voice/lore/vael_lore.m4a?v=' + M.hv.vael.lore, JSON.stringify(M.l));
-  const refs = Object.values(M.a).flat().map(l => l.f).concat(Object.values(M.l));
-  ck('every mapped file is AAC .m4a under assets/audio/ with a numeric ?v=', refs.every(f => /^(voice\/(lore\/)?[a-z0-9_]+|sfx\/[A-Z0-9-]+-v\d+)\.m4a\?v=\d+$/.test(f))   /* v1377: AUDIO_MAP also carries the v1375 UI tap sound (sfx/, upper-case like every SFX file) - same ?v= rule */, refs.join(', '));
+  const refs = Object.values(M.a).flat().map(l => l.f).concat(Object.values(M.l)).concat(Object.values(M.g || {}));   // v1499: + the Bonus guide talk voices (FTUT_VOICE, tests/test_bonus13_forced_voice_1499.js)
+  ck('every mapped file is AAC .m4a under assets/audio/ with a numeric ?v=', refs.every(f => /^(voice\/(lore\/|guide\/)?[a-z0-9_]+|sfx\/[A-Z0-9-]+-v\d+)\.m4a\?v=\d+$/.test(f))   /* v1377: AUDIO_MAP also carries the v1375 UI tap sound (sfx/, upper-case like every SFX file) - same ?v= rule */, refs.join(', '));
   const missing = refs.filter(f => !fs.existsSync(path.join(ROOT, 'assets/audio', f.split('?')[0])));
   ck('every mapped file exists', missing.length === 0, 'missing: ' + missing.join(', '));
   const vaelRefs = refs.filter(f => /(^|\/)vael_/.test(f)).map(f => f.split('?')[0]).sort();
