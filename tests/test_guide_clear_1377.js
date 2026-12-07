@@ -10,7 +10,7 @@ const SHOTS=process.env.GCLEAR_SHOTS||''; const temp=fs.mkdtempSync(path.join(os
 const freePort=()=>new Promise((res,rej)=>{const s=net.createServer();s.once('error',rej);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>res(p));});});
 let child,browser,fails=0,checks=0; const ok=(c,m)=>{checks++; if(c) console.log('  ok   '+m); else { fails++; console.log('  FAIL '+m); } };
 const VIEWS=[['844x390',{width:844,height:390},true],['1280x720',{width:1280,height:720},false],['390x844 portrait',{width:390,height:844},true]];
-const CASES=[['market','market'],['shadymarket','shadymarket'],['wishing','wishing'],['rankings','rankings'],['arena','arena'],['skyisland','skyisland'],['guild','guild'],['forge','forge'],['campaign','elite'],['campaign','bonus']];
+const CASES=[['wall','hut'],['market','market'],['shadymarket','shadymarket'],['wishing','wishing'],['rankings','rankings'],['arena','arena'],['skyisland','skyisland'],['guild','guild'],['forge','forge'],['campaign','elite'],['campaign','bonus']];
 (async()=>{ try{
   const port=await freePort(),base='http://127.0.0.1:'+port;
   child=spawn(process.execPath,['server.js'],{cwd:ROOT,env:{...process.env,DATABASE_URL:'',DB_STORE:'',PORT:String(port),DB_FILE:path.join(temp,'db.json'),ALLOW_NEW_GUESTS:'1',REG_PER_MIN:'500',REG_ACCOUNTS_PER_IP:'500',SIM_WORKERS:'0'},stdio:'ignore',windowsHide:true});
@@ -31,7 +31,7 @@ const CASES=[['market','market'],['shadymarket','shadymarket'],['wishing','wishi
     for(const [sc,k] of CASES){
       const r=await page.evaluate(async([sc,k])=>{ const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
         try{ ftutEnd(false); }catch(e){} document.querySelectorAll('#tutOffer').forEach(n=>n.remove()); show('home'); await sleep(500);
-        G.ftutSeen={}; FTUT_GUIDES.forEach(x=>{ if(x.k!==k) G.ftutSeen[x.k]=1; }); show(sc);
+        G.ftutSeen={}; FTUT_GUIDES.forEach(x=>{ if(x.k!==k) G.ftutSeen[x.k]=1; }); if(k==='hut') WALL_TAB='cauldron'; show(sc);
         let bar=null; for(let i=0;i<40;i++){ await sleep(200); bar=document.getElementById('ftutBar'); if(bar&&bar.dataset.guide===k&&!bar.classList.contains('ftut-hold')) break; bar=null; } if(!bar) return {fired:false};
         await sleep(900); const v=ewGameView(), host=ftutHost(FTUT.cur.at), hr=R(host), box=R(bar.querySelector('.ftut-box')), por=R(bar.querySelector('.ftut-por'));
         const hit=(a,q)=>Math.min(a.right,q.right)-Math.max(a.left,q.left)>2&&Math.min(a.bottom,q.bottom)-Math.max(a.top,q.top)>2;
@@ -52,8 +52,8 @@ const CASES=[['market','market'],['shadymarket','shadymarket'],['wishing','wishi
       ok(r.inside, tag+': '+k+' box + portrait inside the screen');
       /* v1378 (Phil 12 Nov: the guide sits "at the bottom of the game", "not directly in the way"): the Forge is buttons top to bottom (gear grid + the quality column),
          so no height keeps Skip / Next off every button - there the bar stays at the bottom edge (checked), every other screen must be clear */
-      if(k==='forge') ok(r.barBottom===true||r.under.length===0, tag+': forge (all buttons) - bar at the bottom edge ('+(r.under.join(' | ')||'none')+')');
-      else ok(r.under.length===0, tag+': '+k+' Skip / Next not on a screen button ('+(r.under.join(' | ')||'none')+')');
+      /* v1508 (Phil 7 Dec: "Make sure these are at the bottom of the screen"): the bar no longer lifts off the screen's buttons - it sits on the bottom edge everywhere */
+      ok(r.barBottom===true, tag+': '+k+' guide bar at the bottom edge of the screen (box top '+r.y+')');
       await page.evaluate(()=>{ try{ ftutEnd(true); }catch(e){} }); }
     ok(errs.length===0, tag+': no page errors ('+errs.slice(0,2).join(' | ')+')'); await ctx.close(); }
 }catch(e){ console.error(e); fails++; } finally { console.log('guide clear 1377: '+(checks-fails)+'/'+checks+' checks passed, '+fails+' failed'); if(fails) process.exitCode=1;

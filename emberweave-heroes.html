@@ -21624,34 +21624,27 @@ function ftutFootHit(host,bar){ const f=bar.querySelector('.ftut-foot').ewGameRe
     if(Math.min(f.right,q.right)>Math.max(f.left,q.left)&&Math.min(f.bottom,q.bottom)>Math.max(f.top,q.top)) hit=true; });
   return hit; }
 function ftutPlace0(g,bar,host){
-  /* v1378 (Phil 12 Nov, the guide squeezed into the middle of the Heroes window over the stats: "should be at the bottom of the game" / "not directly
-     in the way" / "same issue everywhere"): the bar spans the whole game view and sits at its BOTTOM edge on every screen and pop-out. It lifts only
+  /* HISTORY (the lifting below was replaced in v1508 - see the v1508 note further down). v1378 (Phil 12 Nov, the guide squeezed into the middle of the Heroes window over the stats: "should be at the bottom of the game" / "not directly
+     in the way" / "same issue everywhere"): the bar spans the whole game view and sits at its BOTTOM edge on every screen and pop-out. It lifted only
      as far as needed so Skip / Next never sit on one of the screen's own buttons and the box + portrait never cover the control the line highlights;
      it never covers the screen's top row (Back, title, counters - v1377 F1). Each candidate height is MEASURED as drawn (portrait hangs differently
      at the top), lowest clear height wins; a tall highlighted column narrows the bar to its other side. */
   const r=host.ewGameRect(), v=ewGameView(), W=v.width, H=v.height;
   const key=[g.k,Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)].join(','), now=Date.now();
   if(!FTUT.row||FTUT.row.host!==host||FTUT.row.key!==key||now-FTUT.row.at>1500) FTUT.row={host,key,at:now,y:ftutTopRow(host,r,Math.max(0,r.left),Math.min(v.width,r.right)-Math.max(0,r.left))};
-  const hb=Math.max(0,FTUT.row.y+4);
-  const btn=[]; host.querySelectorAll('button,.btn,a[href],input,select,[onclick],.islespot,.hd-tab,[data-portal],.tab,[role=button]').forEach(el=>{ if(el.closest('#ftutBar')) return;
-    const q=el.ewGameRect(); if(q.width<4||q.height<4) return; const cs=getComputedStyle(el); if(cs.visibility==='hidden'||+cs.opacity===0) return; btn.push(q); });
+  /* v1508 (Phil 7 Dec 2026, Witches Hut screenshot with the guide lifted to the middle: "Make sure these are at the bottom of the screen"): the bar no longer
+     climbs to keep Skip / Next off the screen's own buttons - it always sits on the BOTTOM edge of the game view. Only the control a line highlights is
+     kept visible: first the bar goes slim, then it narrows to the other side of that control, still at the bottom. */
   const hl=ftutHL(), hq=hl?hl.ewGameRect():null;
   const ov=(a,q,m)=>Math.min(a.right,q.right+m)>Math.max(a.left,q.left-m)&&Math.min(a.bottom,q.bottom+m)>Math.max(a.top,q.top-m);
-  const put=(L,Wd,y,top)=>{ bar.style.left=L+'px'; bar.style.width=Wd+'px'; bar.classList.toggle('ftut-top',top); bar.classList.toggle('ftut-bottom',!top); bar.style.top=y+'px'; bar.style.bottom='auto'; };
-  const parts=()=>[bar.querySelector('.ftut-box').ewGameRect(),bar.querySelector('.ftut-por').ewGameRect()], foot=()=>bar.querySelector('.ftut-foot').ewGameRect();
-  const judge=()=>{ const [b,p]=parts(), f=foot(); const inside=b.top>=-0.5&&b.bottom<=H+0.5&&p.top>=-0.5&&p.bottom<=H+0.5&&Math.min(b.top,p.top,f.top)>=hb-0.5&&f.left>=-0.5;
-    const onHL=!!hq&&(ov(b,hq,6)||ov(p,hq,6)); const onBtn=btn.some(q=>ov(f,q,0)); return {inside,onHL,onBtn}; };
-  const run=(L,Wd)=>{ bar.classList.remove('ftut-slim'); put(L,Wd,0,false); let bh=Math.ceil(bar.querySelector('.ftut-box').ewGameRect().height)+10;
-    if(H<bh*2.6){ bar.classList.add('ftut-slim'); bh=Math.ceil(bar.querySelector('.ftut-box').ewGameRect().height)+10; }
-    let soft=null; for(let y=H-bh; y>=hb; y-=6){ const top=y<(H-bh)/2; put(L,Wd,y,top); const j=judge(); if(!j.inside||j.onHL) continue; if(!j.onBtn) return y; if(soft==null) soft=y; }
-    return soft==null?null:soft; };
-  let y=run(0,W);
-  if(y!=null){ put(0,W,y,y<H/2); const j=judge(); if(j.onBtn){ const f=foot(), col=btn.filter(q=>q.left>f.left-40&&q.left<W); const cut=col.length?Math.min(...col.map(q=>q.left))-10:W;   /* a full-height button column under Skip/Next (Forge): the bar ends left of it */
-      if(cut>W*.5&&cut<W){ const y2=run(0,cut); if(y2!=null){ put(0,cut,y2,y2<H/2); if(!judge().onBtn) return; } } } }
-  if(y==null&&hq){ const cx=(hq.left+hq.right)/2, nL=cx<W/2?Math.min(Math.ceil(hq.right)+10,Math.round(W*.5)):0, nW=cx<W/2?W-nL:Math.max(Math.floor(hq.left)-10,Math.round(W*.5)); y=run(nL,nW);
-    if(y!=null){ put(nL,nW,y,y<H/2); return; } }
-  if(y==null){ bar.classList.remove('ftut-slim'); put(0,W,H-Math.ceil(bar.querySelector('.ftut-box').ewGameRect().height)-10,false); return; }
-  put(0,W,y,y<(H-Math.ceil(bar.querySelector('.ftut-box').ewGameRect().height)-10)/2); }
+  const put=(L,Wd,y)=>{ bar.style.left=L+'px'; bar.style.width=Wd+'px'; bar.classList.remove('ftut-top'); bar.classList.add('ftut-bottom'); bar.style.top=y+'px'; bar.style.bottom='auto'; };
+  const bh=()=>Math.ceil(bar.querySelector('.ftut-box').ewGameRect().height)+10;
+  const onHL=()=>!!hq&&[bar.querySelector('.ftut-box').ewGameRect(),bar.querySelector('.ftut-por').ewGameRect()].some(a=>ov(a,hq,6));
+  const at=(L,Wd,slim)=>{ bar.classList.toggle('ftut-slim',!!slim); put(L,Wd,0); if(!slim&&H<bh()*2.6) bar.classList.add('ftut-slim'); put(L,Wd,H-bh()); };
+  at(0,W,false); if(!onHL()) return;
+  at(0,W,true); if(!onHL()) return;
+  const cx=(hq.left+hq.right)/2, nL=cx<W/2?Math.min(Math.ceil(hq.right)+10,Math.round(W*.5)):0, nW=cx<W/2?W-nL:Math.max(Math.floor(hq.left)-10,Math.round(W*.5));
+  at(nL,nW,false); if(onHL()) at(nL,nW,true); }
 function ftutReplayAll(){ G.ftutSeen={}; try{ saveG(); }catch(e){} }
 (function(){ const st=document.createElement('style'); st.textContent=
   '#ftutBar{--ftut-por:clamp(92px,calc(var(--ew-game-height,100vh)*.30),210px);--ftut-por-x:4px;--ftut-por-rise:clamp(22px,calc(var(--ew-game-height,100vh)*.08),76px);'+

@@ -32,10 +32,13 @@ curl -s -X POST $B/api/guild/create -H "$H1" -H 'content-type: application/json'
 curl -s -X POST $B/api/guild/create -H "$H2" -H 'content-type: application/json' -d '{"name":"Beta"}' >/dev/null
 
 echo "-- guild economy (v241): contributions SPEND ledger gold; raid rewards are CREDITED server-side"
-G0=$(curl -s $B/api/ledger -H "$H1" | jv "['gold']")
-CB=$(curl -s -X POST $B/api/guild/contribute -H "$H1" -H 'content-type: application/json' -d '{}')
-G1=$(curl -s $B/api/ledger -H "$H1" | jv "['gold']")
-ck "contribution debited 200 ledger gold ($G0 -> $G1)" "$((G0-200))" "$G1"
+# v1508 (Phil 7 Dec): three random offers (gold / minerals / diamonds), pick one by slot + round. Pick the gold or diamond offer and check that wallet.
+PICK=$(curl -s $B/api/guild/mine -H "$H1" | python3 -c "import sys,json;c=json.load(sys.stdin).get('contrib') or [];o=next((x for x in c if x['kind'] in ('gold','gems')),None);o=o or (c[0] if c else None);k='gold' if o and o['kind']=='res' else (o['kind'] if o else 'gold');print('%d %d %s %d'%(o['slot'],o['round'],k,o['cost'] if o['kind']!='res' else 0) if o else '0 0 gold 0')")
+read PS PR PK PC <<< "$PICK"
+G0=$(curl -s $B/api/ledger -H "$H1" | jv "['$PK']")
+CB=$(curl -s -X POST $B/api/guild/contribute -H "$H1" -H 'content-type: application/json' -d '{"slot":'"$PS"',"round":'"$PR"'}')
+G1=$(curl -s $B/api/ledger -H "$H1" | jv "['$PK']")
+ck "contribution debited $PC ledger $PK ($G0 -> $G1)" "$((G0-PC))" "$G1"
 # v825 retired the rolled raid assault (the raid is a real battle; its reward is tested in test_raid_durable.js). v1009: this
 # block still expected the retired route to pay, so it failed unseen behind the runner's tail -3.
 RA=$(curl -s -X POST $B/api/guild/raid/assault -H "$H1" -H 'content-type: application/json' -d '{}')
@@ -43,14 +46,15 @@ ck "the retired rolled raid assault pays nothing" 'real battle now' "$RA"
 # drain the wallet and confirm a broke account is refused (no free XP from nothing)
 python3 - "$G1" > /dev/null <<'PY'
 PY
-GD=$G1
-while [ "$GD" -ge 200 ]; do
-  R=$(curl -s -X POST $B/api/guild/contribute -H "$H1" -H 'content-type: application/json' -d '{}')
-  case "$R" in *capped*) break;; *error*) break;; esac
-  GD=$((GD-200))
+# v1508: 10 contributions a day - keep taking offer 0 until the server refuses (daily cap or an empty wallet); no free guild XP after that
+BROKE=""
+for i in $(seq 1 30); do
+  O=$(curl -s $B/api/guild/mine -H "$H1" | python3 -c "import sys,json;c=json.load(sys.stdin).get('contrib') or [];print('%d %d'%(c[0]['slot'],c[0]['round']) if c else '0 0')")
+  read OS OR <<< "$O"
+  R=$(curl -s -X POST $B/api/guild/contribute -H "$H1" -H 'content-type: application/json' -d '{"slot":'"$OS"',"round":'"$OR"'}')
+  case "$R" in *'"ok":true'*) ;; *) BROKE="$R"; break;; esac
 done
-BROKE=$(curl -s -X POST $B/api/guild/contribute -H "$H1" -H 'content-type: application/json' -d '{}')
-case "$BROKE" in *"costs 200 gold"*|*capped*|*"max level"*) ck "broke/capped contribution refused (no free guild XP)" ok ok;; *) ck "broke/capped contribution refused (no free guild XP)" refused "$BROKE";; esac
+case "$BROKE" in *capped*|*"Contributing costs"*|*"max level"*) ck "broke/capped contribution refused (no free guild XP)" ok ok;; *) ck "broke/capped contribution refused (no free guild XP)" refused "$BROKE";; esac
 
 # v1009: the war runs on a 14-day cycle (registration Sat 02:00 ET, every other week). The old 'next Saturday 01:00' landed in a
 # finished week, so 25 checks below failed unseen. Warp to one minute after the server's own next registration opening.
