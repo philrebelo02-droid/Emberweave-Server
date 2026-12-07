@@ -41,7 +41,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   // #4 / #2 static
   const src=fs.readFileSync(path.join(root,srvFile),'utf8');
   ok(/function worldLocation\(u\)\{\r?\n  if\(!u\|\|u\.isNpc\) return null;/.test(src),'#4 an arena bot never gets a castle (and so no player ledger)');
-  ok(/if\(won&&!defSnaps\.length\) loot=\{gold:0,guildCoins:0,undefended:true\};/.test(src)&&/if\(won&&defSnaps\.length\)\{ const g=Math\.min\(400/.test(src),'#2 an undefended castle pays no loot');
+  ok(/if\(won&&!defSnaps\.length\) loot=\{gold:0,guildCoins:0,undefended:true\};/.test(src)&&/if\(won&&defSnaps\.length\) loot=\{gold:0,guildCoins:0\};/.test(src),'#2 an undefended castle pays no loot (v1508: a defended one pays only minerals)');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }
   console.log('test_scan2_1080.js: '+pass+' checks passed, '+missed.length+' failed (server '+srvFile+')');
 } catch(e){ console.error('FAIL',e&&e.message||e); process.exitCode=1; } finally { await stop(); } })();

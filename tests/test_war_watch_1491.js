@@ -66,7 +66,10 @@ const ok = R.ok;
 const SQUADS = [['vael', 'sylthaine', 'vireo'], ['brannus', 'yenna', 'seyla'], ['kharos', 'tharl', 'orryn'], ['hobb', 'askel', 'calypsa']];
 const CLOCK = /^(t|ts|at|now|iat|exp|created|lastSeen|depart|arrive|home|reachAt|readyAt|expireAt|startedAt|landedAt|resolvedAt|sentAt|serverNow|mtime|day|dayKey|skillImported|incCarry)$|At$|Ms$/;   // incCarry: Academy income carry, set to 0 only when the clock moved a millisecond between two reads (acadIncome) - a clock field
 const IDS = /^(id|marchId|mid|requestId|rid|key|engine|sz|wallPct|wallFell|newLoc|wallDur|wallFellAt|wall)$/;
-function norm(v) { if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k)) continue; o[k] = norm(v[k]); } return o; }
+// v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a player castle win no longer pays gold, guild coins
+// or hero XP, so those (and the ledger rows that record them) differ from v1490 on purpose; this test is about the war-watch copy.
+const PAY = /^(gold|guildCoins|xp|txs|pvpDay|earnDay|coins)$/;
+function norm(v) { if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k)) continue; o[k] = norm(v[k]); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>'; return v; }
 const digest = v => JSON.stringify(norm(v));
 async function seedWorld() {
