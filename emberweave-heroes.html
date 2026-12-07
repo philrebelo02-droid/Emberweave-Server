@@ -19804,7 +19804,8 @@ function endBattle(won){
       document.getElementById('resultTitle').textContent=sWon?ewT('result.city_won'):ewT('result.defence_held'); document.getElementById('resultTitle').className='result-big '+(sWon?'win':'lose');
       const badge=V?'<div style="font-size:10.5px;color:#5ee89b;letter-spacing:1px;margin-bottom:4px">'+uiIcon('check')+' '+ewT('result.server_verified')+'</div>':'';
       const loot=(V&&V.loot&&V.loot.gold)?`<div><span class="coins">${hudIcon('gold')} +${V.loot.gold}</span> <span style="font-size:10.5px;color:#8b98a9">${ewT('result.loot_cap',{a:400,b:'8,000'})}</span></div>`
-        :(V?`<div style="color:#8b98a9">${ewT('result.loot_cap_reached')}</div>`:'');
+        :(V&&V.loot&&V.loot.plunder&&RES.some(([k])=>V.loot.plunder[k]>0))?`<div>${RES.filter(([k])=>V.loot.plunder[k]>0).map(([k])=>`<span class="coins" title="${escapeHTML(ewT('res.'+k))}">${resIconHtml(k,18)} +${V.loot.plunder[k]}</span>`).join(' ')}</div>`   /* v1508: a player castle pays only minerals */
+        :(V&&String(CUR.tId||'').startsWith('bot_')?`<div style="color:#8b98a9">${ewT('result.loot_cap_reached')}</div>`:'');   /* v1508 (Kimi QA): the cap line only where gold can be capped (a bot castle) */
       const recap=(V&&V.recap)?`<div style="font-size:11px;color:#cdd8ea;margin-top:6px">${escapeHTML(V.recap)}</div>`:'';
       const atks=(V&&V.attacksLeft!=null)?`<div style="font-size:10.5px;color:#6f7d90;margin-top:4px">${ewT('result.city_attacks_left',{n:V.attacksLeft})}</div>`:'';
       document.getElementById('resultReward').innerHTML=badge+`<div style="margin-bottom:4px"><b>${escapeHTML(CUR.oppName||ewT('result.rival_city'))}</b></div>`+(sWon?loot:`<div>${ewT('result.held_wall',{name:escapeHTML(CUR.oppName||ewT('result.they'))})}</div>`)+recap+atks;
@@ -33068,7 +33069,8 @@ function pvpReportMail(r){
     const loot=r.loot||{}, gold=loot.gold|0, coins=loot.guildCoins|0, tn=r.to||'?';
     if(r.rallyPower){const body=[ewT(r.won?'rally.victory':'rally.defeat'),rallyLootText({loot,seized:r.rallySeized}),rallyPowerText(r.rallyPower,true)].filter(Boolean).join('\n');
       return {from:tn,subj:ewT('rally.tab')+' · '+tn,body,battle:r.battle||undefined,marchId:r.marchId,t:r.t};}
-    const body=r.won?(coins>0?ewT('march.broke_wall_coins',{name:tn,gold:'{i:h:gold} '+gold,coins:'{i:u:medal} '+coins,hut:ewT('bld.witches_hut')}):ewT('march.broke_wall_gold',{name:tn,gold:'{i:h:gold} '+gold,hut:ewT('bld.witches_hut')}))
+    const plundered=!!(loot.plunder&&Object.values(loot.plunder).some(n=>n>0));   /* v1508 (Kimi QA): a player castle pays only minerals - no '0 gold' line */
+    const body=r.won?(coins>0?ewT('march.broke_wall_coins',{name:tn,gold:'{i:h:gold} '+gold,coins:'{i:u:medal} '+coins,hut:ewT('bld.witches_hut')}):gold>0?ewT('march.broke_wall_gold',{name:tn,gold:'{i:h:gold} '+gold,hut:ewT('bld.witches_hut')}):plundered?ewT('march.broke_their_wall'):ewT('march.no_loot',{name:tn}))
       :ewT('march.defenders_held',{name:tn});
     return {from:tn,subj:'{i:s:attack} '+(r.won?ewT('march.victory_vs',{name:tn}):ewT('march.defeat_vs',{name:tn})),body:body+pvpPlunderLine(loot.plunder,'march.plunder_gained'),battle:r.battle||undefined,marchId:r.marchId,t:r.t}; }
   if(r.kind==='war-declared'){ const fmt=x=>x?new Date(x).toLocaleTimeString(LANG.cur):'?';   /* v999 (World audit #2): a declaration is not an attack */
