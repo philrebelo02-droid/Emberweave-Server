@@ -31961,8 +31961,10 @@ function paintRallyBadge(count){
   const st=worldMarchCache()?.state();
   const n=count??(state==='guild'?GS.guild?.rallyBadge:st?.rallyBadge)??0;
   for(const dot of document.querySelectorAll('[data-rally-building],[data-rally-tab]')){
-    dot.hidden=n<=0;dot.textContent=n>9?'9+':String(n);
-    dot.setAttribute('aria-label',ewT('rally.tab')+' '+rallyNum(n));
+    /* v1504 smooth: write only what changed - this runs on every map refresh */
+    const tx=n>9?'9+':String(n), al=ewT('rally.tab')+' '+rallyNum(n);
+    if(dot.hidden!==(n<=0)) dot.hidden=n<=0; if(dot.textContent!==tx) dot.textContent=tx;
+    if(dot.getAttribute('aria-label')!==al) dot.setAttribute('aria-label',al);
   }
 }
 function rallyPowerText(p,full=false){
@@ -32702,7 +32704,7 @@ function cityWar(c){ if(!c) return null; const now=Date.now();
 function wmWarLabel(el){ const c=el&&el._wmCity; if(!c) return; const w=cityWar(c), nm=el.querySelector('.wmName'), tm=el.querySelector('.wmWarT'); if(!nm||!tm) return;
   const col=cityNameColor(c); if(nm.dataset.col!==col){ nm.dataset.col=col; nm.style.color=col; }
   const left=w?w.readyAt-Date.now():0, txt=left>0?ewT('wmap.war_in',{t:fmtDur(left)}):'';
-  if(tm.textContent!==txt) tm.textContent=txt; tm.hidden=!txt; el.classList.toggle('wmAtWar',!!w); }
+  if(tm.textContent!==txt) tm.textContent=txt; if(tm.hidden!==!txt) tm.hidden=!txt; el.classList.toggle('wmAtWar',!!w); }   /* v1504 smooth: write only what changed (the map was rewriting every city label every second) */
 // v1489: a declaration the server accepted goes straight into the map's war list (the next map read brings the same), then the labels redraw
 function wmWarDeclared(c,r,token){
   if(r&&SERVER_WARS&&SERVER_WARS.token===token&&+r.expireAt>0){ const k=String(c.id), l=(SERVER_WARS.byId.get(k)||[]).filter(w=>w.incoming); l.push({readyAt:+r.readyAt||0,expireAt:+r.expireAt,incoming:false}); SERVER_WARS.byId.set(k,l); }
@@ -33527,9 +33529,15 @@ mineAvailable=function(m){return (!mineSignedIn()||worldMineFieldState().nodes.s
 const _drawMineField=drawMines;
 function paintWorldMineField(inner){
   if(!inner||!inner.isConnected||inner.dataset.details!=='1')return;   /* v1127 zoom gate: no mines above the close level */
+  /* v1504 smooth: the 5 s field poll used to remove and rebuild every mine twice even when nothing changed (pictures blink, taps can miss).
+     Now the mines are rebuilt only when the field, a mine, the language or the drawn area changed. */
+  const fs=mineSignedIn()?worldMineFieldState():null, mf=fs?fs.status:'offline';
+  const sig=mf+'|'+(fs?fs.epoch:'')+'|'+LANG.cur+'|'+worldMines().map(m=>[m.id,m.res,m.level,m.x,m.y,m.left,m.total,mineIsActive(m.id)?1:0].join(':')).join(',');
+  if(inner._mineSig===sig&&!mineViewLeft(inner)&&inner.querySelectorAll('.wnode.mine').length===inner._mineN){ if(inner.dataset.mineField!==mf) inner.dataset.mineField=mf; return; }
   inner.querySelectorAll('.wnode.mine').forEach(el=>el.remove());
-  inner.dataset.mineField=mineSignedIn()?worldMineFieldState().status:'offline';
+  if(inner.dataset.mineField!==mf) inner.dataset.mineField=mf;
   _drawMineField(inner);
+  inner._mineSig=sig; inner._mineN=inner.querySelectorAll('.wnode.mine').length;
 }
 function refreshWorldMineField(){
   const inner=_worldMineFieldInner;
