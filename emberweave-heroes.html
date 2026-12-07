@@ -31931,6 +31931,7 @@ function updateCoordReadout(){ const el=document.getElementById('coordRead'); if
 function gridDist(tx,ty){ const c=myCastlePos(); return Math.max(1, Math.round(Math.hypot(tx-c.x,ty-c.y)/GRID_CELL)); }
 function marchOutMs(ctype,tx,ty){ const per=(ctype==='defend')?MARCH_MS_PER_SQUARE/2:(ctype==='siege')?MARCH_MS_PER_SQUARE/((window.EmberweaveWorldSiege&&window.EmberweaveWorldSiege.ATTACK_SPEED)||2):MARCH_MS_PER_SQUARE;   /* v1248: a siege (city, oasis, World Tree) marches at 2x speed */
   let ms=GEO.marchSquares(myCastlePos(),{x:tx,y:ty})*per*marchZoneMul(tx,ty); // half speed only along the Void segment
+  { const P=(typeof LED!=='undefined'&&LED.st&&LED.st.patron)||null, sp=Math.max(0,Math.min(90,+(P&&P.rows&&P.rows.marchSpeed)||0)); if(sp) ms*=1-sp/100; }   /* v1508 audit 04 #1: EDP march speed, as the server (patronMarchMs) */
   if(ctype==='scout') ms/=10;                  // scouting is 10× faster than the resulting march time
   return Math.max(1000,Math.round(ms)); }
 function activeMarches(){ if(!G.marches)G.marches=[]; return G.marches; }
