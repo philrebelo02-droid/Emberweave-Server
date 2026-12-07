@@ -1,0 +1,11 @@
+{
+ "Range Whole field": "Reichweite ganzes Feld",
+ "{i:s:attack} {0} (up to {1} the lower the target’s health)": "{i:s:attack} {0} (bis {1}, je weniger Leben das Ziel hat)",
+ "{i:s:attack} {0} AoE ×{1} slams, {2}s apart · {3}s stun, {4}s on the last": "{i:s:attack} {0} Fläche ×{1} Schläge, alle {2}s · {3}s Betäubung, {4}s beim letzten",
+ "{i:s:attack} {0}, up to {1} from {2} m away": "{i:s:attack} {0}, bis {1} ab {2} m Entfernung",
+ "{i:s:burn} {0} every {1}s · {i:s:energy} −{2}% energy gain for {3}s": "{i:s:burn} {0} alle {1}s · {i:s:energy} −{2}% Energiegewinn für {3}s",
+ "{i:t:apow} {0} + DoT {1} every {2}s for {3}s": "{i:t:apow} {0} + DoT {1} alle {2}s für {3}s",
+ "{i:t:apow} {0} + pushed back {1} m": "{i:t:apow} {0} + {1} m zurückgestoßen",
+ "{i:t:apow} {0} + {i:s:burn} {1}/s for {2}s · pushed back {3} m": "{i:t:apow} {0} + {i:s:burn} {1}/s für {2}s · {3} m zurückgestoßen",
+ "{i:t:apow} {0} every {1}s · {2}s": "{i:t:apow} {0} alle {1}s · {2}s"
+}

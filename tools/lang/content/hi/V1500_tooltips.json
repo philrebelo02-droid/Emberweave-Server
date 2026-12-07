@@ -1,0 +1,11 @@
+{
+ "Range Whole field": "दूरी पूरा मैदान",
+ "{i:s:attack} {0} (up to {1} the lower the target’s health)": "{i:s:attack} {0} (लक्ष्य का स्वास्थ्य जितना कम, उतना अधिक; अधिकतम {1})",
+ "{i:s:attack} {0} AoE ×{1} slams, {2}s apart · {3}s stun, {4}s on the last": "{i:s:attack} {0} क्षेत्र ×{1} प्रहार, हर {2}से · {3}से स्टन, आखिरी पर {4}से",
+ "{i:s:attack} {0}, up to {1} from {2} m away": "{i:s:attack} {0}, {2} मी दूर से अधिकतम {1}",
+ "{i:s:burn} {0} every {1}s · {i:s:energy} −{2}% energy gain for {3}s": "{i:s:burn} हर {1}से {0} · {i:s:energy} {3}से तक −{2}% ऊर्जा प्राप्ति",
+ "{i:t:apow} {0} + DoT {1} every {2}s for {3}s": "{i:t:apow} {0} + {3}से तक हर {2}से {1} लगातार क्षति",
+ "{i:t:apow} {0} + pushed back {1} m": "{i:t:apow} {0} + {1} मी पीछे धक्का",
+ "{i:t:apow} {0} + {i:s:burn} {1}/s for {2}s · pushed back {3} m": "{i:t:apow} {0} + {i:s:burn} {2}से तक {1}/से · {3} मी पीछे धक्का",
+ "{i:t:apow} {0} every {1}s · {2}s": "{i:t:apow} हर {1}से {0} · {2}से"
+}

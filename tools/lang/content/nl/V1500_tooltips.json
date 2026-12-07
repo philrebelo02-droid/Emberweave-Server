@@ -1,0 +1,11 @@
+{
+ "Range Whole field": "Bereik Heel het veld",
+ "{i:s:attack} {0} (up to {1} the lower the target’s health)": "{i:s:attack} {0} (tot {1} naarmate het doelwit minder HP heeft)",
+ "{i:s:attack} {0} AoE ×{1} slams, {2}s apart · {3}s stun, {4}s on the last": "{i:s:attack} {0} gebied ×{1} slagen, elke {2}s · {3}s verdoving, {4}s bij de laatste",
+ "{i:s:attack} {0}, up to {1} from {2} m away": "{i:s:attack} {0}, tot {1} vanaf {2} m afstand",
+ "{i:s:burn} {0} every {1}s · {i:s:energy} −{2}% energy gain for {3}s": "{i:s:burn} {0} elke {1}s · {i:s:energy} −{2}% energiewinst gedurende {3}s",
+ "{i:t:apow} {0} + DoT {1} every {2}s for {3}s": "{i:t:apow} {0} + DoT {1} elke {2}s gedurende {3}s",
+ "{i:t:apow} {0} + pushed back {1} m": "{i:t:apow} {0} + {1} m teruggeduwd",
+ "{i:t:apow} {0} + {i:s:burn} {1}/s for {2}s · pushed back {3} m": "{i:t:apow} {0} + {i:s:burn} {1}/s gedurende {2}s · {3} m teruggeduwd",
+ "{i:t:apow} {0} every {1}s · {2}s": "{i:t:apow} {0} elke {1}s · {2}s"
+}

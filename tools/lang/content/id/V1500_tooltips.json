@@ -1,0 +1,11 @@
+{
+ "Range Whole field": "Jangkauan Seluruh medan",
+ "{i:s:attack} {0} (up to {1} the lower the target’s health)": "{i:s:attack} {0} (hingga {1} makin rendah HP target)",
+ "{i:s:attack} {0} AoE ×{1} slams, {2}s apart · {3}s stun, {4}s on the last": "{i:s:attack} {0} area ×{1} hantaman, jeda {2} dtk · stun {3} dtk, {4} dtk pada yang terakhir",
+ "{i:s:attack} {0}, up to {1} from {2} m away": "{i:s:attack} {0}, hingga {1} dari jarak {2} m",
+ "{i:s:burn} {0} every {1}s · {i:s:energy} −{2}% energy gain for {3}s": "{i:s:burn} {0} setiap {1} dtk · {i:s:energy} −{2}% perolehan energi selama {3} dtk",
+ "{i:t:apow} {0} + DoT {1} every {2}s for {3}s": "{i:t:apow} {0} + DoT {1} setiap {2} dtk selama {3} dtk",
+ "{i:t:apow} {0} + pushed back {1} m": "{i:t:apow} {0} + dihempas {1} m",
+ "{i:t:apow} {0} + {i:s:burn} {1}/s for {2}s · pushed back {3} m": "{i:t:apow} {0} + {i:s:burn} {1}/dtk selama {2} dtk · dihempas {3} m",
+ "{i:t:apow} {0} every {1}s · {2}s": "{i:t:apow} {0} setiap {1} dtk · {2} dtk"
+}

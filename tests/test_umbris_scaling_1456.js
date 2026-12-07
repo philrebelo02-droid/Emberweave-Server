@@ -83,7 +83,7 @@ console.log('== 7. the skill card = the fight (same Ability Power, same skill le
     const card = JSON.parse(R(`JSON.stringify([0,1,2].map(i=>stripIcons(skillEffectStr('umbris',i,22,1000,${ap}))))`));
     const g = cast('green', { ap, lv: 10 }), b = cast('blue', { ap, lv: 10 }), u = cast('ult', { ap, lv: 10 });
     ok(card[1] === 'DoT ' + Math.round(g.dot) + '/s · 6s', 'AP ' + ap + ' Shadeburst card "' + card[1] + '" = fight ' + f(g.dot) + '/s');
-    ok(card[2] === Math.round(b.hit) + ' + DoT ' + Math.round(b.dot) + '/s', 'AP ' + ap + ' Creeping Rot card "' + card[2] + '" = fight ' + f(b.hit) + ' + ' + f(b.dot) + '/s');
+    ok(card[2].startsWith(Math.round(b.hit) + ' + DoT ' + Math.round(b.dot) + ' every 1s for '), 'AP ' + ap + ' Creeping Rot card "' + card[2] + '" = fight ' + f(b.hit) + ' + ' + f(b.dot) + '/s');
     ok(card[0] === Math.round(u.hit) + ' AoE', 'AP ' + ap + ' Umbral Cataclysm card "' + card[0] + '" = fight first hit ' + f(u.hit)); }
   R("G.skillLevel.umbris=[1,1,1,1];"); }
 

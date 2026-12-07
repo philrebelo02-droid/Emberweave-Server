@@ -1,0 +1,11 @@
+{
+ "Range Whole field": "Дальность: всё поле",
+ "{i:s:attack} {0} (up to {1} the lower the target’s health)": "{i:s:attack} {0} (до {1}, чем меньше здоровья у цели)",
+ "{i:s:attack} {0} AoE ×{1} slams, {2}s apart · {3}s stun, {4}s on the last": "{i:s:attack} {0} по области ×{1} удара, каждые {2} с · оглушение {3} с, {4} с от последнего",
+ "{i:s:attack} {0}, up to {1} from {2} m away": "{i:s:attack} {0}, до {1} с расстояния от {2} м",
+ "{i:s:burn} {0} every {1}s · {i:s:energy} −{2}% energy gain for {3}s": "{i:s:burn} {0} каждые {1} с · {i:s:energy} −{2}% к получению энергии на {3} с",
+ "{i:t:apow} {0} + DoT {1} every {2}s for {3}s": "{i:t:apow} {0} + урон {1} каждые {2} с в течение {3} с",
+ "{i:t:apow} {0} + pushed back {1} m": "{i:t:apow} {0} + отбрасывание на {1} м",
+ "{i:t:apow} {0} + {i:s:burn} {1}/s for {2}s · pushed back {3} m": "{i:t:apow} {0} + {i:s:burn} {1}/с в течение {2} с · отбрасывание на {3} м",
+ "{i:t:apow} {0} every {1}s · {2}s": "{i:t:apow} {0} каждые {1} с · {2} с"
+}

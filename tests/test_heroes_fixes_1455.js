@@ -70,7 +70,7 @@ console.log('== 5. no emoji or text symbols in any skill readout (all heroes, al
   const oldK = Object.keys(en).filter(k => /[♥🕳🃏🔇✚↺]/u.test(k));
   ok(oldK.length === 0, 'tools/lang/content/en.json carries no emoji template (' + oldK.length + ')');
   const NEW = ['{i:s:energy} +{0}% atk spd · {i:s:crit-burst} +{1}% crit · {i:t:lifesteal} {2}% lifesteal', '{i:s:heal} team health from {0}s ago + revive at {1}%', '{i:s:attack} every {0}th attack draws a suit',
-    '{i:s:silence} {0}s silence in {1}m, re-sung every {2}s for {3}s · {i:s:heal} each silenced enemy heals the ally nearest it for {4} per second · no damage', '{i:s:untargetable} untargetable {0}s → {i:s:attack} {1}'];
+    '{i:s:silence} {0}s silence in {1}m, re-sung every {2}s for {3}s · {i:s:heal} each silenced enemy heals the ally nearest it for {4}% of its Ability Power per second · no damage', '{i:s:untargetable} untargetable {0}s → {i:s:attack} {1}'];
   ok(NEW.every(k => k in en), 'the five new templates are in tools/lang/content/en.json');
   const CV = JSON.parse(html.match(/\nconst EW_LANG_CV=(\{.*?\});/)[1]);
   for (const c of CODES.concat(['en-XA'])) { const raw = fs.readFileSync(path.join(root, 'lang', c + '.content.json'), 'utf8'), j = JSON.parse(raw);
