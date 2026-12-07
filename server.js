@@ -1469,7 +1469,7 @@ function bbRankEntry(board,x){
     return (k>0||d>0)?{ s:k*1e13+d, value:k, dmg:d, level:x.level||1 }:null; }
   if(board==='skyfall'){ const w=bbSkyfallTally()[x.id]; return (w&&(w.titles||w.wins||w.towers))?{ s:w.titles*1e9+w.wins*1e5+w.towers, value:w.wins, titles:w.titles, towers:w.towers, level:x.level||1 }:null; }
   return null; }
-function gCapOf(g){ return Math.min(60, 30+((g.level||1)-1)*5); }   /* = the guild routes' gCap (GBASE 30, GPER 5, GMAXCAP 60) */
+function gCapOf(g){ return Math.min(65, 30+((g.level||1)-1)*5); }   /* = the guild routes' gCap (GBASE 30, GPER 5, GMAXCAP 65 - v1508) */
 /* Skyfall: every finished tournament's result (kept forever, v800) plus the matches already decided in the current bracket */
 let _bbSky=null;
 function bbSkyfallTally(){ if(_bbSky&&Date.now()-_bbSky.t<1000) return _bbSky.v; const v={}, T=DB.tournaments||{};
@@ -12911,7 +12911,7 @@ async function api(req,res,url){
     if(!me) return send(res,401,{error:'auth'});
     DB.guilds = DB.guilds || {};
     DB.wars = DB.wars || {};
-    const GBASE=30,GPER=5,GMAXCAP=60,GMAXLVL=7;
+    const GBASE=30,GPER=5,GMAXCAP=65,GMAXLVL=8;   /* v1508 (Phil 7 Dec 2026: "8 is now the max at 65 players"; was 7 at 60) */
     const gCap = g => Math.min(GMAXCAP, GBASE+((g.level||1)-1)*GPER);
     const gExpNeed = lvl => 1000*lvl;
     const findGuild = id => (typeof id==='string' && Object.prototype.hasOwnProperty.call(DB.guilds, id)) ? DB.guilds[id] : null;
