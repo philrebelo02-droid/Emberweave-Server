@@ -25,6 +25,10 @@ async function req(route,who,payload){
 const disk=()=>JSON.parse(fs.readFileSync(dbFile,'utf8'));
 async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.writeFileSync(dbFile,JSON.stringify(db));await start();}
 const keys=['vael','sylthaine','vireo','brannus'];
+async function wholeMap(who){ const out={cities:[],bots:[]};   // the whole map read as four 5 x 5-tile views (as witches-hut-api)
+  for(const [c0,r0] of [[0,0],[5,0],[0,5],[5,5]]){ const t=[]; for(let c=c0;c<c0+5;c++)for(let r=r0;r<r0+5;r++)t.push(c+'_'+r);
+    const d=await req('/api/world/cities?since=0&tiles='+t.join(','),who); out.cities.push(...(d.cities||[])); out.bots.push(...(d.bots||[])); }
+  return out; }
 (async()=>{
   port=await freePort();base='http://127.0.0.1:'+port;await start();
   const r=await req('/api/register',null,{name:'BotsOffA',pass:'Fixture123'});
@@ -33,13 +37,12 @@ const keys=['vael','sylthaine','vireo','brannus'];
   await edit(db=>{const u=db.users[a.id];u.created=Date.now()-864000000;u.beginnerBroken=true;u.led.px=9000000;
     for(const key of keys){u.led.unlocked[key]=true;u.led.hero[key]={xp:9000000,stars:5,pips:0,ref:0};}u.team=keys.map(key=>({key}));});
   await req('/api/world/state',a);
-  const before=await req('/api/world/cities',a);
-  const bots0=Array.isArray(before.bots)?before.bots:[];
+  const bots0=(await wholeMap(a)).bots;
   ok(bots0.length>0,'CONTROL: before the switch the map has bot castles ('+bots0.length+')');
   const target=bots0[0];
   await edit(db=>{db.worldBotsOff=true;});
-  const after=await req('/api/world/cities',a);
-  ok(Array.isArray(after.bots)&&after.bots.length===0,'with worldBotsOff the map sends no bot castles');
+  const after=await wholeMap(a);
+  ok(after.bots.length===0,'with worldBotsOff the map sends no bot castles');
   const scout=await req('/api/world/scout',a,{defId:target.id,requestId:'bo-scout'});
   ok(!scout.ok,'a former bot castle cannot be scouted: '+JSON.stringify(scout).slice(0,80));
   const war=await req('/api/world/war/declare',a,{defId:target.id,requestId:'bo-war'});
