@@ -8195,6 +8195,7 @@ function _skillEffectStrRaw(key,idx,atk,hp,ap){ const t=HERO_TYPES[key],kit=KITS
   if(key===HERO61.KEY){if(idx===0)return '4s all-damage immunity';if(idx===3)return '+'+(20+2*(lv-1))+' team Armor';const blue=idx===2;return (((blue?.18:.06)+(blue?.0009:.0003)*(lv-1))*100).toFixed(2)+'% target max HP + '+(blue?'200':'50')+'% AP';}
   let apw=(ap>0)?Math.round(ap):skillSheetApow(key);   /* v1455 (lockdown audit 25 Nov, "Current effect readout"): the readout always uses the hero's REAL Ability Power (the Stats tab's, the fight's): the caller passes it, and with none passed it is read here - the old estimate from Attack put Sylthaine L30 at 87 against her real 56 */   /* v1452 BUG FIX (skills audit line 13): the caller passes the hero's REAL Ability Power (the Stats tab's, the one the fight uses) - the estimate from Attack put Glacial Prison at 104 when it hits for 295 */
   if(!apw) apw=atk;
+  const apwFight=apw;   /* v1500 (Kimi QA): the fight's own Ability Power, kept before the damageProfile swap below - Creeping Rot / Ember Lash tick off it (case 'creeprot' _pd=apB*dps) */
   { const _dp=t.damageProfile; if(_dp==='Magic'||_dp==='Healer') atk=apw; else if(_dp==='Attack') apw=atk; }   /* v1101: the stat the fight uses */   // v527: a physical hero scales its abilities off Attack (see heroScaleMode) - printing 0 was a display bug
   if(idx===0){ const d=heroUltDisp(key,ULT_DEF[t.ability]||{},lv);   /* v1311: ULT_HERO_MUL */
     if(t.ability==='flywheel') return '{i:s:attack} '+Math.round(atk*(d.mul||1.6)*sm)+' AoE';
@@ -8264,7 +8265,7 @@ function _skillEffectStrRaw(key,idx,atk,hp,ap){ const t=HERO_TYPES[key],kit=KITS
     case 'dmgbuff': return '{i:s:attack} +'+lvPct(skLvNum('dmgbuff',ab,lv)-1)+' team dmg';
     case 'haste': return '{i:s:energy} +'+lvPct(skLvNum('haste',ab,lv)-1)+' atk speed';
     case 'taunt': return '{i:s:shield} −'+lvPct(tauntDrOf(ab,lv))+' dmg taken'+(ab.hitHeal?' · {i:s:heal} '+lvPct(ab.hitHeal)+' max HP per enemy attack taken':'');   /* v1308 Dig In */
-    case 'creeprot': if(ab.mul) return '{i:s:attack} '+Math.round(atk*ab.mul*sm)+' + DoT '+Math.round(atk*(ab.dps||.5)*sm)+' every '+(ab.interval||1)+'s for '+(ab.dur||4)+'s';   /* v1500: plagueDot(tgt,_pd,o.dur||4,o.interval||1) */
+    case 'creeprot': if(ab.mul) return '{i:s:attack} '+Math.round(atk*ab.mul*sm)+' + DoT '+Math.round(apwFight*(ab.dps||.5)*sm)+' every '+(ab.interval||1)+'s for '+(ab.dur||4)+'s';   /* v1500: plagueDot(tgt,_pd,o.dur||4,o.interval||1) */
     case 'dot': case 'aoedot': return '{i:s:attack} '+(ab.mul?Math.round(atk*ab.mul*sm)+' + ':'')+'DoT '+Math.round(atk*(ab.dps||.5)*sm)+'/s';
     case 'punchflurry': if(ab.armorMul!=null){ const _p=punchArmorPct(ab,lv); return '{i:s:attack} '+lvPct(_p)+' armor ('+Math.round(heroArmorPreview(key)*_p)+') ×'+(ab.hits||5); }   /* v1308 Hammer Fists */
       return '{i:s:attack} '+Math.round(atk*(ab.mul||0.28)*sm)+' ×'+(ab.hits||5)+(ab.magicRider?' + '+Math.round(atk*(ab.mul||0.28)*sm*ab.magicRider)+' magic each':'');   /* v1292 Maelvara's magic rider */

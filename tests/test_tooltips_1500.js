@@ -132,3 +132,6 @@ for(const gone of ['{0} bees · {i:s:heal} {1} team heal','{i:s:heal} {0}/s heal
 // CONTROL: a template nobody translated is caught by the same check
 ok(!('{0} bees · a template nobody wrote' in packs.de),'control: an unknown template is reported missing');
 console.log('test_tooltips_1500.js: '+pass+' checks passed');
+
+// v1500 Kimi QA: Creeping Rot / Ember Lash DoT ticks off Ability Power, not Attack - different bases so one can't hide the other
+{ const o=run("KITS.pyroclast.green.type==='creeprot'?KITS.pyroclast.green:KITS.pyroclast.blue"); const e2=run("_skillEffectStrRaw('pyroclast',1,100,1000,300)"); has(e2,'DoT '+Math.round(300*(o.dps||.5))+' every','Pyroclast Ember Lash DoT = Ability Power x dps (atk 100, AP 300)'); }
