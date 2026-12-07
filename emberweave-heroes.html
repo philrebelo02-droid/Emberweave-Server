@@ -1090,7 +1090,7 @@
     box-shadow:0 8px 24px rgba(0,0,0,.6);z-index:14;pointer-events:none;text-align:left;}
   #abilityTip b{color:#ffd45e;} #abilityTip .atSub{color:#9aa6bb;font-size:11px;margin-top:4px;}
   /* one framed hero tile (frame plate art set as bg via JS) */
-  .pslot{position:relative;width:120px;height:170px;background-size:100% 100%;background-repeat:no-repeat;flex:0 0 auto;}
+  .pslot{position:relative;width:120px;height:170px;background-size:100% 100%;background-repeat:no-repeat;flex:0 0 auto;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}   /* v1501 (tester A P4): the whole card is the ult button (on phones the portrait window alone was ~50x44 px) */
   /* portrait window sits in the top box of the frame; whole window is the ult button */
   .portrait{pointer-events:auto;position:absolute;left:8%;top:15%;width:84%;height:52%;border-radius:8px;background:#10151f;overflow:hidden;cursor:pointer;transition:.1s;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
   .portrait .pPortrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none;}
@@ -39702,7 +39702,7 @@ function buildGuestPortraits(){const bar=document.getElementById('portraitBar');
       const hp=document.createElement('div');hp.className='pHp';hp.innerHTML='<div class="pHpFill"></div>';
       const en=document.createElement('div');en.className='pEnergyBar';en.innerHTML='<div class="pEnFill"></div>';
       ewcCardExtras(slot,u);   // Tester B 4.5
-      attachUltPress(el,u,true);   // guest side relays the ult to the host
+      attachUltPress(slot,u,true);   // guest side relays the ult to the host (v1501: the whole card takes the press)
       u.portraitEl=el;u.hpEl=hp;u.enEl=en;u.slotEl=slot;slot.appendChild(el);slot.appendChild(hp);slot.appendChild(en);bar.appendChild(slot);});}
   mine.forEach(u=>{const el=u.portraitEl;if(!el)return;const pct=Math.max(0,u.hp/u.maxHp*100),ready=u.alive&&u.energy>=100;
     if(u.hpEl){const f=u.hpEl.querySelector('.pHpFill');if(f)f.style.width=(u.alive?pct:0)+'%';u.hpEl.classList.toggle('low',u.alive&&pct<30);}
@@ -39760,7 +39760,7 @@ function buildPortraitBar(side){side=side||'ally';const bar=document.getElementB
     const en=document.createElement('div'); en.className='pEnergyBar'; en.innerHTML='<div class="pEnFill"></div>';
     u._pEl=el;   // v1141: the ult coach glows this portrait
     ewcCardExtras(slot,u);   // Tester B 4.5: class icon + HP numbers
-    attachUltPress(el,u,false);   // press-hold-drag-release aiming; quick tap fires at nearest
+    attachUltPress(slot,u,false);   // press-hold-drag-release aiming; quick tap fires at nearest (v1501 tester A P4: the whole card takes the press - the .pslot rule makes the card pressable)
     // dedicated info tap: always shows the description (even when the ult is ready)
     const info=el.querySelector('.pInfo'); if(info){ const showOnly=(e)=>{ e.stopPropagation(); e.preventDefault(); showAbilityTip(u); clearTimeout(u._tipT); u._tipT=setTimeout(hideAbilityTip,4500); }; info.addEventListener('pointerdown',(e)=>e.stopPropagation()); info.addEventListener('click',showOnly); info.addEventListener('touchstart',showOnly,{passive:false}); }
     // AUDIT CR-3: one-use Gear Skill button (manual battles only — deterministic fights stay pure-auto)
