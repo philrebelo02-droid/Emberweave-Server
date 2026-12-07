@@ -2,7 +2,7 @@
 /* v1504 smoothness scan: the speed probe saw the World Map never stop changing the page (no 400 ms quiet window in 20 s).
    This MEASUREMENT opens the World Map at phone and desktop size, waits 4 s, then records for 3 s every DOM change
    (which element, which attribute / child list / text) and prints the top writers, plus the main-thread busy time.
-   Exit 0 unless the rig breaks. */
+   GUARD (v1504): an idle World Map must change the page fewer than 60 times in 3 s. */
 const H=require('./helpers/screens-lockdown.js');
 const C=H.checker('probe_world_churn_1504.js');
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
@@ -26,6 +26,8 @@ const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
       console.log('CHURN '+S.tag+' | state '+r.state+' | '+r.total+' DOM changes in 3 s, '+r.frames+' frames, long tasks '+r.long+'ms');
       for(const [k,v] of r.top) console.log('CHURN '+S.tag+' |   '+String(v).padStart(5)+'  '+k);
       C.ok(r.state==='world',S.tag+' the World Map was open while measuring');
+      /* v1504 guard: idle, the map changed the page 445 (phone) / 785 (desktop) times in 3 s before the fix, 6 after (the clock + the tree frame) */
+      C.ok(r.total<60,S.tag+' an idle World Map changes the page fewer than 60 times in 3 s (got '+r.total+')');
       await pg._ctx.close(); pg=null;
     }
   }catch(e){ C.ok(false,'rig error: '+(e.stack||e)); }
