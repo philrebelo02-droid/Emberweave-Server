@@ -4,7 +4,7 @@
   "bb.track_five_star": "पाँच सितारा हीरो",
   "bb.track_normal": "सामान्य अभियान",
   "bb.track_elite": "एलीट अभियान",
-  "bb.track_veteran": "वेटरन अभियान",
+  "bb.track_veteran": "अनुभवी अभियान",
   "bb.track_vault": "ईथर वॉल्ट",
   "bb.track_bonus": "अभियान के बोनस चरण",
   "bb.track_drill": "प्रशिक्षण और अभ्यास",
@@ -20,7 +20,7 @@
   "bb.track_major_xp": "प्रमुख हीरो XP औषधियाँ",
   "bb.track_daily_gold": "स्थायी दैनिक सोना",
   "bb.track_gold_draws": "गोल्ड पूल के बोनस ड्रॉ",
-  "bb.track_veteran_short": "वेटरन",
+  "bb.track_veteran_short": "अनुभवी",
   "bb.track_well_short": "स्टारलेस वेल",
   "bb.track_guildraid": "गिल्ड रेड"
 }
