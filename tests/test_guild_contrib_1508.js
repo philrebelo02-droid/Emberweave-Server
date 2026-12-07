@@ -25,8 +25,8 @@ const disk=()=>JSON.parse(fs.readFileSync(dbFile,'utf8'));
 async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.writeFileSync(dbFile,JSON.stringify(db));await start();}
 // Phil 7 Dec: "8 is now the max at 65 players" - server and page agree
 { const S=fs.readFileSync(path.join(root,'server.js'),'utf8'), H=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
-  ok(/const GBASE=30,GPER=5,GMAXCAP=65,GMAXLVL=8;/.test(S)&&/function gCapOf\(g\)\{ return Math\.min\(65, 30\+/.test(S),'server: max guild level 8, 65 members');
-  ok(/const GUILD_BASE_CAP=30, GUILD_CAP_PER_LEVEL=5, GUILD_MAX_CAP=65;/.test(H)&&1+(65-30)/5===8,'page: GUILD_MAX_CAP 65 -> GUILD_MAX_LEVEL 8'); }
+  ok(/const GBASE=30,GPER=5,GMAXCAP=65,GMAXLVL=10;/.test(S)&&/function gCapOf\(g\)\{ return Math\.min\(65, 30\+/.test(S),'server: max guild level 10, members stop at 65');   /* Phil 7 Dec 18:40: raise to 10, 9-10 stay at 65 */
+  ok(/const GUILD_BASE_CAP=30, GUILD_CAP_PER_LEVEL=5, GUILD_MAX_CAP=65;/.test(H)&&/const GUILD_MAX_LEVEL=10;/.test(H),'page: GUILD_MAX_CAP 65, GUILD_MAX_LEVEL 10'); }
 (async()=>{
   port=await freePort();base='http://127.0.0.1:'+port;await start();
   const r=await req('/api/register',null,{name:'Contrib1508',pass:'Fixture123'}); assert(r.token,JSON.stringify(r));

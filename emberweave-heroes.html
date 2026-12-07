@@ -34322,7 +34322,7 @@ const GUILD_MEMBERS=[ // name, colorClass(role tint), online
 // (GUILD_SEED fake chat lines removed — guild chat is real server log only, build 1787085000000)
 /* ---- guild levelling: 30 players at Lv1, +5/level, capped 60 (Lv7). Shop: 4 items +2/level. ---- */
 const GUILD_BASE_CAP=30, GUILD_CAP_PER_LEVEL=5, GUILD_MAX_CAP=65;   /* v1508 Phil 7 Dec: "8 is now the max at 65 players" */
-const GUILD_MAX_LEVEL=1+(GUILD_MAX_CAP-GUILD_BASE_CAP)/GUILD_CAP_PER_LEVEL;   // = 8
+const GUILD_MAX_LEVEL=10;   /* v1508 Phil 7 Dec 18:40: max guild level 10; members stop at 65 from level 8 (levels 9-10 open higher Embassy levels) */
 function guildLevel(){ return (G.guild&&G.guild.level)||1; }
 function guildExp(){ return (G.guild&&G.guild.exp)||0; }
 function guildMaxPlayers(){ return Math.min(GUILD_MAX_CAP, GUILD_BASE_CAP+(guildLevel()-1)*GUILD_CAP_PER_LEVEL); }
@@ -35044,7 +35044,7 @@ function renderGuildContribute(el){
 }
 function renderGuildLevel(el,total){
   const need=guildExpNeeded(), have=guildExp(), pct=guildMaxed()?100:Math.min(100,Math.round(have/need*100));
-  let rows=''; for(let L=1;L<=GUILD_MAX_LEVEL;L++){ const cap=Math.min(GUILD_MAX_CAP,GUILD_BASE_CAP+(L-1)*5), items=4+(L-1)*2, cur=L===guildLevel(), done=guildLevel()>L;
+  let rows=''; for(let L=1;L<=GUILD_MAX_LEVEL;L++){ const cap=Math.min(GUILD_MAX_CAP,GUILD_BASE_CAP+(L-1)*5), items=Math.min(GUILD_SHOP.length,4+(L-1)*2), cur=L===guildLevel(), done=guildLevel()>L;
     rows+=`<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #1c2434;${cur?'color:#ffd45e;font-weight:700':''}"><span>${cur?uiIcon('play')+' ':done?uiIcon('check')+' ':''}${t('guild.level_n',{n:L})}</span><span style="font-size:11px;color:${cur?'#ffd45e':'#8b98a9'}">${t('guild.level_row',{p:cap,s:items})}</span></div>`; }
   el.innerHTML=`<div class="panel" style="text-align:center">
       <div style="font-size:30px">${uiIcon('chart')}</div><div style="font-weight:800;font-size:18px">${t('guild.guild_level',{n:guildLevel()})}</div>

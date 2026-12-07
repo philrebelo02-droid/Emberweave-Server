@@ -12911,7 +12911,7 @@ async function api(req,res,url){
     if(!me) return send(res,401,{error:'auth'});
     DB.guilds = DB.guilds || {};
     DB.wars = DB.wars || {};
-    const GBASE=30,GPER=5,GMAXCAP=65,GMAXLVL=8;   /* v1508 (Phil 7 Dec 2026: "8 is now the max at 65 players"; was 7 at 60) */
+    const GBASE=30,GPER=5,GMAXCAP=65,GMAXLVL=10;   /* v1508 (Phil 7 Dec 2026: "8 is now the max at 65 players"; was 7 at 60) + Phil 7 Dec 18:40: "raise to 10, at 9 and 10 it stays at 65 members but it unlocks higher embassy levels" / "Raise it" */
     const gCap = g => Math.min(GMAXCAP, GBASE+((g.level||1)-1)*GPER);
     const gExpNeed = lvl => 1000*lvl;
     const findGuild = id => (typeof id==='string' && Object.prototype.hasOwnProperty.call(DB.guilds, id)) ? DB.guilds[id] : null;
