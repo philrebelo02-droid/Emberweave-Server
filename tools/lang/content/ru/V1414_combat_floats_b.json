@@ -1,14 +1,14 @@
 {
   "RUPTURE": "РАЗРЫВ",
-  "TERMINATED": "УСТРАНЁН",
+  "TERMINATED": "ОБОРВАНО",
   "RESIST": "СОПРОТИВЛЕНИЕ",
-  "MARKED": "ПОМЕЧЕН",
+  "MARKED": "МЕТКА",
   "EVADING": "УКЛОНЯЕТСЯ",
   "CHOIR OF THE DEEP SKY": "ХОР ГЛУБОКОГО НЕБА",
   "ORDER": "ПРИКАЗ",
   "GONE": "ИСЧЕЗ",
   "FINAL EXPEDITION": "ПОСЛЕДНЯЯ ЭКСПЕДИЦИЯ",
-  "PUNCTURE": "ПРОКОЛ",
+  "PUNCTURE": "ПРОБИТИЕ",
   "RAZOR TEMPEST": "БУРЯ ЛЕЗВИЙ",
   "SEEDLIGHT": "СВЕТ СЕМЕНИ"
 }
