@@ -17,7 +17,7 @@
   "swarm.passive_reach_effect": "効果範囲＋{p}",
   "swarm.passive_magnet_effect": "アイテム回収範囲＋{p}",
   "swarm.passive_keen_effect": "クリティカル率＋{p}",
-  "swarm.passive_leech_effect": "ライフ吸収＋{p}",
+  "swarm.passive_leech_effect": "HP吸収 +{p}",
   "swarm.passive_plating_effect": "被ダメージ−{p}",
   "swarm.passive_vigor_effect": "最大HP＋{p}",
   "swarm.passive_growth_effect": "経験値＋{p}",

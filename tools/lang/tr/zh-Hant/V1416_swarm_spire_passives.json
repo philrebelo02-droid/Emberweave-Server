@@ -17,7 +17,7 @@
   "swarm.passive_reach_effect": "效果範圍 +{p}",
   "swarm.passive_magnet_effect": "拾取範圍 +{p}",
   "swarm.passive_keen_effect": "暴擊率 +{p}",
-  "swarm.passive_leech_effect": "生命偷取 +{p}",
+  "swarm.passive_leech_effect": "吸血 +{p}",
   "swarm.passive_plating_effect": "受到的傷害 −{p}",
   "swarm.passive_vigor_effect": "最大生命值 +{p}",
   "swarm.passive_growth_effect": "經驗值 +{p}",
