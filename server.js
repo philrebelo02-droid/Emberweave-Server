@@ -6888,7 +6888,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     plans:(function(){ try{ return plansView(led); }catch(e){ return null; } })(),   /* v1050: the paid plans, server-owned */
     // day-boundary: HUD shop counters are server-owned (the 09:00 ET day via shopState, v1065); the client
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.
-    shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0,
+    shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0, warchest:sh.warchest|0, warchestMax:25,   /* v1505 smooth (Kimi friction F4): the Shady Market greys War Chest at the day's cap instead of refusing after the tap */
       foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'),
       goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
 // capped earn table for legacy client-resolved loops (each reason: per-grant max + per-day cap)
@@ -10081,7 +10081,7 @@ async function api(req,res,url){
       const results=[];
       for(let i=0;i<n;i++){ const r=which==='gold'?poolRollGold(me):which==='myth'?poolRollMyth(me):poolRollGem(me, rigged&&i===0); results.push(r); }
       if(which==='gem') pool.gemFirstDone=true;
-      pool.history=pool.history||[]; pool.history.push({t:now,pool:which,n,cost,results:results.map(r=>r.type+(r.hero?':'+r.hero:''))});
+      pool.history=pool.history||[]; pool.history.push({t:now,pool:which,n,cost,results:results.map(r=>r.type+(r.hero?':'+r.hero:'')+(r.type==='glyphFull'?'|'+(r.tier||'')+'|'+(r.name||''):r.type==='glyphFrag'?'|'+(r.displayName||r.key||''):''))}   /* v1505 smooth (Ember taps R10): the history row names WHICH glyph */);
       if(pool.history.length>60) pool.history=pool.history.slice(-60);
       ledTx(me,'pool:'+which+':x'+n,{[cur]:-cost});
       me.qc=me.qc||{}; me.qc.wish=(me.qc.wish|0)+n;   // counted once per roll that actually resolved

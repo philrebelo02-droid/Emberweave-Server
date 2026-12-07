@@ -806,6 +806,7 @@ note "screen_lockdown_hud.js (lockdown 26 Nov round 4, needs playwright: Hub HUD
 node tests/screen_lockdown_hud.js || FAILED=1
 note "screen_ult_card_press_1501.js (v1501 tester A P4, needs playwright: the whole battle hero card takes the ult press - phone, Fold, desktop; control with no energy)"
 node tests/probe_world_churn_1504.js || FAILED=1
+node tests/test_friction_1505.js || FAILED=1
 node tests/screen_ult_card_press_1501.js || FAILED=1
 note "screen_lockdown_account_hud.js (lockdown 26 Nov round 4, needs playwright: painted theme + header boxes on every menu screen, pop-out and building, framed hero/quest/mail/diamond/sign-in cards, quest/mail/sign-in state glows, building main screens + Temple stage, sign-in gate + Terms centred and gold-framed at 5 sizes, Settings Account Google/Facebook panels, Glossary all creatures face crop + card backgrounds)"
 node tests/screen_lockdown_account_hud.js || FAILED=1
