@@ -112,6 +112,17 @@ try {
     if (!/^voice\/guide\/[a-z0-9_]+\.m4a\?v=\d+$/.test(f) || !fs.existsSync(p) || !EN['ftut.' + k]) return true;
     const b = fs.readFileSync(p); return !(b.slice(4, 8).toString() === 'ftyp' && /^M4A/.test(b.slice(8, 12).toString()) && b.length > 8000 && b.length < 200 * 1024); });
   ck('each of the 14 keys has an English line and maps to an existing AAC .m4a under assets/audio/voice/guide/ with a ?v=', bad.length === 0, bad);
+  // Phil 6 Dec: the on-screen English is the recorded script word for word (ChatGPT's manifest "text", 25 Nov)
+  const SAID = ["A little detour? Clear a Normal stage like 1-3 and its Bonus stage opens beside it on the map.", "No stamina spent. No daily limit. Split your force across three roads and hold at least two.",
+    "Beat a Bonus stage and it pays glyph fragments every hour. It can hold 36 hours' worth.", "See the bowl at the bottom left of the map? Tap it to collect your fragments.",
+    "Bonus 1-3 is open. Tap its building on the map. Let's see how you hold three roads.", "Choose your squad. Bring up to fifteen heroes. We'll divide them among three roads.",
+    "Top, Middle, Bottom. Drag a hero over, or tap the hero, then the road. All three fight at once.", "Five waves. Hold two roads at least.",
+    "Need a closer look? Tap Zoom, pinch, or use the mouse wheel. Now you can see who's where.", "Need a closer look? Pinch or use the mouse wheel to bring the fight closer.",
+    "A firebreak. Give each road still fighting one boon, then confirm.", "A road in trouble? Drag a hero across, or tap the hero, then the road. The boon goes with them.",
+    "Hold all three for three stars. Two is a win. Lose a second road and it's over.", "Now for the good part: glyph fragments every hour. Claim them here or at the bowl at the map's bottom left."];
+  const enPack = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang/en.json'), 'utf8'));
+  ck('the 14 English lines (page and lang/en.json) are exactly what the voices say', want.every((k, i) => EN['ftut.' + k] === SAID[i] && enPack['ftut.' + k] === SAID[i]), want.filter((k, i) => EN['ftut.' + k] !== SAID[i]));
+  ck('every language has its own text for the 14 lines (none left as the old English or the new English)', ['es', 'pt-BR', 'fr', 'de', 'it', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'th', 'id', 'hi'].every(c => { const d = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', c + '.json'), 'utf8')); return want.every((k, i) => d['ftut.' + k] && d['ftut.' + k] !== SAID[i]); }));
   ck('each clip is spoken by the line\'s own speaker (file name = FTUT_LINES speaker)', want.every(k => { const [g, n] = k.split('.'); return V[k].includes('_' + run(`FTUT_LINES[${JSON.stringify(g)}]`).split(',')[n - 1] + '.m4a'); }));
   ck('no guide clip is in the startup download (never preloaded, not in the service worker shell)', !/voice\/guide/.test((fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const SHELL = \[[^\]]*\]/) || [''])[0]) && !/<link[^>]+voice\/guide/.test(src));
   run(`SND.cfg.voice.on=true; SND.cfg.voice.vol=0.9; SND_MUTE.on=false; LANG.cur='en';`);
