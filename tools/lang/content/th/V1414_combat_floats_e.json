@@ -9,7 +9,7 @@
   "BURROWED": "มุดดิน",
   "HOOKED": "ติดตะขอ",
   "TOXIC BREATH": "ลมหายใจพิษ",
-  "CRESCENDO": "เร่งทำนอง",
+  "CRESCENDO": "ทำนองเร่งเร้า",
   "HARMONY": "ประสานเสียง",
   "STORM SURGE": "คลื่นพายุ",
   "PRESSURE RELEASED": "ปล่อยแรงดัน",
@@ -17,5 +17,5 @@
   "STUN": "มึนงง",
   "SEALED": "ถูกผนึก",
   "UNDERNEATH": "จากเบื้องล่าง",
-  "EXECUTED": "ถูกประหาร"
+  "EXECUTED": "ประหาร"
 }
