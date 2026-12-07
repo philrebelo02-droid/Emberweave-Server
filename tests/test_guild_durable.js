@@ -21,18 +21,21 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
 (async()=>{ try{
   port=await freePort(); base='http://127.0.0.1:'+port; await start();
   const g=await call('/api/guest',{deviceId:'guilddur-'+Date.now()}); token=g.data.token; id=g.data.profile.id; await call('/api/ledger');
-  await editDB((db,u)=>{ u.led.px=1000; /* v1087: the Guild Hall opens at level 13 */ u.led.gold=5000; u.led.unlocked.vael=true; u.led.hero.vael=u.led.hero.vael||{xp:0,stars:1,pips:0};
+  await editDB((db,u)=>{ u.led.px=1000; /* v1087: the Guild Hall opens at level 13 */ u.led.gold=5000; u.led.gems=5000; u.led.acad={lv:{academy:0},res:{iron:5000,crystal:5000,silver:5000,coal:5000},learn:{},incAt:Date.now()}; u.led.unlocked.vael=true; u.led.hero.vael=u.led.hero.vael||{xp:0,stars:1,pips:0};
     db.guilds=db.guilds||{}; db.guilds.gd={id:'gd',name:'Durable Guild',leader:id,members:[id],level:1,exp:0}; u.guildId='gd'; });
   // --- contribute
-  const l0=await led(), gm0=(await call('/api/guild/mine')).data.guild;
+  const mine0=(await call('/api/guild/mine')).data, l0=await led(), gm0=mine0.guild, o=mine0.contrib&&mine0.contrib[0];   /* v1508: one of the 3 offers */
+  ok(Array.isArray(mine0.contrib)&&mine0.contrib.length===3&&!!o,'the guild reply carries 3 contribution offers');
+  const wallet=(l,r)=>o.kind==='gold'?l.gold:o.kind==='gems'?l.gems:(r&&r[o.res]);
+  const after=()=>(o.kind==='res'?5000:o.kind==='gold'?l0.gold:l0.gems)-o.cost;
   fs.writeFileSync(flag,'1');
-  const cf=await call('/api/guild/contribute',{requestId:'gc-1'});
+  const cf=await call('/api/guild/contribute',{slot:0,round:o.round,requestId:'gc-1'});
   ok(cf.status===503&&cf.data.storageFailed===true,'contribute: a failed save answers 503 (got '+cf.status+' '+JSON.stringify(cf.data).slice(0,80)+')');
   const l1=await led(), gm1=(await call('/api/guild/mine')).data.guild;
-  ok(l1.gold===l0.gold&&gm1.exp===gm0.exp,'contribute: gold and guild exp unchanged in memory ('+l0.gold+'->'+l1.gold+', exp '+gm0.exp+'->'+gm1.exp+')');
+  ok(l1.gold===l0.gold&&l1.gems===l0.gems&&gm1.exp===gm0.exp,'contribute: gold and guild exp unchanged in memory ('+l0.gold+'->'+l1.gold+', exp '+gm0.exp+'->'+gm1.exp+')');
   fs.unlinkSync(flag);
-  const cs=await call('/api/guild/contribute',{requestId:'gc-1'});
-  ok(cs.status===200&&cs.data.guild&&cs.data.ledger&&cs.data.ledger.gold===l0.gold-200,'contribute: with the disk back it applies once ('+(cs.data.error||'gold '+(cs.data.ledger&&cs.data.ledger.gold))+')');
+  const cs=await call('/api/guild/contribute',{slot:0,round:o.round,requestId:'gc-1'});
+  ok(cs.status===200&&cs.data.guild&&cs.data.ledger&&wallet(cs.data.ledger,cs.data.res)===after(),'contribute: with the disk back it applies once ('+(cs.data.error||'gold '+(cs.data.ledger&&cs.data.ledger.gold))+')');
   // --- raid start
   fs.writeFileSync(flag,'1');
   const rf=await call('/api/guild/raid/start',{heroIds:['vael'],requestId:'rs-1'});
@@ -43,7 +46,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   const rs=await call('/api/guild/raid/start',{heroIds:['vael'],requestId:'rs-1'});
   ok(rs.status===200&&rs.data.ok===true&&rs.data.attemptId,'raid start: with the disk back it opens the fight ('+(rs.data.error||'ok')+')');
   await stop(); const d=disk(); await start();
-  ok(d.guilds.gd.exp>=100&&d.users[id].led.gold===l0.gold-200,'the contribution is on disk after a restart');
+  ok(d.guilds.gd.exp>=o.exp&&wallet(d.users[id].led,d.users[id].led.acad&&d.users[id].led.acad.res)===after(),'the contribution is on disk after a restart');
   ok(d.guilds.gd.raid&&d.guilds.gd.raid.att&&d.guilds.gd.raid.att[id]&&d.guilds.gd.raid.att[id].id===rs.data.attemptId,'the open raid fight is on disk after a restart');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }
   console.log('test_guild_durable.js: '+pass+' checks passed, '+missed.length+' failed (server '+srvFile+')');

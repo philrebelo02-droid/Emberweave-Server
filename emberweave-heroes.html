@@ -34348,6 +34348,18 @@ function rollContribs(){ const rs=RES.map(r=>r[0]); const o=[];
 /* v979 (3 Oct Guild audit #3): a REAL guild's contribution is the server's one offer - GUILD_CONTRIB gold for GUILD_CONTRIB exp
    (server /api/guild/contribute). The resource/diamond offers below are the offline guild's; they never reach the server. */
 const GUILD_CONTRIB={gold:200, exp:100};
+/* v1508: give one of the server's 3 offers; the reply carries the 3 new offers, the guild, the minerals; the ledger follows by ledgerSync */
+function doContributeOffer(slot){ const o=(GS.contrib||[])[slot]; if(!o||guildMaxed()||doContribute._busy) return false;
+  doContribute._busy=true; const before=(GS.guild&&GS.guild.level)||1;
+  const done=function(){ doContribute._busy=false; const rd=function(){ try{ if(state==='guild')renderGuild(); }catch(e){} }; Promise.resolve(typeof ledgerSync==='function'&&ledgerSync()).then(rd,rd); };
+  api('/api/guild/contribute','POST',{slot:o.slot,round:o.round,requestId:uid8()}).then(function(d){
+    if(d&&Array.isArray(d.contrib)) GS.contrib=d.contrib;
+    if(d&&d.res&&typeof d.res==='object') G.res=Object.assign({},G.res,d.res);
+    if(d&&d.capped) bannerMsg(ewT('gshop.daily_done'));
+    else if(d&&d.error) bannerMsg(langMsg(d.error));
+    if(d&&d.guild){ GS.guild=d.guild; syncLocalGuild(); if(d.ok&&GS.guild.level>before) bannerMsg('&#127881; '+ewT('gshop.level_up',{n:GS.guild.level})); }
+    done(); },done);
+  return true; }
 function doContributeGold(){ if(guildMaxed()||doContribute._busy) return false; if((G.gold|0)<GUILD_CONTRIB.gold) return false;
   doContribute._busy=true;
   /* v1359 (night smoke, shops): the row was redrawn before the ledger arrived, so it kept "you have 200" and a live Give button with 0 gold */
@@ -34512,7 +34524,7 @@ function syncLocalGuild(){
 async function guildFetch(){ if(!ACC.token){ GS.guild=null; syncLocalGuild(); return null; }
   if(_guildFetching) return GS.guild; _guildFetching=true;
   const token=ACC.token, guildEpoch=_guildMembershipEpoch;
-  try{ const d=await api('/api/guild/mine'); if(ACC.token===token&&guildEpoch===_guildMembershipEpoch&&d&&!d.error){ GS.guild=d.guild||null; syncLocalGuild(); } }catch(e){} finally{ _guildFetching=false; }
+  try{ const d=await api('/api/guild/mine'); if(ACC.token===token&&guildEpoch===_guildMembershipEpoch&&d&&!d.error){ GS.guild=d.guild||null; GS.contrib=Array.isArray(d.contrib)?d.contrib:null; syncLocalGuild(); } }catch(e){} finally{ _guildFetching=false; }
   return GS.guild; }
 async function guildRefresh(){ var _prev=''; try{ _prev=JSON.stringify(GS.guild); }catch(e){} await guildFetch(); if(state!=='guild') return; if(guildTab==='raid'||guildTab==='rally'){paintRallyBadge();return;} var _now=''; try{ _now=JSON.stringify(GS.guild); }catch(e){} if(_prev!==''&&_now===_prev) return; ewBgRender('guild',()=>{ if(state==='guild'&&guildTab!=='raid') renderGuild(); }); }
 function startGuildPoll(){ if(_guildPoll)return; _guildPoll=setInterval(()=>{ if(state==='guild'&&ACC.token) guildRefresh(); else stopGuildPoll(); },6000); }
@@ -35020,11 +35032,15 @@ function renderGuildContribute(el){
       <div style="height:8px;background:#1a2030;border-radius:5px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#5ee89b,#4aa3ff)"></div></div></div>
     <div id="gContribList" style="margin-top:8px"></div>`;
   const list=el.querySelector('#gContribList');
-  if(G.guild&&G.guild.type==='real'){ const gold=G.gold|0, afford=gold>=GUILD_CONTRIB.gold && !guildMaxed();
-    list.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;background:#0f1420;border-radius:8px;padding:8px 10px;margin-bottom:6px">
-      <div><b>${hudIcon('gold')} ${t('guild.gold')}</b> <span style="font-size:10px;color:#8b98a9">${t('guild.you_have',{n:gold})}</span><div style="font-size:11px;color:#5ee89b">${t('guild.plus_exp',{n:Math.round(GUILD_CONTRIB.exp*embassyContribMul())})}</div></div>
-      <button class="btn sm" id="gContribGold" ${afford?'':'disabled'}>${t('guild.give',{n:GUILD_CONTRIB.gold,icon:hudIcon('gold')})}</button></div>`;
-    const btn=list.querySelector('#gContribGold'); btn.onclick=()=>{ if(btn.disabled)return; if(doContributeGold()) btn.disabled=true; };
+  if(G.guild&&G.guild.type==='real'){   /* v1508 (Phil 7 Dec): the server's 3 random offers - gold (guild Lv 1-3), minerals or diamonds; all 3 change after each */
+    const offers=Array.isArray(GS.contrib)?GS.contrib:null;
+    if(!offers){ list.innerHTML=''; guildFetch().then(function(){ if(state==='guild'&&guildTab==='contribute'&&Array.isArray(GS.contrib)) renderGuild(); }); return; }
+    list.innerHTML=offers.map(o=>{ const rm=o.kind==='gold'?[hudIcon('gold'),t('guild.gold'),G.gold|0]:o.kind==='gems'?[hudIcon('gem'),t('guild.diamonds'),G.gems|0]:[resIconHtml(o.res,15),ewT('res.'+o.res),(G.res&&G.res[o.res])|0];
+      const afford=rm[2]>=o.cost && !guildMaxed();
+      return `<div class="gContribOffer" data-kind="${o.kind}" style="display:flex;justify-content:space-between;align-items:center;background:#0f1420;border-radius:8px;padding:8px 10px;margin-bottom:6px">
+      <div><b>${rm[0]} ${rm[1]}</b> <span style="font-size:10px;color:#8b98a9">${t('guild.you_have',{n:rm[2]})}</span><div style="font-size:11px;color:#5ee89b">${t('guild.plus_exp',{n:o.exp})}</div></div>
+      <button class="btn sm" data-gs="${o.slot}" ${afford?'':'disabled'}>${t('guild.give',{n:o.cost,icon:rm[0]})}</button></div>`; }).join('');
+    list.querySelectorAll('[data-gs]').forEach(btn=>btn.onclick=()=>{ if(btn.disabled)return; if(doContributeOffer(+btn.dataset.gs)) list.querySelectorAll('[data-gs]').forEach(b=>b.disabled=true); });
     return; }
   list.innerHTML=(G.guildContribs||[]).map((o,i)=>{ const rm=o.kind==='dia'?[hudIcon('gem'),t('guild.diamonds'),G.gems||0]:(()=>{const r=RES.find(x=>x[0]===o.res);return [resIconHtml(o.res,15),r[2],G.res[o.res]||0];})();
     const afford=rm[2]>=o.cost && !guildMaxed();

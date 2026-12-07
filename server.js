@@ -4957,6 +4957,18 @@ function srvSeed(domain, ...parts){
   const h=crypto.createHmac('sha256', serverSecret()).update([domain,...parts].join('|')).digest();
   return h.readUInt32BE(0)>>>0;
 }
+/* v1508 (Phil 7 Dec 2026: "The guild should offer 3 contributions its random between resources, gold, and diamonds. Resources give more
+   contributions points then gold and diamonds gives more than resources" / "After level 3 guild it doesn't offer gold anymore" / "When you click
+   continue it randomly generates 3 new contributions"). Three offers per player, dealt from the server secret + the player's offer round
+   (u.guildOfferRound); every contribution moves to the next round, so all three are new. Guild level 1-3: gold, minerals or diamonds;
+   level 4+: minerals or diamonds. Guild exp: gold 100 < minerals 150 < diamonds 250, times Envoy's Favor (1 + 0.05 x guild level). */
+const GUILD_OFFER=Object.freeze({ gold:{cost:200,exp:100}, res:{cost:150,exp:150}, gems:{cost:20,exp:250} });
+function guildOffers(u,level){
+  const L=Math.max(1,level|0), round=Math.max(0,(u&&u.guildOfferRound)|0), kinds=L<=3?['gold','res','gems']:['res','gems'];
+  return [0,1,2].map(slot=>{ const h=srvSeed('gcontrib',u.id,round,slot), kind=kinds[h%kinds.length];
+    const o={slot,round,kind,cost:GUILD_OFFER[kind].cost,exp:Math.round(GUILD_OFFER[kind].exp*(1+L*0.05))};
+    if(kind==='res') o.res=ACADEMY_ECON.RESOURCES[(h>>>8)%ACADEMY_ECON.RESOURCES.length];
+    return o; }); }
 /* The live action channel's server half. Kept next to the other authority helpers, not inside the
    websocket block, so the campaign routes can read the accepted list without reaching into it. */
 /* v275 (§2 P0) — THE ACTION CHANNEL HAS ITS OWN BUDGET.
@@ -13130,7 +13142,7 @@ async function api(req,res,url){
         foe:{ name:iAmA?war.bName:war.aName, pts:foePts, npc:war.npc },
         champs, attemptsLeft:Math.max(0,WAR_ATT-usedToday), yourPower:serverTeamPower(me.team, me),
         winning: youPts>=foePts, log:(war.log||[]).slice(-30) }; }
-    if(p==='/api/guild/mine'){ if(me&&rateLimited(req,'guildMine:'+me.id,Math.round(30*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #6) */ const g=myGuild(); return send(res,200,{ guild: g?guildView(g):null }); }
+    if(p==='/api/guild/mine'){ if(me&&rateLimited(req,'guildMine:'+me.id,Math.round(30*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #6) */ const g=myGuild(); return send(res,200,{ guild: g?guildView(g):null, contrib: (g&&me)?guildOffers(me,g.level||1):undefined }); }   /* v1508: the player's 3 contribution offers */
     if(p==='/api/guild/browse'){ const q=(url.searchParams.get('q')||'').toLowerCase().trim();
       const list=Object.values(DB.guilds)
         .filter(g=> !q || (g.name||'').toLowerCase().includes(q))
@@ -13297,7 +13309,7 @@ async function api(req,res,url){
       // FIXED amount and caps contributions per player per day; the client no longer sets the amount.
       // NOTE: GUILD_CONTRIB_EXP / GUILD_CONTRIB_DAILY are a balance placeholder — tune in the economy
       // pass (real fix = deduct an owned server-side resource, Phase 2). -PR review
-      const GUILD_CONTRIB_EXP=100, GUILD_CONTRIB_DAILY=20;
+      const GUILD_CONTRIB_EXP=100, GUILD_CONTRIB_DAILY=10;   /* v1508 Phil 7 Dec: "You can only do 10 per day" (was 20) */
       const GUILD_CONTRIB_GOLD=200;   /* test_arena_guild_harden matches this line against the client's GUILD_CONTRIB */
       /* v992 (4 Oct Guild audit #5): ONE durable commit of the player's gold + daily count and the guild's exp / level / log - a
          failed save answers 503 with nothing moved. v241: a contribution SPENDS 200 ledger gold; v979 the reply carries the ledger;
@@ -13309,18 +13321,29 @@ async function api(req,res,url){
         if(!du.guildContrib || du.guildContrib.day!==_dk) du.guildContrib={day:_dk,n:0};
         if(du.guildContrib.n>=GUILD_CONTRIB_DAILY) return { ok:false, capped:true, guild:guildView(gg) };
         if((gg.level||1)>=GMAXLVL) return {ok:false,error:'Your guild is at max level.'};
-        const led=ensureLedger(du);
-        if((led.gold|0)<GUILD_CONTRIB_GOLD) return {ok:false,error:'Contributing costs '+GUILD_CONTRIB_GOLD+' gold.'};
-        led.gold-=GUILD_CONTRIB_GOLD; ledTx(du,'guild-contribute',{gold:-GUILD_CONTRIB_GOLD});
+        const led=ensureLedger(du), offers=guildOffers(du,gg.level||1);
+        /* v1508: the player picks one of the 3 offers (slot + round from /api/guild/mine). A changed round (another device, a level-up
+           that dropped gold) answers with the current offers and nothing spent. */
+        const slot=Number(b.slot), o=(Number.isInteger(slot)&&slot>=0&&slot<3)?offers[slot]:null;
+        if(!o) return {ok:false,error:'Pick a contribution.',contrib:offers};
+        if(b.round!=null&&Number(b.round)!==o.round) return {ok:false,stale:true,error:'These contributions changed - pick again.',contrib:offers};
+        if(o.kind==='gold'){ if((led.gold|0)<o.cost) return {ok:false,error:'Contributing costs '+o.cost+' gold.',contrib:offers};
+          led.gold-=o.cost; ledTx(du,'guild-contribute',{gold:-o.cost}); }
+        else if(o.kind==='gems'){ if((led.gems|0)<o.cost) return {ok:false,error:'Contributing costs '+o.cost+' diamonds.',contrib:offers};
+          led.gems-=o.cost; ledTx(du,'guild-contribute',{gems:-o.cost}); }
+        else { const A=ensureAcad(du); A.res=A.res||{}; acadCollect(A,Date.now()); const have=Math.max(0,Math.floor(Number(A.res[o.res])||0));
+          if(have<o.cost) return {ok:false,error:'Contributing costs '+o.cost+' '+o.res+'.',contrib:offers};
+          A.res[o.res]=have-o.cost; ledTx(du,'guild-contribute',{[o.res]:-o.cost}); }
+        du.guildOfferRound=((du.guildOfferRound|0)+1);   /* Phil: "When you click continue it randomly generates 3 new contributions" */
         du.guildContrib.n++;
         /* v1210 (22 Oct 2026, Phil: "Yes make it"): Envoy's Favor is real. The Embassy promised +5% contribution exp per guild
            level (client embassyContribMul) but the server always added a flat 100 (ChatGPT's second-pass audit). Same formula
            and level as the client shows; like War Spoils (server 8699) it counts from guild level 1. */
-        gg.exp=(gg.exp||0)+Math.round(GUILD_CONTRIB_EXP*(1+(gg.level||1)*0.05));
+        gg.exp=(gg.exp||0)+o.exp;   /* v1508: the offer's exp (gold 100 / minerals 150 / diamonds 250, x Envoy's Favor, the same formula as v1210) */
         while((gg.level||1)<GMAXLVL && gg.exp>=gExpNeed(gg.level||1)){ gg.exp-=gExpNeed(gg.level||1); gg.level=(gg.level||1)+1;
           gg.log=gg.log||[]; gg.log.push({sys:1,tx:'The guild reached Level '+gg.level+'!',t:Date.now()}); guildLogCap(gg); }
         if((gg.level||1)>=GMAXLVL) gg.exp=0;
-        return { ok:true, guild:guildView(gg), ledger:ledgerView(du) };
+        return { ok:true, guild:guildView(gg), ledger:ledgerView(du), contrib:guildOffers(du,gg.level||1), gave:o, res:Object.assign({},(ensureAcad(du).res||{})) };
       },{fields:['guilds']});
       return send(res, out&&out.storageFailed?503:((out&&(out.ok||out.capped))?200:400), out); }
 

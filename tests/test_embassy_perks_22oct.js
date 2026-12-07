@@ -10,21 +10,22 @@ let fail = 0, n = 0;
 const check = (ok, what) => { n++; if (!ok) { fail++; console.log('FAIL: ' + what); } };
 
 // 1) contribution exp: the server pays what the Embassy and the Contribute button promise, at every guild level
-const line = srv.split('\n').find(l => /gg\.exp=\(gg\.exp\|\|0\)\+/.test(l));
-check(!!line, 'server contribution exp line not found');
-const rhs = line ? line.replace(/^\s*gg\.exp=/, '').replace(/;\s*$/, '') : '0';
+// v1508: the exp is the offer's (gold 100 / minerals 150 / diamonds 250) x (1 + 0.05 x guild level), dealt by guildOffers and added as o.exp
+const line = srv.split('\n').find(l => /exp:Math\.round\(GUILD_OFFER\[kind\]\.exp\*\(1\+L\*[\d.]+\)\)/.test(l));
+check(!!line, 'server guildOffers exp formula not found');
+check(/gg\.exp=\(gg\.exp\|\|0\)\+o\.exp;/.test(srv), 'the contribution does not add the offer exp');
+const srvMul = line ? line.match(/exp:Math\.round\(GUILD_OFFER\[kind\]\.exp\*\((1\+L\*[\d.]+)\)\)/)[1] : null;
 const clientMul = (html.match(/function embassyContribMul\(\)\{ return G\.guild \? (1\+guildLevel\(\)\*[\d.]+) : 1; \}/) || [])[1];
 check(!!clientMul, 'client embassyContribMul not found');
 let worst = null;
-for (let L = 1; L <= 20 && clientMul && line; L++) {
-  const got = Function('GUILD_CONTRIB_EXP', 'gg', 'return ' + rhs)(100, { level: L, exp: 0 });
-  const promised = Math.round(100 * Function('guildLevel', 'return ' + clientMul)(() => L));
-  if (got !== promised && !worst) worst = 'guild level ' + L + ': server adds ' + got + ', the Embassy promises ' + promised;
+for (let L = 1; L <= 20 && clientMul && srvMul; L++) for (const base of [100, 150, 250]) {
+  const got = Math.round(base * Function('L', 'return ' + srvMul)(L));
+  const promised = Math.round(base * Function('guildLevel', 'return ' + clientMul)(() => L));
+  if (got !== promised && !worst) worst = 'guild level ' + L + ' base ' + base + ': server adds ' + got + ', the Embassy promises ' + promised;
 }
 check(!worst, 'contribution exp mismatch - ' + worst);
-const EN = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'lang', 'en.json'), 'utf8'));   // v1271 LANGUAGES step 2: t('guild.plus_exp',{n}) = "+{n} guild exp"
-check(/\+\$\{Math\.round\(GUILD_CONTRIB\.exp\*embassyContribMul\(\)\)\} guild exp/.test(html)
-  || (/t\('guild\.plus_exp',\{n:Math\.round\(GUILD_CONTRIB\.exp\*embassyContribMul\(\)\)\}\)/.test(html) && EN['guild.plus_exp'] === '+{n} guild exp'), 'the Contribute button does not show the Embassy-boosted exp');
+const EN = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'lang', 'en.json'), 'utf8'));
+check(/t\('guild\.plus_exp',\{n:o\.exp\}\)/.test(html) && EN['guild.plus_exp'] === '+{n} guild exp', 'the Contribute rows do not show the server offer exp');
 
 // 2) max stamina: the client shows the server's own max (59 + player level) for a guild member at every level
 check(!/embassyStamBonus/.test(html), 'embassyStamBonus still in the client');
