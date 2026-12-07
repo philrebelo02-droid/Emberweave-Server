@@ -51,13 +51,13 @@ const stocks=(db,a)=>db.users[a.id].led.acad.res;
   const expected={iron:40,crystal:35,silver:0,coal:10};
   assert(p.ok&&p.won&&p.replay,JSON.stringify(p).slice(0,250));assert.equal(p.wallPct,92);
   assert.deepEqual(p.loot.plunder,expected,'an 8-point hit takes 4% of each mineral');
-  assert.equal(p.loot.gold,400);assert.equal(p.loot.guildCoins,40);
+  assert.equal(p.loot.gold,0);assert.equal(p.loot.guildCoins,0,'v1508 Phil: a player castle pays only minerals');
   assert.deepEqual(await settle(m,'hit1'),p);
   assert.deepEqual(await settle(m,'hit1-late'),p,'different request id also replays the march receipt');
   const db=disk();
   assert.deepEqual(stocks(db,a),expected);assert.deepEqual(stocks(db,b),{iron:960,crystal:864,silver:2,coal:240});
   assert.equal(db.users[b.id].led.gold,9000);assert.equal(db.users[b.id].led.gems,800);
-  assert.equal(db.users[a.id].led.gold,9400,'only normal win pay increases gold');
+  assert.equal(db.users[a.id].led.gold,9000,'v1508: a player castle win pays no gold');
   for(const [u,sgn] of [[a,1],[b,-1]]){
     const tx=db.users[u.id].led.txs.filter(t=>t.src==='city-plunder');assert.equal(tx.length,1);
     assert.deepEqual(tx[0].d,Object.fromEntries(resources.map(k=>[k,expected[k]?expected[k]*sgn:0])));

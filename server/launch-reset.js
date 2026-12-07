@@ -16,7 +16,10 @@
      stages), no gear / glyphs / talents / dust / mail / quests / guild / world-map holdings, the default team, a new Arena rank
      after the bots. Their sessions are signed out (they sign in again with the same name and password).
    - LT- load-test accounts are removed.
-   - The 5,000 bots are made again as on a new server (ranks 1..5000, new teams and castles; a rank a dev holds is skipped).
+   - The 5,000 Arena ladder bots are made again as on a new server (ranks 1..5000, new Arena teams; a rank a dev holds is skipped).
+     They have no castle on the world map.
+   - v1508 (Phil 7 Dec: "All bot castles should be removed when launch day comes. Server will start fresh"): the world map's
+     computer-made castles are switched off for good (DB.worldBotsOff) - from launch the map holds only real players' castles.
    - Game-wide progress starts over: guilds without a dev are removed (a guild with a dev keeps only its devs), wars, tournaments,
      World Tree scores / finals / guilds, Skyfall season, rallies, sieges, mine stock, the Arena top cache, the Vault progress of every
      non-dev, team mail-to-all, and every compensation ends now (so nobody claims an old one again).
@@ -60,7 +63,8 @@ function summary(p, serverId) {
   L.push('  accounts reset to a new player: ' + p.reset.length + ' (of them ' + p.testers.length + ' test accounts, ' + p.guests + ' guests)');
   L.push('  dev accounts kept as they are: ' + p.devs.length + (p.devs.length ? ' - ' + p.devs.map(d => d.name + (d.login && d.login !== d.name ? ' (' + d.login + ')' : '')).join(', ') : ''));
   L.push('  load-test (LT-) accounts removed: ' + p.loadTest.length);
-  L.push('  bots made again: ' + p.bots + ' -> ' + 5000);
+  L.push('  Arena ladder bots made again: ' + p.bots + ' -> ' + 5000);
+  L.push('  world map bot castles: switched off (only real players castles from now on)');
   L.push('  guilds removed: ' + p.guildsRemoved + ', kept for their devs: ' + p.guildsKept.length + (p.guildsKept.length ? ' (' + p.guildsKept.map(g => g.name + ': ' + g.devs + ' dev, ' + g.others + ' others leave').join('; ') + ')' : ''));
   L.push('  game-wide progress started over: ' + (p.shared.length ? p.shared.join(', ') : '(none present)') + ', Vault progress, compensations');
   if (p.testers.length) L.push('  test accounts (reset now; removed later when PREBETA is switched off): ' + p.testers.map(t => t.name).join(', '));
@@ -102,6 +106,7 @@ function apply(DB, h, p) {
   for (const k of WIPE_SHARED) if (DB[k] !== undefined) { if (Array.isArray(DB[k])) DB[k] = []; else if (DB[k] && typeof DB[k] === 'object') DB[k] = {}; else delete DB[k]; }
   if (DB.dungeonProgress) for (const id of Object.keys(DB.dungeonProgress)) if (!devIds.has(id)) delete DB.dungeonProgress[id];
   for (const c of (Array.isArray(DB.comps) ? DB.comps : [])) if (c && (!c.until || c.until > now)) c.until = now;
+  DB.worldBotsOff = true;   // v1508: no computer-made castles on the world map after the launch reset (server.js worldBotRoster)
   DB.launchReset = { at: now, reset: rows.length, devs: p.devs.length, removed: p.loadTest.length, by: 'launch reset (v1490)' };
   return { reset: rows.length, devs: p.devs.length, removed: p.loadTest.length, bots: h.BOT_COUNT };
 }

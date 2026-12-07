@@ -5911,13 +5911,8 @@ function rallyCastleLoot(actor,r,def,winning,at){
       if(loot.gold||loot.guildCoins)ledTx(actor,'world-bot-march',{gold:loot.gold,guildCoins:loot.guildCoins});
       return loot;
     }
-    const gold=400;
-    loot.gold=Math.max(0,Math.min(gold,8000-(day.gold|0),ECON_CAP.gold-led.gold));
-    loot.guildCoins=Math.max(0,Math.min(40,400-(day.coins|0),ECON_CAP.guildCoins-(led.guildCoins|0)));
-    if(loot.gold) {creditGold(actor,led,loot.gold,'city-pvp');day.gold=(day.gold|0)+loot.gold;}
-    if(loot.guildCoins) {led.guildCoins=(led.guildCoins|0)+loot.guildCoins;day.coins=(day.coins|0)+loot.guildCoins;}
-    if(loot.gold||loot.guildCoins) ledTx(actor,'city-pvp',{gold:loot.gold,guildCoins:loot.guildCoins});
-    for(const key of r.lines[0].heroIds){const h=led.hero[key];if(h)h.xp=Math.min(99000000,(h.xp||0)+50);}
+    /* v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a won hit on a player's castle pays only the
+       mineral plunder below - no gold, no guild coins, no hero XP. */
   }
   if(real){
     const hit={drop:0};
@@ -6526,6 +6521,7 @@ function worldTreeRun(actor,action,payload,now=Date.now(),receiptKey=null){
 }
 
 function worldBotRoster(u,regionKey){
+  if(DB.worldBotsOff) return [];   /* v1508 (Phil 7 Dec: "All bot castles should be removed when launch day comes"): set by the launch reset */
   const loc=worldLocation(u),host=loc&&simHost();
   if(!host||!WORLD_LOCATION.REGION_KEYS.includes(regionKey)) return [];
   if(typeof worldCityRowsRefresh!=='function'){   // span tests run this function alone: the original live scan
@@ -11975,12 +11971,9 @@ async function api(req,res,url){
            nothing. Before, it paid full loot + hero XP every time, so after one real win a whole guild could farm the fallen castle risk-free
            (20 attacks a day each). The win and the war mail are unchanged. */
         if(won&&!defSnaps.length) loot={gold:0,guildCoins:0,undefended:true};
-        if(won&&defSnaps.length){ const g=Math.min(400, Math.max(0,8000-me.pvpDay.gold),Math.max(0,ECON_CAP.gold-led.gold));
-          if(g>0){ creditGold(me,led,g,'city-pvp'); me.pvpDay.gold+=g; paidGold=g; loot={gold:g}; } else loot={gold:0};
-          const c=Math.min(40, Math.max(0,400-(me.pvpDay.coins|0)),Math.max(0,ECON_CAP.guildCoins-(led.guildCoins|0)));
-          if(c>0){ led.guildCoins=(led.guildCoins|0)+c; me.pvpDay.coins=(me.pvpDay.coins|0)+c; paidCoins=c; }
-          loot.guildCoins=c;
-          for(const k of ids){ const h=led.hero[k]||(led.hero[k]={xp:0,stars:(SIM.HERO_BASE[k]||{}).stars||1,pips:0}); h.xp=Math.min(99000000,h.xp+50); } }
+        /* v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a won hit pays only the mineral plunder
+           below - no gold, no guild coins, no hero XP. */
+        if(won&&defSnaps.length) loot={gold:0,guildCoins:0};
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
         const hit={drop:0}; let wallFell=null;
         if(won&&!d.isNpc){ wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me),me.name,march.depart,hit); }

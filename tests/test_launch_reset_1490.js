@@ -93,6 +93,7 @@ function norm(v, k) {
     ok(canon(a.users[D.id]) === devBefore, 'the dev account is exactly as before (every field)');
     ok(!a.users[L.id] && !Object.values(a.users).some(u => /^LT-/.test(u.name)), 'the LT- load-test account is removed');
     const bots = Object.values(a.users).filter(u => u.isNpc);
+    ok(a.worldBotsOff === true, 'v1508 Phil 7 Dec: the world map bot castles are switched off by the launch reset');
     ok(bots.length === 5000 && a.users.bot_7.rank === 8 && new Set(bots.map(b => b.rank)).size === 5000, '5,000 bots again, ranks 1..5000 (bot_7 back at 8)');
     ok(!a.guilds.G1 && a.guilds.G2 && a.guilds.G2.members.join() === D.id && a.guilds.G2.leader === D.id && !a.guilds.G2.reqs.length, 'players-only guild gone; the dev guild keeps only the dev (now its leader)');
     ok(Object.keys(a.wars || {}).length === 0 && !a.dungeonProgress[P.id] && a.dungeonProgress[D.id] && a.comps[0].until <= Date.now(), 'wars empty, the player Vault progress gone (dev kept), the compensation ended');
