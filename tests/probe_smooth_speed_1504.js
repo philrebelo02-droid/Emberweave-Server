@@ -14,6 +14,9 @@ const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
 const PLATES=['campaign','dungeon','arena','well','forge','tech','wishing','market','shadymarket','cauldron','rankings','guild','skyisland','wall','watchtower','temple'];
 const SCREENS=['heroesPanel','quest','mail','account','settings','world','glossary'];
 const SIZES=[H.SIZES.phone,H.SIZES.desktop];
+/* EW_PART=k/N: this run measures every N-th screen (k-th share) so N hosts run at once; part 1 also times the battle start */
+const PART=(/^(\d+)\/(\d+)$/.exec(process.env.EW_PART||'')||[0,1,1]).slice(1).map(Number);
+const MINE=(w,i)=>(i%PART[1])===PART[0]-1;
 
 /* page side: watch DOM changes + long tasks, mark the tap time, resolve when quiet */
 const ARM=()=>{ window._sp={t0:0,firstFrame:0,lastAct:0,long:[]};
@@ -60,19 +63,19 @@ async function battleStart(pg,S){ await home(pg);
       const t0=Date.now(); pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch}); await H.prep(pg);
       await pg.waitForFunction(()=>typeof state!=='undefined'&&state==='home',null,{timeout:120000}).catch(()=>{});
       const load=Date.now()-t0; console.log('SPEED '+S.tag+' | cold load -> home | '+load+'ms'); rows.push({S:S.tag,what:'cold load',settle:load});
-      for(const w of PLATES.concat(SCREENS)){
+      for(const w of PLATES.concat(SCREENS).filter(MINE)){
         for(const pass of ['first','again']){
           try{ const r=await openTimed(pg,S,w); console.log('SPEED '+S.tag+' | '+w+' ('+pass+', '+r.how+') | '+fmt(r)); rows.push(Object.assign({S:S.tag,what:w+' '+pass},r)); }
           catch(e){ console.log('SPEED '+S.tag+' | '+w+' ('+pass+') | FAILED '+String(e.message||e).slice(0,160)); }
         }
       }
-      try{ const b=await battleStart(pg,S);
+      if(PART[0]===1) try{ const b=await battleStart(pg,S);
         console.log('SPEED '+S.tag+' | stage popup | '+fmt(b.modal)); console.log('SPEED '+S.tag+' | team screen | '+fmt(b.team)); console.log('SPEED '+S.tag+' | Start -> fight on screen | '+b.fight+'ms');
         rows.push(Object.assign({S:S.tag,what:'stage popup'},b.modal),Object.assign({S:S.tag,what:'team screen'},b.team),{S:S.tag,what:'battle start',settle:b.fight}); }
       catch(e){ console.log('SPEED '+S.tag+' | battle start | FAILED '+String(e.message||e).slice(0,160)); }
       await pg._ctx.close().catch(()=>{}); pg=null;
     }
-    C.ok(rows.length>20,'the probe measured '+rows.length+' screens');
+    C.ok(rows.length>=4,'the probe measured '+rows.length+' screens');
     console.log('\nSPEED SUMMARY - slowest settle first');
     for(const r of rows.slice().sort((a,b)=>b.settle-a.settle).slice(0,25)) console.log('  '+String(r.settle).padStart(6)+'ms settle'+(r.longMax!=null?'  worst long task '+r.longMax+'ms':'')+(r.input!=null?'  input '+r.input+'ms':'')+'  '+r.S+' | '+r.what);
     console.log('\nSPEED SUMMARY - worst blocked taps (long task) first');

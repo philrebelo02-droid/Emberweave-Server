@@ -805,6 +805,12 @@ node tests/screen_lockdown_well.js || FAILED=1
 note "screen_lockdown_hud.js (lockdown 26 Nov round 4, needs playwright: Hub HUD - Commander group top-left, currency row left of MENU, 17 building tap boxes probed + tapped, chat bar snug bottom-left, MENU fits short phones, Heroes / hero pop-outs centred with a 4-side frame, Floating Isle fills the screen, hero loading cards (campaign + versus), Fold / tablet fit of town, map, pop-out and battle)"
 node tests/screen_lockdown_hud.js || FAILED=1
 note "screen_ult_card_press_1501.js (v1501 tester A P4, needs playwright: the whole battle hero card takes the ult press - phone, Fold, desktop; control with no energy)"
+EW_PART=1/6 node tests/probe_smooth_speed_1504.js || FAILED=1
+EW_PART=2/6 node tests/probe_smooth_speed_1504.js || FAILED=1
+EW_PART=3/6 node tests/probe_smooth_speed_1504.js || FAILED=1
+EW_PART=4/6 node tests/probe_smooth_speed_1504.js || FAILED=1
+EW_PART=5/6 node tests/probe_smooth_speed_1504.js || FAILED=1
+EW_PART=6/6 node tests/probe_smooth_speed_1504.js || FAILED=1
 node tests/screen_ult_card_press_1501.js || FAILED=1
 note "screen_lockdown_account_hud.js (lockdown 26 Nov round 4, needs playwright: painted theme + header boxes on every menu screen, pop-out and building, framed hero/quest/mail/diamond/sign-in cards, quest/mail/sign-in state glows, building main screens + Temple stage, sign-in gate + Terms centred and gold-framed at 5 sizes, Settings Account Google/Facebook panels, Glossary all creatures face crop + card backgrounds)"
 node tests/screen_lockdown_account_hud.js || FAILED=1
