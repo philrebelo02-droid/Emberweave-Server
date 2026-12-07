@@ -278,6 +278,7 @@
 "skyfall.driven_back":"Tu línea ha sido rechazada.",
 "skyfall.guild_wins":"¡TU GREMIO GANA EL ENFRENTAMIENTO!",
 "skyfall.claim_coins":"+{n} monedas ({tier})",
+"skyfall.tier_participant":"Participante",
 "skyfall.claim_failed":"Fallo al reclamar.",
 "skyfall.a_defender":"un defensor",
 "skyfall.a_commander":"un comandante",

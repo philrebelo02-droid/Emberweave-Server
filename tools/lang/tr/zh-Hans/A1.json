@@ -278,6 +278,7 @@
 "skyfall.driven_back":"你的队伍被击退了。",
 "skyfall.guild_wins":"你的公会赢得了比赛！",
 "skyfall.claim_coins":"+{n} 币（{tier}）",
+"skyfall.tier_participant":"参赛者",
 "skyfall.claim_failed":"领取失败。",
 "skyfall.a_defender":"一名防守者",
 "skyfall.a_commander":"一名指挥官",

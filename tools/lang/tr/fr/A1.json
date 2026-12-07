@@ -278,6 +278,7 @@
 "skyfall.driven_back":"Votre ligne a été repoussée.",
 "skyfall.guild_wins":"VOTRE GUILDE REMPORTE LE MATCH !",
 "skyfall.claim_coins":"+{n} pièces ({tier})",
+"skyfall.tier_participant":"Participant",
 "skyfall.claim_failed":"Échec de la récupération.",
 "skyfall.a_defender":"un défenseur",
 "skyfall.a_commander":"un commandant",

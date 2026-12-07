@@ -278,6 +278,7 @@
 "skyfall.driven_back":"あなたの隊列は押し返されました。",
 "skyfall.guild_wins":"あなたのギルドが試合に勝利！",
 "skyfall.claim_coins":"コイン+{n}（{tier}）",
+"skyfall.tier_participant":"参加者",
 "skyfall.claim_failed":"受け取りに失敗しました。",
 "skyfall.a_defender":"防衛者",
 "skyfall.a_commander":"指揮官",

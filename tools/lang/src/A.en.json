@@ -278,6 +278,7 @@
 "skyfall.driven_back":"Your line was driven back.",
 "skyfall.guild_wins":"YOUR GUILD WINS THE MATCH!",
 "skyfall.claim_coins":"+{n} coins ({tier})",
+"skyfall.tier_participant":"Participant",
 "skyfall.claim_failed":"Claim failed.",
 "skyfall.a_defender":"a defender",
 "skyfall.a_commander":"a commander",

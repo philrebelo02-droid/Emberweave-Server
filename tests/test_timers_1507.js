@@ -42,4 +42,12 @@ let P=0,F=0; const ck=(n,c,x)=>{ if(c){P++;console.log('  ok   '+n);} else {F++;
   ck('Servers 2,4 next Skyfall sign-up is Sat 12 Dec; Servers 1,3,5 Sat 19 Dec', new Date(C1.nextRegistration(now)).toISOString()==='2026-12-12T07:00:00.000Z'&&new Date(C.nextRegistration(now)).toISOString()==='2026-12-19T07:00:00.000Z');
   ck('the server picks a week later only on Servers 2 and 4, and tells the client', srv.includes("return (id==='2'||id==='4')?1:0;")&&srv.includes(".withWeekOffset(SKYFALL_WEEK_OFFSET);")&&srv.includes('cycleDays:14, weekOffset:SKYFALL_WEEK_OFFSET,'));
   ck('the in-game Skyfall calendar uses the server week and a fresh copy of the calendar file', src.includes("calendar=_gwc.withWeekOffset?_gwc.withWeekOffset(t.weekOffset|0):_gwc")&&src.includes('guild-war-calendar.js?v=gw2-week-offset-1507')); }
+// 5) Audit 06 #116: the Skyfall coins banner showed the raw tier id ("+300 Münzen (participant)"). It now shows the tier in the player's language.
+{ ck('the claim banner passes a translated tier, never the raw id', src.includes("tier:t(r.tier==='champion'||r.tier==='finalist'?'skyreward.'+r.tier:'skyfall.tier_participant')")&&!src.includes('{n:r.amount,tier:r.tier}'));
+  const V=JSON.parse(src.match(/EW_LANG_V=(\{[^}]*\})/)[1]); let miss=[], same=[];
+  for(const c of Object.keys(V)){ const pk=JSON.parse(fs.readFileSync(path.join(ROOT,'lang',c+'.json'),'utf8'));
+    for(const k of ['skyfall.tier_participant','skyreward.champion','skyreward.finalist']) if(!pk[k]) miss.push(c+':'+k);
+    if(c!=='en'&&c!=='fr'&&pk['skyfall.tier_participant']==='Participant') same.push(c); }
+  ck('every language has the three tier words, translated', miss.length===0&&same.length===0, miss.concat(same).join(','));
+  ck('inline English has the participant word', /"skyfall\.tier_participant":"Participant"/.test(src)); }
 console.log('test_timers_1507.js: '+P+' passed, '+F+' failed'); process.exit(F?1:0);

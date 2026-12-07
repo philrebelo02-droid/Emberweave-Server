@@ -278,6 +278,7 @@
 "skyfall.driven_back":"แถวของคุณถูกตีถอยกลับ",
 "skyfall.guild_wins":"กิลด์ของคุณชนะการแข่งขัน!",
 "skyfall.claim_coins":"+{n} เหรียญ ({tier})",
+"skyfall.tier_participant":"ผู้เข้าร่วม",
 "skyfall.claim_failed":"รับไม่สำเร็จ",
 "skyfall.a_defender":"ผู้ป้องกันคนหนึ่ง",
 "skyfall.a_commander":"ผู้บัญชาการคนหนึ่ง",

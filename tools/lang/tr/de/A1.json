@@ -278,6 +278,7 @@
 "skyfall.driven_back":"Deine Linie wurde zurückgedrängt.",
 "skyfall.guild_wins":"DEINE GILDE GEWINNT DAS MATCH!",
 "skyfall.claim_coins":"+{n} Münzen ({tier})",
+"skyfall.tier_participant":"Teilnehmer",
 "skyfall.claim_failed":"Abholen fehlgeschlagen.",
 "skyfall.a_defender":"ein Verteidiger",
 "skyfall.a_commander":"ein Kommandant",

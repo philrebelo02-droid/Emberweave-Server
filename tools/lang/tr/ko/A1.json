@@ -278,6 +278,7 @@
 "skyfall.driven_back":"전열이 밀려났습니다.",
 "skyfall.guild_wins":"우리 길드가 승리했습니다!",
 "skyfall.claim_coins":"코인 +{n}({tier})",
+"skyfall.tier_participant":"참가자",
 "skyfall.claim_failed":"수령 실패.",
 "skyfall.a_defender":"방어자",
 "skyfall.a_commander":"지휘관",

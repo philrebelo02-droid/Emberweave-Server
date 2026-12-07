@@ -278,6 +278,7 @@
 "skyfall.driven_back":"Ваш отряд отброшен.",
 "skyfall.guild_wins":"ВАША ГИЛЬДИЯ ПОБЕДИЛА В МАТЧЕ!",
 "skyfall.claim_coins":"+{n} монет ({tier})",
+"skyfall.tier_participant":"Участник",
 "skyfall.claim_failed":"Не удалось забрать.",
 "skyfall.a_defender":"защитник",
 "skyfall.a_commander":"командир",

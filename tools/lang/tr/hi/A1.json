@@ -279,6 +279,7 @@
 "skyfall.driven_back":"आपका दल पीछे धकेल दिया गया।",
 "skyfall.guild_wins":"आपकी गिल्ड ने मुकाबला जीता!",
 "skyfall.claim_coins":"+{n} सिक्के ({tier})",
+"skyfall.tier_participant":"प्रतिभागी",
 "skyfall.claim_failed":"लेना विफल रहा।",
 "skyfall.a_defender":"एक रक्षक",
 "skyfall.a_commander":"एक सेनापति",

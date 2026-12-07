@@ -278,6 +278,7 @@
 "skyfall.driven_back":"Hattın geri püskürtüldü.",
 "skyfall.guild_wins":"LONCAN MAÇI KAZANDI!",
 "skyfall.claim_coins":"+{n} para ({tier})",
+"skyfall.tier_participant":"Katılımcı",
 "skyfall.claim_failed":"Alma başarısız.",
 "skyfall.a_defender":"bir savunucu",
 "skyfall.a_commander":"bir komutan",
