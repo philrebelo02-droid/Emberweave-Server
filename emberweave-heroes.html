@@ -35195,7 +35195,9 @@ function renderHeroList(){ try{ setTimeout(()=>ftutCheck('heroesPanel'),350); }c
   r.appendChild(sortBar);
   const pass=k=>(heroClassF==='all' || (HERO_TYPES[k]||{}).role===heroClassF) && (heroRarF==='all' || heroRarity(k)===heroRarF) && (heroElemF==='all' || affElemOf(k)===heroElemF);   // v655 filters (+ v1376 element)
   // owned/summoned heroes first (by the chosen sort), then locked heroes (closest-to-summon first)
-  const sv=(k)=> heroSort==='level'?heroLevel(k) : heroSort==='stars'?(heroStars(k)*100+starPips(k)) : heroPower(k);
+  /* v1504 smooth: each hero's power is worked out once per list build (the sort used to redo it on every compare) */
+  const _pwM=new Map(), pw=k=>{ let v=_pwM.get(k); if(v===undefined){ v=heroPower(k); _pwM.set(k,v); } return v; };
+  const sv=(k)=> heroSort==='level'?heroLevel(k) : heroSort==='stars'?(heroStars(k)*100+starPips(k)) : pw(k);
   // 27 Aug (Phil): three groups, always in this order — the heroes you own, then the ones you can
   // summon RIGHT NOW, then everyone still short of fragments (closest first).
   const own=k=>!!(G.unlocked&&G.unlocked[k]);
@@ -35213,8 +35215,6 @@ function renderHeroList(){ try{ setTimeout(()=>ftutCheck('heroesPanel'),350); }c
     const card=document.createElement('div'); card.className='hero-card hc-tile'+(!unlocked?' locked':'')+(summonReady?' summon-ready':'')+(myth?' mythic':'');
     card.dataset.heroKey=key;
     const lockedLine = canSummon(key) ? '<span style="color:#5ee89b;font-weight:800">'+uiIcon('sparkle-new')+' '+ewT('herolist.summon')+'</span>' : (fragCard(key,14)+' '+heroFrag(key)+'/'+summonCost(key));
-    // Total Power sits ABOVE the portrait (owned only); a matching spacer keeps locked-hero portraits aligned.
-    const powerLine = unlocked ? `<div style="font-size:9.5px;font-weight:800;color:#ffd45e;line-height:1.1">${statusIcon('attack')} ${ewT('herolist.total_power',{n:heroPower(key).toLocaleString()})}</div>` : '<div style="height:12px"></div>';
     // mythicals show the purple MYTHICAL banner on the card (falls back to a text tag if the art isn't built in)
     const _mbStyle='width:96%;max-width:150px;height:auto;display:block;margin:-1px auto -3px';
     const mythBnr = (MYTHICAL_BANNER && isAssetRef(MYTHICAL_BANNER))
@@ -35238,7 +35238,7 @@ function renderHeroList(){ try{ setTimeout(()=>ftutCheck('heroesPanel'),350); }c
     card.innerHTML=`<div class="hc-imgwrap${RARITY_READY?' rb':''}">${portImg}${ascFrameHtml(key,{stars:true,banner:RARITY_READY})}${unlocked?`<span class="hc-lv">${ewT('hero.lv',{n:heroLevel(key)})}</span>`:''}</div>
         <div class="hc-info">
           ${RARITY_READY?'':`<div class="hc-name${myth?' hc-mythn':''}">${t.name}</div>`}
-          <div class="hc-sub">${unlocked?`${statusIcon('attack')} ${heroPower(key).toLocaleString()}`:lockedLine}</div>
+          <div class="hc-sub">${unlocked?`${statusIcon('attack')} ${pw(key).toLocaleString()}`:lockedLine}</div>
           ${affBadgesHTML(key,'afbRow')}
         </div>`;
     card._pick=()=>{ detailHero=key; popoutScreen('heroDetail'); };
