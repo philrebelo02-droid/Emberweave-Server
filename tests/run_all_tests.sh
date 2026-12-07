@@ -461,6 +461,8 @@ note "test_rim_breaker_tooltip_1498.js (Rim Breaker shows its wheel throw range)
 node tests/test_rim_breaker_tooltip_1498.js || FAILED=1
 note "test_nox_lock_tooltip.js (Nox reads the applied lock duration)"
 node tests/test_nox_lock_tooltip.js || FAILED=1
+note "test_tooltips_1500.js (v1500 hero cards print the numbers the fight applies: KonWu, Grimsby, Grosk, Mellan, Orryn, Nox, Maren, Meridian, Mirelle, Nerisse, Oakmir, Pellucid, Pyroclast, Hurne, Aldren, Lysara, Kharos, Iver, Joss, monster slow by level; new templates in every pack)"
+node tests/test_tooltips_1500.js || FAILED=1
 note "test_gruel_anim_nine.js (v1103: Gruel's nine approved animations - sheets on disk, grids fit, timing, kit unchanged; control: a broken copy fails)"
 node tests/test_gruel_anim_nine.js || FAILED=1
 note "test_grosk_anim_eight.js (v1112: Grosk's eight approved animations - sheets, grids, Hammer Fists punches at full extension 1.083/2.0/2.833 s, Croc Drop slam on the landing 2.833 s; controls: the instant flurry and a broken grid fail)"
