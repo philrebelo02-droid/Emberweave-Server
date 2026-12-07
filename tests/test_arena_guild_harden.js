@@ -38,7 +38,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   // level 14, vael owned, stage 2 three-starred, a level-7 guild and a level-1 guild member
   await editDB((db,u)=>{ u.led.px=1000; u.led.unlocked.vael=true; u.led.hero.vael=u.led.hero.vael||{xp:0,stars:1,pips:0}; u.led.gold=5000; u.led.stam={v:999,t:Date.now()}; u._arenaOffer=[{id:oppId,t:Date.now()}];   /* v1078: an offered opponent */
     u.led.camp=u.led.camp||{}; u.led.camp.cleared=5; u.led.camp.stars=Object.assign({},u.led.camp.stars,{2:3}); u.team=['vael'];
-    db.guilds=db.guilds||{}; db.guilds.gmax={id:'gmax',name:'Max Guild',members:[id],level:7,exp:0}; u.guildId='gmax'; });
+    db.guilds=db.guilds||{}; db.guilds.gmax={id:'gmax',name:'Max Guild',members:[id],level:8,exp:0};   /* v1508: max guild level 8 (Phil 7 Dec) */ u.guildId='gmax'; });
 
   // Arena at level 14
   const self=await call('/api/arena/start',{oppId:id,requestId:'ar-self'});   /* v1450: the opponent is checked when the fight starts */
@@ -52,7 +52,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   ok(dc2.data.ok===true,'arena daily claim pays at level 14 ('+(dc2.data.error||'ok')+')');
 
   // Contribute at max guild level
-  const c0=await led(); const cm=await call('/api/guild/contribute',{});
+  const c0=await led(); const cm=await call('/api/guild/contribute',{slot:0});
   const c1=await led();
   ok(/max level/.test(cm.data.error||'')&&c1.gold===c0.gold,'contributing at max guild level is refused, no gold taken ('+(cm.data.error||JSON.stringify(cm.data).slice(0,80))+', gold '+c0.gold+' -> '+c1.gold+')');
 
@@ -66,7 +66,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   ok(h2-h1===h1-h0,'five copies of Vael earn the same hero XP as one ('+(h1-h0)+' vs '+(h2-h1)+')');
 
   // Raid: a level-1 guild
-  await editDB((db,u)=>{ db.guilds.graid={id:'graid',name:'Raid Guild',members:[id],level:1,exp:0}; u.guildId='graid'; });
+  await editDB((db,u)=>{ db.guilds.graid={id:'graid',name:'Raid Guild',members:[id],level:1,exp:0}; u.guildId='graid'; u.led.gold=Math.max(u.led.gold|0,5000); u.led.gems=Math.max(u.led.gems|0,500); u.led.acad=Object.assign({lv:{academy:0},learn:{},incAt:Date.now()},u.led.acad||{},{res:{iron:5000,crystal:5000,silver:5000,coal:5000}}); });   /* v1508: enough of every donation kind */
   const rs=await call('/api/guild/raid/start',{heroIds:['vael'],requestId:'rs-1'});
   ok(rs.data.ok===true&&rs.data.attemptId,'raid fight starts ('+(rs.data.error||'ok')+')');
   const rr=await call('/api/guild/raid/resolve',{attemptId:rs.data.attemptId,inputLog:[null,null],dmg:999999999,requestId:'rr-1'});
@@ -83,8 +83,11 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   const srcS=fs.readFileSync(path.join(root,srvFile),'utf8'), srcC=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
   const gcm=srcC.match(/const GUILD_CONTRIB=\{gold:(\d+), exp:(\d+)\}/), sg=srcS.match(/const GUILD_CONTRIB_GOLD=(\d+)/), se=srcS.match(/GUILD_CONTRIB_EXP=(\d+)/);
   ok(gcm&&sg&&se&&+gcm[1]===+sg[1]&&+gcm[2]===+se[1],'the page offers what the server charges and grants ('+(gcm?gcm[1]+'/'+gcm[2]:'no GUILD_CONTRIB')+' vs '+(sg&&sg[1])+'/'+(se&&se[1])+')');
-  const k0=await led(); const kc=await call('/api/guild/contribute',{});
-  ok(kc.data.guild&&kc.data.ledger&&kc.data.ledger.gold===k0.gold-200,'a contribution reply carries the ledger with 200 gold gone ('+(kc.data.error||(kc.data.ledger?k0.gold+' -> '+kc.data.ledger.gold:'no ledger'))+')');
+  /* v1508 (Phil 7 Dec): one of the 3 offers from /api/guild/mine; the reply carries the ledger (gold / diamonds) or the minerals with the cost gone */
+  const k0=await led(), km=(await call('/api/guild/mine')).data, ko=km.contrib&&km.contrib[0];
+  const kc=await call('/api/guild/contribute',{slot:0,round:ko&&ko.round});
+  const spent=ko&&kc.data.ledger&&(ko.kind==='gold'?kc.data.ledger.gold===k0.gold-ko.cost:ko.kind==='gems'?kc.data.ledger.gems===k0.gems-ko.cost:!!(kc.data.res&&kc.data.res[ko.res]!=null));
+  ok(kc.data.guild&&spent,'a contribution reply carries the ledger with the offer cost gone ('+(kc.data.error||(ko?ko.kind+' '+ko.cost:'no offer'))+')');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }
   console.log('test_arena_guild_harden.js: '+pass+' checks passed, '+missed.length+' failed (server '+srvFile+')');
 } catch(e){ console.error('FAIL',e&&e.message||e); process.exitCode=1; } finally { await stop(); } })();
