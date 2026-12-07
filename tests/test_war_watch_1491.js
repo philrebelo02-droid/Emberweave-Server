@@ -68,7 +68,7 @@ const CLOCK = /^(t|ts|at|now|iat|exp|created|lastSeen|depart|arrive|home|reachAt
 const IDS = /^(id|marchId|mid|requestId|rid|key|engine|sz|wallPct|wallFell|newLoc|wallDur|wallFellAt|wall)$/;
 // v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a player castle win no longer pays gold, guild coins
 // or hero XP, so those (and the ledger rows that record them) differ from v1490 on purpose; this test is about the war-watch copy.
-const PAY = /^(gold|guildCoins|xp|txs|pvpDay|earnDay|coins)$/;
+const PAY = /^(gold|guildCoins|xp|txs|pvpDay|earnDay|coins|rev)$/;   // rev: the ledger saves fewer times with nothing to pay
 function norm(v) { if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k)) continue; o[k] = norm(v[k]); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>'; return v; }
 const digest = v => JSON.stringify(norm(v));
