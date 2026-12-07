@@ -66,5 +66,23 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
     resPrev=c.res; m={contrib:c.contrib}; }
   ok(gold4===0&&n4===30,'guild Lv 4: no gold offer in 30 offers');
   const d=disk(); ok(d.users[a.id].guildContrib.n===10,'the day count is saved (10)');
+  // 5. Phil 7 Dec 18:45: after level 8 a 4-month wait for level 9, after level 9 a 6-month wait for level 10 (max level 10)
+  const DAY=864e5, give=async(id)=>{ const mm=await req('/api/guild/mine',a), o=mm.contrib[0]; const c=await req('/api/guild/contribute',a,{slot:o.slot,round:o.round,requestId:id}); assert(c.ok,JSON.stringify(c).slice(0,200)); return c; };
+  await edit(db=>{const u=db.users[a.id];u.guildContrib={day:'x',n:0};db.guilds.gc.level=7;db.guilds.gc.exp=6999;delete db.guilds.gc.levelAt;});
+  let g=(await give('w1')).guild;
+  const at8=disk().guilds.gc.levelAt;
+  ok(g.level===8&&at8>0&&Math.abs(g.levelReadyAt-(at8+120*DAY))<5,'reaching level 8 starts a 120-day wait (levelReadyAt = reached + 120 days)');
+  await edit(db=>{db.guilds.gc.exp=999999;});
+  g=(await give('w2')).guild; ok(g.level===8,'with plenty of exp the guild stays at 8 during the 4-month wait');
+  await edit(db=>{db.guilds.gc.levelAt=Date.now()-121*DAY;});
+  g=(await give('w3')).guild; const at9=disk().guilds.gc.levelAt;
+  ok(g.level===9&&Math.abs(g.levelReadyAt-(at9+180*DAY))<5,'after the wait it reaches 9, and a 180-day wait starts');
+  await edit(db=>{db.guilds.gc.exp=999999;});
+  g=(await give('w4')).guild; ok(g.level===9,'it stays at 9 during the 6-month wait');
+  await edit(db=>{db.guilds.gc.levelAt=Date.now()-181*DAY;});
+  g=(await give('w5')).guild; ok(g.level===10&&g.levelReadyAt==null,'after 6 months it reaches 10, the max (no further wait)');
+  const r10=(await req('/api/guild/mine',a)).contrib[0], capped10=await req('/api/guild/contribute',a,{slot:r10.slot,round:r10.round,requestId:'w6'});
+  ok(!capped10.ok&&/max level/.test(capped10.error||''),'level 10 is the max: contributing is refused');
+  { const HP=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'); ok(/function guildWaitTxt\(\)/.test(HP)&&/guildWaitTxt\(\)/.test(HP.slice(HP.indexOf('function renderGuildContribute'))),'page: the guild level bar shows the wait countdown'); }
   await stop(); console.log('\ntest_guild_contrib_1508: '+P+' passed, 0 failed');
 })().catch(async e=>{console.error('FAIL',e.message,log.slice(-600));await stop();process.exit(1);});

@@ -34324,6 +34324,8 @@ const GUILD_MEMBERS=[ // name, colorClass(role tint), online
 const GUILD_BASE_CAP=30, GUILD_CAP_PER_LEVEL=5, GUILD_MAX_CAP=65;   /* v1508 Phil 7 Dec: "8 is now the max at 65 players" */
 const GUILD_MAX_LEVEL=10;   /* v1508 Phil 7 Dec 18:40: max guild level 10; members stop at 65 from level 8 (levels 9-10 open higher Embassy levels) */
 function guildLevel(){ return (G.guild&&G.guild.level)||1; }
+/* v1508 (Phil 7 Dec): after level 8 a guild waits 4 months for level 9, after level 9 six months for level 10 - the server's levelReadyAt, shown beside the exp */
+function guildWaitTxt(){ const at=+(GS&&GS.guild&&GS.guild.levelReadyAt)||0, now=Date.now(); return at>now?' · '+t('guild.level_n',{n:guildLevel()+1})+' · '+ewT('march.ready_in',{t:(at-now>=864e5?ewT('setx.tos_n_days',{n:Math.ceil((at-now)/864e5)}):fmtDur(at-now))}):''; }
 function guildExp(){ return (G.guild&&G.guild.exp)||0; }
 function guildMaxPlayers(){ return Math.min(GUILD_MAX_CAP, GUILD_BASE_CAP+(guildLevel()-1)*GUILD_CAP_PER_LEVEL); }
 function guildExpNeeded(lvl){ lvl=lvl||guildLevel(); return 1000*lvl; }        // Lv1 needs 1000, Lv2 needs 2000 …
@@ -35021,7 +35023,7 @@ function renderGuildContribute(el){
   const c=G.guildContribs;   // re-roll stale offers so saved games pick up the current reward rates
   if(!c||!c.length||c.some(o=> o.kind==='dia' ? o.exp!==20 : (o.exp!==10||o.cost!==5))) rollContribs();
   const need=guildExpNeeded(), have=guildExp(), pct=guildMaxed()?100:Math.min(100,Math.round(have/need*100));
-  el.innerHTML=`<div class="panel"><div style="display:flex;justify-content:space-between;font-size:12px"><b>${t('guild.guild_level',{n:guildLevel()})}</b><span style="color:#8b98a9">${guildMaxed()?t('guild.max_level'):t('guild.exp_progress',{have,need})}</span></div>
+  el.innerHTML=`<div class="panel"><div style="display:flex;justify-content:space-between;font-size:12px"><b>${t('guild.guild_level',{n:guildLevel()})}</b><span style="color:#8b98a9">${guildMaxed()?t('guild.max_level'):t('guild.exp_progress',{have,need})+guildWaitTxt()}</span></div>
       <div style="height:8px;background:#1a2030;border-radius:5px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#5ee89b,#4aa3ff)"></div></div></div>
     <div id="gContribList" style="margin-top:8px"></div>`;
   const list=el.querySelector('#gContribList');
