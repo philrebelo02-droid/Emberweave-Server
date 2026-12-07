@@ -1,6 +1,6 @@
 (function(root){
   'use strict';
-  const DAY=86400000, HOUR=3600000, FIRST=Date.UTC(2026,9,10);
+  const DAY=86400000, HOUR=3600000, BASE_FIRST=Date.UTC(2026,9,10);
   const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
   function parts(ms){const p={};for(const x of fmt.formatToParts(new Date(ms)))p[x.type]=x.value;return p;}
   function localDate(ms){const p=parts(ms);return Date.UTC(+p.year,+p.month-1,+p.day);}
@@ -13,6 +13,10 @@
     }
     throw new Error('Cannot resolve Guild War server time');
   }
+  /* v1507 (Phil 7 Dec: "Yes fix them") - Skyfall sits on the weekend OPPOSITE the World Tree on every server. Servers 1, 3, 5 hold
+     the World Tree on 12 Dec, 26 Dec ...; Servers 2 and 4 a week later (19 Dec, 2 Jan ...). So Servers 2 and 4 run Skyfall one week
+     later: withWeekOffset(1). Every function below reads FIRST of its own calendar. */
+  function make(FIRST){
   function anchor(now){
     if(!Number.isSafeInteger(now))throw new Error('Invalid war time');
     let date=FIRST+Math.floor((localDate(now)-FIRST)/(14*DAY))*14*DAY;
@@ -34,6 +38,10 @@
     const n=((d-FIRST)/DAY%14+14)%14;
     return n<2?'registration':n>=3&&n<=6?'war':null;
   }
-  const api={anchor,key,schedule,nextRegistration,dayType,localDate,timeZone:'America/New_York',cycleDays:14};
+  return {anchor,key,schedule,nextRegistration,dayType,localDate,timeZone:'America/New_York',cycleDays:14,firstSaturday:FIRST};
+  }
+  const api=make(BASE_FIRST);
+  api.withWeekOffset=n=>{ const w=Math.trunc(Number(n))||0; if(w!==0&&w!==1)throw new Error('Skyfall week offset must be 0 or 1'); const c=make(BASE_FIRST+w*7*DAY); c.weekOffset=w; c.withWeekOffset=api.withWeekOffset; return c; };
+  api.weekOffset=0;
   if(typeof module==='object'&&module.exports)module.exports=api;else root.EmberweaveGuildWarCalendar=api;
 })(typeof globalThis==='object'?globalThis:this);

@@ -211,7 +211,7 @@ function view(ctx, W) { const R = W.run, lvl = ctx.playerLevel(), dev = ctx.isDe
   const g = grid.map((col, c) => col.map(s => s && Object.assign({}, s, (s.type === 'fight' || s.type === 'boss') ? { prize: prizeFor(ctx, W, s, c) }
     : (s.type === 'tent' && c > R.pos.col) ? { options: tentOptions(s).map((k, i) => loanCard(ctx, k, !!(s.up && s.up[i]), memo)).filter(Boolean) } : {})));   /* v1457: a tent still ahead shows its 3 loans */
   const loanInfo = {}; for (const k of R.loans) { const lc = loanCard(ctx, k, !!(R.loanUp && R.loanUp[k]), memo); if (lc) loanInfo[k] = lc; }
-  return { ok: true, cycle: R.cycle, endsAt: cycleEnds(R.cycle), playerLevel: lvl, open: dev || lvl >= OPEN.normal, hardOpen: dev || lvl >= OPEN.hard,
+  return { ok: true, cycle: R.cycle, endsAt: cycleEnds(R.cycle), serverNow: Date.now(), playerLevel: lvl, open: dev || lvl >= OPEN.normal, hardOpen: dev || lvl >= OPEN.hard,
     opensAt: OPEN, map: R.map, path: R.path, pos: R.pos, grid: g, heroes: R.heroes, loans: R.loans, loanInfo, buffs: R.buffs.map(id => BUFF[id]).filter(Boolean),
     offer: R.offer ? R.offer.map(id => BUFF[id]) : null, portals: portalsOf(R), resUsed: R.resUsed, resCost: R.resUsed ? RES_COST : 0, done: R.done,
     canSweep: !R.started && !R.done && Object.keys(W.cleared).length > 0, cleared: W.cleared, endXP: { normal: endXP(ctx, 'normal'), hard: endXP(ctx, 'hard') },

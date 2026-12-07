@@ -4617,7 +4617,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 <script src="/assets/ui/world-tree-countdown.js?v=wt8-language-refresh"></script>
 <script src="/assets/ui/world-tree-control-ui.js?v=wc11-locale-refresh"></script>
 <script src="/assets/ui/world-tree-actions-ui.js?v=wa10-refresh-language"></script>
-<script src="/assets/ui/guild-war-calendar.js?v=gw2-localized-dates"></script>
+<script src="/assets/ui/guild-war-calendar.js?v=gw2-week-offset-1507"></script>
 <script>
 /* ==========================================================================
    EMBERWEAVE HEROES v0.5 — hub + campaign + runes + tech + PvP + 3D battles
@@ -19299,7 +19299,9 @@ function vaultEnrageFire(u){ const E=u._enr, d=E.d; E.on=true; E.at=battleTime; 
   try{ bannerMsg(uiIcon('warning')+' '+escapeHTML(langDesc('ENRAGE'))+' - '+escapeHTML(langDesc(d.name))); }catch(e){}
   try{ screenFlash=Math.max(screenFlash||0,0.25); }catch(e){}
   switch(d.fx){
-    case 'fury': { const lv=u._castLv; u._castLv=u.lvl||1; for(const h of _enrFoes(u)){ if(ccApply(u,h,'fearT',d.fear*(1-(h.ctrlRes||0)))){ h._fearFrom=u; } } u._castLv=lv;
+    /* v1507 (audit 18 #75; blueprint 18 v1452: Control Resist shortens every control ONCE, as it runs) - the three enrage controls below
+       no longer also cut by Control Resist when they land. */
+    case 'fury': { const lv=u._castLv; u._castLv=u.lvl||1; for(const h of _enrFoes(u)){ if(ccApply(u,h,'fearT',d.fear)){ h._fearFrom=u; } } u._castLv=lv;
       _enrSay(u,'FEAR!','#ff9a3a'); break; }
     case 'lifesteal': u.lifestealStat=Math.min(0.9,(u.lifestealStat||0)+d.pct); break;
     case 'shed': u.dots.length=0; u.stunned=0; u.fearT=0; u.silencedT=0; u.slow=0; u.mortalT=0; u._sleepT=0; u._hexUntil=0;
@@ -19326,10 +19328,10 @@ function vaultEnragePulse(u){ const E=u._enr, d=E.d; E.pulses++; const foes=_enr
     case 'atkslow': foes.forEach(h=>{ h._enrAtkSlowT=d.dur; h._enrAtkSlowMul=1/(1-d.pct); _enrSay(h,'DRENCHED','#7fc8ff'); }); break;
     case 'burn': foes.forEach(h=>{ pushDot(h,h.maxHp*d.pct,d.dur,1,'#ff6a3a',u,'true'); _enrSay(h,'BURNING','#ff6a3a'); }); break;
     case 'freeze': { const near=foes.slice().sort((a,b)=>dist(u,a)-dist(u,b)||((a.uid|0)-(b.uid|0))).slice(0,d.n); const lv=u._castLv; u._castLv=u.lvl||1;
-      near.forEach(h=>{ if(ccApply(u,h,'stunned',d.dur*(1-(h.ctrlRes||0)))) _enrSay(h,'FROZEN','#9fe0ff'); }); u._castLv=lv; break; }
+      near.forEach(h=>{ if(ccApply(u,h,'stunned',d.dur)) _enrSay(h,'FROZEN','#9fe0ff'); }); u._castLv=lv; break; }
     case 'aura': foes.forEach(h=>{ if(dist(u,h)<=d.radius*METER){ damage(h,h.maxHp*d.pct,'#ff6a3a',true); } }); break;
     case 'drain': foes.forEach(h=>{ h.energy=Math.max(0,(h.energy||0)-d.energy); _enrSay(h,'DRAINED','#4fa8c8'); }); break;
-    case 'silence': { const lv=u._castLv; u._castLv=u.lvl||1; foes.forEach(h=>{ if(ccApply(u,h,'silencedT',d.dur*(1-(h.ctrlRes||0)))) _enrSay(h,'SILENCED','#f2e2a0'); }); u._castLv=lv; break; }
+    case 'silence': { const lv=u._castLv; u._castLv=u.lvl||1; foes.forEach(h=>{ if(ccApply(u,h,'silencedT',d.dur)) _enrSay(h,'SILENCED','#f2e2a0'); }); u._castLv=lv; break; }
     case 'storm': { const pool=foes.slice(); for(let i=0;i<d.n&&pool.length;i++){ const h=pool.splice(Math.floor(brnd()*pool.length)%pool.length,1)[0];
         damage(h,h.maxHp*d.pct,'#bfe8ff',true); _enrSay(h,'LIGHTNING','#bfe8ff'); } break; }
   }
@@ -24241,7 +24243,7 @@ function skySchedOpen(){
      day is taken from its own schedule where the bracket exists; otherwise it falls back to the
      week's shape, which is fixed: registration Sat-Mon, the rounds Tue-Fri. */
   const cal=(function(){
-    const calendar=window.EmberweaveGuildWarCalendar, dayMs=86400000;
+    const _gwc=window.EmberweaveGuildWarCalendar, calendar=_gwc.withWeekOffset?_gwc.withWeekOffset(t.weekOffset|0):_gwc, dayMs=86400000;   /* v1507: Servers 2 and 4 run a week later */
     const today=calendar.localDate(now);
     const start=today-new Date(today).getUTCDay()*dayMs;
     const warDays=new Set(rounds.map(rd=>rd.schedule?.planningOpensAt)
@@ -26801,7 +26803,7 @@ function stageDetailHTML(stg,node,mode){ mode=mode||PORTAL||'normal';   /* v1211
   const cue=(stg.checkpoint==='boss'&&(typeof CHAPTER_BOSS_CUE!=='undefined'))
     ? (chapterBossCueText(Math.ceil(node/10)-1)||null)
     : (bossKey&&(typeof BOSS_CUES!=='undefined')?(BOSS_CUES[bossKey]?(ewT(('bosscue.'+bossKey))||BOSS_CUES[bossKey]):null):null);
-  const guardian=isEliteStage(node);
+  const guardian=(mode==='normal')&&isEliteStage(node);   /* v1507 (audit 01 #61): Elite/Veteran x-3/6/9 pay no hero fragments - their hero stages are x-1/4/7/10 */
   const cueLine=(stg.checkpoint==='boss'||guardian)
     ?`<div style="font-size:10.5px;color:#ffb37a;margin-top:4px">${stg.checkpoint==='boss'?uiIcon('crown'):uiIcon('star-filled')} ${escapeHTML(cue||(guardian?t('stage.guardian_cue',{n:3}):t('stage.boss_cue')))}</div>`:'';
   const _gf=((stg.rewards&&stg.rewards.glyphFragments)||[]);
@@ -37337,7 +37339,9 @@ function wellBoonEffect(b){
 function wellDraw(S){ const ov=document.getElementById('wlMap'); if(!ov) return; WELL.state=S;
   const kind=S.map===1?'standard':(S.path==='hard'?'hard':'normal');
   ov.className='wlMap wl_'+kind;
-  const hrs=Math.max(0,Math.ceil((S.endsAt-Date.now())/3600000));
+  /* v1507 - 'resets in' counts on the server's clock (serverNow in the view), so a phone with the wrong time still shows the right hours */
+  if(Number.isFinite(S.serverNow)&&WELL._skewOf!==S){ WELL._skewOf=S; WELL._skew=S.serverNow-Date.now(); }
+  const hrs=Math.max(0,Math.ceil((S.endsAt-(Date.now()+(WELL._skew||0)))/3600000));
   let sq='';
   for(let c=0;c<7;c++) for(let r=0;r<3;r++){ const s=S.grid[c]&&S.grid[c][r]; if(!s) continue;
     const here=S.pos.col===c&&S.pos.row===r;

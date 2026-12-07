@@ -49,7 +49,10 @@ const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
 const WORLD_TREE_SCORE=require('./server/world-tree-score.js');
 const WORLD_TREE_LIFECYCLE=require('./server/world-tree-lifecycle.js');
-const GUILD_WAR_CALENDAR=require('./assets/ui/guild-war-calendar.js');
+/* v1507 (Phil 7 Dec: Skyfall on the weekend opposite the World Tree on every server) - Servers 2 and 4 hold the World Tree a week
+   after Servers 1, 3, 5, so their Skyfall runs a week later too. Read from the same SERVER_ID / SERVER_NAME the rest of the server uses. */
+const SKYFALL_WEEK_OFFSET=(function(){ const id=String(process.env.SERVER_ID||((String(process.env.SERVER_NAME||'').match(/(\d+)\s*$/)||[])[1])||''); return (id==='2'||id==='4')?1:0; })();
+const GUILD_WAR_CALENDAR=require('./assets/ui/guild-war-calendar.js').withWeekOffset(SKYFALL_WEEK_OFFSET);
 const TEMPLE=require('./server/temple-of-ash.js');
 const TEMPLE_EFFECTS=require('./server/temple-effects.js');
 TEMPLE.setDayKey(nyDayKey);
@@ -3804,7 +3807,11 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
     t.state=t.entrants.length>=2?'bracket':'finished';
     if(t.state==='bracket'){ // standard seeding on the smallest power-of-two bracket (2..16): 1 v N, 2 v N-1, …
       const n=t.entrants.length; let size=2; while(size<n) size*=2; size=Math.min(16,size);
-      const pairs=[]; for(let i=0;i<size/2;i++){ pairs.push([t.entrants[i]||null, t.entrants[size-1-i]||null]); }
+      /* v1507 (function audit 06 #89; blueprint 06: the top two seeds can only meet in the final) - the round-1 matches are stored in
+         BRACKET order (16: 1v16, 8v9, 4v13, 5v12, 2v15, 7v10, 3v14, 6v11), because the next round pairs neighbouring winners. They were
+         stored 1v16, 2v15, 3v14 ..., so seeds 1 and 2 met in the quarter-final. */
+      let order=[1,2]; while(order.length<size){ const m=order.length*2+1; order=order.flatMap(s=>[s,m-s]); }
+      const pairs=[]; for(let i=0;i<size;i+=2){ pairs.push([t.entrants[order[i]-1]||null, t.entrants[order[i+1]-1]||null]); }
       /* v327 — NAME THE ROUNDS FOR THE BRACKET THAT ACTUALLY EXISTS. Every bracket used to start at
          'R16', so a 4- or 8-guild tournament never produced a round named 'F': the runner-up check
          at warRewardFor() found no final, and the losing finalist was paid the participant reward.
@@ -8870,7 +8877,7 @@ async function api(req,res,url){
       const ent=myGid?warEntrant(t,myGid):null; const m=myGid?warMatchOfGuild(t,myGid):null;
       return send(res,200,{ enabled:true, tournament:{ id:t.id, weekKey:t.weekKey, state:t.state,
           registrationOpensAt:t.registrationOpensAt, registrationLocksAt:t.registrationLocksAt,
-          cycleDays:14, nextRegistrationOpensAt:GUILD_WAR_CALENDAR.nextRegistration(warNow()),
+          cycleDays:14, weekOffset:SKYFALL_WEEK_OFFSET, nextRegistrationOpensAt:GUILD_WAR_CALENDAR.nextRegistration(warNow()),
           /* v781 - and its banner, or every guild in the tournament is drawn as the same sword */
           entrants:t.entrants.map(e=>({guildId:e.guildId,name:e.name,banner:e.banner||null,seed:e.seed,powerPool:e.powerPool,lines:e.lines.length})),
           /* v730 - THE BRACKET. Who plays whom and who won, which the client needs to draw the
@@ -13989,6 +13996,11 @@ function bootFinish(){ if(_booted) return;
   console.log('DB file: '+DB_FILE+'  '+(DB_PERSISTENT?'(persistent)':'(EPHEMERAL — accounts WILL be wiped on redeploy! Add a Railway Volume mounted at /data, or set DB_FILE to a volume path.)'));
   console.log('Player accounts loaded: '+realAccts+' (real players: '+_safety.realPlayerCount(DB)+')');
   server.prependListener('error', e=>{ if(e&&(e.code==='EADDRINUSE'||e.code==='EACCES')){ console.error('Port '+PORT+' unavailable ('+e.code+') - exiting without touching the world file (another server owns it).'); process.exit(98); } });   /* v1371: a port clash used to fall into _backstop and leave a zombie running timers + DB writes; prepended because ws's own listener (added first) re-throws */
+  /* v1507 - the World Tree calendar is saved into the world at boot from WORLD_TREE_FIRST_EVENT_AT. Before, it was saved only
+     when someone first opened /api/world-tree/status, and every other reader (sites, the tree-open check, the sim war level)
+     saw no calendar until then: Server 5 sat with no World Tree schedule until 7 Dec (function audit). An already-saved
+     calendar is never moved (snapshot keeps it and only warns). */
+  try{ const wtAt=process.env.WORLD_TREE_FIRST_EVENT_AT; if(wtAt&&!DB.worldTreeCalendar){ const c=WORLD_TREE_CALENDAR.snapshot(DB,{firstEventAt:Date.parse(wtAt),save:writeDBNow}); console.log('World Tree calendar saved at boot: first event '+new Date(c.firstEventAt).toISOString()); } }catch(e){ console.error('World Tree calendar at boot:',e.message); }
   server.listen(PORT,()=>{ setTimeout(()=>{ try{ edgePrewarm(); }catch(e){} },1500);   /* v1491 */ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
     console.log('Emberweave cloud server on http://localhost:'+PORT); console.log('   Seeded '+Object.keys(DB.users).filter(id=>DB.users[id].isNpc).length+' NPC cities · live PvP '+(WSS?'ON':'off')+'. Open the URL to play / install the app.'); });
 }

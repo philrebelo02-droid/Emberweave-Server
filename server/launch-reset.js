@@ -29,7 +29,8 @@ const KEEP = ['id', 'name', 'login', 'hash', 'salt', 'iters', 'gid', 's1Tag', 'p
   'facebookOnly', 'guest', 'linkedTo', 'role', 'roleS1', 'testerS1', 'testAcct', 'created', 'lastSeen', 'bannedUntil', 'ban', 'banReason',
   'delReq', 'mustReset', 'emailSends', 'passAt', 'banLog'];
 const WIPE_SHARED = ['wars', 'tournaments', 'worldTreeScore', 'worldTreeFinals', 'worldTreeGuilds', 'skyfallSeason', 'worldRallies',
-  'worldSieges', 'mineStock', 'arenaTop', 'mailAll'];
+  'worldSieges', 'mineStock', 'arenaTop', 'mailAll',
+  'warTimeOffset'];   // v1507: the dev-only Skyfall war clock shift (debug-warp) never survives launch day
 const isLT = u => /^LT-/i.test(String((u && u.name) || ''));
 
 function plan(DB, h) {
