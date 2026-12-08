@@ -47,6 +47,7 @@ const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasi
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
+const WAR_SHRINE=require('./server/war-shrine.js');   /* v1509 War Shrine (Phil 7 Dec 2026): personal World Map tree bought with Enemies' Tears */
 const WORLD_TREE_SCORE=require('./server/world-tree-score.js');
 const WORLD_TREE_LIFECYCLE=require('./server/world-tree-lifecycle.js');
 /* v1507 (Phil 7 Dec: Skyfall on the weekend opposite the World Tree on every server) - Servers 2 and 4 hold the World Tree a week
@@ -1190,7 +1191,7 @@ function adjustGems(u, delta){ try{
 //      clamp values no legitimate player can reach (undoing "set my diamonds to 2 billion"), and FLAG (never block, to
 //      avoid false positives) implausible single-save jumps so a dev can investigate. Not a full server-authoritative
 //      economy — that's the pre-real-money rewrite — but it stops casual console cheating cold. ----
-const ECON_CAP={ gems:5000000, gold:2000000000, stamina:100000, arenaCoins:50000000, guildCoins:50000000, playerXP:100000000, gemFrac:1000000 };
+const ECON_CAP={ tears:10000000, gems:5000000, gold:2000000000, stamina:100000, arenaCoins:50000000, guildCoins:50000000, playerXP:100000000, gemFrac:1000000 };
 const MAP_CAP=10000000, GEM_SPIKE=200000, GOLD_SPIKE=200000000;
 /* Everything on this list is decided by the server ledger. None of it is stored from a client save. */
 const SERVER_OWNED_SAVE_FIELDS=Object.freeze(['gold','gems','playerXP','heroXP','starLevel','starPip',
@@ -5268,6 +5269,8 @@ function campaignHeroSpec(u,key,opt){
     apMul:1,
     skillLv:ledSkillArr(led,key).slice(), gearSkill, templeBonuses:templeBonusesFor(u,key)
   };
+  if(opt&&opt.shrine){ const sa=WAR_SHRINE.fightAdd(shrineOf(u),(SIM.HERO_BASE[key]||{}).role,opt.shrine,opt.now);   /* v1509 War Shrine: World Map fights only */
+    if(sa.atk) _spec.fAtk+=sa.atk; if(sa.ap&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow+=sa.ap; if(sa.hpPct) _spec.fHp=Math.round(_spec.fHp*(1+sa.hpPct/100)); }
   { const _tl=talentListFor(led,key); if(_tl) _spec.talents=_tl; }   /* 14 Nov 2026 talents: on the spec only when the hero has learned something */
   return _spec;
 }
@@ -5814,7 +5817,7 @@ function rallyCheckedLine(owner,line,r,host,at){
   const m=(owner.worldCityMarches||[]).find(x=>x.id===line.marchId&&x.rallyId===r.id&&!x.resolved);
   const w=witchState(owner,at), led=ensureLedger(owner);
   if(!m||!w||line.heroIds.some(k=>!ownsHeroK(led,k)||WITCH.health(w.state,k)<=0)) return null;
-  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct}));
+  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct,shrine:'pvp'}));
   if(specs.some(x=>!x)) return null;
   const raw=host.snapFromSpecs(specs);
   if(raw.length!==line.heroIds.length) return null;
@@ -5899,7 +5902,7 @@ function rallyDefenders(r,actor,other,host,at){
       }
     }
   }
-  const specs=group.map(x=>campaignHeroSpec(x.u,x.k));if(specs.some(s=>!s))return null;
+  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp'}));if(specs.some(s=>!s))return null;
   const raw=specs.length?host.snapFromSpecs(specs):[];
   if(raw.length!==group.length)return null;
   return {d,owners:new Map(group.map(x=>[x.k,x.u.id])),snaps:raw.map((s,i)=>{
@@ -5934,7 +5937,7 @@ function rallyCastleLoot(actor,r,def,winning,at){
   }
   if(real){
     const hit={drop:0};
-    const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor),actor.name,r.departAt,hit);
+    hit.mult=shrineBreach(actor,at); const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor)+WAR_SHRINE.pct(ensureLedger(actor).shrine,'wallPct'),actor.name,r.departAt,hit);
     const plunder=defended?cityPlunder(actor,real,hit.drop,at):null;
     if(plunder) loot.plunder=plunder;
     rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct:Math.round(wallDur(real,at).pct),wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
@@ -6647,7 +6650,7 @@ const PATRON_ATTACK_BUYS=[0,0,0,1,1,2,2,2,2,3,3,3,3,4,4,5];   /* Phil 9 Oct: "pu
 function patronAttackBuys(led){ const L=patronLevels(led); return PATRON_ATTACK_BUYS[Math.min(15,L.egp)]+(L.prestiged?Math.floor(L.edp/3):0); }
 function patronFreeAttacks(led){ const L=patronLevels(led); return PATRON.attackBase+Math.floor(L.egp/3)+(L.prestiged?Math.floor(L.edp/3):0); }
 function pvpDayOf(me){ const dk=nyDayKey(); if(!me.pvpDay||me.pvpDay.k!==dk) me.pvpDay={k:dk,n:0,gold:0,coins:0,extra:0}; return me.pvpDay; }
-function attackCap(me){ const dk=nyDayKey(), d=(me.pvpDay&&me.pvpDay.k===dk)?me.pvpDay:null; return patronFreeAttacks(ensureLedger(me))+((d&&d.extra)|0); }
+function attackCap(me){ const dk=nyDayKey(), d=(me.pvpDay&&me.pvpDay.k===dk)?me.pvpDay:null, led=ensureLedger(me); return patronFreeAttacks(led)+((d&&d.extra)|0)+Math.floor(WAR_SHRINE.pct(led.shrine,'attacks')); }   /* v1509: + War Shrine Extra Assault */
 /* a paid purchase: its base diamonds raise EGP (or EDP after the prestige), and the rebate at the level held BEFORE it is paid in diamonds */
 function patronCreditPurchase(me,led,usd,reason){ const p=patronState(led), base=patronBaseOfUsd(usd), pct=patronRebatePct(led), before=patronLevels(led);
   if(p.prestiged) p.edpBase+=base; else { p.base+=base; patronState(led); }   /* crossing EGP 15 prestiges at once (23 Nov 2026) */
@@ -6686,7 +6689,7 @@ const WALL_DUR=Object.freeze({ regenPerHour:100/30, hitByLine:[0,2,4,6,8,10], re
    / "So an EDP15 player does 20% damage on the wall of a player. 5 hits should destroy someones castle if they land full 5 heroes"): an EDP n attacker
    adds 10*n/15 points (EDP 15 = +10) to a full line's hit, a smaller line its share (n heroes = n/5); the defender's Academy mitigation then applies */
 function patronWallBonus(u){ try{ const L=patronLevels(ensureLedger(u)); return L.prestiged?Math.round(10*Math.min(15,L.edp)/15*10)/10:0; }catch(e){ return 0; } }
-function wallRegenRate(u){ try{ const L=patronLevels(ensureLedger(u)); return WALL_DUR.regenPerHour*(1+(L.prestiged?(PATRON_EDP_ROWS.wallRecover[Math.min(15,L.edp)]|0):0)/100); }catch(e){ return WALL_DUR.regenPerHour; } }
+function wallRegenRate(u){ try{ const led=ensureLedger(u), L=patronLevels(led); return WALL_DUR.regenPerHour*(1+(L.prestiged?(PATRON_EDP_ROWS.wallRecover[Math.min(15,L.edp)]|0):0)/100+WAR_SHRINE.pct(led.shrine,'regenPct')/100); }catch(e){ return WALL_DUR.regenPerHour; } }   /* v1509: + War Shrine Mason's Haste */
 function wallHitPct(n,defLv=0,atkLv=0,bonus=0){ const k=Math.max(0,Math.min(5,n|0)), above=Math.max(0,(defLv|0)-(atkLv|0)); return (WALL_DUR.hitByLine[k]+(+bonus||0)*k/5)*Math.max(0.1,1-0.05*above); }   /* Phil 9 Nov (final): "Mitigation is 5% per city wall ahead" - at most 90 % off, so a 5-hero line always does 1 % */   /* Phil 9 Nov: "The max reduced damage is 90%" */
 function cityLevel(u){ try{ return (ensureAcad(u).lv.academy|0); }catch(e){ return 0; } }
 function wallDur(u,now=Date.now()){ if(u.wallGraceUntil) return u.wallDur={pct:0,t:now}; let w=u.wallDur; if(!w||typeof w!=='object'||!Number.isFinite(+w.pct)) w=u.wallDur={pct:100,t:now};
@@ -6737,7 +6740,7 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
   if(hit) hit.drop=0;
   if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
   const w=wallDur(d,now);
-  const drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus));
+  const drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus)*((hit&&hit.mult)||1)*(1-WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')/100));   /* v1509: War Shrine Breach (attacker) / Iron Gates (defender) */
   w.pct=Math.max(0,w.pct-drop);
   if(hit) hit.drop=drop;   // capture the actual drop before relocation resets durability
   if(w.pct>0) return null;
@@ -6748,6 +6751,27 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
   return wallRelocate(d,now);
 }
 // The World Map settlement planner commits both sides and the march receipt atomically.
+/* v1509 War Shrine Breach: the first won castle hit of the game day does double wall damage. */
+function shrineBreach(u,now){ const s=shrineOf(u); if(!WAR_SHRINE.hasBreach(s)) return 1; const dk=nyDayKey(now); if(s.breachDay===dk) return 1; s.breachDay=dk; return 2; }
+/* v1509 War Shrine settle for a player castle fight. Phil: "You get the tears when you kill enemy heroes" / "The stronger the enemy is in
+   comparison to you the more tears you get": each enemy hero killed pays 10 x its card power / the average card power of the killer's
+   squad (1-30). The attacker earns for defenders killed, the castle owner for attackers killed. Shrine Flame: a lost defence that
+   leaves the wall under 70 % dims the owner's flame 24 h (Shrine bonuses at half) and the attacker earns +50 %; winning a World Map
+   player fight relights your own flame. */
+function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
+  if(!atk||!def||def.isNpc||!k) return null;
+  const avg=(u,keys)=>{ const ps=keys.map(x=>heroCardPower(u,x)).filter(v=>v>0); return ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:1; };
+  const atkAvg=avg(atk,atkIds), defAvg=avg(def,defOwned);
+  let a=0,b=0;
+  (k.bOut||[]).forEach((o,i)=>{ if(o.hp<=0) a+=WAR_SHRINE.tearsForKill(heroCardPower((k.bOwners||[])[i]||def,o.key),atkAvg); });
+  (k.aOut||[]).forEach(o=>{ if(o.hp<=0) b+=WAR_SHRINE.tearsForKill(heroCardPower(atk,o.key),defAvg); });
+  const sa=shrineOf(atk), sd=shrineOf(def); let dimmed=false;
+  if(won&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }
+  if(won) sa.dimUntil=0; else sd.dimUntil=0;
+  shrineGive(atk,a); shrineGive(def,b);
+  return {atk:a,def:b,dimmed};
+}
+function shrineGive(u,n){ if(!(n>0)) return; const led=ensureLedger(u); led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(u,'shrine-tears',{tears:n}); }
 function cityPlunder(atk,def,drop,now){
   if(!atk||!def||atk.id===def.id||def.isNpc||!Number.isFinite(drop)||drop<=0) return null;
   const give=ensureAcad(atk), take=ensureAcad(def);
@@ -6756,7 +6780,7 @@ function cityPlunder(atk,def,drop,now){
   const credit={}, debit={};
   for(const key of ACADEMY_ECON.RESOURCES){
     const stock=Math.max(0,Math.floor(Number(take.res[key])||0));
-    const n=Math.floor(stock*Math.min(drop,100)/200);
+    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(ensureLedger(atk).shrine,'plunderPct')/100)));   /* v1509: + War Shrine Plunderer */
     credit[key]=n; debit[key]=n?-n:0;
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
@@ -6779,7 +6803,8 @@ function patronRow(led,key){ const L=patronLevels(led), lv=Math.min(15,L.egp), r
 /* the chat tag: 'EGP n' from EGP 1, 'EDP n' after the prestige; bubble at EGP 15 (gold) / EDP 15 (diamond) - Phil's chart */
 function patronChatTag(led){ const L=patronLevels(led); if(!L.prestiged&&L.egp<1) return null; return L.prestiged?{l:'EDP '+L.edp,edp:1,bubble:L.edp>=15?'edp':'egp'}:{l:'EGP '+L.egp,bubble:L.egp>=15?'egp':null}; }
 function patronMarchSpeed(led){ const L=patronLevels(led); return L.prestiged?(PATRON_EDP_ROWS.marchSpeed[Math.min(15,L.edp)]|0):0; }
-function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)); }
+function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)*(1-WAR_SHRINE.pct(led&&led.shrine,'marchPct')/100)); }   /* v1509: + War Shrine Forced March */
+function shrineOf(u){ const led=ensureLedger(u); return led.shrine=WAR_SHRINE.norm(led.shrine); }   /* v1509 War Shrine state lives in the ledger */
 function patronShadyPicks(me){ const dk=nyDayKey(); let h=0; const s=String(me.id)+':'+dk; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
   const a=PATRON_SHADY_ITEMS.slice(), i1=h%a.length, x=a.splice(i1,1)[0], y=a[(h>>>8)%a.length]; return [x,y]; }
 function patronShadyPrice(me,led,item,base){ const off=patronRow(led,'shadyOff'); return (off>0&&patronShadyPicks(me).includes(item))?Math.round(base*(1-off/100)):base; }
@@ -6905,6 +6930,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     portals:(function(){ const o={}; for(const m of PORTAL_MODES){ const pr=portalProg(led,m);
       o[m]={ cleared:pr.cleared|0, stars:pr.stars||{}, locked:portalLocked(led,m) }; } return o; })(),
     stamina:{v:led.stam.v, max:ledStamMax(led), regenMs:STAM_REGEN_MS}, stamItems:led.stamItems|0,   /* v1142: Ember Roasts held (Diamond Pool) */
+    tears:led.tears|0, shrine:led.shrine?WAR_SHRINE.view(WAR_SHRINE.norm(led.shrine)):null,   /* v1509 War Shrine */
     dust:u.dust||0,
     plans:(function(){ try{ return plansView(led); }catch(e){ return null; } })(),   /* v1050: the paid plans, server-owned */
     // day-boundary: HUD shop counters are server-owned (the 09:00 ET day via shopState, v1065); the client
@@ -9951,7 +9977,7 @@ async function api(req,res,url){
         if(power<needPower) return {ok:false,error:'The squad needs '+needPower+' card power.'};
         const host=simHost();
         if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
-        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct}));
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'mine'}));
         if(specs.some(s=>!s)) return {ok:false,error:'A selected hero could not be resolved.'};
         let snaps;
         try{ snaps=host.snapFromSpecs(specs); }
@@ -9967,7 +9993,7 @@ async function api(req,res,url){
         const distance=WORLD_LOCATION.marchSquares({x:wx,y:wy},node);   // v1227: castle to mine in 220-grid squares (march times never follow the grid)
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,patronMarchMs(led,distance*60000));   /* v1093: EDP march speed */
-        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||(20+node.level*18)*60000;
+        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100));   /* v1509: War Shrine Quick Hands */
         const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
           homeAt:now+travel*2+gather,resolved:false,
           route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing)};
@@ -10010,11 +10036,12 @@ async function api(req,res,url){
            /api/world/mine route (client-sent amount, unused by the client) keeps its 15 clamp. */
         const mineLv=Math.max(1,Math.min(10,march.node.level|0));
         const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
-        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100;
+        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100;   /* v1509: + War Shrine Rich Veins */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const take=(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
         if(_st.epoch===_ep){ _st.used[march.node.id]=(_st.used[march.node.id]|0)+take; try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
         granted=(take>=mineHaulBase(mineLv))?Math.round((40+mineLv*55)*(1+(mineLv-1)*0.18)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
+        if(granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul */
         A.mineDay[march.node.res]=used+granted;
         A.res[march.node.res]=(A.res[march.node.res]|0)+granted;
       }
@@ -10126,6 +10153,32 @@ async function api(req,res,url){
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':wallfree:'+reqId,u=>wallFreeRepair(u));
     return send(res,out.storageFailed?503:out.code==='cooldown'?429:out.ok===false?400:200,out); }
+  /* v1509 War Shrine (Phil 7 Dec 2026): GET = the tree + your ranks + Tears (the Shrine's daily trickle is paid here); learn / repick
+     spend Enemies' Tears. World Map only - the effects are wired in campaignHeroSpec (opt.shrine), patronMarchMs, the mine haul and
+     gather time, attackCap, wallHit / wallRegenRate / cityPlunder and shrineSettle. */
+  if(p==='/api/shrine' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
+    const s0=WAR_SHRINE.norm(JSON.parse(JSON.stringify(ensureLedger(me).shrine||null))); let trickled=0;
+    if(WAR_SHRINE.trickle(s0,nyDayKey())>0||!s0.day){   /* the daily trickle is owed: pay it once per game day, saved before the reply */
+      const out=durableCommit(me,me.id+':shrinetrickle:'+nyDayKey(),(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.trickle(s,nyDayKey());
+        if(n>0){ led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(me,'shrine-trickle',{tears:n}); }
+        return {ok:true,trickled:n}; });
+      if(out.storageFailed) return send(res,503,out); trickled=out.trickled|0; }
+    return send(res,200,{ok:true, tree:WAR_SHRINE.TREE, shrine:WAR_SHRINE.view(shrineOf(me)), tears:ensureLedger(me).tears|0, trickled}); }
+  if((p==='/api/shrine/learn'||p==='/api/shrine/repick') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const repick=p==='/api/shrine/repick', node=String(b.node||'').slice(0,24), cls=String(b.cls||'').slice(0,12);
+    const out=durableCommit(me,me.id+':shrine'+(repick?'re':'')+':'+reqId,(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.BY_ID[node];
+      if(repick){
+        if(!n||!n.cls||!WAR_SHRINE.rank(s,node)) return {ok:false,error:'No such Shrine upgrade.'};
+        if(!WAR_SHRINE.CLASSES.includes(cls)) return {ok:false,error:'Pick a hero class.'};
+        if(s.cls[node]===cls) return {ok:false,error:'That class is already picked.'};
+        if((led.tears|0)<WAR_SHRINE.REPICK_COST) return {ok:false,error:"Not enough Enemies' Tears."};
+        led.tears-=WAR_SHRINE.REPICK_COST; s.cls[node]=cls; ledTx(me,'shrine-repick',{tears:-WAR_SHRINE.REPICK_COST,node,cls});
+        return {ok:true, shrine:WAR_SHRINE.view(s), tears:led.tears|0, ledger:ledgerView(me)}; }
+      const why=WAR_SHRINE.whyNot(s,node,cls,led.tears|0); if(why) return {ok:false,error:why};
+      const cost=WAR_SHRINE.learn(s,node,cls); led.tears-=cost; ledTx(me,'shrine-learn',{tears:-cost,node,rank:s.r[node]});
+      return {ok:true, shrine:WAR_SHRINE.view(s), tears:led.tears|0, ledger:ledgerView(me)}; });
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   /* v1092 EGP / EDP routes (blueprint 25) */
   if(p==='/api/patron/buy-attacks' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
@@ -11940,7 +11993,7 @@ async function api(req,res,url){
         const carry=(snaps,w)=>snaps.map(s=>({hp:w?WITCH.combatHp(w.state,s.key,s.maxHp):s.maxHp,energy:0}));
         const myCarry=carry(mySnaps,myWitch), defCarry=carry(defSnaps,defWitch);
         if(!march.snaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
-        let won=false, rounds=0, log=[], injuries={attacker:[],defender:[]}, replay=null;
+        let won=false, rounds=0, log=[], injuries={attacker:[],defender:[]}, replay=null, shrineKills=null;
         const seed=srvSeed('citypvp',me.id,reqId);
         if(!defSnaps.length){
           // Phil: a 0%-HP wall hero cannot fight. With no standing defenders the arriving
@@ -11949,7 +12002,7 @@ async function api(req,res,url){
         }else if(!d.isNpc){
           const host=simHost();
           if(!host) return {ok:false,error:'City battle engine unavailable.'};
-          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k)).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k)));
+          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp'})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp'})));
           if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
           let aSnaps,bSnaps;
           try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }
@@ -11972,6 +12025,7 @@ async function api(req,res,url){
             return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
           });
           const aOut=outcomes(aSnaps,'ally'),bOut=outcomes(bSnaps,'enemy');
+          shrineKills={aOut,bOut,bOwners:defOwned.map(()=>d).concat(garrison.map(g=>g.o))};   /* v1509 War Shrine: who killed whom */
           won=fight.won;
           if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,aOut,ids);
           if(defWitch) injuries.defender=WITCH.applyBattle(defWitch.state,bOut,defOwned);
@@ -11994,10 +12048,11 @@ async function api(req,res,url){
         if(won&&defSnaps.length) loot={gold:0,guildCoins:0};
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
         const hit={drop:0}; let wallFell=null;
-        if(won&&!d.isNpc){ wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me),me.name,march.depart,hit); }
+        if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
         const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt):null;
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(wallDur(d).pct);
+        const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Enemies' Tears + Shrine Flame */
         d.pvpMail=d.pvpMail||[];
         /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
            defender's wall, same seed) - the receipt that used to hold it lasts an hour now. Delivered by /api/pvp/reports + ack. */
@@ -12011,7 +12066,7 @@ async function api(req,res,url){
         if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
         DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
         w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
-        const receipt={ok:true, won, rounds, loot, log, injuries, replay, attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
+        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
         delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // the settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
         // A synchronous currency write must include the settled march and retry receipt.
         if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});
@@ -12261,7 +12316,7 @@ async function api(req,res,url){
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(ensureLedger(me),'marches')) return {ok:false,error:'All your armies are out ('+patronRow(ensureLedger(me),'marches')+' at your patron level).'};   /* v1093 */
       const host=simHost(); if(!host) return {ok:false,error:'City battle engine unavailable.'};
-      const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct}));
+      const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp'}));
       if(specs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
       let snaps;
       try{snaps=host.snapFromSpecs(specs);}catch(e){return {ok:false,error:'City squad could not be resolved.'};}
@@ -12316,7 +12371,7 @@ async function api(req,res,url){
         if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
           return {ok:false,error:'A selected hero is already marching.'};
         const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct})); if(specs.some(s=>!s)) return {ok:false,error:'Garrison squad could not be resolved.'};
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp'})); if(specs.some(s=>!s)) return {ok:false,error:'Garrison squad could not be resolved.'};
         let snaps; try{ snaps=host.snapFromSpecs(specs); }catch(e){ return {ok:false,error:'Garrison squad could not be resolved.'}; }
         if(snaps.length!==ids.length) return {ok:false,error:'Garrison squad is incomplete.'};
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
@@ -12350,7 +12405,7 @@ async function api(req,res,url){
           return {ok:false,error:'A selected hero is already marching.'};
         if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};
         const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct})); if(specs.some(s=>!s)) return {ok:false,error:'Siege squad could not be resolved.'};
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp'})); if(specs.some(s=>!s)) return {ok:false,error:'Siege squad could not be resolved.'};
         let snaps; try{ snaps=host.snapFromSpecs(specs); }catch(e){ return {ok:false,error:'Siege squad could not be resolved.'}; }
         if(snaps.length!==ids.length) return {ok:false,error:'Siege squad is incomplete.'};
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
