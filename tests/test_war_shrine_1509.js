@@ -44,6 +44,8 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   s.r.f_breaker_1=2; s.cls.f_breaker_1='Assassin';
   ok(W.fightAdd(s,'Assassin','mine').atk===20&&W.fightAdd(s,'Assassin','pvp').atk===0,'Pickbreaker counts in mine fights only');
   s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Bruiser','pvp').atk===15,'a dimmed Shrine Flame halves the bonuses');
+  ok(W.tearsForHp(10000,70,70)===500&&W.tearsForHp(10000,70,60)===250&&W.tearsForHp(10000,70,75)===750&&W.tearsForHp(10000,70,40)===0,'Tears by level: same 100%, 10 below 50%, 5 above 150%, 20+ below nothing');
+  ok(/tearsForHp\(fallen\(k\.bOut\),la,ld\)/.test(fs.readFileSync(path.join(root,'server.js'),'utf8')),'castle fights pass both commander levels into the Tears');
   ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');
   const g=W.fresh(); ok(/Spend 5 more/.test(W.whyNot(g,'w_bulwark_1','',1e6)),'row 2 opens after 5 ranks in the tree');
   ok(/Pick a hero class/.test(W.whyNot({...W.fresh(),r:{f_veins_1:3,f_hands_1:2}},'f_breaker_1','',1e6)),'a class node needs a class on its first rank');

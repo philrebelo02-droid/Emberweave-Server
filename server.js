@@ -6764,7 +6764,8 @@ function shrineBreach(u,now){ const s=shrineOf(u), m=1+WAR_SHRINE.pct(s,'wallDmg
 function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   if(!atk||!def||def.isNpc||!k) return null;
   const fallen=out=>(out||[]).reduce((t,o)=>t+(o.hp<=0?Math.max(0,+o.maxHp||0):0),0);
-  let a=WAR_SHRINE.tearsForHp(fallen(k.bOut)), b=WAR_SHRINE.tearsForHp(fallen(k.aOut));
+  const la=ledPlayerLevel(ensureLedger(atk)), ld=ledPlayerLevel(ensureLedger(def));   /* Phil 7 Dec: same level 100 %, -5 % a level below you, +10 % a level above */
+  let a=WAR_SHRINE.tearsForHp(fallen(k.bOut),la,ld), b=WAR_SHRINE.tearsForHp(fallen(k.aOut),ld,la);
   const sa=shrineOf(atk), sd=shrineOf(def); let dimmed=false;
   a=Math.round(a*(1+WAR_SHRINE.pct(sa,'tearsPct',now)/100)); b=Math.round(b*(1+WAR_SHRINE.pct(sd,'tearsPct',now)/100));   /* Farming: Tear Harvest */
   if(won&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }

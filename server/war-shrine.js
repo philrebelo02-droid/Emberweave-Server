@@ -161,7 +161,15 @@ function pct(s, stat, now) {
 const hasBreach = s => rank(s, 'u_breach_' + BANDS) > 0;
 
 /* Phil: "5% of all the heroes defeated hp added up" - the full (max) HP of every enemy hero you defeated. */
-function tearsForHp(sumMaxHp) { return Math.max(0, Math.round((+sumMaxHp || 0) * TEARS_HP_PCT / 100)); }
+/* Phil 7 Dec 22:35: "a player the same level of you gives 100% of the amount. For every level below you lose 5% of the rewards,
+   but every level above you gain 10% more" - commander levels; 20+ levels below pays nothing. */
+const LEVEL_BELOW_PCT = 5, LEVEL_ABOVE_PCT = 10;
+function levelMul(myLv, foeLv) {
+  if (!Number.isFinite(+myLv) || !Number.isFinite(+foeLv)) return 1;
+  const d = Math.round(+foeLv) - Math.round(+myLv);
+  return Math.max(0, 1 + (d > 0 ? d * LEVEL_ABOVE_PCT : d * LEVEL_BELOW_PCT) / 100);
+}
+function tearsForHp(sumMaxHp, myLv, foeLv) { return Math.max(0, Math.round((+sumMaxHp || 0) * TEARS_HP_PCT / 100 * levelMul(myLv, foeLv))); }
 /* Days of trickle owed since s.day (YYYY-MM-DD game days), banked up to TRICKLE_MAX_DAYS. Returns tears and moves s.day. */
 function trickle(s, today) {
   if (!s.day) { s.day = today; return 0; }
@@ -176,8 +184,8 @@ function view(s, now) {
 }
 const TREE = Object.freeze({ unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS, rowGate: ROW_GATE, rowCost: ROW_COST,
   forkMul: FORK_MUL, keyMul: KEY_MUL, sigMul: SIG_MUL, repickCost: REPICK_COST, nodes: NODES, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
-  trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT });
+  trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT });
 
 module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, PATHS, TREE, ROWS, COLS, BANDS, ROW_GATE, ROW_COST, FORK_MUL, KEY_MUL, SIG_MUL, REPICK_COST,
   DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost, rowGate, whyNot, learn, dimmed,
-  fightAdd, pct, hasBreach, tearsForHp, TEARS_HP_PCT, trickle, view };
+  fightAdd, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT, trickle, view };
