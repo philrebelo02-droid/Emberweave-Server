@@ -26,13 +26,18 @@ const ROW_COST = Object.freeze(Array.from({ length: ROWS + 1 }, (_, r) => r ? ti
    signature. Farming = farming; War = power (AD, AP, armor, MR, HP, crit); Utility = march speed, castle damage and the like. */
 const up = (b, lo, hi) => b <= 4 ? lo : hi;
 const KEY_BAND = 4;
+/* Phil 7 Dec 22:35: "this war sanctuary doesn't open until commander 65 so I need you to actually give stats that would make a
+   difference" - a level-65 hero has ~150-350 AD / AP, 5-11k HP, 350-950 Armor (heroCombatStats, before gear). Rank 1 of a damage node
+   is +10 AD and +10 AP (~4 %), growing +4 a band; HP +100 a rank growing +40 a band. A pair that fills the tree: +576 AD and AP,
+   +5,760 HP, +576 Armor (or MR), Assassins / Marksmen +13 % crit (264 rating); forks and the row-12 / row-24 big upgrades on top. */
+const S = b => 10 + 4 * (b - 1), H = b => 100 + 40 * (b - 1);
 const TB = ['Tank', 'Bruiser'], MS = ['Mage', 'Support'], AM = ['Assassin', 'Marksman'];
 const BAND = {
   farming: b => [
     [{ k: 'veins', c: 0, ranks: 3, fx: [['haulPct', up(b, 1, 2)]] }, { k: 'hands', c: 1, ranks: 3, fx: [['gatherPct', 1]] },
      { k: 'guard', c: 2, ranks: 3, fx: [['vaultPct', 1]] }],
-    [{ k: 'breaker', c: 0, ranks: 3, cls: true, fx: [['mineAtkAp', 2 + b]] }, { k: 'well', c: 1, ranks: 3, fx: [['trickleAdd', 25]] },
-     { k: 'hardy', c: 2, ranks: 3, cls: true, fx: [['mineHpPct', up(b, 1, 2)]] }],
+    [{ k: 'breaker', c: 0, ranks: 3, cls: true, fx: [['mineAtkAp', S(b)]] }, { k: 'well', c: 1, ranks: 3, fx: [['trickleAdd', 25]] },
+     { k: 'hardy', c: 2, ranks: 3, cls: true, fx: [['mineHpPct', up(b, 2, 3)]] }],
     b === KEY_BAND ? [{ k: 'goldvein', c: 1, key: true, fx: [['doubleHaulPct', 10], ['haulPct', 10]] }]
     : b === BANDS ? [{ k: 'motherlode', c: 1, sig: true, fx: [['haulPct', 40], ['gatherPct', 15], ['vaultPct', 15]] }]
     : [{ k: 'golden', c: 0, fork: true, fx: [['doubleHaulPct', 2]] }, { k: 'harvest', c: 2, fork: true, fx: [['tearsPct', 3]] }]
@@ -41,14 +46,14 @@ const BAND = {
      Phil 22:25: "They should give attack damage+ ability power" - each pair's damage upgrade gives AD and AP.
    the three columns ARE the three pairs (no class pick in War): left Tank + Bruiser, middle Mage + Support, right Assassin + Marksman. */
   war: b => [
-    [{ k: 'might', c: 0, ranks: 3, for: TB, fx: [['atk', 2 + b], ['ap', 2 + b]] }, { k: 'arcana', c: 1, ranks: 3, for: MS, fx: [['atk', 2 + b], ['ap', 2 + b]] },
-     { k: 'fang', c: 2, ranks: 3, for: AM, fx: [['atk', 2 + b], ['ap', 2 + b]] }],
-    [{ k: 'bulwark', c: 0, ranks: 3, for: TB, fx: [['hp', 20 + 10 * b], ['armor', 2 + b]] },
-     { k: 'ward', c: 1, ranks: 3, for: MS, fx: [['hp', 20 + 10 * b], ['mr', 2 + b]] },
-     { k: 'precision', c: 2, ranks: 3, for: AM, fx: [['hp', 20 + 10 * b], ['crit', 2 + b]] }],
-    b === KEY_BAND ? [{ k: 'warlord', c: 1, key: true, fx: [['pvpAtkPct', 5], ['pvpHpPct', 5]] }]
-    : b === BANDS ? [{ k: 'conqueror', c: 1, sig: true, fx: [['pvpAtkPct', 10], ['pvpHpPct', 10], ['pvpArmorMr', 50]] }]
-    : [{ k: 'fury', c: 0, fork: true, fx: [['pvpAtkAp', 4 + b]] }, { k: 'oak', c: 2, fork: true, fx: [['pvpHp', 40 + 10 * b]] }]
+    [{ k: 'might', c: 0, ranks: 3, for: TB, fx: [['atk', S(b)], ['ap', S(b)]] }, { k: 'arcana', c: 1, ranks: 3, for: MS, fx: [['atk', S(b)], ['ap', S(b)]] },
+     { k: 'fang', c: 2, ranks: 3, for: AM, fx: [['atk', S(b)], ['ap', S(b)]] }],
+    [{ k: 'bulwark', c: 0, ranks: 3, for: TB, fx: [['hp', H(b)], ['armor', S(b)]] },
+     { k: 'ward', c: 1, ranks: 3, for: MS, fx: [['hp', H(b)], ['mr', S(b)]] },
+     { k: 'precision', c: 2, ranks: 3, for: AM, fx: [['hp', H(b)], ['crit', 2 + 2 * b]] }],
+    b === KEY_BAND ? [{ k: 'warlord', c: 1, key: true, fx: [['pvpAtkPct', 10], ['pvpHpPct', 10]] }]
+    : b === BANDS ? [{ k: 'conqueror', c: 1, sig: true, fx: [['pvpAtkPct', 20], ['pvpHpPct', 20], ['pvpArmorMr', 100]] }]
+    : [{ k: 'fury', c: 0, fork: true, fx: [['pvpAtkAp', 15 + 5 * b]] }, { k: 'oak', c: 2, fork: true, fx: [['pvpHp', 150 + 50 * b]] }]
   ],
   utility: b => [
     [{ k: 'march', c: 0, ranks: 3, fx: [['marchPct', 1]] }, { k: 'plunder', c: 1, ranks: 3, fx: [['plunderPct', 1]] },

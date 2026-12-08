@@ -38,12 +38,12 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
     spent+=W.nextCost(sig); ok(spent>2.5e6&&spent<3.5e6,'the cheapest way to the bottom of one tree is ~3M Tears, about a year ('+spent+')'); }
   const s=W.fresh(); s.r.w_might_1=3; s.r.w_arcana_1=2;
   const br=W.fightAdd(s,'Bruiser','pvp'), tk=W.fightAdd(s,'Tank','pvp'), mg=W.fightAdd(s,'Mage','mine'), sp=W.fightAdd(s,'Support','pvp'), as0=W.fightAdd(s,'Assassin','pvp');
-  ok(br.atk===9&&br.ap===9&&tk.atk===9&&mg.ap===6&&mg.atk===6&&sp.ap===6&&as0.atk===0&&as0.ap===0,'War pairs: Might gives Tanks + Bruisers AD and AP, Arcana Mages + Supports AD and AP, not Assassins');
-  s.r.w_precision_1=2; ok(W.fightAdd(s,'Marksman','pvp').crit===6&&W.fightAdd(s,'Assassin','pvp').hp===60&&W.fightAdd(s,'Mage','pvp').crit===0,'Precision: Assassins + Marksmen get crit and HP');
+  ok(br.atk===30&&br.ap===30&&tk.atk===30&&mg.ap===20&&mg.atk===20&&sp.ap===20&&as0.atk===0&&as0.ap===0,'War pairs: Might rank 1 is +10 AD and +10 AP for Tanks + Bruisers, Arcana Mages + Supports AD and AP, not Assassins');
+  s.r.w_precision_1=2; ok(W.fightAdd(s,'Marksman','pvp').crit===8&&W.fightAdd(s,'Assassin','pvp').hp===200&&W.fightAdd(s,'Mage','pvp').crit===0,'Precision: Assassins + Marksmen get crit and HP');
   ok(W.NODES.filter(n=>n.path==='war').every(n=>!n.cls),'War needs no class pick');
   s.r.f_breaker_1=2; s.cls.f_breaker_1='Assassin';
-  ok(W.fightAdd(s,'Assassin','mine').atk===6&&W.fightAdd(s,'Assassin','pvp').atk===0,'Pickbreaker counts in mine fights only');
-  s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Bruiser','pvp').atk===5,'a dimmed Shrine Flame halves the bonuses');
+  ok(W.fightAdd(s,'Assassin','mine').atk===20&&W.fightAdd(s,'Assassin','pvp').atk===0,'Pickbreaker counts in mine fights only');
+  s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Bruiser','pvp').atk===15,'a dimmed Shrine Flame halves the bonuses');
   ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');
   const g=W.fresh(); ok(/Spend 5 more/.test(W.whyNot(g,'w_bulwark_1','',1e6)),'row 2 opens after 5 ranks in the tree');
   ok(/Pick a hero class/.test(W.whyNot({...W.fresh(),r:{f_veins_1:3,f_hands_1:2}},'f_breaker_1','',1e6)),'a class node needs a class on its first rank');
