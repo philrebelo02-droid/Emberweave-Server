@@ -988,21 +988,24 @@
   /* v1227 (Phil 30 Oct 2026): a castle fits ONE grid square, drawn inside it; a mine is one square in size, centred ON a grid intersection
      ("The mines don't go in the squares"); the tap box is at least --wm-hit (28 screen px) so a small piece stays tappable */
   #wzoneInner .wnode.city,#wzoneInner .wnode.mine{min-width:0;width:var(--wm-hit,11px);height:var(--wm-hit,11px);display:flex;align-items:center;justify-content:center;}
-  #wzoneInner .wnode.city .castle-spr{height:var(--wm-cs,11px);width:var(--wm-cs,11px);object-fit:contain;margin:0;}   /* v1510 (Phil 8 Dec: "the player castles are too small"): a castle fills its square */
+  #wzoneInner .wnode.city .castle-spr{height:var(--wm-cs,11px);width:var(--wm-cs,11px);object-fit:contain;margin:0;position:relative;top:calc(var(--wm-cl,0px) * -1);}   /* v1510 (Phil 8 Dec: "the player castles are too small" / "25% too small"): the castle art (portrait) is 1.25 squares tall, its foot on the square's bottom edge (lifted by --wm-cl) */
+  #wzoneInner .wnode.city .wlab .wmName{display:flex;justify-content:center;gap:.3em;max-width:calc(var(--wm-sq,11px) * .96 / var(--wm-lab,1));margin:0 auto}   /* one line no wider than its square (castles side by side never overlap): the name gives way (…) so the level always shows */
+  #wzoneInner .wnode.city .wlab .wmNm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  #wzoneInner .wnode.city .wlab .wmLv{flex:none}
   #wzoneInner .wnode.mine .wm-mine-spr{height:var(--wm-pc,11px);width:var(--wm-pc,11px);object-fit:contain;margin:0;}
   /* Only the thin edge and a soft sheen are bright: protected castle and city art stays visible through the glass. */
   #wzoneInner .wmPeaceDome{position:absolute;z-index:2;pointer-events:none;overflow:hidden;
     border-radius:50% 50% 46% 46% / 68% 68% 32% 32%;transform:translate(-50%,-50%);
     background:radial-gradient(ellipse at 35% 4%,rgba(235,251,255,.23),rgba(132,202,240,.08) 55%,rgba(92,174,229,.16));
     box-shadow:inset 0 0 0 .25px rgba(222,247,255,.75),inset 0 0 .9px rgba(132,209,255,.44),0 0 .6px rgba(152,220,255,.25);}
-  #wzoneInner .wnode .wmPeaceDome{left:50%;top:50%;width:calc(var(--wm-cs,11px) * .92);height:calc(var(--wm-cs,11px) * 1.06);}
+  #wzoneInner .wnode .wmPeaceDome{left:50%;top:calc(50% - var(--wm-cl,0px));width:calc(var(--wm-cs,11px) * .92);height:calc(var(--wm-cs,11px) * 1.06);}
   #wzoneInner .wmPeaceDome::after{content:"";position:absolute;inset:-28% 0;opacity:.25;
     background:linear-gradient(110deg,transparent 37%,rgba(236,252,255,.60) 50%,transparent 62%);
     animation:wmDomeSheen 11s ease-in-out infinite;}
   @keyframes wmDomeSheen{0%,18%{transform:translateX(-95%)}55%,100%{transform:translateX(95%)}}
   @media(prefers-reduced-motion:reduce){#wzoneInner .wmPeaceDome::after{animation:none;transform:translateX(-23%)}}
   #wzoneInner .wnode .wlab{top:calc(50% + var(--wm-pc,11px)/2);}
-  #wzoneInner .wnode.city .wlab{top:calc(50% + var(--wm-cs,11px)/2);}
+  #wzoneInner .wnode.city .wlab{top:calc(50% + var(--wm-sq,11px)/2);}
   #wzoneInner .wnode .wlab .nl{text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000;}
   #wzoneInner.wm-nolab .wnode:not(#worldTreeCountdown) .wlab,#wzoneInner.wm-nolab .worldOasisName{display:none;}   /* v1229: the oasis names too (they ran together at full zoom-out) */
   #wzoneInner.wm-nolab .wnode:not(#worldTreeCountdown) .wlab{display:none;}   /* v1228: the World Tree timer is a landmark, not a piece - it shows at every zoom */
@@ -1023,7 +1026,7 @@
   .wnode .castle-spr,.wnode .wmCastleFireClip{filter:drop-shadow(0 4px 7px rgba(0,0,0,.6));}
   /* Phil 1 Dec: replace the still with the matching full castle clip. The
      frame fits the same centered contain rectangle as the castle's still. */
-  .wnode .wmCastleFireClip{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  .wnode .wmCastleFireClip{display:none;position:absolute;left:50%;top:calc(50% - var(--wm-cl,0px));transform:translate(-50%,-50%);
     width:calc(var(--wm-cs,11px) * var(--wm-fire-aspect));height:var(--wm-cs,11px);pointer-events:none;
     background:var(--wm-fire-sheet) 0% 0% / 600% 1000% no-repeat;}
   .wnode.wmFireReady>.castle-spr{visibility:hidden;}
@@ -31194,7 +31197,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${c.real?'<span style="color:#5ee89b">●</span> ':''}${escapeHTML(c.name||'')}${c.ally?' '+uiIcon('ally'):''} <span style="color:#ffd45e">${t('wover.lv',{n:c.level||1})}</span></div><div class="nl wmWarT" hidden></div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${c.real?'<span style="color:#5ee89b">●</span> ':''}<span class="wmNm">${escapeHTML(c.name||'')}</span>${c.ally?uiIcon('ally'):''}<span class="wmLv" style="color:#ffd45e">${t('wover.lv',{n:c.level||1})}</span></div><div class="nl wmWarT" hidden></div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
@@ -31271,7 +31274,7 @@ function queueTeleGhosts(){ if(_teleGhostRaf)return; _teleGhostRaf=requestAnimat
 /* v1510 (Phil 8 Dec 2026: "the tiles need more space" / "Right now our tiles are way too close together"): the grid is 600 wide (was 800),
    a square is 4/3 bigger; a piece (castle, mine) keeps its old size, WM_PIECE of a square, so it stands inside its square with ground
    around it, and max zoom shows a piece at the same 57 css px (a square 76) - the art is not zoomed further than before */
-const WM_PIECE=0.75, WM_CASTLE=1, WM_MAX_SQ_PX=57/WM_PIECE, WM_ZOOM_STEP=0.15;
+const WM_PIECE=0.75, WM_CASTLE=1.25, WM_MAX_SQ_PX=57/WM_PIECE, WM_ZOOM_STEP=0.15;
 function worldZoomBounds(zone){
   const cell=WORLD_W/GRID_COLS;
   const min=Math.max(zone.clientWidth/WORLD_W,zone.clientHeight/REALM_H_PX);   /* v1250 (Phil 1 Nov 2026: "we need to reduce the zoom out of the map, do you see the blue outline box? that isnt our map"): the realm FILLS the view at max zoom out - no sea outside the map's edge (was Math.min = the whole realm fits, v1226) */
@@ -31292,7 +31295,7 @@ function applyWorldZoom(){ const inner=document.getElementById('wzoneInner'), zo
     /* v1227: a piece = one square (--wm-sq world px); its tap box is never under 28 screen px; labels read at 10-13 screen px whatever
        the zoom, and hide when more than WM_LABEL_MAX_SQ squares fit across (neighbours' names would run together) */
     { const sq=WORLD_W/GRID_COLS, fontPx=Math.max(10,Math.min(13,10*worldZoom));
-      inner.style.setProperty('--wm-sq',sq+'px'); inner.style.setProperty('--wm-pc',(sq*WM_PIECE)+'px'); inner.style.setProperty('--wm-cs',(sq*WM_CASTLE)+'px'); inner.style.setProperty('--wm-hit',Math.max(sq,28/worldZoom).toFixed(3)+'px');
+      inner.style.setProperty('--wm-sq',sq+'px'); inner.style.setProperty('--wm-pc',(sq*WM_PIECE)+'px'); inner.style.setProperty('--wm-cs',(sq*WM_CASTLE)+'px'); inner.style.setProperty('--wm-cl',(sq*(WM_CASTLE-1)/2)+'px'); inner.style.setProperty('--wm-hit',Math.max(sq,28/worldZoom).toFixed(3)+'px');
       inner.style.setProperty('--wm-lab',(fontPx/(10*worldZoom)).toFixed(4)); inner.classList.toggle('wm-nolab',!zone||wmSquaresAcross(zone)>WM_LABEL_MAX_SQ); }
     const clip=document.getElementById('wzoneClip'); if(clip){ clip.style.width=(WORLD_W*worldZoom)+'px'; clip.style.height=(REALM_H_PX*worldZoom)+'px';
       if(zone){ _wmPadX=Math.max(0,(zone.clientWidth-WORLD_W*worldZoom)/2);
