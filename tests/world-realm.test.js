@@ -13,7 +13,7 @@ const COLS=R.META.cols,ROWS=R.META.rows,CORE=R.META.tree.core;
 // the castle square nearest the middle of a region's land list that is wholly the region's open land
 const at=home=>{const c=R.zoneCells(home),n=c.length;for(let i=0;i<n;i++){const [x,y]=c[(Math.floor(n/2)+i)%n];if(L.regionSquare(home,x,y,new Set()))return {x:L.cornerX(x),y:L.cornerY(y)};}};
 const inCore=(x,y)=>x>=CORE[0]&&x<=CORE[2]&&y>=CORE[1]&&y<=CORE[3];
-test('THE GRID is one pair of numbers (GRID_COLS / GRID_ROWS in the build; 800 x 477 since v1229): META, the server, the mines, the tree sites and the client all read it',()=>{
+test('THE GRID is one pair of numbers (GRID_COLS / GRID_ROWS in the build; 600 x 358 since v1510): META, the server, the mines, the tree sites and the client all read it',()=>{
   const bsrc=fs.readFileSync(path.join(root,'tools','realm','build_realm.py'),'utf8'),BC=+/^GRID_COLS = (\d+)\r?$/m.exec(bsrc)[1],BR=+/^GRID_ROWS = (\d+)\r?$/m.exec(bsrc)[1];
   assert.equal(COLS,BC);assert.equal(ROWS,BR);assert.equal(ROWS,Math.ceil(COLS*20400/34229.48-1e-6),'rows = the art height at the grid width');
   assert.equal(L.GRID_COLS,COLS);assert.equal(L.GRID_ROWS,ROWS);
@@ -22,7 +22,7 @@ test('THE GRID is one pair of numbers (GRID_COLS / GRID_ROWS in the build; 800 x
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
   assert.match(html,/const GEO=REALM_MAP\.GEO, GRID_COLS=GEO\.COLS, GRID_ROWS=GEO\.ROWS, GRID_CELL=GEO\.CELL;/,'the client reads the grid from world-realm.js');
   const build=fs.readFileSync(path.join(root,'tools','realm','build_realm.py'),'utf8');
-  assert.match(build,/^GRID_COLS = 800\r?$/m);assert.match(build,/^GRID_ROWS = 477\r?$/m);
+  assert.match(build,/^GRID_COLS = 600\r?$/m);assert.match(build,/^GRID_ROWS = 358\r?$/m);
   // no world file types the grid again
   const hits=[];
   for(const f of ['server/world-location.js','server/world-mines.js','server/world-tree-sites.js','assets/ui/world-mine-sync.js','assets/ui/world-oasis-markers.js','assets/ui/world-tree-control-ui.js'])
@@ -37,10 +37,10 @@ test('pieces are one square (Phil 30 Oct 2026: a castle "in 1 square", "The mine
   const OLD=100/220;   // one 220-grid square in world-percent
   assert.equal(R.META.foot,1,'a castle is one cell');
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
-  assert.match(html,/#wzoneInner \.wnode\.city \.castle-spr,#wzoneInner \.wnode\.mine \.wm-mine-spr\{height:var\(--wm-sq,11px\);width:var\(--wm-sq,11px\)/,'castle and mine sprites are drawn one square in size');
+  assert.match(html,/#wzoneInner \.wnode\.city \.castle-spr,#wzoneInner \.wnode\.mine \.wm-mine-spr\{height:var\(--wm-pc,11px\);width:var\(--wm-pc,11px\)/,'castle and mine sprites are one piece (WM_PIECE of a square: they stand inside it, v1510)');
   assert.match(html,/inner\.style\.setProperty\('--wm-sq',sq\+'px'\)/);
   // castles at a cell centre, mines on an intersection (within 1 % of a cell)
-  for(const [cx,cy] of [[0,0],[499,296],[999,595],[123,456]]){const x=L.cornerX(cx),y=L.cornerY(cy);
+  for(const [cx,cy] of [[0,0],[299,178],[599,357],[123,256]]){const x=L.cornerX(cx),y=L.cornerY(cy);
     assert.ok(Math.abs(x/L.CELL-(cx+0.5))<0.01&&Math.abs((y-L.GEO.Y0)/L.CELL-(cy+0.5))<0.01,'castle '+cx+','+cy+' at its cell centre');}
   for(let e=62270;e<62275;e++)for(const n of M.field(e)){const fx=n.x/L.CELL,fy=(n.y-L.GEO.Y0)/L.CELL;
     assert.ok(Math.abs(fx-Math.round(fx))<0.01&&Math.abs(fy-Math.round(fy))<0.01,'mine '+n.id+' on an intersection');

@@ -46,8 +46,10 @@ TO_DELETE = r'C:\Emberweave\_to_delete'
 # (20400 / (34229.5 / 1000)). --rows 0 derives the rows from --cols.
 # v1229 (Phil 30 Oct 2026: "Tiles are too small, please make the map like 800x 500 instead"): 800 columns; 477 rows = the art's height
 # at that width (20400 / (34229.5 / 800) = 476.8, rounded up so the rows cover the art).
-GRID_COLS = 800
-GRID_ROWS = 477
+# v1510 (Phil 8 Dec 2026: "the tiles need more space"): 600 columns, 358 rows - the live data was re-gridded by tools/realm/regrid_realm.py
+# (no art rebuild); a fresh build at these numbers gives the same grid.
+GRID_COLS = 600
+GRID_ROWS = 358
 COLS, ROWS = GRID_COLS, GRID_ROWS
 OLD_COLS = 220             # the grid the castle, the World Tree core, the oases and the mine bands were first sized on: their world
                            # size never changes, so each is measured in 220-grid squares (sq() grid squares each)

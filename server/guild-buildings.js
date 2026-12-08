@@ -27,8 +27,9 @@ function inArea(emb, x, y) { return !!emb && dist(emb, { x, y }) <= radius(emb.l
 function norm(g) { if (!g.buildings || typeof g.buildings !== 'object') g.buildings = {}; for (const k of Object.keys(g.buildings)) if (!KINDS[k]) delete g.buildings[k]; return g.buildings; }
 /* Phil 8 Dec 13:40: "the embassy seems large so instead go ahead and make it take up 3x3 space" -> the Embassy holds the 3x3 squares
    around its centre square; the small buildings hold one square. */
-function cellsOf(kind, x, y) { if (kind !== 'embassy') return LOC.footprint(x, y);
-  const cx = GEO.anchorX(x), cy = GEO.anchorY(y), out = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) out.push([cx + dx, cy + dy]); return out; }
+/* Phil 8 Dec 15:10 (bigger squares, 600 grid): "If you make it like this we can make the embassy 1 x 1 tile with the bases in the tile"
+   -> every guild building holds one square again. */
+function cellsOf(kind, x, y) { return LOC.footprint(x, y); }
 function keysAt(kind, x, y) { return cellsOf(kind, x, y).map(c => c[0] + ',' + c[1]); }
 function keysOf(b, kind) { return keysAt(kind, b.x, b.y); }
 function open(kind, x, y) { return cellsOf(kind, x, y).every(([cx, cy]) => LOC.REALM.isOpen(cx, cy) && !LOC.coreCell(cx, cy)); }
