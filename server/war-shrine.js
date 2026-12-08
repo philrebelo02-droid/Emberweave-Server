@@ -7,8 +7,10 @@
    Pure data + rules here; server.js owns storage (u.shrine, led.tears) and wires the effects. Every number is a v1 proposal. */
 
 const CLASSES = Object.freeze(['Tank', 'Bruiser', 'Assassin', 'Mage', 'Marksman', 'Support']);
-const TIER_COST = Object.freeze({ 1: 10, 2: 25, 3: 50 });
-const CAP_COST = 300, REPICK_COST = 20;
+/* Phil 7 Dec 20:50: "Enemies tears should be 5% of all the heroes defeated hp added up" - a mid-game hero has ~3-6k HP, so a 5-kill
+   fight pays ~1,000+ Tears; costs are sized for that (the whole Shrine is ~137k Tears). */
+const TIER_COST = Object.freeze({ 1: 500, 2: 1250, 3: 2500 });
+const CAP_COST = 15000, REPICK_COST = 1000;
 const TIER_GATE = Object.freeze({ 1: 0, 2: 10, 3: 20 });   // ranks spent in the same path before a tier opens
 
 /* per: value per rank. cls: the player picks a hero class on rank 1. cap: a 1-rank capstone (every other rank in its path first). */
@@ -40,9 +42,9 @@ const PATH_NONCAP = Object.freeze(Object.fromEntries(PATHS.map(p => [p, NODES.fi
 /* Shrine Flame (the risk): a lost castle defence that ends with the wall under 70 % dims the flame for 24 h - every Shrine bonus at
    half; the attacker gets +50 % Tears from that fight; winning any World Map player fight relights it. */
 const DIM_WALL_PCT = 70, DIM_MS = 24 * 3600 * 1000, DIM_ATTACKER_BONUS = 0.5;
-/* Daily trickle from the Shrine itself: 5 a game day + 1 per 10 ranks bought, banked up to 7 missed days. */
-const TRICKLE_BASE = 5, TRICKLE_PER_RANKS = 10, TRICKLE_MAX_DAYS = 7;
-const TEARS_PER_KILL = 10, TEARS_MIN = 1, TEARS_MAX = 30;
+/* Daily trickle from the Shrine itself: 250 a game day + 50 per 10 ranks bought, banked up to 7 missed days. */
+const TRICKLE_BASE = 250, TRICKLE_PER_RANKS = 10, TRICKLE_PER_STEP = 50, TRICKLE_MAX_DAYS = 7;
+const TEARS_HP_PCT = 5;
 
 function fresh() { return { r: {}, cls: {}, dimUntil: 0, day: '' }; }
 function norm(s) {
@@ -94,24 +96,23 @@ function fightAdd(s, role, kind, now) {
 function pct(s, stat, now) { if (!s) return 0; let t = 0; for (const n of NODES) if (n.stat === stat) t += rank(s, n.id) * n.per; return t * mul(s, now); }
 const hasBreach = s => rank(s, 'u_breach') > 0;
 
-function tearsForKill(enemyPower, myPower) {
-  const e = Math.max(1, +enemyPower || 0), m = Math.max(1, +myPower || 0);
-  return Math.max(TEARS_MIN, Math.min(TEARS_MAX, Math.round(TEARS_PER_KILL * e / m)));
-}
+/* Phil: "5% of all the heroes defeated hp added up" - the full (max) HP of every enemy hero you defeated. */
+function tearsForHp(sumMaxHp) { return Math.max(0, Math.round((+sumMaxHp || 0) * TEARS_HP_PCT / 100)); }
 /* Days of trickle owed since s.day (YYYY-MM-DD game days), banked up to TRICKLE_MAX_DAYS. Returns tears and moves s.day. */
 function trickle(s, today) {
   if (!s.day) { s.day = today; return 0; }
   if (s.day >= today) return 0;
   const days = Math.min(TRICKLE_MAX_DAYS, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(s.day + 'T00:00:00Z')) / 864e5));
   s.day = today;
-  return Math.max(0, days) * (TRICKLE_BASE + Math.floor(totalRanks(s) / TRICKLE_PER_RANKS));
+  return Math.max(0, days) * (TRICKLE_BASE + TRICKLE_PER_STEP * Math.floor(totalRanks(s) / TRICKLE_PER_RANKS));
 }
 function view(s, now) {
   return { r: { ...s.r }, cls: { ...s.cls }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s) };
 }
 const TREE = Object.freeze({ classes: CLASSES, paths: PATHS, nodes: NODES, tierCost: TIER_COST, tierGate: TIER_GATE, capCost: CAP_COST, repickCost: REPICK_COST,
-  pathNoncap: PATH_NONCAP, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000, trickleBase: TRICKLE_BASE, tricklePerRanks: TRICKLE_PER_RANKS });
+  pathNoncap: PATH_NONCAP, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000, trickleBase: TRICKLE_BASE, tricklePerRanks: TRICKLE_PER_RANKS,
+  tricklePerStep: TRICKLE_PER_STEP, tearsHpPct: TEARS_HP_PCT });
 
 module.exports = { CLASSES, NODES, BY_ID, PATHS, TREE, TIER_COST, CAP_COST, REPICK_COST, TIER_GATE, PATH_NONCAP,
   DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost, whyNot, learn, dimmed, fightAdd, pct,
-  hasBreach, tearsForKill, trickle, view };
+  hasBreach, tearsForHp, TEARS_HP_PCT, trickle, view };

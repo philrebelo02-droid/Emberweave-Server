@@ -6753,18 +6753,15 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
 // The World Map settlement planner commits both sides and the march receipt atomically.
 /* v1509 War Shrine Breach: the first won castle hit of the game day does double wall damage. */
 function shrineBreach(u,now){ const s=shrineOf(u); if(!WAR_SHRINE.hasBreach(s)) return 1; const dk=nyDayKey(now); if(s.breachDay===dk) return 1; s.breachDay=dk; return 2; }
-/* v1509 War Shrine settle for a player castle fight. Phil: "You get the tears when you kill enemy heroes" / "The stronger the enemy is in
-   comparison to you the more tears you get": each enemy hero killed pays 10 x its card power / the average card power of the killer's
-   squad (1-30). The attacker earns for defenders killed, the castle owner for attackers killed. Shrine Flame: a lost defence that
+/* v1509 War Shrine settle for a player castle fight. Phil: "You get the tears when you kill enemy heroes" / "Enemies tears should be 5% of
+   all the heroes defeated hp added up": 5 % of the summed full HP of the enemy heroes you defeated (a stronger enemy has more HP, so it
+   pays more). The attacker earns for defenders killed, the castle owner for attackers killed. Shrine Flame: a lost defence that
    leaves the wall under 70 % dims the owner's flame 24 h (Shrine bonuses at half) and the attacker earns +50 %; winning a World Map
    player fight relights your own flame. */
 function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   if(!atk||!def||def.isNpc||!k) return null;
-  const avg=(u,keys)=>{ const ps=keys.map(x=>heroCardPower(u,x)).filter(v=>v>0); return ps.length?ps.reduce((a,b)=>a+b,0)/ps.length:1; };
-  const atkAvg=avg(atk,atkIds), defAvg=avg(def,defOwned);
-  let a=0,b=0;
-  (k.bOut||[]).forEach((o,i)=>{ if(o.hp<=0) a+=WAR_SHRINE.tearsForKill(heroCardPower((k.bOwners||[])[i]||def,o.key),atkAvg); });
-  (k.aOut||[]).forEach(o=>{ if(o.hp<=0) b+=WAR_SHRINE.tearsForKill(heroCardPower(atk,o.key),defAvg); });
+  const fallen=out=>(out||[]).reduce((t,o)=>t+(o.hp<=0?Math.max(0,+o.maxHp||0):0),0);
+  let a=WAR_SHRINE.tearsForHp(fallen(k.bOut)), b=WAR_SHRINE.tearsForHp(fallen(k.aOut));
   const sa=shrineOf(atk), sd=shrineOf(def); let dimmed=false;
   if(won&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }
   if(won) sa.dimUntil=0; else sd.dimUntil=0;
@@ -6784,6 +6781,11 @@ function cityPlunder(atk,def,drop,now){
     credit[key]=n; debit[key]=n?-n:0;
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
+  { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - same share as each mineral */
+    const la=ensureLedger(atk), ld=ensureLedger(def), stock=Math.max(0,ld.tears|0);
+    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100)));
+    credit.tears=n; debit.tears=n?-n:0;
+    if(n){ ld.tears=stock-n; la.tears=Math.min(ECON_CAP.tears,(la.tears|0)+n); } }
   if(!Object.values(credit).some(n=>n>0)) return null;
   ledTx(atk,'city-plunder',credit);
   ledTx(def,'city-plunder',debit);
