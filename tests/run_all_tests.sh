@@ -817,6 +817,8 @@ node tests/test_war_shrine_1509.js || FAILED=1
 node tests/test_guild_buildings_1510.js || FAILED=1
 note "screen_embassy_1510.js (v1510, needs playwright: Embassy + 5 guild buildings + guild area + ring of castles on the World Map, one placed live from the map; desktop + phone)"
 node tests/screen_embassy_1510.js || FAILED=1
+note "screen_embassy_levels_1510.js (v1510, needs playwright: the 10 Embassy levels side by side on the World Map, 3x3 each, their own art)"
+node tests/screen_embassy_levels_1510.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1
