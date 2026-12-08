@@ -73,7 +73,7 @@ function moduleChecks() {
   const all = SG.sites(); ok(all.filter(s => s.kind === 'city').length === 16 && all.filter(s => s.kind === 'oasis').length === 4 && all.filter(s => s.kind === 'tree').length === 1, '21 siege sites: 16 cities, 4 oases, the World Tree');
   for (const s of all) { const [x, y] = s.cells[0]; if (SG.atCell(x, y) !== s) throw Error('atCell ' + s.id); }
   ok(true, 'every site square maps back to its site');
-  const t = SG.byId('tree'); ok(t && t.cells.length === 14 * 14 && Math.abs(t.x - RLM.META.tree.cx * RLM.GEO.CELL) < 1e-9, 'the World Tree site is its 14 x 14 core, centred on the trunk');
+  const t = SG.byId('tree'); ok(t && t.cells.length === RLM.META.tree.coreCells ** 2 && Math.abs(t.x - RLM.META.tree.cx * RLM.GEO.CELL) < 1e-9, 'the World Tree site is its core (META.tree.coreCells squared: 10 x 10 on the 600 grid), centred on the trunk');
   const c = SG.byId('city-durrakh'); ok(c && c.guardLevel === 10 && SG.byId('city-hollin').guardLevel === 2 && SG.byId('oasis-nw').guardLevel === 1, 'guards scale with size (Durrakh 10, Hollin 2, an oasis 1)');
   ok(SG.RANGE_SQUARES === 20 && SG.PROTECT_MS === 12 * 3600000 && SG.protectionMs(c) === SG.PROTECT_MS && SG.protectionMs(t) === 3600000, '20 squares, 12 h for cities, 1 h for event sites');
   const s = SG.byId('oasis-nw'), near = { x: s.x, y: s.y + 0.5 }, now = Date.now(), held = { type: 'player', id: 'u1', name: 'A', protectedUntil: now + 600000 };
