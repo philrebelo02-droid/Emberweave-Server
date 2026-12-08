@@ -63,10 +63,12 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   { let out=null; for(const [dx,dy] of [[20,0],[0,20],[-20,0],[0,-20],[21,1],[-21,-1],[1,21],[-1,-21]]){ r=await place(L,'technology',dx,dy); if(r.data.code!=='taken'){ out=r; break; } }
     ok(out&&out.data.code==='outside','small buildings stay inside the guild area (first free square 20+ away)',out&&out.data); }
   const spots={technology:[2,1],bloodbanner:[-2,1],infirmary:[1,-2],quarry:[-1,-2],storehouse:[0,2]};
-  for(const [k,[dx,dy]] of Object.entries(spots)){ r=await place(L,k,dx,dy); ok(r.data.ok,'the leader places '+GB.KINDS[k].name,r.data); }
+  /* a wild mine of the current 8 h field can stand on a planned spot (the field is random per epoch): step to the next free square near it */
+  for(const [k,[dx,dy]] of Object.entries(spots)){ for(const [ex,ey] of [[0,0],[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,-1]]){ r=await place(L,k,dx+ex,dy+ey); if(r.data.code!=='taken') break; }
+    ok(r.data.ok,'the leader places '+GB.KINDS[k].name,r.data); }
   r=await place(L,'quarry',0,0); ok(r.data.code==='taken','not on another guild building',r.data);
   ok(GB.keysAt('embassy',E.x,E.y).length===1&&GB.keysAt('quarry',E.x,E.y).length===1,'Embassy 1x1 on the bigger squares (Phil 8 Dec 15:10), small buildings 1 square');
-  r=await place(L,'quarry',-1,-3); ok(r.data.ok,'placing again moves a building',r.data);
+  for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,-1]]){ r=await place(L,'quarry',-1+ex,-3+ey); if(r.data.code!=='taken') break; } ok(r.data.ok,'placing again moves a building',r.data);
   // every player's map gets them, with the area
   const c=await req('/api/world/cities?tiles='+'0_0',M); const gbs=c.data.guildBuildings||[];
   ok(gbs.length===6&&gbs.find(b=>b.kind==='embassy').r===16,'the World Map gets the 6 buildings and the Embassy area',gbs);
