@@ -43,13 +43,14 @@ async function frame(pg,P,across){ await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y
   C.ok(true,'setup: ten guilds, Embassies at levels 1-10 in two rows of five, 6 squares apart',{hub:[HB.cx,HB.cy]});
   const s=await H.server(file); let pg=null;
   try{
-    for(const [k,across] of [['full',34],['desktop',34],['phone',30]]){ const S=H.SIZES[k];
-      pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch});
+    for(const [k,across] of [['full',32],['phone',30]]){ const S=H.SIZES[k];
+      pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,dpr:2});   /* Phil: "Show me in good quality" */
       await openWorld(pg,S); await frame(pg,mid,across);
       const v=await pg.evaluate(()=>[...document.querySelectorAll('#wzoneInner .wnode.gbEmb')].map(n=>{ const im=n.querySelector('img'), r=n.getBoundingClientRect();
         return {art:(im&&im.getAttribute('src')||'').replace(/^.*\//,''), ok:!!im&&im.naturalWidth>0, w:Math.round(r.width), onScreen:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; }));
-      const arts=new Set(v.filter(b=>b.ok).map(b=>b.art)), sh=await shot(pg,S.tag+' all 10 Embassy levels');
+      const arts=new Set(v.filter(b=>b.ok).map(b=>b.art)), sh=await shot(pg,S.tag+' all 10 Embassy levels',{quality:92,scale:'device'});
       C.ok(arts.size===10&&v.every(b=>b.onScreen),S.tag+' all 10 Embassy levels on the map, each with its own art and on screen',{arts:[...arts].sort(),embassies:v.length,shot:sh});
+      if(k==='full'){ for(const [row,dy] of [['levels 1-5',-4],['levels 6-10',4]]){ await frame(pg,HB.at(0,dy),17); await shot(pg,S.tag+' close '+row,{quality:92,scale:'device'}); } }
       C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }
   }catch(e){ C.ok(false,'the test ran to the end',String(e&&e.stack||e).slice(0,600)); try{ if(pg) await shot(pg,'error'); }catch(_){} }

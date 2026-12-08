@@ -1014,7 +1014,7 @@
 #wzoneInner .wnode.mine.gmine .wm-mine-spr{filter:drop-shadow(0 0 3px #ffd45e) drop-shadow(0 0 6px rgba(255,212,94,.8)) !important}
 #wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-sq)*2.2);height:auto;pointer-events:none}
 #wzoneInner .wnode.gbld.gbEmb{width:calc(var(--wm-sq)*3);height:calc(var(--wm-sq)*3)}   /* v1510 (Phil 8 Dec): the Embassy holds 3x3 squares */
-#wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*3);bottom:0}
+#wzoneInner .wnode.gbld.gbEmb .gb-spr{top:50%;bottom:auto}   /* width + lift per level from gbEmbFit (the base centred on the 3x3) */
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .nl{font-size:.82em}
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .gbGuild{display:none}
   .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;}
@@ -31131,6 +31131,12 @@ const gbName=k=>(GB_KINDS.find(x=>x[0]===k)||[k,k])[1];
 const gbArt=b=>'/assets/img/world-map/guild/'+(b.kind==='embassy'?'embassy_lv'+Math.max(1,Math.min(10,b.level|0||1)):b.art)+'.png';
 function gbMine(){ const gid=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null; return gid?GUILD_BLDS.filter(b=>b.gid===gid):[]; }
 function gbCanPlace(){ const g=(typeof GS!=='undefined')&&GS.guild; return !!(g&&(g.youLeader||(g.myRankId&&g.myRankId!=='member'))); }
+/* v1510 (Phil 8 Dec: "the embassy should be as centered as possible in the center of the 3x3 tiles at every level"): each level's art
+   (256x432, ground point at 410) has its own base width (px at the base's widest row); the art is scaled so the base spans the 3x3 block
+   and moved so the base's centre (x 128, y 410 - base/4: a 2:1 ground diamond) sits on the centre square. */
+const GB_EMB_BASE=[148,110,131,114,149,142,161,140,171,135];
+function gbEmbFit(level){ const w=GB_EMB_BASE[Math.max(1,Math.min(10,level|0))-1], cy=410-w/4;
+  return 'width:calc(var(--wm-sq)*'+(2.9*256/w).toFixed(3)+');transform:translate(-50%,-'+(cy/432*100).toFixed(2)+'%)'; }
 function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
   const mine=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null, C=GEO.CELL;
   let svg='';
@@ -31140,7 +31146,7 @@ function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
     lay.setAttribute('preserveAspectRatio','none'); lay.innerHTML=svg; inner.appendChild(lay); }   /* over the painted map, under the pieces drawn after it */
   for(const b of GUILD_BLDS){ const el=document.createElement('div'); el.className='wnode gbld'+(b.kind==='embassy'?' gbEmb':'')+(b.gid===mine?' own':'');
     el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
-    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false"><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
+    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false"${b.kind==='embassy'?' style="'+gbEmbFit(b.level)+'"':''}><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
     worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };
     inner.appendChild(el); } }
