@@ -49,7 +49,7 @@ check(!/MINE_SRV_MAX/.test(html),'the client still clamps the shown haul to MINE
 if(sMul&&sGrant&&cYield&&cCity&&cMul){
   let bad=null;
   for(let L=1;L<=10;L++)for(const G of [0,1,5,10])for(const pct of (G?[0,3,4,6]:[0])){
-    const minerMul=Function('mineGuild','cityGuildBonus','me','WAR_SHRINE','ensureLedger','return '+sMul)(G?{level:G}:null,()=>({pct}),{guildId:G?'g':null},{pct:()=>0},()=>({}));   /* v1509: War Shrine haul adds 0 here */
+    const minerMul=Function('mineGuild','cityGuildBonus','me','WAR_SHRINE','ensureLedger','mineLv','now','return '+sMul)(G?{level:G}:null,()=>({pct}),{guildId:G?'g':null},{pct:()=>0},()=>({}),L,0);   /* v1509: Rich Seams / Motherlode read the mine level */   /* v1509: War Shrine haul adds 0 here */
     const server=Function('mineLv','minerMul','return '+sGrant)(L,minerMul);
     const embassyMineMul=()=>G?Function('guildLevel','return '+cMul)(()=>G):1;
     const mineCityMul=()=>Function('_siegeState','ACC','embassyMineMul',cCity)({token:'mine',cityBonus:{pct}},{token:'mine'},embassyMineMul);
