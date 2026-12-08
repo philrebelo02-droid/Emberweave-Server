@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const s=fs.readFileSync(process.argv[2]||'server.js','utf8');
 const a=s.indexOf('const WALL_DUR='),b=s.indexOf('const PATRON_COSTS=',a); assert(a>=0&&b>a);
 const now=1e12, min=60000, hour=60*min; let moves=0, available=true, durable=true;
-const c=vm.createContext({WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:(r,blocked)=>{assert(blocked.has('old'));return available?{region:r,x:10+(++moves),y:10}:null;}},
+const c=vm.createContext({ensureLedger:u=>(u.led=u.led||{}),WAR_SHRINE:require(require('path').join(__dirname,'..','server','war-shrine.js')),shrineOf:u=>{const l=(u.led=u.led||u.ledger||{});return l.shrine=l.shrine||{r:{},dimUntil:0,day:''};},nyDayKey:t=>new Date(t||1e12).toISOString().slice(0,10),WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:(r,blocked)=>{assert(blocked.has('old'));return available?{region:r,x:10+(++moves),y:10}:null;}},
   worldBlockedKeys:()=>new Set(),uid:()=>String(moves),PVP_MAIL_KEEP:20,
   durableCommit(u,key,fn){const draft=JSON.parse(JSON.stringify(u));const r=fn(draft); if(!durable)return {storageFailed:true}; if(r.ok){for(const k of Object.keys(u))delete u[k];Object.assign(u,draft);}return r;}});
 vm.runInContext(s.slice(a,b),c);

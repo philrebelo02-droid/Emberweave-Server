@@ -5,7 +5,7 @@ const server=read('server.js'),page=read('emberweave-heroes.html'),SG=require('.
 const H=3600000, start=1e12;
 const pick=(text,a,b)=>{const i=text.indexOf(a),j=text.indexOf(b,i);assert(i>=0&&j>i,a);return text.slice(i,j)};
 let now=start;
-const ctx=vm.createContext({Date:{now:()=>now},ensureLedger:u=>u.ledger,ledgerView:u=>({gems:u.ledger.gems}),
+const ctx=vm.createContext({WAR_SHRINE:require(require('path').join(__dirname,'..','server','war-shrine.js')),shrineOf:u=>{const l=(u.led=u.led||u.ledger||{});return l.shrine=l.shrine||{r:{},dimUntil:0,day:''};},nyDayKey:t=>new Date(t||1e12).toISOString().slice(0,10),Date:{now:()=>now},ensureLedger:u=>u.ledger,ledgerView:u=>({gems:u.ledger.gems}),
   ensureAcad:()=>({lv:{academy:0}}),patronLevels:()=>({prestiged:false}),WORLD_LOCATION:{REGIONS:{}}});
 vm.runInContext(pick(server,'const WALL_DUR=','const PATRON_COSTS='),ctx);
 const account=pct=>({id:'p1',wallDur:{pct,t:start},ledger:{gems:240}});

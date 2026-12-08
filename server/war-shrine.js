@@ -124,7 +124,7 @@ const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'c
   'wallPct', 'plunderPct', 'attacks', 'breach', 'repairCostPct', 'returnMarchPct',
   /* stage 2b (8 Dec): marches, Group Attacks, walls, defence, Tears */
   'mineMarchPct', 'guildMarchPct', 'groupMarchPct', 'firstMarchPct', 'mineMarches', 'groupGatherPct', 'groupSlots', 'freeRepairMin', 'moat',
-  'lastGate', 'tearsDefPct', 'shrineWard', 'tearsVaultPct', 'spikedPct', 'counterPct', 'tearsGroupPct', 'peaceCdH', 'trickleDays', 'trickleMulPct',
+  'lastGate', 'tearsDefPct', 'shrineWard', 'tearsVaultPct', 'spikedPct', 'counterPct', 'tearsGroupPct', 'peaceCdH', 'trickleDays', 'trickleMulPct', 'rich5Pct', 'rich8Pct', 'harvestMoon', 'mineTears',
   /* stage 2 (8 Dec): fight keys - server.js campaignHeroSpec adds them through fightRatings; group: / def: through shrineCtx */
   'pierce', 'lifesteal', 'block', 'dodge', 'ccRes', 'haste', 'aspd', 'critDmg', 'startEnergy', 'energyRegen', 'dmgTaken', 'ability',
   'enemyCrit', 'pvp:dmgTaken', 'group:atkApPct', 'group:hpPct', 'def:hpPct']));

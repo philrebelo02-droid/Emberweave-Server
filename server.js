@@ -10079,6 +10079,9 @@ async function api(req,res,url){
         return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
       });
       const injuries=WITCH.applyBattle(w.state,outcomes,march.heroIds);
+      { const sh=shrineOf(me), wt=Math.min(1,WAR_SHRINE.pct(sh,'mineTears',now));   /* v1509: War Shrine Weeping Stones - Tears from mine fights */
+        if(wt>0){ const hp=garrison.reduce((t,g)=>{ const row=digest.u.find(u=>u[0]===g.key&&u[1]==='enemy'), b=host.monsterBase(g.key);   /* a guardian's HP = its base x the fight's level scale (1 + 5 % a level) */ return t+((battle.won||!row||!row[2])&&b?Math.round(b.hp*(1+0.05*((g.level|0)-1))):0); },0), lv=ledPlayerLevel(ensureLedger(me));
+          const n=Math.round(WAR_SHRINE.tearsForHp(hp,lv,lv)*wt*(1+WAR_SHRINE.pct(sh,'tearsPct',now)/100)); if(n>0){ shrineGive(me,n); march.tears=n; } } }
       const A=ensureAcad(me); acadCollect(A);
       const dk=nyDayKey(now);
       if(!A.mineDay||A.mineDay.k!==dk) A.mineDay={k:dk};
@@ -10092,12 +10095,14 @@ async function api(req,res,url){
            /api/world/mine route (client-sent amount, unused by the client) keeps its 15 clamp. */
         const mineLv=Math.max(1,Math.min(10,march.node.level|0));
         const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
-        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100;   /* v1509: + War Shrine Rich Veins */
+        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
+          +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0);   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const take=(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
         if(_st.epoch===_ep){ _st.used[march.node.id]=(_st.used[march.node.id]|0)+take; try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
         granted=(take>=mineHaulBase(mineLv))?Math.round((40+mineLv*55)*(1+(mineLv-1)*0.18)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
         if(granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul */
+        { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
         A.mineDay[march.node.res]=used+granted;
         A.res[march.node.res]=(A.res[march.node.res]|0)+granted;
       }
