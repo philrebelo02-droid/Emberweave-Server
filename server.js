@@ -6011,7 +6011,7 @@ function rallyResolve(actor,r,other,at,extra){
     if(winner){
       for(const l of h?.garrison||[]){
         const u=other(l.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===l.marchId);
-        if(m&&!m.recall){if(l.arriveAt<=at)cityPayAccrue(u,l,def.site,at);Object.assign(m,siegeLineHome(m,at,'displaced'));}
+        if(m&&!m.recall){if(l.arriveAt<=at)cityPayAccrue(u,l,def.site,at);Object.assign(m,siegeLineHome(m,at,'displaced',u));}
         rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId});
       }
       const u=other(winner.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===winner.marchId), win=chain.results.find(f=>f.uid===winner.uid);
@@ -6209,14 +6209,14 @@ function cityPayTick(){
         const owner=l.uid===u.id?u:other(l.uid);
         const march=owner&&worldCityMarches(owner,at).find(m=>m.id===l.marchId);
         if(!owner||!march||march.recall||hold.type!=='guild'||owner.guildId!==hold.id){
-          if(owner&&march&&!march.recall)Object.assign(march,siegeLineHome(march,at,'guild'));
+          if(owner&&march&&!march.recall)Object.assign(march,siegeLineHome(march,at,'guild',owner));
           changed=true;continue;
         }
         const settled=WORLD_CITY_PAY_ENABLED?cityPayAccrue(owner,l,site,at):{expired:true};
         march.homeAt=l.cityPay.expiresAt+Math.max(1,march.arriveAt-march.depart);
         changed=true;
         if(settled.expired){
-          Object.assign(march,siegeLineHome(march,l.cityPay.expiresAt,'city-pay-expired'));
+          Object.assign(march,siegeLineHome(march,l.cityPay.expiresAt,'city-pay-expired',owner));
           rallyMail(owner,{kind:'city-garrison-expired',to:site.name,t:l.cityPay.expiresAt,marchId:l.marchId});
         }else keep.push(l);
       }
@@ -6261,9 +6261,10 @@ function siegeDurable(user,key,fn){
 /* v1237: a garrison line goes home - stationed: the full trip back from the site; still outbound: it turns round where it is (the
    Defend recall rule, v1097). Returns the march fields to set (resolved, with its recall receipt - kept apart from a siege march's
    own battle receipt, so a late retry of the siege result still gets the battle receipt). */
-function siegeLineHome(march,now,why){
+function siegeLineHome(march,now,why,ownerU){
   const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
-  const back=Math.max(1,Math.round(travel*f)), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
+  const rp=ownerU?WAR_SHRINE.pct(ownerU.led&&ownerU.led.shrine,'returnMarchPct'):0;   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - they cut the trip home only, never the trip out */
+  const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
   const route=turn?WORLD_MARCH_ROUTE.capture(r0.from,turn,r0.targetName,back,0):null;
   const fields={depart:now-back,arriveAt:now,homeAt:now+back,route,recall:{at:now,stationed:f>=1,returnMs:back,why},resolved:true,resolvedAt:now};
   fields.recallReceipt={ok:true,recalled:true,marchId:march.id,heroIds:(march.heroIds||[]).slice(),depart:fields.depart,arriveAt:fields.arriveAt,homeAt:fields.homeAt,route,siteId:march.station||march.siteId||null,why};
@@ -6314,7 +6315,7 @@ function siegeSettleGuilds(now){
       if(holderOk&&(h.type!=='guild'||(u&&u.guildId===h.id))){ keep.push(l); continue; }
       if(u){ const m=worldCityMarches(u,now).find(x=>x&&x.id===l.marchId); if(m&&!m.recall){
         if(l.arriveAt<=now)cityPayAccrue(u,l,WORLD_SIEGE.byId(sid),now);
-        Object.assign(m,siegeLineHome(m,now,'guild')); } touched.add(u.id); }
+        Object.assign(m,siegeLineHome(m,now,'guild',u)); } touched.add(u.id); }
       changed=true; }
     if(keep.length!==lines.length) h.garrison=keep;
     if(!holderOk){ delete s.sites[sid]; changed=true; } }
@@ -6696,6 +6697,7 @@ const WALL_DUR=Object.freeze({ regenPerHour:100/30, hitByLine:[0,2,4,6,8,10], re
    adds 10*n/15 points (EDP 15 = +10) to a full line's hit, a smaller line its share (n heroes = n/5); the defender's Academy mitigation then applies */
 function patronWallBonus(u){ try{ const L=patronLevels(ensureLedger(u)); return L.prestiged?Math.round(10*Math.min(15,L.edp)/15*10)/10:0; }catch(e){ return 0; } }
 function wallRegenRate(u){ try{ const led=ensureLedger(u), L=patronLevels(led); return WALL_DUR.regenPerHour*(1+(L.prestiged?(PATRON_EDP_ROWS.wallRecover[Math.min(15,L.edp)]|0):0)/100+WAR_SHRINE.pct(led.shrine,'regenPct')/100); }catch(e){ return WALL_DUR.regenPerHour; } }   /* v1509: + War Shrine Mason's Haste */
+function wallRepairCost(u){ try{ const led=ensureLedger(u); return Math.max(0,Math.round(WALL_DUR.repairCost*(1-WAR_SHRINE.pct(led.shrine,'repairCostPct')/100))); }catch(e){ return WALL_DUR.repairCost; } }   /* v1509 stage 2 (Ember 8 Dec): War Shrine Mason Guild (f_masonguild) - repairCostPct off the 200-diamond repair; the /api/wall/repair route and wallView both use this */
 function wallHitPct(n,defLv=0,atkLv=0,bonus=0){ const k=Math.max(0,Math.min(5,n|0)), above=Math.max(0,(defLv|0)-(atkLv|0)); return (WALL_DUR.hitByLine[k]+(+bonus||0)*k/5)*Math.max(0.1,1-0.05*above); }   /* Phil 9 Nov (final): "Mitigation is 5% per city wall ahead" - at most 90 % off, so a 5-hero line always does 1 % */   /* Phil 9 Nov: "The max reduced damage is 90%" */
 function cityLevel(u){ try{ return (ensureAcad(u).lv.academy|0); }catch(e){ return 0; } }
 function wallDur(u,now=Date.now()){ if(u.wallGraceUntil) return u.wallDur={pct:0,t:now}; let w=u.wallDur; if(!w||typeof w!=='object'||!Number.isFinite(+w.pct)) w=u.wallDur={pct:100,t:now};
@@ -6705,7 +6707,7 @@ function wallView(u,now=Date.now()){ const rr=wallRegenRate(u), s=u&&u.wallDur, 
   const graceUntil=+u.wallGraceUntil||0; if(graceUntil) w.pct=0;
   const fullInMs=graceUntil||w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000);
   return { pct:Math.round(w.pct*10)/10, regenPerHour:Math.round(rr*100)/100, edpWallBonus:patronWallBonus(u),
-  repairPct:WALL_DUR.repairPct, repairCost:WALL_DUR.repairCost, freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
+  repairPct:WALL_DUR.repairPct, repairCost:wallRepairCost(u), freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
 function wallFreeRepair(u,now=Date.now()){
   const view=wallView(u,now);
   if(view.graceUntil) return {ok:false,code:'relocating',error:'The castle is waiting to relocate.',wall:view};
@@ -10160,7 +10162,7 @@ async function api(req,res,url){
   /* v1323: repair the city wall - 200 diamonds per 25 % (Phil 9 Nov) */
   if(p==='/api/wall/repair' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
-    const out=durableCommit(me,me.id+':wallrepair:'+reqId,(me)=>{ const led=ensureLedger(me), w=wallDur(me), c=WALL_DUR.repairCost;
+    const out=durableCommit(me,me.id+':wallrepair:'+reqId,(me)=>{ const led=ensureLedger(me), w=wallDur(me), c=wallRepairCost(me);
       if(me.wallGraceUntil) return {ok:false,code:'relocating',error:'The castle is waiting to relocate.'};
       if(w.pct>=100) return {ok:false,error:'Your wall is at full strength.'};
       if((led.gems|0)<c) return {ok:false,error:'You need '+c+' diamonds.'};
@@ -12230,7 +12232,7 @@ async function api(req,res,url){
         const own=h.garrison.find(l=>l.marchId===march.id&&l.uid===me.id);
         if(own&&own.arriveAt<=now)cityPayAccrue(draft,own,site,now);
         h.garrison=h.garrison.filter(l=>l.marchId!==march.id); if(h.garrison.length!==n) sieges.rev=(sieges.rev|0)+1; }
-      const fields=siegeLineHome(march,now,'recalled'), reply=Object.assign({},fields.recallReceipt,{lines:WORLD_SIEGE.garrisonCount(h),cap:site?WORLD_SIEGE.garrisonCap(site):null});
+      const fields=siegeLineHome(march,now,'recalled',me), reply=Object.assign({},fields.recallReceipt,{lines:WORLD_SIEGE.garrisonCount(h),cap:site?WORLD_SIEGE.garrisonCap(site):null});
       fields.recallReceipt=reply; Object.assign(march,fields);
       const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});
       const out=durableUserCommit(me,draft,receipts,'world-siege',[],{worldSieges:sieges});
@@ -12239,7 +12241,8 @@ async function api(req,res,url){
     let planned;
     if(march.kind==='defend'){   /* v1097 (sweep #12): before arrival it turns round where it is; stationed, it makes the full trip home */
       const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
-      const back=Math.max(1,Math.round(travel*f)), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
+      const rp=WAR_SHRINE.pct(draft.led&&draft.led.shrine,'returnMarchPct');   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - the trip home only, never the trip out */
+      const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
       planned={ok:true,route:turn?WORLD_MARCH_ROUTE.capture(r0.from,turn,r0.targetName,back,0):null,depart:now-back,arriveAt:now,homeAt:now+back,recall:{at:now,stationed:f>=1,returnMs:back}};
     } else planned=require('./server/world-city-recall.js').plan(march,now);
     if(!planned.ok)return send(res,400,planned);
@@ -12507,7 +12510,7 @@ async function api(req,res,url){
           for(const l of (holder&&Array.isArray(holder.garrison)?holder.garrison:[])){ const owner=l.uid===me.id?me:other(l.uid); if(!owner) continue;
             const m=worldCityMarches(owner,now).find(x=>x&&x.id===l.marchId); if(!m||m.recall) continue;
             if(l.arriveAt<=now)cityPayAccrue(owner,l,site,now);
-            Object.assign(m,siegeLineHome(m,now,'displaced')); sentHome++;
+            Object.assign(m,siegeLineHome(m,now,'displaced',owner)); sentHome++;
             if(owner!==me){ owner.pvpMail=owner.pvpMail||[]; owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held:false,t:now,marchId:m.id}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); } }
           sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:now,protectedUntil:now+WORLD_SIEGE.protectionMs(site),by:me.id,byName:me.name,marchId:march.id,garrison:[]};
           cityChangeGuildBonuses(sieges,[holder?.type==='guild'?holder.id:null,me.guildId],lineOwner,now);

@@ -116,10 +116,12 @@ const TREES = {
     H('breach', 'BREACH', [['breach', 1], ['wallDmgPct', 25]], true)
   ]
 };
-/* Keys server.js already reads (stage 1). Fight keys: hp atkAp armor mr armorMr crit atkApPct hpPct (+ their contexts). */
+/* Keys server.js already reads (stage 1). Fight keys: hp atkAp armor mr armorMr crit atkApPct hpPct (+ their contexts).
+   Stage 2 (Ember 8 Dec): 'repairCostPct' (Mason Guild - wall repair costs less: wallRepairCost in server.js) and
+   'returnMarchPct' (Road Network + Horse Lines - the trip home takes less time: siegeLineHome + the Defend recall). */
 const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'crit', 'atkApPct', 'hpPct', 'mine:hpPct', 'mine:atkAp',
   'tearsPct', 'haulPct', 'gatherPct', 'doubleHaulPct', 'vaultPct', 'trickleAdd', 'marchPct', 'wallTakenPct', 'wallDmgPct', 'regenPct',
-  'wallPct', 'plunderPct', 'attacks', 'breach',
+  'wallPct', 'plunderPct', 'attacks', 'breach', 'repairCostPct', 'returnMarchPct',
   /* stage 2 (8 Dec): fight keys - server.js campaignHeroSpec adds them through fightRatings; group: / def: through shrineCtx */
   'pierce', 'lifesteal', 'block', 'dodge', 'ccRes', 'haste', 'aspd', 'critDmg', 'startEnergy', 'energyRegen', 'dmgTaken', 'ability',
   'enemyCrit', 'pvp:dmgTaken', 'group:atkApPct', 'group:hpPct', 'def:hpPct']));
