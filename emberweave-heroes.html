@@ -33290,14 +33290,14 @@ function drawMarches(){
     } else if(m.ctype==='mine'){               // mining: travel out → gather at the node → travel home
       if(now < m.reachAt){ legStart=home; legEnd=far; p=(now-m.depart)/m.out; col='#ffd45e'; etaMs=m.reachAt-now; }
       else if(now < m.arrive){ legStart=legEnd=far; p=0; col='#ffd45e'; showLine=false; mining=true; etaMs=m.arrive-now; }
-      else { legStart=far; legEnd=home; p=(now-m.arrive)/m.out; col='#6ea8ff'; etaMs=m.home-now; }
+      else { legStart=far; legEnd=home; p=(now-m.arrive)/Math.max(1,m.home-m.arrive); col='#6ea8ff'; etaMs=m.home-now; }   /* v1509: the trip home can be shorter (War Shrine) */
     } else if(m.stationed){                    // guild defenders parked at the castle
       legStart=legEnd=far; p=0; col='#5ee89b'; showLine=false; stationed=true;
     } else if(now<m.arrive){                    // in transit
       legStart = m.dir==='in'?far:home; legEnd = m.dir==='in'?home:far; p=(now-m.depart)/m.out; etaMs=m.arrive-now;
       col = m.dir==='in' ? (m.ctype==='defend' ? '#5ee89b' : '#ff5555') : '#6ea8ff';
     } else {                                    // returning home (your own ship)
-      legStart = m.dir==='in'?home:far; legEnd = m.dir==='in'?far:home; p=(now-m.arrive)/m.out; col='#6ea8ff'; etaMs=m.home-now;
+      legStart = m.dir==='in'?home:far; legEnd = m.dir==='in'?far:home; p=(now-m.arrive)/Math.max(1,m.home>m.arrive?m.home-m.arrive:m.out); col='#6ea8ff'; etaMs=m.home-now;   /* v1509: own return clock */
     }
     p=Math.max(0,Math.min(1,p));
     if(showLine){ const NS='http://www.w3.org/2000/svg';

@@ -5711,7 +5711,7 @@ function rallyAttackSnaps(line,r,actor,host,at){
   });
 }
 function rallyCanAdvertise(r,viewer,now){
-  return r.guildId===viewer.guildId&&WORLD_RALLY.phaseAt(r,now)==='assembling'&&r.lines.length<WORLD_RALLY.MAX_LINES&&!r.lines.some(l=>l.uid===viewer.id);
+  return r.guildId===viewer.guildId&&WORLD_RALLY.phaseAt(r,now)==='assembling'&&r.lines.length<(r.cap||WORLD_RALLY.MAX_LINES)&&!r.lines.some(l=>l.uid===viewer.id);
 }
 function rallyBadge(viewer,now){
   return WORLD_RALLY_ENABLED&&viewer.guildId?Object.values(rallyTable()).filter(r=>rallyCanAdvertise(r,viewer,now)).length:0;
@@ -5719,7 +5719,7 @@ function rallyBadge(viewer,now){
 function rallyMapPins(viewer,now){
   if(!WORLD_RALLY_ENABLED||!rallyActor(viewer))return [];
   return Object.values(rallyTable()).filter(r=>r.guildId===viewer.guildId&&WORLD_RALLY.phaseAt(r,now)==='assembling')
-    .map(r=>({id:r.id,x:r.target.x,y:r.target.y,openUntil:r.departAt,seats:r.lines.length,cap:WORLD_RALLY.MAX_LINES}));
+    .map(r=>({id:r.id,x:r.target.x,y:r.target.y,openUntil:r.departAt,seats:r.lines.length,cap:r.cap||WORLD_RALLY.MAX_LINES}));
 }
 function rallyGuildRows(viewer,now){
   const rows=Object.values(rallyTable()).filter(r=>r.guildId===viewer.guildId);
@@ -5731,7 +5731,7 @@ function rallyGuildRows(viewer,now){
 function rallyView(r,viewer,now){
   const phase=WORLD_RALLY.phaseAt(r,now);
   return {id:r.id,starterId:r.starterId,target:r.target,phase,createdAt:r.createdAt,departAt:r.departAt,
-    arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:WORLD_RALLY.MAX_LINES,power:r.power||null,
+    arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:r.cap||WORLD_RALLY.MAX_LINES,power:r.power||null,
     travelMs:r.travel||rallyRoute(r.origin,r.target,ensureLedger(DB.users[r.starterId]||viewer)).travel,
     starterName:r.lines[0]?.name||null,endedAt:r.endedAt||null,mailId:r.lines.find(l=>l.uid===viewer.id)?.mailId||null,
     mine:r.lines.some(l=>l.uid===viewer.id),starter:r.starterId===viewer.id,
@@ -5785,6 +5785,9 @@ function rallyAction(me,op,b){
       const checked=rallyLine(actor,b.heroIds,now);
       if(!checked.ok) return checked;
       const r=WORLD_RALLY.create({id:uid(),guildId:actor.guildId,starter:checked.line,target:tar.target,origin:{...loc},now,wait:b.wait});
+      { const sh=shrineOf(actor), q=WAR_SHRINE.pct(sh,'groupGatherPct',now), extra=Math.floor(WAR_SHRINE.pct(sh,'groupSlots',now)+1e-9);   /* v1509: War Shrine Quick Muster / Rally Horn (gather faster), Siege Camp (+1 army) */
+        if(q>0) r.departAt=now+Math.max(60000,Math.round(b.wait*60000*(1-q/100)));
+        if(extra>0) r.cap=WORLD_RALLY.MAX_LINES+extra; }
       r.power=rallyCalibratePower(actor,r,now);
       table[r.id]=r;
       rallyReserve(actor,checked.line,r,now);
@@ -5830,7 +5833,8 @@ function rallyCheckedLine(owner,line,r,host,at){
   return {march:m,snaps,specs,academy:freezeWorldAcademy(owner,specs,pct)};
 }
 function rallyRoute(from,to,led){
-  const normal=patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1));
+  const normal=Math.round(patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1))
+    *(1-WAR_SHRINE.pct(led&&led.shrine,'groupMarchPct')/100));   /* v1509: War Shrine Warpath - Group Attack marches faster */
   const fixture=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
   const regular=WORLD_VOID_TIMING.plan(from,to,normal),paced=WORLD_VOID_TIMING.plan(from,to,normal,WORLD_RALLY.SLOWDOWN);
   return {normal:regular.travelMs,travel:fixture?WORLD_RALLY.travelMs(fixture):paced.travelMs,pacing:fixture?undefined:paced.pacing};
@@ -5953,8 +5957,9 @@ function rallyTurnHome(actor,r,line,now){
   const m=worldCityMarches(actor,now).find(x=>x.id===line.marchId);
   if(!m) return null;
   const home=worldLocation(actor)||r.origin,timing=rallyRoute(home,r.target,ensureLedger(actor));
-  Object.assign(m,{depart:now-timing.travel,arriveAt:now,homeAt:now+timing.travel,
-    route:WORLD_MARCH_ROUTE.capture(home,r.target,r.target.name,timing.travel,0,timing.pacing),resolved:true,resolvedAt:now});
+  const back=shrineBackMs(actor,timing.travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
+  Object.assign(m,{depart:now-timing.travel,arriveAt:now,homeAt:now+back,
+    route:WORLD_MARCH_ROUTE.capture(home,r.target,r.target.name,timing.travel,0,timing.pacing,back),resolved:true,resolvedAt:now});
   r.homeAt=Math.max(r.homeAt,m.homeAt);
   return m;
 }
@@ -6823,6 +6828,13 @@ function patronRow(led,key){ const L=patronLevels(led), lv=Math.min(15,L.egp), r
 /* the chat tag: 'EGP n' from EGP 1, 'EDP n' after the prestige; bubble at EGP 15 (gold) / EDP 15 (diamond) - Phil's chart */
 function patronChatTag(led){ const L=patronLevels(led); if(!L.prestiged&&L.egp<1) return null; return L.prestiged?{l:'EDP '+L.edp,edp:1,bubble:L.edp>=15?'edp':'egp'}:{l:'EGP '+L.egp,bubble:L.egp>=15?'egp':null}; }
 function patronMarchSpeed(led){ const L=patronLevels(led); return L.prestiged?(PATRON_EDP_ROWS.marchSpeed[Math.min(15,L.edp)]|0):0; }
+/* v1509 War Shrine march perks (world map only): Long Haul (to mines), Relay Posts (to guild castles and held sites), Warpath (Group
+   Attacks), Vanguard (the first march of each game day); Road Network + Horse Lines cut the trip home only. */
+function shrineMarchMs(u,ms,kind,now=Date.now()){ const s=shrineOf(u); let f=1;
+  const k={mine:'mineMarchPct',guild:'guildMarchPct',group:'groupMarchPct'}[kind]; if(k) f*=1-WAR_SHRINE.pct(s,k,now)/100;
+  const v=WAR_SHRINE.pct(s,'firstMarchPct',now), dk=nyDayKey(now); if(v>0&&s.firstMarchDay!==dk){ s.firstMarchDay=dk; f*=1-v/100; }
+  return Math.max(0,Math.round(ms*f)); }
+function shrineBackMs(u,travel,now=Date.now()){ return Math.max(1,Math.round(travel*(1-WAR_SHRINE.pct(shrineOf(u),'returnMarchPct',now)/100))); }
 function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)*(1-WAR_SHRINE.pct(led&&led.shrine,'marchPct')/100)); }   /* v1509: + War Shrine Forced March */
 function shrineOf(u){ const led=ensureLedger(u); return led.shrine=WAR_SHRINE.norm(led.shrine); }   /* v1509 War Shrine state lives in the ledger */
 function patronShadyPicks(me){ const dk=nyDayKey(); let h=0; const s=String(me.id)+':'+dk; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
@@ -9988,7 +10000,8 @@ async function api(req,res,url){
         if([...me.worldMineMarches,...worldCityMarches(me)]
           .some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
           return {ok:false,error:'A selected hero is already marching.'};
-        if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};   /* v1093 */
+        { const cap=patronRow(led,'marches')+Math.floor(WAR_SHRINE.pct(led.shrine,'mineMarches',now)+1e-9);   /* v1509: War Shrine Caravan Master / MIDAS: +1 mine march each */
+          if(patronOpenMarches(me,now)>=cap) return {ok:false,error:'All your armies are out ('+cap+' at your patron level).'}; }   /* v1093 */
         const needLevel=[1,8,16,26,36,44,52,58,66,74][node.level-1]||1;   // levels 9-10: Phil 3 Oct (wild 7-10)
         if(!ids.some(k=>ledHeroLevel(led,k)>=needLevel))
           return {ok:false,error:'One hero must be level '+needLevel+' for this mine.'};
@@ -10012,11 +10025,12 @@ async function api(req,res,url){
         const wx=castle.x,wy=castle.y;
         const distance=WORLD_LOCATION.marchSquares({x:wx,y:wy},node);   // v1227: castle to mine in 220-grid squares (march times never follow the grid)
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
-        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,patronMarchMs(led,distance*60000));   /* v1093: EDP march speed */
+        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
         const travel=fixtureMs||timing.travelMs, gather=fixtureMs||Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100));   /* v1509: War Shrine Quick Hands */
+        const back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
         const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
-          homeAt:now+travel*2+gather,resolved:false,
-          route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing)};
+          homeAt:now+travel+gather+back,resolved:false,
+          route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing,back)};
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
         return {ok:true,marchId:march.id,mineId:node.id,heroIds:ids,depart:now,
           arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather};
@@ -12272,7 +12286,7 @@ async function api(req,res,url){
       if(w&&ids.some(k=>WITCH.health(w.state,k)<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
       const distance=WORLD_LOCATION.marchSquares(loc,d.worldLocation);   // v1227: 220-grid squares
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d.worldLocation,patronMarchMs(led,distance*30000));   // defend = half the attack time per square
+      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d.worldLocation,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now));   /* v1509: War Shrine Relay Posts / Vanguard */   // defend = half the attack time per square
       const travel=fixtureMs||timing.travelMs;
       const march={id:uid(),kind:'defend',defId:d.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d.worldLocation,d.name,travel,0,timing?.pacing)};
@@ -12342,11 +12356,11 @@ async function api(req,res,url){
       if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
       const distance=WORLD_LOCATION.marchSquares(loc,d?d.worldLocation:bot);   // v1227: 220-grid squares
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,patronMarchMs(ensureLedger(me),distance*60000));   /* v1093: EDP march speed */
-      const travel=fixtureMs||timing.travelMs;
+      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,shrineMarchMs(me,patronMarchMs(ensureLedger(me),distance*60000),'',now));   /* v1093: EDP march speed; v1509 War Shrine Vanguard */
+      const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines */
       const march={id:uid(),defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,
-        homeAt:now+travel*2,resolved:false,
-        route:WORLD_MARCH_ROUTE.capture(loc,d?d.worldLocation:bot,d?d.name:null,travel,0,timing?.pacing)};
+        homeAt:now+travel+back,resolved:false,
+        route:WORLD_MARCH_ROUTE.capture(loc,d?d.worldLocation:bot,d?d.name:null,travel,0,timing?.pacing,back)};
       if(bot) march.botTeam=bot.team.map(h=>({key:h.key,level:h.level,rank:h.rank}));
       marches.push(march); breakOwnShield(me);   /* v1081: attacking breaks your own shield */
       return {ok:true,marchId:march.id,defId:targetId,depart:now,arriveAt:march.arriveAt,
@@ -12394,7 +12408,7 @@ async function api(req,res,url){
         if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
         const target={x:site.x,y:site.y}, distance=WORLD_LOCATION.marchSquares(loc,target);
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,patronMarchMs(led,distance*60000));
+        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000),'guild',now));   /* v1509: War Shrine Relay Posts / Vanguard */
         const travel=fixtureMs||timing.travelMs;
         const pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now+travel):null;
         const march={id:uid(),kind:'garrison',siteId:site.id,siteName:site.name,station:site.id,heroIds:ids,depart:now,arriveAt:now+travel,
@@ -12433,11 +12447,11 @@ async function api(req,res,url){
         const target={x:site.x,y:site.y};   // Phil 30 Oct: "should march to the center of the city"
         const distance=WORLD_LOCATION.marchSquares(loc,target);   // march time in 220-grid squares, like every march
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,patronMarchMs(led,distance*60000/WORLD_SIEGE.ATTACK_SPEED))   /* v1248 (Phil 1 Nov): an attack on a city, oasis or the World Tree marches at 2x speed - it goes to the site centre */;
-        const travel=fixtureMs||timing.travelMs, seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;
+        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000/WORLD_SIEGE.ATTACK_SPEED),'',now))   /* v1248 (Phil 1 Nov): an attack on a city, oasis or the World Tree marches at 2x speed - it goes to the site centre */;
+        const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now), seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;   /* v1509: War Shrine Road Network / Horse Lines */
         const march={id:uid(),kind:'siege',siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,academy:freezeWorldAcademy(me,specs,wallPct),foeAcademy,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',foeLines:fought,
-          depart:now,arriveAt:now+travel,homeAt:now+travel*2,resolved:false,target,
-          route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
+          depart:now,arriveAt:now+travel,homeAt:now+travel+back,resolved:false,target,
+          route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing,back)};
         marches.push(march);
         return {ok:true,marchId:march.id,siteId:site.id,siteName:site.name,target,distance:WORLD_SIEGE.distance(loc,site),
           depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,snaps,foe,seed,guardLevel:site.guardLevel,defenders:march.defenders};

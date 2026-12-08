@@ -14,7 +14,9 @@ const src = srv.slice(srv.indexOf('const WALL_DUR='), srv.indexOf('const PATRON_
 const moved = [];
 const ctx = vm.createContext({ Math, Number, Object, Set, Date,
   ensureAcad: u => ({ lv: { academy: u.acadLv | 0 } }), WORLD_LOCATION: { REGIONS: { r1: 1 }, footKeys: (x, y) => [x + ',' + y], openInRegion: (reg, blocked) => { moved.push([reg, blocked.size]); return { region: reg, x: 77, y: 88 }; } },
-  worldBlockedKeys: () => new Set(['a', 'b']) });
+  worldBlockedKeys: () => new Set(['a', 'b']),
+  /* v1509 War Shrine: wallHit / wallView read the castle owner's shrine (no ranks here = no change) */
+  WAR_SHRINE: require(path.join(ROOT, 'server', 'war-shrine.js')), ensureLedger: u => (u.led = u.led || {}), shrineOf: u => ((u.led = u.led || {}).shrine = (u.led.shrine || { r: {}, dimUntil: 0, day: '' })), nyDayKey: t => new Date(t || Date.now()).toISOString().slice(0, 10) });
 vm.runInContext(src + '\nthis.wallDur=wallDur; this.wallView=wallView; this.wallHit=wallHit; this.WALL_DUR=WALL_DUR; this.wallHitPct=wallHitPct; this.cityLevel=cityLevel;', ctx);
 const H = 3600000, t0 = 1e12;
 ck('the numbers are Phil\'s: full natural repair in 30 hours, paid repair +25 % for 200 diamonds', ctx.WALL_DUR.regenPerHour === 100 / 30 && ctx.WALL_DUR.repairPct === 25 && ctx.WALL_DUR.repairCost === 200);
@@ -36,7 +38,7 @@ ck('an arena bot (no castle) is never hit', ctx.wallHit({ isNpc: true }, 5, t0) 
 ck('plunder sees the actual 6-point drop even when relocation rebuilds to 100%', actual.drop===6 && u.wallDur.pct===100);
 const skipped={}; ctx.wallHit({wallGraceUntil:t0+H},5,t0,0,0,'',null,skipped);
 ck('an active zero-wall grace gives no damage to plunder',skipped.drop===0);
-ck('a won city attack hits the defender\'s wall; the report carries wallPct / wallFell / newLoc', /if\(won&&!d\.isNpc\)\{ wallFell=wallHit\(d,ids\.length,battleAt[^\n]+march\.depart,hit\); \}/.test(srv) && /wallPct, wallFell:!!wallFell, newLoc:/.test(srv));
+ck('a won city attack hits the defender\'s wall; the report carries wallPct / wallFell / newLoc', /if\(won&&!d\.isNpc\)\{ (?:hit\.mult=shrineBreach\(me,battleAt\); )?wallFell=wallHit\(d,ids\.length,battleAt[^\n]+march\.depart,hit\); \}/.test(srv) && /wallPct, wallFell:!!wallFell, newLoc:/.test(srv));
 ck('POST /api/wall/repair: 200 diamonds, +25 %, refused at 100 % or without the diamonds, one requestId per repair', /p==='\/api\/wall\/repair'/.test(srv) && /if\(w\.pct>=100\) return \{ok:false,error:'Your wall is at full strength\.'\}/.test(srv) && /led\.gems-=c; w\.pct=Math\.min\(100,w\.pct\+WALL_DUR\.repairPct\)/.test(srv));
 ck('the ledger carries the wall (wall:wallView)', /temple:templeClientState\(led\), wall:wallView\(u\),/.test(srv) && /function wallView\(u,now=Date\.now\(\)\)\{ const (rr=wallRegenRate\(u\), )?s=u&&u\.wallDur/.test(srv));
 ck('the wall screen tabs: Defense · Cauldron · City Wall', /data-wall-tab="wall">\$\{t\('wall\.tab_defense'\)\}<\/button>.*data-wall-tab="cauldron">.*data-wall-tab="dur">\$\{t\('bld\.city_wall'\)\}/.test(html) && /"wall\.tab_defense":"Defense"/.test(html));

@@ -20,7 +20,7 @@ function phaseAt(r,now){
 function join(r,line,now,joinMs){
   if(phaseAt(r,now)!=='assembling') return 'closed';
   if(r.lines.some(l=>l.uid===line.uid)) return 'already-joined';
-  if(r.lines.length>=MAX_LINES) return 'full';
+  if(r.lines.length>=(r.cap||MAX_LINES)) return 'full';   // v1509: War Shrine Siege Camp raises r.cap
   if(!Number.isFinite(joinMs)||joinMs<0||joinMs>JOIN_MS) return 'too-far';
   r.lines.push({...line,joinedAt:now});
   r.rev++;
