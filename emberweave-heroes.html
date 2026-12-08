@@ -1011,8 +1011,10 @@
   /* castle sprites sit centered within a single grid square; the name/level labels hang below without shifting the sprite */
   #wzoneInner .gbArea{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
 #wzoneInner .wnode.gbld{width:var(--wm-hit);height:var(--wm-hit)}
-#wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-sq)*1.25);height:auto;pointer-events:none}
-#wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*1.8)}
+#wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-sq)*2.2);height:auto;pointer-events:none}
+#wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*3.4)}
+#wzoneInner .wnode.gbld:not(.gbEmb) .wlab .nl{font-size:.82em}
+#wzoneInner .wnode.gbld:not(.gbEmb) .wlab .gbGuild{display:none}
   .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;}
   .wnode .castle-spr,.wnode .wmCastleFireClip{filter:drop-shadow(0 4px 7px rgba(0,0,0,.6));}
   /* Phil 1 Dec: replace the still with the matching full castle clip. The
@@ -31131,12 +31133,12 @@ function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
   const mine=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null, C=GEO.CELL;
   let svg='';
   for(const b of GUILD_BLDS) if(b.kind==='embassy'&&b.r>0){ const x=pieceX(b.x), y=pieceY(b.y), R=(b.r+0.5)*C, own=b.gid===mine;
-    svg+=`<polygon points="${x},${y-R} ${x+R},${y} ${x},${y+R} ${x-R},${y}" fill="${own?'rgba(255,212,94,0.10)':'rgba(255,110,110,0.08)'}" stroke="${own?'#ffd45e':'#ff8a8a'}" stroke-width="${C*0.25}" stroke-dasharray="${C*0.9} ${C*0.6}" vector-effect="non-scaling-stroke"/>`; }
+    svg+=`<polygon points="${x},${y-R} ${x+R},${y} ${x},${y+R} ${x-R},${y}" fill="${own?'rgba(255,212,94,0.13)':'rgba(255,110,110,0.10)'}" stroke="${own?'#ffd45e':'#ff8a8a'}" stroke-width="3" stroke-dasharray="12 7" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`; }   /* v1510: px widths (non-scaling) - a %-unit width was 0.03 px, invisible */
   if(svg){ const lay=document.createElementNS('http://www.w3.org/2000/svg','svg'); lay.setAttribute('class','gbArea'); lay.setAttribute('viewBox','0 0 100 100');
-    lay.setAttribute('preserveAspectRatio','none'); lay.innerHTML=svg; inner.insertBefore(lay,inner.firstChild); }
+    lay.setAttribute('preserveAspectRatio','none'); lay.innerHTML=svg; inner.appendChild(lay); }   /* over the painted map, under the pieces drawn after it */
   for(const b of GUILD_BLDS){ const el=document.createElement('div'); el.className='wnode gbld'+(b.kind==='embassy'?' gbEmb':'')+(b.gid===mine?' own':'');
     el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
-    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false"><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
+    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false"><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
     worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };
     inner.appendChild(el); } }

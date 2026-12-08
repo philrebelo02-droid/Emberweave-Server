@@ -11,14 +11,14 @@ const LOC=require('../server/world-location.js'), GB=require('../server/guild-bu
 const TEST='screen_embassy_1510.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
 const GID='g-screens-1510';
-const BLD={embassy:[0,0],technology:[3,0],bloodbanner:[-3,0],infirmary:[0,3],quarry:[0,-3]};   // storehouse is placed live in the test
-const LIVE=[3,3];
-const RING=[[7,0],[-7,0],[0,7],[0,-7],[5,5],[-5,5],[5,-5],[-5,-5],[9,3],[-9,-3],[3,-9],[-3,9]];
+const BLD={embassy:[0,0],technology:[5,0],bloodbanner:[-5,0],infirmary:[0,5],quarry:[0,-5]};   // storehouse is placed live in the test
+const LIVE=[4,4];
+const RING=[[9,0],[-9,0],[0,9],[0,-9],[7,7],[-7,7],[7,-7],[-7,-7],[11,3],[-11,-3],[3,-11],[-3,11]];
 
 function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
   for(let i=Math.floor(cells.length/3);i<cells.length;i+=53){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-11;dy<=11&&all;dy++) for(let dx=-11;dx<=11&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
+    for(let dy=-12;dy<=12&&all;dy++) for(let dx=-12;dx<=12&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
     if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
   throw Error('no open hub'); }
 
@@ -28,7 +28,7 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
   await H.wait(1500); await H.prep(pg); }
 async function centre(pg,E,steps){ await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y),[E.x,E.y]); await H.wait(1500);
   /* closer than the pieces' first zoom: the buildings and castles big enough to see (steps more zoom-in presses, then back on the Embassy) */
-  for(let i=0;i<(steps==null?3:steps);i++){ await pg.evaluate(()=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z); worldZoom=Math.min(b.max,worldZoom*1.45); applyWorldZoom(); }); await H.wait(300); }
+  for(let i=0;i<(steps==null?2:steps);i++){ await pg.evaluate(()=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z); worldZoom=Math.min(b.max,worldZoom*1.45); applyWorldZoom(); }); await H.wait(300); }
   await pg.evaluate(([x,y])=>{ const z=document.getElementById('wzone'); z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[E.x,E.y]); await H.wait(2500);
   await pg.waitForFunction(()=>document.querySelectorAll('#wzoneInner .wnode.gbld').length>0,null,{timeout:30000}).catch(()=>{});
   await pg.waitForFunction(()=>[...document.querySelectorAll('#wzoneInner .wnode.gbld img')].every(i=>i.complete),null,{timeout:30000}).catch(()=>{});
@@ -45,7 +45,7 @@ const look=pg=>pg.evaluate(()=>{ const V={w:innerWidth,h:innerHeight}, onScr=r=>
   { const db=JSON.parse(fs.readFileSync(file,'utf8')), me=db.users[H.UID], members=[H.UID];
     RING.forEach(([dx,dy],i)=>{ const id='screens-1510-c'+i, nm='Vow Keep '+(i+1), u=JSON.parse(JSON.stringify(me));
       Object.assign(u,{id,name:nm,created:Date.now()-5000,guildId:GID,worldLocation:HB.at(dx,dy)}); db.users[id]=u; db.byName[nm.toLowerCase()]=id; members.push(id); });
-    me.guildId=GID; me.worldLocation=HB.at(-2,-6);
+    me.guildId=GID; me.worldLocation=HB.at(2,-8);
     const g={id:GID,name:'Iron Vow',tag:'IVW',leader:H.UID,members,level:4,xp:0,created:Date.now()-86400000,ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{},log:[]};
     for(const [k,[dx,dy]] of Object.entries(BLD)){ const p=HB.at(dx,dy); GB.place(g,k,p.x,p.y,H.UID,Date.now()); }
     db.guilds={[GID]:g}; fs.writeFileSync(file,JSON.stringify(db)); }
@@ -64,7 +64,8 @@ const look=pg=>pg.evaluate(()=>{ const V={w:innerWidth,h:innerHeight}, onScr=r=>
         /* place the Guild Storehouse live: Embassy panel button > tap on the map > confirm */
         await centre(pg,E);
         const P=HB.at(...LIVE);
-        await pg.evaluate(()=>gbEnterPlace('storehouse')); await H.wait(600);
+        await pg.evaluate(()=>guildFetch()); await H.wait(400);   /* the Guild Hall loads the guild (leader / officer check) before the Place button shows */
+        await pg.evaluate(()=>gbEnterPlace('storehouse')); await H.wait(900); await centre(pg,E);
         const s3=await shot(pg,S.tag+' placing the Guild Storehouse');
         const xy=await pg.evaluate(([x,y])=>{ const z=document.getElementById('wzone'), r=z.getBoundingClientRect();
           return {x:r.left+(x/100*WORLD_W-wzLeft(z))*worldZoom, y:r.top+(y/100*WORLD_H-wzTop(z))*worldZoom}; },[P.x,P.y]).catch(()=>null);
