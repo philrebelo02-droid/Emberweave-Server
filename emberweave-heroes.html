@@ -1012,9 +1012,9 @@
   #wzoneInner .gbArea{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
 #wzoneInner .wnode.gbld{width:var(--wm-hit);height:var(--wm-hit)}
 #wzoneInner .wnode.mine.gmine .wm-mine-spr{filter:drop-shadow(0 0 3px #ffd45e) drop-shadow(0 0 6px rgba(255,212,94,.8)) !important}
-#wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-pc)*2.2);height:auto;pointer-events:none}
+#wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;top:50%;transform:translate(-50%,-82%);width:calc(var(--wm-pc)*2.2);height:auto;pointer-events:none}   /* v1510 (Phil 8 Dec: "The other buildings centered"): the drawn building's middle on the square's middle - exact lift per kind from gbSmallFit */
 #wzoneInner .wnode.gbld.gbEmb{width:var(--wm-sq);height:var(--wm-sq)}   /* v1510 (Phil 8 Dec: "make the embassy 1 x 1 tile with the bases in the tile") */
-#wzoneInner .wnode.gbld.gbEmb .gb-spr{top:50%;bottom:auto}   /* width + lift per level from gbEmbFit (the base centred in its square) */
+#wzoneInner .wnode.gbld.gbEmb .gb-spr{top:100%;bottom:auto}   /* width + lift per level from gbEmbFit (the base centred in its square) */
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .nl{font-size:.82em}
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .gbGuild{display:none}
   .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;}
@@ -31133,10 +31133,15 @@ function gbMine(){ const gid=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_
 function gbCanPlace(){ const g=(typeof GS!=='undefined')&&GS.guild; return !!(g&&(g.youLeader||(g.myRankId&&g.myRankId!=='member'))); }
 /* v1510 (Phil 8 Dec: "the embassy should be as centered as possible in the center of the 3x3 tiles at every level"): each level's art
    (256x432, ground point at 410) has its own base width (px at the base's widest row); the art is scaled so the base fills 92 % of its square (Phil 8 Dec 15:10: "1 x 1 tile with the bases in the tile")
-   and moved so the base's centre (x 128, y 410 - base/4: a 2:1 ground diamond) sits on the centre square. */
+   and moved so the base's lowest point (x 128, y 410) sits on the middle of the square's bottom edge. */
 const GB_EMB_BASE=[148,110,131,114,149,142,161,140,171,135];
-function gbEmbFit(level){ const w=GB_EMB_BASE[Math.max(1,Math.min(10,level|0))-1], cy=410-w/4;
-  return 'width:calc(var(--wm-sq)*'+(0.92*256/w).toFixed(3)+');transform:translate(-50%,-'+(cy/432*100).toFixed(2)+'%)'; }
+function gbEmbFit(level){ const w=GB_EMB_BASE[Math.max(1,Math.min(10,level|0))-1];
+  /* Phil 8 Dec 15:40: "Make sure the base of the embassy always touches the bottom of the tile is in": the base's lowest point (art y 410)
+     sits on the square's bottom edge, the base 92 % of the square wide */
+  return 'width:calc(var(--wm-sq)*'+(0.92*256/w).toFixed(3)+');top:100%;transform:translate(-50%,-'+(410/432*100).toFixed(2)+'%)'; }
+/* the small buildings: the middle of the drawn building (art y, measured on each 256x432 picture) on the square's middle */
+const GB_SMALL_CY={'guild-technology':355.5,'bloodbanner-hall':346.5,'guild-infirmary':354.5,'guild-quarry':357.5,'guild-storehouse':352.5};
+function gbSmallFit(art){ const cy=GB_SMALL_CY[art]||354; return 'transform:translate(-50%,-'+(cy/432*100).toFixed(2)+'%)'; }
 function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
   const mine=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null, C=GEO.CELL;
   let svg='';
@@ -31146,7 +31151,7 @@ function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
     lay.setAttribute('preserveAspectRatio','none'); lay.innerHTML=svg; inner.appendChild(lay); }   /* over the painted map, under the pieces drawn after it */
   for(const b of GUILD_BLDS){ const el=document.createElement('div'); el.className='wnode gbld'+(b.kind==='embassy'?' gbEmb':'')+(b.gid===mine?' own':'');
     el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
-    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false"${b.kind==='embassy'?' style="'+gbEmbFit(b.level)+'"':''}><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
+    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false" style="${b.kind==='embassy'?gbEmbFit(b.level):gbSmallFit(b.art)}"><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
     worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };
     inner.appendChild(el); } }

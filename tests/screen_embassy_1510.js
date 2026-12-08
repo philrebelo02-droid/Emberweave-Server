@@ -53,9 +53,9 @@ const look=pg=>pg.evaluate(()=>{ const V={w:innerWidth,h:innerHeight}, onScr=r=>
   const s=await H.server(file); let pg=null;
   try{
     for(const k of ['desktop','phone']){ const S=H.SIZES[k];
-      pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch});
+      pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,dpr:2});
       await openWorld(pg,S); await centre(pg,E);
-      let v=await look(pg); const s1=await shot(pg,S.tag+' Embassy with buildings and castles');
+      let v=await look(pg); const s1=await shot(pg,S.tag+' Embassy with buildings and castles',{quality:92,scale:'device'});
       C.ok(v.buildings.length>=5&&v.buildings.every(b=>b.loaded)&&v.area>0&&v.castles>=4,S.tag+' the Embassy and its buildings are drawn with their art, the guild area and castles around them',{...v,shot:s1});
       if(k==='desktop'){
         /* one zoom step out: the whole guild area */
