@@ -1,0 +1,80 @@
+'use strict';
+// v1510 Guild buildings (Phil 7-8 Dec 2026): the Embassy + 5 small buildings placed on the World Map by the leader or an officer.
+// "Embassy shouldn't open until guild is level 4. And the embassy starts level 1" / guild area 16 squares out, +2 per level (a diamond) /
+// "The small ones cannot surpass the embassy level" / small buildings only inside the guild area / "I want to see castles surrounding the buildings".
+const assert=require('node:assert/strict'), fs=require('node:fs'), os=require('node:os'), path=require('node:path'), net=require('node:net');
+const {spawn}=require('node:child_process');
+const LOC=require('../server/world-location.js'), GB=require('../server/guild-buildings.js');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const root=path.resolve(__dirname,'..'), temp=fs.mkdtempSync(path.join(os.tmpdir(),'ew-gbld-1510-')), db=path.join(temp,'world.json');
+let proc,base,log='',P=0;
+const ok=(c,n,x)=>{assert.ok(c,n+(x!==undefined?' '+JSON.stringify(x).slice(0,300):''));P++;console.log('  ok   '+n);};
+function freePort(){return new Promise((res,rej)=>{const s=net.createServer().on('error',rej).listen(0,'127.0.0.1',()=>{const n=s.address().port;s.close(()=>res(n));});});}
+async function start(admin=''){
+  const port=await freePort(); base='http://127.0.0.1:'+port;
+  proc=spawn(process.execPath,['server.js'],{cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe'],
+    env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',DB_STORE:'',DB_FILE:db,PORT:String(port),ADMIN_IDS:admin,SIM_WORKERS:'0',SERVER_SECRET:'gbld-1510',
+      ACCOUNT_AUTHORITY:'',GITHUB_BACKUP_TOKEN:'',REG_PER_MIN:'1000',REG_ACCOUNTS_PER_IP:'1000'}});
+  log=''; proc.stderr.on('data',d=>{log=(log+d).slice(-6000);});
+  for(const end=Date.now()+35000;Date.now()<end;){ if(proc.exitCode!==null) throw Error('server stopped: '+log); try{ if((await fetch(base+'/health')).ok) return; }catch(_){} await sleep(100); }
+  throw Error('server did not boot '+log);
+}
+async function stop(){ if(!proc) return; const c=proc; proc=null; if(c.exitCode!==null||c.signalCode!==null) return; const d=new Promise(r=>c.once('exit',r)); c.kill(); await d; }
+async function req(url,p,b){ const h={'x-forwarded-for':p?.ip||'10.51.0.9'}; if(p?.token) h['x-token']=p.token; if(b) h['content-type']='application/json';
+  const r=await fetch(base+url,{method:b?'POST':'GET',headers:h,body:b?JSON.stringify(b):undefined}); return {status:r.status,data:await r.json()}; }
+async function register(name,i){ const p={name,ip:'10.51.0.'+i}; const {data}=await req('/api/register',p,{name,pass:'localtest123'}); assert.ok(data.token,JSON.stringify(data)); return Object.assign(p,{token:data.token,id:data.profile.id}); }
+// an open square in the home region with open land all around (so the castles and buildings fit)
+function hub(){ const cells=LOC.REALM.zoneCells('crystor');
+  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
+  for(let i=Math.floor(cells.length/3);i<cells.length;i+=97){ const [cx,cy]=cells[i]; let all=true;
+    for(let dy=-8;dy<=8&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
+    if(all&&good(cx+24,cy)) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
+  throw Error('no open hub'); }
+
+(async()=>{
+  // 1. the pure rules
+  ok(GB.radius(1)===16&&GB.radius(8)===30&&GB.radius(10)===34,'guild area: 16 squares out at level 1, +2 a level (30 at 8, 34 at 10)');
+  ok(GB.SMALL.length===5&&GB.KINDS.embassy,'one Embassy + 5 small buildings');
+  const H=hub(), E=H.at(0,0);
+  ok(GB.inArea({...E,level:1},H.at(16,0).x,H.at(16,0).y)&&!GB.inArea({...E,level:1},H.at(9,8).x,H.at(9,8).y),'the area is a diamond (16 straight out is in, 9+8 is out)');
+
+  // 2. over HTTP
+  await start(); const admin=await register('GbAdmin',11), L=await register('GbLeader',12), O=await register('GbOfficer',13), M=await register('GbMember',14);
+  const others=[]; for(let i=0;i<8;i++) others.push(await register('GbCastle'+i,20+i));
+  await stop(); await start(admin.id);
+  for(const u of [L,O,M]) { const r=await req('/api/admin/led-grant',admin,{userId:u.id,px:900000}); assert.equal(r.data.ok,true,JSON.stringify(r.data)); }
+  const g=(await req('/api/guild/create',L,{name:'Iron Vow Test'})).data.guild; ok(!!g,'guild created');
+  await sleep(400); await stop();
+  { const w=JSON.parse(fs.readFileSync(db)), G=w.guilds[g.id];
+    G.members.push(O.id,M.id,...others.map(o=>o.id)); G.level=3; G.ranks=[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}]; G.memberRank={[O.id]:'officer'};
+    for(const u of [O,M,...others]) w.users[u.id].guildId=g.id;
+    // castles in a ring around the Embassy square (the picture Phil asked for)
+    const ring=[[4,0],[-4,0],[0,4],[0,-4],[3,3],[-3,3],[3,-3],[-3,-3],[6,2],[-6,-2],[2,-6]];
+    [L,O,M,...others].forEach((u,i)=>{ w.users[u.id].worldLocation=H.at(...ring[i%ring.length]); });
+    fs.writeFileSync(db,JSON.stringify(w)); }
+  await start(admin.id);
+  const place=(p,kind,dx,dy)=>{ const s=H.at(dx,dy); return req('/api/guild/building/place',p,{kind,x:s.x,y:s.y}); };
+  let r=await place(L,'embassy',0,0); ok(r.status===400&&r.data.code==='guild-level','guild level 3: no Embassy yet',r.data);
+  await stop(); { const w=JSON.parse(fs.readFileSync(db)); w.guilds[g.id].level=4; fs.writeFileSync(db,JSON.stringify(w)); } await start(admin.id);
+  r=await place(M,'embassy',0,0); ok(r.status===403,'a plain member cannot place guild buildings',r.data);
+  r=await place(O,'quarry',2,0); ok(r.data.code==='embassy-first','small buildings wait for the Embassy',r.data);
+  r=await place(O,'embassy',4,0); ok(r.data.code==='taken','not on a castle',r.data);
+  r=await place(O,'embassy',0,0); ok(r.data.ok&&r.data.building.level===1,'an officer places the Embassy at level 1',r.data);
+  r=await place(L,'technology',20,0); ok(r.data.code==='outside','small buildings stay inside the guild area',r.data);
+  const spots={technology:[2,1],bloodbanner:[-2,1],infirmary:[1,-2],quarry:[-1,-2],storehouse:[0,2]};
+  for(const [k,[dx,dy]] of Object.entries(spots)){ r=await place(L,k,dx,dy); ok(r.data.ok,'the leader places '+GB.KINDS[k].name,r.data); }
+  r=await place(L,'quarry',0,0); ok(r.data.code==='taken','not on another guild building',r.data);
+  r=await place(L,'quarry',-1,-3); ok(r.data.ok,'placing again moves a building',r.data);
+  // every player's map gets them, with the area
+  const c=await req('/api/world/cities?tiles='+'0_0',M); const gbs=c.data.guildBuildings||[];
+  ok(gbs.length===6&&gbs.find(b=>b.kind==='embassy').r===16,'the World Map gets the 6 buildings and the Embassy area',gbs);
+  ok(fs.readFileSync(path.join(root,'assets','img','world-map','guild','embassy_lv1.png')).length>1000,'the Embassy art is served from assets');
+  for(const k of ['guild-technology','bloodbanner-hall','guild-infirmary','guild-quarry','guild-storehouse']) ok(fs.existsSync(path.join(root,'assets','img','world-map','guild',k+'.png')),k+' art is there');
+  // a castle cannot teleport onto a building
+  const tgt=H.at(...spots.technology); r=await req('/api/world/relocate',M,{kind:'targeted',x:tgt.x,y:tgt.y,requestId:'tp1'});
+  ok(r.data.ok!==true&&/occupied/i.test(r.data.error||''),'no castle can teleport onto a guild building',r.data);
+  // the client draws them
+  const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
+  ok(/drawGuildBuildings\(inner\);\n?\s*drawMines\(inner\)/.test(html.replace(/\r/g,''))&&/GUILD_BLDS=d\.guildBuildings/.test(html),'the map draws the guild buildings with the castles');
+  await stop(); console.log('\n'+P+' passed');
+})().catch(async e=>{ console.error('FAIL',e.message); try{ await stop(); }catch(_){} process.exit(1); });

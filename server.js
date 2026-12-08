@@ -36,6 +36,7 @@ const WORLD_MARCH_ROUTE=require('./server/world-march-route.js');
 const WORLD_VOID_TIMING=require('./server/world-void-timing.js');
 const WORLD_WATCH_STATE=require('./server/world-watch-state.js');
 const WORLD_LOCATION=require('./server/world-location.js');
+const GUILD_BLD=require('./server/guild-buildings.js');   /* v1510: Embassy + 5 small guild buildings on the World Map */
 const HERO_USAGE=require('./server/hero-usage.js');   /* v1427: which heroes players fight with (Soul Eater's statistics idea) */
 const WORLD_RALLY=require('./server/world-rally.js');
 const RALLY_ACADEMY=require('./server/world-rally-academy.js');
@@ -6385,6 +6386,7 @@ function worldBlockedKeys(u,now){
   for(const key of Object.values(DB.users).filter(v=>v.id!==u.id&&WORLD_LOCATION.valid(v.worldLocation))
     .flatMap(v=>WORLD_LOCATION.footKeys(v.worldLocation.x,v.worldLocation.y))) blocked.add(key);   /* v1227: a castle covers FOOT x FOOT cells */
   for(const n of WORLD_MINES.field(WORLD_MINES.epochAt(now))) for(const key of WORLD_LOCATION.GEO.mineKeys(n.x,n.y)) blocked.add(key);   /* v1227: a mine on an intersection holds its 4 cells */
+  for(const key of GUILD_BLD.blockedKeys(DB.guilds)) blocked.add(key);   /* v1510: guild buildings hold their square */
   return blocked;
 }
 function worldSquareTaken(u,x,y,now){
@@ -12719,7 +12721,8 @@ async function api(req,res,url){
       const view=new Set([...want,...have]), bots=[];
       if(worldLocation(me)) for(const regionKey of WORLD_LOCATION.REGION_KEYS) for(const bt of worldBotRoster(me,regionKey)) if(view.has(cityTileOf(bt.x,bt.y))||tgt.has(bt.id)) bots.push(bt);
       for(const id of gone) out.delete(id);
-      return send(res,200,{ rev:_cityEpoch+'.'+_cityRev, reset, tiles:[...want], cities:[...out.values()], gone:[...gone], targets, bots, wars, myGuildId: me.guildId||null }); } }   /* v1127: the whole-map list (no since) and the whole-map delta (since, no tiles) are gone - see the zoom gate */
+      return send(res,200,{ rev:_cityEpoch+'.'+_cityRev, reset, tiles:[...want], cities:[...out.values()], gone:[...gone], targets, bots, wars, myGuildId: me.guildId||null,
+        guildBuildings:GUILD_BLD.mapView(DB.guilds) }); } }   /* v1510: every guild's Embassy (with its area) and small buildings */   /* v1127: the whole-map list (no since) and the whole-map delta (since, no tiles) are gone - see the zoom gate */
 
   if(p==='/api/world/city' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   /* v1124: one castle's defending team, fetched when the player taps it */
     if(rateLimited(req,'wcity:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
@@ -13290,6 +13293,25 @@ async function api(req,res,url){
       const id=uid(); const g={ id, name, leader:me.id, members:[me.id], reqs:[], level:1, exp:0, motd:'Welcome to '+name+'!', log:[], createdAt:Date.now() };
       DB.guilds[id]=g; me.guildId=id; writeDBNow([me.id]);   /* v1360 (night audit, currency R1): the debounced save lost the new guild when the server stopped right after the ok (2 of 2 kills) */
       return send(res,200,{ guild:guildView(g) }); }
+
+    /* v1510 GUILD BUILDINGS (Phil 7 Dec): the leader or an officer places the Embassy (guild level 4+, starts at level 1, one square) and
+       then the 5 small buildings inside its guild area (a diamond 16 squares out, +2 per Embassy level). Placing again moves it. */
+    if(p==='/api/guild/building/place' && req.method==='POST'){
+      if(rateLimited(req,'gbld:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers place guild buildings.'});
+      const kind=String(b.kind||''), x=+b.x, y=+b.y, now=Date.now(), blocked=worldBlockedKeys(me,now);
+      if(WORLD_LOCATION.valid(me.worldLocation)) for(const k of WORLD_LOCATION.footKeys(me.worldLocation.x,me.worldLocation.y)) blocked.add(k);   /* your own castle too */
+      const others=Object.values(DB.guilds).filter(o=>o&&o.id!==g.id&&o.buildings&&o.buildings.embassy).map(o=>o.buildings.embassy);
+      const why=GUILD_BLD.whyNot(g,g.level|0,kind,x,y,blocked,others);
+      const MSG={kind:'Unknown building.','guild-level':'Guild buildings open at guild level '+GUILD_BLD.OPEN_GUILD_LEVEL+'.',square:'Guild buildings stand on open land.',
+        taken:'That square is occupied.',overlap:'Too close to another guild\'s area.',strands:'A small building would be left outside the guild area.',
+        'embassy-first':'Place the Embassy first.',outside:'Small buildings go inside your guild area.'};
+      if(why) return send(res,400,{error:MSG[why]||'Not here.',code:why});
+      const at=GUILD_BLD.place(g,kind,x,y,me.id,now);
+      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' placed the '+GUILD_BLD.KINDS[kind].name+'.',t:now}); guildLogCap(g);
+      writeDBNow([me.id]);
+      return send(res,200,{ok:true,kind,building:at,buildings:GUILD_BLD.mapView({[g.id]:g})}); }
 
     if((p==='/api/guild/request'||p==='/api/guild/cancelRequest')&&rateLimited(req,'greq:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});   /* v1011 (re-audit Arena N10 / Market #15 / Guild #12): per-account throttle on a heavy read */
     if(p==='/api/guild/request'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */

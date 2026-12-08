@@ -1009,6 +1009,10 @@
   .wnode.me .ic{background:rgba(40,30,12,.85);border-color:#ffd45e;box-shadow:0 0 16px rgba(255,212,94,.55);}
   .wnode.me{z-index:5;} .wnode.me .nl{color:#ffd45e;}
   /* castle sprites sit centered within a single grid square; the name/level labels hang below without shifting the sprite */
+  #wzoneInner .gbArea{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#wzoneInner .wnode.gbld{width:var(--wm-hit);height:var(--wm-hit)}
+#wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-sq)*1.25);height:auto;pointer-events:none}
+#wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*1.8)}
   .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;}
   .wnode .castle-spr,.wnode .wmCastleFireClip{filter:drop-shadow(0 4px 7px rgba(0,0,0,.6));}
   /* Phil 1 Dec: replace the still with the matching full castle clip. The
@@ -30283,6 +30287,7 @@ function fetchRealCities(force){
     if(d&&Array.isArray(d.cities)){
       _rcMyGuild=d.myGuildId||null; _rcFetchedAt=Date.now();
       SERVER_BOTS=Array.isArray(d.bots)?d.bots:[];
+      if(Array.isArray(d.guildBuildings)) GUILD_BLDS=d.guildBuildings;   /* v1510: guild buildings + Embassy areas */
       if(d.wars&&typeof d.wars==='object') wmAdoptWars(d.wars,token);
       if(typeof d.rev==='string'&&Array.isArray(d.tiles)){   // v1124: viewport - new tiles whole, held tiles as changes
         if(d.reset){ _rcRaw=new Map(); _rcTiles=new Set(); _rcTeams=new Map(); }
@@ -31113,6 +31118,47 @@ function wmSkyfallBanner(el,until){
   n.style.cssText='position:absolute;left:80%;top:-9%;border:1px solid #deb45a;border-radius:5px;padding:2px;background:#18112c;filter:drop-shadow(0 1px 2px #0009);pointer-events:none';
   n.innerHTML=uiIcon('rally-flag');n.title=ewT('skyreward.title');el.append(n);
 }
+/* ---- v1510 GUILD BUILDINGS on the World Map (Phil 7 Dec 2026): the Embassy (one square, builds upward, 10 looks) makes the guild
+   area - a diamond 16 squares out, +2 per level - and the 5 small buildings stand inside it. The leader or an officer places them
+   from the Guild Hall's Embassy tab; the server checks every rule (server/guild-buildings.js). ---- */
+let GUILD_BLDS=[], _gbPlaceKind=null;
+const GB_KINDS=[['embassy','Embassy'],['technology','Guild Technology'],['bloodbanner','Bloodbanner Hall'],['infirmary','Guild Infirmary'],['quarry','Guild Quarry'],['storehouse','Guild Storehouse']];
+const gbName=k=>(GB_KINDS.find(x=>x[0]===k)||[k,k])[1];
+const gbArt=b=>'/assets/img/world-map/guild/'+(b.kind==='embassy'?'embassy_lv'+Math.max(1,Math.min(10,b.level|0||1)):b.art)+'.png';
+function gbMine(){ const gid=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null; return gid?GUILD_BLDS.filter(b=>b.gid===gid):[]; }
+function gbCanPlace(){ const g=(typeof GS!=='undefined')&&GS.guild; return !!(g&&(g.youLeader||(g.myRankId&&g.myRankId!=='member'))); }
+function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
+  const mine=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null, C=GEO.CELL;
+  let svg='';
+  for(const b of GUILD_BLDS) if(b.kind==='embassy'&&b.r>0){ const x=pieceX(b.x), y=pieceY(b.y), R=(b.r+0.5)*C, own=b.gid===mine;
+    svg+=`<polygon points="${x},${y-R} ${x+R},${y} ${x},${y+R} ${x-R},${y}" fill="${own?'rgba(255,212,94,0.10)':'rgba(255,110,110,0.08)'}" stroke="${own?'#ffd45e':'#ff8a8a'}" stroke-width="${C*0.25}" stroke-dasharray="${C*0.9} ${C*0.6}" vector-effect="non-scaling-stroke"/>`; }
+  if(svg){ const lay=document.createElementNS('http://www.w3.org/2000/svg','svg'); lay.setAttribute('class','gbArea'); lay.setAttribute('viewBox','0 0 100 100');
+    lay.setAttribute('preserveAspectRatio','none'); lay.innerHTML=svg; inner.insertBefore(lay,inner.firstChild); }
+  for(const b of GUILD_BLDS){ const el=document.createElement('div'); el.className='wnode gbld'+(b.kind==='embassy'?' gbEmb':'')+(b.gid===mine?' own':'');
+    el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
+    el.innerHTML=`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false"><div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
+    worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
+    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };
+    inner.appendChild(el); } }
+function gbEnterPlace(kind){ if(!gbCanPlace()) return; _gbPlaceKind=kind; show('world');
+  const e=gbMine().find(b=>b.kind==='embassy');
+  setTimeout(()=>{ try{ if(e) mapZoomCloseAt(e.x,e.y); else { const c=myCastlePos(); mapZoomCloseAt(c.x,c.y); } }catch(_){}
+    bannerMsg('🏛 Tap an open square for the '+escapeHTML(gbName(kind))+(kind==='embassy'?'':' (inside your guild area)')+'.'); },60); }
+async function gbPlaceAt(x,y){ const kind=_gbPlaceKind; if(!kind) return;
+  gameConfirm('Place the '+escapeHTML(gbName(kind))+' here?',async()=>{
+    try{ const d=await api('/api/guild/building/place','POST',{kind,x,y});
+      if(d&&d.ok){ const gid=(d.buildings[0]||{}).gid; GUILD_BLDS=GUILD_BLDS.filter(b=>b.gid!==gid).concat(d.buildings); _gbPlaceKind=null;
+        bannerMsg('🏛 '+escapeHTML(gbName(kind))+' placed.'); renderWorldMap(true); }
+      else bannerMsg(escapeHTML((d&&d.error)||'Not here.'));
+    }catch(err){ bannerMsg(escapeHTML((err&&err.message)||'Not here.')); } }); }
+function gbEmbassyPanel(){ const mine=gbMine(), can=gbCanPlace();
+  const rows=GB_KINDS.map(([k,name])=>{ const b=mine.find(x=>x.kind===k), locked=k!=='embassy'&&!mine.some(x=>x.kind==='embassy');
+    return `<div style="display:flex;align-items:center;gap:10px;background:#0f1420;border:1px solid #1e2740;border-radius:10px;padding:8px 10px;margin-bottom:7px">
+      <img src="${gbArt({kind:k,level:(b&&b.level)||1,art:{technology:'guild-technology',bloodbanner:'bloodbanner-hall',infirmary:'guild-infirmary',quarry:'guild-quarry',storehouse:'guild-storehouse'}[k]})}" alt="" style="width:34px;height:57px;object-fit:contain">
+      <div style="flex:1"><div style="font-weight:800;font-size:13px">${escapeHTML(name)}</div><div style="font-size:10px;color:#8b98a9">${b?'Placed'+(k==='embassy'?' · area '+b.r+' squares out':''):(locked?'Place the Embassy first':'Not placed')}</div></div>
+      ${can&&!locked?`<button class="btn sm${b?' secondary':''}" data-gbk="${k}" style="min-height:44px">${b?'Move':'Place'}</button>`:''}</div>`; }).join('');
+  return `<div class="panel" style="margin-top:10px"><div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:8px">Guild buildings on the World Map</div>${rows}
+    ${can?'':'<div style="font-size:10px;color:#6f7d90;text-align:center">The leader and officers place guild buildings.</div>'}</div>`; }
 function drawMapDetails(inner){ if(!inner)return;
   const cities=worldCities(); const npcCastle=CASTLE_IMGS.castle2||'';
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
@@ -31126,6 +31172,7 @@ function drawMapDetails(inner){ if(!inner)return;
     wmSkyfallBanner(el,c.skyfallGuildUntil);
     inner.appendChild(el); wmSetCastleBurning(inner,el,c.burning); });
   wmScheduleDomeExpiry(inner); wmWarLabelTimer();
+  drawGuildBuildings(inner);
   drawMines(inner); }   // scatter the resource mines across the regions
 // v1127: zoomed out - your castle and your war / march targets as small markers (the same size on screen at every zoom)
 function mapFarTargets(){ const out=new Map();
@@ -31588,6 +31635,7 @@ function renderWorldMap(keepView){
   zone.addEventListener('click',wmIgnoreDragClick,{capture:true});
   zone.addEventListener('click',e=>wmBookmarkTarget(zone,e),{capture:true});
   zone.addEventListener('click',(e)=>{ closeCityMenu();
+    if(_gbPlaceKind && !_teleMode && !_wMoved){ const p=tapToWorldPct(zone, e.ewGameX, e.ewGameY); gbPlaceAt(p.x,p.y); return; }   /* v1510 */
     if(_teleMode && !_wMoved){ const p=tapToWorldPct(zone, e.ewGameX, e.ewGameY); teleportPlace(p.x,p.y); } });
   wmSyncOwnCastleDome(inner);
   wmSiegeWire(zone,inner);   // v1235: hover sword + click panel on every city, oasis and the World Tree
@@ -34915,7 +34963,8 @@ function renderGuildEmbassy(el){
       <div style="font-size:28px">🏛</div><div style="font-weight:800;font-size:16px">${t('guild.embassy')}</div>
       <div style="font-size:11px;color:#8b98a9;margin-top:2px">${maxed?t('guild.embassy_desc_maxed'):t('guild.embassy_desc')}</div></div>
     ${rows}
-    <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>`;
+    <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>${gbEmbassyPanel()}`;
+  el.querySelectorAll('[data-gbk]').forEach(btn=>btn.onclick=()=>gbEnterPlace(btn.dataset.gbk));   /* v1510 */
 }
 // ---- WAR tab: REAL guild-vs-guild. Your members duel the opponent guild's real member squads. ----
 function warResetLabel(endsAt){ const ms=endsAt-Date.now(); if(ms<=0) return 'ending now';
