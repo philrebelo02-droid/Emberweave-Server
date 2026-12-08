@@ -819,6 +819,8 @@ note "screen_embassy_1510.js (v1510, needs playwright: Embassy + 5 guild buildin
 node tests/screen_embassy_1510.js || FAILED=1
 note "screen_embassy_levels_1510.js (v1510, needs playwright: the 10 Embassy levels side by side on the World Map, 3x3 each, their own art)"
 node tests/screen_embassy_levels_1510.js || FAILED=1
+note "screen_castles_academy_1510.js (v1510, needs playwright: 21 castles side by side by Academy level + a guild's Embassy and 5 small buildings, max zoom)"
+node tests/screen_castles_academy_1510.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1
