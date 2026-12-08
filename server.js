@@ -10160,7 +10160,7 @@ async function api(req,res,url){
      gather time, attackCap, wallHit / wallRegenRate / cityPlunder and shrineSettle. */
   if(p==='/api/shrine' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
     const s0=WAR_SHRINE.norm(JSON.parse(JSON.stringify(ensureLedger(me).shrine||null))); let trickled=0;
-    if(WAR_SHRINE.trickle(s0,nyDayKey())>0||!s0.day){   /* the daily trickle is owed: pay it once per game day, saved before the reply */
+    if(!s0.day||WAR_SHRINE.trickle(s0,nyDayKey())>0){   /* the daily trickle is owed: pay it once per game day, saved before the reply */
       const out=durableCommit(me,me.id+':shrinetrickle:'+nyDayKey(),(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.trickle(s,nyDayKey());
         if(n>0){ led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(me,'shrine-trickle',{tears:n}); }
         return {ok:true,trickled:n}; });
