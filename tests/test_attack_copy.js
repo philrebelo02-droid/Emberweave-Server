@@ -17,9 +17,13 @@ const SQUADS = [['vael', 'sylthaine', 'vireo'], ['brannus', 'yenna', 'seyla'], [
 const CLOCK = /^(t|ts|at|now|iat|exp|created|lastSeen|depart|arrive|home|reachAt|readyAt|expireAt|startedAt|landedAt|resolvedAt|sentAt|serverNow|mtime|day|dayKey|skillImported)$|At$|Ms$/;
 const IDS = /^(id|marchId|mid|requestId|rid|key|engine|sz|wallPct|wallFell|newLoc|wallDur|wallFellAt|wall|_talCrit0)$/;   // v1323: the City Wall's durability (Phil 9 Nov) is new in every reply and account - nothing the fight reads   // v1129: engine = the client BUILD_ID, which every release bumps (not part of the fight); 4 Nov 2026: sz = the v1258 snapshot's UNIT_SIZE stamp (59eaefba's snapshots have none)
 // v1466: _talCrit0 (the talent crit already inside glyphCrit) is a new snapshot field 59eaefba never wrote - it is 0 for these talent-free squads; the fights themselves still compare
+/* v1509 War Shrine (Phil 7 Dec): Enemies' Tears earned per kill are new bookkeeping the old tree never wrote - the fights still compare */
+const SHRINE_KEYS = /^(tears|shrine|shrineDimmed)$/;
+function unShrine(v) { if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs)) return v; const n = v.txs.filter(t => t && t.src === 'shrine-tears').length; if (!n) return v; return { ...v, txs: v.txs.filter(t => !(t && t.src === 'shrine-tears')), rev: typeof v.rev === 'number' ? v.rev - n : v.rev }; }
 function norm(v, k) {
+  v = unShrine(v);
   if (Array.isArray(v)) return v.map(x => norm(x));
-  if (v && typeof v === 'object') { const o = {}; for (const kk of Object.keys(v).sort()) { if (CLOCK.test(kk) || IDS.test(kk)) continue; o[kk] = norm(v[kk], kk); } return o; }
+  if (v && typeof v === 'object') { const o = {}; for (const kk of Object.keys(v).sort()) { if (CLOCK.test(kk) || IDS.test(kk) || SHRINE_KEYS.test(kk)) continue; o[kk] = norm(v[kk], kk); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>';
   return v;
 }

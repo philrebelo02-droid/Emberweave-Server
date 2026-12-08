@@ -69,7 +69,10 @@ const IDS = /^(id|marchId|mid|requestId|rid|key|engine|sz|wallPct|wallFell|newLo
 // v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a player castle win no longer pays gold, guild coins
 // or hero XP, so those (and the ledger rows that record them) differ from v1490 on purpose; this test is about the war-watch copy.
 const PAY = /^(gold|guildCoins|xp|txs|pvpDay|earnDay|coins|rev)$/;   // rev: the ledger saves fewer times with nothing to pay
-function norm(v) { if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k)) continue; o[k] = norm(v[k]); } return o; }
+/* v1509 War Shrine (Phil 7 Dec): Enemies' Tears earned per kill are new bookkeeping the old tree never wrote - the fights still compare */
+const SHRINE_KEYS = /^(tears|shrine|shrineDimmed)$/;
+function unShrine(v) { if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs)) return v; const n = v.txs.filter(t => t && t.src === 'shrine-tears').length; if (!n) return v; return { ...v, txs: v.txs.filter(t => !(t && t.src === 'shrine-tears')), rev: typeof v.rev === 'number' ? v.rev - n : v.rev }; }
+function norm(v) { v = unShrine(v); if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k) || SHRINE_KEYS.test(k)) continue; o[k] = norm(v[k]); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>'; return v; }
 const digest = v => JSON.stringify(norm(v));
 async function seedWorld() {
