@@ -56,7 +56,7 @@ async function frame(pg,P,across){ await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y
           return {label:n.querySelector('.wlab').innerText.replace(/\n/g,' | '), boxBottom:Math.round(r.bottom), artBottom:Math.round(im.bottom), artH:Math.round(im.height)}; }),
         small:[...document.querySelectorAll('#wzoneInner .wnode.gbld:not(.gbEmb)')].map(n=>{ const r=n.getBoundingClientRect(); return {cy:Math.round(r.top+r.height/2)}; })}));
       const labs=await pg.evaluate(()=>[...document.querySelectorAll('#wzoneInner .wnode.city > .wlab')].filter(l=>/Academy \d+/.test(l.innerText)).map(l=>({t:l.innerText.trim(),h:Math.round(l.getBoundingClientRect().height),lh:Math.round(parseFloat(getComputedStyle(l.querySelector('.wmName')).lineHeight)||0)})));
-      C.ok(labs.length>=21&&labs.every(l=>!l.t.includes(String.fromCharCode(10))&&/Lv \d+/.test(l.t)),S.tag+' every castle label is ONE line: name and level (Phil 8 Dec)',labs.slice(0,3));
+      C.ok(labs.length>=21&&labs.every(l=>{ const L=l.t.split(String.fromCharCode(10)).map(x=>x.trim()).filter(Boolean); return L.length===2&&/Academy \d+$/.test(L[0])&&/^Lv \d+$/.test(L[1]); }),S.tag+' every castle label is two lines: the full name, then the level (Phil 8 Dec)',labs.slice(0,3));
       const tiers=new Set(v.castles.map(c=>c.art));
       C.ok(v.castles.length>=21,S.tag+' 21 Academy castles on the map (labels are their own layer: counted by castle art)',{n:v.castles.length,tiers:[...tiers]});
       C.ok(tiers.size>=5,S.tag+' every castle tier shows (Academy 0-120)',[...tiers]);

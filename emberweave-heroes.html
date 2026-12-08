@@ -989,7 +989,7 @@
      ("The mines don't go in the squares"); the tap box is at least --wm-hit (28 screen px) so a small piece stays tappable */
   #wzoneInner .wnode.city,#wzoneInner .wnode.mine{min-width:0;width:var(--wm-hit,11px);height:var(--wm-hit,11px);display:flex;align-items:center;justify-content:center;}
   #wzoneInner .wnode.city .castle-spr{height:var(--wm-cs,11px);width:auto;max-width:none;margin:0 auto;position:relative;top:calc(var(--wm-cl,0px) * -1);}   /* v1510 (Phil 8 Dec: "the player castles are too small" / "25% too small" / "You condensed the larger castles. They dont need to fit in their tile just needs the entire base of the castle to be at the bottom of the tile"): every castle keeps its own shape (no square box: a wide castle stays wide), 1.25 squares tall, the foot of its base on the square's bottom edge (lifted by --wm-cl) */
-  #wzoneInner .wnode.city .wlab .wmName{display:flex;justify-content:center;gap:.3em;font-size:.88em}   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle" / "Where is their name"): the full name and the level on one line, never shortened */
+  #wzoneInner .wnode.city .wlab .wmName{white-space:nowrap}   /* v1510 (Phil 8 Dec: "Make it two lines. Name at the base of the castle, level centered below it"): the full name on one line, never split or shortened */
   #wzoneInner .wnode.mine .wm-mine-spr{height:var(--wm-pc,11px);width:var(--wm-pc,11px);object-fit:contain;margin:0;}
   /* Only the thin edge and a soft sheen are bright: protected castle and city art stays visible through the glass. */
   #wzoneInner .wmPeaceDome{position:absolute;z-index:2;pointer-events:none;overflow:hidden;
@@ -31195,7 +31195,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${c.real?'<span style="color:#5ee89b">●</span> ':''}<span class="wmNm">${escapeHTML(c.name||'')}</span>${c.ally?uiIcon('ally'):''}<span class="wmLv" style="color:#ffd45e">${t('wover.lv',{n:c.level||1})}</span></div><div class="nl wmWarT" hidden></div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${c.real?'<span style="color:#5ee89b">●</span> ':''}${escapeHTML(c.name||'')}${c.ally?' '+uiIcon('ally'):''}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div><div class="nl wmWarT" hidden></div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
@@ -31651,7 +31651,7 @@ function renderWorldMap(keepView){
   const myImg=playerCastleImg();
   const meIc = myImg ? `<img class="castle-spr" src="${myImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
   const mapPlayerName=!G.nameChanged&&G.playerName==='Commander'?ewT('profile.commander'):(G.playerName||ewT('wmap.you'));
-  meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl">${escapeHTML(mapPlayerName||'')} · ${ewT('wmap.you_tag')} <span style="color:#ffd45e">${ewT('wmap.lv',{n:playerLevel()})}</span></div></div>`;   /* v1510: one line, as every castle */
+  meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl" style="white-space:nowrap">${escapeHTML(mapPlayerName||'')} · ${ewT('wmap.you_tag')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:playerLevel()})}</div></div>`;   /* v1510: name line, level line under it, as every castle */
   worldMapTarget(meEl,mapPlayerName+' · '+ewT('wmap.you_tag')+' · '+ewT('wmap.lv',{n:playerLevel()}));
   meEl.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); show('home'); }; inner.appendChild(meEl);   // tap your own castle → back to your city
   wmSetCastleBurning(inner,meEl,wmOwnCastleBurning());
