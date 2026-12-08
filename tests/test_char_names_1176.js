@@ -39,7 +39,7 @@ const EVIL = '<b class=pwn>x</b>&"\'', EVIL2 = '<img src=x onerror=__xss=1>', EV
       ['!!!', 'only symbols'], ['#@$%', 'only symbols'], ['Guest12', 'the Guest pattern'], ['Tab\tx', 'a control character'], ['Steve97!', 'impersonation of Steve97 (punctuation)'], ['STEVE97', 'impersonation of Steve97 (case)'], ['Stеve97', 'impersonation of Steve97 (Cyrillic e)']])
       { const r = await reg(n); ck(r.status >= 400 && r.status < 500 && !r.data.token, 'blocked: ' + why + ' (' + r.status + ': ' + (r.data.error || '') + ')'); }
     { const r = await reg('  Max   Power  '); ck(r.status === 200 && r.data.profile.name === 'Max Power', 'spaces trimmed and runs collapsed ("' + (r.data.profile && r.data.profile.name) + '")'); }
-    { const r = await reg('ABCDEFGHIJKLMNOPQRSTU'); ck(r.status === 200 && r.data.profile.name.length === 16, 'length limit 16 (' + (r.data.profile && r.data.profile.name) + ')'); }
+    { const r = await reg('ABCDEFGHIJKLMNOPQRSTU'); ck(r.status === 200 && r.data.profile.name.length === 10, 'length limit 10 (Phil 8 Dec 2026) (' + (r.data.profile && r.data.profile.name) + ')'); }
     { const a = await reg('RenameMe1'), t = a.data.token;
       const bad = await call('/api/account/rename', { name: 'Re<na>me', requestId: 'rn1' }, t), ok2 = await call('/api/account/rename', { name: 'Renamed 2!', requestId: 'rn2' }, t);
       ck(!bad.data.ok && /cannot use/i.test(bad.data.error || ''), 'rename: a blocked character is refused (' + (bad.data.error || bad.status) + ')');

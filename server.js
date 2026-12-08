@@ -512,7 +512,7 @@ function badNewName(n){ const s=String(n||'');
    digits 0-9, single spaces and _ - . ! ? # @ $ % * + = ~ ( ) [ ] : , ^ . Blocked: < > & " ' ` \ / | ; { } (HTML / JSON / CSV and
    backups / paths / shells), emoji, anything else, names of only symbols - plus every badNewName rule (hidden characters, stacked
    accents, reserved and Guest names, slurs). 2-16 characters after trimming; runs of spaces become one. Existing names are untouched. */
-const CHAR_NAME_MAX=16;
+const CHAR_NAME_MAX=10;   /* v1510 (Phil 8 Dec 2026: "Max the name letters at 10" / "For the game"): a name fits one World Map square at max zoom (about 10 letters). Older longer names keep working and still sign in (sign-in never cleans the name). */
 const CHAR_NAME_BANNED=/[<>&"'`\\\/|;{}]/;
 function cleanCharName(raw){ return String(raw==null?'':raw).trim().replace(/ {2,}/g,' ').slice(0,CHAR_NAME_MAX).trim(); }
 function badCharName(n){ const s=String(n||''); if(!s) return ''; const why=badNewName(s); if(why) return why;

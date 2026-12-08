@@ -21999,7 +21999,7 @@ function renderProfileModal(){
       <div style="font-size:11px;color:#c9b6ff">${hudIcon('gem')} ${rgems}</div>
     </div>
     <div style="display:flex;gap:6px;margin-top:4px">
-      <input id="pfNameInput" maxlength="16" value="${escapeHTML(G.playerName||'')}" style="flex:1;padding:8px;border-radius:8px;border:1px solid #33405e;background:#0f1420;color:#e6edf3">
+      <input id="pfNameInput" maxlength="10" value="${escapeHTML(G.playerName||'')}" style="flex:1;padding:8px;border-radius:8px;border:1px solid #33405e;background:#0f1420;color:#e6edf3">
       <button class="btn sm" id="pfSave" ${rafford?'':'disabled'}>${rfree?t('profile.save_free'):t('profile.rename_cost',{c:hudIcon('gem')+rcost})}</button>
     </div>
     <div style="font-size:10px;color:#8b98a9;margin-top:4px">${rfree?t('profile.free_rename',{b:'<b style="color:#ffd45e">',e:'</b>',g:hudIcon('gem')}):`${t('profile.next_rename',{c:'<b style="color:#c9b6ff">'+hudIcon('gem')+rcost+'</b>'})}${rafford?'':' <span style="color:#ff8b8b">'+t('profile.not_enough_diamonds')+'</span>'}`}</div>
@@ -29572,7 +29572,7 @@ function authGateRender(){ _googleAuthProbe(); _facebookAuthProbe(); const el=au
   const tabs=need==='out'&&(m==='create'||m==='signin')?`<div class="agTabs"><button class="agTab${m==='create'?' on':''}" id="agTabNew">${t('auth2.create_account')}</button><button class="agTab${m==='signin'?' on':''}" id="agTabIn">${t('auth2.sign_in')}</button></div>`:'';
   let body='';
   if(m==='create') body=`<div class="agTitle">${t('auth2.create_your_account')}</div>
-      ${inp('agName','text',t('set.username'),'off',' maxlength="16"')}${inp('agPass','password',t('auth2.password_8'),'new-password')}${inp('agPass2','password',t('set.confirm_password'),'new-password')}
+      ${inp('agName','text',t('set.username'),'off',' maxlength="10"')}${inp('agPass','password',t('auth2.password_8'),'new-password')}${inp('agPass2','password',t('set.confirm_password'),'new-password')}
       <button class="btn" id="agGo">${t('auth2.create_account')}</button>`;
   else if(m==='signin') body=`<div class="agTitle">${need==='guest'?t('auth2.sign_in_to_your_account'):t('auth2.sign_in')}</div>
       ${need==='guest'?`<div class="agNote">${t('auth2.leaves_guest',{name:'<b>'+escapeHTML(ACC.name||'')+'</b>'})}</div>`:''}
@@ -29591,7 +29591,7 @@ function authGateRender(){ _googleAuthProbe(); _facebookAuthProbe(); const el=au
   else if(m==='guest') body=`<div class="agTitle">${t('auth2.keep_progress_title')}</div>
       <div class="agGuest">${uiIcon('guest')} ${t('auth2.guest_tag')} <b>${escapeHTML(ACC.name||'')}</b> · ${escapeHTML(t('hero.lv',{n:playerLevel()}))}</div>
       ${last&&last.name&&last.id!==ACC.id?`<div class="agWarn" id="agOther">${t('auth2.other_device_acct',{last:'<b>'+escapeHTML(last.name)+'</b>',name:'<b>'+escapeHTML(ACC.name||'')+'</b>'})}</div>`:''}
-      ${inp('agName','text',t('set.username'),'off',' maxlength="16"')}${inp('agPass','password',t('auth2.password_8'),'new-password')}${inp('agPass2','password',t('set.confirm_password'),'new-password')}
+      ${inp('agName','text',t('set.username'),'off',' maxlength="10"')}${inp('agPass','password',t('auth2.password_8'),'new-password')}${inp('agPass2','password',t('set.confirm_password'),'new-password')}
       <button class="btn" id="agGo">${t('auth2.create_account')}</button>
       <div class="agRow"><button class="btn xs secondary" id="agToIn">${last&&last.name&&last.id!==ACC.id?t('auth2.sign_in_to_name',{name:escapeHTML(last.name)}):t('auth2.sign_in_to_an_account')}</button></div>`;
   /* v1270 (Phil 4 Nov: "there needs to be a quick log in with google" / "Like two sign in options, like a toggle switch" / "EMBERWEAVE SIGN IN, GOOGLE SIGN IN" / "Can use emberweave trademark logo" / "And Google trademark logo" / "As buttons"): two method buttons on top; Google shows Google's own official button (its brand rules) */
@@ -38136,7 +38136,7 @@ function renderSettings(){
     const guestUp = ACC.guest ? `<div style="padding:4px 0">
           <div style="font-weight:800;font-size:12px;margin-bottom:6px">${t('auth2.create_account')}</div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <input id="acgName" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
+            <input id="acgName" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="10" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
             <input id="acgPass" aria-label="${escapeHTML(t('auth2.password_8'))}" type="password" placeholder="${t('auth2.password_8')}" autocomplete="new-password" style="${inp}">
             <input id="acgPass2" aria-label="${escapeHTML(t('set.confirm_password'))}" type="password" placeholder="${t('set.confirm_password')}" autocomplete="new-password" style="${inp}">
             <button class="btn" id="acgGo">${t('auth2.create_account')}</button></div>
@@ -38201,7 +38201,7 @@ function renderSettings(){
         <button class="btn xs${create?'':' secondary'}" id="acTabNew" style="flex:1">${t('set.create_account')}</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px">
-        <input id="acUser" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
+        <input id="acUser" aria-label="${escapeHTML(t('set.username'))}" type="text" placeholder="${t('set.username')}" maxlength="${create?10:16}" autocomplete="off" autocapitalize="off" spellcheck="false" style="${inp}">
         <input id="acPass" aria-label="${escapeHTML(t('set.password'))}" type="password" placeholder="${t('set.password')}" autocomplete="off" style="${inp}">
         ${create?`<input id="acPass2" aria-label="${escapeHTML(t('set.confirm_password'))}" type="password" placeholder="${t('set.confirm_password')}" autocomplete="off" style="${inp}">`:''}
         <button class="btn" id="acGo">${create?t('set.create_account'):t('set.sign_in')}</button>
