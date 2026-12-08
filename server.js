@@ -5269,7 +5269,9 @@ function campaignHeroSpec(u,key,opt){
     apMul:1,
     skillLv:ledSkillArr(led,key).slice(), gearSkill, templeBonuses:templeBonusesFor(u,key)
   };
-  if(opt&&opt.shrine){ const sa=WAR_SHRINE.fightAdd(shrineOf(u),(SIM.HERO_BASE[key]||{}).role,opt.shrine,opt.now);   /* v1509 War Shrine: World Map fights only */
+  if(opt&&opt.shrine){ const sa=WAR_SHRINE.fightAdd(shrineOf(u),(SIM.HERO_BASE[key]||{}).role,opt.shrine,opt.now,opt.shrineCtx);   /* v1509 War Shrine: World Map fights only; shrineCtx {group,def} */
+    { const rt=WAR_SHRINE.fightRatings(sa), t=_spec.tt; for(const k of Object.keys(rt)) t[k]=(t[k]||0)+rt[k]; }   /* v1509 stage 2: lifesteal, block, dodge, crit damage, attack speed, haste, control resist, damage taken, enemy crit, energy, pierce - as the fight's own ratings (20 = 1 %) */
+    if(sa.ability&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow=Math.round(_spec.fApow*(1+sa.ability/100));   /* v1509 stage 2: Spell Echo / Overflow - ability damage */
     if(sa.atk) _spec.fAtk+=sa.atk; if(sa.ap&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow+=sa.ap; if(sa.hp) _spec.fHp+=sa.hp;
     if(sa.armor) _spec.techArmor+=sa.armor; if(sa.mr) _spec.techMr+=sa.mr; if(sa.crit) _spec.ex.techCrit=(_spec.ex.techCrit||0)+sa.crit;   /* War tree: flats for the picked class */
     if(sa.atkPct){ _spec.fAtk=Math.round(_spec.fAtk*(1+sa.atkPct/100)); _spec.fApow=Math.round(_spec.fApow*(1+sa.atkPct/100)); }
@@ -5820,7 +5822,7 @@ function rallyCheckedLine(owner,line,r,host,at){
   const m=(owner.worldCityMarches||[]).find(x=>x.id===line.marchId&&x.rallyId===r.id&&!x.resolved);
   const w=witchState(owner,at), led=ensureLedger(owner);
   if(!m||!w||line.heroIds.some(k=>!ownsHeroK(led,k)||WITCH.health(w.state,k)<=0)) return null;
-  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct,shrine:'pvp'}));
+  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct,shrine:'pvp',shrineCtx:{group:true}}));
   if(specs.some(x=>!x)) return null;
   const raw=host.snapFromSpecs(specs);
   if(raw.length!==line.heroIds.length) return null;
@@ -5905,7 +5907,7 @@ function rallyDefenders(r,actor,other,host,at){
       }
     }
   }
-  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp'}));if(specs.some(s=>!s))return null;
+  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp',shrineCtx:{def:true}}));if(specs.some(s=>!s))return null;
   const raw=specs.length?host.snapFromSpecs(specs):[];
   if(raw.length!==group.length)return null;
   return {d,owners:new Map(group.map(x=>[x.k,x.u.id])),snaps:raw.map((s,i)=>{
@@ -6481,7 +6483,7 @@ function worldTreeHooks(now,sites,snapshots=null){
       const u=JSON.parse(JSON.stringify(DB.users[owner])),led=ensureLedger(u),w=witchState(u,now),host=simHost();
       if(snapshots&&u.witch)snapshots.set(owner,u.witch);
       if(!w||!host||ids.some(k=>!SIM.HERO_BASE[k]||!ownsHeroK(led,k)))return null;
-      const specs=ids.map(k=>campaignHeroSpec(u,k));if(specs.some(s=>!s))return null;
+      const specs=ids.map(k=>campaignHeroSpec(u,k,{shrine:'pvp'}));if(specs.some(s=>!s))return null;   /* v1509: World Tree is a world-map fight - War Shrine perks apply */
       return host.snapFromSpecs(specs).map(s=>{const hp=Math.min(s.maxHp,WITCH.combatHp(w.state,s.key,s.maxHp));return {...s,hp,worldEntryHpCap:hp,energy:0};});
     },
     route:(owner,siteId)=>{
@@ -12013,7 +12015,7 @@ async function api(req,res,url){
         }else if(!d.isNpc){
           const host=simHost();
           if(!host) return {ok:false,error:'City battle engine unavailable.'};
-          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp'})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp'})));
+          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true}})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true}})));
           if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
           let aSnaps,bSnaps;
           try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }

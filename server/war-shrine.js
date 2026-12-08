@@ -119,7 +119,10 @@ const TREES = {
 /* Keys server.js already reads (stage 1). Fight keys: hp atkAp armor mr armorMr crit atkApPct hpPct (+ their contexts). */
 const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'crit', 'atkApPct', 'hpPct', 'mine:hpPct', 'mine:atkAp',
   'tearsPct', 'haulPct', 'gatherPct', 'doubleHaulPct', 'vaultPct', 'trickleAdd', 'marchPct', 'wallTakenPct', 'wallDmgPct', 'regenPct',
-  'wallPct', 'plunderPct', 'attacks', 'breach']));
+  'wallPct', 'plunderPct', 'attacks', 'breach',
+  /* stage 2 (8 Dec): fight keys - server.js campaignHeroSpec adds them through fightRatings; group: / def: through shrineCtx */
+  'pierce', 'lifesteal', 'block', 'dodge', 'ccRes', 'haste', 'aspd', 'critDmg', 'startEnergy', 'energyRegen', 'dmgTaken', 'ability',
+  'enemyCrit', 'pvp:dmgTaken', 'group:atkApPct', 'group:hpPct', 'def:hpPct']));
 
 const NODES = Object.freeze((() => {
   const out = [];
@@ -222,6 +225,19 @@ function fightAdd(s, role, kind, now, ctx) {
   for (const k of ['hp', 'atk', 'ap', 'armor', 'mr', 'crit', 'pierce', 'startEnergy']) out[k] = Math.round(out[k]);
   return out;
 }
+/* v1509 stage 2: the fight-only keys as the fight's own RATINGS (spec.tt, read by makeUnit / mulsFromTotals: 20 points = 1 %).
+   Percent keys x20; start energy in energy points (the fight gives 0.35 energy a point); energy regen x10 (100 = +1 energy/s);
+   pierce = flat armor AND magic penetration. */
+function fightRatings(sa) {
+  const o = {}; if (!sa) return o;
+  const P = { lifesteal: 'lifesteal', block: 'block', dodge: 'eva', critDmg: 'critDmg', aspd: 'atkSpd', haste: 'haste', ccRes: 'ctrlRes',
+    dmgTaken: 'dmgRed', enemyCrit: 'defense' };
+  for (const k of Object.keys(P)) if (sa[k]) o[P[k]] = (o[P[k]] || 0) + Math.round(sa[k] * 20);
+  if (sa.startEnergy) o.startEnergy = Math.round(sa.startEnergy / 0.35);
+  if (sa.energyRegen) o.energy = Math.round(sa.energyRegen * 10);
+  if (sa.pierce) { o.armorPen = Math.round(sa.pierce); o.magicPen = Math.round(sa.pierce); }
+  return o;
+}
 /* A total for a non-fight key (see the table): haulPct, gatherPct, vaultPct, tearsPct, trickleAdd, marchPct, wallPct, wallDmgPct, ... */
 function pct(s, stat, now) {
   if (!s) return 0; let t = 0;
@@ -259,5 +275,5 @@ const TREE = Object.freeze({ version: 'v5c', unlockLevel: UNLOCK_LEVEL, classes:
 
 module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, NEEDS, PATHS, TREE, ROWS, COLS, LANE_LEVELS, OPEN_AT, HUB_ROWS, BIG_ROWS, ROW_COST,
   HUB_MUL, BIG_MUL, REPICK_COST, WIRED, DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost,
-  treeCost, whyNot, learn, dimmed, fightAdd, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT,
+  treeCost, whyNot, learn, dimmed, fightAdd, fightRatings, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT,
   trickle, view, nodeAt };
