@@ -25,42 +25,55 @@ async function req(route,who,payload){
 const disk=()=>JSON.parse(fs.readFileSync(dbFile,'utf8'));
 async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.writeFileSync(dbFile,JSON.stringify(db));await start();}
 
-// 1. the rules module (pure) - Phil 7 Dec: "like talents but 3 columns and the rows need to go really far like reaching the bottom
-//    should be a year out thing" / "Farming, War, Utility are 3 different ones" / "at the middle and the very end of every tree there
-//    is one really big upgrade that makes it worth aiming"
+// 1. the rules module (pure) - v5c (Phil 8 Dec "This is better"): hub-and-lane trees, every upgrade different, 3 trees x 24 rows,
+//    big hubs in the middle (row 12) and at the very end (row 24); bottom of one tree ~ a year of Tears.
 { ok(JSON.stringify(W.PATHS)==='["farming","war","utility"]','three trees: Farming, War, Utility');
-  ok(W.CLASSES.join()==='Tank,Bruiser,Assassin,Mage,Marksman,Support','six hero classes to pick from');
-  for(const p of W.PATHS){ const ns=W.NODES.filter(n=>n.path===p);
-    ok(Math.max(...ns.map(n=>n.row))===24&&ns.every(n=>n.col>=0&&n.col<=2),p+': 24 rows, 3 columns');
-    ok(ns.filter(n=>n.key).length===1&&ns.find(n=>n.key).row===12&&ns.filter(n=>n.sig).length===1&&ns.find(n=>n.sig).row===24,p+': one big upgrade in the middle (row 12) and one at the very end (row 24)'); }
-  { const ns=W.NODES.filter(n=>n.path==='war'), sig=ns.find(n=>n.sig), s=W.fresh(); let spent=0;
-    while(W.whyNot(s,sig.id,'Tank',1e9)){ let best=null; for(const n of ns){ if(n.sig||W.whyNot(s,n.id,'Tank',1e9)) continue; if(!best||W.nextCost(n)<W.nextCost(best)) best=n; } spent+=W.learn(s,best.id,'Tank'); }
-    spent+=W.nextCost(sig); ok(spent>2.5e6&&spent<3.5e6,'the cheapest way to the bottom of one tree is ~3M Tears, about a year ('+spent+')'); }
-  const s=W.fresh(); s.r.w_might_1=3; s.r.w_arcana_1=2;
-  const br=W.fightAdd(s,'Bruiser','pvp'), tk=W.fightAdd(s,'Tank','pvp'), mg=W.fightAdd(s,'Mage','mine'), sp=W.fightAdd(s,'Support','pvp'), as0=W.fightAdd(s,'Assassin','pvp');
-  ok(br.atk===30&&br.ap===30&&tk.atk===30&&mg.ap===20&&mg.atk===20&&sp.ap===20&&as0.atk===0&&as0.ap===0,'War pairs: Might rank 1 is +10 AD and +10 AP for Tanks + Bruisers, Arcana Mages + Supports AD and AP, not Assassins');
-  s.r.w_precision_1=2; ok(W.fightAdd(s,'Marksman','pvp').crit===8&&W.fightAdd(s,'Assassin','pvp').hp===200&&W.fightAdd(s,'Mage','pvp').crit===0,'Precision: Assassins + Marksmen get crit and HP');
-  ok(W.NODES.filter(n=>n.path==='war').every(n=>!n.cls),'War needs no class pick');
-  s.r.f_breaker_1=2; s.cls.f_breaker_1='Assassin';
-  ok(W.fightAdd(s,'Assassin','mine').atk===20&&W.fightAdd(s,'Assassin','pvp').atk===0,'Pickbreaker counts in mine fights only');
-  s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Bruiser','pvp').atk===15,'a dimmed Shrine Flame halves the bonuses');
+  ok(W.NODES.length===162&&new Set(W.NODES.map(n=>n.name)).size===162,'162 upgrades, every one with its own name');
+  for(const p of W.PATHS){ const ns=W.NODES.filter(n=>n.path===p), hubs=ns.filter(n=>n.hub);
+    ok(Math.max(...ns.map(n=>n.row))===24&&ns.every(n=>n.col>=0&&n.col<=2)&&ns.length===54,p+': 24 rows, 3 columns, 54 upgrades');
+    ok(hubs.length===9&&hubs.every(n=>n.col===1&&n.ranks===1)&&ns.filter(n=>!n.hub).every(n=>n.ranks===5),p+': 9 hubs (1 level), lane upgrades have 5 levels');
+    ok(hubs.filter(n=>n.big).map(n=>n.row).join()==='12,24',p+': one BIG hub in the middle (row 12) and one at the very end (row 24)');
+    let bottom=0; for(const n of ns) bottom+=W.nextCost(n)*(n.hub?1:2);
+    ok(bottom>600000&&bottom<800000,p+': the cheapest way to the bottom is ~700k Tears, about a year ('+bottom+')'); }
+  ok(W.BY_ID.w_warlord.big&&W.BY_ID.w_conqueror.big&&W.BY_ID.f_motherlode.big&&W.BY_ID.f_midas.big&&W.BY_ID.u_wardrums.big&&W.BY_ID.u_breach.big,'the six big hubs are Warlord, Conqueror, Mother Lode, Midas, War Drums, Breach');
+  // Phil 8 Dec: "The wall repair ones need a nerf. 40% plus twice as fast is too strong"
+  { const s=W.fresh(); for(const id of ['u_mason','u_rebuild','u_stonewright','u_unbreakablewall']) s.r[id]=5;
+    ok(W.pct(s,'regenPct')===35,'wall repair: Mason 5 + Rebuild 8 + Stonewright 10 + Unbreakable Wall 12 = 35% faster at max'); }
+  // gating
+  { const g=W.fresh();
+    ok(W.whyNot(g,'w_bloodoath','',1e9)==='','row 1 hub opens first');
+    ok(/Unlock Blood Oath/.test(W.whyNot(g,'w_stonehide','',1e9)),'lanes under a hub need the hub');
+    W.learn(g,'w_bloodoath'); ok(W.whyNot(g,'w_stonehide','',1e9)===''&&W.whyNot(g,'w_lifebloom','',1e9)==='','with the hub owned all three lanes open');
+    ok(/Raise Stonehide to level 2/.test(W.whyNot(g,'w_warbrand','',1e9)),'a lane upgrade needs the one above it at level 2');
+    W.learn(g,'w_stonehide'); W.learn(g,'w_stonehide'); ok(W.whyNot(g,'w_warbrand','',1e9)===''&&W.whyNot(g,'w_spellfire','',1e9)!=='','its own column opens, the next column stays shut');
+    for(const id of ['w_lifebloom','w_fleetfoot']){ W.learn(g,id); W.learn(g,id); } W.learn(g,'w_warbrand'); W.learn(g,'w_warbrand'); W.learn(g,'w_spellfire');
+    ok(/all three upgrades above to level 2/.test(W.whyNot(g,'w_battlehymn','',1e9)),'a hub needs all three lane upgrades above at level 2');
+    W.learn(g,'w_spellfire'); for(const _ of [1,2]) W.learn(g,'w_keenedge'); ok(W.whyNot(g,'w_battlehymn','',1e9)==='','then the hub opens');
+    ok(/Not enough/.test(W.whyNot(g,'w_battlehymn','',9)),'buying needs the Tears');
+    for(let i=0;i<5;i++) if(W.rank(g,'w_stonehide')<5) W.learn(g,'w_stonehide'); ok(/max rank/.test(W.whyNot(g,'w_stonehide','',1e9)),'a maxed upgrade is refused'); }
+  // War columns are class pairs (Phil 7 Dec 22:15) and give AD + AP (22:25)
+  { const s=W.fresh(); s.r.w_warbrand=5; s.r.w_spellfire=1; s.r.w_keenedge=5; s.r.w_bloodoath=1;
+    const tk=W.fightAdd(s,'Tank','pvp'), br=W.fightAdd(s,'Bruiser','mine'), mg=W.fightAdd(s,'Mage','pvp'), as=W.fightAdd(s,'Assassin','pvp');
+    ok(tk.atk===120&&tk.ap===120&&br.atk===120&&mg.atk===30&&mg.ap===30&&as.atk===150,'War pairs: Warbrand max +120 AD/AP for Tanks + Bruisers, Spellfire level 1 = a fifth of 150 for Mages + Supports');
+    ok(tk.hp===500&&mg.hp===500,'Blood Oath gives every hero +500 HP');
+    s.r.w_deadeye=5; ok(W.fightAdd(s,'Marksman','pvp').crit===120&&W.fightAdd(s,'Support','pvp').crit===0,'Deadeye +6% crit (120 rating) for Assassins + Marksmen only');
+    s.r.w_warlord=1; ok(W.fightAdd(s,'Marksman','pvp').atkPct===10&&W.fightAdd(s,'Marksman','pvp').hpPct===10,'WARLORD +10% AD, AP and HP for every hero');
+    s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Tank','pvp').atk===60,'a dimmed Shrine Flame halves the bonuses'); }
+  { const s=W.fresh(); s.r.f_pickbreaker=5; s.r.w_veteranscars=1;
+    ok(W.fightAdd(s,'Mage','mine').atk===100&&W.fightAdd(s,'Mage','pvp').atk===0,'Pickbreaker counts in mine fights only');
+    ok(W.fightAdd(s,'Mage','pvp').dmgTaken===5&&W.fightAdd(s,'Mage','mine').dmgTaken===0,'Veteran Scars counts against players only'); }
+  ok(W.NODES.filter(n=>n.wired).length>=80,'stage 1: '+W.NODES.filter(n=>n.wired).length+' of 162 upgrades use effects the game already runs');
   ok(W.tearsForHp(10000,70,70)===500&&W.tearsForHp(10000,70,60)===250&&W.tearsForHp(10000,70,75)===750&&W.tearsForHp(10000,70,40)===0,'Tears by level: same 100%, 10 below 50%, 5 above 150%, 20+ below nothing');
   ok(/tearsForHp\(fallen\(k\.bOut\),la,ld\)/.test(fs.readFileSync(path.join(root,'server.js'),'utf8')),'castle fights pass both commander levels into the Tears');
   ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');
-  const g=W.fresh(); ok(/Spend 5 more/.test(W.whyNot(g,'w_bulwark_1','',1e6)),'row 2 opens after 5 ranks in the tree');
-  ok(/Pick a hero class/.test(W.whyNot({...W.fresh(),r:{f_veins_1:3,f_hands_1:2}},'f_breaker_1','',1e6)),'a class node needs a class on its first rank');
-  const f=W.fresh(); for(const id of ['w_might_1','w_arcana_1','w_fang_1']) f.r[id]=3; f.r.w_bulwark_1=1;
-  ok(/Max the upgrade above/.test(W.whyNot(f,'w_fury_1','',1e6)),'a fork needs the middle upgrade above it maxed (arrow)');
-  f.r.w_ward_1=3; ok(W.whyNot(f,'w_fury_1','',1e6)==='','with the arrow parent maxed the fork opens');
-  W.learn(f,'w_fury_1',''); ok(/other side of this fork/.test(W.whyNot(f,'w_oak_1','',1e6)),'only one side of a fork');
-  ok(/Not enough/.test(W.whyNot(g,'f_veins_1','',9)),'buying needs the Tears');
-  const big=W.fresh(); for(const n of W.NODES) if(n.path==='utility'&&!(n.fork&&n.col===0)) big.r[n.id]=n.ranks;
-  ok(W.pct(big,'wallDmgPct')>=60&&W.hasBreach(big),'Utility: a full castle-damage column is +60% or more castle damage and Breach');
+  { const big=W.fresh(); for(const n of W.NODES) if(n.path==='utility') big.r[n.id]=n.ranks;
+    ok(W.pct(big,'wallDmgPct')===150&&W.hasBreach(big)&&W.pct(big,'attacks')===3,'Utility full: +150% castle damage, Breach, +3 attacks a day'); }
   const t=W.fresh(); ok(W.trickle(t,'2026-12-07')===0&&t.day==='2026-12-07','first visit starts the daily trickle');
   ok(W.trickle(t,'2026-12-09')===500,'2 game days later the Shrine has made 2 x 250 Tears');
   ok(W.trickle(t,'2026-12-30')===1750,'missed days bank up to 7');
-  const bad=W.norm({r:{nope:4,w_might_1:99,f_breaker_1:0},cls:{f_breaker_1:'Tank',w_might_1:'Tank'}});
-  ok(bad.r.w_might_1===3&&!('nope' in bad.r)&&!('f_breaker_1' in bad.cls)&&!('w_might_1' in bad.cls),'bad saved data is cleaned');
+  t.r.f_tearwell=5; ok(W.trickle(t,'2026-12-31')===350,'Tear Well at max adds +100 a day');
+  const bad=W.norm({r:{nope:4,w_warbrand:99,f_deepveins:0},cls:{w_warbrand:'Tank'}});
+  ok(bad.r.w_warbrand===5&&!('nope' in bad.r)&&!('f_deepveins' in bad.r)&&!('cls' in bad),'bad or old saved data is cleaned');
 }
 // 2. the server is wired
 { const S=fs.readFileSync(path.join(root,'server.js'),'utf8');
@@ -80,7 +93,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   // 3. GET: tree + an empty shrine; the first visit starts the trickle
   let g=await req('/api/shrine',a);
   ok(g.locked&&g.unlockLevel===65&&!g.tree,'the War Shrine is locked below commander level 65');
-  { const l=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'early'}); ok(!l.ok&&/commander level 65/.test(l.error),'buying is refused below commander 65'); }
+  { const l=await req('/api/shrine/learn',a,{node:'w_bloodoath',requestId:'early'}); ok(!l.ok&&/commander level 65/.test(l.error),'buying is refused below commander 65'); }
   await edit(db=>{db.users[a.id].led.px=1e12;});
   g=await req('/api/shrine',a);
   ok(g.ok&&g.tree&&g.tree.nodes.length===W.NODES.length&&g.shrine.total===0&&g.tears===0,'GET /api/shrine sends the tree, no ranks, 0 Tears');
@@ -88,27 +101,24 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   await edit(db=>{const L=db.users[a.id].led; L.tears=100000; L.shrine.day='2026-01-01';});
   g=await req('/api/shrine',a); ok(g.trickled===1750&&g.tears===101750,'a long absence pays 7 days x 250 Tears');
   // 4. learn
-  let x=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'l1'});
-  ok(x.ok&&x.shrine.r.w_might_1===1&&x.tears===101750-2400,'Might (Tanks + Bruisers) rank 1 costs 2,400 Tears');
-  const dup=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'l1'});
-  ok(dup.tears===101750-2400&&disk().users[a.id].led.shrine.r.w_might_1===1,'a repeated request is not charged twice');
-  x=await req('/api/shrine/learn',a,{node:'w_bulwark_1',requestId:'l2'});
-  ok(!x.ok&&/Spend 4 more/.test(x.error),'row 2 is refused with 1 rank in the tree');
-  for(let i=0;i<2;i++) await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'m'+i});
-  for(let i=0;i<2;i++) await req('/api/shrine/learn',a,{node:'w_arcana_1',requestId:'a'+i});
-  x=await req('/api/shrine/learn',a,{node:'w_bulwark_1',requestId:'l3'});
-  ok(x.ok&&x.shrine.r.w_bulwark_1===1&&x.tears===101750-5*2400-2800,'after 5 ranks row 2 opens at 2,800 Tears a rank');
-  for(let i=0;i<3;i++) await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'mm'+i});
-  x=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'l4'}); ok(!x.ok&&/max rank/.test(x.error),'a maxed node is refused');
-  // 5. repick (Farming class picks)
-  for(let i=0;i<5;i++) await req('/api/shrine/learn',a,{node:i<3?'f_veins_1':'f_hands_1',requestId:'fv'+i});
-  x=await req('/api/shrine/learn',a,{node:'f_breaker_1',cls:'Tank',requestId:'fb'});
-  const before=x.tears;
-  x=await req('/api/shrine/repick',a,{node:'f_breaker_1',cls:'Bruiser',requestId:'r1'});
-  ok(x.ok&&x.shrine.cls.f_breaker_1==='Bruiser'&&x.tears===before-1000,'re-picking a Farming class costs 1,000 Tears');
-  x=await req('/api/shrine/repick',a,{node:'w_might_1',cls:'Mage',requestId:'r2'}); ok(!x.ok,'War upgrades have no class to re-pick');
+  const c1=W.nextCost(W.BY_ID.w_bloodoath), c2=W.nextCost(W.BY_ID.w_stonehide);
+  let x=await req('/api/shrine/learn',a,{node:'w_bloodoath',requestId:'l1'});
+  ok(x.ok&&x.shrine.r.w_bloodoath===1&&x.tears===101750-c1,'Blood Oath (row 1 hub) costs '+c1+' Tears');
+  const dup=await req('/api/shrine/learn',a,{node:'w_bloodoath',requestId:'l1'});
+  ok(dup.tears===101750-c1&&disk().users[a.id].led.shrine.r.w_bloodoath===1,'a repeated request is not charged twice');
+  x=await req('/api/shrine/learn',a,{node:'w_warbrand',requestId:'l2'});
+  ok(!x.ok&&/Raise Stonehide to level 2/.test(x.error),'row 3 is refused until the lane above is level 2');
+  for(let i=0;i<2;i++) await req('/api/shrine/learn',a,{node:'w_stonehide',requestId:'s'+i});
+  x=await req('/api/shrine/learn',a,{node:'w_warbrand',requestId:'l3'});
+  ok(x.ok&&x.shrine.r.w_warbrand===1&&x.tears===101750-c1-2*c2-W.nextCost(W.BY_ID.w_warbrand),'then Warbrand opens at '+W.nextCost(W.BY_ID.w_warbrand)+' Tears a level');
+  for(let i=0;i<3;i++) await req('/api/shrine/learn',a,{node:'w_stonehide',requestId:'ss'+i});
+  x=await req('/api/shrine/learn',a,{node:'w_stonehide',requestId:'l4'}); ok(!x.ok&&/max rank/.test(x.error),'a maxed upgrade is refused');
+  // 5. no class re-pick in v5c (War lanes are fixed pairs)
+  { const r2=await fetch(base+'/api/shrine/repick',{method:'POST',headers:{'content-type':'application/json','x-token':a.token},body:JSON.stringify({node:'w_warbrand',cls:'Mage',requestId:'r1'})});
+    ok(r2.status===404||!(await r2.json().catch(()=>({}))).ok,'there is no class re-pick any more'); }
+  const before=(await req('/api/shrine',a)).tears;
   // 6. the ledger shows Tears and the Shrine; Extra Assault raises the daily attacks
   const L=await req('/api/ledger',a), led=L.ledger||L;
-  ok(led.tears===before-1000&&led.shrine&&led.shrine.r.w_arcana_1===2,'the ledger view carries Tears and the Shrine');
+  ok(led.tears===before&&led.shrine&&led.shrine.r.w_stonehide===5,'the ledger view carries Tears and the Shrine');
   await stop(); console.log(P+' checks passed'); fs.rmSync(tmp,{recursive:true,force:true});
 })().catch(async e=>{ console.error(e); console.error(log); await stop(); process.exit(1); });

@@ -1,164 +1,234 @@
 'use strict';
-/* War Shrine (v1509, Phil 7 Dec 2026): a personal World Map talent tree bought with Enemies' Tears.
-   Phil: "I need you to have a farming, war, and 1 more section for the war shrine. It's like the talent tree but its world map
-   specifically" / "It does stats for specific classes you choose" / "Let's go, farming, offense utility. So the war path is
-   strengthening stats like flat AP and ad for classes, and the utility works on march speed, damage to enemy castles, and such" /
-   "It should be like talents but 3 columns and the rows need to go really far like reaching the bottom should be a year out thing.
-   Reaching multiple bottoms is multiple years".
-   Three trees (Farming, Offense, Utility), each 3 columns x 24 rows, built like hero talents: a row opens every 5 ranks spent in
-   that tree, arrows (a node needs the one above it at max rank), pick-one forks, and a 1-rank signature at the very bottom.
-   Rows repeat in 8 bands of 3 rows; every band is stronger and dearer than the one above.
-   Pure data + rules here; server.js owns storage (led.shrine, led.tears) and wires the effects. Every number is a v1 proposal. */
+/* War Shrine (v1509, Phil 7-8 Dec 2026): a personal World Map talent tree bought with Enemies' Tears.
+   Phil: "It's like the talent tree but its world map specifically" / "Farming, War, Utility are 3 different ones" / "It should be like
+   talents but 3 columns and the rows need to go really far like reaching the bottom should be a year out thing. Reaching multiple bottoms
+   is multiple years" / "at the middle and the very end of every tree there is one really big upgrade that makes it worth aiming" /
+   "For the war tab, pair up tanks and bruisers, mages and support, assasins and marksman" / "They should give attack damage+ ability power".
+   v5c (Phil 8 Dec ~07:12 "This is better", after "The wall repair ones need a nerf"): HUB-AND-LANE trees, every upgrade different.
+   - 24 rows a tree. 9 rows are HUBS (one gold diamond, middle): rows 1 4 7 10 12 15 18 21 24; rows 12 and 24 are the BIG ones.
+   - The other 15 rows are LANES: three upgrades, one per column, 5 levels each. A column keeps its own story down the tree.
+   - A lane upgrade opens when the upgrade above it in the same column is level 2+ (or, right under a hub, when that hub is owned).
+     A hub opens when all three lane upgrades above it are level 2+.
+   - War columns are class pairs (Tank + Bruiser | Mage + Support | Assassin + Marksman); Farming and Utility count for everyone.
+   Pure data + rules here; server.js owns storage (led.shrine, led.tears) and wires the effects. Values in the table are AT MAX LEVEL
+   (a lane upgrade gives a fifth of it a level). Every number is a v1 proposal; pricing is in ROW_COST below. */
 
 const CLASSES = Object.freeze(['Tank', 'Bruiser', 'Assassin', 'Mage', 'Marksman', 'Support']);
-const PATHS = Object.freeze(['farming', 'war', 'utility']);   // Phil 7 Dec 22:00: "Farming, War, Utility are 3 different ones"
-const ROWS = 24, COLS = 3, BANDS = 8, ROW_GATE = 5;
+const PATHS = Object.freeze(['farming', 'war', 'utility']);
+const ROWS = 24, COLS = 3, LANE_LEVELS = 5, OPEN_AT = 2;
+const HUB_ROWS = Object.freeze([1, 4, 7, 10, 12, 15, 18, 21, 24]), BIG_ROWS = Object.freeze([12, 24]);
 const UNLOCK_LEVEL = 65;   // Phil 7 Dec 22:35: "this war sanctuary doesn't open until commander 65"
-/* Cost of one rank on row r: RANK_BASE x RANK_GROWTH^(r-1), rounded to a tidy number. Forks cost FORK_MUL ranks of their row,
-   the signature SIG_MUL. Sized so the cheapest way to the bottom of ONE tree is ~3M Tears = about a year for an active player
-   (~8k Tears a day from fights + the Shrine's own trickle), and all three bottoms take about three years. */
-const RANK_BASE = 2400, RANK_GROWTH = 1.15, FORK_MUL = 3, KEY_MUL = 6, SIG_MUL = 10, REPICK_COST = 1000;
+const TB = ['Tank', 'Bruiser'], MS = ['Mage', 'Support'], AM = ['Assassin', 'Marksman'];
+const PAIRS = Object.freeze({ war: [TB, MS, AM], farming: [null, null, null], utility: [null, null, null] });
+
+/* Pricing (Phil 7 Dec 22:40: "how do you intend on making each of these lanes take about 1 year for the average person at war once a
+   week"): the cheapest way to the BOTTOM of one tree (every lane upgrade at level 2 + every hub) costs ~700k Tears = about a year of
+   an active player's Tears (fights + the Shrine's trickle); all three bottoms about three years. Every upgrade at max ~1.3M a tree. A lane level on row r costs ROW_COST[r]; a hub HUB_MUL of that, a big hub BIG_MUL. */
+const RANK_BASE = 1080, RANK_GROWTH = 1.11, HUB_MUL = 4, BIG_MUL = 12, REPICK_COST = 1000;
 function tidy(x) { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(x)) - 1)); return Math.round(x / p) * p; }
 const ROW_COST = Object.freeze(Array.from({ length: ROWS + 1 }, (_, r) => r ? tidy(RANK_BASE * Math.pow(RANK_GROWTH, r - 1)) : 0));
 
-/* One band = 3 rows. row A: three nodes, row B: three nodes (the middle one is the arrow source), row C: a pick-one fork (left OR
-   right; both need the band's row-B middle node at max). Phil 7 Dec 22:00: "at the middle and the very end of every tree there is
-   one really big upgrade that makes it worth aiming" - band 4's row C (row 12) is a big keystone, band 8's row C (row 24) the
-   signature. Farming = farming; War = power (AD, AP, armor, MR, HP, crit); Utility = march speed, castle damage and the like. */
-const up = (b, lo, hi) => b <= 4 ? lo : hi;
-const KEY_BAND = 4;
-/* Phil 7 Dec 22:35: "this war sanctuary doesn't open until commander 65 so I need you to actually give stats that would make a
-   difference" - a level-65 hero has ~150-350 AD / AP, 5-11k HP, 350-950 Armor (heroCombatStats, before gear). Rank 1 of a damage node
-   is +10 AD and +10 AP (~4 %), growing +4 a band; HP +100 a rank growing +40 a band. A pair that fills the tree: +576 AD and AP,
-   +5,760 HP, +576 Armor (or MR), Assassins / Marksmen +13 % crit (264 rating); forks and the row-12 / row-24 big upgrades on top. */
-const S = b => 10 + 4 * (b - 1), H = b => 100 + 40 * (b - 1);
-const TB = ['Tank', 'Bruiser'], MS = ['Mage', 'Support'], AM = ['Assassin', 'Marksman'];
-const BAND = {
-  farming: b => [
-    [{ k: 'veins', c: 0, ranks: 3, fx: [['haulPct', up(b, 1, 2)]] }, { k: 'hands', c: 1, ranks: 3, fx: [['gatherPct', 1]] },
-     { k: 'guard', c: 2, ranks: 3, fx: [['vaultPct', 1]] }],
-    [{ k: 'breaker', c: 0, ranks: 3, cls: true, fx: [['mineAtkAp', S(b)]] }, { k: 'well', c: 1, ranks: 3, fx: [['trickleAdd', 25]] },
-     { k: 'hardy', c: 2, ranks: 3, cls: true, fx: [['mineHpPct', up(b, 2, 3)]] }],
-    b === KEY_BAND ? [{ k: 'goldvein', c: 1, key: true, fx: [['doubleHaulPct', 10], ['haulPct', 10]] }]
-    : b === BANDS ? [{ k: 'motherlode', c: 1, sig: true, fx: [['haulPct', 40], ['gatherPct', 15], ['vaultPct', 15]] }]
-    : [{ k: 'golden', c: 0, fork: true, fx: [['doubleHaulPct', 2]] }, { k: 'harvest', c: 2, fork: true, fx: [['tearsPct', 3]] }]
+/* Effect keys. Fight keys (fightAdd) may carry a context: 'pvp:' only against players, 'mine:' only in mine fights, 'group:' only for
+   Group Attack heroes, 'def:' only for your castle's defenders; none = every World Map fight. crit / dodge / block / lifesteal /
+   ccRes / haste / aspd / critDmg / energyRegen / dmgTaken / ability / enemyCrit are percents; hp / atkAp / armorMr / pierce /
+   startEnergy are flat. Everything else is read with pct(s, key). WIRED lists the keys server.js reads today (the rest are stage 2:
+   new game rules still to build; they are stored and shown but do nothing until wired). */
+const H = (k, name, fx, big) => ({ hub: true, big: !!big, k, name, fx });
+const L = (a, b, c) => ({ lane: [a, b, c] });
+const N = (k, name, fx) => ({ k, name, fx });
+const TREES = {
+  war: [
+    H('bloodoath', 'Blood Oath', [['hp', 500]]),
+    L(N('stonehide', 'Stonehide', [['hp', 1500]]), N('lifebloom', 'Lifebloom', [['hp', 1000]]), N('fleetfoot', 'Fleetfoot', [['hp', 1000]])),
+    L(N('warbrand', 'Warbrand', [['atkAp', 120]]), N('spellfire', 'Spellfire', [['atkAp', 150]]), N('keenedge', 'Keen Edge', [['atkAp', 150]])),
+    H('battlehymn', 'Battle Hymn', [['tearsPct', 10]]),
+    L(N('ironwill', 'Iron Will', [['armorMr', 80]]), N('runeweave', 'Runeweave', [['armorMr', 60]]), N('smokeveil', 'Smoke Veil', [['armorMr', 60]])),
+    L(N('sunder', 'Sunder', [['pierce', 40]]), N('hex', 'Hex', [['pierce', 50]]), N('pierce', 'Pierce', [['pierce', 50]])),
+    H('irondiscipline', 'Iron Discipline', [['enemyCrit', 5]]),
+    L(N('bloodthirst', 'Bloodthirst', [['lifesteal', 5]]), N('spellecho', 'Spell Echo', [['ability', 10]]), N('deadeye', 'Deadeye', [['crit', 6]])),
+    L(N('bulwarkstance', 'Bulwark Stance', [['block', 8]]), N('wellspring', 'Wellspring', [['startEnergy', 20]]), N('executioner', 'Executioner', [['critDmg', 20]])),
+    H('rallycry', 'Rally Cry', [['group:atkApPct', 5]]),
+    L(N('unbreakable', 'Unbreakable', [['ccRes', 15]]), N('quickmind', 'Quick Mind', [['haste', 15]]), N('quickdraw', 'Quickdraw', [['aspd', 10]])),
+    H('warlord', 'WARLORD', [['atkApPct', 10], ['hpPct', 10]], true),
+    L(N('mountainheart', 'Mountain Heart', [['hp', 3000], ['armor', 60]]), N('starlitrobe', 'Starlit Robe', [['hp', 2000], ['mr', 60]]), N('nightcloak', 'Nightcloak', [['hp', 2000], ['dodge', 8]])),
+    L(N('cleave', 'Cleave', [['atkAp', 250]]), N('arcanesurge', 'Arcane Surge', [['atkAp', 300]]), N('deathmark', 'Death Mark', [['atkAp', 300]])),
+    H('garrisondrill', 'Garrison Drill', [['def:hpPct', 10]]),
+    L(N('juggernaut', 'Juggernaut', [['dmgTaken', 6]]), N('sagecalm', 'Sage Calm', [['energyRegen', 10]]), N('bloodscent', 'Bloodscent', [['lifesteal', 5]])),
+    L(N('shieldwall', 'Shieldwall', [['armorMr', 120]]), N('spellguard', 'Spellguard', [['armorMr', 120]]), N('shadowguard', 'Shadowguard', [['armorMr', 120]])),
+    H('warbanner', 'War Banner', [['startEnergy', 10]]),
+    L(N('titangrip', 'Titan Grip', [['pierce', 80]]), N('voidcall', 'Voidcall', [['pierce', 100]]), N('armorbreaker', 'Armorbreaker', [['pierce', 100]])),
+    L(N('ironfortress', 'Iron Fortress', [['block', 10]]), N('overflow', 'Overflow', [['ability', 20]]), N('killingspree', 'Killing Spree', [['critDmg', 40]])),
+    H('veteranscars', 'Veteran Scars', [['pvp:dmgTaken', 5]]),
+    L(N('colossus', 'Colossus', [['hp', 5000]]), N('archmage', 'Archmage', [['atkAp', 500]]), N('reaper', 'Reaper', [['crit', 10]])),
+    L(N('undying', 'Undying', [['ccRes', 10], ['dmgTaken', 8]]), N('ascendant', 'Ascendant', [['startEnergy', 20], ['energyRegen', 15]]), N('phantom', 'Phantom', [['dodge', 12], ['aspd', 15]])),
+    H('conqueror', 'CONQUEROR', [['atkApPct', 20], ['hpPct', 20], ['armorMr', 100]], true)
   ],
-  /* Phil 7 Dec 22:15: "For the war tab, pair up tanks and bruisers, mages and support, assasins and marksman for stat upgrades" -
-     Phil 22:25: "They should give attack damage+ ability power" - each pair's damage upgrade gives AD and AP.
-   the three columns ARE the three pairs (no class pick in War): left Tank + Bruiser, middle Mage + Support, right Assassin + Marksman. */
-  war: b => [
-    [{ k: 'might', c: 0, ranks: 3, for: TB, fx: [['atk', S(b)], ['ap', S(b)]] }, { k: 'arcana', c: 1, ranks: 3, for: MS, fx: [['atk', S(b)], ['ap', S(b)]] },
-     { k: 'fang', c: 2, ranks: 3, for: AM, fx: [['atk', S(b)], ['ap', S(b)]] }],
-    [{ k: 'bulwark', c: 0, ranks: 3, for: TB, fx: [['hp', H(b)], ['armor', S(b)]] },
-     { k: 'ward', c: 1, ranks: 3, for: MS, fx: [['hp', H(b)], ['mr', S(b)]] },
-     { k: 'precision', c: 2, ranks: 3, for: AM, fx: [['hp', H(b)], ['crit', 2 + 2 * b]] }],
-    b === KEY_BAND ? [{ k: 'warlord', c: 1, key: true, fx: [['pvpAtkPct', 10], ['pvpHpPct', 10]] }]
-    : b === BANDS ? [{ k: 'conqueror', c: 1, sig: true, fx: [['pvpAtkPct', 20], ['pvpHpPct', 20], ['pvpArmorMr', 100]] }]
-    : [{ k: 'fury', c: 0, fork: true, fx: [['pvpAtkAp', 15 + 5 * b]] }, { k: 'oak', c: 2, fork: true, fx: [['pvpHp', 150 + 50 * b]] }]
+  farming: [
+    H('prospector', 'Prospector', [['haulPct', 5]]),
+    L(N('deepveins', 'Deep Veins', [['haulPct', 10]]), N('tearwell', 'Tear Well', [['trickleAdd', 100]]), N('quarryworks', 'Quarry Works', [['acadMinPct', 10]])),
+    L(N('steadyhands', 'Steady Hands', [['gatherPct', 5]]), N('tearharvest', 'Tear Harvest', [['tearsPct', 5]]), N('vaultguard', 'Vault Guard', [['vaultPct', 10]])),
+    H('goldenvein', 'Golden Vein', [['doubleHaulPct', 5]]),
+    L(N('longhaul', 'Long Haul', [['mineMarchPct', 10]]), N('weepingstones', 'Weeping Stones', [['mineTears', 1]]), N('masonguild', 'Mason Guild', [['repairCostPct', 15]])),
+    L(N('minergrit', 'Miner Grit', [['mine:hpPct', 15]]), N('tearlantern', 'Tear Lantern', [['trickleDays', 3]]), N('treasury', 'Treasury', [['acadMinPct', 15]])),
+    H('monsterbounty', 'Monster Bounty', [['monsterPct', 25]]),
+    L(N('pickbreaker', 'Pickbreaker', [['mine:atkAp', 100]]), N('sorrowspring', 'Sorrow Spring', [['trickleAdd', 150]]), N('scholar', 'Scholar', [['acadResPct', 10]])),
+    L(N('richseams', 'Rich Seams', [['rich5Pct', 15]]), N('teartoll', 'Tear Toll', [['tearsDefPct', 10]]), N('ironvault', 'Iron Vault', [['vaultPct', 10]])),
+    H('foreman', 'Foreman', [['gatherPct', 10]]),
+    L(N('oresense', 'Ore Sense', [['oreSense', 1]]), N('griefharvest', 'Grief Harvest', [['tearsGroupPct', 10]]), N('freemason', 'Free Mason', [['freeRepairMin', 15]])),
+    H('motherlode', 'MOTHER LODE', [['haulPct', 25], ['doubleHaulPct', 10]], true),
+    L(N('deepshafts', 'Deep Shafts', [['haulPct', 15]]), N('tearcistern', 'Tear Cistern', [['trickleAdd', 250]]), N('overseer', 'Overseer', [['acadMinPct', 20]])),
+    L(N('ironcladcarts', 'Ironclad Carts', [['safeCarts', 1]]), N('mourningbell', 'Mourning Bell', [['monsterTears', 1]]), N('strongroom', 'Strongroom', [['vaultPct', 10]])),
+    H('caravanmaster', 'Caravan Master', [['mineMarches', 1]]),
+    L(N('swiftpicks', 'Swift Picks', [['gatherPct', 10]]), N('bitterrain', 'Bitter Rain', [['tearsPct', 10]]), N('archive', 'Archive', [['acadResPct', 15]])),
+    L(N('gemseeker', 'Gem Seeker', [['doubleHaulPct', 5]]), N('tearvault', 'Tear Vault', [['tearsVaultPct', 15]]), N('royalmint', 'Royal Mint', [['acadMinPct', 25]])),
+    H('bountyhunter', 'Bounty Hunter', [['monsterPct', 50]]),
+    L(N('motherlodemap', 'Motherlode Map', [['rich8Pct', 20]]), N('weepingcrown', 'Weeping Crown', [['trickleAdd', 350]]), N('citadelstores', 'Citadel Stores', [['vaultPct', 15]])),
+    L(N('tireless', 'Tireless', [['gatherPct', 15]]), N('sorrowtithe', 'Sorrow Tithe', [['tearsPct', 15]]), N('grandacademy', 'Grand Academy', [['acadResPct', 20]])),
+    H('harvestmoon', 'Harvest Moon', [['harvestMoon', 1]]),
+    L(N('earthshaker', 'Earthshaker', [['mine:atkAp', 200]]), N('riveroftears', 'River of Tears', [['trickleAdd', 500]]), N('goldenage', 'Golden Age', [['acadMinPct', 35]])),
+    L(N('veinlord', 'Veinlord', [['mine:hpPct', 20]]), N('tearwarden', 'Tearwarden', [['tearsPct', 10], ['trickleMulPct', 10]]), N('unbreakablevault', 'Unbreakable Vault', [['vaultPct', 15]])),
+    H('midas', 'MIDAS', [['haulPct', 50], ['vaultPct', 50], ['mineMarches', 1]], true)
   ],
-  utility: b => [
-    [{ k: 'march', c: 0, ranks: 3, fx: [['marchPct', 1]] }, { k: 'plunder', c: 1, ranks: 3, fx: [['plunderPct', 1]] },
-     { k: 'siege', c: 2, ranks: 3, fx: [['wallDmgPct', 2]] }],
-    [{ k: 'mason', c: 0, ranks: 3, fx: [['regenPct', 3]] }, { k: 'gates', c: 1, ranks: 3, fx: [['wallTakenPct', 1]] },
-     { k: 'wallbreaker', c: 2, ranks: 3, fx: [['wallPct', 0.15]] }],
-    b === KEY_BAND ? [{ k: 'drums', c: 1, key: true, fx: [['marchPct', 10]] }]
-    : b === BANDS ? [{ k: 'breach', c: 1, sig: true, fx: [['breach', 1], ['wallDmgPct', 20]] }]
-    : b % 2 === 0 ? [{ k: 'assault', c: 0, fork: true, fx: [['attacks', 1]] }, { k: 'ram', c: 2, fork: true, fx: [['wallDmgPct', 4]] }]
-    : [{ k: 'loot', c: 0, fork: true, fx: [['plunderPct', 4]] }, { k: 'ram', c: 2, fork: true, fx: [['wallDmgPct', 4]] }]
+  utility: [
+    H('galemarch', 'Gale March', [['marchPct', 5]]),
+    L(N('forcedmarch', 'Forced March', [['marchPct', 5]]), N('irongates', 'Iron Gates', [['wallTakenPct', 5]]), N('siegecraft', 'Siegecraft', [['wallDmgPct', 10]])),
+    L(N('vanguard', 'Vanguard', [['firstMarchPct', 25]]), N('mason', 'Mason', [['regenPct', 5]]), N('wallbreaker', 'Wallbreaker', [['wallPct', 1]])),
+    H('peacepact', 'Peace Pact', [['peaceCdH', 2]]),
+    L(N('roadnetwork', 'Road Network', [['returnMarchPct', 10]]), N('stoneskin', 'Stone Skin', [['wallTakenPct', 5]]), N('batteringram', 'Battering Ram', [['wallDmgPct', 10]])),
+    L(N('quickmuster', 'Quick Muster', [['groupGatherPct', 20]]), N('garrisonhall', 'Garrison Hall', [['garrisonSlots', 1]]), N('plunderer', 'Plunderer', [['plunderPct', 10]])),
+    H('extraassault', 'Extra Assault', [['attacks', 1]]),
+    L(N('pathfinder', 'Pathfinder', [['marchPct', 5]]), N('spikedwalls', 'Spiked Walls', [['spikedPct', 5]]), N('sapper', 'Sapper', [['wallDmgPct', 15]])),
+    L(N('supplywagons', 'Supply Wagons', [['group:hpPct', 5]]), N('rebuild', 'Rebuild', [['regenPct', 8]]), N('looter', 'Looter', [['plunderPct', 10]])),
+    H('siegecamp', 'Siege Camp', [['groupSlots', 1]]),
+    L(N('swiftbanners', 'Swift Banners', [['marchPct', 10]]), N('bastion', 'Bastion', [['wallTakenPct', 10]]), N('catapult', 'Catapult', [['wallPct', 2]])),
+    H('wardrums', 'WAR DRUMS', [['marchPct', 15]], true),
+    L(N('nightmarch', 'Night March', [['marchPct', 5]]), N('moat', 'Moat', [['moat', 1]]), N('firebrand', 'Firebrand', [['wallDmgPct', 15]])),
+    L(N('relayposts', 'Relay Posts', [['guildMarchPct', 25]]), N('guardtowers', 'Guard Towers', [['def:hpPct', 10]]), N('raider', 'Raider', [['plunderPct', 15]])),
+    H('secondassault', 'Second Assault', [['attacks', 1]]),
+    L(N('horselines', 'Horse Lines', [['returnMarchPct', 20]]), N('stonewright', 'Stonewright', [['regenPct', 10]]), N('siegeengineer', 'Siege Engineer', [['wallDmgPct', 20]])),
+    L(N('rallyhorn', 'Rally Horn', [['groupGatherPct', 40]]), N('lastgate', 'Last Gate', [['lastGate', 10]]), N('torchbearer', 'Torchbearer', [['wallPct', 3]])),
+    H('shrineward', 'Shrine Ward', [['shrineWard', 1]]),
+    L(N('windrider', 'Windrider', [['marchPct', 10]]), N('fortress', 'Fortress', [['wallTakenPct', 15]]), N('trebuchet', 'Trebuchet', [['wallDmgPct', 25]])),
+    L(N('ghostroad', 'Ghost Road', [['ghostRoadPct', 50]]), N('counterstrike', 'Counterstrike', [['counterPct', 10]]), N('pillager', 'Pillager', [['plunderPct', 20]])),
+    H('thirdassault', 'Third Assault', [['attacks', 1]]),
+    L(N('lightningmarch', 'Lightning March', [['marchPct', 15]]), N('unbreakablewall', 'Unbreakable Wall', [['regenPct', 12]]), N('doombringer', 'Doombringer', [['wallDmgPct', 30]])),
+    L(N('warpath', 'Warpath', [['groupMarchPct', 20]]), N('citadel', 'Citadel', [['wallTakenPct', 20]]), N('wreckingball', 'Wrecking Ball', [['wallPct', 5]])),
+    H('breach', 'BREACH', [['breach', 1], ['wallDmgPct', 25]], true)
   ]
 };
-const MID = { war: 'ward', farming: 'well', utility: 'gates' };
+/* Keys server.js already reads (stage 1). Fight keys: hp atkAp armor mr armorMr crit atkApPct hpPct (+ their contexts). */
+const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'crit', 'atkApPct', 'hpPct', 'mine:hpPct', 'mine:atkAp',
+  'tearsPct', 'haulPct', 'gatherPct', 'doubleHaulPct', 'vaultPct', 'trickleAdd', 'marchPct', 'wallTakenPct', 'wallDmgPct', 'regenPct',
+  'wallPct', 'plunderPct', 'attacks', 'breach']));
 
 const NODES = Object.freeze((() => {
   const out = [];
-  for (const path of PATHS) for (let b = 1; b <= BANDS; b++) BAND[path](b).forEach((row, i) => {
-    const r = (b - 1) * 3 + i + 1;
-    for (const n of row) out.push(Object.freeze({
-      id: path[0] + '_' + n.k + '_' + b, path, k: n.k, band: b, row: r, col: n.c,
-      ranks: n.fork || n.key || n.sig ? 1 : n.ranks, cls: !!n.cls, for: n.for ? Object.freeze(n.for.slice()) : null, fork: !!n.fork, key: !!n.key, sig: !!n.sig,
-      req: n.fork || n.key || n.sig ? path[0] + '_' + MID[path] + '_' + b : '',
-      fx: Object.freeze(n.fx.map(e => Object.freeze(e.slice())))
-    }));
-  });
+  for (const path of PATHS) {
+    const rows = TREES[path]; if (rows.length !== ROWS) throw Error('war-shrine: ' + path + ' has ' + rows.length + ' rows');
+    rows.forEach((row, i) => {
+      const r = i + 1;
+      if (!!row.hub !== HUB_ROWS.includes(r)) throw Error('war-shrine: ' + path + ' row ' + r + ' hub/lane mismatch');
+      const list = row.hub ? [[row, 1]] : row.lane.map((n, c) => [n, c]);
+      for (const [n, c] of list) out.push(Object.freeze({
+        id: path[0] + '_' + n.k, path, k: n.k, name: n.name, row: r, col: c, hub: !!row.hub, big: !!row.big,
+        ranks: row.hub ? 1 : LANE_LEVELS, for: row.hub ? null : (PAIRS[path][c] ? Object.freeze(PAIRS[path][c].slice()) : null),
+        fx: Object.freeze(n.fx.map(e => Object.freeze(e.slice()))),
+        wired: n.fx.every(([k]) => WIRED.has(k))
+      }));
+    });
+  }
   return out;
 })());
 const BY_ID = Object.freeze(Object.fromEntries(NODES.map(n => [n.id, n])));
-const forkMate = n => n.fork ? NODES.find(m => m.fork && m.path === n.path && m.row === n.row && m.id !== n.id) : null;
+if (Object.keys(BY_ID).length !== NODES.length) throw Error('war-shrine: duplicate upgrade id');
+const AT = Object.freeze(Object.fromEntries(NODES.map(n => [n.path + ':' + n.row + ':' + n.col, n])));
+const nodeAt = (path, row, col) => AT[path + ':' + row + ':' + col] || null;
+/* What must be owned before n opens: [[id, level], ...] */
+function needs(n) {
+  if (n.row === 1) return [];
+  const above = n.row - 1;
+  if (HUB_ROWS.includes(above)) { const h = nodeAt(n.path, above, 1); return [[h.id, 1]]; }
+  if (n.hub) return [0, 1, 2].map(c => [nodeAt(n.path, above, c).id, OPEN_AT]);
+  return [[nodeAt(n.path, above, n.col).id, OPEN_AT]];
+}
+const NEEDS = Object.freeze(Object.fromEntries(NODES.map(n => [n.id, Object.freeze(needs(n))])));
 
 /* Shrine Flame (the risk): a lost castle defence that ends with the wall under 70 % dims the flame for 24 h - every Shrine bonus at
    half; the attacker gets +50 % Tears from that fight; winning any World Map player fight relights it. */
 const DIM_WALL_PCT = 70, DIM_MS = 24 * 3600 * 1000, DIM_ATTACKER_BONUS = 0.5;
-/* Daily trickle from the Shrine itself: 250 a game day (+ Tear Well), banked up to 7 missed days. */
+/* Daily trickle from the Shrine itself: 250 a game day (+ Tear Well and the other springs), banked up to 7 missed days. */
 const TRICKLE_BASE = 250, TRICKLE_MAX_DAYS = 7;
 const TEARS_HP_PCT = 5;
 
-function fresh() { return { r: {}, cls: {}, dimUntil: 0, day: '' }; }
+function fresh() { return { r: {}, dimUntil: 0, day: '' }; }
 function norm(s) {
   const o = (s && typeof s === 'object') ? s : fresh();
   if (!o.r || typeof o.r !== 'object') o.r = {};
-  if (!o.cls || typeof o.cls !== 'object') o.cls = {};
   for (const k of Object.keys(o.r)) { const n = BY_ID[k]; if (!n) { delete o.r[k]; continue; } o.r[k] = Math.max(0, Math.min(n.ranks, o.r[k] | 0)); if (!o.r[k]) delete o.r[k]; }
-  for (const k of Object.keys(o.cls)) if (!BY_ID[k] || !BY_ID[k].cls || !CLASSES.includes(o.cls[k]) || !o.r[k]) delete o.cls[k];
+  delete o.cls;   // v5c: no class picks (War columns are fixed class pairs)
   o.dimUntil = +o.dimUntil || 0; o.day = typeof o.day === 'string' ? o.day : '';
   return o;
 }
 const rank = (s, id) => (s && s.r && s.r[id]) | 0;
 function pathSpent(s, path) { let t = 0; for (const n of NODES) if (n.path === path) t += rank(s, n.id); return t; }
 function totalRanks(s) { let t = 0; for (const n of NODES) t += rank(s, n.id); return t; }
-function nextCost(n) { return ROW_COST[n.row] * (n.sig ? SIG_MUL : n.key ? KEY_MUL : n.fork ? FORK_MUL : 1); }
-const rowGate = row => ROW_GATE * (row - 1);
+function nextCost(n) { return ROW_COST[n.row] * (n.big ? BIG_MUL : n.hub ? HUB_MUL : 1); }
+const treeCost = path => NODES.filter(n => n.path === path).reduce((t, n) => t + nextCost(n) * n.ranks, 0);
 
 /* '' = can buy one more rank. */
-function whyNot(s, id, cls, tears) {
+function whyNot(s, id, _cls, tears) {
   const n = BY_ID[id]; if (!n) return 'No such Shrine upgrade.';
   if (rank(s, id) >= n.ranks) return 'Already at max rank.';
-  const need = rowGate(n.row) - pathSpent(s, n.path);
-  if (need > 0) return 'Spend ' + need + ' more rank(s) in this tree to open this row.';
-  if (n.req && rank(s, n.req) < BY_ID[n.req].ranks) return 'Max the upgrade above it first.';
-  const mate = forkMate(n); if (mate && rank(s, mate.id)) return 'You already chose the other side of this fork.';
-  if (n.cls && !rank(s, id) && !CLASSES.includes(cls)) return 'Pick a hero class.';
+  for (const [rid, lv] of NEEDS[id]) if (rank(s, rid) < lv) {
+    const m = BY_ID[rid];
+    return lv === 1 ? 'Unlock ' + m.name + ' first.' : n.hub ? 'Raise all three upgrades above to level ' + lv + ' first.' : 'Raise ' + m.name + ' to level ' + lv + ' first.';
+  }
   if ((tears | 0) < nextCost(n)) return 'Not enough Enemies\' Tears.';
   return '';
 }
-function learn(s, id, cls) { const n = BY_ID[id]; if (n.cls && !rank(s, id)) s.cls[id] = cls; s.r[id] = rank(s, id) + 1; return nextCost(n); }
+function learn(s, id) { const n = BY_ID[id]; s.r[id] = rank(s, id) + 1; return nextCost(n); }
 
 const dimmed = (s, now) => !!(s && s.dimUntil > (now || Date.now()));
 const mul = (s, now) => dimmed(s, now) ? 0.5 : 1;
+const share = (n, r) => n.hub ? 1 : r / LANE_LEVELS;   // a lane upgrade gives a fifth of its max value a level
 
-/* crit is a crit RATING (= Academy crit rating; 20 rating = 1 % crit). atkPct raises AD and AP, hpPct HP, after the flats.
-   Flat fight additions for one hero of class `role`. kind: 'pvp' (any World Map player fight: attack, defence, siege) or 'mine'.
-   Class nodes (atk / ap / armor / mr / hp) count in every World Map fight; pvp* only against players; mine* only at mines. */
-function fightAdd(s, role, kind, now) {
-  const out = { atk: 0, ap: 0, armor: 0, mr: 0, hp: 0, crit: 0, hpPct: 0, atkPct: 0 }; if (!s) return out;
+/* Fight additions for one hero of class `role`. kind: 'pvp' (any World Map player fight) or 'mine'. ctx: { group, def } flags for
+   Group Attack heroes and castle defenders. crit is returned as a crit RATING (20 rating = 1 % crit, = Academy crit rating). */
+const FIGHT = ['hp', 'atk', 'ap', 'armor', 'mr', 'crit', 'hpPct', 'atkPct', 'pierce', 'lifesteal', 'block', 'dodge', 'ccRes', 'haste',
+  'aspd', 'critDmg', 'startEnergy', 'energyRegen', 'dmgTaken', 'ability', 'enemyCrit'];
+function fightAdd(s, role, kind, now, ctx) {
+  const out = Object.fromEntries(FIGHT.map(k => [k, 0])); if (!s) return out;
+  const c = ctx || {};
   for (const n of NODES) {
     const r = rank(s, n.id); if (!r) continue;
-    if (n.cls && s.cls[n.id] !== role) continue;
     if (n.for && !n.for.includes(role)) continue;
-    for (const [stat, per] of n.fx) {
-      const v = r * per;
-      if (stat === 'atk' || stat === 'ap' || stat === 'armor' || stat === 'mr' || stat === 'hp' || stat === 'crit') out[stat] += v;
-      else if (kind === 'pvp' && stat === 'pvpAtkAp') { out.atk += v; out.ap += v; }
-      else if (kind === 'pvp' && stat === 'pvpArmorMr') { out.armor += v; out.mr += v; }
-      else if (kind === 'pvp' && stat === 'pvpHp') out.hp += v;
-      else if (kind === 'pvp' && stat === 'pvpAtkPct') out.atkPct += v;
-      else if (kind === 'pvp' && stat === 'pvpHpPct') out.hpPct += v;
-      else if (kind === 'mine' && stat === 'mineAtkAp') { out.atk += v; out.ap += v; }
-      else if (kind === 'mine' && stat === 'mineHpPct') out.hpPct += v;
+    const f = share(n, r);
+    for (const [key, max] of n.fx) {
+      const [where, stat] = key.includes(':') ? key.split(':') : ['', key];
+      if (where === 'pvp' && kind !== 'pvp') continue;
+      if (where === 'mine' && kind !== 'mine') continue;
+      if (where === 'group' && !c.group) continue;
+      if (where === 'def' && !c.def) continue;
+      const v = max * f;
+      if (stat === 'atkAp') { out.atk += v; out.ap += v; }
+      else if (stat === 'armorMr') { out.armor += v; out.mr += v; }
+      else if (stat === 'atkApPct') out.atkPct += v;
+      else if (stat === 'crit') out.crit += v * 20;
+      else if (stat in out) out[stat] += v;
     }
   }
   const m = mul(s, now);
-  for (const k of ['atk', 'ap', 'armor', 'mr', 'hp', 'crit']) out[k] = Math.round(out[k] * m);
-  out.hpPct *= m; out.atkPct *= m;
+  for (const k of FIGHT) out[k] = (k === 'hpPct' || k === 'atkPct') ? out[k] * m : Math.round(out[k] * m * 100) / 100;
+  for (const k of ['hp', 'atk', 'ap', 'armor', 'mr', 'crit', 'pierce', 'startEnergy']) out[k] = Math.round(out[k]);
   return out;
 }
-/* A total for a non-fight effect: haulPct, gatherPct, doubleHaulPct, vaultPct (minerals + Tears kept safe from plunder), tearsPct, trickleAdd, marchPct, wallPct (wall points), wallDmgPct,
-   regenPct, wallTakenPct, plunderPct, attacks. */
+/* A total for a non-fight key (see the table): haulPct, gatherPct, vaultPct, tearsPct, trickleAdd, marchPct, wallPct, wallDmgPct, ... */
 function pct(s, stat, now) {
   if (!s) return 0; let t = 0;
-  for (const n of NODES) { const r = rank(s, n.id); if (r) for (const [st, per] of n.fx) if (st === stat) t += r * per; }
+  for (const n of NODES) { const r = rank(s, n.id); if (r) for (const [st, max] of n.fx) if (st === stat) t += max * share(n, r); }
   return Math.round(t * mul(s, now) * 100) / 100;
 }
-const hasBreach = s => rank(s, 'u_breach_' + BANDS) > 0;
+const hasBreach = s => rank(s, 'u_breach') > 0;
 
 /* Phil: "5% of all the heroes defeated hp added up" - the full (max) HP of every enemy hero you defeated. */
 /* Phil 7 Dec 22:35: "a player the same level of you gives 100% of the amount. For every level below you lose 5% of the rewards,
@@ -179,13 +249,15 @@ function trickle(s, today) {
   return Math.max(0, days) * Math.round(TRICKLE_BASE + pct(s, 'trickleAdd'));
 }
 function view(s, now) {
-  return { r: { ...s.r }, cls: { ...s.cls }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s),
+  return { r: { ...s.r }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s),
     spent: Object.fromEntries(PATHS.map(p => [p, pathSpent(s, p)])) };
 }
-const TREE = Object.freeze({ unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS, rowGate: ROW_GATE, rowCost: ROW_COST,
-  forkMul: FORK_MUL, keyMul: KEY_MUL, sigMul: SIG_MUL, repickCost: REPICK_COST, nodes: NODES, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
+const TREE = Object.freeze({ version: 'v5c', unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS,
+  laneLevels: LANE_LEVELS, openAt: OPEN_AT, hubRows: HUB_ROWS, bigRows: BIG_ROWS, rowCost: ROW_COST, hubMul: HUB_MUL, bigMul: BIG_MUL,
+  nodes: NODES.map(n => ({ ...n, needs: NEEDS[n.id] })), dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
   trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT });
 
-module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, PATHS, TREE, ROWS, COLS, BANDS, ROW_GATE, ROW_COST, FORK_MUL, KEY_MUL, SIG_MUL, REPICK_COST,
-  DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost, rowGate, whyNot, learn, dimmed,
-  fightAdd, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT, trickle, view };
+module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, NEEDS, PATHS, TREE, ROWS, COLS, LANE_LEVELS, OPEN_AT, HUB_ROWS, BIG_ROWS, ROW_COST,
+  HUB_MUL, BIG_MUL, REPICK_COST, WIRED, DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost,
+  treeCost, whyNot, learn, dimmed, fightAdd, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT,
+  trickle, view, nodeAt };

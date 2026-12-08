@@ -10169,8 +10169,8 @@ async function api(req,res,url){
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':wallfree:'+reqId,u=>wallFreeRepair(u));
     return send(res,out.storageFailed?503:out.code==='cooldown'?429:out.ok===false?400:200,out); }
-  /* v1509 War Shrine (Phil 7 Dec 2026): GET = the tree + your ranks + Tears (the Shrine's daily trickle is paid here); learn / repick
-     spend Enemies' Tears. World Map only - the effects are wired in campaignHeroSpec (opt.shrine), patronMarchMs, the mine haul and
+  /* v1509 War Shrine (Phil 7 Dec 2026): GET = the tree + your ranks + Tears (the Shrine's daily trickle is paid here); learn
+     spends Enemies' Tears. World Map only - the effects are wired in campaignHeroSpec (opt.shrine), patronMarchMs, the mine haul and
      gather time, attackCap, wallHit / wallRegenRate / cityPlunder and shrineSettle. */
   if(p==='/api/shrine' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
     { const _pl=ledPlayerLevel(ensureLedger(me)); if(!isDev(me)&&_pl<WAR_SHRINE.UNLOCK_LEVEL) return send(res,200,{ok:true,locked:true,unlockLevel:WAR_SHRINE.UNLOCK_LEVEL,playerLevel:_pl}); }   /* Phil 7 Dec: opens at commander 65 */
@@ -10181,18 +10181,11 @@ async function api(req,res,url){
         return {ok:true,trickled:n}; });
       if(out.storageFailed) return send(res,503,out); trickled=out.trickled|0; }
     return send(res,200,{ok:true, tree:WAR_SHRINE.TREE, shrine:WAR_SHRINE.view(shrineOf(me)), tears:ensureLedger(me).tears|0, trickled}); }
-  if((p==='/api/shrine/learn'||p==='/api/shrine/repick') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+  if(p==='/api/shrine/learn' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
-    const repick=p==='/api/shrine/repick', node=String(b.node||'').slice(0,24), cls=String(b.cls||'').slice(0,12);
+    const node=String(b.node||'').slice(0,24), cls='';   /* v5c (8 Dec): no class picks - War lanes are fixed class pairs */
     if(!isDev(me)&&ledPlayerLevel(ensureLedger(me))<WAR_SHRINE.UNLOCK_LEVEL) return send(res,400,{ok:false,error:'The War Shrine opens at commander level 65.'});
-    const out=durableCommit(me,me.id+':shrine'+(repick?'re':'')+':'+reqId,(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.BY_ID[node];
-      if(repick){
-        if(!n||!n.cls||!WAR_SHRINE.rank(s,node)) return {ok:false,error:'No such Shrine upgrade.'};
-        if(!WAR_SHRINE.CLASSES.includes(cls)) return {ok:false,error:'Pick a hero class.'};
-        if(s.cls[node]===cls) return {ok:false,error:'That class is already picked.'};
-        if((led.tears|0)<WAR_SHRINE.REPICK_COST) return {ok:false,error:"Not enough Enemies' Tears."};
-        led.tears-=WAR_SHRINE.REPICK_COST; s.cls[node]=cls; ledTx(me,'shrine-repick',{tears:-WAR_SHRINE.REPICK_COST,node,cls});
-        return {ok:true, shrine:WAR_SHRINE.view(s), tears:led.tears|0, ledger:ledgerView(me)}; }
+    const out=durableCommit(me,me.id+':shrine:'+reqId,(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.BY_ID[node];
       const why=WAR_SHRINE.whyNot(s,node,cls,led.tears|0); if(why) return {ok:false,error:why};
       const cost=WAR_SHRINE.learn(s,node,cls); led.tears-=cost; ledTx(me,'shrine-learn',{tears:-cost,node,rank:s.r[node]});
       return {ok:true, shrine:WAR_SHRINE.view(s), tears:led.tears|0, ledger:ledgerView(me)}; });
