@@ -34,14 +34,14 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   s.r.f_break=2; s.cls.f_break='Tank';
   ok(W.fightAdd(s,'Tank','mine').atk===16&&W.fightAdd(s,'Tank','pvp').atk===0,'Guard Breaker counts in mine fights only');
   s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Assassin','pvp').atk===15,'a dimmed Shrine Flame halves the bonuses');
-  ok(W.tearsForKill(1000,1000)===10&&W.tearsForKill(3000,1000)===30&&W.tearsForKill(10,1000)===1&&W.tearsForKill(9000,1000)===30,'Tears per kill = 10 x enemy power / your power, 1 to 30');
+  ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');
   const g=W.fresh(); ok(/Spend 10 more/.test(W.whyNot(g,'o_might2','Tank',999)),'tier 2 opens after 10 ranks in the path');
   ok(/Pick a hero class/.test(W.whyNot(g,'o_might1','',999)),'a class node needs a class on its first rank');
   ok(/Max every other/.test(W.whyNot(g,'u_breach','',999)),'a capstone needs every other rank in its path');
   ok(/Not enough/.test(W.whyNot(g,'f_veins','',9)),'buying needs the Tears');
   const t=W.fresh(); ok(W.trickle(t,'2026-12-07')===0&&t.day==='2026-12-07','first visit starts the daily trickle');
-  ok(W.trickle(t,'2026-12-09')===10,'2 game days later the Shrine has made 2 x 5 Tears');
-  ok(W.trickle(t,'2026-12-30')===35,'missed days bank up to 7');
+  ok(W.trickle(t,'2026-12-09')===500,'2 game days later the Shrine has made 2 x 250 Tears');
+  ok(W.trickle(t,'2026-12-30')===1750,'missed days bank up to 7');
 }
 // 2. the server is wired
 { const S=fs.readFileSync(path.join(root,'server.js'),'utf8');
@@ -51,6 +51,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   ok(/'gatherPct'/.test(S)&&/'haulPct'/.test(S)&&/'doubleHaulPct'/.test(S),'gather time, haul and Golden Haul are wired');
   ok(/'wallPct'\),me\.name/.test(S)&&/'wallTakenPct'/.test(S)&&/'regenPct'/.test(S)&&/'plunderPct'/.test(S)&&/'attacks'\)\)/.test(S),'wall damage, wall taken, wall repair, plunder and daily attacks are wired');
   ok(/shrineSettle\(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt\)/.test(S),'a castle fight settles Enemies\' Tears and the Shrine Flame');
+  ok(/credit\.tears=n; debit\.tears=n\?-n:0;/.test(S),'Enemies\' Tears are plundered with the 4 minerals');
 }
 (async()=>{
   port=await freePort();base='http://127.0.0.1:'+port;await start();
@@ -60,25 +61,25 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   let g=await req('/api/shrine',a);
   ok(g.ok&&g.tree&&g.tree.nodes.length===W.NODES.length&&g.shrine.total===0&&g.tears===0,'GET /api/shrine sends the tree, no ranks, 0 Tears');
   ok(disk().users[a.id].led.shrine.day.length===10,'the first visit saves the trickle day');
-  await edit(db=>{const L=db.users[a.id].led; L.tears=1000; L.shrine.day='2026-01-01';});
-  g=await req('/api/shrine',a); ok(g.trickled===35&&g.tears===1035,'a long absence pays 7 days x 5 Tears');
+  await edit(db=>{const L=db.users[a.id].led; L.tears=100000; L.shrine.day='2026-01-01';});
+  g=await req('/api/shrine',a); ok(g.trickled===1750&&g.tears===101750,'a long absence pays 7 days x 250 Tears');
   // 4. learn
   let x=await req('/api/shrine/learn',a,{node:'o_might1',cls:'Assassin',requestId:'l1'});
-  ok(x.ok&&x.shrine.r.o_might1===1&&x.shrine.cls.o_might1==='Assassin'&&x.tears===1025,'Might I rank 1 for Assassins costs 10 Tears');
+  ok(x.ok&&x.shrine.r.o_might1===1&&x.shrine.cls.o_might1==='Assassin'&&x.tears===101250,'Might I rank 1 for Assassins costs 500 Tears');
   const dup=await req('/api/shrine/learn',a,{node:'o_might1',cls:'Assassin',requestId:'l1'});
-  ok(dup.tears===1025&&disk().users[a.id].led.shrine.r.o_might1===1,'a repeated request is not charged twice');
+  ok(dup.tears===101250&&disk().users[a.id].led.shrine.r.o_might1===1,'a repeated request is not charged twice');
   x=await req('/api/shrine/learn',a,{node:'o_might2',cls:'Tank',requestId:'l2'});
   ok(!x.ok&&/Spend 9 more/.test(x.error),'tier 2 is refused with 1 rank in the path');
   for(let i=0;i<4;i++) await req('/api/shrine/learn',a,{node:'o_might1',requestId:'m'+i});
   for(let i=0;i<5;i++) await req('/api/shrine/learn',a,{node:'o_arc1',cls:'Mage',requestId:'a'+i});
   x=await req('/api/shrine/learn',a,{node:'o_might2',cls:'Tank',requestId:'l3'});
-  ok(x.ok&&x.shrine.r.o_might2===1&&x.tears===1035-100-25,'after 10 ranks tier 2 opens at 25 Tears a rank');
+  ok(x.ok&&x.shrine.r.o_might2===1&&x.tears===101750-5000-1250,'after 10 ranks tier 2 opens at 1,250 Tears a rank');
   x=await req('/api/shrine/learn',a,{node:'o_might1',requestId:'l4'}); ok(!x.ok&&/max rank/.test(x.error),'a maxed node is refused');
   // 5. repick
   x=await req('/api/shrine/repick',a,{node:'o_might1',cls:'Bruiser',requestId:'r1'});
-  ok(x.ok&&x.shrine.cls.o_might1==='Bruiser'&&x.tears===910-20,'re-picking a class costs 20 Tears');
+  ok(x.ok&&x.shrine.cls.o_might1==='Bruiser'&&x.tears===95500-1000,'re-picking a class costs 1,000 Tears');
   // 6. the ledger shows Tears and the Shrine; Extra Assault raises the daily attacks
   const L=await req('/api/ledger',a), led=L.ledger||L;
-  ok(led.tears===890&&led.shrine&&led.shrine.r.o_arc1===5,'the ledger view carries Tears and the Shrine');
+  ok(led.tears===94500&&led.shrine&&led.shrine.r.o_arc1===5,'the ledger view carries Tears and the Shrine');
   await stop(); console.log(P+' checks passed'); fs.rmSync(tmp,{recursive:true,force:true});
 })().catch(async e=>{ console.error(e); console.error(log); await stop(); process.exit(1); });
