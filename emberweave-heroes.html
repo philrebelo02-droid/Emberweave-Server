@@ -37894,7 +37894,7 @@ function renderMailWar(b){ const inc=incomingWars(), out=outgoingWars();
 function updateMailBadges(){ ensureMail(); pruneWars();
   const md=document.getElementById('mailDot'), qd=document.getElementById('questDot');
   if(md){ const n=mailUnread()+incomingWars().length+compUnclaimed(); md.textContent=n>9?'9+':(n||''); md.style.display=n?'inline-flex':'none'; }   /* v1384: + unclaimed compensation */
-  if(qd){ const n=questsAvailable(); qd.textContent=n?'!':''; qd.style.display=n?'inline-flex':'none'; }
+  if(qd){ const n=questsAvailable(); qd.textContent=n>9?'9+':(n?String(n):''); qd.style.display=n?'inline-flex':'none'; }   /* v1509 smoothness FLOW-05: show how many rewards are ready, like the Mail dot */
   const sd=document.getElementById('signinDot'); if(sd){ const on=(typeof signinReadyToday==='function'&&signinReadyToday()); sd.textContent='!'; sd.style.display=on?'inline-flex':'none'; }
   const td=document.getElementById('tutDot'); if(td){ const on=(typeof tutReady==='function'&&tutReady())&&!G.tutDone; td.textContent='!'; td.style.display=on?'inline-flex':'none';
     // Phil 26 Aug: once every tutorial step is done, the Getting Started entry disappears from the menu

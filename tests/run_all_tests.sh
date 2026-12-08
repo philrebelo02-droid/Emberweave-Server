@@ -816,6 +816,7 @@ node tests/test_guild_contrib_1508.js || FAILED=1
 node tests/test_war_shrine_1509.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
+node tests/test_quest_dot_count_1509.js || FAILED=1
 node tests/test_guide_clear_1377.js || FAILED=1
 node tests/screen_ult_card_press_1501.js || FAILED=1
 note "screen_lockdown_account_hud.js (lockdown 26 Nov round 4, needs playwright: painted theme + header boxes on every menu screen, pop-out and building, framed hero/quest/mail/diamond/sign-in cards, quest/mail/sign-in state glows, building main screens + Temple stage, sign-in gate + Terms centred and gold-framed at 5 sizes, Settings Account Google/Facebook panels, Glossary all creatures face crop + card backgrounds)"
