@@ -36,19 +36,20 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   { const ns=W.NODES.filter(n=>n.path==='war'), sig=ns.find(n=>n.sig), s=W.fresh(); let spent=0;
     while(W.whyNot(s,sig.id,'Tank',1e9)){ let best=null; for(const n of ns){ if(n.sig||W.whyNot(s,n.id,'Tank',1e9)) continue; if(!best||W.nextCost(n)<W.nextCost(best)) best=n; } spent+=W.learn(s,best.id,'Tank'); }
     spent+=W.nextCost(sig); ok(spent>2.5e6&&spent<3.5e6,'the cheapest way to the bottom of one tree is ~3M Tears, about a year ('+spent+')'); }
-  const s=W.fresh(); s.r.w_might_1=3; s.cls.w_might_1='Assassin'; s.r.w_arcana_1=2; s.cls.w_arcana_1='Mage';
-  const as=W.fightAdd(s,'Assassin','pvp'), tk=W.fightAdd(s,'Tank','pvp'), mg=W.fightAdd(s,'Mage','mine');
-  ok(as.atk===9&&as.ap===0&&tk.atk===0&&tk.ap===0&&mg.ap===6,'War adds flat AD / AP only to the picked class (Assassin +9 AD, Mage +6 AP, Tank 0)');
-  s.r.w_precision_1=2; s.cls.w_precision_1='Assassin'; ok(W.fightAdd(s,'Assassin','pvp').crit===6,'Precision adds crit rating to the picked class');
-  s.r.f_breaker_1=2; s.cls.f_breaker_1='Tank';
-  ok(W.fightAdd(s,'Tank','mine').atk===6&&W.fightAdd(s,'Tank','pvp').atk===0,'Pickbreaker counts in mine fights only');
-  s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Assassin','pvp').atk===5,'a dimmed Shrine Flame halves the bonuses');
+  const s=W.fresh(); s.r.w_might_1=3; s.r.w_arcana_1=2;
+  const br=W.fightAdd(s,'Bruiser','pvp'), tk=W.fightAdd(s,'Tank','pvp'), mg=W.fightAdd(s,'Mage','mine'), sp=W.fightAdd(s,'Support','pvp'), as0=W.fightAdd(s,'Assassin','pvp');
+  ok(br.atk===9&&tk.atk===9&&mg.ap===6&&sp.ap===6&&as0.atk===0&&as0.ap===0&&br.ap===0,'War pairs: Might feeds Tanks + Bruisers, Arcana Mages + Supports, not Assassins');
+  s.r.w_precision_1=2; ok(W.fightAdd(s,'Marksman','pvp').crit===6&&W.fightAdd(s,'Assassin','pvp').hp===60&&W.fightAdd(s,'Mage','pvp').crit===0,'Precision: Assassins + Marksmen get crit and HP');
+  ok(W.NODES.filter(n=>n.path==='war').every(n=>!n.cls),'War needs no class pick');
+  s.r.f_breaker_1=2; s.cls.f_breaker_1='Assassin';
+  ok(W.fightAdd(s,'Assassin','mine').atk===6&&W.fightAdd(s,'Assassin','pvp').atk===0,'Pickbreaker counts in mine fights only');
+  s.dimUntil=Date.now()+60000; ok(W.fightAdd(s,'Bruiser','pvp').atk===5,'a dimmed Shrine Flame halves the bonuses');
   ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');
-  const g=W.fresh(); ok(/Spend 5 more/.test(W.whyNot(g,'w_guard_1','Tank',1e6)),'row 2 opens after 5 ranks in the tree');
-  ok(/Pick a hero class/.test(W.whyNot(g,'w_might_1','',1e6)),'a class node needs a class on its first rank');
-  const f=W.fresh(); for(const id of ['w_might_1','w_vigor_1','w_arcana_1']){ f.r[id]=3; f.cls[id]='Tank'; } f.r.w_guard_1=1; f.cls.w_guard_1='Tank';
+  const g=W.fresh(); ok(/Spend 5 more/.test(W.whyNot(g,'w_bulwark_1','',1e6)),'row 2 opens after 5 ranks in the tree');
+  ok(/Pick a hero class/.test(W.whyNot({...W.fresh(),r:{f_veins_1:3,f_hands_1:2}},'f_breaker_1','',1e6)),'a class node needs a class on its first rank');
+  const f=W.fresh(); for(const id of ['w_might_1','w_arcana_1','w_fang_1']) f.r[id]=3; f.r.w_bulwark_1=1;
   ok(/Max the upgrade above/.test(W.whyNot(f,'w_fury_1','',1e6)),'a fork needs the middle upgrade above it maxed (arrow)');
-  f.r.w_precision_1=3; f.cls.w_precision_1='Tank'; ok(W.whyNot(f,'w_fury_1','',1e6)==='','with the arrow parent maxed the fork opens');
+  f.r.w_ward_1=3; ok(W.whyNot(f,'w_fury_1','',1e6)==='','with the arrow parent maxed the fork opens');
   W.learn(f,'w_fury_1',''); ok(/other side of this fork/.test(W.whyNot(f,'w_oak_1','',1e6)),'only one side of a fork');
   ok(/Not enough/.test(W.whyNot(g,'f_veins_1','',9)),'buying needs the Tears');
   const big=W.fresh(); for(const n of W.NODES) if(n.path==='utility'&&!(n.fork&&n.col===0)) big.r[n.id]=n.ranks;
@@ -56,8 +57,8 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   const t=W.fresh(); ok(W.trickle(t,'2026-12-07')===0&&t.day==='2026-12-07','first visit starts the daily trickle');
   ok(W.trickle(t,'2026-12-09')===500,'2 game days later the Shrine has made 2 x 250 Tears');
   ok(W.trickle(t,'2026-12-30')===1750,'missed days bank up to 7');
-  const bad=W.norm({r:{nope:4,w_might_1:99,w_vigor_1:0},cls:{w_vigor_1:'Tank',w_might_1:'Nobody'}});
-  ok(bad.r.w_might_1===3&&!('nope' in bad.r)&&!('w_vigor_1' in bad.cls)&&!('w_might_1' in bad.cls),'bad saved data is cleaned');
+  const bad=W.norm({r:{nope:4,w_might_1:99,f_breaker_1:0},cls:{f_breaker_1:'Tank',w_might_1:'Tank'}});
+  ok(bad.r.w_might_1===3&&!('nope' in bad.r)&&!('f_breaker_1' in bad.cls)&&!('w_might_1' in bad.cls),'bad saved data is cleaned');
 }
 // 2. the server is wired
 { const S=fs.readFileSync(path.join(root,'server.js'),'utf8');
@@ -81,24 +82,27 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   await edit(db=>{const L=db.users[a.id].led; L.tears=100000; L.shrine.day='2026-01-01';});
   g=await req('/api/shrine',a); ok(g.trickled===1750&&g.tears===101750,'a long absence pays 7 days x 250 Tears');
   // 4. learn
-  let x=await req('/api/shrine/learn',a,{node:'w_might_1',cls:'Assassin',requestId:'l1'});
-  ok(x.ok&&x.shrine.r.w_might_1===1&&x.shrine.cls.w_might_1==='Assassin'&&x.tears===101750-2400,'Might rank 1 for Assassins costs 2,400 Tears');
-  const dup=await req('/api/shrine/learn',a,{node:'w_might_1',cls:'Assassin',requestId:'l1'});
+  let x=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'l1'});
+  ok(x.ok&&x.shrine.r.w_might_1===1&&x.tears===101750-2400,'Might (Tanks + Bruisers) rank 1 costs 2,400 Tears');
+  const dup=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'l1'});
   ok(dup.tears===101750-2400&&disk().users[a.id].led.shrine.r.w_might_1===1,'a repeated request is not charged twice');
-  x=await req('/api/shrine/learn',a,{node:'w_guard_1',cls:'Tank',requestId:'l2'});
+  x=await req('/api/shrine/learn',a,{node:'w_bulwark_1',requestId:'l2'});
   ok(!x.ok&&/Spend 4 more/.test(x.error),'row 2 is refused with 1 rank in the tree');
   for(let i=0;i<2;i++) await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'m'+i});
-  for(let i=0;i<2;i++) await req('/api/shrine/learn',a,{node:'w_arcana_1',cls:'Mage',requestId:'a'+i});
-  x=await req('/api/shrine/learn',a,{node:'w_guard_1',cls:'Tank',requestId:'l3'});
-  ok(x.ok&&x.shrine.r.w_guard_1===1&&x.tears===101750-5*2400-2800,'after 5 ranks row 2 opens at 2,800 Tears a rank');
+  for(let i=0;i<2;i++) await req('/api/shrine/learn',a,{node:'w_arcana_1',requestId:'a'+i});
+  x=await req('/api/shrine/learn',a,{node:'w_bulwark_1',requestId:'l3'});
+  ok(x.ok&&x.shrine.r.w_bulwark_1===1&&x.tears===101750-5*2400-2800,'after 5 ranks row 2 opens at 2,800 Tears a rank');
   for(let i=0;i<3;i++) await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'mm'+i});
   x=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'l4'}); ok(!x.ok&&/max rank/.test(x.error),'a maxed node is refused');
-  // 5. repick
-  const before=x.ok===false?(await req('/api/shrine',a)).tears:0;
-  x=await req('/api/shrine/repick',a,{node:'w_might_1',cls:'Bruiser',requestId:'r1'});
-  ok(x.ok&&x.shrine.cls.w_might_1==='Bruiser'&&x.tears===before-1000,'re-picking a class costs 1,000 Tears');
+  // 5. repick (Farming class picks)
+  for(let i=0;i<5;i++) await req('/api/shrine/learn',a,{node:i<3?'f_veins_1':'f_hands_1',requestId:'fv'+i});
+  x=await req('/api/shrine/learn',a,{node:'f_breaker_1',cls:'Tank',requestId:'fb'});
+  const before=x.tears;
+  x=await req('/api/shrine/repick',a,{node:'f_breaker_1',cls:'Bruiser',requestId:'r1'});
+  ok(x.ok&&x.shrine.cls.f_breaker_1==='Bruiser'&&x.tears===before-1000,'re-picking a Farming class costs 1,000 Tears');
+  x=await req('/api/shrine/repick',a,{node:'w_might_1',cls:'Mage',requestId:'r2'}); ok(!x.ok,'War upgrades have no class to re-pick');
   // 6. the ledger shows Tears and the Shrine; Extra Assault raises the daily attacks
   const L=await req('/api/ledger',a), led=L.ledger||L;
-  ok(led.tears===x.tears&&led.shrine&&led.shrine.r.w_arcana_1===2,'the ledger view carries Tears and the Shrine');
+  ok(led.tears===before-1000&&led.shrine&&led.shrine.r.w_arcana_1===2,'the ledger view carries Tears and the Shrine');
   await stop(); console.log(P+' checks passed'); fs.rmSync(tmp,{recursive:true,force:true});
 })().catch(async e=>{ console.error(e); console.error(log); await stop(); process.exit(1); });

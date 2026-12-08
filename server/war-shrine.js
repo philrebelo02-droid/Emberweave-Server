@@ -26,6 +26,7 @@ const ROW_COST = Object.freeze(Array.from({ length: ROWS + 1 }, (_, r) => r ? ti
    signature. Farming = farming; War = power (AD, AP, armor, MR, HP, crit); Utility = march speed, castle damage and the like. */
 const up = (b, lo, hi) => b <= 4 ? lo : hi;
 const KEY_BAND = 4;
+const TB = ['Tank', 'Bruiser'], MS = ['Mage', 'Support'], AM = ['Assassin', 'Marksman'];
 const BAND = {
   farming: b => [
     [{ k: 'veins', c: 0, ranks: 3, fx: [['haulPct', up(b, 1, 2)]] }, { k: 'hands', c: 1, ranks: 3, fx: [['gatherPct', 1]] },
@@ -36,11 +37,14 @@ const BAND = {
     : b === BANDS ? [{ k: 'motherlode', c: 1, sig: true, fx: [['haulPct', 40], ['gatherPct', 15], ['vaultPct', 15]] }]
     : [{ k: 'golden', c: 0, fork: true, fx: [['doubleHaulPct', 2]] }, { k: 'harvest', c: 2, fork: true, fx: [['tearsPct', 3]] }]
   ],
+  /* Phil 7 Dec 22:15: "For the war tab, pair up tanks and bruisers, mages and support, assasins and marksman for stat upgrades" -
+     the three columns ARE the three pairs (no class pick in War): left Tank + Bruiser, middle Mage + Support, right Assassin + Marksman. */
   war: b => [
-    [{ k: 'might', c: 0, ranks: 3, cls: true, fx: [['atk', 2 + b]] }, { k: 'vigor', c: 1, ranks: 3, cls: true, fx: [['hp', 20 + 10 * b]] },
-     { k: 'arcana', c: 2, ranks: 3, cls: true, fx: [['ap', 2 + b]] }],
-    [{ k: 'guard', c: 0, ranks: 3, cls: true, fx: [['armor', 2 + b]] }, { k: 'precision', c: 1, ranks: 3, cls: true, fx: [['crit', 2 + b]] },
-     { k: 'ward', c: 2, ranks: 3, cls: true, fx: [['mr', 2 + b]] }],
+    [{ k: 'might', c: 0, ranks: 3, for: TB, fx: [['atk', 2 + b]] }, { k: 'arcana', c: 1, ranks: 3, for: MS, fx: [['ap', 2 + b]] },
+     { k: 'fang', c: 2, ranks: 3, for: AM, fx: [['atk', 2 + b]] }],
+    [{ k: 'bulwark', c: 0, ranks: 3, for: TB, fx: [['hp', 20 + 10 * b], ['armor', 2 + b]] },
+     { k: 'ward', c: 1, ranks: 3, for: MS, fx: [['hp', 20 + 10 * b], ['mr', 2 + b]] },
+     { k: 'precision', c: 2, ranks: 3, for: AM, fx: [['hp', 20 + 10 * b], ['crit', 2 + b]] }],
     b === KEY_BAND ? [{ k: 'warlord', c: 1, key: true, fx: [['pvpAtkPct', 5], ['pvpHpPct', 5]] }]
     : b === BANDS ? [{ k: 'conqueror', c: 1, sig: true, fx: [['pvpAtkPct', 10], ['pvpHpPct', 10], ['pvpArmorMr', 50]] }]
     : [{ k: 'fury', c: 0, fork: true, fx: [['pvpAtkAp', 4 + b]] }, { k: 'oak', c: 2, fork: true, fx: [['pvpHp', 40 + 10 * b]] }]
@@ -56,7 +60,7 @@ const BAND = {
     : [{ k: 'loot', c: 0, fork: true, fx: [['plunderPct', 4]] }, { k: 'ram', c: 2, fork: true, fx: [['wallDmgPct', 4]] }]
   ]
 };
-const MID = { war: 'precision', farming: 'well', utility: 'gates' };
+const MID = { war: 'ward', farming: 'well', utility: 'gates' };
 
 const NODES = Object.freeze((() => {
   const out = [];
@@ -64,7 +68,7 @@ const NODES = Object.freeze((() => {
     const r = (b - 1) * 3 + i + 1;
     for (const n of row) out.push(Object.freeze({
       id: path[0] + '_' + n.k + '_' + b, path, k: n.k, band: b, row: r, col: n.c,
-      ranks: n.fork || n.key || n.sig ? 1 : n.ranks, cls: !!n.cls, fork: !!n.fork, key: !!n.key, sig: !!n.sig,
+      ranks: n.fork || n.key || n.sig ? 1 : n.ranks, cls: !!n.cls, for: n.for ? Object.freeze(n.for.slice()) : null, fork: !!n.fork, key: !!n.key, sig: !!n.sig,
       req: n.fork || n.key || n.sig ? path[0] + '_' + MID[path] + '_' + b : '',
       fx: Object.freeze(n.fx.map(e => Object.freeze(e.slice())))
     }));
@@ -122,6 +126,7 @@ function fightAdd(s, role, kind, now) {
   for (const n of NODES) {
     const r = rank(s, n.id); if (!r) continue;
     if (n.cls && s.cls[n.id] !== role) continue;
+    if (n.for && !n.for.includes(role)) continue;
     for (const [stat, per] of n.fx) {
       const v = r * per;
       if (stat === 'atk' || stat === 'ap' || stat === 'armor' || stat === 'mr' || stat === 'hp' || stat === 'crit') out[stat] += v;
