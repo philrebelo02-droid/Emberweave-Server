@@ -37,7 +37,7 @@ test('pieces are one square (Phil 30 Oct 2026: a castle "in 1 square", "The mine
   const OLD=100/220;   // one 220-grid square in world-percent
   assert.equal(R.META.foot,1,'a castle is one cell');
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
-  assert.match(html,/#wzoneInner \.wnode\.city \.castle-spr\{height:var\(--wm-cs,11px\);width:var\(--wm-cs,11px\)/,'a castle fills its square (v1510, Phil 8 Dec)');assert.match(html,/#wzoneInner \.wnode\.mine \.wm-mine-spr\{height:var\(--wm-pc,11px\);width:var\(--wm-pc,11px\)/,'a mine is WM_PIECE of a square');
+  assert.match(html,/#wzoneInner \.wnode\.city \.castle-spr\{height:var\(--wm-cs,11px\);width:auto;/,'a castle keeps its own shape, 1.25 squares tall, base on the square bottom (v1510, Phil 8 Dec)');assert.match(html,/#wzoneInner \.wnode\.mine \.wm-mine-spr\{height:var\(--wm-pc,11px\);width:var\(--wm-pc,11px\)/,'a mine is WM_PIECE of a square');
   assert.match(html,/inner\.style\.setProperty\('--wm-sq',sq\+'px'\)/);
   // castles at a cell centre, mines on an intersection (within 1 % of a cell)
   for(const [cx,cy] of [[0,0],[299,178],[599,357],[123,256]]){const x=L.cornerX(cx),y=L.cornerY(cy);
