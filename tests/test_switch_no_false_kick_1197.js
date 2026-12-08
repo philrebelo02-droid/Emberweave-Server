@@ -30,7 +30,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const { chromium } = require(path.join(ROOT, 'node_modules', 'playwright'));
     const args = ['--disable-audio-output', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu'];
     try { browser = await chromium.launch({ ignoreDefaultArgs: ['--mute-audio'],  args }); } catch (e) { browser = await chromium.launch({ ignoreDefaultArgs: ['--mute-audio'],  channel: 'chrome', args }); }
-    const NAME = 'kick' + Date.now().toString(36), PASS = 'password1';
+    const NAME = 'kick' + Date.now().toString(36).slice(-6), PASS = 'password1';
     const open = async () => { const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, serviceWorkers: 'block' });
       await ctx.addInitScript(() => { window.AudioContext = undefined; window.webkitAudioContext = undefined; HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
         /* the stray reply: the next request to a path in window.__stray answers {error:'auth'} (what the server being left answers) */

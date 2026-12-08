@@ -514,7 +514,9 @@ function badNewName(n){ const s=String(n||'');
    accents, reserved and Guest names, slurs). 2-16 characters after trimming; runs of spaces become one. Existing names are untouched. */
 const CHAR_NAME_MAX=10;   /* v1510 (Phil 8 Dec 2026: "Max the name letters at 10" / "For the game"): a name fits one World Map square at max zoom (about 10 letters). Older longer names keep working and still sign in (sign-in never cleans the name). */
 const CHAR_NAME_BANNED=/[<>&"'`\\\/|;{}]/;
-function cleanCharName(raw){ return String(raw==null?'':raw).trim().replace(/ {2,}/g,' ').slice(0,CHAR_NAME_MAX).trim(); }
+function cleanCharName(raw){ return String(raw==null?'':raw).trim().replace(/ {2,}/g,' ').slice(0,64).trim(); }
+/* v1510: a name over CHAR_NAME_MAX is REFUSED, never cut (a cut name would not match what the player types at sign-in) */
+function charNameTooLong(n){ return String(n||'').length>CHAR_NAME_MAX?'Names are '+CHAR_NAME_MAX+' characters at most.':''; }
 function badCharName(n){ const s=String(n||''); if(!s) return ''; const why=badNewName(s); if(why) return why;
   const bad=s.match(CHAR_NAME_BANNED); if(bad) return 'Names cannot use '+bad[0]+' - letters, numbers, spaces and _ - . ! ? # @ $ % * + = ~ ( ) [ ] : , ^ only.';
   if(/\p{Extended_Pictographic}/u.test(s)) return 'Names cannot use emoji.';
@@ -919,7 +921,7 @@ async function acctVerify(name, pass, ip, opts){
   return {u, changed, id, trusted, delCancelled}; }
 async function acctCreate(rawName, pass, cred){
   const name=cleanCharName(rawName);   /* v1176: no silent stripping - a blocked character is refused with its reason */
-  { const why=badCharName(name); if(why) return {status:400,error:why}; }
+  { const why=charNameTooLong(name)||badCharName(name); if(why) return {status:400,error:why}; }
   const pre=credOk(cred);   // v1184: the satellite's own hash of the password (it checked the length) - nothing to hash here
   if(name.length<2||!(pass||pre)) return {status:400,error:'Name (2+) and password required'};
   if(pass && String(pass).length<8) return {status:400,error:'Password must be at least 8 characters.'};
@@ -7918,7 +7920,7 @@ async function api(req,res,url){
     return send(res,200,{url:facebookPublicOrigin(req)+'/facebook-data-deletion?code='+code,confirmation_code:code});
   }
   if(p==='/api/register' && req.method==='POST'){ const b=await body(req); const name=cleanCharName(b.name);
-    { const why=badCharName(name); if(why) return send(res,400,{error:why}); }
+    { const why=charNameTooLong(name)||badCharName(name); if(why) return send(res,400,{error:why}); }
     if(rateLimited(req,'reg',REG_PER_MIN,60000)) return send(res,429,{error:'Too many attempts — wait a minute and try again.'});
     if(name.length<2||!b.pass) return send(res,400,{error:'Name (2+) and password required'});
     if(String(b.pass).length<8) return send(res,400,{error:'Password must be at least 8 characters.'});
@@ -8359,7 +8361,7 @@ async function api(req,res,url){
       if(!r.ok) return send(res,r.status||400,{error:r.error}); adminLog(me, b.on?'tester:on':'tester:off', u, ''); writeDB();
       return send(res,200,{ ok:true, player:testerView(u) }); }
     if(!PREBETA) return send(res,400,{error:'Test accounts are switched off.'});
-    let name=''; for(let i=0;i<40&&!name;i++){ const n='Tester'+crypto.randomBytes(4).toString('hex').slice(0,6); if(!badCharName(n)&&!nameTaken(n)) name=n; }
+    let name=''; for(let i=0;i<40&&!name;i++){ const n='Tester'+crypto.randomBytes(4).toString('hex').slice(0,4);   /* v1510: 10 characters max */ if(!badCharName(n)&&!nameTaken(n)) name=n; }
     if(!name) return send(res,500,{error:'Could not pick a free username - try again.'});
     const pass=crypto.randomBytes(9).toString('base64').replace(/[+/=]/g,'x');
     let u=null;
@@ -8515,7 +8517,7 @@ async function api(req,res,url){
   // admin: create an account directly
   if(p==='/api/admin/create' && req.method==='POST'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const b=await body(req); const name=cleanCharName(b.name);
-    { const why=badCharName(name); if(why) return send(res,400,{error:why}); }   /* v1176: the dev panel follows the same name rules */
+    { const why=charNameTooLong(name)||badCharName(name); if(why) return send(res,400,{error:why}); }   /* v1176: the dev panel follows the same name rules */
     if(name.length<2||!b.pass||String(b.pass).length<8) return send(res,400,{error:'Name (2+) and a password of 8+ characters required'});
     if(ACCOUNT_AUTHORITY){   // v946: accounts are made on the account server; this server links its own player to it
       const cred=await makeCredAsync(b.pass);   // v1184: hashed here, stored by Server 1
@@ -8750,7 +8752,7 @@ async function api(req,res,url){
       if(me.guest) return {ok:false,error:'Make an account first - guests keep their guest name.'};
       if(ACCOUNT_AUTHORITY&&me.gid) return {ok:false,error:'Change your name on Server 1 - it carries to every server.'};
       const name=cleanCharName(b.name);
-      { const why=badCharName(name); if(why) return {ok:false,error:why}; }
+      { const why=charNameTooLong(name)||badCharName(name); if(why) return {ok:false,error:why}; }
       if(name.length<2) return {ok:false,error:'Name needs at least 2 characters.'};
       if(name===me.name) return {ok:false,error:'That is already your name.'};
       if(nameTaken(name,me.id)) return {ok:false,error:'That Profile name is already taken'};

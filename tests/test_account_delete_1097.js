@@ -90,11 +90,11 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   ok(r.status===400,'a slur in the name is refused ('+r.status+' '+(r.data.error||'')+')');
   r=await call('/api/register',{name:'F4gg0t99',pass:'password1',deviceId:dev},GU.token);
   ok(r.status===400,'a letter-number swap of a slur is refused too');
-  r=await call('/api/register',{name:'FuckingHero',pass:'password1',deviceId:dev},GU.token);   // Phil 9 Oct: 18+, cursing is ok - in names too
+  r=await call('/api/register',{name:'FuckinHero',pass:'password1',deviceId:dev},GU.token);   // Phil 9 Oct: 18+, cursing is ok - in names too
   ok(r.status===200&&r.data.profile&&r.data.profile.id===gid2&&r.data.profile.guest===false,'a curse-word name is allowed; the guest becomes an account with the SAME id ('+(r.data.error||'')+')');
   const L1=((await call('/api/ledger',null,r.data.token)).data); const led1=L1.ledger||L1;
   ok(led1.gold===L0.gold&&led1.gems===L0.gems&&led1.px===L0.px&&L0.gold===12345,'the ledger is kept (gold '+led1.gold+', diamonds '+led1.gems+', xp '+led1.px+')');
-  const li=await call('/api/login',{name:'FuckingHero',pass:'password1'});
+  const li=await call('/api/login',{name:'FuckinHero',pass:'password1'});
   ok(li.status===200&&li.data.profile.id===gid2,'the new name and password sign in to the same account');
   ok((await call('/api/profile',null,GU.token)).status===401,'the old guest session is replaced');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }

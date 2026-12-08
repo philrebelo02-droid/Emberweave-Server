@@ -49,7 +49,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   const legit=await call('/api/watch/report',{attacks:Array.from({length:20},(_,i)=>({name:'Castle '+i,eta:i,ret:false})),defends:[],scouts:[]});
   ok(legit.status===200,'an ordinary 20-row report still passes ('+legit.status+')');
   /* v1007 (release review #4): free text equal to a prototype name is not a lookup key - a player whose password is one still signs in */
-  const nm='Proto'+String(Date.now()).slice(-6);
+  const nm='Proto'+String(Date.now()).slice(-5);   // v1510: names are 10 characters at most
   const reg=await call('/api/register',{name:nm,pass:'hasOwnProperty'});
   ok(reg.status===200&&reg.data.token,'an account whose password is "hasOwnProperty" can register ('+reg.status+' '+(reg.data.error||'')+')');
   const lg=await call('/api/login',{name:nm,pass:'hasOwnProperty'});

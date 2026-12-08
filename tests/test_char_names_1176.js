@@ -39,14 +39,14 @@ const EVIL = '<b class=pwn>x</b>&"\'', EVIL2 = '<img src=x onerror=__xss=1>', EV
       ['!!!', 'only symbols'], ['#@$%', 'only symbols'], ['Guest12', 'the Guest pattern'], ['Tab\tx', 'a control character'], ['Steve97!', 'impersonation of Steve97 (punctuation)'], ['STEVE97', 'impersonation of Steve97 (case)'], ['Stеve97', 'impersonation of Steve97 (Cyrillic e)']])
       { const r = await reg(n); ck(r.status >= 400 && r.status < 500 && !r.data.token, 'blocked: ' + why + ' (' + r.status + ': ' + (r.data.error || '') + ')'); }
     { const r = await reg('  Max   Power  '); ck(r.status === 200 && r.data.profile.name === 'Max Power', 'spaces trimmed and runs collapsed ("' + (r.data.profile && r.data.profile.name) + '")'); }
-    { const r = await reg('ABCDEFGHIJKLMNOPQRSTU'); ck(r.status === 200 && r.data.profile.name.length === 10, 'length limit 10 (Phil 8 Dec 2026) (' + (r.data.profile && r.data.profile.name) + ')'); }
+    { const r = await reg('ABCDEFGHIJK'), r10 = await reg('ABCDEFGHIJ'); ck(r.status === 400 && /10 characters/.test(r.data.error || '') && r10.status === 200 && r10.data.profile.name === 'ABCDEFGHIJ', 'length limit 10 (Phil 8 Dec 2026): 11 refused, never cut; 10 accepted (' + (r.data.error || r.status) + ')'); }
     { const a = await reg('RenameMe1'), t = a.data.token;
       const bad = await call('/api/account/rename', { name: 'Re<na>me', requestId: 'rn1' }, t), ok2 = await call('/api/account/rename', { name: 'Renamed 2!', requestId: 'rn2' }, t);
       ck(!bad.data.ok && /cannot use/i.test(bad.data.error || ''), 'rename: a blocked character is refused (' + (bad.data.error || bad.status) + ')');
       ck(ok2.data.ok === true || /diamond|cost|gem/i.test(ok2.data.error || ''), 'rename: digits and safe symbols pass the name rules (' + (ok2.data.error || 'ok') + ')'); }
 
     /* ---- (2) escaping of legacy names on the real page ---- */
-    const dev = (await reg('nmDev')).data, ev = (await reg('EvilLegacy')).data, ev2 = (await reg('EvilLegacy2')).data;
+    const dev = (await reg('nmDev')).data, ev = (await reg('EvilLegacy')).data, ev2 = (await reg('EvilLegac2')).data;
     await call('/api/ledger', null, ev.token); await call('/api/ledger', null, ev2.token); await delay(500); await stop();
     { const db = JSON.parse(fs.readFileSync(dbFile, 'utf8')), now = Date.now();
       const u = db.users[ev.profile.id], u2 = db.users[ev2.profile.id];
