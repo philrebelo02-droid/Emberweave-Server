@@ -41,7 +41,7 @@ let pass=0;const ok=(c,m)=>{assert(c,m);pass++;};
     for(const [x,y] of c.cells){if(!R.isCity(x,y)||R.isOpen(x,y)||mines.has(x+','+y)||L.REGION_KEYS.some(h=>L.targetAllowed(h,L.cornerX(x),L.cornerY(y))))bad++;}}
   ok(bad===0,'every city square is a city square: no castle, teleport or mine ('+bad+' not)');
   // ---- 3. the lake city: Groll's squares over its lake (land in the zone mask) were open on live v1229
-  const LAKE=[[157,387],[159,387],[158,388],[159,388],[170,386]];
+  const LAKE=[[118,290],[119,290],[118,291],[119,291],[127,289]];   // v1510: the same lake squares on the 600 grid (800-grid 157,387 159,387 158,388 159,388 170,386)
   for(const [x,y] of LAKE)ok(R.cityAt(x,y)==='Groll'&&!R.isOpen(x,y),'Groll lake square '+x+','+y+' is the city');
   // the server refuses a teleport onto it
   const free=()=>new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});

@@ -60,7 +60,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   r=await place(O,'quarry',2,0); ok(r.data.code==='embassy-first','small buildings wait for the Embassy',r.data);
   r=await place(O,'embassy',4,0); ok(r.data.code==='taken','not on a castle',r.data);
   r=await place(O,'embassy',0,0); ok(r.data.ok&&r.data.building.level===1,'an officer places the Embassy at level 1',r.data);
-  r=await place(L,'technology',20,0); ok(r.data.code==='outside','small buildings stay inside the guild area',r.data);
+  { let out=null; for(const [dx,dy] of [[20,0],[0,20],[-20,0],[0,-20],[21,1],[-21,-1],[1,21],[-1,-21]]){ r=await place(L,'technology',dx,dy); if(r.data.code!=='taken'){ out=r; break; } }
+    ok(out&&out.data.code==='outside','small buildings stay inside the guild area (first free square 20+ away)',out&&out.data); }
   const spots={technology:[2,1],bloodbanner:[-2,1],infirmary:[1,-2],quarry:[-1,-2],storehouse:[0,2]};
   for(const [k,[dx,dy]] of Object.entries(spots)){ r=await place(L,k,dx,dy); ok(r.data.ok,'the leader places '+GB.KINDS[k].name,r.data); }
   r=await place(L,'quarry',0,0); ok(r.data.code==='taken','not on another guild building',r.data);

@@ -102,7 +102,9 @@ N['labels'] = {kk: [int(round(old_to_new_x(v[0] + .5) - .5)), int(round(old_to_n
 # the tree: its trunk stays where it is in the world (cx, cy are a grid CORNER), rounded to the nearest new corner; the core keeps
 # its world size (4 x 4 squares of the 220 grid: even, centred on the corner)
 T = dict(M['tree'])
-tcx, tcy = int(round(old_to_new_x(T['cx']))), int(round(old_to_new_y(T['cy'])))
+# (as the build: the nearest corner to the middle of the four ponds, measured on the re-gridded ponds below)
+_po = [(old_to_new_x(o['cx']), old_to_new_y(o['cy'])) for o in M['oases']]
+tcx, tcy = int(round(sum(p[0] for p in _po) / len(_po))), int(round(sum(p[1] for p in _po) / len(_po)))
 core = int(round(T['coreCells'] * s / 2)) * 2
 T.update(cx=tcx, cy=tcy, artCx=round(old_to_new_x(T['artCx']), 4), artCy=round(old_to_new_y(T['artCy']), 4), coreCells=core,
          core=[tcx - core // 2, tcy - core // 2, tcx + core // 2 - 1, tcy + core // 2 - 1], sideCells=round(T['sideCells'] * s, 4),
@@ -117,17 +119,36 @@ def regrid_site(o):
     return o
 N['cities'] = [regrid_site(c) for c in M['cities']]
 N['oases'] = [regrid_site(o) for o in M['oases']]
-# islets: same ids / zones / rewards; centre and box mapped, cell count = the new land squares of that zone inside the box
+# islets: same ids / zones / rewards. Every wild land component of the new grid joins the old islet of its zone whose (mapped)
+# centre is nearest; an islet's cells / centre / box come from its components. A speck too small for the bigger squares is sea now
+# and its islet is dropped.
+WILD = {'n': 'wildN', 's': 'wildS', 'e': 'wildE', 'w': 'wildW'}
+seen = [[False] * NC for _ in range(NR)]
+comps = []
+for y in range(NR):
+    for x in range(NC):
+        c = new[y][x]
+        if c in WILD and not seen[y][x]:
+            st, cells = [(x, y)], []; seen[y][x] = True
+            while st:
+                a_, b_ = st.pop(); cells.append((a_, b_))
+                for u, v in ((a_ + 1, b_), (a_ - 1, b_), (a_, b_ + 1), (a_, b_ - 1)):
+                    if 0 <= u < NC and 0 <= v < NR and not seen[v][u] and new[v][u] == c: seen[v][u] = True; st.append((u, v))
+            comps.append((WILD[c], cells))
+olds = [dict(o, _cx=old_to_new_x(o['cx']), _cy=old_to_new_y(o['cy']), _c=[]) for o in M['islets']]
+for zone, cells in comps:
+    mx = sum(c[0] + .5 for c in cells) / len(cells); my = sum(c[1] + .5 for c in cells) / len(cells)
+    cand = [o for o in olds if o['zone'] == zone] or olds
+    best = min(cand, key=lambda o: (o['_cx'] - mx) ** 2 + (o['_cy'] - my) ** 2); best['_c'].extend(cells)
 isl = []
-for o in M['islets']:
-    o = dict(o); bx, by, bw, bh = o['box']
-    x0, y0 = int(math.floor(old_to_new_x(bx))), int(math.floor(old_to_new_y(by)))
-    x1, y1 = int(math.ceil(old_to_new_x(bx + bw))), int(math.ceil(old_to_new_y(by + bh)))
-    code = {v: kk for kk, v in {'n': 'wildN', 's': 'wildS', 'e': 'wildE', 'w': 'wildW', 'T': 'worldtree'}.items()}.get(o['zone'])
-    o['box'] = [x0, y0, x1 - x0, y1 - y0]
-    o['cx'] = round(old_to_new_x(o['cx']), 2); o['cy'] = round(old_to_new_y(o['cy']), 2)
-    if code: o['cells'] = sum(1 for y in range(max(0, y0), min(NR, y1)) for x in range(max(0, x0), min(NC, x1)) if new[y][x] == code)
+for o in olds:
+    cs = o.pop('_c'); o.pop('_cx'); o.pop('_cy')
+    if not cs: continue
+    xs = [c[0] for c in cs]; ys = [c[1] for c in cs]
+    o.update(cells=len(cs), cx=round(sum(c[0] + .5 for c in cs) / len(cs), 2), cy=round(sum(c[1] + .5 for c in cs) / len(cs), 2),
+             box=[min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1])
     isl.append(o)
+print('islets %d -> %d' % (len(M['islets']), len(isl)))
 N['islets'] = isl
 N['regrid'] = {'from': [OC, OR], 'to': [NC, NR], 'tool': 'tools/realm/regrid_realm.py', 'why': 'Phil 8 Dec 2026: tiles need more space'}
 meta_js = json.dumps(N, separators=(',', ':'))
