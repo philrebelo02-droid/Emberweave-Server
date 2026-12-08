@@ -5270,7 +5270,10 @@ function campaignHeroSpec(u,key,opt){
     skillLv:ledSkillArr(led,key).slice(), gearSkill, templeBonuses:templeBonusesFor(u,key)
   };
   if(opt&&opt.shrine){ const sa=WAR_SHRINE.fightAdd(shrineOf(u),(SIM.HERO_BASE[key]||{}).role,opt.shrine,opt.now);   /* v1509 War Shrine: World Map fights only */
-    if(sa.atk) _spec.fAtk+=sa.atk; if(sa.ap&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow+=sa.ap; if(sa.hpPct) _spec.fHp=Math.round(_spec.fHp*(1+sa.hpPct/100)); }
+    if(sa.atk) _spec.fAtk+=sa.atk; if(sa.ap&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow+=sa.ap; if(sa.hp) _spec.fHp+=sa.hp;
+    if(sa.armor) _spec.techArmor+=sa.armor; if(sa.mr) _spec.techMr+=sa.mr; if(sa.crit) _spec.ex.techCrit=(_spec.ex.techCrit||0)+sa.crit;   /* War tree: flats for the picked class */
+    if(sa.atkPct){ _spec.fAtk=Math.round(_spec.fAtk*(1+sa.atkPct/100)); _spec.fApow=Math.round(_spec.fApow*(1+sa.atkPct/100)); }
+    if(sa.hpPct) _spec.fHp=Math.round(_spec.fHp*(1+sa.hpPct/100)); }
   { const _tl=talentListFor(led,key); if(_tl) _spec.talents=_tl; }   /* 14 Nov 2026 talents: on the spec only when the hero has learned something */
   return _spec;
 }
@@ -6752,7 +6755,7 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
 }
 // The World Map settlement planner commits both sides and the march receipt atomically.
 /* v1509 War Shrine Breach: the first won castle hit of the game day does double wall damage. */
-function shrineBreach(u,now){ const s=shrineOf(u); if(!WAR_SHRINE.hasBreach(s)) return 1; const dk=nyDayKey(now); if(s.breachDay===dk) return 1; s.breachDay=dk; return 2; }
+function shrineBreach(u,now){ const s=shrineOf(u), m=1+WAR_SHRINE.pct(s,'wallDmgPct',now)/100; if(!WAR_SHRINE.hasBreach(s)) return m; const dk=nyDayKey(now); if(s.breachDay===dk) return m; s.breachDay=dk; return 2*m; }   /* v1509: Siegecraft / Battering Ram (% castle damage) x Breach */
 /* v1509 War Shrine settle for a player castle fight. Phil: "You get the tears when you kill enemy heroes" / "Enemies tears should be 5% of
    all the heroes defeated hp added up": 5 % of the summed full HP of the enemy heroes you defeated (a stronger enemy has more HP, so it
    pays more). The attacker earns for defenders killed, the castle owner for attackers killed. Shrine Flame: a lost defence that
@@ -6763,6 +6766,7 @@ function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   const fallen=out=>(out||[]).reduce((t,o)=>t+(o.hp<=0?Math.max(0,+o.maxHp||0):0),0);
   let a=WAR_SHRINE.tearsForHp(fallen(k.bOut)), b=WAR_SHRINE.tearsForHp(fallen(k.aOut));
   const sa=shrineOf(atk), sd=shrineOf(def); let dimmed=false;
+  a=Math.round(a*(1+WAR_SHRINE.pct(sa,'tearsPct',now)/100)); b=Math.round(b*(1+WAR_SHRINE.pct(sd,'tearsPct',now)/100));   /* Farming: Tear Harvest */
   if(won&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }
   if(won) sa.dimUntil=0; else sd.dimUntil=0;
   shrineGive(atk,a); shrineGive(def,b);
@@ -6777,13 +6781,13 @@ function cityPlunder(atk,def,drop,now){
   const credit={}, debit={};
   for(const key of ACADEMY_ECON.RESOURCES){
     const stock=Math.max(0,Math.floor(Number(take.res[key])||0));
-    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(ensureLedger(atk).shrine,'plunderPct')/100)));   /* v1509: + War Shrine Plunderer */
+    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(ensureLedger(atk).shrine,'plunderPct')/100)*(1-Math.min(90,WAR_SHRINE.pct(ensureLedger(def).shrine,'vaultPct'))/100)));   /* v1509: + War Shrine Plunderer */
     credit[key]=n; debit[key]=n?-n:0;
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - same share as each mineral */
     const la=ensureLedger(atk), ld=ensureLedger(def), stock=Math.max(0,ld.tears|0);
-    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100)));
+    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100)*(1-Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct'))/100)));
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=Math.min(ECON_CAP.tears,(la.tears|0)+n); } }
   if(!Object.values(credit).some(n=>n>0)) return null;

@@ -3,47 +3,82 @@
    Phil: "I need you to have a farming, war, and 1 more section for the war shrine. It's like the talent tree but its world map
    specifically" / "It does stats for specific classes you choose" / "Let's go, farming, offense utility. So the war path is
    strengthening stats like flat AP and ad for classes, and the utility works on march speed, damage to enemy castles, and such" /
-   "You get the tears when you kill enemy heroes" / "The stronger the enemy is in comparison to you the more tears you get".
-   Pure data + rules here; server.js owns storage (u.shrine, led.tears) and wires the effects. Every number is a v1 proposal. */
+   "It should be like talents but 3 columns and the rows need to go really far like reaching the bottom should be a year out thing.
+   Reaching multiple bottoms is multiple years".
+   Three trees (Farming, Offense, Utility), each 3 columns x 24 rows, built like hero talents: a row opens every 5 ranks spent in
+   that tree, arrows (a node needs the one above it at max rank), pick-one forks, and a 1-rank signature at the very bottom.
+   Rows repeat in 8 bands of 3 rows; every band is stronger and dearer than the one above.
+   Pure data + rules here; server.js owns storage (led.shrine, led.tears) and wires the effects. Every number is a v1 proposal. */
 
 const CLASSES = Object.freeze(['Tank', 'Bruiser', 'Assassin', 'Mage', 'Marksman', 'Support']);
-/* Phil 7 Dec 20:50: "Enemies tears should be 5% of all the heroes defeated hp added up" - a mid-game hero has ~3-6k HP, so a 5-kill
-   fight pays ~1,000+ Tears; costs are sized for that (the whole Shrine is ~137k Tears). */
-const TIER_COST = Object.freeze({ 1: 500, 2: 1250, 3: 2500 });
-const CAP_COST = 15000, REPICK_COST = 1000;
-const TIER_GATE = Object.freeze({ 1: 0, 2: 10, 3: 20 });   // ranks spent in the same path before a tier opens
+const PATHS = Object.freeze(['farming', 'war', 'utility']);   // Phil 7 Dec 22:00: "Farming, War, Utility are 3 different ones"
+const ROWS = 24, COLS = 3, BANDS = 8, ROW_GATE = 5;
+/* Cost of one rank on row r: RANK_BASE x RANK_GROWTH^(r-1), rounded to a tidy number. Forks cost FORK_MUL ranks of their row,
+   the signature SIG_MUL. Sized so the cheapest way to the bottom of ONE tree is ~3M Tears = about a year for an active player
+   (~8k Tears a day from fights + the Shrine's own trickle), and all three bottoms take about three years. */
+const RANK_BASE = 2400, RANK_GROWTH = 1.15, FORK_MUL = 3, KEY_MUL = 6, SIG_MUL = 10, REPICK_COST = 1000;
+function tidy(x) { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(x)) - 1)); return Math.round(x / p) * p; }
+const ROW_COST = Object.freeze(Array.from({ length: ROWS + 1 }, (_, r) => r ? tidy(RANK_BASE * Math.pow(RANK_GROWTH, r - 1)) : 0));
 
-/* per: value per rank. cls: the player picks a hero class on rank 1. cap: a 1-rank capstone (every other rank in its path first). */
-const NODES = Object.freeze([
-  { id: 'o_might1', path: 'offense', tier: 1, ranks: 5, cls: true, stat: 'atk', per: 6 },
-  { id: 'o_arc1',   path: 'offense', tier: 1, ranks: 5, cls: true, stat: 'ap',  per: 6 },
-  { id: 'o_might2', path: 'offense', tier: 2, ranks: 5, cls: true, stat: 'atk', per: 8 },
-  { id: 'o_arc2',   path: 'offense', tier: 2, ranks: 5, cls: true, stat: 'ap',  per: 8 },
-  { id: 'o_might3', path: 'offense', tier: 3, ranks: 5, cls: true, stat: 'atk', per: 10 },
-  { id: 'o_arc3',   path: 'offense', tier: 3, ranks: 5, cls: true, stat: 'ap',  per: 10 },
-  { id: 'o_cry',    path: 'offense', cap: true, ranks: 1, stat: 'pvpFlat', per: 25 },       // +25 AD and AP for EVERY class in player fights
-  { id: 'f_veins',  path: 'farming', tier: 1, ranks: 5, stat: 'haulPct', per: 3 },
-  { id: 'f_hands',  path: 'farming', tier: 1, ranks: 5, stat: 'gatherPct', per: 3 },
-  { id: 'f_break',  path: 'farming', tier: 2, ranks: 5, cls: true, stat: 'mineAtkAp', per: 8 },
-  { id: 'f_hardy',  path: 'farming', tier: 2, ranks: 5, cls: true, stat: 'mineHpPct', per: 4 },
-  { id: 'f_gold',   path: 'farming', cap: true, ranks: 1, stat: 'doubleHaulPct', per: 10 },
-  { id: 'u_march',  path: 'utility', tier: 1, ranks: 5, stat: 'marchPct', per: 2 },
-  { id: 'u_siege',  path: 'utility', tier: 1, ranks: 5, stat: 'wallPct', per: 1 },
-  { id: 'u_regen',  path: 'utility', tier: 2, ranks: 5, stat: 'regenPct', per: 5 },         // your wall repairs itself faster
-  { id: 'u_plunder',path: 'utility', tier: 2, ranks: 5, stat: 'plunderPct', per: 4 },
-  { id: 'u_gates',  path: 'utility', tier: 3, ranks: 3, stat: 'wallTakenPct', per: 3 },     // your wall loses less per enemy hit
-  { id: 'u_attacks',path: 'utility', tier: 3, ranks: 3, stat: 'attacks', per: 1 },          // +1 castle attack a day
-  { id: 'u_breach', path: 'utility', cap: true, ranks: 1, stat: 'breach', per: 1 }        // first castle hit each game day: double wall damage
-]);
+/* One band = 3 rows. row A: three nodes, row B: three nodes (the middle one is the arrow source), row C: a pick-one fork (left OR
+   right; both need the band's row-B middle node at max). Phil 7 Dec 22:00: "at the middle and the very end of every tree there is
+   one really big upgrade that makes it worth aiming" - band 4's row C (row 12) is a big keystone, band 8's row C (row 24) the
+   signature. Farming = farming; War = power (AD, AP, armor, MR, HP, crit); Utility = march speed, castle damage and the like. */
+const up = (b, lo, hi) => b <= 4 ? lo : hi;
+const KEY_BAND = 4;
+const BAND = {
+  farming: b => [
+    [{ k: 'veins', c: 0, ranks: 3, fx: [['haulPct', up(b, 1, 2)]] }, { k: 'hands', c: 1, ranks: 3, fx: [['gatherPct', 1]] },
+     { k: 'guard', c: 2, ranks: 3, fx: [['vaultPct', 1]] }],
+    [{ k: 'breaker', c: 0, ranks: 3, cls: true, fx: [['mineAtkAp', 2 + b]] }, { k: 'well', c: 1, ranks: 3, fx: [['trickleAdd', 25]] },
+     { k: 'hardy', c: 2, ranks: 3, cls: true, fx: [['mineHpPct', up(b, 1, 2)]] }],
+    b === KEY_BAND ? [{ k: 'goldvein', c: 1, key: true, fx: [['doubleHaulPct', 10], ['haulPct', 10]] }]
+    : b === BANDS ? [{ k: 'motherlode', c: 1, sig: true, fx: [['haulPct', 40], ['gatherPct', 15], ['vaultPct', 15]] }]
+    : [{ k: 'golden', c: 0, fork: true, fx: [['doubleHaulPct', 2]] }, { k: 'harvest', c: 2, fork: true, fx: [['tearsPct', 3]] }]
+  ],
+  war: b => [
+    [{ k: 'might', c: 0, ranks: 3, cls: true, fx: [['atk', 2 + b]] }, { k: 'vigor', c: 1, ranks: 3, cls: true, fx: [['hp', 20 + 10 * b]] },
+     { k: 'arcana', c: 2, ranks: 3, cls: true, fx: [['ap', 2 + b]] }],
+    [{ k: 'guard', c: 0, ranks: 3, cls: true, fx: [['armor', 2 + b]] }, { k: 'precision', c: 1, ranks: 3, cls: true, fx: [['crit', 2 + b]] },
+     { k: 'ward', c: 2, ranks: 3, cls: true, fx: [['mr', 2 + b]] }],
+    b === KEY_BAND ? [{ k: 'warlord', c: 1, key: true, fx: [['pvpAtkPct', 5], ['pvpHpPct', 5]] }]
+    : b === BANDS ? [{ k: 'conqueror', c: 1, sig: true, fx: [['pvpAtkPct', 10], ['pvpHpPct', 10], ['pvpArmorMr', 50]] }]
+    : [{ k: 'fury', c: 0, fork: true, fx: [['pvpAtkAp', 4 + b]] }, { k: 'oak', c: 2, fork: true, fx: [['pvpHp', 40 + 10 * b]] }]
+  ],
+  utility: b => [
+    [{ k: 'march', c: 0, ranks: 3, fx: [['marchPct', 1]] }, { k: 'plunder', c: 1, ranks: 3, fx: [['plunderPct', 1]] },
+     { k: 'siege', c: 2, ranks: 3, fx: [['wallDmgPct', 2]] }],
+    [{ k: 'mason', c: 0, ranks: 3, fx: [['regenPct', 3]] }, { k: 'gates', c: 1, ranks: 3, fx: [['wallTakenPct', 1]] },
+     { k: 'wallbreaker', c: 2, ranks: 3, fx: [['wallPct', 0.15]] }],
+    b === KEY_BAND ? [{ k: 'drums', c: 1, key: true, fx: [['marchPct', 10]] }]
+    : b === BANDS ? [{ k: 'breach', c: 1, sig: true, fx: [['breach', 1], ['wallDmgPct', 20]] }]
+    : b % 2 === 0 ? [{ k: 'assault', c: 0, fork: true, fx: [['attacks', 1]] }, { k: 'ram', c: 2, fork: true, fx: [['wallDmgPct', 4]] }]
+    : [{ k: 'loot', c: 0, fork: true, fx: [['plunderPct', 4]] }, { k: 'ram', c: 2, fork: true, fx: [['wallDmgPct', 4]] }]
+  ]
+};
+const MID = { war: 'precision', farming: 'well', utility: 'gates' };
+
+const NODES = Object.freeze((() => {
+  const out = [];
+  for (const path of PATHS) for (let b = 1; b <= BANDS; b++) BAND[path](b).forEach((row, i) => {
+    const r = (b - 1) * 3 + i + 1;
+    for (const n of row) out.push(Object.freeze({
+      id: path[0] + '_' + n.k + '_' + b, path, k: n.k, band: b, row: r, col: n.c,
+      ranks: n.fork || n.key || n.sig ? 1 : n.ranks, cls: !!n.cls, fork: !!n.fork, key: !!n.key, sig: !!n.sig,
+      req: n.fork || n.key || n.sig ? path[0] + '_' + MID[path] + '_' + b : '',
+      fx: Object.freeze(n.fx.map(e => Object.freeze(e.slice())))
+    }));
+  });
+  return out;
+})());
 const BY_ID = Object.freeze(Object.fromEntries(NODES.map(n => [n.id, n])));
-const PATHS = Object.freeze(['farming', 'offense', 'utility']);
-const PATH_NONCAP = Object.freeze(Object.fromEntries(PATHS.map(p => [p, NODES.filter(n => n.path === p && !n.cap).reduce((a, n) => a + n.ranks, 0)])));
+const forkMate = n => n.fork ? NODES.find(m => m.fork && m.path === n.path && m.row === n.row && m.id !== n.id) : null;
 
 /* Shrine Flame (the risk): a lost castle defence that ends with the wall under 70 % dims the flame for 24 h - every Shrine bonus at
    half; the attacker gets +50 % Tears from that fight; winning any World Map player fight relights it. */
 const DIM_WALL_PCT = 70, DIM_MS = 24 * 3600 * 1000, DIM_ATTACKER_BONUS = 0.5;
-/* Daily trickle from the Shrine itself: 250 a game day + 50 per 10 ranks bought, banked up to 7 missed days. */
-const TRICKLE_BASE = 250, TRICKLE_PER_RANKS = 10, TRICKLE_PER_STEP = 50, TRICKLE_MAX_DAYS = 7;
+/* Daily trickle from the Shrine itself: 250 a game day (+ Tear Well), banked up to 7 missed days. */
+const TRICKLE_BASE = 250, TRICKLE_MAX_DAYS = 7;
 const TEARS_HP_PCT = 5;
 
 function fresh() { return { r: {}, cls: {}, dimUntil: 0, day: '' }; }
@@ -52,21 +87,24 @@ function norm(s) {
   if (!o.r || typeof o.r !== 'object') o.r = {};
   if (!o.cls || typeof o.cls !== 'object') o.cls = {};
   for (const k of Object.keys(o.r)) { const n = BY_ID[k]; if (!n) { delete o.r[k]; continue; } o.r[k] = Math.max(0, Math.min(n.ranks, o.r[k] | 0)); if (!o.r[k]) delete o.r[k]; }
-  for (const k of Object.keys(o.cls)) if (!BY_ID[k] || !BY_ID[k].cls || !CLASSES.includes(o.cls[k])) delete o.cls[k];
+  for (const k of Object.keys(o.cls)) if (!BY_ID[k] || !BY_ID[k].cls || !CLASSES.includes(o.cls[k]) || !o.r[k]) delete o.cls[k];
   o.dimUntil = +o.dimUntil || 0; o.day = typeof o.day === 'string' ? o.day : '';
   return o;
 }
 const rank = (s, id) => (s && s.r && s.r[id]) | 0;
-function pathSpent(s, path, exceptCap) { let t = 0; for (const n of NODES) if (n.path === path && !(exceptCap && n.cap)) t += rank(s, n.id); return t; }
+function pathSpent(s, path) { let t = 0; for (const n of NODES) if (n.path === path) t += rank(s, n.id); return t; }
 function totalRanks(s) { let t = 0; for (const n of NODES) t += rank(s, n.id); return t; }
-function nextCost(n) { return n.cap ? CAP_COST : TIER_COST[n.tier]; }
+function nextCost(n) { return ROW_COST[n.row] * (n.sig ? SIG_MUL : n.key ? KEY_MUL : n.fork ? FORK_MUL : 1); }
+const rowGate = row => ROW_GATE * (row - 1);
 
 /* '' = can buy one more rank. */
 function whyNot(s, id, cls, tears) {
   const n = BY_ID[id]; if (!n) return 'No such Shrine upgrade.';
   if (rank(s, id) >= n.ranks) return 'Already at max rank.';
-  if (n.cap) { if (pathSpent(s, n.path, true) < PATH_NONCAP[n.path]) return 'Max every other upgrade in this path first.'; }
-  else if (pathSpent(s, n.path, true) < TIER_GATE[n.tier]) return 'Spend ' + (TIER_GATE[n.tier] - pathSpent(s, n.path, true)) + ' more rank(s) in this path to open this tier.';
+  const need = rowGate(n.row) - pathSpent(s, n.path);
+  if (need > 0) return 'Spend ' + need + ' more rank(s) in this tree to open this row.';
+  if (n.req && rank(s, n.req) < BY_ID[n.req].ranks) return 'Max the upgrade above it first.';
+  const mate = forkMate(n); if (mate && rank(s, mate.id)) return 'You already chose the other side of this fork.';
   if (n.cls && !rank(s, id) && !CLASSES.includes(cls)) return 'Pick a hero class.';
   if ((tears | 0) < nextCost(n)) return 'Not enough Enemies\' Tears.';
   return '';
@@ -76,25 +114,39 @@ function learn(s, id, cls) { const n = BY_ID[id]; if (n.cls && !rank(s, id)) s.c
 const dimmed = (s, now) => !!(s && s.dimUntil > (now || Date.now()));
 const mul = (s, now) => dimmed(s, now) ? 0.5 : 1;
 
-/* Flat fight additions for one hero of class `role`. kind: 'pvp' (any World Map player fight, attack or defence or siege) or 'mine'. */
+/* crit is a crit RATING (= Academy crit rating; 20 rating = 1 % crit). atkPct raises AD and AP, hpPct HP, after the flats.
+   Flat fight additions for one hero of class `role`. kind: 'pvp' (any World Map player fight: attack, defence, siege) or 'mine'.
+   Class nodes (atk / ap / armor / mr / hp) count in every World Map fight; pvp* only against players; mine* only at mines. */
 function fightAdd(s, role, kind, now) {
-  const out = { atk: 0, ap: 0, hpPct: 0 }; if (!s) return out;
-  const m = mul(s, now);
+  const out = { atk: 0, ap: 0, armor: 0, mr: 0, hp: 0, crit: 0, hpPct: 0, atkPct: 0 }; if (!s) return out;
   for (const n of NODES) {
     const r = rank(s, n.id); if (!r) continue;
     if (n.cls && s.cls[n.id] !== role) continue;
-    if (n.stat === 'atk') out.atk += r * n.per;
-    else if (n.stat === 'ap') out.ap += r * n.per;
-    else if (n.stat === 'pvpFlat' && kind === 'pvp') { out.atk += r * n.per; out.ap += r * n.per; }
-    else if (n.stat === 'mineAtkAp' && kind === 'mine') { out.atk += r * n.per; out.ap += r * n.per; }
-    else if (n.stat === 'mineHpPct' && kind === 'mine') out.hpPct += r * n.per;
+    for (const [stat, per] of n.fx) {
+      const v = r * per;
+      if (stat === 'atk' || stat === 'ap' || stat === 'armor' || stat === 'mr' || stat === 'hp' || stat === 'crit') out[stat] += v;
+      else if (kind === 'pvp' && stat === 'pvpAtkAp') { out.atk += v; out.ap += v; }
+      else if (kind === 'pvp' && stat === 'pvpArmorMr') { out.armor += v; out.mr += v; }
+      else if (kind === 'pvp' && stat === 'pvpHp') out.hp += v;
+      else if (kind === 'pvp' && stat === 'pvpAtkPct') out.atkPct += v;
+      else if (kind === 'pvp' && stat === 'pvpHpPct') out.hpPct += v;
+      else if (kind === 'mine' && stat === 'mineAtkAp') { out.atk += v; out.ap += v; }
+      else if (kind === 'mine' && stat === 'mineHpPct') out.hpPct += v;
+    }
   }
-  out.atk = Math.round(out.atk * m); out.ap = Math.round(out.ap * m); out.hpPct *= m;
+  const m = mul(s, now);
+  for (const k of ['atk', 'ap', 'armor', 'mr', 'hp', 'crit']) out[k] = Math.round(out[k] * m);
+  out.hpPct *= m; out.atkPct *= m;
   return out;
 }
-/* A total for a non-fight effect: haulPct, gatherPct, marchPct, wallPct (wall points), regenPct, plunderPct, wallTakenPct, attacks, doubleHaulPct. */
-function pct(s, stat, now) { if (!s) return 0; let t = 0; for (const n of NODES) if (n.stat === stat) t += rank(s, n.id) * n.per; return t * mul(s, now); }
-const hasBreach = s => rank(s, 'u_breach') > 0;
+/* A total for a non-fight effect: haulPct, gatherPct, doubleHaulPct, vaultPct (minerals + Tears kept safe from plunder), tearsPct, trickleAdd, marchPct, wallPct (wall points), wallDmgPct,
+   regenPct, wallTakenPct, plunderPct, attacks. */
+function pct(s, stat, now) {
+  if (!s) return 0; let t = 0;
+  for (const n of NODES) { const r = rank(s, n.id); if (r) for (const [st, per] of n.fx) if (st === stat) t += r * per; }
+  return Math.round(t * mul(s, now) * 100) / 100;
+}
+const hasBreach = s => rank(s, 'u_breach_' + BANDS) > 0;
 
 /* Phil: "5% of all the heroes defeated hp added up" - the full (max) HP of every enemy hero you defeated. */
 function tearsForHp(sumMaxHp) { return Math.max(0, Math.round((+sumMaxHp || 0) * TEARS_HP_PCT / 100)); }
@@ -104,15 +156,16 @@ function trickle(s, today) {
   if (s.day >= today) return 0;
   const days = Math.min(TRICKLE_MAX_DAYS, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(s.day + 'T00:00:00Z')) / 864e5));
   s.day = today;
-  return Math.max(0, days) * (TRICKLE_BASE + TRICKLE_PER_STEP * Math.floor(totalRanks(s) / TRICKLE_PER_RANKS));
+  return Math.max(0, days) * Math.round(TRICKLE_BASE + pct(s, 'trickleAdd'));
 }
 function view(s, now) {
-  return { r: { ...s.r }, cls: { ...s.cls }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s) };
+  return { r: { ...s.r }, cls: { ...s.cls }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s),
+    spent: Object.fromEntries(PATHS.map(p => [p, pathSpent(s, p)])) };
 }
-const TREE = Object.freeze({ classes: CLASSES, paths: PATHS, nodes: NODES, tierCost: TIER_COST, tierGate: TIER_GATE, capCost: CAP_COST, repickCost: REPICK_COST,
-  pathNoncap: PATH_NONCAP, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000, trickleBase: TRICKLE_BASE, tricklePerRanks: TRICKLE_PER_RANKS,
-  tricklePerStep: TRICKLE_PER_STEP, tearsHpPct: TEARS_HP_PCT });
+const TREE = Object.freeze({ classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS, rowGate: ROW_GATE, rowCost: ROW_COST,
+  forkMul: FORK_MUL, keyMul: KEY_MUL, sigMul: SIG_MUL, repickCost: REPICK_COST, nodes: NODES, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
+  trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT });
 
-module.exports = { CLASSES, NODES, BY_ID, PATHS, TREE, TIER_COST, CAP_COST, REPICK_COST, TIER_GATE, PATH_NONCAP,
-  DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost, whyNot, learn, dimmed, fightAdd, pct,
-  hasBreach, tearsForHp, TEARS_HP_PCT, trickle, view };
+module.exports = { CLASSES, NODES, BY_ID, PATHS, TREE, ROWS, COLS, BANDS, ROW_GATE, ROW_COST, FORK_MUL, KEY_MUL, SIG_MUL, REPICK_COST,
+  DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost, rowGate, whyNot, learn, dimmed,
+  fightAdd, pct, hasBreach, tearsForHp, TEARS_HP_PCT, trickle, view };
