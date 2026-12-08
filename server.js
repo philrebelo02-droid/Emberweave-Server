@@ -6786,7 +6786,8 @@ function cityPlunder(atk,def,drop,now,carryHp){
   const give=ensureAcad(atk), take=ensureAcad(def), la=ensureLedger(atk), ld=ensureLedger(def);
   give.res=give.res||{}; take.res=take.res||{};
   acadCollect(give,now); acadCollect(take,now);
-  const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
+  const lvMul=WAR_SHRINE.levelMul(ledPlayerLevel(la),ledPlayerLevel(ld));   /* same level gap as the Tears (Ember's 8 Dec check): 100 %, -5 %/level below, +10 %/level above */
+  const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
   const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct'));   /* v1509: War Shrine Vault Guard */
   const takeOf=stock=>Math.max(0,Math.min(carry,Math.floor(Math.round(stock*(100-lockedPct))/100)));
   const credit={}, debit={};
@@ -6796,9 +6797,9 @@ function cityPlunder(atk,def,drop,now,carryHp){
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
-    const stock=Math.max(0,ld.tears|0), n=takeOf(stock);
+    const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,takeOf(stock));   /* never take Tears the attacker cannot hold */
     credit.tears=n; debit.tears=n?-n:0;
-    if(n){ ld.tears=stock-n; la.tears=Math.min(ECON_CAP.tears,(la.tears|0)+n); } }
+    if(n){ ld.tears=stock-n; la.tears=(la.tears|0)+n; } }
   if(!Object.values(credit).some(n=>n>0)) return null;
   ledTx(atk,'city-plunder',credit);
   ledTx(def,'city-plunder',debit);

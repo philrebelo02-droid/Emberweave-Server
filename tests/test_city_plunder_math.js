@@ -10,7 +10,7 @@ const shrine={plunderPct:0,vaultPct:0};
 const c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,
   acadCollect:(A,now)=>{settled.push(now);A.res.iron+=A.unbooked||0;A.unbooked=0;},
   ledTx:(u,src,delta)=>tx.push({who:u.id,src,delta}),
-  WAR_SHRINE:{pct:(s,k)=>s?(s[k]||0):0},ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7}});
+  WAR_SHRINE:{pct:(s,k)=>s?(s[k]||0):0,levelMul:require(require('node:path').join(__dirname,'..','server','war-shrine.js')).levelMul},ledPlayerLevel:l=>l.lv||10,ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7}});
 vm.runInContext(src.slice(a,b),c);
 const atk={id:'a',gold:77,gems:48,acad:{res:{iron:100,crystal:0,silver:0,coal:90}},led:{tears:5}};
 const def={id:'d',gold:55,gems:33,acad:{res:{iron:990,crystal:899,silver:2,coal:250},unbooked:10},led:{tears:30}};
@@ -33,4 +33,12 @@ atk.led.shrine={plunderPct:20}; def.led.shrine={vaultPct:90};
 assert.deepEqual(jsonify(c.cityPlunder(atk,def,8,6001,1000)),{iron:60,crystal:60,silver:0,coal:20,tears:0});
 assert.deepEqual([atk.gold,atk.gems,def.gold,def.gems],[77,48,55,33]);
 assert(keys.every(k=>def.acad.res[k]>=0));
+// Ember's 8 Dec check: 'the same math as the tears' includes the level gap - a target 2 levels below gives 90 %, 2 above gives 120 %
+atk.led.shrine={}; def.led.shrine={}; Object.assign(def.acad.res,{iron:5000,crystal:5000,silver:5000,coal:5000}); def.led.tears=5000;
+def.led.lv=8; assert.equal(c.cityPlunder(atk,def,8,6002,1000).iron,45,'2 levels below: 90 % of 50');
+def.led.lv=12; assert.equal(c.cityPlunder(atk,def,8,6003,1000).iron,60,'2 levels above: 120 % of 50');
+def.led.lv=10;
+// the defender never loses Tears the attacker cannot hold
+atk.led.tears=1e7-7; const t0=def.led.tears, got=c.cityPlunder(atk,def,8,6004,1000);
+assert.equal(got.tears,7); assert.equal(def.led.tears,t0-7); assert.equal(atk.led.tears,1e7);
 console.log('City plunder: standing heroes carry 5% of their HP from each resource; gold and diamonds untouched');
