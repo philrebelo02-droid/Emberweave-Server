@@ -6387,6 +6387,7 @@ function worldBlockedKeys(u,now){
     .flatMap(v=>WORLD_LOCATION.footKeys(v.worldLocation.x,v.worldLocation.y))) blocked.add(key);   /* v1227: a castle covers FOOT x FOOT cells */
   for(const n of WORLD_MINES.field(WORLD_MINES.epochAt(now))) for(const key of WORLD_LOCATION.GEO.mineKeys(n.x,n.y)) blocked.add(key);   /* v1227: a mine on an intersection holds its 4 cells */
   for(const key of GUILD_BLD.blockedKeys(DB.guilds)) blocked.add(key);   /* v1510: guild buildings hold their square */
+  for(const key of GUILD_BLD.guildMineKeys(DB.guilds,now)) blocked.add(key);   /* v1510: Guild Quarry mines hold their 4 cells */
   return blocked;
 }
 function worldSquareTaken(u,x,y,now){
@@ -10012,11 +10013,14 @@ async function api(req,res,url){
       if(p==='/api/world/mine/start'){
         const castle=worldLocation(me);
         if(!castle) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
-        const node=WORLD_MINES.nodeById(String(b.mineId||''),now);
+        const gmine=GUILD_BLD.guildMineById(DB.guilds,String(b.mineId||''),now);   /* v1510: a Guild Quarry mine */
+        const node=gmine||WORLD_MINES.nodeById(String(b.mineId||''),now);
         if(!node) return {ok:false,error:'That mine is not in the current field.'};
+        if(gmine&&me.guildId!==gmine.guild) return {ok:false,error:'Only members of that guild can mine there.'};
+        if(gmine&&gmine.openAt>now) return {ok:false,error:'That guild mine is not open yet.'};
         const epoch=WORLD_MINES.epochAt(now);
         if(!me.mineClaims||me.mineClaims.epoch!==epoch) me.mineClaims={epoch,ids:[]};
-        if(mineLeft(node,epoch)<=0) return {ok:false,error:'That mine is empty - a new field comes in the next cycle.'};   /* v1249: stock, not one claim a cycle */
+        if(gmine?GUILD_BLD.guildMineLeft(DB.guilds[gmine.guild],gmine,now)<=0:mineLeft(node,epoch)<=0) return {ok:false,error:'That mine is empty - a new field comes in the next cycle.'};   /* v1249: stock, not one claim a cycle */
         if((me.worldMineMarches||[]).some(m=>m&&!m.resolved&&m.node&&m.node.id===node.id)) return {ok:false,error:'Your miners are already working that mine.'};
         const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
         if(!ids.length||ids.some(k=>!SIM.HERO_BASE[k]||!ownsHeroK(led,k)))
@@ -10050,7 +10054,7 @@ async function api(req,res,url){
         const distance=WORLD_LOCATION.marchSquares({x:wx,y:wy},node);   // v1227: castle to mine in 220-grid squares (march times never follow the grid)
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
-        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100));   /* v1509: War Shrine Quick Hands */
+        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100));   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
         const back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
         const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
           homeAt:now+travel+gather+back,resolved:false,
@@ -10100,17 +10104,21 @@ async function api(req,res,url){
         const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
           +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0);   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
-        const take=(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
-        if(_st.epoch===_ep){ _st.used[march.node.id]=(_st.used[march.node.id]|0)+take; try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+        const _gm=march.node.res==='all'&&march.node.guild?DB.guilds[march.node.guild]:null, _gmLive=!!(_gm&&_gm.guildMines&&_gm.guildMines.nodes&&_gm.guildMines.nodes.some(n=>n.id===march.node.id));   /* v1510: a Guild Quarry mine keeps its own stock */
+        const take=march.node.res==='all'?(_gmLive?Math.min(mineHaulBase(mineLv),Math.max(0,march.node.total-((_gm.guildMines.used[march.node.id])|0))):mineHaulBase(mineLv))
+          :(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
+        if(_gmLive){ _gm.guildMines.used[march.node.id]=(_gm.guildMines.used[march.node.id]|0)+take; }
+        else if(march.node.res!=='all'&&_st.epoch===_ep){ _st.used[march.node.id]=(_st.used[march.node.id]|0)+take; try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
         granted=(take>=mineHaulBase(mineLv))?Math.round((40+mineLv*55)*(1+(mineLv-1)*0.18)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
         if(granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul */
         { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
-        A.mineDay[march.node.res]=used+granted;
-        A.res[march.node.res]=(A.res[march.node.res]|0)+granted;
+        for(const r of (march.node.res==='all'?GUILD_BLD.MINE_RES:[march.node.res])){   /* v1510: a guild mine pays all four materials */
+          A.mineDay[r]=(A.mineDay[r]|0)+granted; A.res[r]=(A.res[r]|0)+granted; }
+        if(_gm&&granted>0){ const cr=GUILD_BLD.credentialsFor(mineLv); _gm.credentials=(_gm.credentials|0)+cr; march.credentials=cr; }   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       march.resolved=true; march.resolvedAt=now;
-      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,
+      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
       delete march.snaps; delete march.academy;
@@ -12734,7 +12742,11 @@ async function api(req,res,url){
     if(!me) return send(res,401,{error:'auth'});
     if(!worldLocation(me)) return send(res,200,{ok:false,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
     const serverNow=Date.now(), epoch=WORLD_MINES.epochAt(serverNow);
+    const _mg=me.guildId&&DB.guilds[me.guildId], _gq=GUILD_BLD.quarryLevel(_mg);   /* v1510: your guild's Quarry mines (only members see them) */
     return send(res,200,{ok:true,epoch,nodes:WORLD_MINES.field(epoch).map(n=>({...n,left:mineLeft(n,epoch),total:mineHaulBase(n.level)*MINE_HAULS})),   /* v1249: stock */
+      guildMines:GUILD_BLD.guildMines(_mg,serverNow).map(n=>({...n,left:GUILD_BLD.guildMineLeft(_mg,n,serverNow)})),   /* v1510: kept apart - the client's field check takes only the epoch's own mn ids */
+      quarry:_gq?{level:_gq,speedPct:_gq*GUILD_BLD.QUARRY_SPEED_PCT,readyAt:GUILD_BLD.openMinesReadyAt(_mg),cooldownH:GUILD_BLD.openMinesCooldownMs(_gq)/3600000,
+        credentials:_mg.credentials|0,mines:GUILD_BLD.guildMineCount(_gq),until:(_mg.guildMines&&_mg.guildMines.until)||0,coming:GUILD_BLD.guildMines(_mg,serverNow,true).filter(n=>n.openAt>serverNow).length}:null,
       serverNow,epochEndsAt:(epoch+1)*WORLD_MINES.EPOCH_MS});
   }
 
@@ -13312,6 +13324,16 @@ async function api(req,res,url){
       g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' placed the '+GUILD_BLD.KINDS[kind].name+'.',t:now}); guildLogCap(g);
       writeDBNow([me.id]);
       return send(res,200,{ok:true,kind,building:at,buildings:GUILD_BLD.mapView({[g.id]:g})}); }
+
+    if(p==='/api/guild/quarry/open' && req.method==='POST'){   /* v1510 Guild Quarry "Open Mines" (Phil 8 Dec): every 24 h - 1 h a Quarry level */
+      if(rateLimited(req,'gqopen:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers open the guild mines.'});
+      const now=Date.now(), out=GUILD_BLD.openMines(g,worldBlockedKeys(me,now),now,mineHaulBase,Math.random);
+      if(!out.ok) return send(res,400,{error:{'no-quarry':'Place the Guild Quarry first.',cooldown:'The guild mines open again later.','no-room':'No open land for guild mines in the guild area.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0});
+      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' opened the guild mines ('+out.nodes.length+').',t:now}); guildLogCap(g);
+      writeDBNow([me.id]);
+      return send(res,200,{ok:true,mines:out.nodes.length,openNow:out.nodes.filter(n=>!(n.openAt>now)).length,readyAt:GUILD_BLD.openMinesReadyAt(g),until:g.guildMines.until}); }
 
     if((p==='/api/guild/request'||p==='/api/guild/cancelRequest')&&rateLimited(req,'greq:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});   /* v1011 (re-audit Arena N10 / Market #15 / Guild #12): per-account throttle on a heavy read */
     if(p==='/api/guild/request'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */

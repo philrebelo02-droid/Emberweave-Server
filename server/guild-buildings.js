@@ -67,4 +67,78 @@ function mapView(guilds) {
   }
   return out;
 }
-module.exports = { OPEN_GUILD_LEVEL, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+/* Guild Quarry (Phil 8 Dec 2026): "increase guild members mining speed per upgrade, starting with 4% at level 1 and 4% more per upgrade" /
+   "it has an open mines that open up special mines specific to guilds. When mines it gives all 4 materials in abundance" /
+   "This is pressable every 24 hours minus 1 hour per level of the quarry".
+   Claude's calls (told to Phil): the speed counts at mines inside the guild sanctuary (Phil 7 Dec: guild buffs only work inside it);
+   Phil 12:20: "every level ... So the first level spawns 10 mines over the time of 2 hours. So like 3 or 4 at first, then the other 6 trickle
+   in. Every level spawns 2 more mines" -> 10 mines at Quarry Lv1, +2 a level; 4 open at once (a third, rounded up), the rest trickle in evenly
+   over 2 hours. Claude's calls: the mines stand inside the sanctuary, level 3 + Quarry level (max 10), open 8 hours from the press or until
+   emptied; a guild mine holds 3 hauls like a field mine and every haul pays all four materials. */
+const QUARRY_SPEED_PCT = 4, OPEN_MINES_BASE_H = 24, GUILD_MINE_MS = 8 * 3600000, GUILD_MINE_HAULS = 3, TRICKLE_MS = 2 * 3600000;
+function guildMineCount(level) { return 10 + 2 * (Math.max(1, level | 0) - 1); }
+function firstWave(n) { return Math.ceil(n / 3); }
+const MINE_RES = ['iron', 'crystal', 'silver', 'coal'];
+function quarryLevel(g) { const b = g && g.buildings; if (!b || !b.quarry || !b.embassy) return 0;
+  return Math.max(1, Math.min(b.embassy.level | 0 || 1, b.quarry.level | 0 || 1)); }
+/* % off the gather time for a member of g mining at (x, y) */
+function quarrySpeedPct(g, x, y) { const lv = quarryLevel(g); return lv && inArea(g.buildings.embassy, x, y) ? QUARRY_SPEED_PCT * lv : 0; }
+function openMinesCooldownMs(level) { return Math.max(1, OPEN_MINES_BASE_H - (level | 0)) * 3600000; }
+function guildMineLevel(level) { return Math.min(10, 3 + (level | 0)); }
+function openMinesReadyAt(g) { const lv = quarryLevel(g), at = g && g.quarryOpenedAt; return lv && at ? at + openMinesCooldownMs(lv) : 0; }
+/* the guild's open guild mines (empty ones left out unless all=true) */
+function guildMines(g, now, all) { const m = g && g.guildMines; if (!m || !(now < m.until) || !Array.isArray(m.nodes)) return [];
+  return m.nodes.filter(n => all || (!(n.openAt > now) && ((m.used && m.used[n.id]) | 0) < n.total)); }
+function guildMineLeft(g, node, now) { const m = g && g.guildMines; if (!m || !(now < m.until) || node.openAt > now) return 0; return Math.max(0, node.total - ((m.used && m.used[node.id]) | 0)); }
+function guildMineById(guilds, id, now) { const p = /^gm_(.+)_[0-9a-z]+_\d+$/.exec(String(id || '')); if (!p) return null;
+  const g = guilds && guilds[p[1]]; if (!g) return null; return guildMines(g, now, true).find(n => n.id === id) || null; }
+/* press Open Mines: returns {ok, nodes} or {code}. blocked = taken cell keys; haulBase(level) = a field mine's haul; rnd() in [0,1) */
+function openMines(g, blocked, now, haulBase, rnd) {
+  const lv = quarryLevel(g); if (!lv) return { code: 'no-quarry' }; const want = guildMineCount(lv), first = firstWave(want);
+  const ready = openMinesReadyAt(g); if (ready && now < ready) return { code: 'cooldown', readyAt: ready };
+  const emb = g.buildings.embassy, c = cellOf(emb.x, emb.y), r = radius(emb.level), level = guildMineLevel(lv);
+  const spots = []; for (let dy = -r + 2; dy <= r - 1; dy++) for (let dx = -r + 2; dx <= r - 1; dx++) if (Math.abs(dx) + Math.abs(dy) <= r - 2 && Math.abs(dx) + Math.abs(dy) >= 3) spots.push([c.cx + dx, c.cy + dy]);
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
+  const taken = new Set(blocked || []), nodes = [];
+  for (const [gx, gy] of spots) { if (nodes.length >= want) break;
+    const cells = GEO.mineCellsAt(gx, gy), keys = cells.map(q => q[0] + ',' + q[1]);
+    if (!cells.every(([cx, cy]) => LOC.REALM.isOpen(cx, cy) && !LOC.coreCell(cx, cy)) || keys.some(k => taken.has(k))) continue;
+    for (const [cx, cy] of cells) for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) taken.add((cx + ox) + ',' + (cy + oy));   // a free square between two guild mines
+    nodes.push({ id: 'gm_' + g.id + '_' + now.toString(36) + '_' + nodes.length, res: 'all', guild: g.id, level, gx, gy, x: GEO.mineX(gx), y: GEO.mineY(gy),
+      total: haulBase(level) * GUILD_MINE_HAULS, until: now + GUILD_MINE_MS,
+      openAt: nodes.length < first ? now : now + Math.round(TRICKLE_MS * (nodes.length - first + 1) / (want - first)) }); }
+  if (!nodes.length) return { code: 'no-room' };
+  g.guildMines = { at: now, until: now + GUILD_MINE_MS, nodes, used: {} }; g.quarryOpenedAt = now;
+  return { ok: true, nodes };
+}
+/* Phil 8 Dec 12:25: "These mines give diplomatic credentials, they are required for upgrading the embassy, along with guild points".
+   Claude's call: a won haul at a guild mine adds credentials = the mine's level to the guild's pool. */
+function credentialsFor(mineLevel) { return Math.max(1, Math.min(10, mineLevel | 0)); }
+/* Embassy upgrades (Phil 8 Dec): "Upgrading to level 10 embassy should take almost 2 years so do the math" / "I want basically level 8 embassy
+   to take a year, level 10 should be about 2 years" / "Sorry no guild points for embassy. Only credentials and build points" /
+   "The total power of the lines garrisoning brings the embassy build points up" / "there should be a cooldown after an upgrade ...
+   The cooldown shouldn't be the reason that holds you back though. The credentials and points should be".
+   Claude's math (told to Phil): step days 14/21/30/45/65/85/105 (Lv8 at 365 days) then 160/175 (Lv10 at 700 days).
+   Build points: every garrisoned line adds its power / 1000 build points an hour. Cost = a full-ish Embassy garrison (75% of the
+   8 + 1-a-level slots) at a growing average line power over the step: 100k at Lv1, 115k, 130k, 150k, 175k, 200k, 230k, 265k, 300k at Lv9
+   (Phil 8 Dec: "Right now soul eater is like 200k power or more" - a top line today; the average guild line grows over the 2 years).
+   Credentials: the guild mines a day at that Quarry level x 3 hauls x the mine's level x 80% worked, over the step.
+   Wait after an upgrade = 40% of the step (never the thing that holds a guild back). */
+const BUILD_PER_POWER_HOUR = 1 / 1000;
+const EMBASSY_UP = Object.freeze({ //  to level: [build points, credentials, wait days after the last upgrade]
+  2: [200000, 1400, 6], 3: [390000, 3300, 8], 4: [700000, 6900, 12], 5: [1340000, 14500, 18], 6: [2460000, 28300, 26],
+  7: [3980000, 49000, 34], 8: [6090000, 78200, 42], 9: [11450000, 138200, 64], 10: [15120000, 174700, 70] });
+function embassyUpgrade(g, gLevel, now) {   // what the next Embassy level costs and whether it can be bought now
+  const e = g && g.buildings && g.buildings.embassy; if (!e) return { code: 'no-embassy' };
+  const to = (e.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) return { code: 'max', level: e.level };
+  const readyAt = (+e.upAt || 0) + row[2] * 864e5, need = { build: row[0], credentials: row[1], to, readyAt, waitDays: row[2] };
+  if (to > (gLevel | 0)) return { ...need, code: 'guild-level' };
+  if (now < readyAt) return { ...need, code: 'wait' };
+  if ((e.build | 0) < row[0]) return { ...need, code: 'build' };
+  if ((g.credentials | 0) < row[1]) return { ...need, code: 'credentials' };
+  return { ...need, ok: true };
+}
+function guildMineKeys(guilds, now) { const out = new Set();
+  for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
+  return out; }
+module.exports = { BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

@@ -15,7 +15,12 @@
       const key=n.gx+','+n.gy;if(positions.has(key))throw Error('Duplicate node');positions.add(key);
       return {id:n.id,res:n.res,level:n.level,gx:n.gx,gy:n.gy,x:n.x,y:n.y,region:n.region,left:Number.isFinite(n.left)?n.left:null,total:Number.isFinite(n.total)?n.total:null};   // v1249: the mine's stock
     });
-    return {epoch:data.epoch,serverNow:data.serverNow,epochEndsAt:data.epochEndsAt,nodes};
+    /* v1510: your guild's Quarry mines (id gm_<guild>_<press>_<n>, all four materials) - a bad one is dropped, never the field */
+    const guildMines=(Array.isArray(data.guildMines)?data.guildMines:[]).filter(n=>n&&/^gm_/.test(String(n.id))&&n.res==='all'&&Number.isInteger(n.level)&&n.level>=1&&n.level<=MAX_LEVEL&&
+      Number.isInteger(n.gx)&&Number.isInteger(n.gy)&&n.x===G.mineX(n.gx)&&n.y===G.mineY(n.gy)&&!positions.has(n.gx+','+n.gy))
+      .map(n=>({id:String(n.id),res:'all',guild:String(n.guild||''),level:n.level,gx:n.gx,gy:n.gy,x:n.x,y:n.y,region:'guild',left:Number.isFinite(n.left)?n.left:null,total:Number.isFinite(n.total)?n.total:null,until:+n.until||0}));
+    const quarry=data.quarry&&typeof data.quarry==='object'?{...data.quarry}:null;
+    return {epoch:data.epoch,serverNow:data.serverNow,epochEndsAt:data.epochEndsAt,nodes,guildMines,quarry};
   }
   function create({token,online,fetchState,clock=()=>performance.now(),ttl=15000}){
     let account=null,generation=0,pending=null,receipt=null,received=0,lastAttempt=-Infinity,failed=false;
@@ -24,7 +29,7 @@
       const ready=!!receipt&&now<receipt.epochEndsAt;
       return {status:ready?'ready':pending?'loading':'unavailable',loaded:ready,failed,pending:!!pending,
         now,epoch:receipt?receipt.epoch:null,epochEndsAt:receipt?receipt.epochEndsAt:null,
-        nodes:ready?receipt.nodes.map(n=>({...n})):[]};}
+        nodes:ready?receipt.nodes.map(n=>({...n})).concat((receipt.guildMines||[]).filter(n=>!(n.until&&now>=n.until)).map(n=>({...n}))):[],quarry:receipt?receipt.quarry:null};}
     function sync(force=false){const who=own();if(!who||!online())return Promise.resolve(state());if(pending)return pending;
       if(!force&&clock()-lastAttempt<ttl)return Promise.resolve(state());lastAttempt=clock();const stamp=generation;
       const job=Promise.resolve().then(fetchState).then(data=>{

@@ -1011,6 +1011,7 @@
   /* castle sprites sit centered within a single grid square; the name/level labels hang below without shifting the sprite */
   #wzoneInner .gbArea{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
 #wzoneInner .wnode.gbld{width:var(--wm-hit);height:var(--wm-hit)}
+#wzoneInner .wnode.mine.gmine .wm-mine-spr{filter:drop-shadow(0 0 3px #ffd45e) drop-shadow(0 0 6px rgba(255,212,94,.8)) !important}
 #wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-sq)*2.2);height:auto;pointer-events:none}
 #wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*3.4)}
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .nl{font-size:.82em}
@@ -4611,7 +4612,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 <script src="/server/temple-of-ash.js?v=r1433"></script>
 <script src="/server/patron-benefits.js?v=r1256"></script>
 <script src="/server/temple-effects.js?v=r1123"></script>
-<script src="/assets/ui/world-mine-sync.js?v=mi6-1393"></script>
+<script src="/assets/ui/world-mine-sync.js?v=mi7-1510"></script>
 <script src="/assets/ui/world-march-sync.js?v=wm3-rally"></script>
 <script src="/assets/ui/world-march-visual.js?v=wv5-rally1488"></script>
 <script src="/assets/ui/skill-preview-stage.js?v=sp1263fx"></script>
@@ -31160,7 +31161,20 @@ function gbEmbassyPanel(){ const mine=gbMine(), can=gbCanPlace();
       <div style="flex:1"><div style="font-weight:800;font-size:13px">${escapeHTML(name)}</div><div style="font-size:10px;color:#8b98a9">${b?'Placed'+(k==='embassy'?' · area '+b.r+' squares out':''):(locked?'Place the Embassy first':'Not placed')}</div></div>
       ${can&&!locked?`<button class="btn sm${b?' secondary':''}" data-gbk="${k}" style="min-height:44px">${b?'Move':'Place'}</button>`:''}</div>`; }).join('');
   return `<div class="panel" style="margin-top:10px"><div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:8px">Guild buildings on the World Map</div>${rows}
+    ${gbQuarryRow(can)}
     ${can?'':'<div style="font-size:10px;color:#6f7d90;text-align:center">The leader and officers place guild buildings.</div>'}</div>`; }
+/* v1510 Guild Quarry "Open Mines" (Phil 8 Dec): every 24 h - 1 h a Quarry level; 10 mines +2 a level, a third at once, the rest over 2 h */
+function gbQuarryRow(can){ if(!gbMine().some(b=>b.kind==='quarry')) return '';
+  const q=(typeof worldMineFieldState==='function'&&worldMineFieldState().quarry)||null; if(!q) return '';
+  const now=Date.now(), wait=Math.max(0,(q.readyAt||0)-now), open=q.until>now;
+  return `<div style="background:#14110a;border:1px solid #5a4a1e;border-radius:10px;padding:9px 10px;margin:4px 0 7px">
+    <div style="font-weight:800;font-size:13px;color:#ffd45e">Guild Quarry · Lv ${q.level}</div>
+    <div style="font-size:10px;color:#cdd6e4;line-height:1.6">Members mine ${q.speedPct}% faster inside the guild area.<br>Open Mines: ${q.mines} guild mines (all four materials + Diplomatic Credentials), every ${q.cooldownH} h.<br>
+    Guild credentials: <b style="color:#ffd45e">${(q.credentials||0).toLocaleString()}</b>${open?` · mines open for ${fmtDur(q.until-now)}${q.coming?' · '+q.coming+' more coming':''}`:''}</div>
+    ${can?`<button class="btn sm" id="gbOpenMines" style="min-height:44px;margin-top:6px" ${wait>0?'disabled':''}>${wait>0?'Open Mines in '+fmtDur(wait):'Open Mines'}</button>`:''}</div>`; }
+async function gbOpenMines(){ try{ const d=await api('/api/guild/quarry/open','POST',{});
+    if(d&&d.ok){ bannerMsg('⛏ '+d.mines+' guild mines: '+d.openNow+' open now, the rest over 2 hours.'); try{ worldMineFieldCache().sync(true); }catch(_){} }
+    else bannerMsg(escapeHTML((d&&d.error)||'Not now.')); }catch(err){ bannerMsg(escapeHTML((err&&err.message)||'Not now.')); } }
 function drawMapDetails(inner){ if(!inner)return;
   const cities=worldCities(); const npcCastle=CASTLE_IMGS.castle2||'';
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
@@ -33412,7 +33426,7 @@ const MINE_IMGS = { iron:'/assets/img/miscellaneous/mine-iron.png?v=mapnodes1', 
 const MINE_ICONS = { iron:'/assets/img/miscellaneous/mine-icons-iron.png?v=mapnodes1', crystal:'/assets/img/miscellaneous/mine-icons-crystal.png?v=mapnodes1', silver:'/assets/img/miscellaneous/mine-icons-silver.png?v=mapnodes1', coal:'/assets/img/miscellaneous/mine-icons-coal.png?v=mapnodes1' };   // tiny versions for inline resource icons
 const MINE_EPOCH_MS = 8*3600000;        // the field of mines relocates/refreshes every 8 hours
 const MINE_COUNT = 1560;                 // v1392: 360 per home region + 120 wild (server/world-mines.js COUNT)
-function mnResName(k){ const r=RES.find(x=>x[0]===k); if(!r) return k; const v=ewT('res.'+k); return (v&&v!=='res.'+k)?v:r[2]; }   /* v1391: translated */
+function mnResName(k){ if(k==='all') return 'Guild Mine';   /* v1510 Guild Quarry mine */ const r=RES.find(x=>x[0]===k); if(!r) return k; const v=ewT('res.'+k); return (v&&v!=='res.'+k)?v:r[2]; }   /* v1391: translated */
 function mnResIcon(k){ const r=RES.find(x=>x[0]===k); return r?r[1]:uiIcon('mode-mine'); }
 function mnResColor(k){ const r=RES.find(x=>x[0]===k); return r?r[3]:'#ffd45e'; }
 function mineEpoch(){ return Math.floor(Date.now()/MINE_EPOCH_MS); }
@@ -33451,7 +33465,7 @@ function mineRand(seed){ let s=(seed>>>0)||1; return ()=>{ s=(s*1664525+10139042
 let _mineCache=null, _mineCacheEpoch=-1;
 function worldMines(){ return []; }   // v1226: no signed-out field (the old 3x3 geometry is gone); the server deals every field
 // tiny resource icon: uses the mine art at a small size, falls back to the emoji before art is injected
-function resIconHtml(k,px){ px=px||16; const img=MINE_ICONS[k]||MINE_IMGS[k];
+function resIconHtml(k,px){ px=px||16; if(k==='all') return ['iron','crystal','silver','coal'].map(r=>resIconHtml(r,Math.round(px*0.85))).join('');   /* v1510: a guild mine = all four */ const img=MINE_ICONS[k]||MINE_IMGS[k];
   return img ? `<img src="${img}" data-resk="${k}" alt="" style="width:${px}px;height:${px}px;object-fit:contain;vertical-align:middle;display:inline-block">` : mnResIcon(k); }
 /* v1391 (Soul Eater 15 Nov: "When you tap these icons, it would be good if it gave the name of the type of mineral it is"): a tap on a
    resource counter pill (the city wallet, the map's bottom bar) names the mineral. One delegated listener; those pills had no tap action. */
@@ -33480,7 +33494,8 @@ function drawMines(inner){ if(!inner)return;
     if(box&&(m.x<box.l||m.x>box.r||m.y<box.t||m.y>box.b)) return;   /* v1392: outside the drawn area */
     const busy=mineIsActive(m.id);
     const el=document.createElement('div'); el.className='wnode mine'+(busy?' mining':''); el.dataset.mineId=m.id; el.style.left=m.x+'%'; el.style.top=m.y+'%';   // v1227: ON its grid intersection (Phil: "The mines don't go in the squares")
-    const img=MINE_IMGS[m.res]; const pic=img?`<img class="wm-mine-spr" src="${img}" alt="" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))" draggable="false">`:`<div style="font-size:20px;filter:drop-shadow(0 1px 3px #000)">${mnResIcon(m.res)}${uiIcon('mode-mine')}</div>`;
+    if(m.res==='all') el.classList.add('gmine');   /* v1510 Guild Quarry mine: gold glow */
+    const img=MINE_IMGS[m.res]||(m.res==='all'?MINE_IMGS.crystal:null); const pic=img?`<img class="wm-mine-spr" src="${img}" alt="" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))" draggable="false">`:`<div style="font-size:20px;filter:drop-shadow(0 1px 3px #000)">${mnResIcon(m.res)}${uiIcon('mode-mine')}</div>`;
     el.innerHTML=`${pic}<div class="wlab"><div class="nl" style="color:${mnResColor(m.res)};font-weight:800">${mnResName(m.res)}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:m.level})}</div></div>`;
     worldMapTarget(el,mineLabel(m));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); openMineInfo(m); };   /* v1249 (Phil: "When I click a mine i should be able to see how much resources are left"): always the mine's info (with what is left and your miners' state) */
@@ -33493,6 +33508,7 @@ function openMineInfo(m){ closeCityMenu(); const inner=document.getElementById('
     <div style="font-size:10px;color:#cdd6e4;padding:3px 6px 5px;line-height:1.6">
       ${ewT('mine.yield',{v:'<b style="color:#ffd45e">'+resIconHtml(m.res,16)+' '+y.toLocaleString(locale)+'</b>'})}${mineSignedIn()?' <span style="color:#8b98a9">'+ewT('mine.per_haul')+'</span>':''}<br>
       ${Number.isFinite(m.left)?`${ewT('mine.left',{v:'<b style="color:#5ee89b">'+resIconHtml(m.res,16)+' '+m.left.toLocaleString(locale)+'</b>'})}${Number.isFinite(m.total)?` <span style="color:#8b98a9">${ewT('mine.of_total',{n:m.total.toLocaleString(locale)})}</span>`:''}<br>`:''}
+      ${m.res==='all'?`<b style="color:#ffd45e">Guild mine: every haul gives all four materials + ${Math.max(1,Math.min(10,m.level|0))} Diplomatic Credentials for the guild.</b><br>`:''}
       ${working?`${uiIcon('mode-mine')} <b style="color:#ffd45e">${ewT('mine.working')}</b><br>`:''}
       ${statusIcon('shield')} ${ewT('mine.guarded',{b:'<b style="color:#ff9a6b">',eb:'</b>'})}<br>
       ${ewT('mine.needs',{p:statusIcon('attack')+' <b style="color:#ff9a6b">'+reqP.toLocaleString(locale)+'</b>',lv:'<b style="color:#ff9a6b">'+reqL+'+</b>'})}<br>
@@ -34967,6 +34983,7 @@ function renderGuildEmbassy(el){
     ${rows}
     <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>${gbEmbassyPanel()}`;
   el.querySelectorAll('[data-gbk]').forEach(btn=>btn.onclick=()=>gbEnterPlace(btn.dataset.gbk));   /* v1510 */
+  { const ob=el.querySelector('#gbOpenMines'); if(ob) ob.onclick=async()=>{ ob.disabled=true; await gbOpenMines(); renderGuildEmbassy(el); }; }
 }
 // ---- WAR tab: REAL guild-vs-guild. Your members duel the opponent guild's real member squads. ----
 function warResetLabel(endsAt){ const ms=endsAt-Date.now(); if(ms<=0) return 'ending now';

@@ -73,6 +73,28 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   // a castle cannot teleport onto a building
   const tgt=H.at(...spots.technology); r=await req('/api/world/relocate',M,{kind:'targeted',x:tgt.x,y:tgt.y,requestId:'tp1'});
   ok(r.data.ok!==true&&/occupied/i.test(r.data.error||''),'no castle can teleport onto a guild building',r.data);
+  // Guild Quarry (Phil 8 Dec): +4% mining speed a level inside the area; Open Mines every 24 h - 1 h a level; 10 mines +2 a level, a third
+  // at once and the rest over 2 hours; a haul pays all four materials + Diplomatic Credentials
+  ok(GB.guildMineCount(1)===10&&GB.guildMineCount(2)===12&&GB.guildMineCount(8)===24,'Open Mines: 10 guild mines at Quarry level 1, 2 more a level');
+  ok(GB.openMinesCooldownMs(1)===23*3600000&&GB.openMinesCooldownMs(8)===16*3600000,'Open Mines every 24 h minus 1 h a Quarry level');
+  { const q=await req('/api/world/mines',L); ok(q.data.quarry&&q.data.quarry.level===1&&q.data.quarry.speedPct===4&&q.data.quarry.mines===10&&q.data.quarry.cooldownH===23,'the mines list tells members the Quarry (Lv1: 4% faster, 10 mines, every 23 h)',q.data.quarry);
+    ok(Array.isArray(q.data.nodes)&&q.data.nodes.every(n=>/^mn\d+_\d+$/.test(n.id)),'guild mines never go in the field list (the client checks every field id)'); }
+  r=await req('/api/guild/quarry/open',M,{}); ok(r.status===403,'a plain member cannot open the guild mines',r.data);
+  r=await req('/api/guild/quarry/open',L,{}); ok(r.data.ok&&r.data.mines===10&&r.data.openNow===4,'the leader opens 10 guild mines, 4 at once',r.data);
+  r=await req('/api/guild/quarry/open',O,{}); ok(r.status===400&&r.data.code==='cooldown','Open Mines waits for its cooldown',r.data);
+  { const q=await req('/api/world/mines',M), gm=q.data.guildMines||[];
+    ok(gm.length===4&&gm.every(n=>n.res==='all'&&n.level===4&&n.guild===g.id),'members see the 4 open guild mines (all four materials, level 4)',gm.map(n=>n.id));
+    ok(gm.every(n=>GB.inArea({...E,level:1},n.x,n.y)),'every guild mine is inside the guild area'); }
+  ok(GB.credentialsFor(4)===4&&GB.credentialsFor(12)===10,'a guild mine haul gives credentials = its level');
+  { const quarry=GB.quarrySpeedPct({buildings:{embassy:{...E,level:1},quarry:{...H.at(-1,-3),level:1}}},E.x,E.y); ok(quarry===4,'mining inside the area is 4% faster at Quarry level 1',quarry);
+    ok(GB.quarrySpeedPct({buildings:{embassy:{...E,level:1},quarry:{level:1}}},H.at(30,0).x,H.at(30,0).y)===0,'no Quarry speed outside the guild area'); }
+  // Embassy upgrades: build points + credentials only (no guild points), a wait after each upgrade
+  { const now=Date.now(), base={buildings:{embassy:{...E,level:1,build:0}},credentials:0};
+    let u=GB.embassyUpgrade(base,4,now); ok(u.code==='build'&&u.build===200000&&u.credentials===1400,'Embassy Lv2 needs 200k build points + 1,400 credentials',u);
+    base.buildings.embassy.build=200000; base.credentials=1400; u=GB.embassyUpgrade(base,4,now); ok(u.ok,'with both it can upgrade',u);
+    base.buildings.embassy.upAt=now; u=GB.embassyUpgrade(base,4,now); ok(u.code==='wait'&&u.waitDays===6,'6 days after the last upgrade before the next',u);
+    u=GB.embassyUpgrade({buildings:{embassy:{...E,level:4,build:9e9}},credentials:9e9},4,now); ok(u.code==='guild-level','the Embassy cannot pass the guild level',u);
+    ok(Object.keys(GB.EMBASSY_UP).length===9,'Embassy levels 2-10 have costs'); }
   // the client draws them
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
   ok(/drawGuildBuildings\(inner\);\n?\s*drawMines\(inner\)/.test(html.replace(/\r/g,''))&&/GUILD_BLDS=d\.guildBuildings/.test(html),'the map draws the guild buildings with the castles');
