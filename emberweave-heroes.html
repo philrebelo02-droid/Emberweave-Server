@@ -989,9 +989,7 @@
      ("The mines don't go in the squares"); the tap box is at least --wm-hit (28 screen px) so a small piece stays tappable */
   #wzoneInner .wnode.city,#wzoneInner .wnode.mine{min-width:0;width:var(--wm-hit,11px);height:var(--wm-hit,11px);display:flex;align-items:center;justify-content:center;}
   #wzoneInner .wnode.city .castle-spr{height:var(--wm-cs,11px);width:auto;max-width:none;margin:0 auto;position:relative;top:calc(var(--wm-cl,0px) * -1);}   /* v1510 (Phil 8 Dec: "the player castles are too small" / "25% too small" / "You condensed the larger castles. They dont need to fit in their tile just needs the entire base of the castle to be at the bottom of the tile"): every castle keeps its own shape (no square box: a wide castle stays wide), 1.25 squares tall, the foot of its base on the square's bottom edge (lifted by --wm-cl) */
-  #wzoneInner .wnode.city .wlab .wmName{display:flex;justify-content:center;gap:.3em;max-width:calc(var(--wm-sq,11px) * .96 / var(--wm-lab,1));margin:0 auto}   /* one line no wider than its square (castles side by side never overlap): the name gives way (…) so the level always shows */
-  #wzoneInner .wnode.city .wlab .wmNm{overflow:hidden;text-overflow:ellipsis;min-width:0}
-  #wzoneInner .wnode.city .wlab .wmLv{flex:none}
+  #wzoneInner .wnode.city .wlab .wmName{display:flex;justify-content:center;gap:.3em;font-size:.88em}   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle" / "Where is their name"): the full name and the level on one line, never shortened */
   #wzoneInner .wnode.mine .wm-mine-spr{height:var(--wm-pc,11px);width:var(--wm-pc,11px);object-fit:contain;margin:0;}
   /* Only the thin edge and a soft sheen are bright: protected castle and city art stays visible through the glass. */
   #wzoneInner .wmPeaceDome{position:absolute;z-index:2;pointer-events:none;overflow:hidden;
