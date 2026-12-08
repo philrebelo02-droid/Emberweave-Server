@@ -5920,7 +5920,7 @@ function rallyBattleOutcome(snaps,digest,side){
     return {key:s.key,maxHp:s.maxHp,hp};
   });
 }
-function rallyCastleLoot(actor,r,def,winning,at){
+function rallyCastleLoot(actor,r,def,winning,at,carryHp){
   const loot={gold:0,guildCoins:0};
   if(!winning) return loot;
   const real=def.d, defended=!!def.snaps.length, led=ensureLedger(actor), day=pvpDayOf(actor);
@@ -5941,7 +5941,7 @@ function rallyCastleLoot(actor,r,def,winning,at){
   if(real){
     const hit={drop:0};
     hit.mult=shrineBreach(actor,at); const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor)+WAR_SHRINE.pct(ensureLedger(actor).shrine,'wallPct'),actor.name,r.departAt,hit);
-    const plunder=defended?cityPlunder(actor,real,hit.drop,at):null;
+    const plunder=defended?cityPlunder(actor,real,hit.drop,at,carryHp):null;
     if(plunder) loot.plunder=plunder;
     rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct:Math.round(wallDur(real,at).pct),wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
   }
@@ -5975,7 +5975,8 @@ function rallyResolve(actor,r,other,at,extra){
   }):{won:false,winner:null,results:[],defenders:[]};
   const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
   WORLD_RALLY.finish(r,at,result);
-  const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at):null;
+  const winRes=chain.won?(chain.results||[]).find(x=>x.uid===chain.winner&&x.won):null;   /* the winning line's standing heroes carry the plunder */
+  const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at,plunderCarry(winRes&&winRes.outcomes)):null;
   if(loot)result.loot=loot;
   for(const line of r.lines){
     const owner=other(line.uid);if(!owner)continue;
@@ -6774,21 +6775,28 @@ function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   return {atk:a,def:b,dimmed};
 }
 function shrineGive(u,n){ if(!(n>0)) return; const led=ensureLedger(u); led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(u,'shrine-tears',{tears:n}); }
-function cityPlunder(atk,def,drop,now){
-  if(!atk||!def||atk.id===def.id||def.isNpc||!Number.isFinite(drop)||drop<=0) return null;
-  const give=ensureAcad(atk), take=ensureAcad(def);
+/* Phil 7 Dec 22:50: "Let's use the same math as the tears, 5% of the heroes hp is carried back of each resource" - the attacking heroes
+   still standing after the won fight carry home 5 % of their max HP from EACH resource (the 4 minerals and Enemies' Tears), never more
+   than the defender has. Plunderer (War Shrine) raises the carry; the defender's Vault Guard locks that share of each pile. The hit
+   must still have damaged the wall (drop > 0: no plunder through a relocation grace). Was: half the wall % from each pile. */
+const PLUNDER_CARRY_HP_PCT=5;
+function plunderCarry(outcomes){ return (outcomes||[]).reduce((t,o)=>t+(o&&o.hp>0?Math.max(0,+o.maxHp||0):0),0); }
+function cityPlunder(atk,def,drop,now,carryHp){
+  if(!atk||!def||atk.id===def.id||def.isNpc||!Number.isFinite(drop)||drop<=0||!(carryHp>0)) return null;
+  const give=ensureAcad(atk), take=ensureAcad(def), la=ensureLedger(atk), ld=ensureLedger(def);
   give.res=give.res||{}; take.res=take.res||{};
   acadCollect(give,now); acadCollect(take,now);
+  const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
+  const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct'));   /* v1509: War Shrine Vault Guard */
+  const takeOf=stock=>Math.max(0,Math.min(carry,Math.floor(Math.round(stock*(100-lockedPct))/100)));
   const credit={}, debit={};
   for(const key of ACADEMY_ECON.RESOURCES){
-    const stock=Math.max(0,Math.floor(Number(take.res[key])||0));
-    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(ensureLedger(atk).shrine,'plunderPct')/100)*(1-Math.min(90,WAR_SHRINE.pct(ensureLedger(def).shrine,'vaultPct'))/100)));   /* v1509: + War Shrine Plunderer */
+    const stock=Math.max(0,Math.floor(Number(take.res[key])||0)), n=takeOf(stock);
     credit[key]=n; debit[key]=n?-n:0;
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
-  { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - same share as each mineral */
-    const la=ensureLedger(atk), ld=ensureLedger(def), stock=Math.max(0,ld.tears|0);
-    const n=Math.min(stock,Math.floor(stock*Math.min(drop,100)/200*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100)*(1-Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct'))/100)));
+  { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
+    const stock=Math.max(0,ld.tears|0), n=takeOf(stock);
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=Math.min(ECON_CAP.tears,(la.tears|0)+n); } }
   if(!Object.values(credit).some(n=>n>0)) return null;
@@ -12058,7 +12066,7 @@ async function api(req,res,url){
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
         const hit={drop:0}; let wallFell=null;
         if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
-        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt):null;
+        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut)):null;
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(wallDur(d).pct);
         const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Enemies' Tears + Shrine Flame */

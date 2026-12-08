@@ -33,7 +33,7 @@ const stocks=(db,a)=>db.users[a.id].led.acad.res;
     assert(r.token,JSON.stringify(r));const who={id:r.profile.id,token:r.token};
     await req('/api/ledger',who);people.push(who);
   }
-  const [a,b]=people, initial={iron:1000,crystal:899,silver:2,coal:250};
+  const [a,b]=people, initial={iron:200000,crystal:150000,silver:2,coal:250};
   await edit(db=>{for(const u of [db.users[a.id],db.users[b.id]]){
     u.created=Date.now()-864000000;u.beginnerBroken=true;u.led.px=9000000;u.led.gold=9000;u.led.gems=800;
     u.wallDur={pct:100,t:Date.now()+3600000};
@@ -48,19 +48,21 @@ const stocks=(db,a)=>db.users[a.id].led.acad.res;
     assert(m.ok,JSON.stringify(m));await waitUntil(m.arriveAt);return m;}
   const settle=(m,rid)=>req('/api/pvp/attack',a,{defId:b.id,marchId:m.marchId,requestId:rid});
   const m=await launch(1), p=await settle(m,'hit1');
-  const expected={iron:40,crystal:35,silver:0,coal:10};
+  const carry=p.loot&&p.loot.plunder&&p.loot.plunder.iron;
+  assert(carry>0&&carry<150000,'standing heroes carry 5% of their HP: '+JSON.stringify(p.loot));
+  const expected={iron:carry,crystal:carry,silver:2,coal:250,tears:0};
   assert(p.ok&&p.won&&p.replay,JSON.stringify(p).slice(0,250));assert.equal(p.wallPct,92);
-  assert.deepEqual(p.loot.plunder,expected,'an 8-point hit takes 4% of each mineral');
+  assert.deepEqual(p.loot.plunder,expected,'each resource takes the same carry, capped by what the base holds');
   assert.equal(p.loot.gold,0);assert.equal(p.loot.guildCoins,0,'v1508 Phil: a player castle pays only minerals');
   assert.deepEqual(await settle(m,'hit1'),p);
   assert.deepEqual(await settle(m,'hit1-late'),p,'different request id also replays the march receipt');
   const db=disk();
-  assert.deepEqual(stocks(db,a),expected);assert.deepEqual(stocks(db,b),{iron:960,crystal:864,silver:2,coal:240});
+  assert.deepEqual(stocks(db,a),{iron:carry,crystal:carry,silver:2,coal:250});assert.deepEqual(stocks(db,b),{iron:200000-carry,crystal:150000-carry,silver:0,coal:0});
   assert.equal(db.users[b.id].led.gold,9000);assert.equal(db.users[b.id].led.gems,800);
   assert.equal(db.users[a.id].led.gold,9000,'v1508: a player castle win pays no gold');
   for(const [u,sgn] of [[a,1],[b,-1]]){
     const tx=db.users[u.id].led.txs.filter(t=>t.src==='city-plunder');assert.equal(tx.length,1);
-    assert.deepEqual(tx[0].d,Object.fromEntries(resources.map(k=>[k,expected[k]?expected[k]*sgn:0])));
+    assert.deepEqual(tx[0].d,Object.fromEntries([...resources,'tears'].map(k=>[k,expected[k]?expected[k]*sgn:0])));
   }
   const out=(await req('/api/pvp/reports',a)).reports.find(r=>r.marchId===m.marchId);
   const lost=(await req('/api/pvp/reports',b)).reports.find(r=>r.marchId===m.marchId);
@@ -71,12 +73,12 @@ const stocks=(db,a)=>db.users[a.id].led.acad.res;
   });
   await waitUntil(m.homeAt);
   const m2=await launch(2), p2=await settle(m2,'hit2');
-  assert(p2.won,JSON.stringify(p2).slice(0,220));assert.deepEqual(p2.loot.plunder,{iron:38,crystal:34,silver:0,coal:9});
+  assert(p2.won,JSON.stringify(p2).slice(0,220));assert.deepEqual(p2.loot.plunder,{iron:carry,crystal:carry,silver:0,coal:0,tears:0},'wall damage no longer scales the plunder');
   await edit(db=>{db.users[a.id].witch.hp={};db.users[b.id].witch.hp={vael:0};});
   await waitUntil(m2.homeAt);
   const m3=await launch(3), p3=await settle(m3,'undefended');
   assert(p3.won&&p3.loot.undefended,JSON.stringify(p3).slice(0,220));
   assert.equal(p3.loot.plunder,undefined);
-  assert.deepEqual(stocks(disk(),b),{iron:922,crystal:830,silver:2,coal:231});
+  assert.deepEqual(stocks(disk(),b),{iron:200000-2*carry,crystal:150000-2*carry,silver:0,coal:0});
   console.log('Real castle plunder transfers, mails, retry/restart, repeat hit, gold exclusion and undefended gate pass');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(stop);

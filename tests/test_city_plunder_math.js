@@ -1,26 +1,36 @@
 'use strict';
+// Phil 7 Dec 2026: "Let's use the same math as the tears, 5% of the heroes hp is carried back of each resource" - the attacker's heroes
+// still standing carry home 5 % of their max HP from EACH resource (4 minerals + Enemies' Tears), capped by what the defender has.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync(process.argv[2]||'server.js','utf8');
-const a=src.indexOf('function cityPlunder('),b=src.indexOf('function commitWallGrace(',a);
-assert(a>=0&&b>a,'real castle attack must have a mineral-only plunder step');
+const a=src.indexOf('const PLUNDER_CARRY_HP_PCT='),b=src.indexOf('function commitWallGrace(',a);
+assert(a>=0&&b>a,'real castle attack must have a carry-based plunder step');
 const keys=['iron','crystal','silver','coal'],settled=[],tx=[];
+const shrine={plunderPct:0,vaultPct:0};
 const c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,
   acadCollect:(A,now)=>{settled.push(now);A.res.iron+=A.unbooked||0;A.unbooked=0;},
-  ledTx:(u,src,delta)=>tx.push({who:u.id,src,delta})});
+  ledTx:(u,src,delta)=>tx.push({who:u.id,src,delta}),
+  WAR_SHRINE:{pct:(s,k)=>s?(s[k]||0):0},ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7}});
 vm.runInContext(src.slice(a,b),c);
-const atk={id:'a',gold:77,gems:48,acad:{res:{iron:100,crystal:0,silver:0,coal:90}}};
-const def={id:'d',gold:55,gems:33,acad:{res:{iron:990,crystal:899,silver:2,coal:250},unbooked:10}};
+const atk={id:'a',gold:77,gems:48,acad:{res:{iron:100,crystal:0,silver:0,coal:90}},led:{tears:5}};
+const def={id:'d',gold:55,gems:33,acad:{res:{iron:990,crystal:899,silver:2,coal:250},unbooked:10},led:{tears:30}};
 const jsonify=o=>JSON.parse(JSON.stringify(o));
-assert.equal(c.cityPlunder(atk,def,0,1),null);
-assert.equal(c.cityPlunder(atk,{...def,isNpc:true},8,1),null);
+assert.equal(c.plunderCarry([{hp:0,maxHp:5000},{hp:10,maxHp:600},{hp:400,maxHp:400}]),1000,'only standing heroes carry (their max HP)');
+assert.equal(c.cityPlunder(atk,def,0,1,1000),null,'no wall damage, no plunder');
+assert.equal(c.cityPlunder(atk,def,8,1,0),null,'nobody standing, nothing carried');
+assert.equal(c.cityPlunder(atk,{...def,isNpc:true},8,1,1000),null);
 assert.equal(settled.length,0);
-assert.deepEqual(jsonify(c.cityPlunder(atk,def,8,6000)),{iron:40,crystal:35,silver:0,coal:10});
-assert.deepEqual(def.acad.res,{iron:960,crystal:864,silver:2,coal:240});
-assert.deepEqual(atk.acad.res,{iron:140,crystal:35,silver:0,coal:100});
+// 1,000 HP standing -> 50 of EACH resource, never more than the pile
+assert.deepEqual(jsonify(c.cityPlunder(atk,def,8,6000,1000)),{iron:50,crystal:50,silver:2,coal:50,tears:30});
+assert.deepEqual(def.acad.res,{iron:950,crystal:849,silver:0,coal:200});
+assert.deepEqual(atk.acad.res,{iron:150,crystal:50,silver:2,coal:140});
+assert.equal(def.led.tears,0); assert.equal(atk.led.tears,35);
 assert.deepEqual(settled,[6000,6000]);
-assert.deepEqual(jsonify(tx),[{who:'a',src:'city-plunder',delta:{iron:40,crystal:35,silver:0,coal:10}},
-  {who:'d',src:'city-plunder',delta:{iron:-40,crystal:-35,silver:0,coal:-10}}]);
-assert.deepEqual(jsonify(c.cityPlunder(atk,def,8,6001)),{iron:38,crystal:34,silver:0,coal:9});
+assert.deepEqual(jsonify(tx),[{who:'a',src:'city-plunder',delta:{iron:50,crystal:50,silver:2,coal:50,tears:30}},
+  {who:'d',src:'city-plunder',delta:{iron:-50,crystal:-50,silver:-2,coal:-50,tears:-30}}]);
+// War Shrine: Plunderer +20 % carry, defender's Vault Guard locks 90 % of each pile
+atk.led.shrine={plunderPct:20}; def.led.shrine={vaultPct:90};
+assert.deepEqual(jsonify(c.cityPlunder(atk,def,8,6001,1000)),{iron:60,crystal:60,silver:0,coal:20,tears:0});
 assert.deepEqual([atk.gold,atk.gems,def.gold,def.gems],[77,48,55,33]);
 assert(keys.every(k=>def.acad.res[k]>=0));
-console.log('City plunder transfers the right fraction of each accrued mineral and leaves gold and diamonds alone');
+console.log('City plunder: standing heroes carry 5% of their HP from each resource; gold and diamonds untouched');
