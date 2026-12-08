@@ -10163,6 +10163,7 @@ async function api(req,res,url){
      spend Enemies' Tears. World Map only - the effects are wired in campaignHeroSpec (opt.shrine), patronMarchMs, the mine haul and
      gather time, attackCap, wallHit / wallRegenRate / cityPlunder and shrineSettle. */
   if(p==='/api/shrine' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
+    { const _pl=ledPlayerLevel(ensureLedger(me)); if(!isDev(me)&&_pl<WAR_SHRINE.UNLOCK_LEVEL) return send(res,200,{ok:true,locked:true,unlockLevel:WAR_SHRINE.UNLOCK_LEVEL,playerLevel:_pl}); }   /* Phil 7 Dec: opens at commander 65 */
     const s0=WAR_SHRINE.norm(JSON.parse(JSON.stringify(ensureLedger(me).shrine||null))), from=s0.day||'new'; let trickled=0;
     if(!s0.day||WAR_SHRINE.trickle(s0,nyDayKey())>0){   /* the daily trickle is owed: pay it once per game day, saved before the reply */
       const out=durableCommit(me,me.id+':shrinetrickle:'+from+':'+nyDayKey(),(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.trickle(s,nyDayKey());
@@ -10173,6 +10174,7 @@ async function api(req,res,url){
   if((p==='/api/shrine/learn'||p==='/api/shrine/repick') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const repick=p==='/api/shrine/repick', node=String(b.node||'').slice(0,24), cls=String(b.cls||'').slice(0,12);
+    if(!isDev(me)&&ledPlayerLevel(ensureLedger(me))<WAR_SHRINE.UNLOCK_LEVEL) return send(res,400,{ok:false,error:'The War Shrine opens at commander level 65.'});
     const out=durableCommit(me,me.id+':shrine'+(repick?'re':'')+':'+reqId,(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.BY_ID[node];
       if(repick){
         if(!n||!n.cls||!WAR_SHRINE.rank(s,node)) return {ok:false,error:'No such Shrine upgrade.'};

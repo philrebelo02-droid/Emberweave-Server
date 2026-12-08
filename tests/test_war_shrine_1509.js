@@ -77,6 +77,10 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   const a={id:r.profile.id,token:r.token}; await req('/api/ledger',a);
   // 3. GET: tree + an empty shrine; the first visit starts the trickle
   let g=await req('/api/shrine',a);
+  ok(g.locked&&g.unlockLevel===65&&!g.tree,'the War Shrine is locked below commander level 65');
+  { const l=await req('/api/shrine/learn',a,{node:'w_might_1',requestId:'early'}); ok(!l.ok&&/commander level 65/.test(l.error),'buying is refused below commander 65'); }
+  await edit(db=>{db.users[a.id].led.px=1e12;});
+  g=await req('/api/shrine',a);
   ok(g.ok&&g.tree&&g.tree.nodes.length===W.NODES.length&&g.shrine.total===0&&g.tears===0,'GET /api/shrine sends the tree, no ranks, 0 Tears');
   await sleep(500); { const sh=disk().users[a.id].led.shrine; ok(sh&&sh.day&&sh.day.length===10,'the first visit saves the trickle day ('+JSON.stringify(sh)+')'); }
   await edit(db=>{const L=db.users[a.id].led; L.tears=100000; L.shrine.day='2026-01-01';});

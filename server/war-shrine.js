@@ -13,6 +13,7 @@
 const CLASSES = Object.freeze(['Tank', 'Bruiser', 'Assassin', 'Mage', 'Marksman', 'Support']);
 const PATHS = Object.freeze(['farming', 'war', 'utility']);   // Phil 7 Dec 22:00: "Farming, War, Utility are 3 different ones"
 const ROWS = 24, COLS = 3, BANDS = 8, ROW_GATE = 5;
+const UNLOCK_LEVEL = 65;   // Phil 7 Dec 22:35: "this war sanctuary doesn't open until commander 65"
 /* Cost of one rank on row r: RANK_BASE x RANK_GROWTH^(r-1), rounded to a tidy number. Forks cost FORK_MUL ranks of their row,
    the signature SIG_MUL. Sized so the cheapest way to the bottom of ONE tree is ~3M Tears = about a year for an active player
    (~8k Tears a day from fights + the Shrine's own trickle), and all three bottoms take about three years. */
@@ -173,10 +174,10 @@ function view(s, now) {
   return { r: { ...s.r }, cls: { ...s.cls }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s),
     spent: Object.fromEntries(PATHS.map(p => [p, pathSpent(s, p)])) };
 }
-const TREE = Object.freeze({ classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS, rowGate: ROW_GATE, rowCost: ROW_COST,
+const TREE = Object.freeze({ unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS, rowGate: ROW_GATE, rowCost: ROW_COST,
   forkMul: FORK_MUL, keyMul: KEY_MUL, sigMul: SIG_MUL, repickCost: REPICK_COST, nodes: NODES, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
   trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT });
 
-module.exports = { CLASSES, NODES, BY_ID, PATHS, TREE, ROWS, COLS, BANDS, ROW_GATE, ROW_COST, FORK_MUL, KEY_MUL, SIG_MUL, REPICK_COST,
+module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, PATHS, TREE, ROWS, COLS, BANDS, ROW_GATE, ROW_COST, FORK_MUL, KEY_MUL, SIG_MUL, REPICK_COST,
   DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost, rowGate, whyNot, learn, dimmed,
   fightAdd, pct, hasBreach, tearsForHp, TEARS_HP_PCT, trickle, view };
