@@ -25,17 +25,23 @@ function cellOf(x, y) { return { cx: GEO.anchorX(x), cy: GEO.anchorY(y) }; }
 function dist(a, b) { const p = cellOf(a.x, a.y), q = cellOf(b.x, b.y); return Math.abs(p.cx - q.cx) + Math.abs(p.cy - q.cy); }
 function inArea(emb, x, y) { return !!emb && dist(emb, { x, y }) <= radius(emb.level); }
 function norm(g) { if (!g.buildings || typeof g.buildings !== 'object') g.buildings = {}; for (const k of Object.keys(g.buildings)) if (!KINDS[k]) delete g.buildings[k]; return g.buildings; }
-function keysOf(b) { return LOC.footKeys(b.x, b.y); }
-function open(x, y) { return LOC.footprint(x, y).every(([cx, cy]) => LOC.REALM.isOpen(cx, cy) && !LOC.coreCell(cx, cy)); }
+/* Phil 8 Dec 13:40: "the embassy seems large so instead go ahead and make it take up 3x3 space" -> the Embassy holds the 3x3 squares
+   around its centre square; the small buildings hold one square. */
+function cellsOf(kind, x, y) { if (kind !== 'embassy') return LOC.footprint(x, y);
+  const cx = GEO.anchorX(x), cy = GEO.anchorY(y), out = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) out.push([cx + dx, cy + dy]); return out; }
+function keysAt(kind, x, y) { return cellsOf(kind, x, y).map(c => c[0] + ',' + c[1]); }
+function keysOf(b, kind) { return keysAt(kind, b.x, b.y); }
+function open(kind, x, y) { return cellsOf(kind, x, y).every(([cx, cy]) => LOC.REALM.isOpen(cx, cy) && !LOC.coreCell(cx, cy)); }
 
 /* Can guild `g` (level gLevel) put `kind` at (x, y)? blocked = taken cell keys (castles, mines, other buildings); others = the
    other guilds' Embassies. Returns null when allowed, else a short reason code. */
 function whyNot(g, gLevel, kind, x, y, blocked, others) {
   if (!KINDS[kind]) return 'kind';
   if ((gLevel | 0) < OPEN_GUILD_LEVEL) return 'guild-level';
-  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100 || !open(x, y)) return 'square';
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100 || !open(kind, x, y)) return 'square';
   const b = norm(g), own = b[kind];
-  if (LOC.footBlocked(blocked, x, y) && !(own && keysOf(own).every(k => LOC.footKeys(x, y).includes(k)))) return 'taken';
+  { const mineNow = new Set(own ? keysOf(own, kind) : []);   // moving: the building's own squares do not block it
+    if (keysAt(kind, x, y).some(k => blocked && blocked.has(k) && !mineNow.has(k))) return 'taken'; }
   if (kind === 'embassy') {
     const lv = own ? own.level : 1;
     for (const e of others || []) if (dist(e, { x, y }) <= radius(e.level) + radius(lv)) return 'overlap';
@@ -54,7 +60,7 @@ function place(g, kind, x, y, by, now) {
 /* cell keys every guild building holds (so castles, teleports and other buildings keep off them) */
 function blockedKeys(guilds) {
   const out = new Set();
-  for (const g of Object.values(guilds || {})) if (g && g.buildings) for (const b of Object.values(g.buildings)) if (b) for (const k of keysOf(b)) out.add(k);
+  for (const g of Object.values(guilds || {})) if (g && g.buildings) for (const [kind, b] of Object.entries(g.buildings)) if (b && KINDS[kind]) for (const k of keysOf(b, kind)) out.add(k);
   return out;
 }
 /* what the World Map draws: every placed building with its guild, and each Embassy's area */
@@ -141,4 +147,4 @@ function embassyUpgrade(g, gLevel, now) {   // what the next Embassy level costs
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

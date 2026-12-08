@@ -64,6 +64,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   const spots={technology:[2,1],bloodbanner:[-2,1],infirmary:[1,-2],quarry:[-1,-2],storehouse:[0,2]};
   for(const [k,[dx,dy]] of Object.entries(spots)){ r=await place(L,k,dx,dy); ok(r.data.ok,'the leader places '+GB.KINDS[k].name,r.data); }
   r=await place(L,'quarry',0,0); ok(r.data.code==='taken','not on another guild building',r.data);
+  r=await place(L,'quarry',1,1); ok(r.data.code==='taken','the Embassy holds 3x3 squares (Phil 8 Dec): not on its corner square',r.data);
+  ok(GB.keysAt('embassy',E.x,E.y).length===9&&GB.keysAt('quarry',E.x,E.y).length===1,'Embassy 3x3, small buildings 1 square');
   r=await place(L,'quarry',-1,-3); ok(r.data.ok,'placing again moves a building',r.data);
   // every player's map gets them, with the area
   const c=await req('/api/world/cities?tiles='+'0_0',M); const gbs=c.data.guildBuildings||[];

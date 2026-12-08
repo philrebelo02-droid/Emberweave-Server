@@ -1013,7 +1013,8 @@
 #wzoneInner .wnode.gbld{width:var(--wm-hit);height:var(--wm-hit)}
 #wzoneInner .wnode.mine.gmine .wm-mine-spr{filter:drop-shadow(0 0 3px #ffd45e) drop-shadow(0 0 6px rgba(255,212,94,.8)) !important}
 #wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;bottom:calc(50% - var(--wm-sq)*0.05);transform:translateX(-50%);width:calc(var(--wm-sq)*2.2);height:auto;pointer-events:none}
-#wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*3.4)}
+#wzoneInner .wnode.gbld.gbEmb{width:calc(var(--wm-sq)*3);height:calc(var(--wm-sq)*3)}   /* v1510 (Phil 8 Dec): the Embassy holds 3x3 squares */
+#wzoneInner .wnode.gbld.gbEmb .gb-spr{width:calc(var(--wm-sq)*3);bottom:0}
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .nl{font-size:.82em}
 #wzoneInner .wnode.gbld:not(.gbEmb) .wlab .gbGuild{display:none}
   .wnode .castle-spr{display:block;margin:0 auto;object-fit:contain;}
