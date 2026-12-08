@@ -122,6 +122,9 @@ const TREES = {
 const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'crit', 'atkApPct', 'hpPct', 'mine:hpPct', 'mine:atkAp',
   'tearsPct', 'haulPct', 'gatherPct', 'doubleHaulPct', 'vaultPct', 'trickleAdd', 'marchPct', 'wallTakenPct', 'wallDmgPct', 'regenPct',
   'wallPct', 'plunderPct', 'attacks', 'breach', 'repairCostPct', 'returnMarchPct',
+  /* stage 2b (8 Dec): marches, Group Attacks, walls, defence, Tears */
+  'mineMarchPct', 'guildMarchPct', 'groupMarchPct', 'firstMarchPct', 'mineMarches', 'groupGatherPct', 'groupSlots', 'freeRepairMin', 'moat',
+  'lastGate', 'tearsDefPct', 'shrineWard', 'tearsVaultPct', 'spikedPct', 'counterPct', 'tearsGroupPct', 'peaceCdH', 'trickleDays', 'trickleMulPct',
   /* stage 2 (8 Dec): fight keys - server.js campaignHeroSpec adds them through fightRatings; group: / def: through shrineCtx */
   'pierce', 'lifesteal', 'block', 'dodge', 'ccRes', 'haste', 'aspd', 'critDmg', 'startEnergy', 'energyRegen', 'dmgTaken', 'ability',
   'enemyCrit', 'pvp:dmgTaken', 'group:atkApPct', 'group:hpPct', 'def:hpPct']));
@@ -262,9 +265,9 @@ function tearsForHp(sumMaxHp, myLv, foeLv) { return Math.max(0, Math.round((+sum
 function trickle(s, today) {
   if (!s.day) { s.day = today; return 0; }
   if (s.day >= today) return 0;
-  const days = Math.min(TRICKLE_MAX_DAYS, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(s.day + 'T00:00:00Z')) / 864e5));
+  const days = Math.min(TRICKLE_MAX_DAYS + Math.floor(pct(s, 'trickleDays') + 1e-9), Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(s.day + 'T00:00:00Z')) / 864e5));
   s.day = today;
-  return Math.max(0, days) * Math.round(TRICKLE_BASE + pct(s, 'trickleAdd'));
+  return Math.max(0, days) * Math.round((TRICKLE_BASE + pct(s, 'trickleAdd')) * (1 + pct(s, 'trickleMulPct') / 100));   /* Tear Lantern banks more days; Tearwarden +10 % */
 }
 function view(s, now) {
   return { r: { ...s.r }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s),

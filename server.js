@@ -5967,20 +5967,31 @@ function rallyResolve(actor,r,other,at,extra){
   const host=simHost();if(!host)return rallyErr('battle');
   const eligible=r.lines.filter(line=>line.uid===r.starterId&&other(line.uid)?.guildId===r.guildId);
   const def=actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)?rallyDefenders(r,actor,other,host,at):null;
+  const castleU=def&&!def.site&&!def.bot?other(r.target.id):null;   /* v1509: the castle owner (War Shrine defence perks + Tears) */
   const chain=def?WORLD_RALLY.fightLines(eligible,def.snaps,(line,foe)=>{
     const u=other(line.uid);
-    const snaps=rallyAttackSnaps(line,r,u,host,at);
+    let snaps=rallyAttackSnaps(line,r,u,host,at);
     if(!snaps.some(s=>s.hp>0)) return {won:false,defenders:foe,skipped:true,outcomes:[]};
+    if(castleU) snaps=shrineSpikes(castleU,snaps,at);   /* v1509: War Shrine Spiked Walls */
     if(!foe.length) return {won:true,defenders:[],outcomes:[],undefended:true};
     const seed=(r.seed+eligible.indexOf(line))>>>0, fight=host.auto(snaps,foe,seed);
     let d;
     try{d=JSON.parse(fight.digest);}catch(_){}
     if(!d||!Array.isArray(d.u)||d.won!==fight.won) throw Error('Incomplete Group Attack battle result');
     const losses=rallyBattleOutcome(foe,d,'enemy'), outcomes=rallyBattleOutcome(snaps,d,'ally');
+    if(castleU&&!fight.won) shrineCounter(castleU,outcomes,at);   /* v1509: War Shrine Counterstrike */
+    const killed=foe.reduce((t,s,i)=>t+(s.hp>0&&!(losses[i].hp>0)?Math.max(0,+s.maxHp||0):0),0), lost=outcomes.reduce((t,o,i)=>t+(snaps[i].hp>0&&!(o.hp>0)?Math.max(0,+o.maxHp||0):0),0);
     const defenders=foe.map((s,i)=>({...s,hp:losses[i].hp,worldEntryHpCap:losses[i].hp})).filter(s=>s.hp>0);
-    return {won:fight.won,defenders,outcomes,entrySnaps:snaps,game:{v:2,seed,mineSnap:snaps,foe,won:fight.won,engine:host.buildVersion||null}};
+    return {won:fight.won,defenders,outcomes,entrySnaps:snaps,killed,lost,game:{v:2,seed,mineSnap:snaps,foe,won:fight.won,engine:host.buildVersion||null}};
   }):{won:false,winner:null,results:[],defenders:[]};
   const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
+  if(castleU&&!castleU.isNpc){ /* v1509 War Shrine: Group Attacks pay Enemies' Tears like a castle attack - each line earns 5 % of the HP it
+       killed (+ Tear Harvest, Tearwarden, Grief Harvest); the castle owner earns for the attackers killed (+ Tear Toll) */
+    const ld=ledPlayerLevel(ensureLedger(castleU)), sd=shrineOf(castleU); let defT=0; result.tears={};
+    for(const f of chain.results||[]){ const u=other(f.uid); if(!u) continue; const la=ledPlayerLevel(ensureLedger(u)), su=shrineOf(u);
+      const a=Math.round(WAR_SHRINE.tearsForHp(f.killed||0,la,ld)*(1+(WAR_SHRINE.pct(su,'tearsPct',at)+WAR_SHRINE.pct(su,'tearsGroupPct',at))/100));
+      if(a>0){ shrineGive(u,a); result.tears[f.uid]=a; } defT+=WAR_SHRINE.tearsForHp(f.lost||0,ld,la); }
+    defT=Math.round(defT*(1+(WAR_SHRINE.pct(sd,'tearsPct',at)+WAR_SHRINE.pct(sd,'tearsDefPct',at))/100)); if(defT>0){ shrineGive(castleU,defT); result.tears.def=defT; } }
   WORLD_RALLY.finish(r,at,result);
   const winRes=chain.won?(chain.results||[]).find(x=>x.uid===chain.winner&&x.won):null;   /* the winning line's standing heroes carry the plunder */
   const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at,plunderCarry(winRes&&winRes.outcomes)):null;
@@ -6720,7 +6731,7 @@ function wallFreeRepair(u,now=Date.now()){
   if(view.fullInMs===0) return {ok:false,code:'full',error:'Your wall is at full strength.',wall:view};
   const w=wallDur(u,now);
   w.pct=Math.min(100,w.pct+WALL_DUR.freeRepairPct);
-  u.wallFreeAt=now+WALL_DUR.freeRepairCooldownMs;
+  u.wallFreeAt=now+Math.max(60000,WALL_DUR.freeRepairCooldownMs-Math.round(WAR_SHRINE.pct(shrineOf(u),'freeRepairMin',now)*60000));   /* v1509: War Shrine Free Mason */
   return {ok:true,wall:wallView(u,now),ledger:ledgerView(u)};
 }
 const WALL_GRACE_MS=3600000, WALL_RECENT_MS=5*60000;
@@ -6753,7 +6764,10 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
   if(hit) hit.drop=0;
   if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
   const w=wallDur(d,now);
-  const drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus)*((hit&&hit.mult)||1)*(1-WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')/100));   /* v1509: War Shrine Breach (attacker) / Iron Gates (defender) */
+  let drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus)*((hit&&hit.mult)||1)*(1-WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')/100));
+  { const sd=shrineOf(d), moat=Math.min(1,WAR_SHRINE.pct(sd,'moat',now)), dk=nyDayKey(now);   /* v1509: War Shrine Moat - the first hit of the game day does half (a fifth of that per level) */
+    if(moat>0&&drop>0&&sd.moatDay!==dk){ sd.moatDay=dk; drop*=1-0.5*moat; }
+    const lg=WAR_SHRINE.pct(sd,'lastGate',now); if(lg>0&&w.pct>lg) drop=Math.min(drop,w.pct-lg); }   /* v1509: War Shrine Last Gate */   /* v1509: War Shrine Breach (attacker) / Iron Gates (defender) */
   w.pct=Math.max(0,w.pct-drop);
   if(hit) hit.drop=drop;   // capture the actual drop before relocation resets durability
   if(w.pct>0) return null;
@@ -6766,6 +6780,12 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
 // The World Map settlement planner commits both sides and the march receipt atomically.
 /* v1509 War Shrine Breach: the first won castle hit of the game day does double wall damage. */
 function shrineBreach(u,now){ const s=shrineOf(u), m=1+WAR_SHRINE.pct(s,'wallDmgPct',now)/100; if(!WAR_SHRINE.hasBreach(s)) return m; const dk=nyDayKey(now); if(s.breachDay===dk) return m; s.breachDay=dk; return 2*m; }   /* v1509: Siegecraft / Battering Ram (% castle damage) x Breach */
+/* v1509 War Shrine castle defence: Spiked Walls - attacking heroes enter the fight a share of max HP lower (never below 1);
+   Counterstrike - attackers who fail lose that share of max HP more after the fight. d = the castle owner. */
+function shrineSpikes(d,snaps,now){ const sp=d&&!d.isNpc?WAR_SHRINE.pct(shrineOf(d),'spikedPct',now):0; if(!(sp>0)) return snaps;
+  return snaps.map(s=>{ if(!(s.hp>0)) return s; const hp=Math.max(1,Math.round(s.hp-(+s.maxHp||0)*sp/100)); return {...s,hp,worldEntryHpCap:hp}; }); }
+function shrineCounter(d,out,now){ const cs=d&&!d.isNpc?WAR_SHRINE.pct(shrineOf(d),'counterPct',now):0; if(!(cs>0)) return out;
+  for(const o of out||[]) if(o&&o.hp>0) o.hp=Math.max(0,Math.round(o.hp-(+o.maxHp||0)*cs/100)); return out; }
 /* v1509 War Shrine settle for a player castle fight. Phil: "You get the tears when you kill enemy heroes" / "Enemies tears should be 5% of
    all the heroes defeated hp added up": 5 % of the summed full HP of the enemy heroes you defeated (a stronger enemy has more HP, so it
    pays more). The attacker earns for defenders killed, the castle owner for attackers killed. Shrine Flame: a lost defence that
@@ -6777,8 +6797,9 @@ function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   const la=ledPlayerLevel(ensureLedger(atk)), ld=ledPlayerLevel(ensureLedger(def));   /* Phil 7 Dec: same level 100 %, -5 % a level below you, +10 % a level above */
   let a=WAR_SHRINE.tearsForHp(fallen(k.bOut),la,ld), b=WAR_SHRINE.tearsForHp(fallen(k.aOut),ld,la);
   const sa=shrineOf(atk), sd=shrineOf(def); let dimmed=false;
-  a=Math.round(a*(1+WAR_SHRINE.pct(sa,'tearsPct',now)/100)); b=Math.round(b*(1+WAR_SHRINE.pct(sd,'tearsPct',now)/100));   /* Farming: Tear Harvest */
-  if(won&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }
+  a=Math.round(a*(1+WAR_SHRINE.pct(sa,'tearsPct',now)/100)); b=Math.round(b*(1+(WAR_SHRINE.pct(sd,'tearsPct',now)+WAR_SHRINE.pct(sd,'tearsDefPct',now))/100));   /* + Tear Toll (castle defence) */   /* Farming: Tear Harvest */
+  const warded=WAR_SHRINE.pct(sd,'shrineWard',now)>=1&&(+sd.dimAt||0)>now-3*864e5;   /* v1509: War Shrine Shrine Ward - never dimmed twice in 3 days */
+  if(won&&!warded&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; sd.dimAt=now; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }
   if(won) sa.dimUntil=0; else sd.dimUntil=0;
   shrineGive(atk,a); shrineGive(def,b);
   return {atk:a,def:b,dimmed};
@@ -6806,7 +6827,8 @@ function cityPlunder(atk,def,drop,now,carryHp){
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
-    const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,takeOf(stock));   /* never take Tears the attacker cannot hold */
+    const tLock=Math.min(90,lockedPct+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct'));   /* v1509: War Shrine Tear Vault */
+    const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,Math.max(0,Math.min(carry,Math.floor(Math.round(stock*(100-tLock))/100))));   /* never take Tears the attacker cannot hold */
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=(la.tears|0)+n; } }
   if(!Object.values(credit).some(n=>n>0)) return null;
@@ -10443,7 +10465,7 @@ async function api(req,res,url){
       const now=Date.now(); if((+me.shieldUntil||0)>now) return {ok:false,error:'A shield is already active.'};
       if((me.worldCityMarches||[]).some(m=>m&&!m.resolved&&(+m.homeAt||0)>now)) return {ok:false,error:'Your army is still out - a shield cannot go up while you are attacking.'};   /* v1085 (scan 6 #6): attack, then shield against the retaliation */
       if((me.shields|0)<1) return {ok:false,error:'You have no protection shields.'};
-      me.shields=(me.shields|0)-1; me.shieldUntil=now+SHIELD_MS; ledTx(me,'shield:activate',{shields:-1});
+      me.shields=(me.shields|0)-1; me.shieldUntil=now+SHIELD_MS+Math.round(WAR_SHRINE.pct(shrineOf(me),'peaceCdH',now)*3600000); ledTx(me,'shield:activate',{shields:-1});   /* v1509: War Shrine Peace Pact (+2 h) */
       writeDB(); return {ok:true, shields:me.shields, shieldUntil:me.shieldUntil, ledger:ledgerView(me)};
     });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
@@ -12044,6 +12066,7 @@ async function api(req,res,url){
           });
           bSnaps=cap(bSnaps.slice(0,defOwned.length),defWitch).concat(bSnaps.slice(defOwned.length).map((s,i)=>cap([s],garrison[i].w)[0]));   /* v1097: an ally's hero enters at its owner's HP */
           if(!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+          aSnaps=shrineSpikes(d,aSnaps,battleAt);   /* v1509: War Shrine Spiked Walls */
           const fight=host.auto(aSnaps,bSnaps,seed);
           let digest;
           try{ digest=JSON.parse(fight.digest); }catch(e){ return {ok:false,error:'City battle result was incomplete.'}; }
@@ -12054,6 +12077,7 @@ async function api(req,res,url){
             return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
           });
           const aOut=outcomes(aSnaps,'ally'),bOut=outcomes(bSnaps,'enemy');
+          if(!fight.won) shrineCounter(d,aOut,battleAt);   /* v1509: War Shrine Counterstrike */
           shrineKills={aOut,bOut,bOwners:defOwned.map(()=>d).concat(garrison.map(g=>g.o))};   /* v1509 War Shrine: who killed whom */
           won=fight.won;
           if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,aOut,ids);
