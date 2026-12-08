@@ -38,10 +38,11 @@ const BAND = {
     : [{ k: 'golden', c: 0, fork: true, fx: [['doubleHaulPct', 2]] }, { k: 'harvest', c: 2, fork: true, fx: [['tearsPct', 3]] }]
   ],
   /* Phil 7 Dec 22:15: "For the war tab, pair up tanks and bruisers, mages and support, assasins and marksman for stat upgrades" -
-     the three columns ARE the three pairs (no class pick in War): left Tank + Bruiser, middle Mage + Support, right Assassin + Marksman. */
+     Phil 22:25: "They should give attack damage+ ability power" - each pair's damage upgrade gives AD and AP.
+   the three columns ARE the three pairs (no class pick in War): left Tank + Bruiser, middle Mage + Support, right Assassin + Marksman. */
   war: b => [
-    [{ k: 'might', c: 0, ranks: 3, for: TB, fx: [['atk', 2 + b]] }, { k: 'arcana', c: 1, ranks: 3, for: MS, fx: [['ap', 2 + b]] },
-     { k: 'fang', c: 2, ranks: 3, for: AM, fx: [['atk', 2 + b]] }],
+    [{ k: 'might', c: 0, ranks: 3, for: TB, fx: [['atk', 2 + b], ['ap', 2 + b]] }, { k: 'arcana', c: 1, ranks: 3, for: MS, fx: [['atk', 2 + b], ['ap', 2 + b]] },
+     { k: 'fang', c: 2, ranks: 3, for: AM, fx: [['atk', 2 + b], ['ap', 2 + b]] }],
     [{ k: 'bulwark', c: 0, ranks: 3, for: TB, fx: [['hp', 20 + 10 * b], ['armor', 2 + b]] },
      { k: 'ward', c: 1, ranks: 3, for: MS, fx: [['hp', 20 + 10 * b], ['mr', 2 + b]] },
      { k: 'precision', c: 2, ranks: 3, for: AM, fx: [['hp', 20 + 10 * b], ['crit', 2 + b]] }],

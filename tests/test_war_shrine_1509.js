@@ -38,7 +38,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
     spent+=W.nextCost(sig); ok(spent>2.5e6&&spent<3.5e6,'the cheapest way to the bottom of one tree is ~3M Tears, about a year ('+spent+')'); }
   const s=W.fresh(); s.r.w_might_1=3; s.r.w_arcana_1=2;
   const br=W.fightAdd(s,'Bruiser','pvp'), tk=W.fightAdd(s,'Tank','pvp'), mg=W.fightAdd(s,'Mage','mine'), sp=W.fightAdd(s,'Support','pvp'), as0=W.fightAdd(s,'Assassin','pvp');
-  ok(br.atk===9&&tk.atk===9&&mg.ap===6&&sp.ap===6&&as0.atk===0&&as0.ap===0&&br.ap===0,'War pairs: Might feeds Tanks + Bruisers, Arcana Mages + Supports, not Assassins');
+  ok(br.atk===9&&br.ap===9&&tk.atk===9&&mg.ap===6&&mg.atk===6&&sp.ap===6&&as0.atk===0&&as0.ap===0,'War pairs: Might gives Tanks + Bruisers AD and AP, Arcana Mages + Supports AD and AP, not Assassins');
   s.r.w_precision_1=2; ok(W.fightAdd(s,'Marksman','pvp').crit===6&&W.fightAdd(s,'Assassin','pvp').hp===60&&W.fightAdd(s,'Mage','pvp').crit===0,'Precision: Assassins + Marksmen get crit and HP');
   ok(W.NODES.filter(n=>n.path==='war').every(n=>!n.cls),'War needs no class pick');
   s.r.f_breaker_1=2; s.cls.f_breaker_1='Assassin';
