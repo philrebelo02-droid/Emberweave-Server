@@ -26,7 +26,10 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
   await (S.touch?pg.tap('#wall>[data-nav="world"]',{timeout:10000}):pg.click('#wall>[data-nav="world"]',{timeout:10000}));
   await pg.waitForFunction(()=>state==='world'&&document.getElementById('wzone')&&document.getElementById('worldPictureMaster'),null,{timeout:60000});
   await H.wait(1500); await H.prep(pg); }
-async function centre(pg,E){ await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y),[E.x,E.y]); await H.wait(2500);
+async function centre(pg,E,steps){ await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y),[E.x,E.y]); await H.wait(1500);
+  /* closer than the pieces' first zoom: the buildings and castles big enough to see (steps more zoom-in presses, then back on the Embassy) */
+  for(let i=0;i<(steps==null?3:steps);i++){ await pg.evaluate(()=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z); worldZoom=Math.min(b.max,worldZoom*1.45); applyWorldZoom(); }); await H.wait(300); }
+  await pg.evaluate(([x,y])=>{ const z=document.getElementById('wzone'); z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[E.x,E.y]); await H.wait(2500);
   await pg.waitForFunction(()=>document.querySelectorAll('#wzoneInner .wnode.gbld').length>0,null,{timeout:30000}).catch(()=>{});
   await pg.waitForFunction(()=>[...document.querySelectorAll('#wzoneInner .wnode.gbld img')].every(i=>i.complete),null,{timeout:30000}).catch(()=>{});
   await H.wait(1200); }
@@ -56,7 +59,7 @@ const look=pg=>pg.evaluate(()=>{ const V={w:innerWidth,h:innerHeight}, onScr=r=>
       C.ok(v.buildings.length>=5&&v.buildings.every(b=>b.loaded)&&v.area>0&&v.castles>=4,S.tag+' the Embassy and its buildings are drawn with their art, the guild area and castles around them',{...v,shot:s1});
       if(k==='desktop'){
         /* one zoom step out: the whole guild area */
-        await pg.click('#wzOut').catch(()=>{}); await H.wait(2500); v=await look(pg); const s2=await shot(pg,S.tag+' Embassy area zoomed out');
+        await centre(pg,E,0); v=await look(pg); const s2=await shot(pg,S.tag+' Embassy area zoomed out');
         C.ok(v.area>0,S.tag+' zoomed out one step: the whole guild area',{...v,shot:s2});
         /* place the Guild Storehouse live: Embassy panel button > tap on the map > confirm */
         await centre(pg,E);
