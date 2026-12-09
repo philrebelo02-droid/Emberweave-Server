@@ -35,7 +35,7 @@ ok(/WAR_SHRINE\.pct\(shrineOf\(me\),'credPct',now\)/.test(srv)&&/L\.credFrac=/.t
   let frac=0, tot=0; for(let i=0;i<5;i++){ let cr=GB.credentialsFor(1); const x=cr*45/100+frac, w=Math.floor(x+1e-9); frac=Math.round((x-w)*1000)/1000; cr+=w; tot+=cr; }
   ok(tot===7,'with +45%, five 1-credential hauls pay 7 credentials, not 5'); }
 // 4. the town has the War Shrine button and the screen
-ok(/\{nav:'shrine',\s+label:'War Shrine'[^}]*shrine:true, \.\.\.lk\(65\)\}/.test(html),'the town has a War Shrine plate (locked until commander 65)');
+ok(/\{nav:'shrine',\s+label:t\('shrine\.title'\)[^}]*shrine:true, \.\.\.lk\(65\)\}/.test(html)&&JSON.parse(fs.readFileSync(path.join(root,'lang','en.json'),'utf8'))['shrine.title']==='War Shrine','the town has a War Shrine plate (locked until commander 65; v1511: named in the player\'s language)');
 ok(/else if\(h\.shrine&&clickable\)\{ hit\.onclick=\(\)=>openShrine\(\); \}/.test(html)&&/async function openShrine\(\)\{/.test(html),'tapping it opens the War Shrine screen');
 ok(/api\('\/api\/shrine','GET'\)/.test(html)&&/api\('\/api\/shrine\/learn','POST',\{node:id,requestId:uid8\(\)\}\)/.test(html),'the screen reads the Shrine and buys through the server');
 ok(fs.existsSync(path.join(root,'assets','img','ui','enemies-tears-64.png')),'the Tears of Blood icon ships with the game');

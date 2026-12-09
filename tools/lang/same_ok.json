@@ -183,7 +183,18 @@
   "aff.bruiser_t",
   "aff.chart_classes",
   "swarm.skill_kind_bolt",
-  "swarm.skill_kind_ward"
+  "swarm.skill_kind_ward",
+  "aff.nature_t",
+  "forge.quality_orange",
+  "hero.tab_talents",
+  "mail.comp_tag",
+  "mine.f_type",
+  "patron.base",
+  "skyfall.tier_participant",
+  "swarm.pause",
+  "talent.tier_pts",
+  "rally.minutes",
+  "skyreward.champion"
  ],
  "de": [
   "arena.league_bronze",
@@ -296,7 +307,16 @@
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
   "bb.track_veteran_short",
-  "patch.update"
+  "patch.update",
+  "aff.neutral_t",
+  "bb.top_title",
+  "forge.quality_gold_1",
+  "forge.quality_gold_4",
+  "forge.quality_orange",
+  "mcard.element",
+  "swarm.passive_magnet_name",
+  "swarm.pause",
+  "skyreward.finalist"
  ],
  "it": [
   "battle.boss",
