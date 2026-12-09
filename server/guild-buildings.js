@@ -162,11 +162,62 @@ function accrue(g, now) {
   const whole = Math.floor(add + 1e-9); e.build = (e.build | 0) + whole; e.buildFrac = Math.max(0, add - whole); return whole;
 }
 function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return Math.floor(r * (1 + researchPct(g, 'technology', 'guard') / 100)); }
+/* v1510 SMALL BUILDINGS level up like the Embassy (Claude for Phil, 8 Dec 22:00 "war shrin and embassy system needs to be implemented and working"):
+   members send guard teams to a small building (4 teams at level 1, 1 more a level); team power earns THAT building build points (same
+   power/1000 an hour); an upgrade costs half the Embassy's build points and Diplomatic Credentials for the same level, the same wait,
+   and a small building never passes the Embassy's level. The Infirmary takes only teams whose heroes are all at full health (Phil 8 Dec:
+   "Infirmary can only be built by full health troops"). Lines live in g.bldGarrison[kind] (the Embassy keeps g.embassyGarrison). */
+const SMALL_GARRISON_BASE = 4;
+function garrisonCapOf(kind, level) { const L = Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)); return (kind === 'embassy' ? GARRISON_BASE : SMALL_GARRISON_BASE) + L - 1; }
+function garrisonOf(g, kind) { if (!kind || kind === 'embassy') return garrison(g);
+  if (!g.bldGarrison || typeof g.bldGarrison !== 'object' || Array.isArray(g.bldGarrison)) g.bldGarrison = {};
+  for (const k of Object.keys(g.bldGarrison)) if (!KINDS[k] || k === 'embassy') delete g.bldGarrison[k];
+  if (!Array.isArray(g.bldGarrison[kind])) g.bldGarrison[kind] = []; return g.bldGarrison[kind]; }
+function setGarrisonOf(g, kind, list) { if (!kind || kind === 'embassy') g.embassyGarrison = list; else { garrisonOf(g, kind); g.bldGarrison[kind] = list; } }
+function allLines(g) { const out = []; for (const k of Object.keys(KINDS)) for (const l of garrisonOf(g, k)) out.push({ kind: k, line: l }); return out; }
+function accrueKind(g, kind, now) {
+  if (kind === 'embassy') return accrue(g, now);
+  const b = g && g.buildings && g.buildings[kind]; if (!b) return 0;
+  let add = +b.buildFrac || 0;
+  for (const l of garrisonOf(g, kind)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
+    if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
+  const whole = Math.floor(add + 1e-9); b.build = (b.build | 0) + whole; b.buildFrac = Math.max(0, add - whole); return whole;
+}
+function accrueAll(g, now) { let n = 0; for (const k of Object.keys(KINDS)) n += accrueKind(g, k, now); return n; }
+function buildRateOf(g, kind, now) { if (kind === 'embassy') return buildRate(g, now); let r = 0; for (const l of garrisonOf(g, kind)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return r; }
+function upgradeFor(g, gLevel, kind, now) {
+  if (kind === 'embassy') return embassyUpgrade(g, gLevel, now);
+  if (!KINDS[kind]) return { code: 'kind' };
+  const b = g && g.buildings && g.buildings[kind], e = g && g.buildings && g.buildings.embassy;
+  if (!e) return { code: 'no-embassy' }; if (!b) return { code: 'no-building' };
+  const to = (b.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) return { code: 'max', level: b.level };
+  const readyAt = (+b.upAt || 0) + row[2] * 864e5, need = { build: Math.round(row[0] / 2), credentials: Math.round(row[1] / 2), to, readyAt, waitDays: row[2] };
+  if (to > (e.level | 0 || 1)) return { ...need, code: 'embassy-level' };
+  if (now < readyAt) return { ...need, code: 'wait' };
+  if ((b.build | 0) < need.build) return { ...need, code: 'build' };
+  if ((g.credentials | 0) < need.credentials) return { ...need, code: 'credentials' };
+  return { ...need, ok: true };
+}
+/* INFIRMARY: a member's hurt heroes heal 2 % + 1 % a level of their max HP an hour while the member's castle is inside the guild area.
+   STOREHOUSE: 5 % a level of each mineral can't be plundered from a member whose castle is inside the guild area. */
+const INFIRMARY_BASE_PCT = 2, INFIRMARY_PER_LEVEL_PCT = 1, STOREHOUSE_PER_LEVEL_PCT = 5;
+function smallLevel(g, kind) { const b = g && g.buildings; return b && b[kind] && b.embassy ? Math.max(1, b[kind].level | 0 || 1) : 0; }
+function infirmaryPctPerHour(level) { return level > 0 ? INFIRMARY_BASE_PCT + INFIRMARY_PER_LEVEL_PCT * level : 0; }
+function infirmaryPct(g, x, y) { const lv = smallLevel(g, 'infirmary'); return lv && inArea(g.buildings.embassy, x, y) ? infirmaryPctPerHour(lv) : 0; }
+function storehousePct(g, x, y) { const lv = smallLevel(g, 'storehouse'); return lv && inArea(g.buildings.embassy, x, y) ? STOREHOUSE_PER_LEVEL_PCT * lv : 0; }
 /* what the Guild Hall Embassy tab shows (Phil 8 Dec: "fix ingame embassy tab to show everything we put in") */
 function embassyView(g, gLevel, now, meId) {
   const b = norm(g), e = b.embassy;
-  const kinds = Object.keys(KINDS).map(k => { const x = b[k]; return { kind: k, name: KINDS[k].name, art: KINDS[k].art, placed: !!x,
-    level: x ? (x.level | 0 || 1) : 0, x: x ? x.x : null, y: x ? x.y : null }; });
+  const kinds = Object.keys(KINDS).map(k => { const x = b[k]; const row = { kind: k, name: KINDS[k].name, art: KINDS[k].art, placed: !!x,
+    level: x ? (x.level | 0 || 1) : 0, x: x ? x.x : null, y: x ? x.y : null };
+    if (x && e && k !== 'embassy') { const lv = row.level, ls = garrisonOf(g, k);   /* v1510: each small building's guards, build points and upgrade */
+      Object.assign(row, { build: x.build | 0, ratePerHour: buildRateOf(g, k, now), cap: garrisonCapOf(k, lv), used: ls.length,
+        lines: ls.map(l => ({ marchId: l.marchId, name: l.name, power: l.power | 0, perHour: lineRate(l), arrived: now >= (+l.arriveAt || 0), arriveAt: +l.arriveAt || 0, mine: l.uid === meId })),
+        upgrade: upgradeFor(g, gLevel, k, now),
+        effect: k === 'infirmary' ? { pctPerHour: infirmaryPctPerHour(lv), next: lv < MAX_LEVEL ? infirmaryPctPerHour(lv + 1) : 0 }
+          : k === 'storehouse' ? { safePct: STOREHOUSE_PER_LEVEL_PCT * lv, next: lv < MAX_LEVEL ? STOREHOUSE_PER_LEVEL_PCT * (lv + 1) : 0 }
+          : k === 'quarry' ? { speedPct: QUARRY_SPEED_PCT * lv, next: lv < MAX_LEVEL ? QUARRY_SPEED_PCT * (lv + 1) : 0 } : null }); }
+    return row; });
   const out = { buildings: kinds, credentials: g.credentials | 0, openLevel: OPEN_GUILD_LEVEL };
   if (!e) return out;
   const lv = e.level | 0 || 1, lines = garrison(g);
@@ -236,4 +287,4 @@ function researchView(g, kind, uid, now) {
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

@@ -631,6 +631,17 @@ function guildResearchSettle(g,now=Date.now()){ if(!g||!g.research) return [];
   return done; }
 function guildResPct(u,kind,line,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId]; if(!g||!g.research) return 0;
   guildResearchSettle(g,now); return GUILD_BLD.researchPct(g,kind,line); }
+/* v1510 Storehouse: 5 % a level of each mineral safe from plunder while the member's castle stands inside the guild area */
+function guildStorehousePct(u){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=u&&u.worldLocation;
+  return g&&loc&&Number.isFinite(+loc.x)&&Number.isFinite(+loc.y)?GUILD_BLD.storehousePct(g,+loc.x,+loc.y):0; }
+/* v1510 Infirmary: a member's hurt heroes heal 2 % + 1 % a level of max HP an hour while the castle stands inside the guild area (counted lazily) */
+function guildInfirmaryHeal(u,state,now){ if(!state) return 0;
+  const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=u&&u.worldLocation;
+  const pct=g&&loc&&Number.isFinite(+loc.x)&&Number.isFinite(+loc.y)?GUILD_BLD.infirmaryPct(g,+loc.x,+loc.y):0;
+  const from=+state.infAt||0; state.infAt=now; if(!pct||!(now>from)||!from) return 0;
+  const add=Math.floor(Math.min(now-from,48*3600000)/3600000*pct*WITCH.HP_FULL/100); if(add<=0){ state.infAt=from; return 0; }   /* keep counting until a whole basis point */
+  let n=0; for(const k of Object.keys(state.hp||{})){ const hp=WITCH.health(state,k); if(hp>0&&hp<WITCH.HP_FULL){ state.hp[k]=Math.min(WITCH.HP_FULL,hp+add); n++; } }
+  return n; }
 /* Bloodbanner (Phil: "that's the war one"): +1.5 % a level to a stat for a guild member's World Map fight INSIDE their own guild area */
 function guildBloodPct(u,at,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], e=g&&g.buildings&&g.buildings.embassy;
   if(!e||!g.research||!at||!Number.isFinite(+at.x)||!Number.isFinite(+at.y)||!GUILD_BLD.inArea(e,+at.x,+at.y)) return null;
@@ -3510,6 +3521,7 @@ function witchState(u,now){
   u.witch.level=Math.max(WITCH.UNLOCK_LEVEL,Math.min(level,u.witch.level|0));
   const cap=witchBenchmarkCapacity(u.witch.level);
   WITCH.settle(u.witch,cap,now);
+  guildInfirmaryHeal(u,u.witch,now);   /* v1510 guild Infirmary */
   WITCH.shopRefresh(u.witch,nyDayKey(now));
   return {state:u.witch,capacity:cap,playerLevel:level};
 }
@@ -5843,7 +5855,7 @@ function rallyCheckedLine(owner,line,r,host,at){
   const m=(owner.worldCityMarches||[]).find(x=>x.id===line.marchId&&x.rallyId===r.id&&!x.resolved);
   const w=witchState(owner,at), led=ensureLedger(owner);
   if(!m||!w||line.heroIds.some(k=>!ownsHeroK(led,k)||WITCH.health(w.state,k)<=0)) return null;
-  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct,shrine:'pvp',shrineCtx:{group:true}}));
+  const pct=academyWallPct(owner,at), specs=line.heroIds.map(k=>campaignHeroSpec(owner,k,{wallPct:pct,shrine:'pvp',shrineCtx:{group:true},at:r.target}));   /* v1510 Bloodbanner: group attacks */
   if(specs.some(x=>!x)) return null;
   const raw=host.snapFromSpecs(specs);
   if(raw.length!==line.heroIds.length) return null;
@@ -5929,7 +5941,7 @@ function rallyDefenders(r,actor,other,host,at){
       }
     }
   }
-  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp',shrineCtx:{def:true}}));if(specs.some(s=>!s))return null;
+  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation}));if(specs.some(s=>!s))return null;   /* v1510 Bloodbanner */
   const raw=specs.length?host.snapFromSpecs(specs):[];
   if(raw.length!==group.length)return null;
   return {d,owners:new Map(group.map(x=>[x.k,x.u.id])),snaps:raw.map((s,i)=>{
@@ -6464,11 +6476,29 @@ const MARCH_KEEP_MS=2*86400000;   // v1038: how long a settled march is held (au
    left the guild). The line's march on the member's own account is the truth; the guild keeps the slot list and the build points. */
 function embassyGarrisonPrune(g,now=Date.now()){
   if(!g) return [];
-  GUILD_BLD.accrue(g,now); const lines=GUILD_BLD.garrison(g);
-  g.embassyGarrison=lines.filter(l=>{ const u=DB.users[l.uid]; if(!u||u.guildId!==g.id) return false;
-    const m=Array.isArray(u.worldCityMarches)?u.worldCityMarches.find(x=>x.id===l.marchId):null;
-    return !!(m&&m.kind==='embassy'&&!m.resolved&&(+m.homeAt||0)>now); });
+  GUILD_BLD.accrueAll(g,now);   /* v1510: every building's guards (the Embassy + the 5 small buildings) */
+  for(const kind of Object.keys(GUILD_BLD.KINDS)){ const placed=!!(g.buildings&&g.buildings[kind]), home=[];
+    GUILD_BLD.setGarrisonOf(g,kind,GUILD_BLD.garrisonOf(g,kind).filter(l=>{ const u=DB.users[l.uid];
+      const m=u&&Array.isArray(u.worldCityMarches)?u.worldCityMarches.find(x=>x.id===l.marchId):null;
+      const live=!!(m&&m.kind==='embassy'&&!m.resolved&&(+m.homeAt||0)>now);
+      if(live&&(!placed||u.guildId!==g.id)){ guildGuardMarchHome(u,m,now); home.push(u.id); return false; }   /* left the guild / building gone: the team walks home */
+      return live&&(m.bkind||'embassy')===kind; }));
+    if(home.length) writeDBNow(home); }
   return g.embassyGarrison; }
+/* v1510: a guild-building guard team turns for home (recall, kicked/left the guild, the building moved). Same trip home as a Defend recall. */
+function guildGuardMarchHome(u,march,now){
+  if(!u||!march||march.resolved) return false;
+  const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
+  const rp=WAR_SHRINE.pct(u.led&&u.led.shrine,'returnMarchPct');
+  const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
+  Object.assign(march,{route:turn?WORLD_MARCH_ROUTE.capture(r0.from,turn,r0.targetName,back,0):null,depart:now-back,arriveAt:now,homeAt:now+back,
+    recall:{at:now,stationed:f>=1,returnMs:back,sent:true},resolved:true,resolvedAt:now});
+  return true; }
+/* every guard team of one member for one guild (or a deleted guild) goes home */
+function guildGuardsHome(u,gid,now=Date.now()){ let n=0;
+  for(const m of (u&&Array.isArray(u.worldCityMarches)?u.worldCityMarches:[])) if(m&&m.kind==='embassy'&&!m.resolved&&(!gid||m.gid===gid)&&guildGuardMarchHome(u,m,now)) n++;
+  const g=gid&&DB.guilds&&DB.guilds[gid]; if(g&&n) for(const k of Object.keys(GUILD_BLD.KINDS)) GUILD_BLD.setGarrisonOf(g,k,GUILD_BLD.garrisonOf(g,k).filter(l=>l.uid!==u.id));
+  return n; }
 function worldCityMarches(u,now=Date.now()){
   if(!Array.isArray(u.worldCityMarches)) u.worldCityMarches=[];
   /* v1038 (Phil 6 Oct: finished marches are "held onto for a bit to authenticate the battle was legit then let go"): a settled
@@ -6847,7 +6877,7 @@ function cityPlunder(atk,def,drop,now,carryHp){
   acadCollect(give,now); acadCollect(take,now);
   const lvMul=WAR_SHRINE.levelMul(ledPlayerLevel(la),ledPlayerLevel(ld));   /* same level gap as the Tears (Ember's 8 Dec check): 100 %, -5 %/level below, +10 %/level above */
   const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
-  const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct'));   /* v1509: War Shrine Vault Guard */
+  const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+guildStorehousePct(def));   /* v1509: War Shrine Vault Guard; v1510: + guild Storehouse (minerals) */
   const minPct=guildResPct(atk,'technology','minerals',now), tearPct=guildResPct(atk,'technology','tears',now);   /* v1510 guild Technology: Mineral Plunder / Enemies' Tears +3 % a level */
   const takeOf=stock=>Math.max(0,Math.min(Math.floor(carry*(1+minPct/100)),Math.floor(Math.round(stock*(100-lockedPct))/100)));
   const credit={}, debit={};
@@ -6857,7 +6887,7 @@ function cityPlunder(atk,def,drop,now,carryHp){
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
-    const tLock=Math.min(90,lockedPct+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct'));   /* v1509: War Shrine Tear Vault */
+    const tLock=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct'));   /* v1510: the Storehouse keeps minerals, not Tears */   /* v1509: War Shrine Tear Vault */
     const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,Math.max(0,Math.min(Math.floor(carry*(1+tearPct/100)),Math.floor(Math.round(stock*(100-tLock))/100))));   /* never take Tears the attacker cannot hold */
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=(la.tears|0)+n; } }
@@ -12331,7 +12361,7 @@ async function api(req,res,url){
     Object.assign(march,{depart:planned.depart,arriveAt:planned.arriveAt,homeAt:planned.homeAt,route:planned.route,recall:planned.recall,resolved:true,resolvedAt:now,receipt:reply});
     const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
     const out=durableUserCommit(me,draft,receipts,'world-city-recall');
-    if(out.ok&&march.kind==='embassy'){ const g=DB.guilds[march.gid]; if(g){ GUILD_BLD.accrue(g,now); g.embassyGarrison=GUILD_BLD.garrison(g).filter(l=>l.marchId!==march.id); writeDBNow([me.id]); } }   /* v1510: the line leaves the Embassy */
+    if(out.ok&&march.kind==='embassy'){ const g=DB.guilds[march.gid], bk=march.bkind||'embassy'; if(g){ GUILD_BLD.accrueKind(g,bk,now); GUILD_BLD.setGarrisonOf(g,bk,GUILD_BLD.garrisonOf(g,bk).filter(l=>l.marchId!==march.id)); writeDBNow([me.id]); } }   /* v1510: the line leaves the Embassy */
     return send(res,out.ok?200:503,out.ok?reply:out);
   }
   if(p==='/api/world/embassy/garrison' && req.method==='POST'){   /* v1510 (Phil 8 Dec): "Garrison the level 1 embassy. It can hold 8 at level 1, and 1 more per level" */
@@ -12345,8 +12375,10 @@ async function api(req,res,url){
       if(!loc) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
       if(!g) return {ok:false,error:'You are not in a guild.'};
       if(!e) return {ok:false,error:'Your guild has no Embassy yet.'};
-      const cap=GUILD_BLD.garrisonCap(e.level), used=GUILD_BLD.garrison(g).length;
-      if(used>=cap) return {ok:false,error:'The Embassy is full ('+used+'/'+cap+' teams).',code:'full',used,cap};
+      const bkind=GUILD_BLD.KINDS[b.kind]?String(b.kind):'embassy', bld=g.buildings[bkind], bname=GUILD_BLD.KINDS[bkind].name;   /* v1510: guards for every guild building */
+      if(!bld) return {ok:false,error:'Place the '+bname+' first.',code:'no-building'};
+      const cap=GUILD_BLD.garrisonCapOf(bkind,bld.level), used=GUILD_BLD.garrisonOf(g,bkind).length;
+      if(used>=cap) return {ok:false,error:'The '+bname+' is full ('+used+'/'+cap+' teams).',code:'full',used,cap};
       const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
       const led=ensureLedger(me),w=witchState(me,now);
       if(!ids.length||ids.some(k=>!SIM.HERO_BASE[k]||!ownsHeroK(led,k))) return {ok:false,error:'Pick up to five heroes you own.'};
@@ -12355,17 +12387,18 @@ async function api(req,res,url){
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};
       if(w&&ids.some(k=>WITCH.health(w.state,k)<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
-      const target={x:e.x,y:e.y}, distance=WORLD_LOCATION.marchSquares(loc,target);
+      if(bkind==='infirmary'&&(!w||ids.some(k=>WITCH.health(w.state,k)<WITCH.HP_FULL))) return {ok:false,error:'Only teams at full health can build the Infirmary.',code:'not-full'};   /* Phil 8 Dec: "Infirmary can only be built by full health troops" */
+      const target={x:bld.x,y:bld.y}, distance=WORLD_LOCATION.marchSquares(loc,target);
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
       const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now));   // like defend: half the attack time a square
       const travel=fixtureMs||timing.travelMs;
-      const march={id:uid(),kind:'embassy',gid:g.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
-        target,route:WORLD_MARCH_ROUTE.capture(loc,target,'Embassy',travel,0,timing?.pacing)};
+      const march={id:uid(),kind:'embassy',bkind,gid:g.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
+        target,route:WORLD_MARCH_ROUTE.capture(loc,target,bname,travel,0,timing?.pacing)};
       marches.push(march);
-      return {ok:true,marchId:march.id,gid:g.id,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,power:siegeLinePower(me,ids),used:used+1,cap};
+      return {ok:true,marchId:march.id,gid:g.id,bkind,name:bname,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,power:siegeLinePower(me,ids),used:used+1,cap};
     });
-    if(out&&out.ok){ const g=DB.guilds[out.gid]; if(g&&!GUILD_BLD.garrison(g).some(l=>l.marchId===out.marchId)){
-      GUILD_BLD.garrison(g).push({marchId:out.marchId,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:out.heroIds.slice(),power:out.power|0,arriveAt:out.arriveAt,lastAt:out.arriveAt});
+    if(out&&out.ok){ const g=DB.guilds[out.gid], gl=g&&GUILD_BLD.garrisonOf(g,out.bkind||'embassy'); if(g&&!gl.some(l=>l.marchId===out.marchId)){
+      gl.push({marchId:out.marchId,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:out.heroIds.slice(),power:out.power|0,arriveAt:out.arriveAt,lastAt:out.arriveAt});
       writeDBNow([me.id]); } }
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
@@ -12504,7 +12537,7 @@ async function api(req,res,url){
         if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
           return {ok:false,error:'A selected hero is already marching.'};
         const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp'})); if(specs.some(s=>!s)) return {ok:false,error:'Garrison squad could not be resolved.'};
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp',at:{x:site.x,y:site.y}})); if(specs.some(s=>!s)) return {ok:false,error:'Garrison squad could not be resolved.'};   /* v1510 Bloodbanner: sieges */
         let snaps; try{ snaps=host.snapFromSpecs(specs); }catch(e){ return {ok:false,error:'Garrison squad could not be resolved.'}; }
         if(snaps.length!==ids.length) return {ok:false,error:'Garrison squad is incomplete.'};
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
@@ -12538,7 +12571,7 @@ async function api(req,res,url){
           return {ok:false,error:'A selected hero is already marching.'};
         if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};
         const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp'})); if(specs.some(s=>!s)) return {ok:false,error:'Siege squad could not be resolved.'};
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp',at:{x:site.x,y:site.y}})); if(specs.some(s=>!s)) return {ok:false,error:'Siege squad could not be resolved.'};   /* v1510 Bloodbanner: sieges */
         let snaps; try{ snaps=host.snapFromSpecs(specs); }catch(e){ return {ok:false,error:'Siege squad could not be resolved.'}; }
         if(snaps.length!==ids.length) return {ok:false,error:'Siege squad is incomplete.'};
         snaps=snaps.map(s=>{ const hp=WITCH.combatHp(w.state,s.key,s.maxHp); return {...s,hp,worldEntryHpCap:hp}; });
@@ -13390,10 +13423,14 @@ async function api(req,res,url){
         taken:'That square is occupied.',overlap:'Too close to another guild\'s area.',strands:'A small building would be left outside the guild area.',
         'embassy-first':'Place the Embassy first.',outside:'Small buildings go inside your guild area.'};
       if(why) return send(res,400,{error:MSG[why]||'Not here.',code:why});
+      const moved=!!(g.buildings&&g.buildings[kind]); let sentHome=0; const homeIds=[];
+      if(moved){ embassyGarrisonPrune(g,now);   /* v1510: a moved building's guards walk home (their build points so far stay) */
+        for(const l of GUILD_BLD.garrisonOf(g,kind)){ const u=DB.users[l.uid], m=u&&(u.worldCityMarches||[]).find(x=>x.id===l.marchId); if(m&&guildGuardMarchHome(u,m,now)){ sentHome++; homeIds.push(u.id); } }
+        GUILD_BLD.setGarrisonOf(g,kind,[]); }
       const at=GUILD_BLD.place(g,kind,x,y,me.id,now);
-      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' placed the '+GUILD_BLD.KINDS[kind].name+'.',t:now}); guildLogCap(g);
-      writeDBNow([me.id]);
-      return send(res,200,{ok:true,kind,building:at,buildings:GUILD_BLD.mapView({[g.id]:g})}); }
+      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+(moved?' moved the ':' placed the ')+GUILD_BLD.KINDS[kind].name+'.'+(sentHome?' Its '+sentHome+' guard team'+(sentHome>1?'s':'')+' went home.':''),t:now}); guildLogCap(g);
+      writeDBNow([me.id,...homeIds]);
+      return send(res,200,{ok:true,kind,building:at,sentHome,buildings:GUILD_BLD.mapView({[g.id]:g})}); }
 
     if(p==='/api/guild/quarry/open' && req.method==='POST'){   /* v1510 Guild Quarry "Open Mines" (Phil 8 Dec): every 24 h - 1 h a Quarry level */
       if(rateLimited(req,'gqopen:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});
@@ -13431,16 +13468,18 @@ async function api(req,res,url){
     if(p==='/api/guild/embassy/upgrade' && req.method==='POST'){   /* v1510 (Phil 8 Dec): "Only credentials and build points" / "Make it so the officers have to upgrade it in guild tabs embassy" */
       if(rateLimited(req,'gembup:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});
       const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
-      if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers upgrade the Embassy.',code:'rank'});
+      const kind=GUILD_BLD.KINDS[b.kind]?String(b.kind):'embassy', nm=GUILD_BLD.KINDS[kind].name;   /* v1510: the 5 small buildings upgrade here too */
+      if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers upgrade the '+nm+'.',code:'rank'});
       const now=Date.now(); embassyGarrisonPrune(g,now);
-      const u=GUILD_BLD.embassyUpgrade(g,g.level|0,now);
-      if(!u.ok){ const MSG={'no-embassy':'Place the Embassy first.',max:'The Embassy is at its highest level.','guild-level':'The Embassy cannot pass the guild level. Level the guild up first.',
-          wait:'The Embassy can be upgraded again in '+Math.ceil(((u.readyAt||0)-now)/3600000)+' h.',build:'Not enough build points yet.',credentials:'Not enough Diplomatic Credentials yet.'};
+      const u=GUILD_BLD.upgradeFor(g,g.level|0,kind,now);
+      if(!u.ok){ const MSG={'no-embassy':'Place the Embassy first.','no-building':'Place the '+nm+' first.',max:'The '+nm+' is at its highest level.','guild-level':'The Embassy cannot pass the guild level. Level the guild up first.',
+          'embassy-level':'The '+nm+' cannot pass the Embassy\'s level. Upgrade the Embassy first.',
+          wait:'The '+nm+' can be upgraded again in '+Math.ceil(((u.readyAt||0)-now)/3600000)+' h.',build:'Not enough build points yet.',credentials:'Not enough Diplomatic Credentials yet.'};
         return send(res,400,{error:MSG[u.code]||'Not now.',code:u.code,need:u}); }
-      const e=g.buildings.embassy; e.build=(e.build|0)-u.build; g.credentials=(g.credentials|0)-u.credentials; e.level=u.to; e.upAt=now;
-      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' upgraded the Embassy to level '+u.to+'.',t:now}); guildLogCap(g);
+      const e=g.buildings[kind]; e.build=(e.build|0)-u.build; g.credentials=(g.credentials|0)-u.credentials; e.level=u.to; e.upAt=now;
+      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' upgraded the '+nm+' to level '+u.to+'.',t:now}); guildLogCap(g);
       writeDBNow([me.id]);
-      return send(res,200,{ok:true,level:u.to,guild:guildView(g)}); }
+      return send(res,200,{ok:true,kind,level:u.to,guild:guildView(g)}); }
 
     if((p==='/api/guild/request'||p==='/api/guild/cancelRequest')&&rateLimited(req,'greq:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});   /* v1011 (re-audit Arena N10 / Market #15 / Guild #12): per-account throttle on a heavy read */
     if(p==='/api/guild/request'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */
@@ -13480,7 +13519,7 @@ async function api(req,res,url){
       warPoolForget(g.id);
       if(!(g.members||[]).includes(b.id)) return send(res,400,{error:'Not a member.'});
       if(!guildCanKick(g,me.id,b.id)) return send(res,403,{error:'You can only remove members of a lower rank.'});   /* v1372 */
-      g.members=g.members.filter(x=>x!==b.id); if(g.memberRank) delete g.memberRank[b.id]; const tu=DB.users[b.id]; if(tu&&tu.guildId===g.id){cityMembershipRate(tu,null,Date.now());delete tu.guildId;}
+      g.members=g.members.filter(x=>x!==b.id); if(g.memberRank) delete g.memberRank[b.id]; const tu=DB.users[b.id]; if(tu&&tu.guildId===g.id){cityMembershipRate(tu,null,Date.now());delete tu.guildId;} if(tu) guildGuardsHome(tu,g.id);   /* v1510: their guild-building guards walk home */
       g.log=g.log||[]; g.log.push({sys:1,tx:nameOf(b.id)+' was removed from the guild.',t:Date.now()}); guildLogCap(g);
       warDropMember(g.id,String(b.id));   /* Grok bug hunt 12 Nov: off the Skyfall board until the lock too */
       siegeSettleGuilds(Date.now());   /* v1240: the removed member's garrison lines march home */
@@ -13552,13 +13591,13 @@ async function api(req,res,url){
         return saved(); }
       return send(res,404,{error:'not found'});
     }
-    if(p==='/api/guild/disband'){ for(const mid of (g.members||[])){ const mu=DB.users[mid]; if(mu&&mu.guildId===g.id){cityMembershipRate(mu,null,Date.now());delete mu.guildId;} }
+    if(p==='/api/guild/disband'){ for(const mid of (g.members||[])){ const mu=DB.users[mid]; if(mu&&mu.guildId===g.id){cityMembershipRate(mu,null,Date.now());delete mu.guildId;} if(mu) guildGuardsHome(mu,g.id); }
       delete DB.guilds[g.id]; warDropDeletedGuild(g.id); siegeSettleGuilds(Date.now()); writeDB([me.id,...(g.members||[])]); return send(res,200,{ ok:true, disbanded:true }); }   /* v1240: its sites go */   // v1124: every member's guildId
 
     if(p==='/api/guild/leave'){ if(!g) return send(res,400,{error:'You are not in a guild.'});
       warPoolForget(g.id);
       if(g.leader===me.id && (g.members||[]).length>1) return send(res,400,{error:'Transfer leadership to another member before you leave.'});
-      g.members=(g.members||[]).filter(x=>x!==me.id); cityMembershipRate(me,null,Date.now()); delete me.guildId; if(g.memberRank) delete g.memberRank[me.id];   /* v1372 (ChatGPT check): a rank never survives leaving */
+      g.members=(g.members||[]).filter(x=>x!==me.id); cityMembershipRate(me,null,Date.now()); delete me.guildId; if(g.memberRank) delete g.memberRank[me.id]; guildGuardsHome(me,g.id);   /* v1510 */   /* v1372 (ChatGPT check): a rank never survives leaving */
       if((g.members||[]).length===0){ delete DB.guilds[g.id]; warDropDeletedGuild(g.id); siegeSettleGuilds(Date.now()); writeDB([me.id]); return send(res,200,{ ok:true, disbanded:true }); }
       g.log=g.log||[]; g.log.push({sys:1,tx:me.name+' left the guild.',t:Date.now()}); guildLogCap(g);
       warDropMember(g.id,me.id);   /* Grok bug hunt 12 Nov: leaving during prep takes your lines off the Skyfall board */
