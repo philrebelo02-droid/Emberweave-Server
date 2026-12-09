@@ -1,5 +1,8 @@
 'use strict';
-/* v1489 TAP-TO-LEARN (Phil 3 Dec 2026, lockdown line "Tap-to-learn - learning a talent with a single tap": "Build it").
+/* v1510 UPDATE (Phil 8 Dec 2026): tap-to-learn is GONE - a tap only selects a talent and shows its tooltip, the header Learn button is the only
+   way to spend (one point a press, only a press that starts on it), its tap area is its art. The checks below (from line ~88) test THAT; the
+   notes underneath describe the old v1489 build for history.
+   v1489 TAP-TO-LEARN (Phil 3 Dec 2026, lockdown line "Tap-to-learn - learning a talent with a single tap": "Build it").
    A real browser (headless) against a real local server on a temp DB (never live), at the phone 844 x 390 (touch) and the desktop 1280 x 720:
      - every talent a tap would learn shows what the tap spends ("1 pt") on the talent itself, and only those; the chip stays inside its talent
        and covers no other talent or rank badge; the board fits the screen;
@@ -72,7 +75,8 @@ const noteOk=(n,what)=>{ assert.equal(n.shown,true,what+': the note shows on the
 const banner=pg=>pg.evaluate(()=>{ const b=document.getElementById('banner'); return b&&b.classList.contains('show')?b.textContent.trim():''; });
 const clearBanner=pg=>pg.evaluate(()=>{ const b=document.getElementById('banner'); if(b){ b.classList.remove('show'); b.textContent=''; } try{ bannerMsg._html=null; }catch(e){} });
 const press=(pg,touch,sel)=>touch?pg.tap(sel):pg.click(sel);
-const shot=async(pg,name)=>{ if(SHOTS){ await wait(300); await pg.screenshot({path:path.join(SHOTS,name+'.png')}); } };
+const shot=async(pg,name)=>{ await wait(300); if(SHOTS) await pg.screenshot({path:path.join(SHOTS,name+'.png')});
+  if(/^after-/.test(name)){ try{ const buf=await pg.screenshot({type:'jpeg',quality:55,scale:'css'}); console.log('SHOT64 test_tap_to_learn_1489/'+name+'.jpg '+buf.toString('base64')); }catch(e){} } };   /* v1510: SHOT64 lines - the shots come back in the cluster log */
 /* the cost chips: on every talent a tap would learn and on no other; each inside its own talent, over no other talent or rank badge */
 const chips=pg=>pg.evaluate(()=>{ const out={can:0,chip:0,wrong:[],bad:[],texts:new Set()}; const cells=[...document.querySelectorAll('.tl-cell')];
   const R=e=>e.getBoundingClientRect(), hit=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>0.5&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>0.5;
@@ -85,82 +89,86 @@ const chips=pg=>pg.evaluate(()=>{ const out={can:0,chip:0,wrong:[],bad:[],texts:
 /* nothing of the hero panel is wider than the screen; the board is inside its panel */
 const fits=pg=>pg.evaluate(()=>{ const V=ewGameView(), out=[]; for(const el of document.querySelectorAll('#heroDetailBody .tl-panel,#tlPw,.tl-cell,.tl-bn,#tlCard')){ const r=el.ewGameRect(); if(r.width&&(r.left<-1||r.right>V.width+1)) out.push((el.id||el.className)+' '+Math.round(r.left)+'..'+Math.round(r.right)+' of '+V.width); } return out.slice(0,5); });
 
+/* v1510 (Phil 8 Dec 2026: "This learn talent button at the top bugs, its hit box is too large and often it auto learned a talent for me without
+   me clicking it" / "Thats 18/91 I accidently clicked without ever clicking learn talent"): the v1489 tap-to-learn is GONE. A tap on a talent only
+   selects it and shows what it does (the tooltip, pinned); the header's Learn talent button is the ONLY way to spend a point, one point a press, and only
+   a press that starts on the button itself counts (a drag ending on it spends nothing). Its tap area is no bigger than the button you see. */
+const learnBox=pg=>pg.evaluate(()=>{ const b=document.getElementById('tlLearn'), r=b.getBoundingClientRect(), V={w:innerWidth,h:innerHeight};
+  const at=(x,y)=>{ if(x<0||y<0||x>=V.w||y>=V.h) return 'off'; const e=document.elementFromPoint(x,y); return e&&(e===b||b.contains(e))?'learn':((e&&(e.id||e.className))||'none')+''; };
+  const m=3, cx=(r.left+r.right)/2, cy=(r.top+r.bottom)/2;
+  return {w:r.width,h:r.height,inside:at(cx,cy),out:[at(r.left-m,cy),at(r.right+m,cy),at(cx,r.top-m),at(cx,r.bottom+m)]}; });
 for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1024,768,true,'tablet-1024x768'],[1280,720,false,'desktop-1280x720']]){
-  test('tap-to-learn at '+tag+': one '+(touch?'tap':'click')+' learns exactly one rank, the cost is on the talent, locked / unaffordable say why',async()=>{ const s=await server(); let pg; try{
-    // BEFORE (screenshots only): the base page, where a tap only selects
-    if(SHOTS&&BASE){ const old=cp.execFileSync('git',['show',BASE+':emberweave-heroes.html'],{cwd:root,maxBuffer:256*1024*1024}).toString('utf8');
-      const op=await game(s.port,w,h,touch,old); await openTalents(op,'vael'); await shot(op,'before-'+tag+'-1-board');
-      const f0=T.trees('vael')[0].talents.find(t=>t[1]===1&&!t[7]);
-      await press(op,touch,'#tl_'+f0[0]); await wait(700); await shot(op,'before-'+tag+'-2-after-one-tap');
-      assert.equal(await rank(op,'vael',f0[0]),0,'BEFORE: the base page learns nothing on a tap (it only selects)');
-      await op.context().close();
-      assert.equal(s.disk().led.talents,undefined,'the before run left the server untouched'); }
+  test('tap selects, Learn learns at '+tag+': a '+(touch?'tap':'click')+' on a talent spends nothing; one Learn press = one rank; a drag onto Learn spends nothing',async()=>{ const s=await server(); let pg; try{
     pg=await game(s.port,w,h,touch);
     await openTalents(pg,'vael'); assert.deepEqual(await fits(pg),[],'the board fits the screen');
     const trees=T.trees('vael'), first=trees[0].talents.find(t=>t[1]===1&&!t[7]), deep=trees[0].talents.find(t=>t[1]===2&&!t[7]);
-    // the cost on the talent itself, only on talents a tap would learn, neatly inside the talent
-    const c0=await chips(pg); assert.ok(c0.can>0,'some talents can be learned'); assert.equal(c0.chip,c0.can,'a chip on every learnable talent'); assert.deepEqual(c0.wrong,[],'and on no other');
-    assert.deepEqual(c0.texts,['1 pt'],'it says what one tap spends'); assert.deepEqual(c0.bad,[],'each chip inside its own talent, over no other talent or badge');
-    await shot(pg,'after-'+tag+'-1-board-with-cost');
+    const c0=await chips(pg); assert.ok(c0.can>0,'some talents can be learned'); assert.equal(c0.chip,c0.can,'the cost chip is on every learnable talent'); assert.deepEqual(c0.wrong,[],'and on no other');
+    assert.deepEqual(c0.texts,['1 pt'],'it says what learning it costs'); assert.deepEqual(c0.bad,[],'each chip inside its own talent, over no other talent or badge');
     assert.equal(await pts(pg),'Points: 0 / 91');
-    // ONE tap: exactly one rank; the points left go down by the shown cost; the server saved it and agrees
-    await press(pg,touch,'#tl_'+first[0]); await pg.waitForFunction(id=>(((G.talents||{}).vael)||{r:{}}).r[id]===1&&!TAL.busy,first[0],{timeout:15000}); await wait(700);
-    assert.equal(await rank(pg,'vael',first[0]),1,'one tap = one rank, not more'); assert.equal(await pts(pg),'Points: 1 / 91','the points left went down by 1 (the shown cost)');
-    assert.deepEqual(s.disk().led.talents.vael,{r:{[first[0]]:1}},'the server saved exactly that rank');
+    // the Learn button: off with nothing selected; its tap area is the button you see, not more
+    assert.equal(await pg.evaluate(()=>document.getElementById('tlLearn').disabled),true,'Learn is off with nothing selected');
+    { const lb=await learnBox(pg); assert.equal(lb.inside,'learn','the middle of the button is the button'); assert.deepEqual(lb.out.filter(x=>x==='learn'),[],'3 px outside the button is NOT the button ('+JSON.stringify(lb)+')'); }
+    // ONE tap: selects + shows, spends NOTHING (Phil 8 Dec)
+    await press(pg,touch,'#tl_'+first[0]); await wait(900);
+    assert.equal(await rank(pg,'vael',first[0]),0,'a tap on a talent learns nothing'); assert.equal(await pts(pg),'Points: 0 / 91','no point spent');
+    assert.equal(s.disk().led.talents,undefined,'nothing reached the server');
     assert.match(await pg.evaluate(id=>document.getElementById('tl_'+id).className,first[0]),/\bsel\b/,'the tapped talent is selected');
-    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-'+tag+'-2-after-one-tap');
-    // a double tap / double click reads, never spends
-    await wait(450); if(touch){ await pg.tap('#tl_'+first[0]); await pg.tap('#tl_'+first[0]); } else await pg.dblclick('#tl_'+first[0]);
-    await wait(800); assert.equal(await rank(pg,'vael',first[0]),1,'a double '+(touch?'tap':'click')+' learns nothing');
-    assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),true,'it shows the tooltip');
-    assert.match(await pg.evaluate(()=>(document.querySelector('#tlCard .tl-ch')||{}).textContent||''),/^Tap to learn - costs 1 talent point\.$/,'the tooltip says what a tap does and costs');
-    await shot(pg,'after-'+tag+'-3-double-tap-tooltip'); await pg.evaluate(()=>talentTipHide());
-    // a LOCKED talent (its tier is not open): a tap learns nothing and says why
-    await clearBanner(pg); await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'center'}),deep[0]); await wait(450);
-    assert.equal(await pg.evaluate(id=>{ const c=document.querySelector('#tl_'+id+' .tl-tc1'); return !!c&&getComputedStyle(c).display!=='none'; },deep[0]),false,'no cost chip on a locked talent');
-    await press(pg,touch,'#tl_'+deep[0]); await wait(1000);
-    assert.equal(await rank(pg,'vael',deep[0]),0,'a locked talent does not learn'); assert.deepEqual(s.disk().led.talents.vael,{r:{[first[0]]:1}},'nothing reached the server');
-    { const n=await note(pg); noteOk(n,'locked'); assert.match(n.text,/^Spend \d+ more points? in this tree to open this tier\.$/,'the tap says why'); }
-    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-'+tag+'-4-locked-tap-says-why');
-    // the kept path: the header's Learn button puts one more point into the selected talent
-    await clearBanner(pg); await pg.evaluate(id=>{ talentTipHide(); talentSelect('vael',id); document.getElementById('tlPw').scrollIntoView({block:'end'}); },first[0]); await wait(300);
+    assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),true,'and its tooltip shows what it does');
+    assert.equal(await pg.evaluate(()=>(document.querySelector('#tlCard .tl-ch')||{}).textContent||''),'Press Learn talent to spend 1 talent point.','the tooltip says Learn spends the point');
+    await shot(pg,'after-'+tag+'-1-one-tap-shows-only');
+    // many taps (Phil's 18 accidental points): still nothing
+    for(let i=0;i<6;i++){ await press(pg,touch,'#tl_'+first[0]); await wait(i%2?450:120); }
+    await wait(700); assert.equal(await rank(pg,'vael',first[0]),0,'six taps and double taps learn nothing'); assert.equal(s.disk().led.talents,undefined,'still nothing on the server');
+    assert.equal(await pg.evaluate(()=>!!document.getElementById('tlCard')),true,'a double tap still shows the tooltip');
+    // Learn: one press = exactly one rank; the server saved it
+    await pg.evaluate(()=>talentTipHide()); await wait(200);
+    await press(pg,touch,'#tlLearn'); await pg.waitForFunction(id=>(((G.talents||{}).vael)||{r:{}}).r[id]===1&&!TAL.busy,first[0],{timeout:15000}); await wait(500);
+    assert.equal(await rank(pg,'vael',first[0]),1,'one Learn press = one rank'); assert.equal(await pts(pg),'Points: 1 / 91','one point spent');
+    assert.deepEqual(s.disk().led.talents.vael,{r:{[first[0]]:1}},'the server saved exactly that rank');
     await press(pg,touch,'#tlLearn'); await pg.waitForFunction(id=>(((G.talents||{}).vael)||{r:{}}).r[id]===2&&!TAL.busy,first[0],{timeout:15000});
-    assert.equal(await pts(pg),'Points: 2 / 91','the Learn button still learns one rank');
-    // UNAFFORDABLE: a level-10 hero with one point - the first tap learns, the next tap on another talent learns nothing and says why
-    await openTalents(pg,ONE); const o=T.trees(ONE)[0].talents.filter(t=>t[1]===1&&!t[7]); assert.ok(o.length>=2);
-    assert.equal(left(ONE,null,10),1,'one point to spend');
-    await press(pg,touch,'#tl_'+o[0][0]); await pg.waitForFunction(([k,id])=>(((G.talents||{})[k])||{r:{}}).r[id]===1&&!TAL.busy,[ONE,o[0][0]],{timeout:15000}); await wait(500);
+    assert.equal(await pts(pg),'Points: 2 / 91','a second press, a second rank');
+    // a drag / scroll that ENDS on Learn (the press started on the board) spends nothing
+    { const sp=await pg.evaluate(()=>{ const b=document.getElementById('tlLearn').getBoundingClientRect(), c=document.querySelector('.tl-cell').getBoundingClientRect();
+        return {x0:c.left+c.width/2,y0:c.top+c.height/2,x1:b.left+b.width/2,y1:b.top+b.height/2}; });
+      await pg.mouse.move(sp.x0,sp.y0); await pg.mouse.down(); await pg.mouse.move(sp.x1,sp.y1,{steps:8}); await pg.mouse.up(); await wait(900);
+      assert.equal(await rank(pg,'vael',first[0]),2,'a drag that ends on Learn learns nothing'); assert.deepEqual(s.disk().led.talents.vael,{r:{[first[0]]:2}},'nothing more on the server'); }
+    // a LOCKED talent: a tap shows why, Learn stays off, nothing is spent
+    await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'center'}),deep[0]); await wait(450);
+    await press(pg,touch,'#tl_'+deep[0]); await wait(800);
+    assert.equal(await rank(pg,'vael',deep[0]),0,'a locked talent does not learn');
+    assert.match(await pg.evaluate(()=>(document.querySelector('#tlCard .tl-cw')||{}).textContent||''),/^Spend \d+ more points? in this tree to open this tier\.$/,'its tooltip says why');
+    assert.equal(await pg.evaluate(()=>document.getElementById('tlLearn').disabled),true,'Learn is off on it');
+    await shot(pg,'after-'+tag+'-2-locked-tap-says-why');
+    // NO POINTS: a level-10 hero with one point
+    await openTalents(pg,ONE); const o=T.trees(ONE)[0].talents.filter(t=>t[1]===1&&!t[7]); assert.ok(o.length>=2); assert.equal(left(ONE,null,10),1,'one point to spend');
+    await press(pg,touch,'#tl_'+o[0][0]); await wait(600); assert.equal(await rank(pg,ONE,o[0][0]),0,'the tap alone learns nothing');
+    await pg.evaluate(()=>talentTipHide()); await press(pg,touch,'#tlLearn'); await pg.waitForFunction(([k,id])=>(((G.talents||{})[k])||{r:{}}).r[id]===1&&!TAL.busy,[ONE,o[0][0]],{timeout:15000}); await wait(500);
     assert.equal(await pts(pg),'Points: 1 / 1'); assert.deepEqual(s.disk().led.talents[ONE],{r:{[o[0][0]]:1}});
     assert.equal((await chips(pg)).chip,0,'no points left: no talent shows a cost');
-    await clearBanner(pg); await press(pg,touch,'#tl_'+o[1][0]); await wait(1000);
-    assert.equal(await rank(pg,ONE,o[1][0]),0,'an unaffordable talent does not learn'); assert.deepEqual(s.disk().led.talents[ONE],{r:{[o[0][0]]:1}},'nothing more reached the server');
-    { const n=await note(pg); noteOk(n,'no points'); assert.equal(n.text,'No talent points left.','the tap says why'); }
-    await wait(2600); assert.equal((await note(pg)).shown,false,'the note is gone after ~2.5 s');
-    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-'+tag+'-5-no-points-tap-says-why');
+    await press(pg,touch,'#tl_'+o[1][0]); await wait(600);
+    assert.equal(await rank(pg,ONE,o[1][0]),0,'no points: nothing learned'); assert.equal(await pg.evaluate(()=>document.getElementById('tlLearn').disabled),true,'Learn is off with no points left');
+    assert.equal(await pg.evaluate(()=>(document.querySelector('#tlCard .tl-cw')||{}).textContent||''),'No talent points left.','the tooltip says why');
     // the server is still the authority: a direct learn past the points is refused
     const direct=await pg.evaluate(([k,id])=>api('/api/talents/learn','POST',{key:k,id,requestId:'tap-direct-'+Date.now()}),[ONE,o[1][0]]); assert.equal(direct.ok,false); assert.match(direct.error,/No talent points left/);
     assert.deepEqual(await fits(pg),[],'the board still fits the screen');
     assert.deepEqual(pg._errs,[],'no page errors');
   } finally{ if(pg) await pg.context().close(); await s.stop(); } });
 }
-/* the longest language: German. Both notes (tier not open, no points) at the three sizes; a second note replaces the first. */
-for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1024,768,true,'tablet-1024x768'],[1280,720,false,'desktop-1280x720']]){
-  test('German, '+tag+': the why-note fits the board in the longest language, one at a time',async()=>{ const s=await server(); let pg; try{
+/* the longest language: German - the tooltip's Learn line and a why line fit; a learn refused by the server still says why in the small board note */
+for(const [w,h,touch,tag] of [[844,390,true,'phone-844x390'],[1280,720,false,'desktop-1280x720']]){
+  test('German, '+tag+': tap shows, the why-line and the board note fit in the longest language',async()=>{ const s=await server(); let pg; try{
     pg=await game(s.port,w,h,touch,null,'de');
     assert.equal(await pg.evaluate(()=>LANG.cur),'de');
     await openTalents(pg,'vael'); const deep=T.trees('vael')[0].talents.find(t=>t[1]===2&&!t[7]);
     await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'center'}),deep[0]); await wait(450);
-    await press(pg,touch,'#tl_'+deep[0]); await wait(1000);
+    await press(pg,touch,'#tl_'+deep[0]); await wait(800);
     const want=await pg.evaluate(id=>talentLearnRestriction('vael',talentBuild('vael'),id),deep[0]);
-    { const n=await note(pg); noteOk(n,'de locked'); assert.equal(n.text,want); assert.match(n.text,/Gib noch \d+ Punkte/); }
-    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-de-'+tag+'-4-locked-tap-says-why');
-    // one at a time: a second why replaces the first
-    await wait(450); await pg.evaluate(id=>talentSay('vael','x '+id),deep[0]); assert.equal((await note(pg)).count,1,'a new note replaces the old');
-    await openTalents(pg,ONE); const o=T.trees(ONE)[0].talents.filter(t=>t[1]===1&&!t[7]);
-    await press(pg,touch,'#tl_'+o[0][0]); await pg.waitForFunction(([k,id])=>(((G.talents||{})[k])||{r:{}}).r[id]===1&&!TAL.busy,[ONE,o[0][0]],{timeout:15000}); await wait(500);
-    await press(pg,touch,'#tl_'+o[1][0]); await wait(1000);
-    { const n=await note(pg); noteOk(n,'de no points'); assert.equal(n.text,'Keine Talentpunkte übrig.'); }
-    await pg.evaluate(()=>talentTipHide()); await shot(pg,'after-de-'+tag+'-5-no-points-tap-says-why');
+    assert.equal(await pg.evaluate(()=>(document.querySelector('#tlCard .tl-cw')||{}).textContent||''),want,'the German why line'); assert.match(want,/Gib noch \d+ Punkte/);
+    // the note path (a Learn the page lets through but the rules refuse) still fits: one at a time, inside the board
+    await pg.evaluate(id=>{ talentTipHide(); talentLearn('vael',id); },deep[0]); await wait(600);
+    { const n=await note(pg); noteOk(n,'de locked'); assert.equal(n.text,want); }
+    await pg.evaluate(id=>talentSay('vael','x '+id),deep[0]); assert.equal((await note(pg)).count,1,'a new note replaces the old');
+    await shot(pg,'after-de-'+tag+'-why');
     assert.deepEqual(pg._errs,[],'no page errors');
   } finally{ if(pg) await pg.context().close(); await s.stop(); } });
 }
