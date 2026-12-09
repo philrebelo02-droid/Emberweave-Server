@@ -31208,9 +31208,31 @@ function openEmbassyCard(b){ const mine=(typeof GS!=='undefined'&&GS.guild&&GS.g
     <div style="font-size:11px;color:#8b98a9">${ewT('gbld.card_guards',{used:b.guards|0,cap:b.cap|0})}</div>
     <div style="display:flex;font-size:11px;margin-top:6px"><span style="flex:1;color:#cdd6e4">${ewT('gbld.build_points')}</span><b>${gbShort(b.build|0)} / ${gbShort(b.bar|0)}</b></div>${gbRedBar(b.build|0,b.bar|0,red)}
     ${red>0?`<div id="ecRed" style="font-size:11px;color:#ff6b6b;margin-top:4px">${ewT('gbld.card_red',{n:gbShort(red)})}</div>`:''}</div></div>
-    <div id="ecWhy" style="font-size:11px;color:#ff9a8b;min-height:14px;margin-top:8px;text-align:center">${own?'':escapeHTML(why)}</div>
-    ${own?'':`<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" style="flex:1" id="ecAttack" ${why?'disabled':''}>${statusIcon('attack')} ${ewT('castle.attack')}</button></div>`}`;
-  const a=s.body.querySelector('#ecAttack'); if(a) a.onclick=()=>{ if(why) return; s.close(); openMarchSelect('embattack',{id:'embatk:'+b.gid,gid:b.gid,name:b.guild||gbName('embassy'),x:b.x,y:b.y,real:true}); }; }
+    <div id="ecWhy" style="font-size:11px;color:#ff9a8b;min-height:14px;margin-top:8px;text-align:center">${own?'':escapeHTML(why)}</div>`; }   /* v1513 (Phil 12:3x): no Attack here - attacks start from the map's action choice only */
+/* v1513 (Phil 9 Dec 12:3x: "You click an enemy embassy, should have 2 options, attack and group attack. Then it brings up a normal attack screen.
+   Attacking a citadel should only be capable in world map"): another guild's Embassy opens the same small action choice as an enemy castle - its
+   name and level, then Attack and Group Attack. Attack opens the normal attack screen (hero picker), Group Attack the normal Group Attack flow;
+   both carry the Embassy's World Map square, which the server checks. Your own Embassy still opens its card. */
+function embAttackTarget(b){ return {id:'embatk:'+b.gid,gid:b.gid,name:b.guild||gbName('embassy'),x:b.x,y:b.y,real:true}; }
+function openEmbassyMenu(b,marker){ closeCityMenu(); const inner=document.getElementById('wzoneInner'); if(!inner) return;
+  const mine=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null;
+  const pop=document.createElement('div'); pop.className='citymenu'; pop.id='wmEmbMenu'; pop.style.left=pieceX(b.x)+'%'; pop.style.top=pieceY(b.y)+'%'; pop.style.zoom=(1/worldZoom);
+  pop.innerHTML=`<div class="cm-t">${escapeHTML(gbName('embassy'))} · ${ewT('wmap.lv',{n:b.level||1})} · ${escapeHTML(b.guild||'')}</div>`
+    +`<button class="cm-b" data-a="attack">${statusIcon('attack')} ${ewT('castle.attack')}</button><button class="cm-b" data-a="group">${statusIcon('attack')} ${ewT('castle.group_attack')}</button>`;
+  inner.appendChild(pop); cityMenuEl=pop; pop.addEventListener('click',e=>e.stopPropagation()); pop._wmOpener=marker;
+  pop.querySelectorAll('.cm-b').forEach(btn=>btn.onclick=()=>embassyAction(btn.dataset.a,b,!!mine));
+  if(marker?.isConnected) pop.querySelector('.cm-b')?.focus({preventScroll:true}); }
+function embassyAction(a,b,inGuild){ closeCityMenu();
+  if(!ACC.token){ bannerMsg(ewT('embatk.signin')); return; }
+  if(!inGuild){ bannerMsg(ewT('gbld.attack_need_guild')); return; }
+  const c=embAttackTarget(b);
+  if(a==='group'){ const identity=rallyIdentity();
+    syncWorldMarches(true).then(s=>{ if(identity!==rallyIdentity()||state!=='world') return;
+      if(s?.rallyEnabled) openRallyPicker('start',{id:b.gid,name:c.name,x:b.x,y:b.y,type:'embassy'});
+      else if(s?.loaded&&!s.failed) openAttackPrep('embattack',c,wallOrderedSquad());
+      else bannerMsg(ewT('rally.failed')); });
+    return; }
+  openAttackPrep('embattack',c,wallOrderedSquad()); }
 const GB_EMB_BASE=[148,110,131,114,149,142,161,140,171,135];
 function gbEmbFit(level){ const w=GB_EMB_BASE[Math.max(1,Math.min(10,level|0))-1];
   /* Phil 8 Dec 15:40: "Make sure the base of the embassy always touches the bottom of the tile is in": the base's lowest point (art y 410)
@@ -31230,7 +31252,7 @@ function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
     el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
     el.innerHTML=`${b.kind==='embassy'?gbEmbImg(b.level,+b.red||0,gbEmbFit(b.level)):`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false" style="${gbSmallFit(b.art)}">`}<div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
     worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
-    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; if(b.kind==='embassy'&&b.bar){ openEmbassyCard(b); return; } bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };   /* v1513: an Embassy opens its card */
+    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; if(b.kind==='embassy'&&b.bar){ if(b.gid!==mine&&ACC.token){ openEmbassyMenu(b,el); return; } openEmbassyCard(b); return; } bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };   /* v1513: an Embassy opens its card */
     inner.appendChild(el); } }
 function gbEnterPlace(kind){ if(!gbCanPlace()) return; _gbPlaceKind=kind; show('world');
   const e=gbMine().find(b=>b.kind==='embassy');
@@ -32215,7 +32237,7 @@ function mountRallyRows(rows,valid,close,inline){
   const tick=()=>{for(const [n,r] of clocks)n.textContent=rallyStatus(r,Date.now()+offset);};
   const createRow=(r,history,focus)=>{
     const row=document.createElement('article');row.className='rally-card';
-    const type=r.target.type==='city'?ewT('siege.city'):ewT('rally.castle');
+    const type=r.target.type==='city'?ewT('siege.city'):r.target.type==='embassy'?gbName('embassy'):ewT('rally.castle');
     const xy=coordOf(r.target.x,r.target.y),head=line(row,'div','','rally-card-head');
     line(head,'strong',rallyName(r.target)+' · '+type+' · X'+xy.cx+' Y'+xy.cy);
     const phase=line(head,'span',history?ewT(r.outcome.won?'rally.victory':'rally.defeat'):'');
@@ -32440,7 +32462,7 @@ async function startMarch(ctype,c,heroes){
     if(!ACC.token){ bannerMsg(ewT('embatk.signin')); return; }
     if(cityMarchStartPending)return;
     cityMarchStartPending=true;
-    try{ const hs=(heroes||[]).slice(0,5); serverMarch=await marchStartPost('/api/world/embassy/attack/start','embatk:'+c.gid+':'+hs.join(','),{gid:c.gid,heroIds:hs}); }catch(_e){serverMarch=null;}
+    try{ const hs=(heroes||[]).slice(0,5); serverMarch=await marchStartPost('/api/world/embassy/attack/start','embatk:'+c.gid+':'+hs.join(','),{gid:c.gid,x:c.x,y:c.y,heroIds:hs}); }catch(_e){serverMarch=null;}
     finally{cityMarchStartPending=false;}
     if(!serverMarch||!serverMarch.ok){ bannerMsg(escapeHTML(langMsg(serverMarch&&serverMarch.error)||ewT('embatk.march_fail'))); return; }
     t=serverMarch.depart; out=serverMarch.travel; c=Object.assign({},c,{name:serverMarch.guild||c.name,x:serverMarch.target.x,y:serverMarch.target.y});
@@ -34383,7 +34405,7 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
     if(!rally){startMarch(ctype,c,[...sel]);ov.remove();return;}
     go.disabled=true;submitting=true;if(identity!==rallyIdentity()){ov.remove();return;}
     notice.textContent='';
-    const payload=rallyStart?{targetId:c.id,targetType:c.rallyTarget.type,heroIds:[...sel],wait}:{rallyId:c.rallyId,heroIds:[...sel]};
+    const payload=rallyStart?Object.assign({targetId:c.id,targetType:c.rallyTarget.type,heroIds:[...sel],wait},c.rallyTarget.type==='embassy'?{targetX:c.x,targetY:c.y}:{}):{rallyId:c.rallyId,heroIds:[...sel]};   /* v1513: an Embassy names its map square */
     if(await rallyPost(rallyStart?'start':'join',payload,identity,msg=>{if(ov.isConnected)notice.textContent=msg;})){ov.remove();openRallyPanel();}
     else if(ov.isConnected){submitting=false;render();}
   };

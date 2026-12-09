@@ -75,12 +75,15 @@ const H1=3600000;
   const E=H.at(0,0); let r=await req('/api/guild/building/place',L,{kind:'embassy',x:E.x,y:E.y}); ok(r.data.ok,'the leader places the Embassy',r.data);
   const view=async()=>(await req('/api/guild/mine',L)).data.guild.embassy;
   const credB=async()=>{ const w=await req('/api/guild/mine',X); return w.data.guild.embassy?w.data.guild.embassy.credentials:(w.data.guild.credentials|0); };
+  const EV=(await view()).buildings.find(k=>k.kind==='embassy'), XY={x:EV.x,y:EV.y};   // v1513 (Phil 12:3x): a start names the Embassy's World Map square
+  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,heroIds:['vael'],requestId:'nomap'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-gone','v1513: a start without the World Map square is refused (attacks start from the map only)',r.data);
+  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,x:XY.x+5,y:XY.y,heroIds:['vael'],requestId:'wrongsq'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-gone','v1513: a square the Embassy is not on is refused',r.data);
   // refusals
-  r=await req('/api/world/embassy/attack/start',M,{gid:gA.id,heroIds:KEYS.slice(0,1),requestId:'own'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-own','a guild cannot attack its own Embassy',r.data);
-  r=await req('/api/world/embassy/attack/start',Y,{gid:gA.id,heroIds:KEYS.slice(0,1),requestId:'lone'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-no-guild','a player in no guild cannot attack an Embassy (the credential goes to a guild)',r.data);
+  r=await req('/api/world/embassy/attack/start',M,{gid:gA.id,...XY,heroIds:KEYS.slice(0,1),requestId:'own'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-own','a guild cannot attack its own Embassy',r.data);
+  r=await req('/api/world/embassy/attack/start',Y,{gid:gA.id,...XY,heroIds:KEYS.slice(0,1),requestId:'lone'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-no-guild','a player in no guild cannot attack an Embassy (the credential goes to a guild)',r.data);
   r=await req('/api/world/embassy/attack/start',X,{gid:'nope',heroIds:['vael'],requestId:'gone'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-gone','no such Embassy: refused',r.data);
   // 2a. walk-in: no guard at the Embassy
-  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,heroIds:['vael'],requestId:'a1'}); ok(r.data.ok&&r.data.guild==='Embassy Keep','an enemy guild member marches on the Embassy',r.data);
+  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,...XY,heroIds:['vael'],requestId:'a1'}); ok(r.data.ok&&r.data.guild==='Embassy Keep','an enemy guild member marches on the Embassy',r.data);
   const m1=r.data.marchId;
   { const w=await req('/api/world/state',X); ok(!(w.data.shieldUntil>Date.now()),'attacking an Embassy breaks the attacker\'s own shield (castle rule)',w.data.shieldUntil); }
   { const mk=await req('/api/world/marches',X); const row=(mk.data.marches||[]).find(x=>x.id===m1); ok(row&&row.embAttack&&row.siteName==='Embassy Keep'&&row.resultPending,'the march lists as an Embassy attack awaiting its result',row); }
@@ -105,7 +108,7 @@ const H1=3600000;
   await sleep(120);
   r=await req('/api/world/embassy/garrison',Wk,{heroIds:['vael'],requestId:'gW'}); ok(r.data.ok,'then a weak team',r.data);
   await sleep(450);
-  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,heroIds:['vael','sylthaine'],requestId:'a2'}); const m2=r.data.marchId; ok(r.data.ok,'a weak raider attacks the guarded Embassy',r.data);
+  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,...XY,heroIds:['vael','sylthaine'],requestId:'a2'}); const m2=r.data.marchId; ok(r.data.ok,'a weak raider attacks the guarded Embassy',r.data);
   await sleep(450); const b2=await view();
   r=await req('/api/world/embassy/attack',X,{marchId:m2,requestId:'r2'});
   ok(r.data.ok&&r.data.fought&&r.data.fought[0]==='EaWeakGrd','the newest guard team fights first (Phil 10:4x)',r.data.fought);
@@ -121,7 +124,7 @@ const H1=3600000;
   { const mk=((await req('/api/world/marches',Wk)).data.marches||[]).find(x=>x.embassy&&x.phase==='stationed'); if(mk) await req('/api/world/city/recall',Wk,{marchId:mk.id,requestId:'rcW'}); }
   r=await req('/api/world/embassy/garrison',W2,{heroIds:['vael'],requestId:'gW2'}); ok(r.data.ok,'a weak team guards instead',r.data);
   await sleep(450);
-  r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,heroIds:KEYS,requestId:'a3'}); const m3=r.data.marchId; ok(r.data.ok,'a strong raider attacks',r.data);
+  r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,...XY,heroIds:KEYS,requestId:'a3'}); const m3=r.data.marchId; ok(r.data.ok,'a strong raider attacks',r.data);
   await sleep(450); const b3=await view();
   r=await req('/api/world/embassy/attack',Z,{marchId:m3,requestId:'r3'});
   ok(r.data.ok&&r.data.won&&r.data.penetrated&&r.data.defenders===1&&r.data.fights===1&&r.data.cleared===1&&r.data.taken===1&&r.data.red===Math.floor(r.data.landedHp/10)&&r.data.landedHp>0,'it beat every guard team: red = 10 % of the survivors\' HP',r.data);
@@ -129,11 +132,11 @@ const H1=3600000;
   { const mail=(await req('/api/pvp/reports',W2)).data.reports||[]; ok(mail.some(m=>m.kind==='embassy-report'&&m.from==='EaStrong'&&m.won===true&&m.taken===1&&m.red===r.data.red),'the beaten guard\'s war mail says the Embassy was broken into'); }
   // 2d. today's attacks are respected
   await edit(w=>{ const u=w.users[X.id]; u.pvpDay={k:(u.pvpDay&&u.pvpDay.k)||'x',n:999,gold:0,coins:0,extra:0}; },admin.id);
-  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,heroIds:['vael'],requestId:'a4'}); ok(r.data.ok!==true&&/No city attacks left today/.test(r.data.error||''),'no city attacks left today: refused',r.data);
+  r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,...XY,heroIds:['vael'],requestId:'a4'}); ok(r.data.ok!==true&&/No city attacks left today/.test(r.data.error||''),'no city attacks left today: refused',r.data);
   // 2e. level drop (no guard left - Phil 10:3x): Embassy Lv2 with red near its bar -> level 1, the rest of the red carries down
   await edit(w=>{ const A=w.guilds[gA.id], e=A.buildings.embassy; e.level=2; e.red=GB.embassyBar(2)-1; e.build=5000; A.embassyGarrison=[]; A.credentials=3; delete w.users[Z.id].pvpDay; },admin.id);
   v=await view(); ok(v.embassy.level===2&&v.embassy.used===0&&v.embassy.upgrade.code==='damaged','set up: Embassy Lv2, no guards, red near the bar - a damaged Embassy cannot upgrade',{lv:v.embassy.level,up:v.embassy.upgrade.code,red:v.embassy.red});
-  r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,heroIds:KEYS,requestId:'a5'}); const m5=r.data.marchId; ok(r.data.ok,'attack on the damaged Embassy',r.data);
+  r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,...XY,heroIds:KEYS,requestId:'a5'}); const m5=r.data.marchId; ok(r.data.ok,'attack on the damaged Embassy',r.data);
   await sleep(450);
   r=await req('/api/world/embassy/attack',Z,{marchId:m5,requestId:'r5'});
   ok(r.data.ok&&r.data.penetrated&&r.data.lost===1&&r.data.level===1,'red past the bar: the Embassy drops to level 1 (Phil 11:2x)',r.data);

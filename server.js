@@ -5676,6 +5676,13 @@ function rallyTarget(actor,type,id,now,origin,prior){
     if(denied) return rallyErr('target-unavailable');
     return {ok:true,target:{type,id,name:site.name,x:site.x,y:site.y}};
   }
+  if(type==='embassy'){   /* v1513 (Phil 9 Dec 12:3x): "You click an enemy embassy, should have 2 options, attack and group attack" - an Embassy is a Group Attack
+       target; the World Map square must come with it (prior = the tapped square at start, the saved target after) and the Embassy must still stand there */
+    const tg=Object.hasOwn(DB.guilds||{},id)?DB.guilds[id]:null, e=tg?.buildings?.embassy;
+    if(!tg||!e||tg.id===actor.guildId) return rallyErr('target');
+    if(!prior||prior.x!==e.x||prior.y!==e.y) return rallyErr('target-moved');
+    return {ok:true,target:{type,id:tg.id,name:String(tg.name||'Guild').slice(0,40),x:e.x,y:e.y}};
+  }
   if(type!=='castle') return rallyErr('target');
   const live=Object.hasOwn(DB.users,id)?DB.users[id]:null;
   const bot=!live&&worldBotTarget(actor,id);
@@ -5690,7 +5697,7 @@ function rallyTarget(actor,type,id,now,origin,prior){
 }
 function rallyTryAvailable(actor,ignore){
   const dk=nyDayKey(), done=actor.pvpDay?.k===dk?(actor.pvpDay.n|0):0;
-  const open=(actor.worldCityMarches||[]).filter(m=>m&&!m.resolved&&m.kind!=='defend'&&DB.users[m.defId]).length;
+  const open=(actor.worldCityMarches||[]).filter(m=>m&&!m.resolved&&m.kind!=='defend'&&(DB.users[m.defId]||m.kind==='embattack')).length;   /* v1513: open Embassy attacks count */
   const reserved=Object.values(rallyTable()).filter(r=>r.id!==ignore&&r.starterId===actor.id&&r.phase==='assembling').length;
   return done+open+reserved<attackCap(actor);
 }
@@ -5816,7 +5823,7 @@ function rallyAction(me,op,b){
     if(op==='start'){
       if(!WORLD_RALLY.WAIT_MINUTES.includes(b.wait)) return rallyErr('wait');
       if(!rallyTryAvailable(actor,null)) return rallyErr('tries');
-      const tar=rallyTarget(actor,b.targetType,b.targetId,now,loc);
+      const tar=rallyTarget(actor,b.targetType,b.targetId,now,loc,b.targetType==='embassy'?{x:+b.targetX,y:+b.targetY}:undefined);   /* v1513: an Embassy names its map square */
       if(!tar.ok) return tar;
       const checked=rallyLine(actor,b.heroIds,now);
       if(!checked.ok) return checked;
@@ -6001,7 +6008,73 @@ function rallyTurnHome(actor,r,line,now){
   r.homeAt=Math.max(r.homeAt,m.homeAt);
   return m;
 }
+/* v1513 GROUP ATTACK ON AN EMBASSY (Phil 9 Dec 12:3x: "attack and group attack. Then it brings up a normal attack screen"): the Group Attack flow of a
+   castle (gather, march, the helpers' power lifts the leader's army - RALLY_ACADEMY) with the Embassy rules of /api/world/embassy/attack: the army fights
+   the arrived guard teams newest first, each team its own fight, carrying its wounds on; it breaks through only when every team is beaten; then 1
+   Diplomatic Credential goes to the attacking guild and red = 10 % of the HP the group's army still has (the whole group's power is in that army), which
+   can drop the Embassy a level. The guilds change once the rally is saved (embassyHitApply, keyed by the rally id - never twice). */
+const _rallyEmbHits=new Map();
+function rallyResolveEmbassy(actor,r,other,at){
+  const host=simHost();if(!host)return rallyErr('battle');
+  _rallyEmbHits.delete(r.id);
+  const tg=DB.guilds?.[r.target.id], e=tg?.buildings?.embassy, starter=r.lines.find(l=>l.uid===r.starterId);
+  const can=!!(starter&&actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)&&tg&&e&&tg.id!==actor.guildId&&e.x===r.target.x&&e.y===r.target.y);
+  const gname=String(r.target.name||tg?.name||'?').slice(0,40);
+  let won=false, replay=null, fights=0, outcomes=null, plan=null;
+  const cleared=[], fought=[];
+  if(can){
+    embassyGarrisonPrune(tg,at);
+    const inRally=new Set(r.lines.map(l=>l.uid)), lines=[];
+    for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=at)||inRally.has(l.uid)) continue;
+      const o=other(l.uid); if(!o||o.guildId!==tg.id) continue;
+      const gm=(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'&&!x.resolved); if(!gm) continue;
+      const ow=witchState(o,at), ol=ensureLedger(o);
+      const keys=[...new Set(gm.heroIds||[])].filter(k=>ownsHeroK(ol,k)&&!(ow&&WITCH.health(ow.state,k)<=0)).slice(0,5);
+      lines.push({l,o,w:ow,keys,i:lines.length}); }
+    lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   /* newest garrison first (Phil 9 Dec 10:4x) */
+    let aSnaps=rallyAttackSnaps(starter,r,actor,host,at);
+    won=aSnaps.some(s=>s.hp>0);
+    if(won) for(const ln of lines){
+      if(!ln.keys.length){ cleared.push(ln.l); continue; }
+      const alive=aSnaps.filter(s=>s.hp>0); if(!alive.length){ won=false; break; }
+      const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at:{x:e.x,y:e.y}}));
+      if(bSpecs.some(s=>!s)) throw Error('Embassy guard could not be resolved');
+      const bSnaps=host.snapFromSpecs(bSpecs).map(s=>{ const hp=ln.w?WITCH.combatHp(ln.w.state,s.key,s.maxHp):s.maxHp; return {...s,hp,worldEntryHpCap:hp}; });
+      if(bSnaps.length!==ln.keys.length) throw Error('Embassy guards incomplete');
+      const seed=((r.seed>>>0)+fights)>>>0; fights++;
+      const fight=host.auto(alive,bSnaps,seed); let d;
+      try{ d=JSON.parse(fight.digest); }catch(_){}
+      if(!d||!Array.isArray(d.u)||d.won!==fight.won) throw Error('Incomplete Group Attack battle result');
+      const aOut=rallyBattleOutcome(alive,d,'ally'), bOut=rallyBattleOutcome(bSnaps,d,'enemy');
+      if(ln.w) WITCH.applyBattle(ln.w.state,bOut,ln.keys);   /* the guards' wounds stay with them */
+      aSnaps=aSnaps.map(s=>{ const o=aOut.find(x=>x.key===s.key); return o?{...s,hp:o.hp,worldEntryHpCap:o.hp}:s; });
+      replay={v:2,seed,mineSnap:alive,foe:bSnaps,won:fight.won,engine:host.buildVersion||null};
+      fought.push(ln);
+      if(fight.won) cleared.push(ln.l); else { won=false; break; } }
+    if(fights) outcomes=aSnaps.map(s=>({key:s.key,maxHp:s.maxHp,hp:Math.max(0,s.hp|0)}));
+    const landed=won?aSnaps.reduce((n,s)=>n+Math.max(0,s.hp|0),0):0;   /* what the group's army still has once every team is down */
+    plan={marchId:r.id,gid:tg.id,agid:null,landed,res:null,cleared:cleared.map(l=>({uid:l.uid,marchId:l.marchId}))};
+    if(won){ const dc=JSON.parse(JSON.stringify(tg)), ac=DB.guilds[r.guildId]&&r.guildId!==tg.id?JSON.parse(JSON.stringify(DB.guilds[r.guildId])):null;
+      dc.embassyGarrison=[]; plan.agid=ac?ac.id:null; plan.res=GUILD_BLD.embassyHit(dc,ac,landed,at); }
+    if(won||cleared.length) _rallyEmbHits.set(r.id,plan);
+  }
+  const h=plan&&plan.res;
+  const result={won,winner:won?r.starterId:null,blocked:!can,embassy:h?{taken:h.taken,red:h.red,lost:h.lost,level:h.level,landedHp:plan.landed}:null};
+  WORLD_RALLY.finish(r,at,result);
+  for(const line of r.lines){
+    const owner=other(line.uid); if(!owner) continue;
+    if(line.uid===r.starterId&&outcomes){ const w=witchState(owner,at); if(w) WITCH.applyBattle(w.state,outcomes,line.heroIds); }
+    rallyTurnHome(owner,r,line,at);
+    line.mailId=rallyMail(owner,{kind:'embassy-attack',to:gname,won,penetrated:won,taken:h?h.taken:0,red:h?h.red:0,lost:h?h.lost:0,level:h?h.level:((e&&e.level)|0||1),gone:!can,t:at,marchId:r.id,rallyPower:r.power||null,
+      battle:line.uid===r.starterId&&replay?{...replay,won,attacker:owner.name,defender:gname,oppName:gname}:undefined});
+    delete line.snaps;delete line.specs;delete line.academy;
+  }
+  for(const o of new Set(fought.map(x=>x.o))) rallyMail(o,{kind:'embassy-report',from:actor.name,to:gname,won,taken:h?h.taken:0,red:h?h.red:0,lost:h?h.lost:0,level:h?h.level:0,t:at,marchId:r.id,
+    battle:replay?{...replay,won,attacker:actor.name,defender:gname,oppName:actor.name}:undefined});
+  return {ok:true};
+}
 function rallyResolve(actor,r,other,at,extra){
+  if(r.target?.type==='embassy') return rallyResolveEmbassy(actor,r,other,at);   /* v1513 */
   const host=simHost();if(!host)return rallyErr('battle');
   const eligible=r.lines.filter(line=>line.uid===r.starterId&&other(line.uid)?.guildId===r.guildId);
   const def=actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)?rallyDefenders(r,actor,other,host,at):null;
@@ -6155,6 +6228,8 @@ function rallyTick(){
           if(phase==='arrived')return rallyResolve(actor,r,other,at,extra);
           return rallyErr('closed');
         }),fn=>simRun(fn,'live'));
+        if(out?.ok&&_rallyEmbHits.has(pending.id)){ const plan=_rallyEmbHits.get(pending.id); try{ embassyHitApply(plan,DB.users[pending.starterId]||null); }catch(e){ console.error('Group Attack Embassy hit:',pending.id,e.message); } }   /* v1513: the guilds change once the rally is saved */
+        _rallyEmbHits.delete(pending.id);
         if(out?.ok||out?.code==='closed')_rallyFailures.delete(pending.id);
         else if(!out?.storageFailed&&!out?.busy)throw Error(out?.code||'Missing result');
       }catch(e){if(!e.storageFailed)featureFailures(_rallyFailures,pending.id,e);}
@@ -12482,6 +12557,9 @@ async function api(req,res,url){
       const now=Date.now(),loc=worldLocation(me),gid=String(b.gid||''),tg=DB.guilds&&DB.guilds[gid],e=tg&&tg.buildings&&tg.buildings.embassy;
       if(!loc) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
       if(!tg||!e) return {ok:false,error:'That Embassy is gone.',code:'emb-attack-gone'};
+      /* v1513 (Phil 9 Dec 12:3x "Attacking a citadel should only be capable in world map"): the start must carry the World Map square the player tapped
+         (like a castle attack names a castle standing on the map); no square, or a square the Embassy is not on = refused */
+      if(!Number.isFinite(+b.x)||!Number.isFinite(+b.y)||(+b.x)!==e.x||(+b.y)!==e.y) return {ok:false,error:'That Embassy is gone.',code:'emb-attack-gone'};
       if(!me.guildId||!DB.guilds[me.guildId]) return {ok:false,error:'Join a guild to attack an Embassy.',code:'emb-attack-no-guild'};
       if(me.guildId===tg.id) return {ok:false,error:'You cannot attack your own guild\'s Embassy.',code:'emb-attack-own'};
       const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
@@ -12490,7 +12568,8 @@ async function api(req,res,url){
       const mines=worldMineMarches(me,now), marches=worldCityMarches(me,now);
       { const dk=nyDayKey(), done=(me.pvpDay&&me.pvpDay.k===dk)?(me.pvpDay.n|0):0;
         const open=marches.filter(m=>!m.resolved&&m.kind!=='defend'&&(DB.users[m.defId]||m.kind==='embattack')).length;
-        if(done+open>=attackCap(me)) return {ok:false,error:'No city attacks left today.'}; }
+        if(done+open>=attackCap(me)) return {ok:false,error:'No city attacks left today.'};
+        if(WORLD_RALLY_ENABLED&&!rallyTryAvailable(me,null)) return {ok:false,error:'No city attacks left today.'}; }   /* v1513: a Group Attack being gathered counts too (castle rule) */
       if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};

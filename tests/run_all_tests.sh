@@ -834,6 +834,10 @@ note "screen_embassy_tab_1510.js (v1510, needs playwright: Guild Hall > Embassy 
 node tests/screen_embassy_tab_1510.js || FAILED=1
 note "screen_embassy_red_1513.js (v1513, needs playwright: Embassy tab + map card with red damage, burning art)"
 node tests/screen_embassy_red_1513.js || FAILED=1
+note "test_embassy_group_attack_1513.js (v1513 Phil 12:3x: enemy Embassy = Attack + Group Attack on the World Map only; Group Attack resolves with the Embassy rules)"
+node tests/test_embassy_group_attack_1513.js || FAILED=1
+note "screen_embassy_choice_1513.js (v1513, needs playwright: tapping an enemy Embassy shows Attack + Group Attack; each opens the normal screen)"
+node tests/screen_embassy_choice_1513.js || FAILED=1
 note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended hero's Glyphs tab shows the six filled-in glyphs, not a completed prompt)"
 node tests/screen_glyphs_maxed_1510.js || FAILED=1
 note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
