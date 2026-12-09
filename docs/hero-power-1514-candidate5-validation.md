@@ -6,7 +6,7 @@ Original flat-conversion drafts erased part of the earned value of secondary rat
 
 ## Test scope
 
-Candidate 5 passes the dedicated client/server card, item, cost, localization and Journal parity checks (13 checks). Baseline is exact v1513 at 4523df66d. Sim outcomes are paired on matching seeds. The CPU matrix run on the uncommitted worktree actually executed baseline source 4523df66d (verified by the server hash), so its green result is baseline evidence only. Candidate CPU validation requires the candidate commit. The all-Mythical audit is a separate fixture and does not include a future Mythical bonus.
+Candidate 5 passes the dedicated client/server card, item, cost, localization and Journal parity checks (13 checks). Baseline is exact v1513 at 4523df66d. Sim outcomes are paired on matching seeds. The candidate’s exact commit 480f755a9 passed the six-job CPU-only cluster selection on PC2, including campaign, Vault and arena. Server hash matched the candidate. The separate registered raid and Forge selection is tracked independently. The all-Mythical audit is a separate fixture and does not include a future Mythical bonus.
 
 ## Power by progression stage
 
@@ -157,4 +157,11 @@ Kill times are derived from actual frontline death events. A matched time compar
 | MAX | Brannus | 3→5/12 | 1 | 45.18s → 66.75s (+47.7%) **guard breach** | 0→0 |
 | MAX | Bloatus | 12→12/12 | 12 | 6.38s → 5.89s (-7.6%) | 0→0 |
 
-Do not deploy on this report alone. The matching-shot Mythical check may expose a remaining limit breach even when the basic Grosk fixtures are remedied.
+
+## Targeted Max Brannus follow-up
+
+72 matched seeds on the same Mythical-containing matchup produced 39 enemy tank kills before and 34 after, with 23 seeds producing tank kills in both versions. Their paired kill time was 49.33s → 53.13s (+7.7%), within the +20% guard. Timeouts were 0 → 0. This resolves the small-sample speed concern but the lower kill count is still material and should be visible to Claude.
+- Supplemental Cmd 80 campaign: 12 paired frontline deaths, 4.91s → 4.57s (-6.9%).
+- Supplemental Cmd 100 vault: 12 paired frontline deaths, 92.64s → 85.41s (-7.8%).
+
+Candidate only. No deployment or integration requested by this report.
