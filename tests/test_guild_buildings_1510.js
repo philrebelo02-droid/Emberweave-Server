@@ -104,8 +104,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
     ok(GB.quarrySpeedPct({buildings:{embassy:{...E,level:1},quarry:{level:1}}},H.at(30,0).x,H.at(30,0).y)===0,'no Quarry speed outside the guild area'); }
   // Embassy upgrades: build points + credentials only (no guild points), a wait after each upgrade
   { const now=Date.now(), base={buildings:{embassy:{...E,level:1,build:0}},credentials:0};
-    let u=GB.embassyUpgrade(base,4,now); ok(u.code==='build'&&u.build===200000&&u.credentials===500,'Embassy Lv2 needs 200k build points + 500 credentials',u);
-    base.buildings.embassy.build=200000; base.credentials=500; u=GB.embassyUpgrade(base,4,now); ok(u.ok,'with both it can upgrade',u);
+    let u=GB.embassyUpgrade(base,4,now); ok(u.code==='build'&&u.build===200000&&u.credentials===350,'Embassy Lv2 needs 200k build points + 350 credentials',u);
+    base.buildings.embassy.build=200000; base.credentials=350; u=GB.embassyUpgrade(base,4,now); ok(u.ok,'with both it can upgrade',u);
     base.buildings.embassy.upAt=now; u=GB.embassyUpgrade(base,4,now); ok(u.code==='wait'&&u.waitDays===6,'6 days after the last upgrade before the next',u);
     u=GB.embassyUpgrade({buildings:{embassy:{...E,level:4,build:9e9}},credentials:9e9},4,now); ok(u.code==='guild-level','the Embassy cannot pass the guild level',u);
     ok(Object.keys(GB.EMBASSY_UP).length===9,'Embassy levels 2-10 have costs'); }

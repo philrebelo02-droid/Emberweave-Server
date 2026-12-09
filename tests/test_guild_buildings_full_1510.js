@@ -36,7 +36,7 @@ const H1=3600000;
   // 1. the pure rules
   ok(GB.garrisonCapOf('technology',1)===4&&GB.garrisonCapOf('infirmary',3)===6&&GB.garrisonCapOf('embassy',1)===8,'small buildings hold 4 guard teams at level 1, 1 more a level (the Embassy 8)');
   { const g={buildings:{embassy:{level:1,x:50,y:50},technology:{level:1,x:50,y:50,build:200000}},credentials:5000};
-    let u=GB.upgradeFor(g,6,'technology',10*864e5); ok(u.code==='embassy-level'&&u.build===100000&&u.credentials===250,'a small building costs half the Embassy (100k build points + 250 credentials to Lv2) and never passes the Embassy level',u);
+    let u=GB.upgradeFor(g,6,'technology',10*864e5); ok(u.code==='embassy-level'&&u.build===100000&&u.credentials===175,'a small building costs half the Embassy (100k build points + 175 credentials to Lv2) and never passes the Embassy level',u);
     g.buildings.embassy.level=2; u=GB.upgradeFor(g,6,'technology',10*864e5); ok(u.ok&&u.to===2,'with the Embassy at 2 it can upgrade',u);
     g.bldGarrison={technology:[{power:200000,arriveAt:0}]}; g.buildings.technology.build=0; GB.accrueKind(g,'technology',3*H1);
     ok(g.buildings.technology.build===600,'guards earn that building power/1000 build points an hour',g.buildings.technology.build); }
@@ -99,7 +99,7 @@ const H1=3600000;
   await start(admin.id);
   r=await req('/api/guild/embassy/upgrade',O,{kind:'technology'}); ok(r.data.ok&&r.data.kind==='technology'&&r.data.level===2,'an officer upgrades the Technology to level 2',r.data);
   tech=r.data.guild.embassy.buildings.find(b=>b.kind==='technology');
-  ok(tech.level===2&&tech.cap===5&&r.data.guild.embassy.credentials===750&&tech.build>=20000&&tech.build<21000,'it spends 100k build points + 250 credentials; guards 5',{lv:tech.level,cap:tech.cap,cr:r.data.guild.embassy.credentials,b:tech.build});
+  ok(tech.level===2&&tech.cap===5&&r.data.guild.embassy.credentials===825&&tech.build>=20000&&tech.build<21000,'it spends 100k build points + 175 credentials; guards 5',{lv:tech.level,cap:tech.cap,cr:r.data.guild.embassy.credentials,b:tech.build});
   { const glog=(await req('/api/guild/mine',L)).data.guild.log||[]; ok(glog.some(e=>/upgraded the Technology to level 2/.test(e.tx||'')),'the guild log says who upgraded it'); }
   // E) a moved building sends its guards home
   { const at=H.at(-2,-3); r=await req('/api/guild/building/place',O,{kind:'technology',x:at.x,y:at.y}); ok(r.data.ok&&r.data.sentHome===1,'moving the Technology sends its 1 guard team home',r.data); }
