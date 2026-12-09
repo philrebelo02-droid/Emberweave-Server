@@ -35106,7 +35106,7 @@ function renderGuildEmbassy(el){
       <div style="font-size:11px;color:#8b98a9;margin-top:2px">${maxed?t('guild.embassy_desc_maxed'):t('guild.embassy_desc')}</div></div>
     ${rows}
     <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>`;
-  el.innerHTML=V?('<div style="max-width:560px;margin:0 auto">'+gbSubTabs(V)+(_gbSub==='embassy'?gbEmbassyTop(V)+gbBuildingsCard(V)+'<div style="font-weight:800;font-size:12px;margin:12px 0 5px;color:#8b98a9">Guild level perks</div>'+rows:gbSmallPage(V,_gbSub))+'</div>'):(perksHtml+gbEmbassyPanel());
+  el.innerHTML=V?('<div style="max-width:560px;margin:0 auto">'+gbSubTabs(V)+(_gbSub==='embassy'?gbEmbassyTop(V)+gbBuildingsCard(V):gbSmallPage(V,_gbSub))+'</div>'):(perksHtml+gbEmbassyPanel());
   el.querySelectorAll('[data-gbsub]').forEach(btn=>btn.onclick=()=>{ _gbSub=btn.dataset.gbsub; renderGuildEmbassy(el); });   /* v1510: no second "Embassy" heading above the old perks; building pictures cropped to the building, list full width
   { const gb=el.querySelector('#gbGuard'); if(gb) gb.onclick=()=>gbGuardSend(); }
   { const ub=el.querySelector('#gbUpgrade'); if(ub) ub.onclick=()=>{ ub.disabled=true; gbUpgradeEmbassy(el); }; }
