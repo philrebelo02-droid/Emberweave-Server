@@ -1043,6 +1043,9 @@
   @media(prefers-reduced-motion:reduce){.wnode.wmFireReady>.wmCastleFireClip{animation:none;}}
   .wnode .wlab{position:absolute;left:50%;top:100%;transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0;white-space:nowrap;text-align:center;pointer-events:none;line-height:1.15;}
   .wnode .wlab .nl{margin-top:1px;}
+  .wnode .wlab .wmLv{display:flex;align-items:center;justify-content:center;gap:3px;}   /* v1513: [guild banner][Lv N] on one row, centred under the castle */
+  .wnode .wlab .wmGBan{display:block;flex:0 0 auto;line-height:0;}
+  .wnode .wlab .wmGBan svg{display:block;}
   .wnode .wlab .wmWarT{color:#ff5b5b;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;}
   .wnode.city .wlab .wmWarT{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin:0 0 1px;white-space:nowrap;}   /* v1510 (Phil 8 Dec: "Don't move the name man"): the countdown floats over the name; the name and level never move */   /* v1489: "War in 29:41" on a castle you are at war with; v1510 (Phil 8 Dec: "it should be over their name is bold red"): the line above the name */
   .wnode.me .castle-spr,.wnode.me .wmCastleFireClip{filter:drop-shadow(0 0 10px rgba(255,212,94,.55)) drop-shadow(0 4px 7px rgba(0,0,0,.6));}
@@ -30359,7 +30362,7 @@ function fetchRealCities(force){
         const tm=Array.isArray(c.team)?(c.team.length?c.team.slice(0,5):seededTeam((String(c.id).length*77+(c.level||1)*13)%997)):(_rcTeams.get(c.id)||undefined);   // fallback if they never saved a wall; v1124: delta rows carry no team - it comes on tap
         return { id:c.id, name:c.name, level:c.level||1, power:c.power||0, rank:c.rank||undefined, academy:(typeof c.academy==='number'?c.academy:undefined),   // v1099: owner's Academy level -> castle art
                  team:tm, region:c.region, x, y, real:true, shieldUntil:Number(c.shieldUntil)||0, burning:!!c.burning,
-                 skyfallGuildUntil:+c.skyfallGuildUntil||0,skyfallChampionUntil:+c.skyfallChampionUntil||0,   /* v1392: wall below 100% -> the castle burns on the map */
+                 skyfallGuildUntil:+c.skyfallGuildUntil||0,skyfallChampionUntil:+c.skyfallChampionUntil||0,guildBanner:(c.guildId&&c.guildBanner&&typeof c.guildBanner==='object')?c.guildBanner:null,   /* v1392: wall below 100% -> the castle burns on the map */
                  ally: !!(_rcMyGuild && c.guildId && c.guildId===_rcMyGuild) };  // guildmate = green ally castle
       });
       _botCache={};                                                              // bot fill depends on real counts
@@ -31160,6 +31163,10 @@ function worldMapTarget(el,label){
     el.click();
   };
 }
+/* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map" / "The banner needs to not be too small"): the castle owner's
+   guild banner on the level line, [banner][Lv N]; 22 label px = the name and level lines together, and it scales with the label (vector, stays sharp) */
+const WM_GBAN_PX=22;
+function wmGuildBanner(b){ return (b&&typeof b==='object')?'<span class="wmGBan">'+guildBannerSVG(b,WM_GBAN_PX)+'</span>':''; }
 function wmSkyfallBanner(el,until){
   if(!(until>Date.now()))return;
   const n=document.createElement('span');n.className='wmSkyfallBanner';
@@ -31290,7 +31297,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl wmLv" style="color:#ffd45e;font-size:9px">${wmGuildBanner(c.guildBanner)}<span>${t('wover.lv',{n:c.level||1})}</span></div></div>`;   /* v1513: the guild banner left of the level; v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
@@ -31746,7 +31753,7 @@ function renderWorldMap(keepView){
   const myImg=playerCastleImg();
   const meIc = myImg ? `<img class="castle-spr" src="${myImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
   const mapPlayerName=!G.nameChanged&&G.playerName==='Commander'?ewT('profile.commander'):(G.playerName||ewT('wmap.you'));
-  meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl" style="white-space:nowrap">${escapeHTML(mapPlayerName||'')} · ${ewT('wmap.you_tag')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:playerLevel()})}</div></div>`;   /* v1510: name line, level line under it, as every castle */
+  meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl" style="white-space:nowrap">${escapeHTML(mapPlayerName||'')} · ${ewT('wmap.you_tag')}</div><div class="nl wmLv" style="color:#ffd45e;font-size:9px">${wmGuildBanner(ACC.token&&GS.guild&&GS.guild.banner)}<span>${ewT('wmap.lv',{n:playerLevel()})}</span></div></div>`;   /* v1513: your guild's banner left of the level; v1510: name line, level line under it, as every castle */
   worldMapTarget(meEl,mapPlayerName+' · '+ewT('wmap.you_tag')+' · '+ewT('wmap.lv',{n:playerLevel()}));
   meEl.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); show('home'); }; inner.appendChild(meEl);   // tap your own castle → back to your city
   wmSetCastleBurning(inner,meEl,wmOwnCastleBurning());

@@ -834,6 +834,8 @@ note "screen_embassy_tab_1510.js (v1510, needs playwright: Guild Hall > Embassy 
 node tests/screen_embassy_tab_1510.js || FAILED=1
 note "screen_embassy_red_1513.js (v1513, needs playwright: Embassy tab + map card with red damage, burning art)"
 node tests/screen_embassy_red_1513.js || FAILED=1
+note "screen_wm_guild_banner_1513.js (v1513, needs playwright: World Map - guild banner left of the castle level, >=20 px, none for a guildless castle; phone + full screen)"
+node tests/screen_wm_guild_banner_1513.js || FAILED=1
 note "test_embassy_group_attack_1513.js (v1513 Phil 12:3x: enemy Embassy = Attack + Group Attack on the World Map only; Group Attack resolves with the Embassy rules)"
 node tests/test_embassy_group_attack_1513.js || FAILED=1
 note "test_defend_cap_1513.js (v1513 Phil 9 Dec ~15:05: 10 defender lines per guild mate's castle, the 11th to arrive is turned away)"

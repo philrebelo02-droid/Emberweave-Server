@@ -7923,6 +7923,7 @@ function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cit
         skyfallChampionUntil:+u.skyfallChampionUntil>now?+u.skyfallChampionUntil:0}:{}),
       academy:(u.led&&u.led.acad&&u.led.acad.lv)?(u.led.acad.lv.academy|0):undefined,
       power:serverTeamPower(line,u)|0, region:u.worldLocation.region, x:u.worldLocation.x, y:u.worldLocation.y, guildId:u.guildId||null,
+      ...(u.guildId&&DB.guilds?.[u.guildId]?{guildBanner:DB.guilds[u.guildId].banner||null}:{}),   /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map"): the owner's guild banner */
       shieldUntil:(+u.shieldUntil||0)>now?+u.shieldUntil:0,
       burning:(function(){ try{ return wallView(u).pct<100; }catch(e){ return false; } })() };   /* v1392 (Phil 16 Nov): a damaged wall burns on the map */
     const s=JSON.stringify(row), old=_cityRows.get(u.id);
