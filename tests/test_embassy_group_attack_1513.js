@@ -86,7 +86,7 @@ async function until(p,id,pred){ const end=Date.now()+25000; while(Date.now()<en
   await stop(); { const w=JSON.parse(fs.readFileSync(db)); w.worldRallies[rid].departAt=Date.now()-500; fs.writeFileSync(db,JSON.stringify(w)); } await start(admin.id);
   const done=await until(A1,rid,v=>v.outcome);
   ok(done.outcome.won===true&&!done.outcome.blocked,'the group army beat every guard team and broke through',done.outcome);
-  const v=await view();
+  let v=await view(); for(const end=Date.now()+10000;v.credentials!==before.credentials-1&&Date.now()<end;){ await sleep(200); v=await view(); }   // the guilds change right after the rally's save lands
   ok(v.credentials===before.credentials-1,'the defending guild lost 1 Diplomatic Credential',{was:before.credentials,now:v.credentials});
   { const gb=(await req('/api/guild/mine',A1)).data.guild; const c=gb.embassy?gb.embassy.credentials:(gb.credentials|0); ok(c===1,'the attacking guild gained the credential',c); }
   ok(v.embassy.red>0&&v.embassy.used===0,'red damage on the Embassy bar; both beaten guard teams were cleared',{red:v.embassy.red,used:v.embassy.used});

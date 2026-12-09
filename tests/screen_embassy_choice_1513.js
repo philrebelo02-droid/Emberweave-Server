@@ -15,8 +15,8 @@ const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
 const MY='g-screens-1513-mine', EN='g-screens-1513-enemy';
 function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/3);i<cells.length;i+=53){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-40;dy<=40&&all;dy+=2) for(let dx=-40;dx<=40&&all;dx+=2) if(!good(cx+dx,cy+dy)) all=false;
+  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;   // open land over every square the test uses (x -30..0, y 0..6) plus a margin
+    for(let dy=-4;dy<=10&&all;dy++) for(let dx=-34;dx<=4&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
     if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
   throw Error('no open hub'); }
 async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H.wait(500);

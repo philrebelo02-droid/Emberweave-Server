@@ -6606,7 +6606,7 @@ function embassyHitApply(plan,attacker,now=Date.now()){
   const ks=Object.keys(g.embHits); if(ks.length>50) for(const k of ks.sort((x,y)=>g.embHits[x].t-g.embHits[y].t).slice(0,ks.length-50)) delete g.embHits[k];
   if(r){ const nm=String((attacker&&attacker.name)||'Someone').slice(0,40), an=a?String(a.name||'').slice(0,40):'';
     g.log=Array.isArray(g.log)?g.log:[];
-    g.log.push({sys:1,tx:nm+(an?' of '+an:'')+' broke through the Embassy: -'+r.taken+' Diplomatic Credential, '+r.red+' red damage.',t:now});
+    g.log.push({sys:1,tx:nm+(an?' of '+an:'')+' broke through the Embassy: -'+r.taken+' Diplomatic Credential, '+r.red+' red damage.',t:now}); guildLogCap(g);
     if(r.lost>0) g.log.push({sys:1,tx:'The Embassy fell to level '+r.level+'.',t:now});
     guildLogCap(g);
     if(a){ a.log=Array.isArray(a.log)?a.log:[]; a.log.push({sys:1,tx:nm+' broke through the Embassy of '+String(g.name||'').slice(0,40)+': +'+r.taken+' Diplomatic Credential.',t:now}); guildLogCap(a); } }
