@@ -68,9 +68,9 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
   const place=async u=>{ const w=await req('/api/world/state',u); assert.ok(w.data&&w.data.locked===false,'castle placed '+JSON.stringify(w.data).slice(0,200)); };
 
   // ======================= 1 + 2: set-up (castle + Embassy) =======================
-  const D=await register('ArDefender'), E1=await register('ArEarlyAlly'), E2=await register('ArLateAlly'), S0=await register('ArStrong');
+  const D=await register('ArDef'), E1=await register('ArEarly'), E2=await register('ArLate'), S0=await register('ArStrong');
   const A=[]; for(let i=1;i<=9;i++) A.push(await register('ArAtk'+i));
-  const L=await register('ArEmbLead'), G1=await register('ArEmbGuard'), X1=await register('ArRaidStrong'), X2=await register('ArRaidWeak');
+  const L=await register('ArEmbLd'), G1=await register('ArEmbGd'), X1=await register('ArRaidS'), X2=await register('ArRaidW');
   await grant(D,['vael'],0); await grant(E1,['sylthaine'],0); await grant(E2,['vireo'],0); await grant(S0,KEYS,900000);
   for(const a of A) await grant(a,['vael'],0);
   await grant(L,KEYS,0); await grant(G1,['vael'],0); await grant(X1,KEYS,900000); await grant(X2,['vael'],0);
@@ -155,7 +155,7 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
   const site=SG.sites().filter(s=>s.kind==='city'&&!SG.isCapital(s)).find(s=>nearSite(s,4)); assert.ok(site,'a city with room around it');
   const spots=nearSite(site,4);
   const Hs=[]; for(let i=0;i<8;i++) Hs.push(await register('ArHold'+i));
-  const B1=await register('ArRallyLead'), C=[await register('ArSiege1'),await register('ArSiege2'),await register('ArSiege3')];
+  const B1=await register('ArRallyLd'), C=[await register('ArSiege1'),await register('ArSiege2'),await register('ArSiege3')];
   for(const u of Hs) await grant(u,['vael'],0);
   await grant(B1,KEYS,900000); for(const u of C) await grant(u,['vael'],0);
   for(const u of [...Hs,B1,...C]) await place(u);

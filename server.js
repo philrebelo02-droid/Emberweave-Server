@@ -5673,7 +5673,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
         const myCarry=carry(mySnaps,myWitch), defCarry=carry(defSnaps,defWitch);
         if(!march.snaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
         let won=false, rounds=0, log=[], injuries={attacker:[],defender:[]}, replay=null, shrineKills=null;
-        const seed=srvSeed('citypvp',me.id,march.id);   /* v1514: the fight is tied to the march, not the request */
+        const seed=srvSeed('citypvp',me.id,march.rid||march.id);   /* v1514: the fight is tied to the march, not the request */
         if(!defSnaps.length){
           // Phil: a 0%-HP wall hero cannot fight. With no standing defenders the arriving
           // attacker wins an undefended castle without fabricating combat or fresh wounds.
@@ -12737,8 +12737,11 @@ async function api(req,res,url){
       if(!m0||m0.kind||m0.defId!==String(b.defId||'')) return send(res,400,{ok:false,error:'No registered city march.'});
       if(!m0.resolved&&Date.now()<m0.arriveAt) return send(res,400,{ok:false,error:'The army has not reached the city.',arriveAt:m0.arriveAt});
       const m1=await arrivalSettleMarch(me,marchId);
-      if(m1&&m1.resolved&&m1.receipt) return send(res,200,m1.receipt);
-      return send(res,503,ARRIVAL_PENDING()); }
+      if(!(m1&&m1.resolved&&m1.receipt)) return send(res,503,ARRIVAL_PENDING());
+      /* the read goes through the staged world transaction as before (v930): it trims settled march history past MARCH_KEEP_MS and saves */
+      const out=worldSettlementDurable(me,me.id+':pvpatk:'+reqId,'',me=>{ const m=worldCityMarches(me).find(x=>x&&x.id===marchId);
+        return m&&m.resolved&&m.receipt?m.receipt:{ok:false,error:'No registered city march.'}; });
+      return send(res,out.storageFailed?503:200,out); }
   }
   /* v999 (World audit #6): RETIRED - any player could write a fake report (made-up result, 8 KB blob) into any player's mail and push
      real reports out; the only caller was the signed-out fallback. Verified fights write their own mail. */
@@ -13099,7 +13102,7 @@ async function api(req,res,url){
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
       const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,shrineMarchMs(me,patronMarchMs(ensureLedger(me),distance*60000),'',now));   /* v1093: EDP march speed; v1509 War Shrine Vanguard */
       const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines */
-      const march={id:uid(),defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,
+      const march={id:uid(),rid,defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,   /* v1514: rid = the start request - the fight's seed */
         homeAt:now+travel+back,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d?d.worldLocation:bot,d?d.name:null,travel,0,timing?.pacing,back)};
       if(bot) march.botTeam=bot.team.map(h=>({key:h.key,level:h.level,rank:h.rank}));

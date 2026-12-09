@@ -64,7 +64,8 @@ async function runOn(dir, seed) {
         const m = await S.req('POST', '/api/world/city/start', { defId: def.id, heroIds: sq, requestId: 'ac-march-' + round + '-' + i }, atk.token, atk.ip);
         if (!m.body.ok && /0% HP/.test(m.body.error || '')) { replies.push({ skipped: 'fallen squad' }); continue; }   // a squad wiped in round 1 cannot march again (the same on both trees)
         assert.ok(m.body.ok, 'march ' + JSON.stringify(m.body).slice(0, 160)); await R.sleep(Math.max(0, m.body.arriveAt - Date.now()) + 60);
-        let a = null; for (let t = 0; t < 20; t++) { a = await S.req('POST', '/api/pvp/attack', { defId: def.id, marchId: m.body.marchId, requestId: 'ac-atk-' + round + '-' + i }, atk.token, atk.ip); if (a.status !== 503) break; await R.sleep(200); }
+        /* v1514: the castle fight's seed is tied to the march (its start request id); the old tree seeds by the attack's request id - the same id here keeps both fights equal */
+        let a = null; for (let t = 0; t < 20; t++) { a = await S.req('POST', '/api/pvp/attack', { defId: def.id, marchId: m.body.marchId, requestId: 'ac-march-' + round + '-' + i }, atk.token, atk.ip); if (a.status !== 503) break; await R.sleep(200); }
         assert.ok(a.body.ok, 'attack ' + JSON.stringify(a.body).slice(0, 200));
         replies.push(a.body);
       }

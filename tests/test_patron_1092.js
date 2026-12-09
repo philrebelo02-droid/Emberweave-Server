@@ -52,7 +52,8 @@ let n=0; const buy=offerId=>call('/api/shop/purchase',{offerId,provider:'test',r
   ok(L.patron.edpBase===400&&L.patron.base===30100&&L.gems===gems2+6600+360,'after the prestige a purchase counts toward EDP, rebate 120 % of 300 = 360 (gems +'+(L.gems-gems2)+')');
   const pr2=await call('/api/patron/prestige',{requestId:'pr2'}); ok(pr2.data.ok===false,'prestige once only');
   // the cap sites use the patron number
-  ok(/if\(me\.pvpDay\.n>=attackCap\(me\)\)/.test(src)&&/if\(done\+open>=attackCap\(me\)\)/.test(src)&&/attacksLeft:Math\.max\(0,attackCap\(me\)-me\.pvpDay\.n\)/.test(src),'every city-attack limit reads the patron cap (no flat 20 left)');
+  /* v1514: the castle and Embassy attack caps are judged at landing in arrivalCapped (same patron cap) */
+  ok(/return pvpDayOf\(me\)\.n>=attackCap\(me\); \}/.test(src)&&(src.match(/arrivalCapped\(me,/g)||[]).length>=3&&/if\(done\+open>=attackCap\(me\)\)/.test(src)&&/attacksLeft:Math\.max\(0,attackCap\(me\)-me\.pvpDay\.n\)/.test(src),'every city-attack limit reads the patron cap (no flat 20 left)');
   ok(!/pvpDay\.n>=20|done\+open>=20|attacksLeft:20-/.test(src),'CONTROL: the old flat 20 is gone');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }
   console.log('test_patron_1092.js: '+pass+' checks passed, '+missed.length+' failed (server '+srvFile+')');
