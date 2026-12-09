@@ -35069,6 +35069,26 @@ async function gbUpgradeEmbassy(el){ try{ const d=await api('/api/guild/embassy/
     if(d&&d.ok){ if(d.guild){ GS.guild=d.guild; syncLocalGuild(); } bannerMsg('🏛 Embassy upgraded to level '+d.level+'.'); }
     else bannerMsg(escapeHTML((d&&d.error)||'Not yet.')); }catch(err){ bannerMsg(escapeHTML((err&&err.message)||'Not yet.')); }
   renderGuildEmbassy(el); }
+/* v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings"): Embassy | Technology | Bloodbanner | Infirmary | Quarry | Storehouse */
+let _gbSub='embassy';
+const GB_ABOUT={technology:'Officers start guild research here. Every member can help once a day to cut 1 hour off it.',
+  bloodbanner:'Makes guild members stronger while they are inside the guild area.',
+  infirmary:'Injured heroes rest here and heal slowly over time. Faster each level.',
+  quarry:'Members mine faster inside the guild area, and officers open special guild mines that pay all four materials and Diplomatic Credentials.',
+  storehouse:'Keeps part of each member\'s minerals safe while their castle is inside the guild area.'};
+function gbSubTabs(v){ return `<div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-bottom:9px">${['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].map(k=>
+    `<button class="btn sm${k===_gbSub?'':' secondary'}" data-gbsub="${k}" style="min-height:34px;font-size:11px;padding:0 9px">${escapeHTML(gbName(k))}</button>`).join('')}</div>`; }
+function gbSmallPage(v,kind){ const can=!!v.canManage, hasEmb=!!v.embassy, b=(v.buildings||[]).find(x=>x.kind===kind)||{kind};
+  const ART={technology:'guild-technology',bloodbanner:'bloodbanner-hall',infirmary:'guild-infirmary',quarry:'guild-quarry',storehouse:'guild-storehouse'};
+  const live=kind==='quarry';
+  const card=`<div style="background:linear-gradient(180deg,#1a1408,#0f1420);border:1px solid #b98a2e;border-radius:12px;padding:10px 12px;margin-bottom:8px">
+    <div style="display:flex;gap:12px;align-items:center"><div style="width:96px;height:96px;flex:none;overflow:hidden;display:flex;align-items:flex-end;justify-content:center"><img src="${gbArt({kind,level:b.level||1,art:ART[kind]})}" alt="" style="height:96px;width:auto;transform-origin:50% 88%;transform:scale(2.4);${b.placed?'':'opacity:.4'}"></div>
+    <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:17px;color:#ffd45e">${escapeHTML(gbName(kind))}${b.placed?' · Lv '+b.level:''}</div>
+    <div style="font-size:11px;color:#8b98a9;margin-top:2px">${b.placed?'On the map, inside the guild area':(hasEmb?'Not placed yet':'Place the Embassy first')}${hasEmb&&v.embassy?' · max level '+v.embassy.level+' (the Embassy\'s)':''}</div>
+    <div style="font-size:12px;color:#cdd6e4;margin-top:7px;line-height:1.45">${GB_ABOUT[kind]||''}</div>
+    ${live?'':'<div style="font-size:10px;color:#ffb35e;margin-top:6px">Its effect opens in a coming update.</div>'}
+    ${can&&hasEmb?`<div style="text-align:right;margin-top:8px"><button class="btn sm${b.placed?' secondary':''}" data-gbk="${kind}" style="min-height:36px">${b.placed?'Move':'Place'}</button></div>`:''}</div></div></div>`;
+  return card+(live?gbQuarryRow(can,v.quarry):''); }
 function renderGuildEmbassy(el){
   const lv=guildLevel(), maxed=guildMaxed();
   if(lv<4){ el.innerHTML=`<div class="panel" style="text-align:center;padding:26px 18px">
@@ -35086,7 +35106,8 @@ function renderGuildEmbassy(el){
       <div style="font-size:11px;color:#8b98a9;margin-top:2px">${maxed?t('guild.embassy_desc_maxed'):t('guild.embassy_desc')}</div></div>
     ${rows}
     <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>`;
-  el.innerHTML=V?('<div style="max-width:560px;margin:0 auto">'+gbEmbassyTop(V)+gbBuildingsCard(V)+'<div style="font-weight:800;font-size:12px;margin:12px 0 5px;color:#8b98a9">Guild level perks</div>'+rows+'</div>'):(perksHtml+gbEmbassyPanel());   /* v1510: no second "Embassy" heading above the old perks; building pictures cropped to the building, list full width
+  el.innerHTML=V?('<div style="max-width:560px;margin:0 auto">'+gbSubTabs(V)+(_gbSub==='embassy'?gbEmbassyTop(V)+gbBuildingsCard(V)+'<div style="font-weight:800;font-size:12px;margin:12px 0 5px;color:#8b98a9">Guild level perks</div>'+rows:gbSmallPage(V,_gbSub))+'</div>'):(perksHtml+gbEmbassyPanel());
+  el.querySelectorAll('[data-gbsub]').forEach(btn=>btn.onclick=()=>{ _gbSub=btn.dataset.gbsub; renderGuildEmbassy(el); });   /* v1510: no second "Embassy" heading above the old perks; building pictures cropped to the building, list full width
   { const gb=el.querySelector('#gbGuard'); if(gb) gb.onclick=()=>gbGuardSend(); }
   { const ub=el.querySelector('#gbUpgrade'); if(ub) ub.onclick=()=>{ ub.disabled=true; gbUpgradeEmbassy(el); }; }
   el.querySelectorAll('[data-gbrecall]').forEach(btn=>btn.onclick=async()=>{ btn.disabled=true; await recallServerCity(btn.dataset.gbrecall); await guildFetch(); renderGuildEmbassy(el); });

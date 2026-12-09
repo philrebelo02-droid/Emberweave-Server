@@ -55,6 +55,16 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       await pg.evaluate(()=>{ const h=[...document.querySelectorAll('#gTabBody .panel')].find(p=>/Guild buildings/.test(p.innerText)); if(h) h.scrollIntoView({block:'start'}); });
       await H.wait(800);
       await shot(pg,S.tag+' Embassy tab buildings',{quality:92,scale:'device'});
+      // v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings")
+      const subs=await pg.evaluate(()=>[...document.querySelectorAll('[data-gbsub]')].map(b=>b.dataset.gbsub));
+      C.ok(['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].every(k=>subs.includes(k)),S.tag+' Embassy has a tab for each small building',subs);
+      for(const k of ['technology','quarry']){
+        await pg.evaluate(k=>{ document.querySelector('[data-gbsub="'+k+'"]').click(); },k); await H.wait(600);
+        await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); if(b) b.scrollTop=0; const t=document.querySelector('[data-gbsub]'); if(t) t.scrollIntoView({block:'start'}); });
+        const pv=await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); return {tx:b.innerText, btnMax:Math.max(0,...[...b.querySelectorAll('button:not([data-gbsub])')].map(x=>x.getBoundingClientRect().width/b.getBoundingClientRect().width))}; });
+        C.ok((k==='quarry'?/Quarry · Lv 1/.test(pv.tx)&&/mining \+4%/.test(pv.tx):/Technology · Lv 1/.test(pv.tx)&&/research/.test(pv.tx))&&pv.btnMax<=0.6,S.tag+' the '+k+' tab shows that building, what it does and its button',pv.tx.slice(0,240));
+        await shot(pg,S.tag+' Embassy tab - '+k,{quality:92,scale:'device'}); }
+      await pg.evaluate(()=>{ document.querySelector('[data-gbsub="embassy"]').click(); });
       // World Map "Embassy" button (Phil 8 Dec: "it only appears for officers. They click this and it gives them a pop out if they wanna move a building")
       await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
       await (S.touch?pg.tap('#wall>[data-nav="world"]',{timeout:10000}):pg.click('#wall>[data-nav="world"]',{timeout:10000}));
