@@ -15,7 +15,7 @@ CAT=$(curl -s $B/api/gear/catalog -H "$H")
 ck "catalog 84 items" 'Worldroot Seed' "$CAT"
 ck "temper meta present" '"extractRefund":0.8' "$CAT"
 ck "C5: Grey = 2 matching fragments" '"greyFragCost":2' "$CAT"
-ck "C5: Orange temper base 230" '"Orange":230' "$CAT"
+ck "Orange Temper base 3553" '"Orange":3553' "$CAT"
 ck "C4: item-specific actives shipped" '"activeType"' "$CAT"
 S=$(curl -s $B/api/gear/state -H "$H"); RV=$(echo "$S"|jv "['revision']")
 ck "state ok" '"resonance"' "$S"
@@ -56,11 +56,11 @@ RV=$(echo "$SUB2"|jv "['revision']")
 CG2=$(curl -s -X POST $B/api/gear/craft -H "$H" -H 'content-type: application/json' -d "{\"expectedRevision\":$RV,\"gearId\":\"$GREEN\"}")
 ck "bound item refused as ingredient" 'fresh unbound' "$CG2"
 
-# temper: 1 use on the equipped grey costs 5 dust; ×12 uses crosses bar (10) → temper 1, cost rises to 6
+# Grey: 12 taps cost 10 at 77 Dust and 2 at 83 Dust after the level changes.
 TP=$(curl -s -X POST $B/api/gear/temper -H "$H" -H 'content-type: application/json' -d "{\"expectedRevision\":$RV,\"itemId\":\"$I3\",\"uses\":12}")
 ck "temper 12 uses" '"temper":1' "$TP"
-ck "temper spent 5x10+6x2=62 dust (C5 ladder, Grey base 5)" '"dustSpent":62' "$TP"
-ck "next cost 6 (20% growth after bar)" '"nextCost":6' "$TP"
+ck "Temper spent 77x10+83x2=936 Dust" '"dustSpent":936' "$TP"
+ck "next cost 83 (8% growth after bar)" '"nextCost":83' "$TP"
 RV=$(echo "$TP"|jv "['revision']")
 
 # resonance: 1 total temper level on equipped gear → below rank 1 threshold(20) → rank 0

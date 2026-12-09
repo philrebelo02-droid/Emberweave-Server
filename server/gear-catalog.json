@@ -23,22 +23,54 @@
       "Relic"
     ],
     "greyFragCost": 2,
+    "legacyRatings": { "temperPerLevel": 0.025, "resonancePerRank": 0.01 },
     "temper": {
       "max": 30,
       "startBar": 10,
       "barGrowth": 1,
-      "dustGrowth": 0.2,
-      "passivePerTemper": 0.025,
+      "dustGrowth": 0.08,
+      "passivePerTemper": 0,
+      "flat": {
+        "note": "v1511 (Phil 8-9 Dec, HERO POWER BALANCE 08DEC2026 4a): Temper adds FLAT stats per Temper level, by slot and quality; the item's own stats get no percent. per level = qualityStep x perLevel, on the stats the slot lists. offence = Attack damage for Attack heroes, Ability power for Magic heroes and Healers, half each for Hybrids (damageProfile).",
+        "qualityStep": {
+          "Grey": 1,
+          "Green": 1.5,
+          "Blue": 2.2,
+          "Blue +2": 3,
+          "Purple": 4,
+          "Purple +3": 5.2,
+          "Gold +1": 6.6,
+          "Gold +4": 8.2,
+          "Orange": 10
+        },
+        "perLevel": {
+          "hp": 1.8,
+          "offence": 0.46,
+          "armor": 0.14,
+          "mr": 0.14
+        },
+        "slots": {
+          "Weapon": ["offence"],
+          "Helm": ["hp", "mr"],
+          "Boots": ["hp", "armor"],
+          "Armor": ["hp", "armor"],
+          "Gloves": ["offence"],
+          "Belt": ["hp"],
+          "Ring": ["offence"],
+          "Amulet": ["hp", "offence"],
+          "Relic": ["hp", "offence"]
+        }
+      },
       "baseDust": {
-        "Grey": 5,
-        "Green": 13,
-        "Blue": 20,
-        "Blue +2": 35,
-        "Purple": 55,
-        "Purple +3": 80,
-        "Gold +1": 115,
-        "Gold +4": 165,
-        "Orange": 230
+        "Grey": 77,
+        "Green": 201,
+        "Blue": 309,
+        "Blue +2": 541,
+        "Purple": 850,
+        "Purple +3": 1236,
+        "Gold +1": 1777,
+        "Gold +4": 2549,
+        "Orange": 3553
       },
       "extractRefund": 0.8
     },
@@ -55,7 +87,14 @@
         1120,
         1360
       ],
-      "perRank": 0.01
+      "perRank": 0,
+      "flatPerRank": {
+        "note": "v1511 (HERO POWER BALANCE 08DEC2026 4b): every rank gives each geared hero flat stats; offence splits by damageProfile like Temper.",
+        "hp": 44,
+        "offence": 8,
+        "armor": 3,
+        "mr": 3
+      }
     },
     "recipe": {
       "prevTierItems": 2,
