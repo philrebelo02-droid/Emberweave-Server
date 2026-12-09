@@ -34586,7 +34586,7 @@ function guildWaitTxt(){ const at=+(GS&&GS.guild&&GS.guild.levelReadyAt)||0, now
 function guildExp(){ return (G.guild&&G.guild.exp)||0; }
 function guildMaxPlayers(){ return Math.min(GUILD_MAX_CAP, GUILD_BASE_CAP+(guildLevel()-1)*GUILD_CAP_PER_LEVEL); }
 function guildExpNeeded(lvl){ lvl=lvl||guildLevel(); return 700*lvl; }        // v1513 (Phil 9 Dec, -30%): Lv1 needs 700, Lv2 needs 1400 … = server GUILD_BLD.guildLevelCost
-/* v1513 (Phil 9 Dec 'After 10, points continue' / 'double of what it took to reach 10'): a level-10 real guild keeps a guild points bar, N / the server's expMax (= the next research level's cost, never below 12,600 - Phil 9 Dec 12:2x) */
+/* v1513 (Phil 9 Dec 'After 10, points continue' / 'double of what it took to reach 10'): a level-10 real guild keeps a guild points bar, N / the server's expMax (= the most expensive next research level's cost, never below 12,600 - Phil 9 Dec 12:2x) */
 function guildPtsMax(){ return guildMaxed()&&G.guild&&G.guild.type==='real'?((GS&&GS.guild&&+GS.guild.expMax)||0):0; }
 function guildPtsTxt(){ const mx=guildPtsMax(); return mx?ewT('gbld.res_points',{n:Math.floor(guildExp()).toLocaleString()+' / '+mx.toLocaleString()}):''; }
 function guildShopSlots(){ return Math.min(GUILD_SHOP.length, 4+(guildLevel()-1)*2); }   /* 10 Nov bug sweep: level 7 read "16 shop items" with 11 in the shop */

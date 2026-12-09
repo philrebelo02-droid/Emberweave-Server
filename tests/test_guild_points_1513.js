@@ -24,13 +24,14 @@ ok(/function guildExpNeeded\(lvl\)\{ lvl=lvl\|\|guildLevel\(\); return 700\*lvl;
 
 // 2. level 10 keeps earning, up to 2 x the 9 -> 10 cost
 ok(GB.GUILD_POINTS_MAX === 2 * 6300 && GB.guildPointsMax(10) === 12600 && GB.guildPointsMax(9) === 0, 'level-10 guild points max = 2 x the level 9 -> 10 cost = 12,600 (no max below 10)');
-// v1513 (Phil 9 Dec 12:2x, approved): the level-10 max = the cost of the guild's next research level (cheapest startable line), never below 12,600
+// v1513 (coordinator 9 Dec): the level-10 max = the cost of the MOST expensive next research level the guild can start (Technology + Bloodbanner), never below 12,600 - it never blocks research
 { const lvAll = n => Object.fromEntries(Object.keys(GB.RESEARCH.technology).map(id => [id, n])), lvAllB = n => Object.fromEntries(Object.keys(GB.RESEARCH.bloodbanner).map(id => [id, n]));
-  const g = { level: 10, exp: 0, buildings: { technology: { level: 10, x: 1, y: 1 }, bloodbanner: { level: 10, x: 2, y: 2 } }, research: { technology: { lv: lvAll(7) }, bloodbanner: { lv: lvAllB(9) } } };
-  ok(GB.guildNextResearchCost(g) === 320000 && GB.guildPointsMax(g) === 320000, 'level 10, all lines at 7+: the max = the next research level (8) = 320,000', GB.guildPointsMax(g));
-  g.research.technology.lv = lvAll(9); ok(GB.guildPointsMax(g) === 500000, 'everything at 9: the max = research level 10 = 500,000');
-  g.research.technology.lv.academy = 0; ok(GB.guildPointsMax(g) === 12600, 'a line still at 0 (next = 5,000): the max never drops below 12,600', GB.guildPointsMax(g));
-  g.research.technology.lv.academy = 1; g.research.technology.run = { line: 'academy', to: 2, endsAt: 9e15 }; ok(GB.guildPointsMax(g) === 45000, 'a running line counts from the level after it (academy 2 running -> 3 = 45,000)', GB.guildPointsMax(g));
+  const g = { level: 10, exp: 0, buildings: { technology: { level: 10, x: 1, y: 1 }, bloodbanner: { level: 10, x: 2, y: 2 } }, research: { technology: { lv: lvAll(7) }, bloodbanner: { lv: lvAllB(7) } } };
+  ok(GB.guildNextResearchCost(g) === 320000 && GB.guildPointsMax(g) === 320000, 'level 10, all lines at 7: the max = the next research level (8) = 320,000', GB.guildPointsMax(g));
+  g.research.technology.lv = lvAll(9); ok(GB.guildPointsMax(g) === 500000, 'Technology at 9, Bloodbanner at 7: the max = the most expensive next level (Tech 10 = 500,000)', GB.guildPointsMax(g));
+  g.research.technology.lv.academy = 0; ok(GB.guildPointsMax(g) === 500000, 'a cheap line (academy at 0) does not pull the max down - research 10 stays reachable', GB.guildPointsMax(g));
+  g.research.technology = { lv: lvAll(0) }; g.research.bloodbanner = { lv: lvAllB(0) }; ok(GB.guildPointsMax(g) === 12600, 'everything at 0 (next = 5,000): the max never drops below 12,600', GB.guildPointsMax(g));
+  g.research.technology = { lv: lvAll(1), run: { line: 'academy', to: 2, endsAt: 9e15 } }; g.research.bloodbanner = { lv: lvAllB(1) }; ok(GB.guildPointsMax(g) === 45000, 'a running line counts from the level after it (academy 2 running -> 3 = 45,000)', GB.guildPointsMax(g));
   g.research.technology = { lv: lvAll(10) }; g.research.bloodbanner = { lv: lvAllB(10) }; ok(GB.guildNextResearchCost(g) === 0 && GB.guildPointsMax(g) === 12600, 'nothing left to research: the max stays 12,600');
   const g2 = { level: 10, exp: 0, buildings: { technology: { level: 8, x: 1, y: 1 } }, research: { technology: { lv: lvAll(8) } } };
   ok(GB.guildPointsMax(g2) === 12600, 'lines at the top level of the building cannot start: they do not count (Tech Lv8, all at 8 -> 12,600)');
@@ -45,7 +46,7 @@ ok(GB.GUILD_POINTS_MAX === 2 * 6300 && GB.guildPointsMax(10) === 12600 && GB.gui
   g.buildings = { technology: { level: 2, x: 50, y: 50 }, embassy: { level: 2, x: 50, y: 50 } };
   const r = GB.researchStart(g, 'technology', 'academy', t); ok(r.ok && g.exp === 7600, 'research spends from it at level 10', r);
   ok(GB.addGuildPoints(g, 250, t) === 250 && g.exp === 7850, 'then points come in again');
-  ok(GB.researchView(g, 'technology', 'x', t).pointsMax === 12600, 'the research view carries the max'); }
+  ok(GB.researchView(g, 'technology', 'x', t).pointsMax === 20000, 'the research view carries the max (academy 1 running -> level 2 = 20,000, the most expensive next level)', GB.researchView(g, 'technology', 'x', t).pointsMax); }
 ok(!/if\(\(gg\.level\|\|1\)>=GMAXLVL\) gg\.exp=0;/.test(srv) && !/Your guild is at max level\./.test(srv.slice(srv.indexOf("p==='/api/guild/contribute'"), srv.indexOf("p==='/api/guild/raid/assault'"))),
   'server: no reset to 0 at level 10 and no "max level" refusal on contribute');
 ok(/GUILD_BLD\.addGuildPoints\(gg,o\.exp,Date\.now\(\)\)/.test(srv) && /GUILD_BLD\.addGuildPoints\(gg,250,Date\.now\(\)\)/.test(srv) && /GUILD_BLD\.addGuildPoints\(next,base\.guildExp,Date\.now\(\)\)/.test(srv),
@@ -86,6 +87,7 @@ ok(R.halfBothNoMax.tier.technology[8] - R.bothNoMax.tier.technology[8] > 100 && 
   'all three at half effort falls months behind: constant contributing is needed for all three');
 { const e = R.bothNoMax.earned, share = e.build / (e.contrib + e.raid + e.build); ok(share > 0.02 && share < 0.1, 'build points are a real but small share of the income at 1:100 (' + (100 * share).toFixed(1) + ' %) - contributing stays the main source'); }
 ok(Object.keys(R.both.blocked).length === 0, 'with the next-research max, nothing is BLOCKED when all three are worked', R.both.blocked);
+for (const [run, k] of [[R.techAlone, 'technology'], [R.bannerAlone, 'bloodbanner']]) ok(Object.keys(run.blocked).length === 0 && run.tier[k][10] != null, 'a guild that researches only ' + k + ' reaches research level 10 (day ' + run.tier[k][10] + ') - the max never blocks it', run.blocked);
 for (const k of ['technology', 'bloodbanner']) for (let n = 8; n <= 10; n++) ok(R.both.tier[k][n] != null && R.both.tier[k][n] <= 900, 'all three at full effort: ' + k + ' research level ' + n + ' reachable after guild level 10 (day ' + R.both.tier[k][n] + ')', R.both.tier[k]);
 
 console.log('\ntest_guild_points_1513: ' + P + ' passed, 0 failed');

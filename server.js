@@ -13473,7 +13473,7 @@ async function api(req,res,url){
       const myPerms = guildPermsOf(g,me.id);
       return { id:g.id, name:g.name, banner:g.banner||null,   /* v769 */
         levelReadyAt: guildLvReadyAt(g),   /* v1508: the level 8/9 wait (120 / 180 days) */
-        level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g),   /* v1513: at level 10 the guild points bar is N / the next research level's cost (min 12,600) */
+        level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g),   /* v1513: at level 10 the guild points bar is N / the most expensive next research level's cost (min 12,600) */
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
         ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallChampionUntil:+g.skyfallChampionUntil>Date.now()?+g.skyfallChampionUntil:0}:{}),
         rallyEnabled:WORLD_RALLY_ENABLED,rallyBadge:rallyBadge(me,Date.now()),

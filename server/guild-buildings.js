@@ -280,21 +280,21 @@ function embassyView(g, gLevel, now, meId) {
    "All buildings being built applies to this rule" / "After 10, points continue" / "The next building max should be double of what it took to reach 10".
    One pool (g.exp, shown as guild points). A level costs 700 x level (was 1000 x level) and is taken automatically once the level's wait is over;
    everything above it stays in the pool for Technology / Bloodbanner research. At guild level 10 points keep coming in up to a max of
-   the guild's next research level's cost (never below 2 x the level 9 -> 10 cost = 12,600); a full pool takes nothing more until research
+   the cost of the most expensive next research level (never below 2 x the level 9 -> 10 cost = 12,600); a full pool takes nothing more until research
    spends some (points already above the max are kept).
    Every guild building's build points (Embassy + the 5 small ones, first build and every level) pay the guild 1 guild point per 100. */
 const GUILD_MAX_LEVEL = 10, GUILD_LEVEL_COST_PER = 700, BUILD_POINTS_PER_GUILD_POINT = 100;
 const GUILD_LV_WAIT_MS = Object.freeze({ 8: 120 * 864e5, 9: 180 * 864e5 });   /* v1508 Phil 7 Dec: 4 months before 9, 6 months before 10 (unchanged) */
 function guildLevelCost(level) { return GUILD_LEVEL_COST_PER * Math.max(1, level | 0); }
 const GUILD_POINTS_MAX = 2 * guildLevelCost(GUILD_MAX_LEVEL - 1);   // the floor of the level-10 max (12,600)
-/* v1513 (Phil 9 Dec 12:2x, approved choice): the level-10 max = the cost of the guild's NEXT research level - the cheapest next level among its
-   Technology and Bloodbanner lines it can still start (what it is saving for) - never below 12,600; nothing left to research -> 12,600.
+/* v1513 (Phil 9 Dec 12:2x; coordinator 9 Dec fix): the level-10 max = the cost of the MOST expensive next level among the guild's
+   Technology and Bloodbanner lines it can still start (so the max never blocks any research) - never below 12,600; nothing left to research -> 12,600.
    A line that is running counts from the level after the running one. Takes the guild (a bare level number gives the 12,600 floor). */
 function guildNextResearchCost(g) { if (!g || typeof g !== 'object') return 0; let best = 0;
   for (const kind of Object.keys(RESEARCH)) { const cap = researchCap(g, kind); if (!cap) continue;
     const r = (g.research && g.research[kind]) || {}, lv = (r.lv && typeof r.lv === 'object') ? r.lv : {}, run = r.run && RESEARCH[kind][r.run.line] ? r.run : null;
     for (const id of Object.keys(RESEARCH[kind])) { const to = Math.max((lv[id] | 0), run && run.line === id ? (run.to | 0) : 0) + 1;
-      if (to <= cap) { const c = researchCost(to); if (!best || c < best) best = c; } } }
+      if (to <= cap) { const c = researchCost(to); if (c > best) best = c; } } }   /* v1513 (coordinator 9 Dec): the MOST expensive next level the guild can start - the max never blocks any research */
   return best; }
 function guildPointsMax(gOrLevel) { const g = gOrLevel && typeof gOrLevel === 'object' ? gOrLevel : null, level = g ? (g.level | 0) : (gOrLevel | 0);
   if (level < GUILD_MAX_LEVEL) return 0;   // 0 = no max (the bar is the next level's cost)
@@ -370,7 +370,7 @@ function researchHelp(g, kind, uid, now) {
 }
 function researchView(g, kind, uid, now) {
   const cap = researchCap(g, kind), r = (g.research && g.research[kind]) || { lv: {} }, last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
-  return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0), pointsMax: guildPointsMax(g),   /* v1513: 0 = no max below guild level 10; at 10 = the next research level's cost, min 12,600 */
+  return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0), pointsMax: guildPointsMax(g),   /* v1513: 0 = no max below guild level 10; at 10 = the most expensive next research level's cost, min 12,600 */
     run: r.run ? { line: r.run.line, to: r.run.to, endsAt: +r.run.endsAt || 0, startAt: +r.run.startAt || 0 } : null,
     helpedToday: last > 0 && now - last < RESEARCH_HELP_EVERY_MS, helpReadyAt: last ? last + RESEARCH_HELP_EVERY_MS : 0, helpHours: RESEARCH_HELP_MS / 3600000,
     lines: Object.entries(RESEARCH[kind]).map(([id, d]) => { const lv = (r.lv && r.lv[id]) | 0;

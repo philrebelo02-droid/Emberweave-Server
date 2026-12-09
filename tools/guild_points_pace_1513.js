@@ -2,7 +2,7 @@
 /* v1513 GUILD POINTS PACE MODEL (Phil 9 Dec 2026: guild level costs -30 %, time is the brake; Technology + Bloodbanner research must be
    achievable; all three at once needs constant contributing; 1 guild point per 100 build points; level 10 keeps earning up to 2 x the 9->10 cost).
    Uses the REAL rules from server/guild-buildings.js (guildLevelCost, waits, addGuildPoints with the level-10 max, research cost/time, creditBuildPoints).
-   Level-10 max as approved (Phil 9 Dec 12:2x): the cost of the guild's next research level, never below 12,600 (GB.guildPointsMax(g)).
+   Level-10 max (coordinator 9 Dec): the cost of the MOST expensive next research level the guild can start, never below 12,600 (GB.guildPointsMax(g)).
    Typical active guild (Ember's GUILD EXP PACE 09DEC2026 report): 20 members, 10 of them contribute 10 times a day (offers: gold/minerals/diamonds
    at guild Lv1-3, then minerals/diamonds half and half, x Envoy's Favor 1 + 0.05 x level), the raid boss dies once a day (+250), the same 10 help
    each running research once a day (1 h each). Build points: 2 guard lines per active member (20 lines), average line power 100k at the start
@@ -85,8 +85,8 @@ function table() {
   rows.push('');
   rows.push('Income over ' + runs.both.opts.days + ' days (all three): contributions ' + Math.round(e.contrib) + ', raid ' + e.raid + ', build points ' + e.build + ', turned away by the Lv10 max ' + Math.round(e.lost));
   rows.push('Without the Lv10 max: contributions ' + Math.round(eNo.contrib) + ', build ' + eNo.build + '. Build-point share ' + (100 * eNo.build / (eNo.contrib + eNo.raid + eNo.build)).toFixed(1) + '%');
-  rows.push('"Alone" = the other building stands but is never researched: its cheap lines are the next research, so the level-10 max stays 12,600 and research level 10 (500,000) waits for them.');
-  for (const [k, b] of Object.entries(runs.both.blocked)) rows.push('BLOCKED ' + k + ': research level ' + b.tier + ' costs ' + b.cost + ' > the level-10 max (next research cost, min ' + GB.GUILD_POINTS_MAX + ')' + ' (first hit day ' + b.day + ')');
+  rows.push('"Alone" = the other building stands but is never researched: the max follows the most expensive next level, so its cheap lines never hold research back.');
+  for (const [k, b] of Object.entries(runs.both.blocked)) rows.push('BLOCKED ' + k + ': research level ' + b.tier + ' costs ' + b.cost + ' > the level-10 max (most expensive next research cost, min ' + GB.GUILD_POINTS_MAX + ')' + ' (first hit day ' + b.day + ')');
   return { rows, runs };
 }
 
