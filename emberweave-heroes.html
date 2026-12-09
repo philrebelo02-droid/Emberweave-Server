@@ -4679,7 +4679,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 <script src="/server/temple-of-ash.js?v=r1433"></script>
 <script src="/server/patron-benefits.js?v=r1256"></script>
 <script src="/server/temple-effects.js?v=r1123"></script>
-<script src="/assets/ui/world-mine-sync.js?v=mi7-1510"></script>
+<script src="/assets/ui/world-mine-sync.js?v=mi8-1513"></script>
 <script src="/assets/ui/world-march-sync.js?v=wm3-rally"></script>
 <script src="/assets/ui/world-march-visual.js?v=wv5-rally1488"></script>
 <script src="/assets/ui/skill-preview-stage.js?v=sp1263fx"></script>
@@ -31115,7 +31115,7 @@ function applyMapLOD(){ const inner=document.getElementById('wzoneInner'); if(!i
   queueTeleGhosts();
   const detailsOn=level===9&&wmSquaresAcross(zone)<=WM_PIECES_MAX_SQ;   /* v1228: also at most WM_PIECES_MAX_SQ squares across */   /* v1127 zoom gate: castles + mines are built only at the close level and removed (not hidden) further out */
   if(detailsOn&&inner.dataset.details!=='1'){ inner.dataset.details='1'; drawMapDetails(inner); mapViewChangedSoon(); }
-  else if(!detailsOn&&inner.dataset.details!=='0'){ inner.dataset.details='0'; inner.querySelectorAll('.wnode.city:not(.me),.wnode.mine').forEach(el=>{ inner._wmCastleFireObserver?.unobserve(el); el.remove(); }); }
+  else if(!detailsOn&&inner.dataset.details!=='0'){ inner.dataset.details='0'; inner.querySelectorAll('.wnode.city:not(.me),.wnode.mine').forEach(el=>{ inner._wmCastleFireObserver?.unobserve(el); inner._cmFxObs?.unobserve(el); el.remove(); }); }
   inner.classList.toggle('wfar',!detailsOn); mapFarMarks(inner,!detailsOn);
   inner.querySelectorAll('.worldZoneLabel').forEach(el=>{ el.style.display=level===1?'none':''; }); }
 // v1227 (Phil 30 Oct 2026: "Dev\nPhil" not "Dev Phil"): a castle name with a space goes on two lines, first name over the rest, each centred
@@ -31620,7 +31620,7 @@ function renderWorldMap(keepView){
   if(keepView&&_oldZone){ if(!_oldZone.clientWidth) return;                         // hidden: opening the map rebuilds it with this view
     if(wmGestureActive()){ _wmRebuildPending=true; return; } }                     // mid-drag / mid-pinch: rebuild when the finger lifts
   wmSaveView(_oldZone);
-  _oldZone?.querySelector('#wzoneInner')?._wmCastleFireObserver?.disconnect();
+  _oldZone?.querySelector('#wzoneInner')?._wmCastleFireObserver?.disconnect(); _oldZone?.querySelector('#wzoneInner')?._cmFxObs?.disconnect();
   if(!ACC.token){ worldMsg(body,ewT('wover.sign_in')); return; }
   if(_worldServerAccount!==ACC.token){
     worldMsg(body,ewT('wover.locating'));
@@ -31874,7 +31874,7 @@ function openMineSearch(e){
     if(mineSignedIn()&&worldMineFieldState().status!=='ready'){ list.innerHTML=`<div style="font-size:12px;color:#8b98a9;text-align:center;padding:12px">${ewT('mine.not_ready')}</div>`; return; }
     const rows=mineSearchRows(_mineSearchF);
     list.innerHTML=rows.length?rows.map(({m,ms},i)=>{ const c=coordOf(m.x,m.y);
-      return `<button type="button" data-mi="${i}" style="display:flex;align-items:center;gap:8px;width:100%;border:0;text-align:start;font:inherit;color:inherit;background:#0f1420;border-radius:8px;padding:7px 9px;margin-bottom:5px;cursor:pointer">${resIconHtml(m.res,20)}
+      return `<button type="button" data-mi="${i}" style="display:flex;align-items:center;gap:8px;width:100%;border:0;text-align:start;font:inherit;color:inherit;background:#0f1420;border-radius:8px;padding:7px 9px;margin-bottom:5px;cursor:pointer">${mineIconHtml(m,20)}
         <span style="flex:1;min-width:0"><b style="color:${mnResColor(m.res)}">${ewT('mine.lv_res_mine',{n:m.level,res:escapeHTML(mnResName(m.res))})}</b>
         <span style="display:block;font-size:10.5px;color:#8b98a9">X${c.cx} Y${c.cy}${Number.isFinite(m.left)?' · '+m.left.toLocaleString(locale):''}</span></span>
         <span style="font-size:11.5px;color:#ffd45e;white-space:nowrap">${ewT('mine.row_march',{t:fmtDur(ms)})}</span></button>`; }).join('')
@@ -33528,6 +33528,36 @@ function drawMarches(){
    join another march until home. Higher-level mines yield more but demand more squad power / level. */
 const MINE_IMGS = { iron:'/assets/img/miscellaneous/mine-iron.png?v=mapnodes1', crystal:'/assets/img/miscellaneous/mine-crystal.png?v=mapnodes1', silver:'/assets/img/miscellaneous/mine-silver.png?v=mapnodes1', coal:'/assets/img/miscellaneous/mine-coal.png?v=mapnodes1', all:'/assets/img/miscellaneous/mine-guild.png?v=gmine1' };   /* Phil 8 Dec: 'that guild node is good' - ChatGPT JOB 1208-GUILD-MINE-NODE */
 const MINE_ICONS = { iron:'/assets/img/miscellaneous/mine-icons-iron.png?v=mapnodes1', crystal:'/assets/img/miscellaneous/mine-icons-crystal.png?v=mapnodes1', silver:'/assets/img/miscellaneous/mine-icons-silver.png?v=mapnodes1', coal:'/assets/img/miscellaneous/mine-icons-coal.png?v=mapnodes1' };   // tiny versions for inline resource icons
+/* CRED_MINE_FX:start - Phil 9 Dec: "I think the credentials ones needs to be animated" / "So the gold dust floats aroind".
+   A guild mine that pays Diplomatic Credentials (server rolls m.cred, 1 in 3) wears the special base art with ChatGPT's sparkle strip played on top.
+   SWAP A STRIP = edit its ONE line below: src, frames (cells left to right), w x h (one cell, px) and fps. Pure CSS steps() animation: no per-frame
+   JS, no allocations, one shared strip image; it stops with the map screen (display:none), off-screen mines are paused, reduced motion shows a still. */
+const CRED_MINE_FX = {
+  base:'/assets/img/miscellaneous/mine-guild-cred.webp?v=credfx1', icon:'/assets/img/miscellaneous/mine-icons-guild-cred.webp?v=credfx1',
+  map:{ src:'/assets/img/miscellaneous/mine-guild-cred-sparkle-12f.webp?v=credfx1', frames:12, w:234, h:220, fps:10 },
+  hud:{ src:'/assets/img/miscellaneous/mine-icons-guild-cred-sparkle-12f.webp?v=credfx1', frames:12, w:51, h:48, fps:10 },
+};
+function credMineFxCss(fx){ const pct=s=>+(s.frames/Math.max(1,s.frames-1)*100).toFixed(6)+'%', dur=s=>+(s.frames/s.fps).toFixed(4)+'s';
+  const strip=(cls,s)=>`.cmFx.${cls}{background-image:url("${s.src}");background-size:${s.frames*100}% 100%}`
+    +`.cmFx.${cls}.on{animation:${cls}Run ${dur(s)} steps(${s.frames},end) infinite}`
+    +`@keyframes ${cls}Run{from{background-position-x:0%}to{background-position-x:${pct(s)}}}`;
+  return `.cmFx{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;background-repeat:no-repeat;background-position:0% 0%}`
+    +`#wzoneInner .wnode.mine .cmFx{width:var(--wm-pc,11px);height:calc(var(--wm-pc,11px) * ${fx.map.h} / ${fx.map.w})}`
+    +`.cmIcon{position:relative;display:inline-block;vertical-align:middle;flex:none}.cmIcon>img{display:block;width:100%;height:100%}.cmFx.cmFxHud{width:100%;height:100%}`
+    +strip('cmFxMap',fx.map)+strip('cmFxHud',fx.hud)
+    +`html.cmFxPause .cmFx{animation-play-state:paused}@media(prefers-reduced-motion:reduce){.cmFx.on{animation:none}}`; }
+function isCredMine(m){ return !!(m&&m.res==='all'&&m.cred===true); }
+/* CRED_MINE_FX:end */
+try{ if(typeof document!=='undefined'&&document.head){ const st=document.createElement('style'); st.id='credMineFxCss'; st.textContent=credMineFxCss(CRED_MINE_FX); document.head.appendChild(st);
+  const vis=()=>document.documentElement.classList.toggle('cmFxPause',!!document.hidden); document.addEventListener('visibilitychange',vis); vis(); } }catch(e){}
+/* the mine's icon for a popup / list row: a credential mine gets its own animated special icon, others the usual resource icons */
+function mineIconHtml(m,px){ if(!isCredMine(m)) return resIconHtml(m&&m.res,px); const h=Math.round(px*CRED_MINE_FX.hud.h/CRED_MINE_FX.hud.w);
+  return `<span class="cmIcon" style="width:${px}px;height:${h}px"><img src="${CRED_MINE_FX.icon}" alt="" draggable="false"><span class="cmFx cmFxHud on" aria-hidden="true"></span></span>`; }
+/* map sparkle runs only while the mine is in the view (one shared observer per map; mines outside it hold a still frame) */
+function credMineFxWatch(inner,el){ const fx=el.querySelector('.cmFx'); if(!fx) return;
+  if(typeof IntersectionObserver==='undefined'){ fx.classList.add('on'); return; }
+  if(!inner._cmFxObs) inner._cmFxObs=new IntersectionObserver(entries=>{ for(const e of entries){ const f=e.target.querySelector('.cmFx'); if(f) f.classList.toggle('on',e.isIntersecting); } },{root:inner.closest('#wzone')});
+  inner._cmFxObs.observe(el); }
 const MINE_EPOCH_MS = 8*3600000;        // the field of mines relocates/refreshes every 8 hours
 const MINE_COUNT = 1560;                 // v1392: 360 per home region + 120 wild (server/world-mines.js COUNT)
 function mnResName(k){ if(k==='all') return ewT('gbld.guild_mine');   /* v1510 Guild Quarry mine */ const r=RES.find(x=>x[0]===k); if(!r) return k; const v=ewT('res.'+k); return (v&&v!=='res.'+k)?v:r[2]; }   /* v1391: translated */
@@ -33599,16 +33629,17 @@ function drawMines(inner){ if(!inner)return;
     const busy=mineIsActive(m.id);
     const el=document.createElement('div'); el.className='wnode mine'+(busy?' mining':''); el.dataset.mineId=m.id; el.style.left=m.x+'%'; el.style.top=m.y+'%';   // v1227: ON its grid intersection (Phil: "The mines don't go in the squares")
     if(m.res==='all') el.classList.add('gmine');   /* v1510 Guild Quarry mine: gold glow */
-    const img=MINE_IMGS[m.res]||null; const pic=img?`<img class="wm-mine-spr" src="${img}" alt="" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))" draggable="false">`:`<div style="font-size:20px;filter:drop-shadow(0 1px 3px #000)">${mnResIcon(m.res)}${uiIcon('mode-mine')}</div>`;
-    el.innerHTML=`${pic}<div class="wlab"><div class="nl" style="color:${mnResColor(m.res)};font-weight:800">${mnResName(m.res)}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:m.level})}</div></div>`;
+    const cred=isCredMine(m); if(cred) el.classList.add('cmine');   /* Phil 9 Dec: a credential mine sparkles */
+    const img=cred?CRED_MINE_FX.base:(MINE_IMGS[m.res]||null); const pic=img?`<img class="wm-mine-spr" src="${img}" alt="" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))" draggable="false">`:`<div style="font-size:20px;filter:drop-shadow(0 1px 3px #000)">${mnResIcon(m.res)}${uiIcon('mode-mine')}</div>`;
+    el.innerHTML=`${pic}${cred?'<span class="cmFx cmFxMap" aria-hidden="true"></span>':''}<div class="wlab"><div class="nl" style="color:${mnResColor(m.res)};font-weight:800">${mnResName(m.res)}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:m.level})}</div></div>`;
     worldMapTarget(el,mineLabel(m));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); openMineInfo(m); };   /* v1249 (Phil: "When I click a mine i should be able to see how much resources are left"): always the mine's info (with what is left and your miners' state) */
-    inner.appendChild(el); }); }
+    inner.appendChild(el); if(cred) credMineFxWatch(inner,el); }); }
 // mine info popup
 function openMineInfo(m){ closeCityMenu(); const inner=document.getElementById('wzoneInner'); if(!inner)return; const locale=LANG.cur==='qps'?'en':LANG.cur;
   const reqP=mineReqPower(m.level), reqL=mineReqLevel(m.level), y=mineYieldShown(m.res,m.level,m), gm=mineGatherMs(m.level), travel=marchOutMs('mine',m.x,m.y), working=mineIsActive(m.id);
   const pop=document.createElement('div'); pop.className='citymenu'; pop.style.left=m.x+'%'; pop.style.top=m.y+'%'; pop.style.transform='translate(-50%,-135%)'; pop.style.zoom=(1/worldZoom);
-  pop.innerHTML=`<div class="cm-t">${resIconHtml(m.res,18)} ${ewT('mine.lv_res_mine',{n:m.level,res:escapeHTML(mnResName(m.res))})}</div>
+  pop.innerHTML=`<div class="cm-t">${mineIconHtml(m,18)} ${ewT('mine.lv_res_mine',{n:m.level,res:escapeHTML(mnResName(m.res))})}</div>
     <div style="font-size:10px;color:#cdd6e4;padding:3px 6px 5px;line-height:1.6">
       ${ewT('mine.yield',{v:'<b style="color:#ffd45e">'+resIconHtml(m.res,16)+' '+y.toLocaleString(locale)+'</b>'})}${mineSignedIn()?' <span style="color:#8b98a9">'+ewT('mine.per_haul')+'</span>':''}<br>
       ${Number.isFinite(m.left)?`${ewT('mine.left',{v:'<b style="color:#5ee89b">'+resIconHtml(m.res,16)+' '+m.left.toLocaleString(locale)+'</b>'})}${Number.isFinite(m.total)?` <span style="color:#8b98a9">${ewT('mine.of_total',{n:m.total.toLocaleString(locale)})}</span>`:''}<br>`:''}
@@ -33706,9 +33737,9 @@ function paintWorldMineField(inner){
   /* v1504 smooth: the 5 s field poll used to remove and rebuild every mine twice even when nothing changed (pictures blink, taps can miss).
      Now the mines are rebuilt only when the field, a mine, the language or the drawn area changed. */
   const fs=mineSignedIn()?worldMineFieldState():null, mf=fs?fs.status:'offline';
-  const sig=mf+'|'+(fs?fs.epoch:'')+'|'+LANG.cur+'|'+worldMines().map(m=>[m.id,m.res,m.level,m.x,m.y,m.left,m.total,mineIsActive(m.id)?1:0].join(':')).join(',');
+  const sig=mf+'|'+(fs?fs.epoch:'')+'|'+LANG.cur+'|'+worldMines().map(m=>[m.id,m.res,m.level,m.x,m.y,m.left,m.total,mineIsActive(m.id)?1:0,m.cred?1:0].join(':')).join(',');
   if(inner._mineSig===sig&&!mineViewLeft(inner)&&inner.querySelectorAll('.wnode.mine').length===inner._mineN){ if(inner.dataset.mineField!==mf) inner.dataset.mineField=mf; return; }
-  inner.querySelectorAll('.wnode.mine').forEach(el=>el.remove());
+  inner.querySelectorAll('.wnode.mine').forEach(el=>{ inner._cmFxObs?.unobserve(el); el.remove(); });
   if(inner.dataset.mineField!==mf) inner.dataset.mineField=mf;
   _drawMineField(inner);
   inner._mineSig=sig; inner._mineN=inner.querySelectorAll('.wnode.mine').length;

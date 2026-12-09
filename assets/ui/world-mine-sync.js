@@ -18,7 +18,7 @@
     /* v1510: your guild's Quarry mines (id gm_<guild>_<press>_<n>, all four materials) - a bad one is dropped, never the field */
     const guildMines=(Array.isArray(data.guildMines)?data.guildMines:[]).filter(n=>n&&/^gm_/.test(String(n.id))&&n.res==='all'&&Number.isInteger(n.level)&&n.level>=1&&n.level<=MAX_LEVEL&&
       Number.isInteger(n.gx)&&Number.isInteger(n.gy)&&n.x===G.mineX(n.gx)&&n.y===G.mineY(n.gy)&&!positions.has(n.gx+','+n.gy))
-      .map(n=>({id:String(n.id),res:'all',guild:String(n.guild||''),level:n.level,gx:n.gx,gy:n.gy,x:n.x,y:n.y,region:'guild',left:Number.isFinite(n.left)?n.left:null,total:Number.isFinite(n.total)?n.total:null,until:+n.until||0}));
+      .map(n=>({id:String(n.id),res:'all',guild:String(n.guild||''),level:n.level,gx:n.gx,gy:n.gy,x:n.x,y:n.y,region:'guild',left:Number.isFinite(n.left)?n.left:null,total:Number.isFinite(n.total)?n.total:null,until:+n.until||0,cred:n.cred===true}));   /* v1513: cred = this mine pays Diplomatic Credentials (server rolls 1 in 3) - the map sparkles it */
     const quarry=data.quarry&&typeof data.quarry==='object'?{...data.quarry}:null;
     return {epoch:data.epoch,serverNow:data.serverNow,epochEndsAt:data.epochEndsAt,nodes,guildMines,quarry};
   }
