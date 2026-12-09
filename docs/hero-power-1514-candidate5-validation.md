@@ -6,7 +6,7 @@ Original flat-conversion drafts erased part of the earned value of secondary rat
 
 ## Test scope
 
-Candidate 5 passes the dedicated client/server card, item, cost, localization and Journal parity checks (13 checks). Baseline is exact v1513 at 4523df66d. Sim outcomes are paired on matching seeds. The candidate’s exact commit 480f755a9 passed the six-job CPU-only cluster selection on PC2, including campaign, Vault and arena. Server hash matched the candidate. The separate registered raid and Forge selection is tracked independently. The all-Mythical audit is a separate fixture and does not include a future Mythical bonus.
+Candidate 5 passes the dedicated client/server card, item, cost, localization and Journal parity checks (13 checks). Baseline is exact v1513 at 4523df66d. Sim outcomes are paired on matching seeds. The candidate’s exact commit 480f755a9 passed the six-job CPU-only cluster selection on PC2, including campaign, Vault and arena. Server hash matched the candidate. The registered raid and Forge selection also passed on the same game code at 1cecf711a: 37 Forge checks, 11 raid save/retry checks and 18 raid combat checks. Both selections were CPU-only on PC2. The all-Mythical audit is a separate fixture and does not include a future Mythical bonus.
 
 ## Power by progression stage
 
@@ -161,6 +161,7 @@ Kill times are derived from actual frontline death events. A matched time compar
 ## Targeted Max Brannus follow-up
 
 72 matched seeds on the same Mythical-containing matchup produced 39 enemy tank kills before and 34 after, with 23 seeds producing tank kills in both versions. Their paired kill time was 49.33s → 53.13s (+7.7%), within the +20% guard. Timeouts were 0 → 0. This resolves the small-sample speed concern but the lower kill count is still material and should be visible to Claude.
+
 - Supplemental Cmd 80 campaign: 12 paired frontline deaths, 4.91s → 4.57s (-6.9%).
 - Supplemental Cmd 100 vault: 12 paired frontline deaths, 92.64s → 85.41s (-7.8%).
 
