@@ -33048,30 +33048,21 @@ function resolveMarch(m){
       marchReport(mail.subj,mail.body); saveG(); if(typeof pollPvpReports==='function') pollPvpReports();
     }).catch(()=>{ m.resolving=false; m.resolvingAt=0; m.arrive=Date.now()+5000; saveG(); });
     return false; }
-  if(m.ctype==='siege'){   /* v1235 CITY SIEGE: fight the frozen fight here (the player's fight), report it; the server replays it as a check only */
+  if(m.ctype==='siege'){   /* v1514 ARRIVAL ORDER: the SERVER fights every siege at its turn in the site's arrival queue; this reads the result and plays its replay */
     if(!ACC.token||!m.serverCityId||!m.siege){ m.resolved=true; marchReport(statusIcon('attack')+' '+ewT('siege.not_resolved'),ewT('siege.not_registered')); saveG(); return false; }
     if(m.resolving && (m.resolvingAt||0)>=MARCH_PAGE_T0 && Date.now()-(m.resolvingAt||0)<30000) return false;
     m.resolving=true; m.resolvingAt=Date.now();
     const owner={game:G,id:ACC.id,token:ACC.token};
     const isCurrent=()=>G===owner.game&&ACC.id===owner.id&&ACC.token===owner.token;
     (async()=>{
-      if(!m.siegeFight){
-        m.siegeEntryRid=m.siegeEntryRid||uid8();
-        const entry=await api('/api/world/siege/prepare','POST',{marchId:m.serverCityId,requestId:m.siegeEntryRid});
-        if(!isCurrent()||!entry?.ok) return entry;
-        if(entry.receipt) return entry.receipt;
-        if(!Array.isArray(entry.snaps)||!Array.isArray(entry.foe)) return null;
-        let won=false,digest='';
-        try{ won=!!simFightResult(JSON.parse(JSON.stringify(entry.snaps)),JSON.parse(JSON.stringify(entry.foe)),entry.seed>>>0); digest=window._p2digest||''; }catch(e){}
-        m.siegeFight={won,digest,build:BUILD_ID};   /* keep exact entry inputs in the server replay as well */
-      }
       m.siegeRid=m.siegeRid||uid8();
-      return api('/api/world/siege/resolve','POST',{marchId:m.serverCityId,requestId:m.siegeRid,won:m.siegeFight.won,digest:m.siegeFight.digest,build:m.siegeFight.build});
+      return api('/api/world/siege/resolve','POST',{marchId:m.serverCityId,requestId:m.siegeRid});
     })().catch(()=>null).then(r=>{
       m.resolving=false; m.resolvingAt=0;
       if(!isCurrent()) return;
       if(!r||!r.ok){
         if(r&&r.arriveAt){ m.arrive=Math.max(Date.now()+1000,r.arriveAt); m.siegeRid=null; saveG(); return; }
+        if(r&&r.pending){ m.arrive=Date.now()+(r.retryAfterMs||1500); saveG(); return; }   /* v1514: earlier arrivals on the site are still fighting */
         if(!r||r.error==='offline'||r.storageFailed){ m.arrive=Date.now()+30000; saveG(); return; }
         if(r.unverified){ m.siegeFight=null; m.siegeRid=null; m.arrive=Date.now()+5000; saveG(); return; }
         m.resolved=true;
@@ -33081,7 +33072,7 @@ function resolveMarch(m){
       m.resolved=true;
       if(r.garrisoned){ m.stationed=true; m.home=Date.now()+STATION_HOME; }   /* v1237 (Phil: "my troop should not return when i capture it"): the line stays in the site */
       if(r.witch&&r.witch.ledger) adoptLedger(r.witch.ledger);
-      const replay=r.replay?{v:2,seed:r.replay.seed,mineSnap:r.replay.snaps,foe:r.replay.foe,won:!!r.won,oppName:m.tName,engine:r.replay.engine||null}:null;
+      const replay=r.replay?{v:2,seed:r.replay.seed,mineSnap:r.replay.snaps,foe:r.replay.foe,won:r.replay.won!=null?!!r.replay.won:!!r.won,oppName:m.tName,engine:r.replay.engine||null}:null;
       const {defenders,won,seized,note,noteReasons,garrisoned,lines,cap}=r;
       const holder=r.holder&&{type:r.holder.type,name:r.holder.name};
       const mail=addSiegeResultMail({siteName:r.siteName||m.tName,siteId:r.siteId||m.siteId,
@@ -33195,6 +33186,7 @@ function resolveMarch(m){
           m.pvpRequestId=null; // a premature idempotent receipt remains a refusal; the later attempt needs a new ID
           saveG(); return;
         }
+        if(r&&r.pending){ m.arrive=Date.now()+(r.retryAfterMs||1500); saveG(); return; }   /* v1514: earlier arrivals at that castle are still fighting */
         if(!r || r.error==='offline' || r.storageFailed){ m.arrive=Date.now()+30000; bannerMsg(ewT('march.city_retrying')); saveG(); return; }   /* v1001 (World audit #3): retry with the same requestId */
         m.resolved=true;
         const reason=langMsg(r&&r.error)||ewT('march.city_refused');

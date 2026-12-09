@@ -850,6 +850,8 @@ note "test_infirmary_move_1513.js (v1513: a castle move settles the guild Infirm
 node tests/test_infirmary_move_1513.js || FAILED=1
 note "test_mine_commit_fail_1513.js (v1513: a mine resolve whose save fails puts the shared mine stock + guild credentials back; the retry takes / pays exactly once)"
 node tests/test_mine_commit_fail_1513.js || FAILED=1
+note "test_arrival_order_1514.js (v1514 Phil 9 Dec: every World Map attack settled by the server in landing-ms order; a Group Attack fights every garrison line first; a defeated line is home at once)"
+node tests/test_arrival_order_1514.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1
