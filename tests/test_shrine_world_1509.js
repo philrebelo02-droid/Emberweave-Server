@@ -63,7 +63,7 @@ const PARKED=[];   /* v1510: none left - the 15 that waited now use World Map ef
 // 6. the places each perk is read (source checks - these routes need a full world to run)
 { ok(/function shrineMarchMs\(u,ms,kind,now=Date\.now\(\)\)/.test(srv)&&/firstMarchDay!==dk/.test(srv),'Vanguard: the first march of the game day only');
   ok(/shrineMarchMs\(me,patronMarchMs\(led,distance\*60000\),'mine',now\)/.test(srv),'Long Haul on mine marches');
-  ok((srv.match(/shrineMarchMs\(me,patronMarchMs\(led,distance\*(60000|30000)\),'guild',now\)/g)||[]).length===2,'Relay Posts on defend and garrison marches');
+  ok((srv.match(/shrineMarchMs\(me,patronMarchMs\(led,distance\*(60000|30000)\),'guild',now\)/g)||[]).length===3,'Relay Posts on defend, garrison and Embassy guard marches');
   ok(/'groupMarchPct'\)\/100\)\);   \/\* v1509: War Shrine Warpath/.test(srv),'Warpath on Group Attack marches');
   ok((srv.match(/shrineBackMs\((me|actor),travel|shrineBackMs\(actor,timing\.travel/g)||[]).length>=4,'Road Network / Horse Lines on every normal trip home');
   ok(/'mineMarches',now\)/.test(srv),'Caravan Master / MIDAS raise the mine march cap');

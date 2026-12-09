@@ -77,7 +77,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
 }
 // 2. the server is wired
 { const S=fs.readFileSync(path.join(root,'server.js'),'utf8');
-  ok(/campaignHeroSpec\(me,k,\{wallPct,shrine:'mine'\}\)/.test(S),'mine fights build heroes with the Shrine (mine)');
+  ok(/campaignHeroSpec\(me,k,\{wallPct,shrine:'mine'(,at:node)?\}\)/.test(S),'mine fights build heroes with the Shrine (mine)');
   ok((S.match(/shrine:'pvp'/g)||[]).length>=6,'castle attack, Group Attack, garrison, siege and castle defenders build heroes with the Shrine (player fights)');
   ok(/function patronMarchMs\(led,ms\)\{[^\n]*WAR_SHRINE\.pct\(led&&led\.shrine,'marchPct'\)/.test(S),'march time counts Forced March');
   ok(/'gatherPct'/.test(S)&&/'haulPct'/.test(S)&&/'doubleHaulPct'/.test(S),'gather time, haul and Golden Haul are wired');
