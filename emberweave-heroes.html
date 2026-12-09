@@ -2909,62 +2909,29 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#e9c66c!import
 
 
 /* v825 THE STARLESS WELL map - the painted backgrounds fill the screen (cover, capped at 100cqw/0.94 so the outer platforms - 7%..97% of the art incl. square size - are never cropped on 4:3; narrow shapes letterbox) */
-/* v1510 War Shrine screen. v1513 (Phil 9 Dec: "Make this a similar art style to the other buildings"): ChatGPT's War Shrine art
-   (1209-SHRINE-SCREEN-ART) - the hall behind it (applySceneBg), the title plaque, blank tab / Tears / Shrine Flame plates and 9-slice card
-   frames (normal / hub / big x locked / available / maxed, 40 px slices). Every word stays real text in the player's language. */
-.wsMap{background:radial-gradient(ellipse at 50% 0%,#1a2436 0%,#0d1421 55%,#070b14 100%)}
-#wsMap .wlTop{background:linear-gradient(#070c16b8,#070c1600)}
-#wsMap .wlTtl{border:0;border-image:none;padding:0;filter:drop-shadow(0 3px 7px #000b)}
-#wsMap .wlH1{width:138px;height:46px;font-size:0;line-height:0;letter-spacing:0;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;overflow:hidden;background:url('/assets/img/ui/war-shrine/war-shrine-title.webp?v=1') center/contain no-repeat}
-#wsMap .wlBackB{background:url('/assets/img/ui/war-shrine/war-shrine-tab-off.webp?v=1') center/100% 100% no-repeat!important;border:0!important;border-image:none!important;border-radius:0!important;box-shadow:none!important;color:#f6dcac;text-shadow:0 1px 2px #000}
-.wsBody{position:absolute;left:0;right:0;bottom:0;top:calc(56px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 10px 8px}
-.wsBar{width:min(640px,100%);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;font-size:11px;pointer-events:none}
-.wsTears,.wsFlame{display:inline-flex;align-items:center;gap:5px;box-sizing:border-box;min-height:34px;border-style:solid;border-color:transparent;color:#f4e4c3;line-height:1.1;filter:drop-shadow(0 2px 3px #0008)}
-.wsTears{border-width:0 16px;border-image:url('/assets/img/ui/war-shrine/war-shrine-tears-plate.webp?v=1') 0 36 fill / 0 16px stretch;padding:0 2px;white-space:nowrap}
-.wsTears b{color:#ffd78f;font-size:13px}
-.wsFlame{border-width:0 14px 0 30px;border-image:url('/assets/img/ui/war-shrine/war-shrine-flame-lit.webp?v=1') 0 30 0 66 fill / 0 14px 0 30px stretch;padding:2px 2px 2px 4px;color:#ffe3b0}
-.wsFlame.wsDim{border-image-source:url('/assets/img/ui/war-shrine/war-shrine-flame-dimmed.webp?v=1');color:#d0c8d4;font-weight:800}
-.wsMsg{width:min(640px,100%);font-size:12px;color:#ffd45e;text-align:center;text-shadow:0 1px 3px #000}
-.wsTabs{display:flex;gap:6px;justify-content:center}
-.wsTab{box-sizing:border-box;min-width:112px;min-height:34px;padding:0 4px;border:solid transparent;border-width:0 22px;border-image:url('/assets/img/ui/war-shrine/war-shrine-tab-off.webp?v=1') 0 52 fill / 0 22px stretch;background:none;border-radius:0;
-  font:700 13px/1.1 Georgia,'Times New Roman',serif;color:#f6dcac;text-shadow:0 1px 2px #000;cursor:pointer;white-space:nowrap;filter:drop-shadow(0 2px 3px #0009)}
-.wsTab.wsOn{border-image-source:url('/assets/img/ui/war-shrine/war-shrine-tab-on.webp?v=1');color:#302013;text-shadow:0 1px 0 #fff59686}
-.wsTab:focus-visible{outline:2px solid #ffda90;outline-offset:0}
-.wsTree{width:min(640px,100%);flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding:2px 2px 6px;scrollbar-width:thin;scrollbar-color:#a3062a #14202c}
-.wsCols{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font:700 10px Georgia,'Times New Roman',serif;color:#e9c98a;text-align:center;position:sticky;top:0;background:linear-gradient(#0b1220f0,#0b1220d0);border-radius:4px;z-index:1;padding:3px 0;text-shadow:0 1px 2px #000}
-.wsRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.wsRowHub{display:flex;justify-content:center}
-.wsCard{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-normal-locked.webp?v=1');box-sizing:border-box;min-width:0;cursor:pointer;text-align:left;user-select:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:4px;row-gap:2px;
-  min-height:58px;padding:0 2px;border:12px solid transparent;border-image:var(--wsf) 40 fill / 12px stretch;background:none;border-radius:0;color:#d2cbbe;filter:drop-shadow(0 2px 2px #07090de0)}
-.wsCard.wsFrAv{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-normal-available.webp?v=1');color:#fff0d1}.wsCard.wsFrMax{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-normal-maxed.webp?v=1');color:#ffe3a4}
-.wsCard.wsHub{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-hub-locked.webp?v=1');width:min(340px,58%)}.wsCard.wsHub.wsFrAv{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-hub-available.webp?v=1')}.wsCard.wsHub.wsFrMax{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-hub-maxed.webp?v=1')}
-.wsCard.wsBig{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-big-locked.webp?v=1');width:min(380px,64%);min-height:64px}.wsCard.wsBig.wsFrAv{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-big-available.webp?v=1')}.wsCard.wsBig.wsFrMax{--wsf:url('/assets/img/ui/war-shrine/war-shrine-card-big-maxed.webp?v=1')}
-.wsNm{grid-column:1;font:700 12.5px/1.15 Georgia,'Times New Roman',serif;color:inherit;overflow-wrap:anywhere;text-shadow:0 1px 2px #000}
-.wsLv{grid-column:2;align-self:baseline;font-size:9.5px;color:#bfb5a8;white-space:nowrap}
-.wsTx{grid-column:1/-1;font-size:10px;color:#ccc1ad;line-height:1.25}
-.wsCard.wsLock .wsNm{color:#bdb5a8}.wsCard.wsLock .wsTx{color:#9d968c}
-.wsCard.wsCan{filter:drop-shadow(0 0 5px #ffc85a8c) drop-shadow(0 2px 2px #07090de0)}
-.wsCard.wsOwn .wsLv{color:#8ff0b0}.wsCard.wsMax .wsLv{color:#f6ce74}
-.wsCard.wsSel{outline:2px solid #ffda90;outline-offset:-5px}
-.wsCard:focus-visible{outline:2px solid #ffda90;outline-offset:-5px}
-.wsDet{box-sizing:border-box;width:min(640px,100%);border:10px solid transparent;border-image:url('/assets/img/ui/war-shrine/war-shrine-card-hub-available.webp?v=1') 40 fill / 10px stretch;background:none;border-radius:0;padding:0 6px;font-size:12px;color:#eee0c7;filter:drop-shadow(0 2px 3px #000a)}
-.wsDetEmpty{text-align:center;color:#d9ccb4;padding:4px 6px}
-.wsDetTop{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.wsDetTop b{color:#ffd45e;font:700 14px Georgia,'Times New Roman',serif}.wsDetTop span{color:#bfb5a8;font-size:11px}.wsFor{color:#e9c98a!important}
-.wsDetL{color:#e2d8c6;margin-top:2px}.wsNext{color:#8ff0b0}
-.wsDetB{display:flex;align-items:center;gap:10px;margin-top:4px;justify-content:flex-end}.wsCost{color:#ffd45e;font-weight:800}.wsWhy{flex:1;color:#ffb35e;font-size:11px;text-align:right}
+/* v1510 War Shrine screen (working screen until ChatGPT's tree art lands) */
+.wsMap{background:radial-gradient(ellipse at 50% 0%,#2a1408 0%,#0d0a12 55%,#07050d 100%)}
+.wsBody{position:absolute;left:0;right:0;bottom:0;top:calc(46px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:center;gap:7px;padding:0 10px 8px}
+.wsBar{width:min(640px,100%);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;font-size:13px}
+.wsTears b{color:#ffd45e;font-size:15px}.wsFlame{font-size:11px;color:#ffb35e}.wsFlame.wsDim{color:#ff6b5b;font-weight:800}
+.wsMsg{width:min(640px,100%);font-size:12px;color:#ffd45e;text-align:center}
+.wsTabs{display:flex;gap:6px;justify-content:center}.wsTabs .btn{min-height:34px;padding:0 14px}
+.wsTree{width:min(640px,100%);flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:2px 2px 6px}
+.wsCols{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:10px;font-weight:800;color:#c9a86a;text-align:center;position:sticky;top:0;background:#0d0a12;z-index:1;padding:2px 0}
+.wsRow{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.wsRowHub{display:flex;justify-content:center}
+.wsCard{box-sizing:border-box;cursor:pointer;text-align:left;user-select:none;display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:9px;border:1px solid #3a3346;background:#15111d;min-height:54px}
+.wsHub{width:min(300px,60%);border-color:#8a6a2e;background:linear-gradient(180deg,#2a1d0b,#15111d)}.wsBig{border-width:2px;border-color:#ffd45e;box-shadow:0 0 12px #ffb3404d}
+.wsNm{font-weight:800;font-size:12px;color:#f2e6c8}.wsLv{font-size:10px;color:#9fb0c6}.wsTx{font-size:10px;color:#b9c3d3;line-height:1.3}
+.wsCard.wsLock{opacity:.45}.wsCard.wsCan{border-color:#ffd45e}.wsCard.wsOwn .wsLv,.wsCard.wsMax .wsLv{color:#5eff8f}.wsCard.wsMax{border-color:#3f8f5a}
+.wsCard.wsSel{outline:2px solid #fff;outline-offset:1px}
+.wsDet{width:min(640px,100%);background:#120e18;border:1px solid #b98a2e;border-radius:10px;padding:7px 10px;font-size:12px}
+.wsDetEmpty{text-align:center;color:#8b98a9;border-color:#3a3346}
+.wsDetTop{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.wsDetTop b{color:#ffd45e;font-size:14px}.wsDetTop span{color:#9fb0c6;font-size:11px}.wsFor{color:#c9a86a!important}
+.wsDetL{color:#cdd6e4;margin-top:2px}.wsNext{color:#8ff0b0}
+.wsDetB{display:flex;align-items:center;gap:10px;margin-top:5px;justify-content:flex-end}.wsCost{color:#ffd45e;font-weight:800}.wsWhy{flex:1;color:#ffb35e;font-size:11px;text-align:right}
 .wsDetB .btn{min-height:34px;padding:0 16px}
 .wsDetL2{display:flex;gap:12px;flex-wrap:wrap}
-/* phone landscape and wider: Tears top-left and the Shrine Flame top-right, on the title row (as other buildings carry their wallet); the
-   tree keeps the middle of the hall so the brazier stays in view */
-@container (min-width:700px){
- .wsBar{position:absolute;top:-46px;left:calc(60px + env(safe-area-inset-left,0px));right:calc(8px + env(safe-area-inset-right,0px));width:auto;height:38px;flex-wrap:nowrap;z-index:3}
- .wsTears{max-width:calc(50cqw - 142px);overflow:hidden}.wsFlame{max-width:calc(50cqw - 112px);margin-left:auto}
- .wsTree,.wsDet,.wsMsg{width:min(640px,74cqw)}
-}
-@container (max-width:699px){
- .wsBar{justify-content:space-between}.wsTab{min-width:0;flex:1 1 0;border-width:0 16px;border-image-width:0 16px;font-size:11.5px;white-space:normal;min-height:36px}
- .wsTabs{width:100%}.wsCard.wsHub{width:min(340px,78%)}.wsCard.wsBig{width:min(380px,88%)}
-}
-@media (max-height:520px){.wsDet{font-size:11px}.wsDetB{margin-top:2px}.wsDetB .btn{min-height:30px}.wsBody{gap:4px}.wsTab{min-height:32px}}
+@media (max-height:520px){.wsDet{padding:4px 9px;font-size:11px}.wsDetB{margin-top:2px}.wsDetB .btn{min-height:30px}.wsBody{gap:4px}.wsTabs .btn{min-height:30px}}
 .wsLocked{margin:auto;text-align:center;font-size:15px;color:#ffd45e;line-height:1.6}.wsLocked span{color:#9fb0c6;font-size:12px}
 .wlMap{position:fixed;inset:0;z-index:13400;color:#e8ecf5;background:#07050d;overflow:hidden;container-type:size}
 .wlArt{position:absolute;left:50%;top:50%;width:min(max(100cqw,calc(100cqh * 16 / 9)),calc(100cqw / 0.94));aspect-ratio:16/9;transform:translate(-50%,-50%);background:#07050d center/100% 100% no-repeat}
@@ -37722,8 +37689,8 @@ async function wellRefresh(){ if(!ACC.token) return null; await wellResendPendin
 function wellBackToMap(){ show('home'); setTimeout(()=>{ try{ openWell(); }catch(e){} },0); }
 /* v1510 WAR SHRINE screen (Phil 8 Dec 22:00: "war shrin and embassy system needs to be implemented and working"; 7-8 Dec: 3 talent-style trees
    Farming / War / Utility you swap between with tabs, World Map only, opens at commander 65). The server (server/war-shrine.js, /api/shrine)
-   owns every rule; this screen shows the trees, your Tears of Blood and the Shrine Flame, and buys one level at a time. v1513: ChatGPT's
-   War Shrine art is in (hall, title plaque, tab / Tears / Flame plates, card frames) - see the .wsMap CSS. */
+   owns every rule; this screen shows the trees, your Tears of Blood and the Shrine Flame, and buys one level at a time. The final art is
+   ChatGPT's open job (1208-SHRINE-UI-HQ) - this is the working screen in the game's own style until it lands. */
 const WS_TEARS_ICON='/assets/img/ui/enemies-tears-64.png?v=1';
 const WS_TAB_NAME={farming:1,war:1,utility:1};   /* v1511: lang shrine.tab_<path> */
 const wsFxKey=k=>'wsfx.'+String(k).replace(':','_').replace(/[A-Z]/g,m=>'_'+m.toLowerCase()).replace(/\d/g,d=>'_'+['zero','one','two','three','four','five','six','seven','eight','nine'][d]+'_').replace(/__+/g,'_').replace(/_$/,'');
@@ -37747,8 +37714,7 @@ function wsFx(n,r){ const f=n.hub?(r?1:0):r/n.ranks; const T=WS.S.tree.fxText||{
   return n.fx.map(([k,v])=>wsFxLine(k,String(Math.round(v*f*100)/100))).filter(Boolean).join(', '); }
 function wsCard(n){ const r=wsRank(n.id), why=wsWhy(n), own=r>0, max=r>=n.ranks, can=!why, sel=WS.sel===n.id;
   const st=max?'wsMax':can?'wsCan':own?'wsOwn':'wsLock';
-  const fr=max?'wsFrMax':(own||(n.needs||[]).every(([rid,lv])=>wsRank(rid)>=lv))?'wsFrAv':'wsFrLock';   /* v1513: the card frame - maxed, open (its needs met) or locked */
-  return `<div role="button" tabindex="0" class="wsCard ${st} ${fr}${n.hub?' wsHub':''}${n.big?' wsBig':''}${sel?' wsSel':''}" data-ws="${n.id}">
+  return `<div role="button" tabindex="0" class="wsCard ${st}${n.hub?' wsHub':''}${n.big?' wsBig':''}${sel?' wsSel':''}" data-ws="${n.id}">
     <span class="wsNm">${escapeHTML(wsNodeName(n))}</span><span class="wsLv">${n.hub?(own?ewT('shrine.owned'):ewT('shrine.hub')):r+'/'+n.ranks}</span>
     <span class="wsTx">${escapeHTML(n.hub?wsFx(n,n.ranks)||n.text||'':ewT('shrine.at_max',{fx:wsFx(n,n.ranks)||n.text||''}))}</span></div>`; }
 function wsTree(){ const S=WS.S, nodes=S.tree.nodes.filter(n=>n.path===WS.tab); let h='';
@@ -37767,9 +37733,9 @@ function wsDraw(){ const ov=document.getElementById('wsMap'); if(!ov||!WS.S) ret
   if(S.locked){ ov.querySelector('.wsBody').innerHTML=`<div class="wsLocked">${ewT('shrine.locked',{n:S.unlockLevel})}<br><span>${ewT('shrine.you_are',{n:S.playerLevel})}</span></div>`; return; }
   const dim=S.shrine&&S.shrine.dimUntil>Date.now();
   const spent=S.shrine&&S.shrine.spent||{};
-  body.innerHTML=`<div class="wsBar"><span class="wsTears">${wsTearsIc(16)} <b>${(S.tears|0).toLocaleString()}</b> ${ewT('shrine.tears')}</span>
+  body.innerHTML=`<div class="wsBar"><span class="wsTears">${wsTearsIc(20)} <b>${(S.tears|0).toLocaleString()}</b> ${ewT('shrine.tears')}</span>
       <span class="wsFlame${dim?' wsDim':''}">${dim?ewT('shrine.dimmed',{time:fmtDur(S.shrine.dimUntil-Date.now())}):ewT('shrine.lit')}</span></div>
-    ${WS.msg?`<div class="wsMsg">${escapeHTML(WS.msg)}</div>`:''}<div class="wsTabs">${S.tree.paths.map(p=>`<button type="button" class="wsTab${p===WS.tab?' wsOn':''}" aria-pressed="${p===WS.tab}" data-wstab="${p}">${WS_TAB_NAME[p]?ewT('shrine.tab_'+p):p} · ${spent[p]|0}</button>`).join('')}</div>
+    ${WS.msg?`<div class="wsMsg">${escapeHTML(WS.msg)}</div>`:''}<div class="wsTabs">${S.tree.paths.map(p=>`<button class="btn sm${p===WS.tab?'':' secondary'}" data-wstab="${p}">${WS_TAB_NAME[p]?ewT('shrine.tab_'+p):p} · ${spent[p]|0}</button>`).join('')}</div>
     <div class="wsTree">${wsTree()}</div>${wsDetail()}`;
   const tr=body.querySelector('.wsTree'); if(tr) tr.scrollTop=keep;
   body.querySelectorAll('[data-wstab]').forEach(b=>b.onclick=()=>{ WS.tab=b.dataset.wstab; WS.sel=null; const t=body.querySelector('.wsTree'); if(t) t.scrollTop=0; wsDraw(); const t2=body.querySelector('.wsTree'); if(t2) t2.scrollTop=0; });
@@ -37783,8 +37749,7 @@ function wsDraw(){ const ov=document.getElementById('wsMap'); if(!ov||!WS.S) ret
 async function openShrine(){
   let ov=document.getElementById('wsMap'); if(ov) ov.remove();
   ov=document.createElement('div'); ov.id='wsMap'; ov.className='wlMap wlStd wsMap'; document.body.appendChild(ov);
-  ov.innerHTML='<div class="wlTop"><button class="btn secondary sm wlBackB" aria-label="'+escapeHTML(ewT('common.back'))+'">◀</button><div class="wlTtl"><h1 class="wlH1" aria-label="'+escapeHTML(ewT('shrine.title'))+'">'+ewT('shrine.title')+'</h1></div></div><div class="wsBody"><div class="wlMsg">…</div></div>';
-  applySceneBg('wsMap','/assets/img/ui/war-shrine/war-shrine-hall.webp?v=1');   /* v1513: the War Shrine hall, like every other building */
+  ov.innerHTML='<div class="wlTop"><button class="btn secondary sm wlBackB" aria-label="'+escapeHTML(ewT('common.back'))+'">◀</button><div class="wlTtl"><h1 class="wlH1">'+ewT('shrine.title')+'</h1></div></div><div class="wsBody"><div class="wlMsg">…</div></div>';
   ov.querySelector('.wlBackB').onclick=()=>ov.remove();
   const S=await api('/api/shrine','GET');
   if(document.getElementById('wsMap')!==ov) return;
