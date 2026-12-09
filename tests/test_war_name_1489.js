@@ -75,7 +75,7 @@ const labels = (pg, names) => pg.evaluate(names => {
     const T = shown ? box(tm) : null, L = box(lv), A = art ? box(art) : null, N = box(nm);
     out[n] = { seen: N.w > 0 && N.h > 0, color: getComputedStyle(nm).color, timer: shown ? tm.textContent.trim() : '', timerColor: shown ? getComputedStyle(tm).color : null,
       timerFont: shown ? getComputedStyle(tm).fontSize : null, lvFont: getComputedStyle(lv).fontSize, lvText: lv.textContent.trim(), nameFont: getComputedStyle(nm).fontFamily === getComputedStyle(lv).fontFamily,
-      timerOverLv: shown ? hit(T, L) : false, timerOverCastle: shown && A ? hit(T, A) : false, timerOverName: shown ? hit(T, N) : false, timerAboveName: shown ? T.b <= N.y + 1 : null,
+      timerOverLv: shown ? hit(T, L) : false, timerOverCastle: shown && A ? hit(T, A) : false, timerOverName: shown ? hit(T, N) : false, timerAboveName: shown ? T.b <= N.y + 1 : null, nameAtBase: Math.abs(N.y - box(el.querySelector('.wlab')).y) <= 1,
       shadow: shown ? getComputedStyle(tm).textShadow !== 'none' : null, onScreen: N.x >= 0 && N.r <= innerWidth && N.y >= 0 && N.b <= innerHeight, bot: !!el._wmCity.bot, real: !!el._wmCity.real }; }
   return out; }, names);
 const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : NaN; };
@@ -105,7 +105,7 @@ const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) *
         const x = a[n], y = b[n], who = n === 'Raid Lord' ? 'declared war on you' : (x && x.bot ? 'bot you declared on' : 'player you declared on');
         C.ok(x && x.seen && x.onScreen && x.color === RED, S.tag + ': ' + n + ' (' + who + ') - name is red', x && x.color);
         C.ok(x && /^War in \d+:\d\d$/.test(x.timer) && x.timerColor === RED && x.timerFont === x.lvFont && x.nameFont && x.shadow, S.tag + ': ' + n + ' - "War in mm:ss" in red, the Lv line\'s font and size, outlined', x && { timer: x.timer, color: x.timerColor, font: x.timerFont, lv: x.lvFont });
-        C.ok(x && !x.timerOverLv && !x.timerOverCastle && !x.timerOverName && x.timerAboveName, S.tag + ': ' + n + ' - the countdown sits over the name (Phil 8 Dec), over neither the Lv line nor the castle', x && { lv: x.timerOverLv, castle: x.timerOverCastle, name: x.timerOverName, above: x.timerAboveName });
+        C.ok(x && !x.timerOverLv && !x.timerOverName && x.timerAboveName && x.nameAtBase, S.tag + ': ' + n + ' - the countdown sits over the name (Phil 8 Dec), the name stays at the castle base ("Don't move the name")', x && { lv: x.timerOverLv, base: x.nameAtBase, name: x.timerOverName, above: x.timerAboveName });
         C.ok(y && secs(y.timer) < secs(x.timer) && secs(x.timer) - secs(y.timer) <= 4, S.tag + ': ' + n + ' - the countdown goes down (' + x.timer + ' -> ' + y.timer + ')'); }
       C.ok(a['Calm Neighbour'] && a['Calm Neighbour'].color === BLUE && !a['Calm Neighbour'].timer, S.tag + ': Calm Neighbour (no war) stays blue with no countdown', a['Calm Neighbour']);
       C.ok(a['Raid Lord'] && secs(a['Raid Lord'].timer) > 20 * 60 && secs(a['Odo Ashwood'].timer) > 25 * 60 && secs(a['Odo Ashwood'].timer) <= 30 * 60, S.tag + ': the countdowns are the server\'s (30 min from your declaration; ~25 min left on the seeded one)', { odo: a['Odo Ashwood'].timer, raid: a['Raid Lord'].timer });
@@ -119,13 +119,13 @@ const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) *
       await openMap(pg, S, home);
       const c = await labels(pg, names);
       for (const n of ['Odo Ashwood', botName, 'Raid Lord'])
-        C.ok(c[n] && c[n].seen && c[n].color === RED && /^War in \d+:\d\d$/.test(c[n].timer) && secs(c[n].timer) <= secs(b[n].timer) && !c[n].timerOverLv && !c[n].timerOverCastle, S.tag + ': after a page reload (save copy cleared) ' + n + ' is still red with the countdown (' + (c[n] && c[n].timer) + ')');
+        C.ok(c[n] && c[n].seen && c[n].color === RED && /^War in \d+:\d\d$/.test(c[n].timer) && secs(c[n].timer) <= secs(b[n].timer) && !c[n].timerOverLv, S.tag + ': after a page reload (save copy cleared) ' + n + ' is still red with the countdown (' + (c[n] && c[n].timer) + ')');
       console.log('  shot ' + await shot(pg, S.tag + '-2-after-reload'));
       // zoomed all the way in: the same label, still clear
       await pg.evaluate(() => { worldZoomTo(worldZoomBounds(document.getElementById('wzone')).max); const zone = document.getElementById('wzone'), p = myCastlePos(); zone.scrollLeft = p.x / 100 * WORLD_W * worldZoom - zone.clientWidth / 2; wzSetTop(zone, p.y / 100 * WORLD_H - zone.clientHeight / 2 / worldZoom); zone.dispatchEvent(new Event('scroll')); });
       await H.wait(1500);
       const z = await labels(pg, ['Raid Lord']);
-      C.ok(z['Raid Lord'] && z['Raid Lord'].seen && z['Raid Lord'].color === RED && /^War in/.test(z['Raid Lord'].timer) && !z['Raid Lord'].timerOverLv && !z['Raid Lord'].timerOverCastle, S.tag + ': zoomed all the way in, Raid Lord is red with the countdown, still clear of the Lv line and castle', z['Raid Lord']);
+      C.ok(z['Raid Lord'] && z['Raid Lord'].seen && z['Raid Lord'].color === RED && /^War in/.test(z['Raid Lord'].timer) && !z['Raid Lord'].timerOverLv, S.tag + ': zoomed all the way in, Raid Lord is red with the countdown, still clear of the Lv line, name not moved', z['Raid Lord']);
       console.log('  shot ' + await shot(pg, S.tag + '-3-max-zoom'));
       // zoomed out: no castle names at all (the map shows small markers there), so nothing to colour
       await pg.evaluate(() => { worldZoomTo(worldZoomBounds(document.getElementById('wzone')).min); });
