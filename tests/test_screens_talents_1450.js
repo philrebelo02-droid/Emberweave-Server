@@ -147,7 +147,7 @@ async function phone(s){
   const srv1=(s.disk().led.talents||{}).vex;
   C.ok(cost0==='1 pt'&&sel0.sel&&sel0.tip&&sel0.hint==='Press Learn talent to spend 1 talent point.'&&sel0.pts==='Points: 0 / 1'&&!srv1,'phone: one tap on a talent selects it and shows what it does - it spends NOTHING (Phil 8 Dec)',{cost0,...sel0,server:srv1});
   await shot(pg,'phone talent board after one tap - tooltip shown, points unchanged');
-  await pg.evaluate(()=>talentCardHide()); await pg.tap('#tlLearn'); await pg.waitForFunction(id=>(G.talents&&G.talents.vex||{r:{}}).r[id]===1&&!TAL.busy,v1[0],{timeout:15000}).catch(()=>{}); await H.wait(500);
+  await pg.tap('#tlLearn'); await pg.waitForFunction(id=>(G.talents&&G.talents.vex||{r:{}}).r[id]===1&&!TAL.busy,v1[0],{timeout:15000}).catch(()=>{}); await H.wait(500);
   const sel=await pg.evaluate(id=>({sel:document.getElementById('tl_'+id).classList.contains('sel'),tip:!!document.getElementById('tlCard'),pts:document.getElementById('tlPts').textContent}),v1[0]);
   const srv2=s.disk().led.talents.vex;
   C.ok(sel.sel&&sel.pts==='Points: 1 / 1'&&srv2&&srv2.r[v1[0]]===1,'phone: the Learn button learns it and spends the point (screen and server)',{...sel,server:srv2});
