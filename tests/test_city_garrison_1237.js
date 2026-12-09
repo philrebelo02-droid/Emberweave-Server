@@ -217,7 +217,8 @@ function clientRunner(browser) {
       // your guild's site, full
       const pa = await open(a1);
       const banner = await pa.evaluate(id => { const b = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"]'); return b && { name: b.title, g: b.querySelector('.wmGarrison').textContent, shown: b.textContent }; }, site.id);
-      ok(banner && banner.name === 'Iron Vow' && banner.g === '8/8' && banner.shown === '8/8', 'map: the holder banner reads Iron Vow 8/8 (' + JSON.stringify(banner) + ')');
+      /* v1248 (Phil 1 Nov "Just put 1/8"): the map shows N/8, the guild's name is the banner's title; since 1 Dec a freshly taken city also shows its 12 h protection bubble */
+      ok(banner && banner.name === 'Iron Vow' && banner.g === '8/8' && /^8\/8( Protection · \d+h \d+m)?$/.test(banner.shown.trim()), 'map: the holder banner reads Iron Vow 8/8 (' + JSON.stringify(banner) + ')');
       const cap = await pa.evaluate(() => { const id = EmberweaveWorldSiege.CAPITALS[0]; _siegeState.sites[id] = { type: 'guild', id: 'gx', name: 'Capital Test', lines: 3, cap: 10 }; drawSiegeHolders();
         const t = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"] .wmGarrison').textContent; delete _siegeState.sites[id]; drawSiegeHolders(); return t; });
       ok(cap === '3/10', 'map: a capital reads N/10 (' + cap + ')');

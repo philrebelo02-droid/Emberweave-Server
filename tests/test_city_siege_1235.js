@@ -74,7 +74,11 @@ function moduleChecks() {
   for (const s of all) { const [x, y] = s.cells[0]; if (SG.atCell(x, y) !== s) throw Error('atCell ' + s.id); }
   ok(true, 'every site square maps back to its site');
   const t = SG.byId('tree'); ok(t && t.cells.length === RLM.META.tree.coreCells ** 2 && Math.abs(t.x - RLM.META.tree.cx * RLM.GEO.CELL) < 1e-9, 'the World Tree site is its core (META.tree.coreCells squared: 10 x 10 on the 600 grid), centred on the trunk');
-  const c = SG.byId('city-durrakh'); ok(c && c.guardLevel === 10 && SG.byId('city-hollin').guardLevel === 2 && SG.byId('oasis-nw').guardLevel === 1, 'guards scale with size (Durrakh 10, Hollin 2, an oasis 1)');
+  /* 9 Dec: the levels follow the realm's site squares (the realm was redrawn after v1235, so the old 10 / 2 numbers are gone) - checked as a rule:
+     the biggest city has the highest guard level, the smallest city the lowest, an oasis is 1 */
+  const cities = SG.sites().filter(s => s.kind === 'city'), big = cities.reduce((a, b) => b.squares > a.squares ? b : a), small = cities.reduce((a, b) => b.squares < a.squares ? b : a);
+  ok(cities.every(s => s.guardLevel === Math.max(...cities.filter(x => x.squares <= s.squares).map(x => x.guardLevel))) && big.guardLevel === Math.max(...cities.map(s => s.guardLevel)) && small.guardLevel === Math.min(...cities.map(s => s.guardLevel)) && big.guardLevel > small.guardLevel && SG.byId('oasis-nw').guardLevel === 1,
+    'guards scale with size (' + big.name + ' ' + big.guardLevel + ', ' + small.name + ' ' + small.guardLevel + ', an oasis 1)');
   ok(SG.RANGE_SQUARES === 20 && SG.PROTECT_MS === 12 * 3600000 && SG.protectionMs(c) === SG.PROTECT_MS && SG.protectionMs(t) === 3600000, '20 squares, 12 h for cities, 1 h for event sites');
   const s = SG.byId('oasis-nw'), near = { x: s.x, y: s.y + 0.5 }, now = Date.now(), held = { type: 'player', id: 'u1', name: 'A', protectedUntil: now + 600000 };
   // v1237: every attacker below is in a guild (a guild-less player is refused first - test_city_garrison_1237)
