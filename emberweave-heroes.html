@@ -19844,7 +19844,8 @@ function endBattle(won){
         :(V&&String(CUR.tId||'').startsWith('bot_')?`<div style="color:#8b98a9">${ewT('result.loot_cap_reached')}</div>`:'');   /* v1508 (Kimi QA): the cap line only where gold can be capped (a bot castle) */
       const recap=(V&&V.recap)?`<div style="font-size:11px;color:#cdd8ea;margin-top:6px">${escapeHTML(V.recap)}</div>`:'';
       const atks=(V&&V.attacksLeft!=null)?`<div style="font-size:10.5px;color:#6f7d90;margin-top:4px">${ewT('result.city_attacks_left',{n:V.attacksLeft})}</div>`:'';
-      document.getElementById('resultReward').innerHTML=badge+`<div style="margin-bottom:4px"><b>${escapeHTML(CUR.oppName||ewT('result.rival_city'))}</b></div>`+(sWon?loot:`<div>${ewT('result.held_wall',{name:escapeHTML(CUR.oppName||ewT('result.they'))})}</div>`)+recap+atks;
+      const tearsL=(V&&V.tears>0)?`<div style="margin-top:4px"><span class="coins" title="Enemies' Tears">${wsTearsIc(18)} +${(V.tears|0).toLocaleString()}</span> <span style="font-size:10.5px;color:#8b98a9">Enemies' Tears for the War Shrine${V.shrineDimmed?' (their Shrine Flame went out: +50%)':''}</span></div>`:'';   /* v1510: the Tears this fight paid (5% of the defeated heroes' health) */
+      document.getElementById('resultReward').innerHTML=badge+`<div style="margin-bottom:4px"><b>${escapeHTML(CUR.oppName||ewT('result.rival_city'))}</b></div>`+(sWon?loot:`<div>${ewT('result.held_wall',{name:escapeHTML(CUR.oppName||ewT('result.they'))})}</div>`)+tearsL+recap+atks;
       document.getElementById('resultHint').textContent=''; show('result'); },900); return; }
   if(CUR.mode==='graid' && CUR.attemptId){ const att=CUR.attemptId, RB=CUR.raid||{}; CUR.attemptId=null;   /* v666: guild raid boss */
     const _log=(INPUT_LOG||[]).slice(0,400), _dmg=raidDamageDone(), _killed=!units.some(u=>u.team==='enemy'&&u._raidBoss&&u.alive);
@@ -32063,7 +32064,7 @@ function healOrphanMines(){ if(_orphanMineBusy||!ACC.token) return; const cache=
     const res=row.resource||'', label=mnResName(res), got=r.granted|0, opp=mineLabel({level:row.level||1,res});
     const replay=r.replay?{v:2,seed:r.replay.seed,mineSnap:r.replay.snaps,foe:r.replay.foe,won:!!r.won,oppName:opp,engine:r.replay.engine||null}:null;
     if(r.won){ addMineResultMail(res,'cleared',replay,got,'',row.level||1);
-      marchReport('{i:u:mode-mine} '+ewT('mine.complete'),ewT('mine.hauled',{amt:mnResIcon(res)+' '+got,res:label})); }
+      marchReport('{i:u:mode-mine} '+ewT('mine.complete'),ewT('mine.hauled',{amt:mnResIcon(res)+' '+got,res:label})+wsHaulExtras(r)); }
     else { addMineResultMail(res,'held',replay,0,'',row.level||1);
       marchReport('{i:u:mode-mine} '+ewT('mine.failed'),ewT('mine.held_heal',{hut:ewT('bld.witches_hut')})); }
     updateMailBadges(); updateHubChrome(); saveG(); setTimeout(()=>syncWorldMarches(true),400);   /* the next orphan, if any */
@@ -33031,7 +33032,7 @@ function resolveMarch(m){
           foe:r.replay.foe,won:!!r.won,oppName:mineLabel({level:m.mineLevel,res:m.res}),engine:r.replay.engine||null}:null;
         if(r.won){
           addMineResultMail(m.res,'cleared',replay,got,'',m.mineLevel||1);
-          marchReport('{i:u:mode-mine} '+ewT('mine.complete'),ewT('mine.hauled',{amt:mnResIcon(m.res)+' '+got,res:label}));
+          marchReport('{i:u:mode-mine} '+ewT('mine.complete'),ewT('mine.hauled',{amt:mnResIcon(m.res)+' '+got,res:label})+wsHaulExtras(r));
         } else {
           addMineResultMail(m.res,'held',replay,0,'',m.mineLevel||1);
           marchReport('{i:u:mode-mine} '+ewT('mine.failed'),ewT('mine.held_heal',{hut:ewT('bld.witches_hut')}));
@@ -37554,6 +37555,11 @@ function wellBackToMap(){ show('home'); setTimeout(()=>{ try{ openWell(); }catch
 const WS_TEARS_ICON='/assets/img/ui/enemies-tears-64.png?v=1';
 const WS_TAB_NAME={farming:'Farming',war:'War',utility:'Utility'};
 let WS={tab:'war',sel:null,S:null,msg:''};
+/* v1510: what the War Shrine and the guild added to a won mine haul (march report) */
+function wsHaulExtras(r){ if(!r) return ''; const x=[];
+  if(r.goldenHaul) x.push('Golden Haul: double!'); if(r.harvestMoon) x.push('Harvest Moon: double!');
+  if(r.tears>0) x.push(wsTearsIc(14)+' +'+(r.tears|0).toLocaleString()+" Enemies' Tears"); if(r.credentials>0) x.push('+'+(r.credentials|0)+' Diplomatic Credentials');
+  return x.length?' · '+x.join(' · '):''; }
 function wsTearsIc(px){ return `<img src="${WS_TEARS_ICON}" alt="" style="width:${px}px;height:${px}px;vertical-align:-0.2em;object-fit:contain">`; }
 function wsRank(id){ return (WS.S&&WS.S.shrine&&WS.S.shrine.r&&WS.S.shrine.r[id])|0; }
 function wsNode(id){ return (WS.S&&WS.S.tree&&WS.S.tree.nodes||[]).find(n=>n.id===id); }

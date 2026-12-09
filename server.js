@@ -10147,7 +10147,7 @@ async function api(req,res,url){
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       march.resolved=true; march.resolvedAt=now;
-      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,
+      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
       delete march.snaps; delete march.academy;

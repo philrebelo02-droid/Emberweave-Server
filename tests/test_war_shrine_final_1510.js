@@ -39,4 +39,8 @@ ok(/\{nav:'shrine',\s+label:'War Shrine'[^}]*shrine:true, \.\.\.lk\(65\)\}/.test
 ok(/else if\(h\.shrine&&clickable\)\{ hit\.onclick=\(\)=>openShrine\(\); \}/.test(html)&&/async function openShrine\(\)\{/.test(html),'tapping it opens the War Shrine screen');
 ok(/api\('\/api\/shrine','GET'\)/.test(html)&&/api\('\/api\/shrine\/learn','POST',\{node:id,requestId:uid8\(\)\}\)/.test(html),'the screen reads the Shrine and buys through the server');
 ok(fs.existsSync(path.join(root,'assets','img','ui','enemies-tears-64.png')),'the Enemies\' Tears icon ships with the game');
+// 5. players see what the Shrine paid them
+ok(/tears:march\.tears\|\|0,goldenHaul:!!march\.goldenHaul,harvestMoon:!!march\.harvestMoon/.test(srv),'a mine haul reply says the Tears, Golden Haul and Harvest Moon it paid');
+ok((html.match(/\+wsHaulExtras\(r\)\)/g)||[]).length===2,'both mine reports show the Shrine extras (Tears, credentials, double hauls)');
+ok(/\+tearsL\+recap\+atks/.test(html)&&/Enemies' Tears for the War Shrine/.test(html),'a castle fight result shows the Enemies Tears it paid');
 console.log(P+' checks passed');
