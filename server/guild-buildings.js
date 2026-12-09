@@ -104,13 +104,16 @@ function openMines(g, blocked, now, haulBase, rnd) {
   const lv = quarryLevel(g); if (!lv) return { code: 'no-quarry' }; const want = guildMineCount(lv), first = firstWave(want);
   const ready = openMinesReadyAt(g); if (ready && now < ready) return { code: 'cooldown', readyAt: ready };
   const emb = g.buildings.embassy, c = cellOf(emb.x, emb.y), r = radius(emb.level), level = guildMineLevel(lv);
-  const spots = []; for (let dy = -r + 2; dy <= r - 1; dy++) for (let dx = -r + 2; dx <= r - 1; dx++) if (Math.abs(dx) + Math.abs(dy) <= r - 2 && Math.abs(dx) + Math.abs(dy) >= 3) spots.push([c.cx + dx, c.cy + dy]);
+  /* Phil 8 Dec: 'The quarry mines randomly appear anywhere in the guild sanctuary area' / 'mines always sit on the intersection of tiles' / 'Check how the other mines work':
+     like a field mine (world-mines.js), ANY tile corner whose 4 tiles lie inside the guild area can hold one - no edge margin, no ring kept clear round the Embassy */
+  const inside = (cx, cy) => Math.abs(cx - c.cx) + Math.abs(cy - c.cy) <= r;
+  const spots = []; for (let dy = -r; dy <= r + 1; dy++) for (let dx = -r; dx <= r + 1; dx++) { const gx = c.cx + dx, gy = c.cy + dy; if (GEO.mineCellsAt(gx, gy).every(([cx, cy]) => inside(cx, cy))) spots.push([gx, gy]); }
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
   const taken = new Set(blocked || []), nodes = [];
   for (const [gx, gy] of spots) { if (nodes.length >= want) break;
     const cells = GEO.mineCellsAt(gx, gy), keys = cells.map(q => q[0] + ',' + q[1]);
     if (!cells.every(([cx, cy]) => LOC.REALM.isOpen(cx, cy) && !LOC.coreCell(cx, cy)) || keys.some(k => taken.has(k))) continue;
-    for (const [cx, cy] of cells) for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) taken.add((cx + ox) + ',' + (cy + oy));   // a free square between two guild mines
+    for (const k of keys) taken.add(k);   // like field mines: two mines never share a tile, no gap kept between them
     nodes.push({ id: 'gm_' + g.id + '_' + now.toString(36) + '_' + nodes.length, res: 'all', guild: g.id, level, gx, gy, x: GEO.mineX(gx), y: GEO.mineY(gy),
       total: haulBase(level) * GUILD_MINE_HAULS, until: now + GUILD_MINE_MS,
       openAt: nodes.length < first ? now : now + Math.round(TRICKLE_MS * (nodes.length - first + 1) / (want - first)) }); }
