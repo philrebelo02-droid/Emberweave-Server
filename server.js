@@ -622,7 +622,21 @@ function send(res, code, obj){   // v1036: a reply whose request joined a group 
 // On overflow we stop reading, destroy the socket, and reject with a BODY_TOO_LARGE error that the
 // api() dispatcher turns into a 413. Default cap is small; /api/save passes a larger one for cloud saves.
 const BODY_MAX = +(process.env.BODY_MAX || 65536);        // 64 KB default for ordinary API calls
-function guildLogCap(g){ if(g&&Array.isArray(g.log)&&g.log.length>100) g.log=g.log.slice(-100); }   /* v1083 (scan 5 #10); v1085: top level (scan 6 #1) */
+function guildLogCap(g){ if(g&&Array.isArray(g.log)&&g.log.length>100) g.log=g.log.slice(-100); }
+/* v1510 GUILD RESEARCH (Phil 8 Dec 2026): a finished research writes one guild log line; the effects read the player's own guild. */
+const GUILD_RES_LINE_LOG={technology:'Technology',bloodbanner:'Bloodbanner'};
+function guildResearchSettle(g,now=Date.now()){ if(!g||!g.research) return [];
+  const done=GUILD_BLD.researchSettle(g,now);
+  for(const f of done){ g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:GUILD_RES_LINE_LOG[f.kind]+' research finished: '+GUILD_BLD.RESEARCH[f.kind][f.line].name+' level '+f.level+'.',t:now}); guildLogCap(g); }
+  return done; }
+function guildResPct(u,kind,line,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId]; if(!g||!g.research) return 0;
+  guildResearchSettle(g,now); return GUILD_BLD.researchPct(g,kind,line); }
+/* Bloodbanner (Phil: "that's the war one"): +1.5 % a level to a stat for a guild member's World Map fight INSIDE their own guild area */
+function guildBloodPct(u,at,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], e=g&&g.buildings&&g.buildings.embassy;
+  if(!e||!g.research||!at||!Number.isFinite(+at.x)||!Number.isFinite(+at.y)||!GUILD_BLD.inArea(e,+at.x,+at.y)) return null;
+  guildResearchSettle(g,now); let out=null;
+  for(const k of Object.keys(GUILD_BLD.RESEARCH.bloodbanner)){ const v=GUILD_BLD.researchPct(g,'bloodbanner',k); if(v>0) (out=out||{})[k]=v; }
+  return out; }   /* v1083 (scan 5 #10); v1085: top level (scan 6 #1) */
 const _simInflight=new Map();   /* v1085 (scan 6 #3): attempt -> its running replay; a second resolve WAITS for it instead of a 409 */   /* v1083 (scan 5 #7): battle attempts whose replay is running */
 const RL_MUL=Math.max(1,(+(process.env.RL_MUL||(process.env.CLOCK_FILE?1000:1)))||1);   /* v1085 (scan 6 #8): NaN fell through Math.max and switched every scaled limit off */   /* CLOCK_FILE = a sim tab's fast clock (simbot/fastclock.js) - never set on a game server */   /* v1083: the scan-5 per-account read/save limits scale by this - a sim tab's bot (its own server) sets it high */
 const BODY_MAX_SAVE = +(process.env.BODY_MAX_SAVE || Math.round(1.2*1024*1024))   /* v1083 (scan 5 #5): was 4 MB - parsed and deep-walked before the 1 MB save-shape check */;  // 4 MB for the whole-roster cloud save
@@ -5278,7 +5292,8 @@ function campaignHeroSpec(u,key,opt){
     if(sa.atk) _spec.fAtk+=sa.atk; if(sa.ap&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow+=sa.ap; if(sa.hp) _spec.fHp+=sa.hp;
     if(sa.armor) _spec.techArmor+=sa.armor; if(sa.mr) _spec.techMr+=sa.mr; if(sa.crit) _spec.ex.techCrit=(_spec.ex.techCrit||0)+sa.crit;   /* War tree: flats for the picked class */
     if(sa.atkPct){ _spec.fAtk=Math.round(_spec.fAtk*(1+sa.atkPct/100)); _spec.fApow=Math.round(_spec.fApow*(1+sa.atkPct/100)); }
-    if(sa.hpPct) _spec.fHp=Math.round(_spec.fHp*(1+sa.hpPct/100)); }
+    if(sa.hpPct) _spec.fHp=Math.round(_spec.fHp*(1+sa.hpPct/100));
+    if(opt.at){ const gp=guildBloodPct(u,opt.at,opt.now||Date.now()); if(gp) _spec.guildPct=gp; } }   /* v1510 Bloodbanner: the fight is inside this member's guild area -> makeUnit raises the stats */
   { const _tl=talentListFor(led,key); if(_tl) _spec.talents=_tl; }   /* 14 Nov 2026 talents: on the spec only when the hero has learned something */
   return _spec;
 }
@@ -6833,7 +6848,8 @@ function cityPlunder(atk,def,drop,now,carryHp){
   const lvMul=WAR_SHRINE.levelMul(ledPlayerLevel(la),ledPlayerLevel(ld));   /* same level gap as the Tears (Ember's 8 Dec check): 100 %, -5 %/level below, +10 %/level above */
   const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
   const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct'));   /* v1509: War Shrine Vault Guard */
-  const takeOf=stock=>Math.max(0,Math.min(carry,Math.floor(Math.round(stock*(100-lockedPct))/100)));
+  const minPct=guildResPct(atk,'technology','minerals',now), tearPct=guildResPct(atk,'technology','tears',now);   /* v1510 guild Technology: Mineral Plunder / Enemies' Tears +3 % a level */
+  const takeOf=stock=>Math.max(0,Math.min(Math.floor(carry*(1+minPct/100)),Math.floor(Math.round(stock*(100-lockedPct))/100)));
   const credit={}, debit={};
   for(const key of ACADEMY_ECON.RESOURCES){
     const stock=Math.max(0,Math.floor(Number(take.res[key])||0)), n=takeOf(stock);
@@ -6842,7 +6858,7 @@ function cityPlunder(atk,def,drop,now,carryHp){
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
     const tLock=Math.min(90,lockedPct+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct'));   /* v1509: War Shrine Tear Vault */
-    const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,Math.max(0,Math.min(carry,Math.floor(Math.round(stock*(100-tLock))/100))));   /* never take Tears the attacker cannot hold */
+    const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,Math.max(0,Math.min(Math.floor(carry*(1+tearPct/100)),Math.floor(Math.round(stock*(100-tLock))/100))));   /* never take Tears the attacker cannot hold */
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=(la.tears|0)+n; } }
   if(!Object.values(credit).some(n=>n>0)) return null;
@@ -6868,6 +6884,7 @@ function patronMarchSpeed(led){ const L=patronLevels(led); return L.prestiged?(P
    Attacks), Vanguard (the first march of each game day); Road Network + Horse Lines cut the trip home only. */
 function shrineMarchMs(u,ms,kind,now=Date.now()){ const s=shrineOf(u); let f=1;
   const k={mine:'mineMarchPct',guild:'guildMarchPct',group:'groupMarchPct'}[kind]; if(k) f*=1-WAR_SHRINE.pct(s,k,now)/100;
+  { const gm=guildResPct(u,'technology','march',now); if(gm>0) f*=1-gm/100; }   /* v1510 guild Technology: March Speed +2 % a level (every World Map march that goes through here) */
   const v=WAR_SHRINE.pct(s,'firstMarchPct',now), dk=nyDayKey(now); if(v>0&&s.firstMarchDay!==dk){ s.firstMarchDay=dk; f*=1-v/100; }
   return Math.max(0,Math.round(ms*f)); }
 function shrineBackMs(u,travel,now=Date.now()){ return Math.max(1,Math.round(travel*(1-WAR_SHRINE.pct(shrineOf(u),'returnMarchPct',now)/100))); }
@@ -10049,7 +10066,7 @@ async function api(req,res,url){
         if(power<needPower) return {ok:false,error:'The squad needs '+needPower+' card power.'};
         const host=simHost();
         if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
-        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'mine'}));
+        const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'mine',at:node}));
         if(specs.some(s=>!s)) return {ok:false,error:'A selected hero could not be resolved.'};
         let snaps;
         try{ snaps=host.snapFromSpecs(specs); }
@@ -11931,7 +11948,7 @@ async function api(req,res,url){
         if((led.gold|0)<goldCost) return {ok:false,error:'Not enough gold.'};
         for(const k in rc){ if((A.res[k]|0)<rc[k]) return {ok:false,error:'Not enough '+(RES_NAMES[k]||k)+'.'}; }
         led.gold-=goldCost; for(const k in rc) A.res[k]-=rc[k];
-        A.learn[track]=Date.now()+learnDurSrv(lvl,A.lv.academy|0);
+        A.learn[track]=Date.now()+Math.max(1,Math.round(learnDurSrv(lvl,A.lv.academy|0)*(1-guildResPct(me,'technology','academy')/100)));   /* v1510 guild Technology: Academy Speed -2 % a level */
         ledTx(me,'academy:'+track,{gold:-goldCost});
         writeDB(); return {ok:true, track, completesAt:A.learn[track], lv:A.lv, res:A.res, ledger:{gold:led.gold}};
       }); return send(res, out.storageFailed?503:(out.ok===false?400:200), out); }
@@ -12079,7 +12096,7 @@ async function api(req,res,url){
         }else if(!d.isNpc){
           const host=simHost();
           if(!host) return {ok:false,error:'City battle engine unavailable.'};
-          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true}})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true}})));
+          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})));
           if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
           let aSnaps,bSnaps;
           try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }
@@ -12432,7 +12449,7 @@ async function api(req,res,url){
         return {ok:false,error:'A selected hero is already marching.'};
       if(patronOpenMarches(me,now)>=patronRow(ensureLedger(me),'marches')) return {ok:false,error:'All your armies are out ('+patronRow(ensureLedger(me),'marches')+' at your patron level).'};   /* v1093 */
       const host=simHost(); if(!host) return {ok:false,error:'City battle engine unavailable.'};
-      const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp'}));
+      const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'pvp',at:(d?d.worldLocation:(bot&&(bot.worldLocation||bot)))}));
       if(specs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
       let snaps;
       try{snaps=host.snapFromSpecs(specs);}catch(e){return {ok:false,error:'City squad could not be resolved.'};}
@@ -13166,10 +13183,11 @@ async function api(req,res,url){
         permList:GUILD_PERMS.slice(), rankMax:GUILD_RANK_MAX, myPerms, myRankId:youLeader?'leader':guildRankOf(g,me.id).id,
         requests: myPerms.includes('members_accept') ? (g.reqs||[]).map(r=>({id:r.id,name:nameOf(r.id),rank:rankOf(r.id),t:r.t})) : [],
         pendingReqCount:(g.reqs||[]).length,
-        embassy:(()=>{ try{ const now=Date.now(); embassyGarrisonPrune(g,now); const v=GUILD_BLD.embassyView(g,g.level|0,now,me.id), q=GUILD_BLD.quarryLevel(g);
+        embassy:(()=>{ try{ const now=Date.now(); embassyGarrisonPrune(g,now); guildResearchSettle(g,now); const v=GUILD_BLD.embassyView(g,g.level|0,now,me.id), q=GUILD_BLD.quarryLevel(g);
           v.canManage=g.leader===me.id||guildRankOf(g,me.id).id!=='member';   /* v1510 (Phil 8 Dec): "officers have to upgrade it in guild tabs embassy" */
           v.quarry=q?{level:q,speedPct:q*GUILD_BLD.QUARRY_SPEED_PCT,readyAt:GUILD_BLD.openMinesReadyAt(g),cooldownH:GUILD_BLD.openMinesCooldownMs(q)/3600000,
             credentials:g.credentials|0,mines:GUILD_BLD.guildMineCount(q),until:(g.guildMines&&g.guildMines.until)||0,coming:GUILD_BLD.guildMines(g,now,true).filter(n=>n.openAt>now).length}:null;
+          v.research={technology:GUILD_BLD.researchView(g,'technology',me.id,now),bloodbanner:GUILD_BLD.researchView(g,'bloodbanner',me.id,now)};   /* v1510 guild research */
           return v; }catch(e){ return null; } })(),   /* v1510: the Guild Hall Embassy tab reads this - no World Map load needed */
         log:(g.log||[]).filter(e=>e.sys||!e.t||(Date.now()-e.t)<6*3600000).filter(e=>e.sys||!chatBlocked(me.id,e.id)).slice(-60) };   /* v1097: blocked players hidden */   // guild CHAT messages disappear after 6h (system notices kept)
     }
@@ -13386,6 +13404,29 @@ async function api(req,res,url){
       g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' opened the guild mines ('+out.nodes.length+').',t:now}); guildLogCap(g);
       writeDBNow([me.id]);
       return send(res,200,{ok:true,mines:out.nodes.length,openNow:out.nodes.filter(n=>!(n.openAt>now)).length,readyAt:GUILD_BLD.openMinesReadyAt(g),until:g.guildMines.until}); }
+
+    if(p==='/api/guild/research/start' && req.method==='POST'){   /* v1510 guild research (Phil 8 Dec): leader/officers start one research per building, paid with guild points */
+      if(rateLimited(req,'gresst:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers start guild research.',code:'rank'});
+      const kind=String(b.building||''), line=String(b.line||''), now=Date.now(); guildResearchSettle(g,now);
+      const out=GUILD_BLD.researchStart(g,kind,line,now);
+      if(!out.ok){ const MSG={kind:'Unknown building.',line:'Unknown research.','no-building':'Place the '+((GUILD_BLD.KINDS[kind]||{}).name||'building')+' first.',
+          busy:'Another research is already running here.',max:'This research is at its highest level. Upgrade the building first.',points:'Not enough guild points.'};
+        return send(res,400,{error:MSG[out.code]||'Not now.',code:out.code,need:out}); }
+      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' started '+GUILD_RES_LINE_LOG[kind]+' research: '+GUILD_BLD.RESEARCH[kind][line].name+' level '+out.to+'.',t:now}); guildLogCap(g);
+      writeDBNow([me.id]);
+      return send(res,200,{ok:true,line,to:out.to,cost:out.cost,endsAt:out.endsAt,guild:guildView(g)}); }
+
+    if(p==='/api/guild/research/help' && req.method==='POST'){   /* v1510: every member, once a day per building - 1 hour off the running research */
+      if(rateLimited(req,'gresh:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      const kind=String(b.building||''), now=Date.now(); guildResearchSettle(g,now);
+      const out=GUILD_BLD.researchHelp(g,kind,me.id,now);
+      if(!out.ok) return send(res,400,{error:{kind:'Unknown building.',none:'No research is running here.',helped:'You already helped today.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0});
+      for(const f of out.finished||[]){ g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:GUILD_RES_LINE_LOG[f.kind]+' research finished: '+GUILD_BLD.RESEARCH[f.kind][f.line].name+' level '+f.level+'.',t:now}); guildLogCap(g); }
+      writeDBNow([me.id]);
+      return send(res,200,{ok:true,endsAt:out.endsAt,finished:(out.finished||[]).length>0,guild:guildView(g)}); }
 
     if(p==='/api/guild/embassy/upgrade' && req.method==='POST'){   /* v1510 (Phil 8 Dec): "Only credentials and build points" / "Make it so the officers have to upgrade it in guild tabs embassy" */
       if(rateLimited(req,'gembup:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});

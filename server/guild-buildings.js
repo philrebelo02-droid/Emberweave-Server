@@ -158,9 +158,10 @@ function accrue(g, now) {
   let add = +e.buildFrac || 0;
   for (const l of garrison(g)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
     if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
+  add = (+e.buildFrac || 0) + (add - (+e.buildFrac || 0)) * (1 + researchPct(g, 'technology', 'guard') / 100);   /* v1510 Technology: Guard Building +4 % a level */
   const whole = Math.floor(add + 1e-9); e.build = (e.build | 0) + whole; e.buildFrac = Math.max(0, add - whole); return whole;
 }
-function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return r; }
+function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return Math.floor(r * (1 + researchPct(g, 'technology', 'guard') / 100)); }
 /* what the Guild Hall Embassy tab shows (Phil 8 Dec: "fix ingame embassy tab to show everything we put in") */
 function embassyView(g, gLevel, now, meId) {
   const b = norm(g), e = b.embassy;
@@ -175,7 +176,64 @@ function embassyView(g, gLevel, now, meId) {
     upgrade: embassyUpgrade(g, gLevel, now) };
   return out;
 }
+/* GUILD RESEARCH (Phil 8 Dec 2026, "Yes that's good"): the Technology building researches 5 guild-wide lines, the Bloodbanner ("that's the
+   war one") 5 fight stats. Each line's top level = that building's level. Leader/officers start ONE research at a time per building,
+   paid with guild points (the guild's exp pool, the same one the guild levels with): 5000 x L^2 for level L, 8 h x L. Every member can
+   Help once a day (24 h) per building: 1 hour off the running research. Finishing is lazy: settle() on read applies a level once its time is up. */
+const RESEARCH = Object.freeze({
+  technology: Object.freeze({ academy: { name: 'Academy Speed', pct: 2 }, tears: { name: "Enemies' Tears", pct: 3 }, march: { name: 'March Speed', pct: 2 },
+    guard: { name: 'Guard Building', pct: 4 }, minerals: { name: 'Mineral Plunder', pct: 3 } }),
+  bloodbanner: Object.freeze({ atk: { name: 'Attack Damage', pct: 1.5 }, ap: { name: 'Ability Power', pct: 1.5 }, hp: { name: 'Health', pct: 1.5 },
+    armor: { name: 'Armor', pct: 1.5 }, mr: { name: 'Magic Resistance', pct: 1.5 } }),
+});
+const RESEARCH_HELP_MS = 3600000, RESEARCH_HELP_EVERY_MS = 864e5;
+function researchCost(level) { const L = Math.max(1, level | 0); return 5000 * L * L; }
+function researchMs(level) { return Math.max(1, level | 0) * 8 * 3600000; }
+function researchOf(g, kind) { if (!g.research || typeof g.research !== 'object') g.research = {};
+  const r = g.research[kind] && typeof g.research[kind] === 'object' ? g.research[kind] : (g.research[kind] = {});
+  if (!r.lv || typeof r.lv !== 'object') r.lv = {}; if (!r.help || typeof r.help !== 'object') r.help = {}; return r; }
+function researchCap(g, kind) { const b = g && g.buildings && g.buildings[kind]; return b ? Math.max(1, Math.min(MAX_LEVEL, b.level | 0 || 1)) : 0; }
+function researchSettle(g, now) {   // -> [{kind, line, level}] finished since the last read
+  const done = []; if (!g || !g.research) return done;
+  for (const kind of Object.keys(RESEARCH)) { const r = g.research[kind]; if (!r || !r.run) continue;
+    if (!RESEARCH[kind][r.run.line]) { r.run = null; continue; }
+    if (now >= (+r.run.endsAt || 0)) { const line = r.run.line; r.lv[line] = (r.lv[line] | 0) + 1; r.run = null; done.push({ kind, line, level: r.lv[line] }); } }
+  return done;
+}
+function researchLevel(g, kind, line) { const r = g && g.research && g.research[kind]; return r && r.lv ? (r.lv[line] | 0) : 0; }
+function researchPct(g, kind, line) { const def = RESEARCH[kind] && RESEARCH[kind][line]; return def ? researchLevel(g, kind, line) * def.pct : 0; }
+function researchStart(g, kind, line, now) {
+  if (!RESEARCH[kind]) return { code: 'kind' }; if (!RESEARCH[kind][line]) return { code: 'line' };
+  const cap = researchCap(g, kind); if (!cap) return { code: 'no-building' };
+  researchSettle(g, now); const r = researchOf(g, kind);
+  if (r.run) return { code: 'busy', line: r.run.line, endsAt: r.run.endsAt };
+  const to = (r.lv[line] | 0) + 1; if (to > cap) return { code: 'max', cap };
+  const cost = researchCost(to), ms = researchMs(to);
+  if ((+g.exp || 0) < cost) return { code: 'points', cost, have: +g.exp || 0 };
+  g.exp = (+g.exp || 0) - cost; r.run = { line, to, startAt: now, endsAt: now + ms }; r.help = {};
+  return { ok: true, line, to, cost, endsAt: r.run.endsAt };
+}
+function researchHelp(g, kind, uid, now) {
+  if (!RESEARCH[kind]) return { code: 'kind' }; researchSettle(g, now); const r = researchOf(g, kind);
+  if (!r.run) return { code: 'none' };
+  const last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
+  if (now - last < RESEARCH_HELP_EVERY_MS) return { code: 'helped', readyAt: last + RESEARCH_HELP_EVERY_MS };
+  if (!g.researchHelp || typeof g.researchHelp !== 'object') g.researchHelp = {};
+  if (!g.researchHelp[kind] || typeof g.researchHelp[kind] !== 'object') g.researchHelp[kind] = {};
+  for (const [id, t] of Object.entries(g.researchHelp[kind])) if (now - (+t || 0) >= RESEARCH_HELP_EVERY_MS) delete g.researchHelp[kind][id];
+  g.researchHelp[kind][uid] = now; r.run.endsAt = Math.max(now, (+r.run.endsAt || now) - RESEARCH_HELP_MS);
+  const finished = researchSettle(g, now);
+  return { ok: true, endsAt: r.run ? r.run.endsAt : now, finished };
+}
+function researchView(g, kind, uid, now) {
+  const cap = researchCap(g, kind), r = (g.research && g.research[kind]) || { lv: {} }, last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
+  return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0),
+    run: r.run ? { line: r.run.line, to: r.run.to, endsAt: +r.run.endsAt || 0, startAt: +r.run.startAt || 0 } : null,
+    helpedToday: now - last < RESEARCH_HELP_EVERY_MS, helpReadyAt: last ? last + RESEARCH_HELP_EVERY_MS : 0, helpHours: RESEARCH_HELP_MS / 3600000,
+    lines: Object.entries(RESEARCH[kind]).map(([id, d]) => { const lv = (r.lv && r.lv[id]) | 0;
+      return { id, name: d.name, pctPer: d.pct, level: lv, pct: +(lv * d.pct).toFixed(2), next: lv < cap ? { level: lv + 1, cost: researchCost(lv + 1), hours: researchMs(lv + 1) / 3600000 } : null }; }) };
+}
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

@@ -13446,6 +13446,8 @@ function makeUnit(key,team,x,y,levelOverride,extra){
                      // summoned mid-match (Hurne's pack) never went through that one-shot index sweep and
                      // shipped id:undefined — every summon collapsed into one slot on the guest.
   if(owned) TempleEffects.applyClient(u,S?S.templeBonuses:templeBonusesClient(key));
+  if(S&&S.guildPct){ const q=S.guildPct, m=k=>1+Math.max(0,Math.min(50,+q[k]||0))/100;   /* v1510 Bloodbanner (Phil 8 Dec): +1.5 % a level of each researched stat - set by the server only for a World Map fight inside the member's guild area */
+    u.maxHp*=m('hp'); u.hp*=m('hp'); u.dmg*=m('atk'); u.apow=Math.round((u.apow||0)*m('ap')); u.armorRating=(u.armorRating||0)*m('armor'); u.mrRating=(u.mrRating||0)*m('mr'); u.defRating=u.armorRating+u.mrRating; }
   /* 14 Nov 2026 TALENTS (Phil: "they are only activated when someone clicks learn talent"): the hero's learned talents - the server's frozen list
      on a spec, this account's mirror (G.talents) for a hero built from the local save. No list, or an empty one: nothing below runs. */
   if(owned){ const _tl=S?S.talents:talentListLocal(key); if(_tl&&_tl.length&&typeof TalentFx!=='undefined'){ TalentFx.applyStats(u,key,_tl); u._talList=_tl.map(e=>[e[0],e[1]]); if(TalentFx.attach) TalentFx.attach(u,key,u._talList); } }
@@ -35072,7 +35074,7 @@ async function gbUpgradeEmbassy(el){ try{ const d=await api('/api/guild/embassy/
 /* v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings"): Embassy | Technology | Bloodbanner | Infirmary | Quarry | Storehouse */
 let _gbSub='embassy';
 const GB_ABOUT={technology:'Officers start guild research here. Every member can help once a day to cut 1 hour off it.',
-  bloodbanner:'Makes guild members stronger while they are inside the guild area.',
+  bloodbanner:'Guild research that makes the heroes of members stronger in World Map fights inside the guild area.',
   infirmary:'Injured heroes rest here and heal slowly over time. Faster each level.',
   quarry:'Members mine faster inside the guild area, and officers open special guild mines that pay all four materials and Diplomatic Credentials.',
   storehouse:'Keeps part of each member\'s minerals safe while their castle is inside the guild area.'};
@@ -35080,7 +35082,7 @@ function gbSubTabs(v){ return `<div style="display:flex;flex-wrap:wrap;gap:5px;j
     `<button class="btn sm${k===_gbSub?'':' secondary'}" data-gbsub="${k}" style="min-height:34px;font-size:11px;padding:0 9px">${escapeHTML(gbName(k))}</button>`).join('')}</div>`; }
 function gbSmallPage(v,kind){ const can=!!v.canManage, hasEmb=!!v.embassy, b=(v.buildings||[]).find(x=>x.kind===kind)||{kind};
   const ART={technology:'guild-technology',bloodbanner:'bloodbanner-hall',infirmary:'guild-infirmary',quarry:'guild-quarry',storehouse:'guild-storehouse'};
-  const live=kind==='quarry';
+  const live=kind==='quarry'||kind==='technology'||kind==='bloodbanner';
   const card=`<div style="background:linear-gradient(180deg,#1a1408,#0f1420);border:1px solid #b98a2e;border-radius:12px;padding:10px 12px;margin-bottom:8px">
     <div style="display:flex;gap:12px;align-items:center"><div style="width:96px;height:96px;flex:none;overflow:hidden;display:flex;align-items:flex-end;justify-content:center"><img src="${gbArt({kind,level:b.level||1,art:ART[kind]})}" alt="" style="height:96px;width:auto;transform-origin:50% 88%;transform:scale(2.4);${b.placed?'':'opacity:.4'}"></div>
     <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:17px;color:#ffd45e">${escapeHTML(gbName(kind))}${b.placed?' · Lv '+b.level:''}</div>
@@ -35088,7 +35090,36 @@ function gbSmallPage(v,kind){ const can=!!v.canManage, hasEmb=!!v.embassy, b=(v.
     <div style="font-size:12px;color:#cdd6e4;margin-top:7px;line-height:1.45">${GB_ABOUT[kind]||''}</div>
     ${live?'':'<div style="font-size:10px;color:#ffb35e;margin-top:6px">Its effect opens in a coming update.</div>'}
     ${can&&hasEmb?`<div style="text-align:right;margin-top:8px"><button class="btn sm${b.placed?' secondary':''}" data-gbk="${kind}" style="min-height:36px">${b.placed?'Move':'Place'}</button></div>`:''}</div></div></div>`;
-  return card+(live?gbQuarryRow(can,v.quarry):''); }
+  return card+(kind==='quarry'?gbQuarryRow(can,v.quarry):'')+((kind==='technology'||kind==='bloodbanner')?gbResearchRows(v,kind):''); }
+/* v1510 GUILD RESEARCH (Phil 8 Dec): 5 lines a building, one research at a time, paid with guild points; every member helps once a day (-1 h) */
+const GB_RES_FX={academy:'Academy research time',tears:"Enemies' Tears plundered",march:'World Map march speed',guard:'Embassy guard build points',minerals:'Minerals plundered',
+  atk:'Attack damage',ap:'Ability power',hp:'Health',armor:'Armor',mr:'Magic resistance'};
+function gbResPct(id,p){ return (id==='academy'?'-':'+')+(+p||0)+'%'; }
+function gbResearchRows(v,kind){ const R=v.research&&v.research[kind]; if(!R) return '';
+  const can=!!v.canManage, now=Date.now(), run=R.run, runLine=run&&(R.lines||[]).find(l=>l.id===run.line);
+  if(!R.placed) return `<div style="font-size:11px;color:#8b98a9;text-align:center;margin:6px 0">Place the ${escapeHTML(gbName(kind))} to start research.</div>`;
+  const top=`<div style="display:flex;align-items:center;gap:10px;background:#14110a;border:1px solid #5a4a1e;border-radius:10px;padding:8px 10px;margin-bottom:6px">
+    <div style="flex:1;min-width:0">${run?`<div style="font-weight:800;font-size:12px;color:#ffd45e">Researching: ${escapeHTML(runLine?runLine.name:run.line)} Lv ${run.to}</div>
+      <div style="font-size:10px;color:#cdd6e4"><span data-gbend="${run.endsAt}">${fmtDur(Math.max(0,run.endsAt-now))}</span> left · each Help takes ${R.helpHours} h off</div>`
+      :`<div style="font-weight:800;font-size:12px;color:#ffd45e">No research running</div><div style="font-size:10px;color:#cdd6e4">${can?'Pick one below.':'Officers start research.'}</div>`}
+    <div style="font-size:10px;color:#8b98a9;margin-top:2px">Guild points: ${gbShort(R.points)}</div></div>
+    ${run?`<button class="btn sm${R.helpedToday?' secondary':''}" data-gbhelp="${kind}" style="min-height:36px" ${R.helpedToday?'disabled':''}>${R.helpedToday?'Helped today':'Help'}</button>`:''}</div>`;
+  const rows=(R.lines||[]).map(l=>{ const busy=run&&run.line===l.id, nx=l.next;
+    const btn=busy?`<span style="font-size:10px;color:#7fe39a;font-weight:800">Running</span>`
+      :!nx?`<span style="font-size:10px;color:#8b98a9">${l.level>=R.cap&&R.cap<10?'Max for Lv '+R.cap:'Max'}</span>`
+      :can?`<button class="btn sm" data-gbres="${kind}:${l.id}" style="min-height:32px;font-size:11px;padding:0 10px" ${run||R.points<nx.cost?'disabled':''}>Start</button>`:'';
+    return `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #2a2f3a${busy?';background:#13201a':''}">
+      <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:12px;color:#e8eef7">${escapeHTML(l.name)} <span style="color:#7fe39a">${gbResPct(l.id,l.pct)}</span></div>
+      <div style="font-size:10px;color:#8b98a9">${escapeHTML(GB_RES_FX[l.id]||'')} ${gbResPct(l.id,l.pctPer)} a level · Lv ${l.level}/${R.cap}${nx?' · next '+gbShort(nx.cost)+' pts, '+nx.hours+' h':''}</div></div>${btn}</div>`; }).join('');
+  return top+`<div style="background:#0f1420;border:1px solid #2a2f3a;border-radius:10px;overflow:hidden">${rows}</div>`; }
+async function gbResearchCall(el,path,body,okMsg){ try{ const d=await api(path,'POST',body);
+    if(d&&d.ok){ if(d.guild){ GS.guild=d.guild; syncLocalGuild(); } bannerMsg(okMsg(d)); }
+    else bannerMsg(escapeHTML((d&&d.error)||'Not yet.')); }catch(err){ bannerMsg(escapeHTML((err&&err.message)||'Not yet.')); }
+  renderGuildEmbassy(el); }
+let _gbResTick=0;
+function gbResTickStart(el){ if(_gbResTick) return; _gbResTick=setInterval(()=>{ const sp=document.querySelectorAll('[data-gbend]'); if(!sp.length){ clearInterval(_gbResTick); _gbResTick=0; return; }
+  let done=false; sp.forEach(x=>{ const ms=(+x.dataset.gbend||0)-Date.now(); if(ms<=0) done=true; x.textContent=fmtDur(Math.max(0,ms)); });
+  if(done){ clearInterval(_gbResTick); _gbResTick=0; guildFetch().then(()=>{ if(el&&el.isConnected) renderGuildEmbassy(el); }).catch(()=>{}); } },1000); }
 function renderGuildEmbassy(el){
   const lv=guildLevel(), maxed=guildMaxed();
   if(lv<4){ el.innerHTML=`<div class="panel" style="text-align:center;padding:26px 18px">
@@ -35113,6 +35144,9 @@ function renderGuildEmbassy(el){
   el.querySelectorAll('[data-gbrecall]').forEach(btn=>btn.onclick=async()=>{ btn.disabled=true; await recallServerCity(btn.dataset.gbrecall); await guildFetch(); renderGuildEmbassy(el); });
   el.querySelectorAll('[data-gbk]').forEach(btn=>btn.onclick=()=>gbEnterPlace(btn.dataset.gbk));   /* v1510 */
   { const ob=el.querySelector('#gbOpenMines'); if(ob) ob.onclick=async()=>{ ob.disabled=true; await gbOpenMines(); try{ await guildFetch(); }catch(_){} renderGuildEmbassy(el); }; }
+  el.querySelectorAll('[data-gbres]').forEach(btn=>btn.onclick=()=>{ btn.disabled=true; const [building,line]=btn.dataset.gbres.split(':'); gbResearchCall(el,'/api/guild/research/start',{building,line},d=>'Research started: level '+d.to+'.'); });   /* v1510 */
+  el.querySelectorAll('[data-gbhelp]').forEach(btn=>btn.onclick=()=>{ btn.disabled=true; gbResearchCall(el,'/api/guild/research/help',{building:btn.dataset.gbhelp},d=>d.finished?'Research finished!':'You helped: 1 hour off.'); });
+  if(el.querySelector('[data-gbend]')) gbResTickStart(el);
 }
 // ---- WAR tab: REAL guild-vs-guild. Your members duel the opponent guild's real member squads. ----
 function warResetLabel(endsAt){ const ms=endsAt-Date.now(); if(ms<=0) return 'ending now';

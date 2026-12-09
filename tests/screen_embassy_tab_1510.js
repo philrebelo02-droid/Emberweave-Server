@@ -20,7 +20,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   const {file}=H.seedDB(HEROES,u=>{ u.led.gold=100000; });
   const HB=hub(), now=Date.now(), H1=3600000;
   { const db=JSON.parse(fs.readFileSync(file,'utf8')), me=db.users[H.UID], members=[H.UID];
-    const g={id:GID,name:GNAME,tag:'EMB',leader:H.UID,members,level:6,xp:0,created:now-86400000,ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{},log:[],credentials:4200};
+    const g={id:GID,name:GNAME,tag:'EMB',leader:H.UID,members,level:6,xp:0,created:now-86400000,ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{},log:[],credentials:4200,exp:120000,
+      research:{technology:{lv:{academy:1},help:{},run:{line:'march',to:1,startAt:now-3*H1,endsAt:now+5*H1+12*60000}},bloodbanner:{lv:{hp:1,armor:1},help:{}}}};   /* v1510 guild research */
     for(const [k,[dx,dy]] of Object.entries(BLD)){ const p=HB.at(dx,dy); GB.place(g,k,p.x,p.y,H.UID,now-9*86400000); }
     Object.assign(g.buildings.embassy,{level:3,build:455000,upAt:now-20*86400000});
     g.embassyGarrison=[];
@@ -58,11 +59,14 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       // v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings")
       const subs=await pg.evaluate(()=>[...document.querySelectorAll('[data-gbsub]')].map(b=>b.dataset.gbsub));
       C.ok(['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].every(k=>subs.includes(k)),S.tag+' Embassy has a tab for each small building',subs);
-      for(const k of ['technology','quarry']){
+      for(const k of ['technology','bloodbanner','quarry']){
         await pg.evaluate(k=>{ document.querySelector('[data-gbsub="'+k+'"]').click(); },k); await H.wait(600);
         await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); if(b) b.scrollTop=0; const t=document.querySelector('[data-gbsub]'); if(t) t.scrollIntoView({block:'start'}); });
         const pv=await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); return {tx:b.innerText, btnMax:Math.max(0,...[...b.querySelectorAll('button:not([data-gbsub])')].map(x=>x.getBoundingClientRect().width/b.getBoundingClientRect().width))}; });
-        C.ok((k==='quarry'?/Quarry · Lv 1/.test(pv.tx)&&/mining \+4%/.test(pv.tx):/Technology · Lv 1/.test(pv.tx)&&/research/.test(pv.tx))&&pv.btnMax<=0.6,S.tag+' the '+k+' tab shows that building, what it does and its button',pv.tx.slice(0,240));
+        C.ok((k==='quarry'?/Quarry · Lv 1/.test(pv.tx)&&/mining \+4%/.test(pv.tx)
+          :k==='technology'?/Technology · Lv 1/.test(pv.tx)&&/Researching: March Speed Lv 1/.test(pv.tx)&&/Academy Speed -2%/.test(pv.tx)&&/Guild points: 120k/.test(pv.tx)&&/Help/.test(pv.tx)
+          :/Bloodbanner · Lv 1/.test(pv.tx)&&/Health \+1\.5%/.test(pv.tx)&&/Attack Damage \+0%/.test(pv.tx)&&/No research running/.test(pv.tx)&&/Start/.test(pv.tx))
+          &&!/coming update/.test(pv.tx)&&pv.btnMax<=0.6,S.tag+' the '+k+' tab shows that building, what it does and its button',pv.tx.slice(0,240));
         await shot(pg,S.tag+' Embassy tab - '+k,{quality:92,scale:'device'}); }
       await pg.evaluate(()=>{ document.querySelector('[data-gbsub="embassy"]').click(); });
       // World Map "Embassy" button (Phil 8 Dec: "it only appears for officers. They click this and it gives them a pop out if they wanna move a building")

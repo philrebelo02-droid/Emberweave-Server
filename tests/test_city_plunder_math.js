@@ -10,7 +10,7 @@ const shrine={plunderPct:0,vaultPct:0};
 const c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,
   acadCollect:(A,now)=>{settled.push(now);A.res.iron+=A.unbooked||0;A.unbooked=0;},
   ledTx:(u,src,delta)=>tx.push({who:u.id,src,delta}),
-  WAR_SHRINE:{pct:(s,k)=>s?(s[k]||0):0,levelMul:require(require('node:path').join(__dirname,'..','server','war-shrine.js')).levelMul},ledPlayerLevel:l=>l.lv||10,ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7}});
+  WAR_SHRINE:{pct:(s,k)=>s?(s[k]||0):0,levelMul:require(require('node:path').join(__dirname,'..','server','war-shrine.js')).levelMul},ledPlayerLevel:l=>l.lv||10,ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7},guildResPct:()=>0});   // v1510: no guild research here
 vm.runInContext(src.slice(a,b),c);
 const atk={id:'a',gold:77,gems:48,acad:{res:{iron:100,crystal:0,silver:0,coal:90}},led:{tears:5}};
 const def={id:'d',gold:55,gems:33,acad:{res:{iron:990,crystal:899,silver:2,coal:250},unbooked:10},led:{tears:30}};
