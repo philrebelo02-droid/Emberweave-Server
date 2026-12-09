@@ -6686,7 +6686,7 @@ function arrivalCapped(me,land){ if(nyDayKey(land)!==nyDayKey()) { pvpDayOf(me);
 /* Phil 9 Dec: "When a line is defeated, its instantly sent back to the castle it belongs to." Every hero in the line is down: the march is home at
    once (no walk), so its slot is free before the next arrival is planned. Lines that only lost the target (standing heroes) still walk home. */
 function lineDefeatedHome(u,march,at){
-  if(!u||!march||march.resolved) return false;
+  if(!u||!march||march.recall) return false;   // a stationed siege winner is resolved (its own fight); only a recall means it already left
   Object.assign(march,{depart:at,arriveAt:at,homeAt:at,route:null,recall:{at,stationed:true,returnMs:0,why:'defeated'},resolved:true,resolvedAt:at});
   march.recallReceipt={ok:true,recalled:true,marchId:march.id,heroIds:(march.heroIds||[]).slice(),depart:at,arriveAt:at,homeAt:at,route:null,why:'defeated'};   // a later Return reads this
   if(march.kind==='garrison') march.recallReceipt.siteId=march.station||march.siteId||null;
@@ -6728,7 +6728,7 @@ function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
   lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   // newest garrison first (Phil 9 Dec 10:4x)
   const standing=l=>l.snaps.filter(s=>s&&s.key&&+s.hp>0), gone=new Set();
   const defeat=l=>{ gone.add(l.marchId); out.defeated.push(l); const u=ownerOf(l.uid), m=u&&worldCityMarches(u,now).find(x=>x&&x.id===l.marchId);
-    if(m&&!m.resolved){ if(+l.arriveAt<=now) cityPayAccrue(u,l,site,now); lineDefeatedHome(u,m,now); } };
+    if(m&&!m.recall){ if(+l.arriveAt<=now) cityPayAccrue(u,l,site,now); lineDefeatedHome(u,m,now); } };
   const fight=(foe,seed)=>{ const alive=out.aSnaps.filter(s=>s.hp>0), f=host.auto(alive,foe,seed); let d;
     try{ d=JSON.parse(f.digest); }catch(_){}
     if(!d||!Array.isArray(d.u)||d.won!==f.won) throw Error('Incomplete siege battle result');
