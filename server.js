@@ -10172,7 +10172,8 @@ async function api(req,res,url){
         { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
         for(const r of (march.node.res==='all'?GUILD_BLD.MINE_RES:[march.node.res])){   /* v1510: a guild mine pays all four materials */
           A.mineDay[r]=(A.mineDay[r]|0)+granted; A.res[r]=(A.res[r]|0)+granted; }
-        if(_gm&&granted>0){ let cr=GUILD_BLD.credentialsFor(mineLv); { const cp=WAR_SHRINE.pct(shrineOf(me),'credPct',now), L=ensureLedger(me); if(cp>0){ const x=cr*cp/100+(+L.credFrac||0), w=Math.floor(x+1e-9); L.credFrac=Math.round((x-w)*1000)/1000; cr+=w; } }   /* v1510 War Shrine Scholar / Archive / Grand Academy: +% credentials (the part under 1 carries to the next haul) */
+        const _gmCred=!!(_gm&&((((_gm.guildMines||{}).nodes||[]).find(n=>n.id===march.node.id)||march.node).cred));   /* Phil 8 Dec: only 1 in 3 guild mines carries credentials (rolled when it spawns) */
+        if(_gm&&_gmCred&&granted>0){ let cr=GUILD_BLD.credentialsFor(mineLv); { const cp=WAR_SHRINE.pct(shrineOf(me),'credPct',now), L=ensureLedger(me); if(cp>0){ const x=cr*cp/100+(+L.credFrac||0), w=Math.floor(x+1e-9); L.credFrac=Math.round((x-w)*1000)/1000; cr+=w; } }   /* v1510 War Shrine Scholar / Archive / Grand Academy: +% credentials (the part under 1 carries to the next haul) */
           _gm.credentials=(_gm.credentials|0)+cr; march.credentials=cr; }   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)

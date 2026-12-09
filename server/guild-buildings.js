@@ -114,7 +114,7 @@ function openMines(g, blocked, now, haulBase, rnd) {
     const cells = GEO.mineCellsAt(gx, gy), keys = cells.map(q => q[0] + ',' + q[1]);
     if (!cells.every(([cx, cy]) => LOC.REALM.isOpen(cx, cy) && !LOC.coreCell(cx, cy)) || keys.some(k => taken.has(k))) continue;
     for (const k of keys) taken.add(k);   // like field mines: two mines never share a tile, no gap kept between them
-    nodes.push({ id: 'gm_' + g.id + '_' + now.toString(36) + '_' + nodes.length, res: 'all', guild: g.id, level, gx, gy, x: GEO.mineX(gx), y: GEO.mineY(gy),
+    nodes.push({ id: 'gm_' + g.id + '_' + now.toString(36) + '_' + nodes.length, res: 'all', guild: g.id, level, gx, gy, cred: rnd() < CRED_CHANCE,   /* Phil 8 Dec: 'a 33% chance when they spawn' */ x: GEO.mineX(gx), y: GEO.mineY(gy),
       total: haulBase(level) * GUILD_MINE_HAULS, until: now + GUILD_MINE_MS,
       openAt: nodes.length < first ? now : now + Math.round(TRICKLE_MS * (nodes.length - first + 1) / (want - first)) }); }
   if (!nodes.length) return { code: 'no-room' };
@@ -123,6 +123,7 @@ function openMines(g, blocked, now, haulBase, rnd) {
 }
 /* Phil 8 Dec 12:25: "These mines give diplomatic credentials, they are required for upgrading the embassy, along with guild points".
    Claude's call: a won haul at a guild mine adds credentials = the mine's level to the guild's pool. */
+const CRED_CHANCE = 1 / 3;   /* Phil 8 Dec 2026: 'The mines won't always have a credential. It will be a 33% chance when they spawn' */
 function credentialsFor(mineLevel) { return Math.max(1, Math.min(10, mineLevel | 0)); }
 /* Embassy upgrades (Phil 8 Dec): "Upgrading to level 10 embassy should take almost 2 years so do the math" / "I want basically level 8 embassy
    to take a year, level 10 should be about 2 years" / "Sorry no guild points for embassy. Only credentials and build points" /
@@ -290,4 +291,4 @@ function researchView(g, kind, uid, now) {
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { CRED_CHANCE, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

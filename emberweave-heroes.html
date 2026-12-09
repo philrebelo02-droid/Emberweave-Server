@@ -33571,7 +33571,7 @@ function openMineInfo(m){ closeCityMenu(); const inner=document.getElementById('
     <div style="font-size:10px;color:#cdd6e4;padding:3px 6px 5px;line-height:1.6">
       ${ewT('mine.yield',{v:'<b style="color:#ffd45e">'+resIconHtml(m.res,16)+' '+y.toLocaleString(locale)+'</b>'})}${mineSignedIn()?' <span style="color:#8b98a9">'+ewT('mine.per_haul')+'</span>':''}<br>
       ${Number.isFinite(m.left)?`${ewT('mine.left',{v:'<b style="color:#5ee89b">'+resIconHtml(m.res,16)+' '+m.left.toLocaleString(locale)+'</b>'})}${Number.isFinite(m.total)?` <span style="color:#8b98a9">${ewT('mine.of_total',{n:m.total.toLocaleString(locale)})}</span>`:''}<br>`:''}
-      ${m.res==='all'?`<b style="color:#ffd45e">Guild mine: every haul gives all four materials + ${Math.max(1,Math.min(10,m.level|0))} Diplomatic Credentials for the guild.</b><br>`:''}
+      ${m.res==='all'?`<b style="color:#ffd45e">Guild mine: every haul gives all four materials${m.cred?' + '+Math.max(1,Math.min(10,m.level|0))+' Diplomatic Credentials for the guild':''}.</b><br>`:''}
       ${working?`${uiIcon('mode-mine')} <b style="color:#ffd45e">${ewT('mine.working')}</b><br>`:''}
       ${statusIcon('shield')} ${ewT('mine.guarded',{b:'<b style="color:#ff9a6b">',eb:'</b>'})}<br>
       ${ewT('mine.needs',{p:statusIcon('attack')+' <b style="color:#ff9a6b">'+reqP.toLocaleString(locale)+'</b>',lv:'<b style="color:#ff9a6b">'+reqL+'+</b>'})}<br>
@@ -35128,7 +35128,7 @@ let _gbSub='embassy';
 const GB_ABOUT={technology:'Officers start guild research here. Every member can help once a day to cut 1 hour off it.',
   bloodbanner:'Guild research that makes the heroes of members stronger in World Map fights inside the guild area.',
   infirmary:'Hurt heroes of members whose castle is inside the guild area heal over time. Faster each level.',
-  quarry:'Members mine faster inside the guild area, and officers open special guild mines that pay all four materials and Diplomatic Credentials.',
+  quarry:'Members mine faster inside the guild area, and officers open special guild mines that pay all four materials - and 1 in 3 also pays Diplomatic Credentials.',
   storehouse:'Keeps part of each member\'s minerals and Tears of Blood safe while their castle is inside the guild area.'};
 function gbSubTabs(v){ return `<div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-bottom:9px">${['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].map(k=>
     `<button class="btn sm${k===_gbSub?'':' secondary'}" data-gbsub="${k}" style="min-height:34px;font-size:11px;padding:0 9px">${escapeHTML(gbName(k))}</button>`).join('')}</div>`; }

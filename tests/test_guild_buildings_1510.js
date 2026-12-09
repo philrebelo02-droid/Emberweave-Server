@@ -96,6 +96,10 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       const seen=new Set(); for(const n of out.nodes) for(const [cx,cy] of GEO.mineCellsAt(n.gx,n.gy)){ const d=Math.abs(cx-ec.cx)+Math.abs(cy-ec.cy); far=Math.max(far,d); near=Math.min(near,d); if(d>r) bad++; const k=cx+','+cy; if(seen.has(k)) share++; seen.add(k); } }
     ok(!bad&&!share&&far>=r-1&&near<=2,'guild mines spread over the whole sanctuary: tiles up to '+far+' of '+r+' squares out and as close as '+near+'; none outside, none sharing a tile',{far,near,bad,share}); }
   ok(GB.credentialsFor(4)===4&&GB.credentialsFor(12)===10,'a guild mine haul gives credentials = its level');
+  { /* Phil 8 Dec: 'a 33% chance when they spawn' - each guild mine rolls once whether it carries credentials */
+    const E1={...E,level:1}; let n=0, c=0; for(let sd=1;sd<=300;sd++){ let x=sd*104729; const rnd=()=>{ x=(x*1103515245+12345)%2147483648; return x/2147483648; };
+      const out=GB.openMines({id:'tc'+sd,buildings:{embassy:E1,quarry:{level:1}}},new Set(),Date.now(),()=>100,rnd); if(out.ok) for(const m of out.nodes){ n++; if(m.cred===true) c++; else if(m.cred!==false) c=-1e9; } }
+    ok(GB.CRED_CHANCE===1/3&&n>0&&c/n>0.28&&c/n<0.39,'about 1 guild mine in 3 carries credentials ('+c+' of '+n+')',{c,n}); }
   { const quarry=GB.quarrySpeedPct({buildings:{embassy:{...E,level:1},quarry:{...H.at(-1,-3),level:1}}},E.x,E.y); ok(quarry===4,'mining inside the area is 4% faster at Quarry level 1',quarry);
     ok(GB.quarrySpeedPct({buildings:{embassy:{...E,level:1},quarry:{level:1}}},H.at(30,0).x,H.at(30,0).y)===0,'no Quarry speed outside the guild area'); }
   // Embassy upgrades: build points + credentials only (no guild points), a wait after each upgrade
