@@ -5947,7 +5947,7 @@ function rallyDefenders(r,actor,other,host,at){
   const seen=new Set(group.map(x=>x.k));
   for(const id of worldGarrisonOwners(d.id,at,actor.id)){
     const u=other(id);if(!u||u.guildId!==d.guildId)continue;
-    for(const m of (u.worldCityMarches||[]).filter(x=>x.kind==='defend'&&!x.resolved&&x.defId===d.id&&x.arriveAt<=at)){
+    for(const m of (u.worldCityMarches||[]).filter(x=>defendStands(x,d.id,at))){   /* v1513: stationed lines only (the 11th was turned away) */
       for(const k of m.heroIds||[]){
         if(group.length>=5||seen.has(k)||!ownsHeroK(ensureLedger(u),k)||!standing(u,k))continue;
         seen.add(k);group.push({u,k});
@@ -6558,9 +6558,47 @@ function worldWarsView(u,now){
 const WORLD_DEFEND_STATION_MS=3153600000000, WORLD_SCOUT_PER_MIN=10;   // station = the client's STATION_HOME (~100 years, until recalled)
 function worldGarrisonOwners(defId,now,excludeId){ const d=DB.users[defId], out=[];
   if(!d||d.isNpc||!d.guildId) return out;
+  defendArrivals(defId,Date.now());   /* v1513: arrivals are decided (stationed / turned away) before anyone counts the defenders */
   for(const u of Object.values(DB.users)){ if(!u||u.isNpc||u.id===defId||u.id===excludeId||u.guildId!==d.guildId||!Array.isArray(u.worldCityMarches)) continue;
-    if(u.worldCityMarches.some(m=>m&&m.kind==='defend'&&!m.resolved&&m.defId===defId&&+m.arriveAt<=now)) out.push(u.id); }
+    if(u.worldCityMarches.some(m=>defendStands(m,defId,now))) out.push(u.id); }
   return out; }
+/* v1513 CASTLE DEFENDERS CAP (Phil 9 Dec ~15:05): "Max for people defending guild member castles is 10 lines. The 11th person to arrive is
+   turned away." A v1097 Defend line is decided when it ARRIVES, in arrival order: a free place (fewer than DEFEND_CASTLE_CAP lines stand
+   there) -> stationed (m.stationed); full -> turned away: it marches home from the castle at once (resolved, recall.turnedAway), heroes
+   unhurt, and its owner gets a war mail. Sending stays open when the castle is full (lines can leave before you get there). A line that
+   leaves (recalled, sent home) is resolved and frees its place. Embassy and siege garrisons keep their own caps. Decided lazily by
+   whoever reads the castle's defenders first, and by a 2 s sweep; the stamps are saved, so the order never changes afterwards. */
+const DEFEND_CASTLE_CAP=10;
+function defendStands(m,defId,at){ return !!m&&m.kind==='defend'&&!m.resolved&&m.defId===defId&&!!m.stationed&&+m.arriveAt<=at; }
+const _defendDirty=new Set(); let _defendFlush=false;
+function defendQueueSave(id){ _defendDirty.add(id); if(_defendFlush) return; _defendFlush=true;
+  setImmediate(()=>{ _defendFlush=false; const ids=[..._defendDirty]; _defendDirty.clear(); if(ids.length) try{ writeDBNow(ids); }catch(e){ console.error('defend arrivals save:',e.message); } }); }
+function defendCount(defId,now){ defendArrivals(defId,now); let n=0;
+  const d=DB.users[defId]; if(!d||!d.guildId) return 0;
+  for(const u of Object.values(DB.users)){ if(!u||u.isNpc||u.guildId!==d.guildId||!Array.isArray(u.worldCityMarches)) continue; for(const m of u.worldCityMarches) if(defendStands(m,defId,now)) n++; }
+  return n; }
+function defendArrivals(defId,now){ const d=DB.users[defId]; if(!d) return 0; const all=[];
+  for(const u of Object.values(DB.users)){ if(!u||u.isNpc||!Array.isArray(u.worldCityMarches)) continue;
+    for(const m of u.worldCityMarches) if(m&&m.kind==='defend'&&!m.resolved&&m.defId===defId) all.push({u,m}); }
+  const due=all.filter(x=>!x.m.stationed&&+x.m.arriveAt<=now).sort((a,b)=>(+a.m.arriveAt)-(+b.m.arriveAt)||String(a.m.id).localeCompare(String(b.m.id)));
+  if(!due.length) return 0;
+  const mate=u=>!!d.guildId&&u.guildId===d.guildId;   // a line whose owner left the guild does not defend - it holds no place
+  let n=all.filter(x=>x.m.stationed&&mate(x.u)).length, turned=0;
+  for(const {u,m} of due){
+    if(!mate(u)||n<DEFEND_CASTLE_CAP){ m.stationed=true; m.stationedAt=+m.arriveAt; if(mate(u)) n++; defendQueueSave(u.id); continue; }
+    const T=+m.arriveAt, r0=m.route||{}, travel=Math.max(1,T-(+m.depart)), rp=WAR_SHRINE.pct(ensureLedger(u).shrine,'returnMarchPct');   // the same trip home as a recall from the castle
+    const back=Math.max(1,Math.round(travel*(1-rp/100))), dn=String(d.name||'?').slice(0,40);
+    const receipt={ok:true,turnedAway:true,marchId:m.id,heroIds:(m.heroIds||[]).slice(),defId,name:dn,cap:DEFEND_CASTLE_CAP,depart:T-back,arriveAt:T,homeAt:T+back};
+    Object.assign(m,{depart:T-back,arriveAt:T,homeAt:T+back,route:(r0.from&&r0.to)?WORLD_MARCH_ROUTE.capture(r0.from,r0.to,r0.targetName,back,0):null,
+      recall:{at:T,stationed:false,returnMs:back,turnedAway:true},turnedAway:true,resolved:true,resolvedAt:now,receipt});
+    u.pvpMail=u.pvpMail||[]; u.pvpMail.push({id:uid(),kind:'defend-full',to:dn,n:DEFEND_CASTLE_CAP,t:T,marchId:m.id});
+    if(u.pvpMail.length>PVP_MAIL_KEEP) u.pvpMail=u.pvpMail.slice(-PVP_MAIL_KEEP);
+    turned++; defendQueueSave(u.id); }
+  return turned; }
+function defendArrivalSweep(){ const now=Date.now(), ids=new Set();
+  for(const u of Object.values(DB.users)){ if(!u||u.isNpc||!Array.isArray(u.worldCityMarches)) continue;
+    for(const m of u.worldCityMarches) if(m&&m.kind==='defend'&&!m.resolved&&!m.stationed&&+m.arriveAt<=now&&m.defId) ids.add(m.defId); }
+  for(const id of ids) try{ defendArrivals(id,now); }catch(e){ console.error('defend arrivals:',id,e.message); } }
 const MARCH_KEEP_MS=2*86400000;   // v1038: how long a settled march is held (authenticates late retries), then let go
 /* v1510 EMBASSY GARRISON (Phil 8 Dec): settle build points up to now, then drop lines that no longer stand there (recalled, home,
    left the guild). The line's march on the member's own account is the truth; the guild keeps the slot list and the build points. */
@@ -12240,7 +12278,7 @@ async function api(req,res,url){
         if(!d.isNpc&&d.guildId){ const taken=new Set(defOwned);
           for(const oid of garrisonIds){ const o=DB.users[oid]; if(!o||o.guildId!==d.guildId) continue;
             const ow=witchState(o,battleAt), ol=ensureLedger(o);
-            for(const gm of (o.worldCityMarches||[]).filter(x=>x&&x.kind==='defend'&&!x.resolved&&x.defId===d.id&&+x.arriveAt<=battleAt))
+            for(const gm of (o.worldCityMarches||[]).filter(x=>defendStands(x,d.id,battleAt)))   /* v1513: stationed lines only */
               for(const k of (gm.heroIds||[])){ if(defOwned.length+garrison.length>=5||taken.has(k)) continue;
                 if(!ownsHeroK(ol,k)||(ow&&WITCH.health(ow.state,k)<=0)) continue;
                 taken.add(k); garrison.push({o,k,w:ow}); } } }
@@ -12694,9 +12732,21 @@ async function api(req,res,url){
       const march={id:uid(),kind:'defend',defId:d.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d.worldLocation,d.name,travel,0,timing?.pacing)};
       marches.push(march);
-      return {ok:true,marchId:march.id,defId:d.id,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids};
+      return {ok:true,marchId:march.id,defId:d.id,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,defenders:{n:defendCount(d.id,now),cap:DEFEND_CASTLE_CAP}};   /* v1513: sending stays open when full - the line is decided when it arrives */
     });
     return send(res,out.storageFailed?503:out.ok?200:400,out);
+  }
+  if(p==='/api/world/city/defend/arrive' && req.method==='POST'){   /* v1513: the helper's page asks, on arrival, whether its line stands or was turned away (10 lines max) */
+    if(!me) return send(res,401,{error:'auth'});
+    const b=await body(req), id=String(b.marchId||''), now=Date.now();
+    const m0=(me.worldCityMarches||[]).find(m=>m&&m.id===id&&m.kind==='defend');
+    if(!m0) return send(res,200,{ok:false,gone:true,error:'No registered city march.'});
+    if(!m0.resolved&&+m0.arriveAt<=now) defendArrivals(m0.defId,now);
+    const m=(me.worldCityMarches||[]).find(x=>x&&x.id===id&&x.kind==='defend')||m0, d=DB.users[m.defId];
+    if(m.turnedAway) return send(res,200,{ok:true,turnedAway:true,name:String(d?.name||m.receipt?.name||'?').slice(0,40),cap:DEFEND_CASTLE_CAP,homeAt:m.homeAt,defenders:{n:defendCount(m.defId,now),cap:DEFEND_CASTLE_CAP}});
+    if(m.resolved) return send(res,200,{ok:true,recalled:true,homeAt:m.homeAt});
+    if(!m.stationed) return send(res,200,{ok:true,pending:true,arriveAt:m.arriveAt});
+    return send(res,200,{ok:true,stationed:true,defenders:{n:defendCount(m.defId,now),cap:DEFEND_CASTLE_CAP}});
   }
   if(p==='/api/world/scout' && req.method==='POST'){   /* v1097 (sweep 9 Oct #12) */
     if(!me) return send(res,401,{error:'auth'});
@@ -13101,7 +13151,8 @@ async function api(req,res,url){
     const u=DB.users[String(url.searchParams.get('id')||'')];
     if(!u||u.isNpc||!WORLD_LOCATION.valid(u.worldLocation)) return send(res,404,{error:'No such castle.'});
     const line=(Array.isArray(u.wall)&&u.wall.length?u.wall:(u.team||[]));
-    return send(res,200,{ id:u.id, power:serverTeamPower(line,u)|0, team:hydrateRoster(u,line) }); }
+    const mate=!!(me.guildId&&u.guildId===me.guildId&&u.id!==me.id);   /* v1513: a guild mate sees how many defender lines stand there (10 max) */
+    return send(res,200,{ id:u.id, power:serverTeamPower(line,u)|0, team:hydrateRoster(u,line), ...(mate?{defenders:{n:defendCount(u.id,Date.now()),cap:DEFEND_CASTLE_CAP}}:{}) }); }
   if(p==='/api/world/mines' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});
     if(!worldLocation(me)) return send(res,200,{ok:false,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
@@ -14640,6 +14691,7 @@ else if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the po
 setInterval(rallyTick,250).unref();
 setInterval(seasonRewardTick,2000).unref();
 setInterval(cityPayTick,5000).unref();
+setInterval(defendArrivalSweep,2000).unref();   /* v1513: castle defender lines are decided on arrival (10 max) */
 let _worldTreeTicking=false;
 setInterval(()=>{if(!WORLD_TREE_CONTROL_ENABLED||!DB.worldTreeControl||_worldTreeTicking)return;_worldTreeTicking=true;
   simRunLive(()=>_reqCtx.run({},()=>worldTreeRun(null,'tick',{})),'worldtree').then(out=>{if(out&&out.busy)LIVE_STATS.tickBusy=(LIVE_STATS.tickBusy|0)+1;},e=>console.error('World Tree tick:',e.message)).finally(()=>{_worldTreeTicking=false;});},1000).unref();

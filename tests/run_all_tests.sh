@@ -836,6 +836,8 @@ note "screen_embassy_red_1513.js (v1513, needs playwright: Embassy tab + map car
 node tests/screen_embassy_red_1513.js || FAILED=1
 note "test_embassy_group_attack_1513.js (v1513 Phil 12:3x: enemy Embassy = Attack + Group Attack on the World Map only; Group Attack resolves with the Embassy rules)"
 node tests/test_embassy_group_attack_1513.js || FAILED=1
+note "test_defend_cap_1513.js (v1513 Phil 9 Dec ~15:05: 10 defender lines per guild mate's castle, the 11th to arrive is turned away)"
+node tests/test_defend_cap_1513.js || FAILED=1
 note "screen_embassy_choice_1513.js (v1513, needs playwright: tapping an enemy Embassy shows Attack + Group Attack; each opens the normal screen)"
 node tests/screen_embassy_choice_1513.js || FAILED=1
 note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended hero's Glyphs tab shows the six filled-in glyphs, not a completed prompt)"
