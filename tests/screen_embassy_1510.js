@@ -61,20 +61,20 @@ const look=pg=>pg.evaluate(()=>{ const V={w:innerWidth,h:innerHeight}, onScr=r=>
         /* one zoom step out: the whole guild area */
         await centre(pg,E,0); v=await look(pg); const s2=await shot(pg,S.tag+' Embassy area zoomed out');
         C.ok(v.area>0,S.tag+' zoomed out one step: the whole guild area',{...v,shot:s2});
-        /* place the Guild Storehouse live: Embassy panel button > tap on the map > confirm */
+        /* place the Storehouse live: Embassy panel button > tap on the map > confirm */
         await centre(pg,E);
         const P=HB.at(...LIVE);
         await pg.evaluate(()=>guildFetch()); await H.wait(400);   /* the Guild Hall loads the guild (leader / officer check) before the Place button shows */
         await pg.evaluate(()=>gbEnterPlace('storehouse')); await H.wait(900); await centre(pg,E);
-        const s3=await shot(pg,S.tag+' placing the Guild Storehouse');
+        const s3=await shot(pg,S.tag+' placing the Storehouse');
         const xy=await pg.evaluate(([x,y])=>{ const z=document.getElementById('wzone'), r=z.getBoundingClientRect();
           return {x:r.left+(x/100*WORLD_W-wzLeft(z))*worldZoom, y:r.top+(y/100*WORLD_H-wzTop(z))*worldZoom}; },[P.x,P.y]).catch(()=>null);
         if(xy&&xy.x>0) await pg.mouse.click(xy.x,xy.y); else await pg.evaluate(([x,y])=>gbPlaceAt(x,y),[P.x,P.y]);
         await H.wait(900);
-        const s3b=await shot(pg,S.tag+' confirm the Guild Storehouse spot');
+        const s3b=await shot(pg,S.tag+' confirm the Storehouse spot');
         const conf=await pg.$('#_gcYes'); if(conf){ await H.wait(600); await conf.click(); } await H.wait(2500); await centre(pg,E);
-        v=await look(pg); const s4=await shot(pg,S.tag+' Guild Storehouse placed');
-        C.ok(v.buildings.length>=6,S.tag+' the Guild Storehouse was placed from the map (6 buildings now)',{...v,clicked:xy,confirm:!!conf,shots:[s3,s3b,s4]});
+        v=await look(pg); const s4=await shot(pg,S.tag+' Storehouse placed');
+        C.ok(v.buildings.length>=6,S.tag+' the Storehouse was placed from the map (6 buildings now)',{...v,clicked:xy,confirm:!!conf,shots:[s3,s3b,s4]});
       }
       C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }

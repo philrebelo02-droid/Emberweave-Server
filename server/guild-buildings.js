@@ -12,11 +12,11 @@ const OPEN_GUILD_LEVEL = 4;
 const AREA_BASE = 16, AREA_PER_LEVEL = 2, MAX_LEVEL = 10;
 const KINDS = Object.freeze({
   embassy:    { name: 'Embassy',          art: 'embassy' },
-  technology: { name: 'Guild Technology', art: 'guild-technology' },
-  bloodbanner:{ name: 'Bloodbanner Hall', art: 'bloodbanner-hall' },
-  infirmary:  { name: 'Guild Infirmary',  art: 'guild-infirmary' },
-  quarry:     { name: 'Guild Quarry',     art: 'guild-quarry' },
-  storehouse: { name: 'Guild Storehouse', art: 'guild-storehouse' },
+  technology: { name: 'Technology', art: 'guild-technology' },
+  bloodbanner:{ name: 'Bloodbanner', art: 'bloodbanner-hall' },
+  infirmary:  { name: 'Infirmary',  art: 'guild-infirmary' },
+  quarry:     { name: 'Quarry',     art: 'guild-quarry' },
+  storehouse: { name: 'Storehouse', art: 'guild-storehouse' },
 });
 const SMALL = Object.freeze(Object.keys(KINDS).filter(k => k !== 'embassy'));
 
@@ -74,7 +74,7 @@ function mapView(guilds) {
   }
   return out;
 }
-/* Guild Quarry (Phil 8 Dec 2026): "increase guild members mining speed per upgrade, starting with 4% at level 1 and 4% more per upgrade" /
+/* Quarry (Phil 8 Dec 2026): "increase guild members mining speed per upgrade, starting with 4% at level 1 and 4% more per upgrade" /
    "it has an open mines that open up special mines specific to guilds. When mines it gives all 4 materials in abundance" /
    "This is pressable every 24 hours minus 1 hour per level of the quarry".
    Claude's calls (told to Phil): the speed counts at mines inside the guild sanctuary (Phil 7 Dec: guild buffs only work inside it);

@@ -31128,7 +31128,7 @@ function wmSkyfallBanner(el,until){
    area - a diamond 16 squares out, +2 per level - and the 5 small buildings stand inside it. The leader or an officer places them
    from the Guild Hall's Embassy tab; the server checks every rule (server/guild-buildings.js). ---- */
 let GUILD_BLDS=[], _gbPlaceKind=null;
-const GB_KINDS=[['embassy','Embassy'],['technology','Guild Technology'],['bloodbanner','Bloodbanner Hall'],['infirmary','Guild Infirmary'],['quarry','Guild Quarry'],['storehouse','Guild Storehouse']];
+const GB_KINDS=[['embassy','Embassy'],['technology','Technology'],['bloodbanner','Bloodbanner'],['infirmary','Infirmary'],['quarry','Quarry'],['storehouse','Storehouse']];   /* v1510 (Phil 8 Dec: "Rename all the 5 small buildings to be less than 12 letters") */
 const gbName=k=>(GB_KINDS.find(x=>x[0]===k)||[k,k])[1];
 const gbArt=b=>'/assets/img/world-map/guild/'+(b.kind==='embassy'?'embassy_lv'+Math.max(1,Math.min(10,b.level|0||1)):b.art)+'.png';
 function gbMine(){ const gid=(typeof GS!=='undefined'&&GS.guild&&GS.guild.id)||_rcMyGuild||null; return gid?GUILD_BLDS.filter(b=>b.gid===gid):[]; }
