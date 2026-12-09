@@ -119,14 +119,15 @@ async function serverChecks() {
     const fight = host.auto(JSON.parse(JSON.stringify(r.body.snaps)), JSON.parse(JSON.stringify(r.body.foe)), r.body.seed >>> 0);
     out.honestWon = fight.won;
     const bad = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r0', won: true, digest: 'nope' }, p1.token, p1.ip);
-    ok(bad.body.ok === false && bad.body.unverified === true, 'an incomplete result is refused and nothing is spent');
+    /* v1514 ARRIVAL ORDER: the server fights the siege at its turn; whatever the client sends, the call reads the server's result */
+    ok(bad.body.ok === true && bad.body.serverFought === true && bad.body.won === fight.won && bad.body.replay && bad.body.replay.seed === (r.body.seed >>> 0), 'v1514: the server fought it - the same fight the browser would play (won ' + fight.won + '); a client claim changes nothing');
     // report a WIN (if the honest fight lost, the claim is a flag - never a verdict - and the win still stands)
     const dig = JSON.parse(fight.digest); dig.won = true;
     const claimDigest = fight.won ? fight.digest : JSON.stringify(dig);
     const build = host.buildVersion;   // v1391: the page sends its BUILD_ID; this is the current build's fight
     const win = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r1', won: true, digest: claimDigest, build }, p1.token, p1.ip);
     ok(win.body.ok === true && win.body.won === true && win.body.seized === true && win.body.holder && win.body.holder.name === 'Ember Hold' && win.body.holder.type === 'guild' && win.body.garrisoned === true, 'the reported win seizes ' + site.name + ' for the guild and the line stays (v1237)');
-    ok(win.body.digestMatch === fight.won && win.body.replayIncident === !fight.won, 'replay: honest win matches (' + fight.won + '); a mismatch is a flag only');
+    ok(JSON.stringify(win.body) === JSON.stringify(bad.body), 'v1514: every resolve call reads the one server result');
     const w2 = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r1', won: true, digest: claimDigest, build }, p1.token, p1.ip);
     const w3 = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r2', won: false, digest: JSON.stringify({ ...dig, won: false }), build }, p1.token, p1.ip);
     ok(JSON.stringify(w2.body) === JSON.stringify(win.body) && w3.body.won === true && w3.body.seized === true, 'idempotent: the same or a new request id gets the same receipt (cannot flip or pay twice)');
@@ -136,7 +137,11 @@ async function serverChecks() {
     const before = (await S.req('GET', '/api/world/sieges', null, p2.token, p2.ip)).body;
     const target2 = pick2.site; out.target2 = target2.id;
     {
-      const s2 = await S.req('POST', '/api/world/siege/start', { siteId: target2.id, heroIds: p2.keys, requestId: 'p2s' }, p2.token, p2.ip); assert.ok(s2.body.ok, JSON.stringify(s2.body).slice(0, 200)); await sleep(1700);
+      const s2 = await S.req('POST', '/api/world/siege/start', { siteId: target2.id, heroIds: p2.keys, requestId: 'p2s' }, p2.token, p2.ip); assert.ok(s2.body.ok, JSON.stringify(s2.body).slice(0, 200));
+      { /* v1514: the server's fight is the verdict - this army is made to lose (1 HP each) so the loss path is what is tested */
+        await S.stop(); const w = JSON.parse(fs.readFileSync(S.db, 'utf8')), m = w.users[p2.id].worldCityMarches.find(x => x.id === s2.body.marchId);
+        for (const s of m.snaps) { s.hp = 1; s.worldEntryHpCap = 1; } fs.writeFileSync(S.db, JSON.stringify(w)); await S.start(adm.body.profile.id); }
+      await sleep(1700);
       const f2 = host.auto(JSON.parse(JSON.stringify(s2.body.snaps)), JSON.parse(JSON.stringify(s2.body.foe)), s2.body.seed >>> 0), d2 = JSON.parse(f2.digest); d2.won = false;
       const loss = await S.req('POST', '/api/world/siege/resolve', { marchId: s2.body.marchId, requestId: 'p2r', won: false, digest: JSON.stringify(d2), build }, p2.token, p2.ip);
       const after = (await S.req('GET', '/api/world/sieges', null, p2.token, p2.ip)).body;
@@ -241,7 +246,7 @@ async function clientChecks(info) {
     const local = await page2.evaluate(() => (G.marches || []).filter(m => m.ctype === 'siege').map(m => ({ fx: m.fx, fy: m.fy, sid: m.serverCityId, has: !!(m.siege && m.siege.snaps) })));
     ok(local.length === 1 && Math.abs(local[0].fx - t2.x) < 1e-9 && Math.abs(local[0].fy - t2.y) < 1e-9 && local[0].sid && local[0].has, 'the client march heads for the centre of ' + t2.name + ' with the frozen fight');
     const rr = await (await resolved).json();
-    ok(rr.ok === true && rr.digestMatch === true && rr.replayIncident === false, 'the fight the browser played replays to the same end on the server (won ' + rr.won + ', no flag)');
+    ok(rr.ok === true && rr.serverFought === true && rr.replay, 'v1514: the browser reads the fight the server ran (won ' + rr.won + ') and keeps its replay');
     await page2.waitForTimeout(800);
     const mail = await page2.evaluate(name => ((G.mail && G.mail.war) || []).some(m => m && m.battle && String(m.subj || '').includes(name)), t2.name);
     ok(mail, 'the result is in War mail with its replay');

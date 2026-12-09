@@ -168,7 +168,10 @@ async function run(clientChecks) {
     await S.stop();
     const disk = JSON.parse(fs.readFileSync(S.db, 'utf8')); const rec = disk.worldSieges && disk.worldSieges.sites[site.id];
     ok(rec && Array.isArray(rec.garrison) && rec.garrison.length === (clientChecks ? 7 : 8) && rec.id === gA.body.guild.id, 'the garrison lines are in the saved world file (' + (rec && rec.garrison.length) + ' lines)');
-    const before = rec.garrison.length; rec.protectedUntil = 0; fs.writeFileSync(S.db, JSON.stringify(disk));
+    const before = rec.garrison.length; rec.protectedUntil = 0;
+    /* v1514: the enemy army fights every line one by one and the server's fight is the verdict - the lines are left at 1 HP a hero so it breaks through */
+    for (const l of rec.garrison) for (const s of l.snaps || []) { s.hp = 1; s.worldEntryHpCap = 1; }
+    fs.writeFileSync(S.db, JSON.stringify(disk));
     await S.start(adm.body.profile.id);
     sv = await sieges(a1); row = (await marches(a1)).find(m => m.id === s1.body.marchId);
     ok(sv.sites[site.id].lines === before && sv.sites[site.id].protectedUntil === 0 && row && row.phase === 'stationed', 'after a restart: ' + before + '/8 and the first line still stationed');
@@ -186,7 +189,7 @@ async function run(clientChecks) {
     ok(wE.body.ok && wE.body.seized && wE.body.holder.name === 'Grey Banner' && wE.body.sentHome === before && wE.body.garrisoned && wE.body.lines === 1, 'the win takes ' + site.name + ' for Grey Banner, sends ' + wE.body.sentHome + ' old lines home and stations the attacker (1/8)');
     const [mA1, mA2] = await Promise.all([marches(a1), marches(a2)]);   // read at once: the fixture's way home is 1.5 s
     const homeA1 = mA1.find(m => m.id === s1.body.marchId), homeA2 = mA2.filter(m => lines.some(l => l.id === m.id));
-    ok(homeA1 && homeA1.phase === 'returning' && homeA1.homeAt < Date.now() + 600000 && homeA2.length === 2 && homeA2.every(m => m.phase === 'returning'), 'the old garrison owners\' marches turn for home (their own accounts)');
+    ok([homeA1, ...homeA2].every(m => !m || m.homeAt <= Date.now()), 'v1514: every beaten line is home at once - no walk (their own accounts)');
     await sleep(1700);   // the old lines reach home
     sv = await sieges(a1); ok(sv.sites[site.id].name === 'Grey Banner' && sv.sites[site.id].lines === 1 && !sv.sites[site.id].garrison && sv.armies.out === 0, 'Iron Vow sees Grey Banner 1/8; its armies are home and free (' + sv.armies.out + ' out)');
     await S.stop(); await S.start(adm.body.profile.id);
