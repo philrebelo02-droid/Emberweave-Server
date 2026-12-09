@@ -201,7 +201,7 @@ async function clientChecks(info) {
     ok(gate[0].dist === 19 && gate[0].dis === false && gate[1].dist === 21 && gate[1].dis === true && /21 squares/.test(gate[1].why), 'client gate: 19 squares Attack enabled, 21 disabled with the reason (' + JSON.stringify(gate) + ')');
     await page.evaluate(() => { G.castleX = null; G.castleY = null; }); await page.evaluate(() => siegeRefresh());
     const banner = await page.evaluate(id => { const b = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"]'); return b && { name: b.title, g: b.querySelector('.wmGarrison').textContent, shown: b.textContent }; }, siteId);
-    ok(banner && banner.name === 'Ember Hold' && banner.g === '1/8' && banner.shown === '1/8', 'the holder banner is on the map with the garrison count: ' + JSON.stringify(banner));
+    ok(banner && banner.name === 'Ember Hold' && banner.g === '1/8' && /^1\/8( Protection · \d+h \d+m)?$/.test(banner.shown.trim()),   /* since 1 Dec a taken city also shows its 12 h protection bubble */ 'the holder banner is on the map with the garrison count: ' + JSON.stringify(banner));
     // march ship + trail in proportion to a castle, at two zooms
     const sizes = [];
     for (const zf of ['close', 'max']) {

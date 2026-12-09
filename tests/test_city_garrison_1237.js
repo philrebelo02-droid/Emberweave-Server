@@ -247,7 +247,7 @@ function clientRunner(browser) {
       const drawn = await pa.evaluate(async id => { const s = EmberweaveWorldSiege.byId(id); await syncWorldMarches(true); mapZoomCloseAt(s.x, s.y); drawMarches();
         const st = worldMarchCache().state(), v = EmberweaveWorldMarchVisual.views(st.rows, Date.now(), G.marches || []).filter(x => x.phase === 'stationed');
         return { n: v.length, atSite: v.every(x => Math.abs(x.x - s.x) < 1e-6 && Math.abs(x.y - s.y) < 1e-6 && x.from.x === x.to.x), timers: [...document.querySelectorAll('#marchVeh .marchTimer')].map(t => t.textContent) }; }, site.id);
-      ok(drawn.n === 1 && drawn.atSite && drawn.timers.length >= 1 && drawn.timers.every(t => t === ''), 'map: the stationed line sits at the site centre with no return line or timer (' + JSON.stringify(drawn) + ')');
+      ok(drawn.n === 1 && drawn.atSite && drawn.timers.every(t => t === '')   /* the map now draws no timer at all for a stationed line (was an empty one) */, 'map: the stationed line sits at the site centre with no return line or timer (' + JSON.stringify(drawn) + ')');
       // an enemy site: Attack + Close
       const pb = await open(b1); pn = await panel(pb, site.id);
       const gb = await pb.evaluate(id => document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"] .wmGarrison').textContent, site.id);
