@@ -16,7 +16,7 @@ async function call(route,tok){ const r=await fetch(base+route,{headers:{'x-toke
 const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
 (async()=>{ try{
   port=await freePort(); base='http://127.0.0.1:'+port; await start();
-  const tag=Date.now().toString(36).slice(-5), names=['Ash','Birch','Cedar','Dune','Elm','Fern','Gale','Hollow'].map(n=>n+tag), tok={};
+  const tag=Date.now().toString(36).slice(-4), names=['Ash','Birch','Cedar','Dune','Elm','Fern','Gale','Hollow'].map(n=>n+tag), tok={};
   for(const n of names){ const r=await fetch(base+'/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:n,pass:'password1'})}).then(r=>r.json()); tok[n]=r.token; }
   for(const n of names) await call('/api/ledger',tok[n]);   // builds each ledger
   await delay(600); await stop();

@@ -40,7 +40,7 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
   const led = tok => get('/api/ledger', tok);
   try {
     await start();
-    const tag = Date.now().toString(36), DEV = 'rodev' + tag, TST = 'rotst' + tag, PL = 'ropl' + tag, PW = 'password1';
+    const tag = Date.now().toString(36).slice(-5), DEV = 'rodev' + tag, TST = 'rotst' + tag, PL = 'ropl' + tag, PW = 'password1';
     for (const n of [DEV, TST, PL]) await post('/api/register', { name: n, pass: PW });
     await delay(1500); await stop();
     const db = JSON.parse(fs.readFileSync(dbFile, 'utf8')), byName = n => Object.values(db.users).find(x => x.name === n || x.login === n);

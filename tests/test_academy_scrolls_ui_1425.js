@@ -21,7 +21,7 @@ let fails=0; const ok=(c,m)=>{ if(c) console.log('  ok   '+m); else { fails++; c
   const stop=async()=>{ child.kill(); for(let i=0;i<200&&child.exitCode===null&&child.signalCode===null;i++) await delay(50); };
   const accounts=[];
   for(const lang of ['en','es','ja']) for(const vp of [{w:1280,h:720,n:'desktop'},{w:844,h:390,n:'phone'}]){
-    const reg=await (await fetch(base+'/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'as'+lang+vp.n+Date.now().toString(36).slice(-4),pass:'password1'})})).json();
+    const reg=await (await fetch(base+'/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'as'+lang+vp.n[0]+Date.now().toString(36).slice(-5),pass:'password1'})})).json();
     await fetch(base+'/api/academy',{headers:{'x-token':reg.token}});
     accounts.push({lang,vp,token:reg.token,id:reg.profile.id}); }
   await delay(400); await stop();

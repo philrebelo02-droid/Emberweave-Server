@@ -29,7 +29,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   ok(/const GUILD_BASE_CAP=30, GUILD_CAP_PER_LEVEL=5, GUILD_MAX_CAP=65;/.test(H)&&/const GUILD_MAX_LEVEL=10;/.test(H),'page: GUILD_MAX_CAP 65, GUILD_MAX_LEVEL 10'); }
 (async()=>{
   port=await freePort();base='http://127.0.0.1:'+port;await start();
-  const r=await req('/api/register',null,{name:'Contrib1508',pass:'Fixture123'}); assert(r.token,JSON.stringify(r));
+  const r=await req('/api/register',null,{name:'Contrb1508',pass:'Fixture123'}); assert(r.token,JSON.stringify(r));
   const a={id:r.profile.id,token:r.token}; await req('/api/ledger',a);
   const RICH={iron:9000,crystal:9000,silver:9000,coal:9000};
   await edit(db=>{const u=db.users[a.id];u.led.px=9000000;u.led.gold=90000;u.led.gems=9000;u.led.acad={lv:{academy:0},res:{...RICH},learn:{},incAt:Date.now()};

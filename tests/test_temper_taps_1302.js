@@ -13,7 +13,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
   const start = async () => { srv = cp.spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: 'ignore', windowsHide: true }); for(const _t0=Date.now();Date.now()-_t0<60000&&!(srv&&srv.exitCode!==null);) { try { if ((await fetch(base + '/api/health')).ok) return; } catch (_) {} await delay(100); }   /* 11 Nov: a 60 s deadline, not an iteration count */ };
   try {
     await start();
-    const name = 't20' + Date.now().toString(36);
+    const name = 't20' + Date.now().toString(36).slice(-7);
     const reg = await (await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pass: 'password1' }) })).json();
     const cat = await (await fetch(base + '/api/gear/catalog', { headers: { 'x-token': reg.token } })).json();
     await fetch(base + '/api/ledger', { headers: { 'x-token': reg.token } });   // v1455: the ledger exists, so the seed below can set the player level

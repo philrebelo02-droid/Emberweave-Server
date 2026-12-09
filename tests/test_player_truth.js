@@ -21,7 +21,7 @@ const rid=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);
 
 (async()=>{
   console.log('== v270: the server records the player\'s own fight ==');
-  const name='truth'+Date.now().toString(36);
+  const name='truth'+Date.now().toString(36).slice(-5);
   const reg=await req('/api/register',{name,pass:'password1'});
   const TOK=reg.token; ck('test account registered', !!TOK);
 

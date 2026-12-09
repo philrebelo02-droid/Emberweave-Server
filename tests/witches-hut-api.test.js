@@ -169,7 +169,7 @@ async function run() {
       assert.ok(!cm||cm.resolved,'the capped march is closed on disk: '+JSON.stringify(cm||{}).slice(0,120));
       await stop(); const d3=JSON.parse(fs.readFileSync(db,'utf8')); for(const m of (d3.users[admin.profile.id].worldCityMarches||[])) m.homeAt=0;   /* that army is home before the rest of the suite */
       fs.writeFileSync(db,JSON.stringify(d3)); await start(admin.profile.id,'20','4000'); }   /* 11 Nov 2026 (flakes, cluster run 154912: the fixture guard below failed - the march was home before the double-booking answer came back): a 4 s march (home at 8 s), not 1.5 s (home at 3 s); the double-booking request needed > 3 s on a loaded CT */   /* 10 Oct 2026: a 1.5 s city march (home at 3 s) so the double-booking check below runs while the march is surely out - at 20 ms it landed and came home under suite load before the mine request arrived */
-    const botRaider=await request('POST','/api/register',{name:'witchBotRaider',pass:'password1'});
+    const botRaider=await request('POST','/api/register',{name:'wBotRaider',pass:'password1'});
     assert.ok(botRaider.token);
     const botGrant=await request('POST','/api/admin/led-grant',{
       userId:botRaider.profile.id,unlock:['vael','sylthaine','vireo'],
@@ -438,7 +438,7 @@ async function run() {
     assert.equal(wild.region,otherRegion);
     await stop();
     await start(admin.profile.id,'0','0');
-    const traveler=await request('POST','/api/register',{name:'witchTraveler',pass:'password1'});
+    const traveler=await request('POST','/api/register',{name:'wTraveler',pass:'password1'});
     assert.ok(traveler.token);
     const travelGrant=await request('POST','/api/admin/led-grant',{
       userId:traveler.profile.id,unlock:['vael','sylthaine','vireo'],
@@ -496,7 +496,7 @@ async function run() {
     fallenAgain.users[foe.profile.id].witch.hp.vael=0;
     fs.writeFileSync(db,JSON.stringify(fallenAgain));
     await start(admin.profile.id,'0','20');
-    const undefRaider=await request('POST','/api/register',{name:'witchUndefRaider',pass:'password1'});
+    const undefRaider=await request('POST','/api/register',{name:'wUndefRaid',pass:'password1'});
     assert.ok(undefRaider.token);
     const undefGrant=await request('POST','/api/admin/led-grant',{
       userId:undefRaider.profile.id,unlock:['vael','sylthaine','vireo'],
@@ -563,7 +563,7 @@ async function run() {
       'the old placeholder wall must resolve against its owned starter heroes');
     assert.equal(legacyFight.injuries.defender.length,3,
       'the placeholder wall cannot give a no-combat free win');
-    const warClock=await request('POST','/api/register',{name:'witchWarClock',pass:'password1'});
+    const warClock=await request('POST','/api/register',{name:'wWarClock',pass:'password1'});
     assert.ok(warClock.token);
     const clockGrant=await request('POST','/api/admin/led-grant',{
       userId:warClock.profile.id,unlock:['vael','sylthaine','vireo'],

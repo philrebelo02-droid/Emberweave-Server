@@ -23,7 +23,7 @@ const SQUAD=['vael','sylthaine','vireo'];
 
 (async()=>{
   console.log('== v273: the audit-response release standard ==');
-  const reg=await req('/api/register',{name:'v273_'+Math.floor(Math.random()*1e6),pass:'password1'});
+  const reg=await req('/api/register',{name:'v273_'+Math.floor(Math.random()*1e5),pass:'password1'});
   const T=reg.token; ck('test account registered', !!T);
 
   // ---- the deployed server states what it is -------------------------------

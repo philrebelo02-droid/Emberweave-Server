@@ -12,7 +12,7 @@ async function boot(){ const port=await freePort(),base='http://127.0.0.1:'+port
   const up=async()=>{for(let i=0;i<200;i++){try{if((await fetch(base+'/api/health')).ok)return;}catch(_){}await delay(150);}throw new Error('throwaway server did not start');};
   child=spawn(process.execPath,['server.js'],{cwd:ROOT,env,stdio:'ignore',windowsHide:true}); await up();
   const J=async(p,b,tok)=>(await fetch(base+p,{method:'POST',headers:Object.assign({'content-type':'application/json'},tok?{'x-token':tok}:{}),body:JSON.stringify(b)})).json();
-  const accs=[]; for(let i=0;i<3;i++){ const reg=await J('/api/register',{name:'ed'+i+Date.now().toString(36),pass:'password1'}); accs.push({token:reg.token,id:reg.profile.id}); } const L=accs[0];
+  const accs=[]; for(let i=0;i<3;i++){ const reg=await J('/api/register',{name:'ed'+i+Date.now().toString(36).slice(-6),pass:'password1'}); accs.push({token:reg.token,id:reg.profile.id}); } const L=accs[0];
   await delay(700); child.kill(); await delay(900);
   child=spawn(process.execPath,['server.js'],{cwd:ROOT,env:{...env,ADMIN_IDS:accs.map(a=>a.id).join(',')},stdio:'ignore',windowsHide:true}); await up();
   /* one fresh account per screen size (9 attempts each after both packs), so a size never runs out of attempts */

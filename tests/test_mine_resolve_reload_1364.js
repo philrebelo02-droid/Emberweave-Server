@@ -48,7 +48,7 @@ async function run(){
   }
   try{
     await start();
-    const admin=await request('POST','/api/register',{name:'witchBrowser',pass:'password1'});
+    const admin=await request('POST','/api/register',{name:'wBrowser',pass:'password1'});
     assert.ok(admin.token&&admin.profile.id);
     await new Promise(ok=>setTimeout(ok,700));
     await stop();
@@ -336,11 +336,11 @@ async function run(){
        town - the old Account screen form (#acName / #loginBtn) is not reachable there, so sign in the way a player does: the gate's Sign in tab */
     await signedIn.waitForFunction(()=>document.getElementById('authGate')?.style.display==='flex',{timeout:10000});
     if(await signedIn.locator('#agTabIn').count()) await signedIn.locator('#agTabIn').click({timeout:5000});
-    await signedIn.locator('#agName').fill('witchBrowser');
+    await signedIn.locator('#agName').fill('wBrowser');
     await signedIn.locator('#agPass').fill('password1');
     await signedIn.locator('#agGo').click({timeout:5000});
     if(await signedIn.locator('#tosAccept').isVisible()) await signedIn.locator('#tosAccept').click({timeout:5000});
-    await signedIn.waitForFunction(()=>ACC?.name==='witchBrowser'&&!!ACC.token,null,{timeout:10000});
+    await signedIn.waitForFunction(()=>ACC?.name==='wBrowser'&&!!ACC.token,null,{timeout:10000});
     await signedIn.waitForFunction(()=>playerLevel()>=20,null,{timeout:10000});
     // the fixture account's save has not answered the tutorial offer, so the offer card covers the town - answer it as a player does (Skip)
     await signedIn.evaluate(async()=>{ if(document.getElementById('tutOffer')||(!G.tutDone&&!G.tutSkipped)) await setTutorialGuideMode(true); });
@@ -417,7 +417,7 @@ async function run(){
     const afterTele=await request('GET','/api/world/state',null,currentToken);
     assert.equal(afterTele.x,target.x,'visible teleport updates server castle position');
     assert.equal(afterTele.y,target.y);
-    const raider=await request('POST','/api/register',{name:'witchRaider',pass:'password1'});
+    const raider=await request('POST','/api/register',{name:'wRaider',pass:'password1'});
     assert.ok(raider.token&&raider.profile.id);
     const raidGrant=await request('POST','/api/admin/led-grant',{
       userId:raider.profile.id,unlock:['vael','sylthaine','vireo'],
@@ -459,7 +459,7 @@ async function run(){
     assert.ok(cityMail?.battle,'signed-in city march has a verified watchable report');
     assert.equal(cityMail.battle.won,verifiedRaid.won,'visible city result matches server receipt');
     assert.equal(cityMail.battle.seed,verifiedRaid.replay.seed);
-    const botPlayer=await request('POST','/api/register',{name:'witchBotBrowser',pass:'password1'});
+    const botPlayer=await request('POST','/api/register',{name:'wBotBrowsr',pass:'password1'});
     assert.ok(botPlayer.token);
     const botPlayerGrant=await request('POST','/api/admin/led-grant',{
       userId:botPlayer.profile.id,unlock:['vael','sylthaine','vireo','vex','gruel','grosk'],

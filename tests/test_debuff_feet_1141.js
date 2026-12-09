@@ -131,7 +131,7 @@ try {
       const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message)));
       await pg.goto(base + '/play', { waitUntil: 'domcontentloaded' }); await pg.waitForFunction(() => typeof startVersus === 'function' && typeof api === 'function' && typeof spawnGroundFx === 'function' && typeof show === 'function', null, { timeout: 120000 }); await pg.waitForTimeout(800);   /* 12 Nov: ready, not a fixed 2.5 s (the BASE control saw 0 badges on a loaded cluster) */
       await pg.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); }); await pg.waitForTimeout(1000);
-      await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'dbf' + Date.now().toString(36), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
+      await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'dbf' + Date.now().toString(36).slice(-7), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
         G.tutStarted = true; G.tutDone = true; document.body.classList.remove('gated'); show('home'); });
       await pg.waitForTimeout(500);
       await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /Skip Tutorial/i.test(x.textContent) && x.offsetParent); if (b) b.click(); });

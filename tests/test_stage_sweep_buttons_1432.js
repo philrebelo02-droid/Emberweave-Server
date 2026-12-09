@@ -23,7 +23,7 @@ let fails=0; const ok=(c,m)=>{ if(c) console.log('  ok   '+m); else { fails++; c
   let browser;
   try{ browser=await chromium.launch({ignoreDefaultArgs:['--mute-audio'],args:['--disable-audio-output']});
     for(const vp of [{w:844,h:390,n:'phoneL'},{w:390,h:844,n:'phoneP'},{w:1024,h:768,n:'tablet'},{w:1400,h:900,n:'desktop'}]){
-      const reg=await (await fetch(base+'/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'sw'+vp.n+Date.now().toString(36).slice(-4),pass:'password1'})})).json();
+      const reg=await (await fetch(base+'/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'sw'+vp.n.slice(0,1)+vp.n.slice(-1)+Date.now().toString(36).slice(-6),pass:'password1'})})).json();
       const ctx=await browser.newContext({viewport:{width:vp.w,height:vp.h},serviceWorkers:'block'}); const page=await ctx.newPage(); const errs=[]; page.on('pageerror',e=>errs.push(e.message));
       await page.addInitScript(()=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){} });
       await page.goto(base+'/play',{waitUntil:'load',timeout:120000});

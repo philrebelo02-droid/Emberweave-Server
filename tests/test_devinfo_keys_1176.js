@@ -34,7 +34,7 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
     if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     /* fixture: a dev account and a player with a ledger and known numbers */
     await start('');
-    const dev = await post('/api/register', { name: 'kbDev', pass: 'password1' }), pl = await post('/api/register', { name: 'StevenFixture', pass: 'password1' });
+    const dev = await post('/api/register', { name: 'kbDev', pass: 'password1' }), pl = await post('/api/register', { name: 'StevenFix', pass: 'password1' });
     await post('/api/ledger', null, pl.token); await post('/api/heartbeat', {}, pl.token).catch(() => {}); await delay(500); await stop();
     { const db = JSON.parse(fs.readFileSync(dbFile, 'utf8')), u = db.users[pl.profile.id];
       Object.assign(u.led, { gems: 23456, gold: 345678, px: 180000, stamItems: 2 }); u.led.camp.cleared = 47; u.lastSeen = Date.now(); u.dust = 512; u.email = 'fixture@example.com';
@@ -64,7 +64,7 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
     const opened = await pg.evaluate(async () => { try { if (typeof _serverAdmin !== 'undefined') _serverAdmin = true; } catch (e) {}
       devTab = 'accounts'; popoutScreen('settings'); await new Promise(r => setTimeout(r, 900));   /* v1379: the old Accounts group = Dev > Players (its own window), Online filter */
       try { devPanelOpen(); } catch (e) {} const f = document.getElementById('dvpFilt'); if (!f) return 'no Players tab (dev panel not shown)'; f.value = 'online'; f.dispatchEvent(new Event('change'));
-      for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 150)); const row = [...document.querySelectorAll('#dvpOv .dvp-prow')].find(x => /StevenFixture/.test(x.textContent)); if (row) { row.click(); return 'ok'; } }
+      for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 150)); const row = [...document.querySelectorAll('#dvpOv .dvp-prow')].find(x => /StevenFix/.test(x.textContent)); if (row) { row.click(); return 'ok'; } }
       return 'fixture row not listed'; });
     ck(opened === 'ok', 'dev panel: Players (Online) lists the fixture player and the popup opens', opened);
     await pg.waitForFunction(() => { const i = document.getElementById('paInfo'); return i && i.querySelectorAll('.pai-sec').length >= 5; }, null, { timeout: 15000 }).catch(() => {});

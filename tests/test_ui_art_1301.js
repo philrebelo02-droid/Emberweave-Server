@@ -25,7 +25,7 @@ const ART = ['forge/forge-bg', 'forge/forge-popup', 'forge/forge-row', 'forge/fo
     await pg.goto(base + '/play', { waitUntil: 'domcontentloaded' });
     await pg.waitForFunction(() => typeof show === 'function' && typeof api === 'function', null, { timeout: 90000 }); await delay(1500);
     await pg.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); }); await delay(600);
-    await pg.evaluate(async () => { const r = await api('/api/register', 'POST', { name: 'art' + Date.now().toString(36), pass: 'password1' }); ACC.token = r.token; ACC.id = r.profile.id; ACC.name = r.profile.name;
+    await pg.evaluate(async () => { const r = await api('/api/register', 'POST', { name: 'art' + Date.now().toString(36).slice(-7), pass: 'password1' }); ACC.token = r.token; ACC.id = r.profile.id; ACC.name = r.profile.name;
       G.tutStarted = true; G.tutDone = true; try { _whatsNewDone = true; } catch (e) {} document.body.classList.remove('gated'); show('home'); });
     await delay(1500);
     const f = await pg.evaluate(async () => {

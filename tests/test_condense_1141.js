@@ -133,7 +133,7 @@ try {
     const js = await get('/hero-profiles.js', { 'accept-encoding': 'br' }), js2 = await get('/assets/anim/tiers_1141.json?v=1158', { 'accept-encoding': 'br' }), sw = await get('/sw.js', { 'accept-encoding': 'gzip' });
     ck('JS and JSON go out compressed with an ETag (hero-profiles.js, tiers_1141.json, sw.js)', js.h['content-encoding'] === 'br' && js2.h['content-encoding'] === 'br' && sw.h['content-encoding'] === 'gzip' && !!js.h.etag && !!js2.h.etag);
     /* v1154: since v1144 (sign-in first) /api/guest refuses a NEW guest (403), so the API check signs up a real account */
-    const guest = await (await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'cnd' + Date.now().toString(36), pass: 'password1' }) })).json();
+    const guest = await (await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'cnd' + Date.now().toString(36).slice(-7), pass: 'password1' }) })).json();
     if (!guest || !guest.token) throw new Error('register gave no token: ' + JSON.stringify(guest).slice(0, 200));
     const gc = await get('/api/glyphs/catalog', { 'accept-encoding': 'br', 'x-token': guest.token }), gp = await get('/api/glyphs/catalog', { 'x-token': guest.token });
     ck('a big API reply (glyph catalog) is compressed and decodes to the same JSON; without Accept-Encoding it is plain', gc.h['content-encoding'] === 'br' && zlib.brotliDecompressSync(gc.b).toString() === gp.b.toString() && !gp.h['content-encoding'] && gp.b.length > 4096,
@@ -158,7 +158,7 @@ try {
       ck('tier pick: 844x390 phone -> phone, 1920x1080 -> high, 1180x820 tablet -> high, deviceMemory 2 -> phone, ew_art_tier=high on a phone -> high', picks.phone === 'phone' && picks.desktop === 'high' && picks.tablet === 'high' && picks.lowmem === 'phone' && picks.override === 'high', JSON.stringify(picks));
       const fightKeys = { a: ['grosk', 'gruel', 'fritz'], f: ['rhukk', 'umbris', 'oakmir'] };
       const enter = async (pg) => { await pg.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); }); await pg.waitForTimeout(900);
-        await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'cnd' + Date.now().toString(36), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id; G.tutStarted = true; G.tutDone = true; document.body.classList.remove('gated'); show('home'); });
+        await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'cnd' + Date.now().toString(36).slice(-7), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id; G.tutStarted = true; G.tutDone = true; document.body.classList.remove('gated'); show('home'); });
         await pg.waitForTimeout(500); };
       const fight = async (pg, seed, drive) => {
         if (drive) {   // stop the real clock BEFORE the fight exists (and let the one frame already queued run out), then drive loop() by hand

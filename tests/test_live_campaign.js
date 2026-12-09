@@ -19,7 +19,7 @@ let pass=0,fail=0; const ck=(n,c,d)=>{ c?(pass++,console.log('  ✓ '+n)):(fail+
   console.log('== v270: the fight the player played IS the fight the server recorded ==');
 
   const r=await pg.evaluate(async()=>{
-    const name=window.__templeTestName||('live'+Date.now().toString(36));
+    const name=window.__templeTestName||('live'+Date.now().toString(36).slice(-6));
     const reg=window.__templeTestName
       ?await api('/api/login','POST',{name,pass:'password1'})
       :await api('/api/register','POST',{name,pass:'password1'});

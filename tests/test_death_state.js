@@ -189,7 +189,7 @@ try {
       pg.on('pageerror', e => errs.push(String(e.message))); pg.on('request', r => { if (/_death\d*_/.test(r.url())) dreq.push(r.url().split('/').pop()); });
       await pg.goto(base + '/play', { waitUntil: 'domcontentloaded' }); await pg.waitForTimeout(2500);
       await pg.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); }); await pg.waitForTimeout(1200);
-      await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'dth' + Date.now().toString(36), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
+      await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'dth' + Date.now().toString(36).slice(-7), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
         G.tutStarted = true; G.tutDone = true; document.body.classList.remove('gated'); show('home'); try { if (SND && SND.out) SND.out.gain.value = 0; } catch (e) {} });
       await pg.waitForTimeout(600);
       await pg.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => /Skip Tutorial/i.test(x.textContent) && x.offsetParent); if (b) b.click(); });

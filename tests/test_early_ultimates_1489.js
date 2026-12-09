@@ -36,7 +36,7 @@ async function specsAt(levels) {   // {level: {hero: spec}} from a real server o
   const stop = async () => { if (child && child.exitCode === null) { const d = new Promise(r => child.once('exit', r)); child.kill(); await d; } };
   try {
     await start(); const acc = {};
-    for (const L of levels) { const r = await (await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'EarlyUlt' + L + 'x' + (Date.now() % 100000), pass: 'Fixture123' }) })).json();
+    for (const L of levels) { const r = await (await fetch(base + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'EU' + L + 'x' + (Date.now() % 100000), pass: 'Fixture123' }) })).json();
       acc[L] = r; await fetch(base + '/api/ledger', { headers: { 'x-token': r.token } }); }
     await delay(800); await stop();
     const db = JSON.parse(fs.readFileSync(dbFile, 'utf8'));

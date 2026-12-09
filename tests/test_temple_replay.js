@@ -23,7 +23,7 @@ async function run(){
   };
   try{
     await start();
-    const name='temple'+Date.now().toString(36);
+    const name='tmpl'+Date.now().toString(36).slice(-6);
     const reg=await (await fetch(base+'/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,pass:'password1'})})).json();
     assert(reg.token,'test account registration');
     await fetch(base+'/api/ledger',{headers:{'x-token':reg.token}});

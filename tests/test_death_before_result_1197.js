@@ -37,7 +37,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     await pg.goto(base + '/play', { waitUntil: 'domcontentloaded' });
     await pg.waitForFunction(() => typeof show === 'function' && typeof api === 'function' && typeof deathPlaying === 'function', null, { timeout: 90000 }); await delay(2000);
     await pg.evaluate(() => { const q = document.querySelector('.splashPlay'); if (q) q.click(); }); await delay(1500);
-    await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'dth' + Date.now().toString(36), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
+    await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'dth' + Date.now().toString(36).slice(-7), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
       G.tutStarted = true; G.tutDone = true; try { document.body.classList.remove('gated'); } catch (e) {} try { authGateRefresh(); } catch (e) {} show('home'); });
     await delay(1500);
     /* one fight: `dies` (the side that loses its last unit) - Tolley as the last enemy, or Hollow as the last ally. opt: noClip / capTest / off */

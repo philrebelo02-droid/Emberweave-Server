@@ -168,7 +168,7 @@ else {
     const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(String(e.message)));
     await pg.goto(base + '/play', { waitUntil: 'domcontentloaded' }); await delay(3500);
     await pg.evaluate(() => { const p = document.querySelector('.splashPlay'); if (p) p.click(); }); await delay(800);
-    await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'skp' + Date.now().toString(36), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
+    await pg.evaluate(async () => { const reg = await api('/api/register', 'POST', { name: 'skp' + Date.now().toString(36).slice(-7), pass: 'password1' }); ACC.token = reg.token; ACC.id = reg.profile.id;
       G.tutStarted = true; G.tutDone = true; try { document.body.classList.remove('gated'); } catch (e) {} show('home'); });
     await delay(1200);
     await pg.evaluate(() => { window.__plays = []; const sp = sfxPlay; sfxPlay = function (n, at, o) { const src = sp.apply(this, arguments); window.__plays.push({ n, at, atk: !!(o && o.atk), fs: !!(o && o.fromStart), src: !!src, stopped: false });

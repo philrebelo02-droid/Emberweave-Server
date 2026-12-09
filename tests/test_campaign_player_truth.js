@@ -12,7 +12,7 @@ async function api(path, method = 'GET', body) {
   return {status: response.status, json: await response.json()};
 }
 async function main() {
-  const name = 'truth' + Date.now().toString(36);
+  const name = 'truth' + Date.now().toString(36).slice(-5);
   const reg = await api('/api/register', 'POST', {name, pass: 'password1'});
   assert.equal(reg.status, 200);
   token = reg.json.token;

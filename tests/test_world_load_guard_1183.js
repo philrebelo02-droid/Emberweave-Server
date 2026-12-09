@@ -70,7 +70,7 @@ async function makeWorld(dir, env) {
   if (!b.ready) { console.log(b.log().slice(-2000)); return null; }
   for (let i = 0; i < 50 && !/Seeded \d+ NPC/.test(b.log()); i++) await sleep(100);   // printed right after the listen line
   ok(/Seeded 5000 NPC/.test(b.log()), (env.DB_STORE ? 'split' : 'one-file') + ': ... and seeds its 5000 NPC cities');
-  for (const n of ['Alder', 'Briar', 'Cinder']) { const r = await post(b.port, '/api/register', { name: n + Math.floor(Math.random() * 1e6), pass: 'password1' }); if (r.status !== 200) console.log('register', r.status, JSON.stringify(r.body).slice(0, 200)); }
+  for (const n of ['Alder', 'Briar', 'Cinder']) { const r = await post(b.port, '/api/register', { name: n + Math.floor(Math.random() * 1e4), pass: 'password1' }); if (r.status !== 200) console.log('register', r.status, JSON.stringify(r.body).slice(0, 200)); }
   await post(b.port, '/api/register', { name: 'LT-' + Math.floor(Math.random() * 1e6), pass: 'password1' });
   await sleep(1500);   // the debounced/full save
   await stop(b); await sleep(300);
