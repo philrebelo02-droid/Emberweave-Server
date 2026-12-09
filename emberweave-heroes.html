@@ -33485,7 +33485,7 @@ function drawMarches(){
    Mines scatter across the 4 regions and refresh every epoch. Send a hero squad to mine one —
    they're "marching" (committed) for travel + gather + travel, so they can't defend the wall or
    join another march until home. Higher-level mines yield more but demand more squad power / level. */
-const MINE_IMGS = { iron:'/assets/img/miscellaneous/mine-iron.png?v=mapnodes1', crystal:'/assets/img/miscellaneous/mine-crystal.png?v=mapnodes1', silver:'/assets/img/miscellaneous/mine-silver.png?v=mapnodes1', coal:'/assets/img/miscellaneous/mine-coal.png?v=mapnodes1' };
+const MINE_IMGS = { iron:'/assets/img/miscellaneous/mine-iron.png?v=mapnodes1', crystal:'/assets/img/miscellaneous/mine-crystal.png?v=mapnodes1', silver:'/assets/img/miscellaneous/mine-silver.png?v=mapnodes1', coal:'/assets/img/miscellaneous/mine-coal.png?v=mapnodes1', all:'/assets/img/miscellaneous/mine-guild.png?v=gmine1' };   /* Phil 8 Dec: 'that guild node is good' - ChatGPT JOB 1208-GUILD-MINE-NODE */
 const MINE_ICONS = { iron:'/assets/img/miscellaneous/mine-icons-iron.png?v=mapnodes1', crystal:'/assets/img/miscellaneous/mine-icons-crystal.png?v=mapnodes1', silver:'/assets/img/miscellaneous/mine-icons-silver.png?v=mapnodes1', coal:'/assets/img/miscellaneous/mine-icons-coal.png?v=mapnodes1' };   // tiny versions for inline resource icons
 const MINE_EPOCH_MS = 8*3600000;        // the field of mines relocates/refreshes every 8 hours
 const MINE_COUNT = 1560;                 // v1392: 360 per home region + 120 wild (server/world-mines.js COUNT)
@@ -33558,7 +33558,7 @@ function drawMines(inner){ if(!inner)return;
     const busy=mineIsActive(m.id);
     const el=document.createElement('div'); el.className='wnode mine'+(busy?' mining':''); el.dataset.mineId=m.id; el.style.left=m.x+'%'; el.style.top=m.y+'%';   // v1227: ON its grid intersection (Phil: "The mines don't go in the squares")
     if(m.res==='all') el.classList.add('gmine');   /* v1510 Guild Quarry mine: gold glow */
-    const img=MINE_IMGS[m.res]||(m.res==='all'?MINE_IMGS.crystal:null); const pic=img?`<img class="wm-mine-spr" src="${img}" alt="" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))" draggable="false">`:`<div style="font-size:20px;filter:drop-shadow(0 1px 3px #000)">${mnResIcon(m.res)}${uiIcon('mode-mine')}</div>`;
+    const img=MINE_IMGS[m.res]||null; const pic=img?`<img class="wm-mine-spr" src="${img}" alt="" style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))" draggable="false">`:`<div style="font-size:20px;filter:drop-shadow(0 1px 3px #000)">${mnResIcon(m.res)}${uiIcon('mode-mine')}</div>`;
     el.innerHTML=`${pic}<div class="wlab"><div class="nl" style="color:${mnResColor(m.res)};font-weight:800">${mnResName(m.res)}</div><div class="nl" style="color:#ffd45e;font-size:9px">${ewT('wmap.lv',{n:m.level})}</div></div>`;
     worldMapTarget(el,mineLabel(m));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); openMineInfo(m); };   /* v1249 (Phil: "When I click a mine i should be able to see how much resources are left"): always the mine's info (with what is left and your miners' state) */
