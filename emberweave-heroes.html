@@ -1013,6 +1013,7 @@
   .wnode.me{z-index:5;} .wnode.me .nl{color:#ffd45e;}
   /* castle sprites sit centered within a single grid square; the name/level labels hang below without shifting the sprite */
   #wzoneInner .gbArea{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#mapCtl #mapEmbassy[hidden]{display:none!important}   /* v1510: the World Map Embassy button is for the leader and officers only */
 #wzoneInner .wnode.gbld{width:var(--wm-hit);height:var(--wm-hit)}
 #wzoneInner .wnode.mine.gmine .wm-mine-spr{filter:drop-shadow(0 0 3px #ffd45e) drop-shadow(0 0 6px rgba(255,212,94,.8)) !important}
 #wzoneInner .wnode.gbld .gb-spr{position:absolute;left:50%;top:50%;transform:translate(-50%,-82%);width:calc(var(--wm-pc)*2.2);height:auto;pointer-events:none}   /* v1510 (Phil 8 Dec: "The other buildings centered"): the drawn building's middle on the square's middle - exact lift per kind from gbSmallFit */
@@ -31696,6 +31697,7 @@ function renderWorldMap(keepView){
     +mapButton('mapSearch','search',ewT('wmap.go_to_coord'),{caption:'X/Y'})
     +mapButton('mapMineFind','mode-mine',ewT('mine.search'))
     +mapButton('mapBookmarks','map-pin',ewT('wmap.bookmarks'))
+    +mapButton('mapEmbassy','rally-flag','Embassy')
     +mapButton('wzOut','minus',langDesc('Zoom out'),{caption:''})
     +mapButton('wzIn','plus',langDesc('Zoom in'),{caption:''});
   mapWrap.appendChild(ctl);
@@ -31723,6 +31725,7 @@ function renderWorldMap(keepView){
   ctl.querySelector('#wzOut').onclick=()=>{ worldZoomTo(worldZoom-WM_ZOOM_STEP); closeCityMenu(); };
   ctl.querySelector('#mapSearch').onclick=openCoordSearch;
   ctl.querySelector('#mapBookmarks').onclick=()=>openMapBookmarks();
+  { const eb=ctl.querySelector('#mapEmbassy'); eb.onclick=openMapEmbassy; gbMapEmbassyBtn(eb); if(ACC.token&&!(GS.guild&&GS.guild.embassy)) guildFetch().then(()=>gbMapEmbassyBtn(eb)).catch(()=>{}); }   /* v1510 (Phil 8 Dec): officers only */
   ctl.querySelector('#mapMineFind').onclick=openMineSearch;   // v1391
   drawMarches();
   head.querySelector('#wbInfo').onclick=openMarchInfo;
@@ -35041,6 +35044,27 @@ function gbBuildingsCard(v){ const can=!!v.canManage, hasEmb=!!v.embassy;
       ${can&&!locked?`<button class="btn sm${b.placed?' secondary':''}" data-gbk="${b.kind}" style="min-height:44px">${b.placed?'Move':'Place'}</button>`:''}</div>`; }).join('');
   return `<div class="panel" style="margin-top:2px"><div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:8px">Guild buildings</div>${rows}${gbQuarryRow(can,v.quarry)}
     ${can?'':'<div style="font-size:10px;color:#6f7d90;text-align:center">The leader and officers place guild buildings.</div>'}</div>`; }
+/* v1510 (Phil 8 Dec: "There needs to be an embassy button in world map for officers, it only appears for officers. They click this and it gives
+   them a pop out if they wanna move a building"): the World Map "Embassy" button - leader and officers of a guild level 4+ only. */
+function gbMapEmbassyOk(){ const g=(typeof GS!=='undefined')&&GS.guild; return !!(g&&gbCanPlace()&&(g.level|0)>=4); }
+function gbMapEmbassyBtn(eb){ if(!eb||!eb.isConnected) return; eb.hidden=!gbMapEmbassyOk(); }
+function openMapEmbassy(){ if(!gbMapEmbassyOk()||state!=='world') return;
+  closeCityMenu(); gbSyncFromGuild();
+  const s=modalShell(), opener=document.getElementById('mapEmbassy');
+  s.ov.id='wmEmbassy'; s.ov.setAttribute('role','dialog'); s.ov.setAttribute('aria-modal','true'); s.ov.setAttribute('aria-label','Embassy');
+  const dismiss=()=>{ s.close(); if(opener?.isConnected) opener.focus({preventScroll:true}); };
+  const closeButton=s.ov.querySelector('button'); closeButton.setAttribute('aria-label',ewT('common.close')); closeButton.onclick=dismiss;
+  s.ov.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();dismiss();} });
+  const mine=gbMine(), hasEmb=mine.some(b=>b.kind==='embassy'), emb=mine.find(b=>b.kind==='embassy');
+  const ART={technology:'guild-technology',bloodbanner:'bloodbanner-hall',infirmary:'guild-infirmary',quarry:'guild-quarry',storehouse:'guild-storehouse'};
+  const rows=GB_KINDS.map(([k])=>{ const b=mine.find(x=>x.kind===k), locked=k!=='embassy'&&!hasEmb;
+    return `<div style="display:flex;align-items:center;gap:10px;background:#0f1420;border:1px solid #1e2740;border-radius:10px;padding:7px 10px;margin-bottom:6px">
+      <img src="${gbArt({kind:k,level:(b&&b.level)||1,art:ART[k]})}" alt="" style="width:32px;height:52px;object-fit:contain">
+      <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:13px">${escapeHTML(gbName(k))}${b?' · Lv '+(b.level||1):''}</div><div style="font-size:10px;color:#8b98a9">${b?'Placed':(locked?'Place the Embassy first':'Not placed')}</div></div>
+      ${locked?'':`<button class="btn sm${b?' secondary':''}" data-gbmk="${k}" style="min-height:40px">${b?'Move':'Place'}</button>`}</div>`; }).join('');
+  s.body.innerHTML=`<h3 style="margin:0 36px 4px 0">Embassy</h3><div style="font-size:11px;color:#8b98a9;margin-bottom:8px">${emb?'Guild area: '+emb.r+' squares out. ':''}Place or move your guild buildings.</div>${rows}`;
+  s.body.querySelectorAll('[data-gbmk]').forEach(btn=>btn.onclick=()=>{ s.close(); gbEnterPlace(btn.dataset.gbmk); });
+  closeButton.focus({preventScroll:true}); }
 async function gbGuardSend(){ const v=GS.guild&&GS.guild.embassy, e=v&&v.buildings.find(b=>b.kind==='embassy'&&b.placed); if(!e) return;
   openMarchSelect('embassy',{id:'emb:'+GS.guild.id,name:'Embassy',x:e.x,y:e.y,real:true,ally:true}); }
 async function gbUpgradeEmbassy(el){ try{ const d=await api('/api/guild/embassy/upgrade','POST',{});
