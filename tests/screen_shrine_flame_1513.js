@@ -46,7 +46,7 @@ const tap=async(pg,S,sel)=>{ if(S.touch) await pg.tap(sel); else await pg.click(
           return {tx:SL.txt('#wsFlPanel'), rows:[...o.querySelectorAll('[data-wsfl]')].map(r=>r.innerText.replace(/\s+/g,' ').trim()), full:o.querySelectorAll('.wsFlSlot.wsFlFull').length, slots:o.querySelectorAll('.wsFlSlot').length,
             mine:(o.querySelector('[data-wsflmine]')||{}).dataset?.wsflmine, inView:SL.inView('#wsFlPanel'), rowsFront:[...o.querySelectorAll('[data-wsfl]')].every(r=>SL.front(r))}; });
         const n=S===SIZES[0]?3:2;
-        C.ok(p&&p.rows.length===n&&p.full===n&&p.slots===10&&p.mine==='home'&&/Enemy flames you hold \(\d\/10\)/.test(p.tx)&&p.rows.every(r=>/Home in \d+ d \d+ h/.test(r)&&/Tears of Blood an hour/.test(r)),
+        C.ok(p&&p.rows.length===n&&p.full===n&&p.slots===10&&p.mine==='home'&&/Enemy flames you hold \(\d\/10\)/.test(p.tx)&&p.rows.every(r=>/Home in (\d+ d \d+ h|\d+ h \d+ min)/.test(r)&&/Tears of Blood an hour/.test(r)),
           size+' tapping it opens the flame panel: your flame is home, '+n+' enemy flames (name, time home, Tears an hour), '+n+' of 10 slots',p);
         C.ok(p&&p.inView&&p.rowsFront,size+' the panel is on screen and every name can be tapped',p&&{inView:p.inView,front:p.rowsFront});
         C.ok(p&&/Grimfang|Ashen Vow/.test(p.tx)&&/on each wall hit: 20%/.test(p.tx),size+' the names and your 20% steal chance (Flame Thief 3/5) show',p&&p.tx);

@@ -42,5 +42,5 @@ ok(fs.existsSync(path.join(root,'assets','img','ui','enemies-tears-64.png')),'th
 // 5. players see what the Shrine paid them
 ok(/tears:march\.tears\|\|0,goldenHaul:!!march\.goldenHaul,harvestMoon:!!march\.harvestMoon/.test(srv),'a mine haul reply says the Tears, Golden Haul and Harvest Moon it paid');
 ok((html.match(/\+wsHaulExtras\(r\)\)/g)||[]).length===2,'both mine reports show the Shrine extras (Tears, credentials, double hauls)');
-ok(/\+tearsL\+recap\+atks/.test(html)&&/Tears of Blood for the War Shrine/.test(html),'a castle fight result shows the Tears of Blood it paid');
+ok(/\+tearsL\+(flameL\+)?recap\+atks/.test(html)&&/Tears of Blood for the War Shrine/.test(html),'a castle fight result shows the Tears of Blood it paid');
 console.log(P+' checks passed');
