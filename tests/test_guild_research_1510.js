@@ -99,7 +99,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
     const spec=gp=>({key:'vael',level:60,stars:3,pips:0,ref:0,glyphRank:6,tt:{},ex:{techCrit:0,techCritRes:0,techHeal:0,equip:{}},fAtk:40,fHp:300,fApow:20,techArmor:60,techMr:40,techHeal:0,apMul:1,skillLv:[10,10,10,10],gearSkill:null,templeBonuses:null,...(gp?{guildPct:gp}:{})});
     const [a]=JSON.parse(JSON.stringify(host.snapFromSpecs([spec(null)]))), [b]=JSON.parse(JSON.stringify(host.snapFromSpecs([spec({hp:3,atk:3,ap:3,armor:3,mr:3})])));
     const near=(x,y)=>Math.abs(x/y-1.03)<0.002;
-    ok(near(b.maxHp,a.maxHp)&&near(b.dmg,a.dmg)&&near(b.armorRating,a.armorRating)&&near(b.mrRating,a.mrRating)&&(a.apow===0||Math.abs(b.apow/a.apow-1.03)<0.02),
+    ok(near(b.maxHp,a.maxHp)&&near(b.dmg,a.dmg)&&near(b.armorRating,a.armorRating)&&near(b.mrRating,a.mrRating)&&b.apow===Math.round(a.apow*1.03),
       'a +3 % Bloodbanner spec gives 3 % more health, attack, ability power, armor and magic resistance in the fight',{a:[a.maxHp,a.dmg,a.apow,a.armorRating,a.mrRating],b:[b.maxHp,b.dmg,b.apow,b.armorRating,b.mrRating]}); }
 
   // 4. where the hooks sit
