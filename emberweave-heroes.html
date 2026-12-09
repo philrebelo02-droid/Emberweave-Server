@@ -35898,7 +35898,11 @@ function glyphV2Tab(key){
   const head=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <b>${ewT('hero.glyph_ascension')}</b>
       <span class="pill" style="color:${qc};border:1px solid ${qc}">${maxed?uiIcon('star-filled')+' '+ewT('hero.fully_ascended'):ewT('hero.glyph_step',{q,n:idx+1,max:cat.ladder.length})}</span></div>`;
-  if(maxed) return `<div class="panel">${head}<div style="text-align:center;color:${qc};font-weight:800;padding:16px">${uiIcon('star-filled')} ${ewT('hero.all_ascended')}</div></div>`;
+  /* Phil 8 Dec: 'show the completed glyphs here instead of the completed glyphs prompt' - a fully ascended hero shows its six finished top-tier glyphs */
+  if(maxed){ const done=cat.slots.map((slotName,i)=>{ const so=b.slots&&b.slots[i]; const art=so?g2art('finished',so.quality,g2slotOfFam(so.family),126):g2art('finished',q0,slotName,126);
+      const tip=so?escapeHTML(langDesc(so.name))+' — '+escapeHTML((so.stats||[]).map(glyphStatText).join(' · ')):escapeHTML(q);
+      return `<div class="g2done" style="padding:2px;text-align:center;cursor:${so?'pointer':'default'}" ${so?`ondblclick="g2info(${i})"`:''} title="${tip}"><div style="height:130px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 8px ${qc}66)">${art}</div></div>`; }).join('');
+    return `<div class="panel">${head}<div class="hd-armorgrid" style="grid-template-columns:repeat(3,1fr);gap:6px">${done}</div></div>`; }
   // ---- GLYPH ANCESTRY pop-out (27 Aug, Phil's mock): a REAL tree — the finished glyph's art on
   //      top, glowing curved connectors, predecessor glyphs as tappable nodes, fragments as
   //      circular leaves with have/need pills. Allocation is a UI-only plan. ----
