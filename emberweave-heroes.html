@@ -31195,7 +31195,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div><div class="nl wmWarT" hidden></div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl wmWarT" hidden></div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
