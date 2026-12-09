@@ -574,6 +574,7 @@ const EXACT=[
   ["research_busy","Another research is already running here."],
   ["research_max","This research is at its highest level. Upgrade the building first."],
   ["not_enough_guild_points","Not enough guild points."],
+  ["guild_points_full","Your guild points are full. Spend some on research first."],   // v1513 (Phil 9 Dec): a full level-10 pool
   ["no_research_running_here","No research is running here."],
   ["already_helped_today","You already helped today."],
   ["embassy_guild_level","The Embassy cannot pass the guild level. Level the guild up first."],

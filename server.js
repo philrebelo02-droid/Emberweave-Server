@@ -1506,9 +1506,8 @@ function gCapOf(g){ return Math.min(65, 30+((g.level||1)-1)*5); }
 /* v1508 (Phil 7 Dec 18:45: "I want the cooldown after you unlock 8 to be 4 months, and the cooldown after you unlock 9 to be 6 months"):
    a guild that reaches level 8 waits 120 days before level 9 can come, and one at level 9 waits 180 days before level 10. g.levelAt is
    stamped when a level is reached; a guild already at 8/9 without a stamp starts its wait the first time it is checked. */
-const GUILD_LV_WAIT_MS=Object.freeze({8:120*864e5, 9:180*864e5});
-function guildLvReady(g,now){ const w=GUILD_LV_WAIT_MS[g.level||1]; if(!w) return true; now=now||Date.now(); if(!(+g.levelAt>0)) g.levelAt=now; return now-g.levelAt>=w; }
-function guildLvReadyAt(g){ const w=GUILD_LV_WAIT_MS[g.level||1]; return (w&&+g.levelAt>0)?g.levelAt+w:null; }   /* = the guild routes' gCap (GBASE 30, GPER 5, GMAXCAP 65 - v1508) */
+const GUILD_LV_WAIT_MS=GUILD_BLD.GUILD_LV_WAIT_MS;   /* v1513: the level rules live in server/guild-buildings.js (one copy) - 8:120 days, 9:180 days */
+const guildLvReady=GUILD_BLD.guildLvReady, guildLvReadyAt=GUILD_BLD.guildLvReadyAt;   /* = the guild routes' gCap (GBASE 30, GPER 5, GMAXCAP 65 - v1508) */
 /* Skyfall: every finished tournament's result (kept forever, v800) plus the matches already decided in the current bracket */
 let _bbSky=null;
 function bbSkyfallTally(){ if(_bbSky&&Date.now()-_bbSky.t<1000) return _bbSky.v; const v={}, T=DB.tournaments||{};
@@ -3245,9 +3244,8 @@ function seasonGuildReward(g,job){
   if(!g)return null;
   const next={...g},base=SKYFALL_SEASON_REWARDS.PLACES[job.place];
   next.level=Math.max(1,next.level|0);
-  next.exp=(next.exp|0)+base.guildExp;
-  while(next.level<7&&next.exp>=1000*next.level){next.exp-=1000*next.level;next.level++;}
-  if(next.level>=7)next.exp=0;
+  next.log=Array.isArray(g.log)?g.log.slice():[];   /* the level-up log line goes on the copy, not the live guild */
+  GUILD_BLD.addGuildPoints(next,base.guildExp,Date.now());   /* v1513: the same guild points rule as contributions (it used to reset the pool to 0 from level 7) */
   if(job.place==='champion')next.skyfallChampionUntil=job.endedAt+SKYFALL_SEASON_REWARDS.TERM_MS;
   return next;
 }
@@ -13173,7 +13171,7 @@ async function api(req,res,url){
     DB.wars = DB.wars || {};
     const GBASE=30,GPER=5,GMAXCAP=65,GMAXLVL=10;   /* v1508 (Phil 7 Dec 2026: "8 is now the max at 65 players"; was 7 at 60) + Phil 7 Dec 18:40: "raise to 10, at 9 and 10 it stays at 65 members but it unlocks higher embassy levels" / "Raise it" */
     const gCap = g => Math.min(GMAXCAP, GBASE+((g.level||1)-1)*GPER);
-    const gExpNeed = lvl => 1000*lvl;
+    const gExpNeed = lvl => GUILD_BLD.guildLevelCost(lvl);   /* v1513 (Phil 9 Dec 'reduce ... By about 30%'): 700 x level, was 1000 x level */
     const findGuild = id => (typeof id==='string' && Object.prototype.hasOwnProperty.call(DB.guilds, id)) ? DB.guilds[id] : null;
     const myGuild = () => me.guildId ? findGuild(me.guildId) : null;
     const nameOf = id => { const u=DB.users[id]; return u?u.name:'—'; };
@@ -13234,7 +13232,7 @@ async function api(req,res,url){
       const myPerms = guildPermsOf(g,me.id);
       return { id:g.id, name:g.name, banner:g.banner||null,   /* v769 */
         levelReadyAt: guildLvReadyAt(g),   /* v1508: the level 8/9 wait (120 / 180 days) */
-        level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1),
+        level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g.level||1),   /* v1513: at level 10 the guild points bar is N / 12,600 */
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
         ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallChampionUntil:+g.skyfallChampionUntil>Date.now()?+g.skyfallChampionUntil:0}:{}),
         rallyEnabled:WORLD_RALLY_ENABLED,rallyBadge:rallyBadge(me,Date.now()),
@@ -13660,7 +13658,8 @@ async function api(req,res,url){
         const _dk=nyDayKey();   /* v1003 (Guild audit #15) */
         if(!du.guildContrib || du.guildContrib.day!==_dk) du.guildContrib={day:_dk,n:0};
         if(du.guildContrib.n>=GUILD_CONTRIB_DAILY) return { ok:false, capped:true, guild:guildView(gg) };
-        if((gg.level||1)>=GMAXLVL) return {ok:false,error:'Your guild is at max level.'};
+        /* v1513 (Phil 9 Dec 'After 10, points continue'): level 10 keeps taking contributions; only a full level-10 pool refuses, before any spend */
+        if(GUILD_BLD.guildPointsMax(gg.level||1) && (+gg.exp||0)>=GUILD_BLD.guildPointsMax(gg.level||1)) return {ok:false,error:'Your guild points are full. Spend some on research first.'};
         const led=ensureLedger(du), offers=guildOffers(du,gg.level||1);
         /* v1508: the player picks one of the 3 offers (slot + round from /api/guild/mine). A changed round (another device, a level-up
            that dropped gold) answers with the current offers and nothing spent. */
@@ -13679,10 +13678,7 @@ async function api(req,res,url){
         /* v1210 (22 Oct 2026, Phil: "Yes make it"): Envoy's Favor is real. The Embassy promised +5% contribution exp per guild
            level (client embassyContribMul) but the server always added a flat 100 (ChatGPT's second-pass audit). Same formula
            and level as the client shows; like War Spoils (server 8699) it counts from guild level 1. */
-        gg.exp=(gg.exp||0)+o.exp;   /* v1508: the offer's exp (gold 100 / minerals 150 / diamonds 250, x Envoy's Favor, the same formula as v1210) */
-        while((gg.level||1)<GMAXLVL && gg.exp>=gExpNeed(gg.level||1) && guildLvReady(gg)){ gg.exp-=gExpNeed(gg.level||1); gg.level=(gg.level||1)+1; gg.levelAt=Date.now();
-          gg.log=gg.log||[]; gg.log.push({sys:1,tx:'The guild reached Level '+gg.level+'!',t:Date.now()}); guildLogCap(gg); }
-        if((gg.level||1)>=GMAXLVL) gg.exp=0;
+        GUILD_BLD.addGuildPoints(gg,o.exp,Date.now());   /* v1508: the offer's exp (gold 100 / minerals 150 / diamonds 250, x Envoy's Favor, the same formula as v1210); v1513: the level-ups (700 x level) and the level-10 max live in addGuildPoints - no reset to 0 at level 10 */
         return { ok:true, guild:guildView(gg), ledger:ledgerView(du), contrib:guildOffers(du,gg.level||1), gave:o, res:Object.assign({},(ensureAcad(du).res||{})) };
       },{fields:['guilds']});
       return send(res, out&&out.storageFailed?503:((out&&(out.ok||out.capped))?200:400), out); }
@@ -13795,8 +13791,7 @@ async function api(req,res,url){
         r.hp=Math.max(0, r.hp-dmg); r.contrib[du.id]=(r.contrib[du.id]||0)+dmg;
         let killed=false, reward=null;
         if(r.hp<=0){ killed=true; const lv=r.level;
-          gg.exp=(gg.exp||0)+250; while((gg.level||1)<GMAXLVL && gg.exp>=gExpNeed(gg.level||1) && guildLvReady(gg)){ gg.exp-=gExpNeed(gg.level||1); gg.level=(gg.level||1)+1; gg.levelAt=Date.now(); gg.log=gg.log||[]; gg.log.push({sys:1,tx:'The guild reached Level '+gg.level+'!',t:Date.now()}); guildLogCap(gg); }
-          if((gg.level||1)>=GMAXLVL) gg.exp=0;
+          GUILD_BLD.addGuildPoints(gg,250,Date.now());   /* v1513: +250 guild points; level 10 keeps them (Phil 9 Dec 'After 10, points continue') */
           r.level=lv+1; r.max=bossMax(r.level); r.hp=r.max; r.kills=(r.kills||0)+1; r.contrib={}; r.killDay=nyDayKey();   /* v1447: the next boss arrives at the daily reset (Magic Rush: one stage a day) */
           gg.log=gg.log||[]; gg.log.push({sys:1,tx:du.name+' landed the killing blow on '+raidBossFor(lv).name+' (Tier '+lv+')!',t:Date.now()}); if(gg.log.length>100)gg.log=gg.log.slice(-100);
           /* v1445 (Phil 24 Nov: "When you kill a boss it shouldnt say no damage"): the killing assault is paid for the damage it dealt

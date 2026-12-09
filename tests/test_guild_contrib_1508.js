@@ -82,7 +82,9 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   await edit(db=>{db.guilds.gc.levelAt=Date.now()-181*DAY;});
   g=(await give('w5')).guild; ok(g.level===10&&g.levelReadyAt==null,'after 6 months it reaches 10, the max (no further wait)');
   const r10=(await req('/api/guild/mine',a)).contrib[0], capped10=await req('/api/guild/contribute',a,{slot:r10.slot,round:r10.round,requestId:'w6'});
-  ok(!capped10.ok&&/max level/.test(capped10.error||''),'level 10 is the max: contributing is refused');
+  ok(!capped10.ok&&/guild points are full/.test(capped10.error||''),'v1513: level 10 with a full guild points pool (12,600) refuses the contribution');
+  await edit(db=>{db.guilds.gc.exp=0;});
+  g=(await give('w7')).guild; ok(g.level===10&&g.exp>0&&g.expMax===12600,'v1513 (Phil 9 Dec "After 10, points continue"): level 10 keeps taking contributions, bar N / 12,600');
   { const HP=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'); ok(/function guildWaitTxt\(\)/.test(HP)&&/guildWaitTxt\(\)/.test(HP.slice(HP.indexOf('function renderGuildContribute'))),'page: the guild level bar shows the wait countdown'); }
   await stop(); console.log('\ntest_guild_contrib_1508: '+P+' passed, 0 failed');
 })().catch(async e=>{console.error('FAIL',e.message,log.slice(-600));await stop();process.exit(1);});
