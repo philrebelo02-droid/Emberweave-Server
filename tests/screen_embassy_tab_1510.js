@@ -31,6 +31,10 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
     [['Ironbloods',186000,true],['Moonhunter',142500,false]].forEach(([nm,pw,arr],i)=>{ const id='screens-1510-e'+i, u=JSON.parse(JSON.stringify(me));
       Object.assign(u,{id,name:nm,created:now-5000,guildId:GID,worldLocation:HB.at(3+i,-4),worldCityMarches:[]}); db.users[id]=u; db.byName[nm.toLowerCase()]=id; members.push(id); guard(u,'gm'+i,pw,arr); });
     me.guildId=GID; me.worldLocation=HB.at(0,-5); guard(me,'gmme',214300,true);
+    { /* v1510: a guard team on the Infirmary + build points on two small buildings (each small building levels up like the Embassy) */
+      const iu=db.users['screens-1510-e0'], inf=g.buildings.infirmary; g.buildings.infirmary.build=42000; g.buildings.storehouse.build=8500;
+      iu.worldCityMarches.push({id:'gminf',kind:'embassy',bkind:'infirmary',gid:GID,heroIds:[],depart:now-3*H1,arriveAt:now-2*H1,homeAt:now+1e12,resolved:false,target:{x:inf.x,y:inf.y}});
+      g.bldGarrison={infirmary:[{marchId:'gminf',uid:iu.id,name:iu.name,heroIds:[],power:158000,arriveAt:now-2*H1,lastAt:now-2*H1}]}; }
     db.guilds={[GID]:g}; fs.writeFileSync(file,JSON.stringify(db));
     C.ok(g.embassyGarrison.length===3,'setup: '+GNAME+' guild Lv6, Embassy Lv3 with 3 guard teams, 5 small buildings'); }
   const s=await H.server(file); let pg=null;
@@ -59,11 +63,14 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       // v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings")
       const subs=await pg.evaluate(()=>[...document.querySelectorAll('[data-gbsub]')].map(b=>b.dataset.gbsub));
       C.ok(['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].every(k=>subs.includes(k)),S.tag+' Embassy has a tab for each small building',subs);
-      for(const k of ['technology','bloodbanner','quarry']){
+      for(const k of ['technology','bloodbanner','infirmary','quarry','storehouse']){
         await pg.evaluate(k=>{ document.querySelector('[data-gbsub="'+k+'"]').click(); },k); await H.wait(600);
         await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); if(b) b.scrollTop=0; const t=document.querySelector('[data-gbsub]'); if(t) t.scrollIntoView({block:'start'}); });
         const pv=await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); return {tx:b.innerText, btnMax:Math.max(0,...[...b.querySelectorAll('button:not([data-gbsub])')].map(x=>x.getBoundingClientRect().width/b.getBoundingClientRect().width))}; });
-        C.ok((k==='quarry'?/Quarry · Lv 1/.test(pv.tx)&&/mining \+4%/.test(pv.tx)
+        const guards=/Guards \d+\/\d+/.test(pv.tx)&&/Next: Lv 2/.test(pv.tx)&&/Upgrade/.test(pv.tx)&&/Send a team/.test(pv.tx);   /* v1510: every small building has guards + its upgrade */
+        C.ok(guards&&(k==='quarry'?/Quarry · Lv 1/.test(pv.tx)&&/mining \+4%/.test(pv.tx)&&/mine 4% faster/.test(pv.tx)
+          :k==='infirmary'?/Infirmary · Lv 1/.test(pv.tx)&&/heal 3% of their max HP an hour/.test(pv.tx)&&/Only teams at full health/.test(pv.tx)&&/Ironbloods/.test(pv.tx)&&/Guards 1\/4/.test(pv.tx)
+          :k==='storehouse'?/Storehouse · Lv 1/.test(pv.tx)&&/5% of each mineral is safe from plunder/.test(pv.tx)&&/Guards 0\/4/.test(pv.tx)
           :k==='technology'?/Technology · Lv 1/.test(pv.tx)&&/Researching: March Speed Lv 1/.test(pv.tx)&&/Academy Speed -2%/.test(pv.tx)&&/Guild points: 120k/.test(pv.tx)&&/Help/.test(pv.tx)
           :/Bloodbanner · Lv 1/.test(pv.tx)&&/Health \+1\.5%/.test(pv.tx)&&/Attack Damage \+0%/.test(pv.tx)&&/No research running/.test(pv.tx)&&/Start/.test(pv.tx))
           &&!/coming update/.test(pv.tx)&&pv.btnMax<=0.6,S.tag+' the '+k+' tab shows that building, what it does and its button',pv.tx.slice(0,240));
