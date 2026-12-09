@@ -33,7 +33,7 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
     CASTLES.forEach(([nm,gid,dx,dy],i)=>{ const id='screens-1513-gb'+i, u=JSON.parse(JSON.stringify(me));
       Object.assign(u,{id,name:nm,created:Date.now()-5000,worldLocation:HB.at(dx,dy)}); delete u.guildId; if(gid){ u.guildId=gid; mem[gid].push(id); }
       db.users[id]=u; db.byName[nm.toLowerCase()]=id; });
-    me.guildId=GA; me.worldLocation=HB.at(0,6);
+    me.guildId=GA; me.worldLocation=HB.at(0,0);
     const mk=(id,name,tag,banner)=>({id,name,tag,leader:mem[id][0],members:mem[id],level:5,xp:0,created:Date.now()-86400000,banner,
       ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{},log:[]});
     db.guilds={[GA]:mk(GA,'Emberguard','EMB',BAN_A),[GB_]:mk(GB_,'Ashfang','ASH',BAN_B)};
@@ -48,6 +48,11 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       await pg.evaluate(async()=>{ if(typeof guildFetch==='function') await guildFetch(); });
       await openWorld(pg,S);
       await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y),[mid.x,mid.y]); await H.wait(2500);
+      /* close zoom with the castle labels showing (the close level fits about this many squares across) */
+      await pg.evaluate(([x,y,n])=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z), sq=GEO.CELL/100*WORLD_W;
+        worldZoom=Math.max(b.min,Math.min(b.max,z.clientWidth/(n*sq))); applyWorldZoom();
+        z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[mid.x,mid.y,k==='full'?16:11]);
+      await H.wait(2500);
       await pg.waitForFunction(n=>[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&/^screens-1513-gb/.test(e._wmCity.id)).length>=n,CASTLES.length,{timeout:40000}).catch(()=>{});
       if(k==='phone'){ const rows=await pg.evaluate(()=>REAL_CITIES.filter(c=>/^screens-1513-gb/.test(c.id)).map(c=>({n:c.name,b:c.guildBanner})));
         C.ok(rows.length===CASTLES.length&&rows.every(r=>{ const want=CASTLES.find(c=>c[0]===r.n); return want[1]?(r.b&&r.b.shape===(want[1]===GA?BAN_A:BAN_B).shape&&r.b.emblem===(want[1]===GA?BAN_A:BAN_B).emblem):r.b===null; }),
@@ -66,7 +71,8 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
             sharp:ban?getComputedStyle(ban).filter==='none'&&!/blur/.test(getComputedStyle(lab).filter||''):null, onScreen:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; };
         const others=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&/^screens-1513-gb/.test(e._wmCity.id)).map(e=>one(e,e._wmCity.name));
         const me=document.querySelector('#wzoneInner .wnode.city.me');
-        return {zoom, others, me:me?one(me,'(you)'):null}; });
+        return {zoom, nolab:document.getElementById('wzoneInner').classList.contains('wm-nolab'), lab:getComputedStyle(document.getElementById('wzoneInner')).getPropertyValue('--wm-lab'), others, me:me?one(me,'(you)'):null}; });
+      C.ok(!v.nolab,S.tag+' the castle labels show at this zoom',{zoom:v.zoom,lab:v.lab});
       const want=n=>CASTLES.find(c=>c[0]===n)[1];
       const guilded=v.others.filter(o=>want(o.name)), guildless=v.others.filter(o=>!want(o.name));
       C.ok(guilded.length===4&&guilded.every(o=>o.banner),S.tag+' every guild castle shows its banner on the level line',guilded.map(o=>[o.name,o.banner]));
