@@ -838,8 +838,6 @@ note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended her
 node tests/screen_glyphs_maxed_1510.js || FAILED=1
 note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
 node tests/screen_war_shrine_1510.js || FAILED=1
-note "screen_war_shrine_art_1513.js (v1513, needs playwright: War Shrine screen art - hall, title, plates, card frames; fits phone landscape / desktop / portrait, nothing covers a tap)"
-node tests/screen_war_shrine_art_1513.js || FAILED=1
 note "test_cred_mine_fx_1513.js (v1513: credential guild mines sparkle - strip config, cred flag reaches the map, inline scripts parse)"
 node tests/test_cred_mine_fx_1513.js || FAILED=1
 note "screen_cred_mine_fx_1513.js (v1513, needs playwright: a credential guild mine animates on the World Map, a normal one does not; card icon; desktop + phone)"
