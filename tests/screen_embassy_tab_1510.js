@@ -1,0 +1,62 @@
+'use strict';
+/* v1510 (Phil 8 Dec 2026: "fix ingame embassy tab to show everything we put in" / "Make it so the officers have to upgrade it in guild tabs
+   embassy"): Guild Hall > Embassy tab with an Embassy at level 3, 3 guard teams (one yours, one on the way), build points and credentials part
+   way to level 4, the 6 guild buildings and the Quarry. The leader sees the Upgrade button; full screen + phone, sharp shots (SHOT64). */
+const fs=require('fs');
+const H=require('./helpers/screens-lockdown.js');
+const LOC=require('../server/world-location.js'), GB=require('../server/guild-buildings.js');
+const TEST='screen_embassy_tab_1510.js', C=H.checker(TEST), shot=H.shooter(TEST);
+const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
+const GID='g-screens-1510-embtab', GNAME='Emberguard';
+const BLD={embassy:[0,0],technology:[-4,0],bloodbanner:[-2,0],infirmary:[2,0],quarry:[4,0],storehouse:[0,3]};
+function hub(){ const cells=LOC.REALM.zoneCells('crystor');
+  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
+  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;
+    for(let dy=-8;dy<=8&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
+    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
+  throw Error('no open hub'); }
+
+(async()=>{
+  const {file}=H.seedDB(HEROES,u=>{ u.led.gold=100000; });
+  const HB=hub(), now=Date.now(), H1=3600000;
+  { const db=JSON.parse(fs.readFileSync(file,'utf8')), me=db.users[H.UID], members=[H.UID];
+    const g={id:GID,name:GNAME,tag:'EMB',leader:H.UID,members,level:6,xp:0,created:now-86400000,ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{},log:[],credentials:4200};
+    for(const [k,[dx,dy]] of Object.entries(BLD)){ const p=HB.at(dx,dy); GB.place(g,k,p.x,p.y,H.UID,now-9*86400000); }
+    Object.assign(g.buildings.embassy,{level:3,build:455000,upAt:now-20*86400000});
+    g.embassyGarrison=[];
+    const guard=(u,id,power,arrived)=>{ u.worldCityMarches=(u.worldCityMarches||[]).concat([{id,kind:'embassy',gid:GID,heroIds:[],depart:now-2*H1,arriveAt:arrived?now-H1:now+40*60000,homeAt:now+1e12,resolved:false,
+        target:{x:g.buildings.embassy.x,y:g.buildings.embassy.y}}]);
+      g.embassyGarrison.push({marchId:id,uid:u.id,name:u.name,heroIds:[],power,arriveAt:arrived?now-H1:now+40*60000,lastAt:now-H1}); };
+    [['Ironbloods',186000,true],['Moonhunter',142500,false]].forEach(([nm,pw,arr],i)=>{ const id='screens-1510-e'+i, u=JSON.parse(JSON.stringify(me));
+      Object.assign(u,{id,name:nm,created:now-5000,guildId:GID,worldLocation:HB.at(3+i,-4),worldCityMarches:[]}); db.users[id]=u; db.byName[nm.toLowerCase()]=id; members.push(id); guard(u,'gm'+i,pw,arr); });
+    me.guildId=GID; me.worldLocation=HB.at(0,-5); guard(me,'gmme',214300,true);
+    db.guilds={[GID]:g}; fs.writeFileSync(file,JSON.stringify(db));
+    C.ok(g.embassyGarrison.length===3,'setup: '+GNAME+' guild Lv6, Embassy Lv3 with 3 guard teams, 5 small buildings'); }
+  const s=await H.server(file); let pg=null;
+  try{
+    for(const k of ['full','phone']){ const S=H.SIZES[k];
+      pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,dpr:2});
+      await H.prep(pg);
+      await pg.evaluate(async()=>{ if(typeof guildFetch==='function') await guildFetch(); guildTab='embassy'; show('guild'); });
+      await pg.waitForFunction(()=>!!document.getElementById('gbGuard'),null,{timeout:30000}).catch(()=>{});
+      await pg.waitForFunction(()=>[...document.querySelectorAll('#gTabBody img')].every(i=>i.complete),null,{timeout:20000}).catch(()=>{});
+      await H.wait(1200);
+      const v=await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'), tx=b?b.innerText:'';
+        return {tx, guard:!!document.getElementById('gbGuard'), up:(document.getElementById('gbUpgrade')||{}).textContent||'', recall:document.querySelectorAll('[data-gbrecall]').length,
+          art:[...b.querySelectorAll('img')].map(i=>(i.getAttribute('src')||'').replace(/^.*\//,'')) }; });
+      C.ok(/Embassy · Lv 3/.test(v.tx)&&/Guild area: 20 squares out/.test(v.tx)&&/3\/10/.test(v.tx),S.tag+' the tab shows Embassy Lv 3, guild area 20 squares, guards 3/10',v.tx.slice(0,300));
+      C.ok(v.art.includes('embassy_lv3.png'),S.tag+' the Embassy picture is its level-3 look',v.art);
+      C.ok(/Ironbloods/.test(v.tx)&&/on the way/.test(v.tx)&&v.recall===1,S.tag+' the guard teams are listed (power, +/h, on the way); you can recall your own',{recall:v.recall});
+      C.ok(/Build points/.test(v.tx)&&/700,000/.test(v.tx)&&/Diplomatic Credentials/.test(v.tx)&&/6,900/.test(v.tx),S.tag+' build points and credentials toward level 4 (700,000 / 6,900)');
+      C.ok(/Needs more build points/.test(v.up),S.tag+' the leader sees the Upgrade button, saying why it is not ready',v.up);
+      C.ok(['Technology','Bloodbanner','Infirmary','Quarry','Storehouse'].every(n=>v.tx.includes(n))&&/Quarry · Lv 1/.test(v.tx)&&/Guild level perks/.test(v.tx),S.tag+' the 6 guild buildings, the Quarry block and the old perks are there');
+      await shot(pg,S.tag+' Embassy tab top',{quality:92,scale:'device'});
+      await pg.evaluate(()=>{ const h=[...document.querySelectorAll('#gTabBody .panel')].find(p=>/Guild buildings/.test(p.innerText)); if(h) h.scrollIntoView({block:'start'}); });
+      await H.wait(800);
+      await shot(pg,S.tag+' Embassy tab buildings',{quality:92,scale:'device'});
+      C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
+      await pg._ctx.close(); pg=null; }
+  }catch(e){ C.ok(false,'the test ran to the end',String(e&&e.stack||e).slice(0,600)); try{ if(pg) await shot(pg,'error'); }catch(_){} }
+  finally{ if(pg) try{ await pg._ctx.close(); }catch(_){} await H.closeBrowser(); await s.stop(); }
+  C.done();
+})();
