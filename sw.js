@@ -13,7 +13,7 @@
    cache instantly and revalidated in the background, so a genuinely changed file is picked up on
    the next open instead of never — and a ?v= bumped URL is a new key anyway, so it is fetched
    immediately. */
-const BUILD='1796689320000';
+const BUILD='1796798149000';
 const SHELL_CACHE = 'ember-shell-' + BUILD;   // versioned: wiped on every deploy
 const ASSET_CACHE = 'ember-assets-v1';        // persistent: survives deploys
 /* v1491 FIRST DOWNLOAD (Phil 4 Dec 2026: "Increase ... the speed for download"): the install no longer pre-downloads the three big
