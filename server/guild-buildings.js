@@ -137,8 +137,9 @@ function credentialsFor(mineLevel) { return Math.max(1, Math.min(10, mineLevel |
    Wait after an upgrade = 40% of the step (never the thing that holds a guild back). */
 const BUILD_PER_POWER_HOUR = 1 / 1000;
 const EMBASSY_UP = Object.freeze({ //  to level: [build points, credentials, wait days after the last upgrade]
-  2: [200000, 1400, 6], 3: [390000, 3300, 8], 4: [700000, 6900, 12], 5: [1340000, 14500, 18], 6: [2460000, 28300, 26],
-  7: [3980000, 49000, 34], 8: [6090000, 78200, 42], 9: [11450000, 138200, 64], 10: [15120000, 174700, 70] });
+  /* Phil 8 Dec: only 1 guild mine in 3 carries credentials now, so every credential cost is a third of the old table (Lv8 ~1 year, Lv10 ~2 years kept) */
+  2: [200000, 500, 6], 3: [390000, 1100, 8], 4: [700000, 2300, 12], 5: [1340000, 4800, 18], 6: [2460000, 9400, 26],
+  7: [3980000, 16300, 34], 8: [6090000, 26100, 42], 9: [11450000, 46100, 64], 10: [15120000, 58200, 70] });
 function embassyUpgrade(g, gLevel, now) {   // what the next Embassy level costs and whether it can be bought now
   const e = g && g.buildings && g.buildings.embassy; if (!e) return { code: 'no-embassy' };
   const to = (e.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) return { code: 'max', level: e.level };

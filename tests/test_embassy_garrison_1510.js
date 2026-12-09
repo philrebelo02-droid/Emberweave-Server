@@ -87,7 +87,7 @@ const H1=3600000;
   { const w=JSON.parse(fs.readFileSync(db)), G=w.guilds[g.id]; G.buildings.embassy.build=250000; G.credentials=1500; fs.writeFileSync(db,JSON.stringify(w)); }
   await start(admin.id);
   r=await req('/api/guild/embassy/upgrade',O,{}); ok(r.data.ok&&r.data.level===2,'an officer upgrades the Embassy to level 2',r.data);
-  v=r.data.guild.embassy; ok(v.embassy.level===2&&v.embassy.cap===9&&v.embassy.radius===18&&v.credentials===100&&v.embassy.build>=50000&&v.embassy.build<52000,'the upgrade spends 200k build points + 1,400 credentials; guards 9, area 18',{lv:v.embassy.level,cap:v.embassy.cap,cred:v.credentials,build:v.embassy.build});
+  v=r.data.guild.embassy; ok(v.embassy.level===2&&v.embassy.cap===9&&v.embassy.radius===18&&v.credentials===1000&&v.embassy.build>=50000&&v.embassy.build<52000,'the upgrade spends 200k build points + 500 credentials; guards 9, area 18',{lv:v.embassy.level,cap:v.embassy.cap,cred:v.credentials,build:v.embassy.build});
   ok(v.embassy.upgrade.code==='wait'&&v.embassy.upgrade.waitDays===8,'then an 8-day wait before level 3',v.embassy.upgrade);
   r=await req('/api/guild/embassy/upgrade',L,{}); ok(r.status===400&&r.data.code==='wait','a second upgrade at once is refused',r.data);
   { const glog=(await req('/api/guild/mine',L)).data.guild.log||[]; ok(glog.some(e=>/upgraded the Embassy to level 2/.test(e.tx||'')),'the guild log says who upgraded it'); }

@@ -53,7 +53,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       C.ok(/Embassy · Lv 3/.test(v.tx)&&/Guild area 20 squares/.test(v.tx)&&/3\/10/.test(v.tx),S.tag+' the tab shows Embassy Lv 3, guild area 20 squares, guards 3/10',v.tx.slice(0,300));
       C.ok(v.art.includes('embassy_lv3.png'),S.tag+' the Embassy picture is its level-3 look',v.art);
       C.ok(/Ironbloods/.test(v.tx)&&/on the way/.test(v.tx)&&v.recall===1,S.tag+' the guard teams are listed (power, +/h, on the way); you can recall your own',{recall:v.recall});
-      C.ok(/Build points/.test(v.tx)&&/700k/.test(v.tx)&&/Credentials/.test(v.tx)&&/6,900/.test(v.tx),S.tag+' build points and credentials toward level 4 (700k / 6,900)');
+      C.ok(/Build points/.test(v.tx)&&/700k/.test(v.tx)&&/Credentials/.test(v.tx)&&/2,300/.test(v.tx),S.tag+' build points and credentials toward level 4 (700k / 2,300)');
       C.ok(/Needs more build points/.test(v.up)&&v.btnMax<=0.6,S.tag+' the leader sees the Upgrade button, saying why it is not ready; no button is stretched across the tab (Phil 8 Dec)',{up:v.up,btnMax:v.btnMax});
       C.ok(['Technology','Bloodbanner','Infirmary','Quarry','Storehouse'].every(n=>v.tx.includes(n))&&/Quarry · mining \+4%/.test(v.tx)&&!/Guild level perks|Miner’s Charter|War Spoils/.test(v.tx),S.tag+' the 6 guild buildings, the Quarry block are there; the old guild level perks are gone (Phil 8 Dec)');
       await shot(pg,S.tag+' Embassy tab top',{quality:92,scale:'device'});
