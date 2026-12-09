@@ -170,8 +170,9 @@ function accrue(g, now) {
 function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return Math.floor(r * (1 + researchPct(g, 'technology', 'guard') / 100)); }
 /* v1510 SMALL BUILDINGS level up like the Embassy (Claude for Phil, 8 Dec 22:00 "war shrin and embassy system needs to be implemented and working"):
    members send guard teams to a small building (always 8 teams, any level - Phil 9 Dec); team power earns THAT building build points (same
-   power/1000 an hour); an upgrade costs half the Embassy's build points and Diplomatic Credentials for the same level, the same wait,
-   and a small building never passes the Embassy's level. The Infirmary takes only teams whose heroes are all at full health (Phil 8 Dec:
+   power/1000 an hour); a level needs half the Embassy's build points for the same level and nothing else - no Diplomatic Credentials,
+   no wait, no officer (Phil 9 Dec, v1510 final): it levels itself up the moment the points are in (smallAutoLevel), and never passes the
+   Embassy's level. The Infirmary takes only teams whose heroes are all at full health (Phil 8 Dec:
    "Infirmary can only be built by full health troops"). Lines live in g.bldGarrison[kind] (the Embassy keeps g.embassyGarrison). */
 const SMALL_GARRISON_BASE = 8;   /* Phil 9 Dec 2026: 'Small buildings can hold 8 people always no matter what level' */
 function garrisonCapOf(kind, level) { const L = Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)); return kind === 'embassy' ? GARRISON_BASE + L - 1 : SMALL_GARRISON_BASE; }
@@ -213,7 +214,7 @@ function upgradeFor(g, gLevel, kind, now) {
   return { ...need, ok: true };
 }
 /* INFIRMARY: a member's hurt heroes heal 2 % + 1 % a level of their max HP an hour while the member's castle is inside the guild area.
-   STOREHOUSE: 5 % a level of each mineral can't be plundered from a member whose castle is inside the guild area. */
+   STOREHOUSE: 3 % a level of each mineral (1.5 % a level of Tears of Blood) can't be plundered from a member whose castle is inside the guild area. */
 const INFIRMARY_BASE_PCT = 2, INFIRMARY_PER_LEVEL_PCT = 1, STOREHOUSE_PER_LEVEL_PCT = 3, STOREHOUSE_TEARS_PER_LEVEL_PCT = 1.5;   /* Phil 8 Dec 23:20: 'Make the resources warehouse 3% protection per level' */
 function smallLevel(g, kind) { const b = g && g.buildings; return b && b[kind] && b.embassy ? Math.max(1, b[kind].level | 0 || 1) : 0; }
 function infirmaryPctPerHour(level) { return level > 0 ? INFIRMARY_BASE_PCT + INFIRMARY_PER_LEVEL_PCT * level : 0; }
