@@ -13332,7 +13332,7 @@ async function api(req,res,url){
       const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
       if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers open the guild mines.'});
       const now=Date.now(), out=GUILD_BLD.openMines(g,worldBlockedKeys(me,now),now,mineHaulBase,Math.random);
-      if(!out.ok) return send(res,400,{error:{'no-quarry':'Place the Guild Quarry first.',cooldown:'The guild mines open again later.','no-room':'No open land for guild mines in the guild area.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0});
+      if(!out.ok) return send(res,400,{error:{'no-quarry':'Place the Quarry first.',cooldown:'The guild mines open again later.','no-room':'No open land for guild mines in the guild area.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0});
       g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' opened the guild mines ('+out.nodes.length+').',t:now}); guildLogCap(g);
       writeDBNow([me.id]);
       return send(res,200,{ok:true,mines:out.nodes.length,openNow:out.nodes.filter(n=>!(n.openAt>now)).length,readyAt:GUILD_BLD.openMinesReadyAt(g),until:g.guildMines.until}); }

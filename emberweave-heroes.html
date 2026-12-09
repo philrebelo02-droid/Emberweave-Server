@@ -31182,7 +31182,7 @@ function gbQuarryRow(can){ if(!gbMine().some(b=>b.kind==='quarry')) return '';
   const q=(typeof worldMineFieldState==='function'&&worldMineFieldState().quarry)||null; if(!q) return '';
   const now=Date.now(), wait=Math.max(0,(q.readyAt||0)-now), open=q.until>now;
   return `<div style="background:#14110a;border:1px solid #5a4a1e;border-radius:10px;padding:9px 10px;margin:4px 0 7px">
-    <div style="font-weight:800;font-size:13px;color:#ffd45e">Guild Quarry · Lv ${q.level}</div>
+    <div style="font-weight:800;font-size:13px;color:#ffd45e">Quarry · Lv ${q.level}</div>
     <div style="font-size:10px;color:#cdd6e4;line-height:1.6">Members mine ${q.speedPct}% faster inside the guild area.<br>Open Mines: ${q.mines} guild mines (all four materials + Diplomatic Credentials), every ${q.cooldownH} h.<br>
     Guild credentials: <b style="color:#ffd45e">${(q.credentials||0).toLocaleString()}</b>${open?` · mines open for ${fmtDur(q.until-now)}${q.coming?' · '+q.coming+' more coming':''}`:''}</div>
     ${can?`<button class="btn sm" id="gbOpenMines" style="min-height:44px;margin-top:6px" ${wait>0?'disabled':''}>${wait>0?'Open Mines in '+fmtDur(wait):'Open Mines'}</button>`:''}</div>`; }
