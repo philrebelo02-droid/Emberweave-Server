@@ -200,7 +200,7 @@ function upgradeFor(g, gLevel, kind, now) {
 }
 /* INFIRMARY: a member's hurt heroes heal 2 % + 1 % a level of their max HP an hour while the member's castle is inside the guild area.
    STOREHOUSE: 5 % a level of each mineral can't be plundered from a member whose castle is inside the guild area. */
-const INFIRMARY_BASE_PCT = 2, INFIRMARY_PER_LEVEL_PCT = 1, STOREHOUSE_PER_LEVEL_PCT = 5;
+const INFIRMARY_BASE_PCT = 2, INFIRMARY_PER_LEVEL_PCT = 1, STOREHOUSE_PER_LEVEL_PCT = 3;   /* Phil 8 Dec 23:20: 'Make the resources warehouse 3% protection per level' */
 function smallLevel(g, kind) { const b = g && g.buildings; return b && b[kind] && b.embassy ? Math.max(1, b[kind].level | 0 || 1) : 0; }
 function infirmaryPctPerHour(level) { return level > 0 ? INFIRMARY_BASE_PCT + INFIRMARY_PER_LEVEL_PCT * level : 0; }
 function infirmaryPct(g, x, y) { const lv = smallLevel(g, 'infirmary'); return lv && inArea(g.buildings.embassy, x, y) ? infirmaryPctPerHour(lv) : 0; }

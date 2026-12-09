@@ -42,7 +42,7 @@ const H1=3600000;
     ok(g.buildings.technology.build===600,'guards earn that building power/1000 build points an hour',g.buildings.technology.build); }
   { const g={buildings:{embassy:{level:3,x:50,y:50},infirmary:{level:2,x:50,y:50},storehouse:{level:3,x:50,y:50}}};
     ok(GB.infirmaryPct(g,50,50)===4&&GB.infirmaryPctPerHour(1)===3,'Infirmary: 2 % + 1 % a level of max HP an hour (3 % at Lv1, 4 % at Lv2)');
-    ok(GB.storehousePct(g,50,50)===15&&GB.storehousePct(g,5,5)===0,'Storehouse: 5 % a level safe, only inside the guild area'); }
+    ok(GB.storehousePct(g,50,50)===9&&GB.storehousePct(g,5,5)===0,'Storehouse: 3 % a level safe, only inside the guild area'); }
   // Storehouse inside the real plunder step (same slice test as test_city_plunder_math)
   { const vm=require('node:vm'), src=fs.readFileSync(path.join(root,'server.js'),'utf8'), a=src.indexOf('const PLUNDER_CARRY_HP_PCT='), b=src.indexOf('function commitWallGrace(',a);
     const keys=['iron','crystal','silver','coal'], c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,acadCollect:()=>{},ledTx:()=>{},
@@ -72,7 +72,7 @@ const H1=3600000;
   for(const [k,dx,dy] of [['technology',3,2],['infirmary',-3,2],['storehouse',2,-3]]){ const at=H.at(dx,dy); r=await req('/api/guild/building/place',O,{kind:k,x:at.x,y:at.y}); ok(r.data.ok,'officer places the '+k,r.data); }
   let v=await view(M); let tech=v.buildings.find(b=>b.kind==='technology');
   ok(tech.cap===4&&tech.used===0&&tech.upgrade&&tech.upgrade.code==='embassy-level'&&tech.upgrade.build===100000,'the tab shows Technology guards 0/4 and its upgrade (100k build points, needs the Embassy first)',tech);
-  ok(v.buildings.find(b=>b.kind==='infirmary').effect.pctPerHour===3&&v.buildings.find(b=>b.kind==='storehouse').effect.safePct===5,'the tab shows the real Infirmary (3 %/h) and Storehouse (5 %) numbers');
+  ok(v.buildings.find(b=>b.kind==='infirmary').effect.pctPerHour===3&&v.buildings.find(b=>b.kind==='storehouse').effect.safePct===3,'the tab shows the real Infirmary (3 %/h) and Storehouse (3 %) numbers');
   // A) guards on a small building
   r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),kind:'technology',requestId:'t1'}); ok(r.data.ok&&r.data.bkind==='technology'&&r.data.cap===4&&r.data.used===1,'a member sends a team to guard the Technology (1/4)',r.data);
   const techMarch=r.data.marchId;
