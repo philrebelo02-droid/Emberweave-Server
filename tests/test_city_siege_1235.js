@@ -202,7 +202,7 @@ async function clientChecks(info) {
     await page.evaluate(() => { G.castleX = null; G.castleY = null; }); await page.evaluate(() => siegeRefresh());
     const banner = await page.evaluate(id => { const b = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"]'); return b && { name: b.title, g: b.querySelector('.wmGarrison').textContent, shown: b.textContent }; }, siteId);
     ok(banner && banner.name === 'Ember Hold' && banner.g === '1/8' && /^1\/8( Protection · \d+h \d+m)?$/.test(banner.shown.trim()),   /* since 1 Dec a taken city also shows its 12 h protection bubble */ 'the holder banner is on the map with the garrison count: ' + JSON.stringify(banner));
-    // march ship + trail in proportion to a castle, at two zooms
+    // march ship + trail in proportion to a castle, at two zooms (the ship against one grid square - since the 1 Dec castle art the sprite is not exactly a square)
     const sizes = [];
     for (const zf of ['close', 'max']) {
       sizes.push(await page.evaluate(zf => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); const z = document.getElementById('wzone'); worldZoomTo(worldZoomBounds(z).max - (zf === 'max' ? 0 : 2 * WM_ZOOM_STEP));
@@ -215,7 +215,7 @@ async function clientChecks(info) {
         const centerX = art.left + art.width / 2, centerY = art.top + art.height / 2;
         const offPath = Math.abs((centerX - a.x) * dy - (centerY - a.y) * dx) / Math.hypot(dx, dy);
         G.marches = G.marches.filter(m => m.id !== 'szTest'); drawMarches();
-        return { zoom: worldZoom, shipSize: MARCH_SHIP.size, ship: ship.width / castle.width, dash: (da[0] + w) * pctPx / castle.width, thick: w * pctPx / castle.width, gap: (da[1] - w) * pctPx / castle.width, timerH: timer.height, gapBelow: timer.top - ship.bottom, offPath, castle: castle.width }; }, zf));
+        return { zoom: worldZoom, shipSize: MARCH_SHIP.size, ship: ship.width / (WORLD_W / GRID_COLS * worldZoom), dash: (da[0] + w) * pctPx / castle.width, thick: w * pctPx / castle.width, gap: (da[1] - w) * pctPx / castle.width, timerH: timer.height, gapBelow: timer.top - ship.bottom, offPath, castle: castle.width }; }, zf));
       await page.waitForTimeout(300); }
     for (const s of sizes) ok(Math.abs(s.ship - s.shipSize) <= 0.05 && s.shipSize === 0.9 && s.dash >= 0.25 && s.dash <= 0.5 && s.thick >= 0.08 && s.thick <= 0.16 && s.gap >= 0.25 && s.gap <= 0.5 && s.timerH >= 9 && s.timerH <= 22 && s.gapBelow >= 4 && s.gapBelow <= 9 && s.offPath <= 1,
       'zoom ' + s.zoom.toFixed(2) + ': ship ' + s.ship.toFixed(3) + ' castle (v1249: 0.9 squares), dash ' + s.dash.toFixed(2) + ' x ' + s.thick.toFixed(2) + ', gap ' + s.gap.toFixed(2) + ', timer ' + s.timerH.toFixed(1) + ' px (castle ' + s.castle.toFixed(1) + ' px)');
