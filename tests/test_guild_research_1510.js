@@ -53,7 +53,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
     ok(GB.researchHelp(g,'technology','m1',t0+2*H1).code==='helped','once a day per member');
     ok(GB.researchHelp(g,'bloodbanner','m1',t0+2*H1).ok,'...per building (the Bloodbanner help still open)');
     ok(GB.researchHelp(g,'technology','m2',t0+2*H1).ok&&g.research.technology.run.endsAt===t0+6*H1,'another member helps too');
-    ok(GB.researchHelp(g,'technology','m1',t0+H1+864e5-1).code==='helped'&&GB.researchView(g,'technology','m1',t0+3*H1).helpedToday===true,'not again inside 24 h');
+    ok(GB.researchView(g,'technology','m1',t0+H1+864e5-1).helpedToday===true&&GB.researchView(g,'technology','m1',t0+H1+864e5).helpedToday===false&&GB.researchView(g,'technology','m1',t0).helpReadyAt===t0+H1+864e5,'not again inside 24 h (a full day after the help)');
     ok(GB.researchSettle(g,t0+6*H1-1).length===0&&GB.researchLevel(g,'technology','academy')===0,'not finished a moment before the end');
     const done=GB.researchSettle(g,t0+6*H1); ok(done.length===1&&done[0].line==='academy'&&GB.researchLevel(g,'technology','academy')===1&&!g.research.technology.run,'finished on read: level 1',done);
     ok(GB.researchPct(g,'technology','academy')===2,'Academy Speed 2 % at level 1');
