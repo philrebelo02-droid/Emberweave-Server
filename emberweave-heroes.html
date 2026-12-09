@@ -36202,14 +36202,11 @@ function talentTapFlush(){ const f=TAL.tapFor; clearTimeout(TAL.tapT); TAL.tapT=
 function talentTapLearn(key,id,_n){ if(detailHero!==key||heroTab!=='talents') return;
   if(TAL.busy){ if((_n|0)<20) setTimeout(()=>talentTapLearn(key,id,(_n|0)+1),150); return; }   // the last point's reply is still on its way: this tap waits for it (up to 3 s), never lost
   talentLearn(key,id); }
-function talentTap(key,id,c){ const now=Date.now(), dbl=(TAL.tapId===id&&now-TAL.tapAt<400);
-  TAL.tapId=dbl?null:id; TAL.tapAt=dbl?0:now;
-  const prev=talentTapFlush();
-  talentSelect(key,id);
-  if(dbl){ talentTipShow(key,id,true); return; }   // the second tap of a double tap: read, never spend
-  if(prev&&prev.id!==id) talentTapLearn(prev.key,prev.id);
-  if(c){ c.classList.add('tl-tapped'); setTimeout(()=>{ try{ c.classList.remove('tl-tapped'); }catch(e){} },160); }
-  TAL.tapFor={key,id}; TAL.tapT=setTimeout(()=>{ const f=talentTapFlush(); if(f) talentTapLearn(f.key,f.id); },400); }
+/* Phil 8 Dec 2026: "Thats 18/91 I accidently clicked without ever clicking learn talent" - a tap on a talent NEVER spends a point any more.
+   It selects the talent and shows what it does; only the Learn button in the header learns (one point a press). */
+function talentTap(key,id,c){ talentTapFlush(); TAL.tapId=null; TAL.tapAt=0;
+  talentSelect(key,id); talentTipShow(key,id,true);
+  if(c){ c.classList.add('tl-tapped'); setTimeout(()=>{ try{ c.classList.remove('tl-tapped'); }catch(e){} },160); } }
 /* One point into one talent. The same request pattern as a skill upgrade (skillUpgrade): the page checks first, the server decides,
    apiOnce re-sends the same requestId on a lost reply or a refused save, and the returned ledger is the truth. No offline path. */
 /* v1489: a talent message (plain text) goes on the board itself while the board is showing (talentNote), else to the banner as before */
@@ -36276,7 +36273,7 @@ function talentsWire(body,key){ const board=body.querySelector('#tlBoard'), host
       TAL.bnTap=dbl?null:{i,key,at:now};
       if(dbl){ talentTreeTipShow(key,i,b); return; }
       if(b.classList.contains('on')) return; TAL.tree[key]=i; talentCardHide(); renderHeroDetail(); }; });
-  const lb=body.querySelector('#tlLearn'); if(lb) lb.onclick=()=>{ if(TAL.sel) talentLearn(key,TAL.sel); };
+  const lb=body.querySelector('#tlLearn'); if(lb){ lb.onpointerdown=()=>{ TAL.lbDown=Date.now(); }; lb.onclick=e=>{ const ok=e.detail===0||(TAL.lbDown&&Date.now()-TAL.lbDown<1500); TAL.lbDown=0; if(ok&&TAL.sel) talentLearn(key,TAL.sel); }; }   /* Phil 8 Dec: Learn only on a real press on the button itself */
   const rs=body.querySelector('#tlReset'); if(rs) rs.onclick=()=>{ TAL.ask=key; talentTipHide(); renderHeroDetail(); };
   const no=body.querySelector('#tlResetNo'); if(no) no.onclick=()=>{ TAL.ask=null; renderHeroDetail(); };
   const yes=body.querySelector('#tlResetYes'); if(yes) yes.onclick=async()=>{ yes.disabled=true; await talentReset(key); };
