@@ -69,8 +69,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
         const pv=await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'); return {tx:b.innerText, btnMax:Math.max(0,...[...b.querySelectorAll('button:not([data-gbsub])')].map(x=>x.getBoundingClientRect().width/b.getBoundingClientRect().width))}; });
         const guards=/Guards \d+\/\d+/.test(pv.tx)&&/Next: Lv 2/.test(pv.tx)&&/levels up once the Embassy reaches level 2|Levels up by itself when the bar is full/.test(pv.tx)&&!/Upgrade/.test(pv.tx)&&/Send a team/.test(pv.tx);   /* v1510: every small building has guards + its upgrade */
         C.ok(guards&&(k==='quarry'?/Quarry · Lv 1/.test(pv.tx)&&/mining \+4%/.test(pv.tx)&&/mine 4% faster/.test(pv.tx)
-          :k==='infirmary'?/Infirmary · Lv 1/.test(pv.tx)&&/heal 3% of their max HP an hour/.test(pv.tx)&&/Only teams at full health/.test(pv.tx)&&/Ironbloods/.test(pv.tx)&&/Guards 1\/4/.test(pv.tx)
-          :k==='storehouse'?/Storehouse · Lv 1/.test(pv.tx)&&/3% of each mineral and 1.5% of Tears of Blood are safe from plunder/.test(pv.tx)&&/Guards 0\/4/.test(pv.tx)
+          :k==='infirmary'?/Infirmary · Lv 1/.test(pv.tx)&&/heal 3% of their max HP an hour/.test(pv.tx)&&/Only teams at full health/.test(pv.tx)&&/Ironbloods/.test(pv.tx)&&/Guards 1\/8/.test(pv.tx)
+          :k==='storehouse'?/Storehouse · Lv 1/.test(pv.tx)&&/3% of each mineral and 1.5% of Tears of Blood are safe from plunder/.test(pv.tx)&&/Guards 0\/8/.test(pv.tx)
           :k==='technology'?/Technology · Lv 1/.test(pv.tx)&&/Researching: March Speed Lv 1/.test(pv.tx)&&/Academy Speed -2%/.test(pv.tx)&&/Guild points: 120k/.test(pv.tx)&&/Help/.test(pv.tx)
           :/Bloodbanner · Lv 1/.test(pv.tx)&&/Health \+1\.5%/.test(pv.tx)&&/Attack Damage \+0%/.test(pv.tx)&&/No research running/.test(pv.tx)&&/Start/.test(pv.tx))
           &&!/coming update/.test(pv.tx)&&pv.btnMax<=0.6,S.tag+' the '+k+' tab shows that building, what it does and its button',pv.tx.slice(0,240));
