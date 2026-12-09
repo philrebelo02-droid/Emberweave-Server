@@ -83,8 +83,8 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   ok(/'gatherPct'/.test(S)&&/'haulPct'/.test(S)&&/'doubleHaulPct'/.test(S),'gather time, haul and Golden Haul are wired');
   ok(/'wallDmgPct'/.test(S)&&/'vaultPct'/.test(S)&&/'tearsPct'/.test(S)&&/techCrit=/.test(S),'castle damage %, Vault Guard, Tear Harvest and War crit are wired');
   ok(/'wallPct'\),me\.name/.test(S)&&/'wallTakenPct'/.test(S)&&/'regenPct'/.test(S)&&/'plunderPct'/.test(S)&&/'attacks'\)\)/.test(S),'wall damage, wall taken, wall repair, plunder and daily attacks are wired');
-  ok(/shrineSettle\(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt\)/.test(S),'a castle fight settles Enemies\' Tears and the Shrine Flame');
-  ok(/credit\.tears=n; debit\.tears=n\?-n:0;/.test(S),'Enemies\' Tears are plundered with the 4 minerals');
+  ok(/shrineSettle\(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt\)/.test(S),'a castle fight settles Tears of Blood and the Shrine Flame');
+  ok(/credit\.tears=n; debit\.tears=n\?-n:0;/.test(S),'Tears of Blood are plundered with the 4 minerals');
 }
 (async()=>{
   port=await freePort();base='http://127.0.0.1:'+port;await start();

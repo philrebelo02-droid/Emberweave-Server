@@ -48,7 +48,7 @@ const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasi
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
-const WAR_SHRINE=require('./server/war-shrine.js');   /* v1509 War Shrine (Phil 7 Dec 2026): personal World Map tree bought with Enemies' Tears */
+const WAR_SHRINE=require('./server/war-shrine.js');   /* v1509 War Shrine (Phil 7 Dec 2026): personal World Map tree bought with Tears of Blood */
 const WORLD_TREE_SCORE=require('./server/world-tree-score.js');
 const WORLD_TREE_LIFECYCLE=require('./server/world-tree-lifecycle.js');
 /* v1507 (Phil 7 Dec: Skyfall on the weekend opposite the World Tree on every server) - Servers 2 and 4 hold the World Tree a week
@@ -631,7 +631,7 @@ function guildResearchSettle(g,now=Date.now()){ if(!g||!g.research) return [];
   return done; }
 function guildResPct(u,kind,line,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId]; if(!g||!g.research) return 0;
   guildResearchSettle(g,now); return GUILD_BLD.researchPct(g,kind,line); }
-/* v1510 Storehouse: 3 % a level of each mineral and Enemies' Tears safe from plunder while the member's castle stands inside the guild area */
+/* v1510 Storehouse: 3 % a level of each mineral and Tears of Blood safe from plunder while the member's castle stands inside the guild area */
 function guildStorehousePct(u,tears){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=u&&u.worldLocation;
   return g&&loc&&Number.isFinite(+loc.x)&&Number.isFinite(+loc.y)?GUILD_BLD.storehousePct(g,+loc.x,+loc.y,!!tears):0; }
 /* v1510 Infirmary: a member's hurt heroes heal 2 % + 1 % a level of max HP an hour while the castle stands inside the guild area (counted lazily) */
@@ -6015,7 +6015,7 @@ function rallyResolve(actor,r,other,at,extra){
     return {won:fight.won,defenders,outcomes,entrySnaps:snaps,killed,lost,game:{v:2,seed,mineSnap:snaps,foe,won:fight.won,engine:host.buildVersion||null}};
   }):{won:false,winner:null,results:[],defenders:[]};
   const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
-  if(castleU&&!castleU.isNpc){ /* v1509 War Shrine: Group Attacks pay Enemies' Tears like a castle attack - each line earns 5 % of the HP it
+  if(castleU&&!castleU.isNpc){ /* v1509 War Shrine: Group Attacks pay Tears of Blood like a castle attack - each line earns 5 % of the HP it
        killed (+ Tear Harvest, Tearwarden, Grief Harvest); the castle owner earns for the attackers killed (+ Tear Toll) */
     const ld=ledPlayerLevel(ensureLedger(castleU)), sd=shrineOf(castleU); let defT=0; result.tears={};
     for(const f of chain.results||[]){ const u=other(f.uid); if(!u) continue; const la=ledPlayerLevel(ensureLedger(u)), su=shrineOf(u);
@@ -6865,7 +6865,7 @@ function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
 }
 function shrineGive(u,n){ if(!(n>0)) return; const led=ensureLedger(u); led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(u,'shrine-tears',{tears:n}); }
 /* Phil 7 Dec 22:50: "Let's use the same math as the tears, 5% of the heroes hp is carried back of each resource" - the attacking heroes
-   still standing after the won fight carry home 5 % of their max HP from EACH resource (the 4 minerals and Enemies' Tears), never more
+   still standing after the won fight carry home 5 % of their max HP from EACH resource (the 4 minerals and Tears of Blood), never more
    than the defender has. Plunderer (War Shrine) raises the carry; the defender's Vault Guard locks that share of each pile. The hit
    must still have damaged the wall (drop > 0: no plunder through a relocation grace). Was: half the wall % from each pile. */
 const PLUNDER_CARRY_HP_PCT=5;
@@ -6878,7 +6878,7 @@ function cityPlunder(atk,def,drop,now,carryHp){
   const lvMul=WAR_SHRINE.levelMul(ledPlayerLevel(la),ledPlayerLevel(ld));   /* same level gap as the Tears (Ember's 8 Dec check): 100 %, -5 %/level below, +10 %/level above */
   const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
   const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+guildStorehousePct(def));   /* v1509: War Shrine Vault Guard; v1510: + guild Storehouse (minerals) */
-  const minPct=guildResPct(atk,'technology','minerals',now), tearPct=guildResPct(atk,'technology','tears',now);   /* v1510 guild Technology: Mineral Plunder / Enemies' Tears +3 % a level */
+  const minPct=guildResPct(atk,'technology','minerals',now), tearPct=guildResPct(atk,'technology','tears',now);   /* v1510 guild Technology: Mineral Plunder / Tears of Blood +3 % a level */
   const takeOf=stock=>Math.max(0,Math.min(Math.floor(carry*(1+minPct/100)),Math.floor(Math.round(stock*(100-lockedPct))/100)));
   const credit={}, debit={};
   for(const key of ACADEMY_ECON.RESOURCES){
@@ -10284,7 +10284,7 @@ async function api(req,res,url){
     const out=durableCommit(me,me.id+':wallfree:'+reqId,u=>wallFreeRepair(u));
     return send(res,out.storageFailed?503:out.code==='cooldown'?429:out.ok===false?400:200,out); }
   /* v1509 War Shrine (Phil 7 Dec 2026): GET = the tree + your ranks + Tears (the Shrine's daily trickle is paid here); learn
-     spends Enemies' Tears. World Map only - the effects are wired in campaignHeroSpec (opt.shrine), patronMarchMs, the mine haul and
+     spends Tears of Blood. World Map only - the effects are wired in campaignHeroSpec (opt.shrine), patronMarchMs, the mine haul and
      gather time, attackCap, wallHit / wallRegenRate / cityPlunder and shrineSettle. */
   if(p==='/api/shrine' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
     { const _pl=ledPlayerLevel(ensureLedger(me)); if(!isDev(me)&&_pl<WAR_SHRINE.UNLOCK_LEVEL) return send(res,200,{ok:true,locked:true,unlockLevel:WAR_SHRINE.UNLOCK_LEVEL,playerLevel:_pl}); }   /* Phil 7 Dec: opens at commander 65 */
@@ -12179,7 +12179,7 @@ async function api(req,res,url){
         const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut)):null;
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(wallDur(d).pct);
-        const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Enemies' Tears + Shrine Flame */
+        const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Tears of Blood + Shrine Flame */
         d.pvpMail=d.pvpMail||[];
         /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
            defender's wall, same seed) - the receipt that used to hold it lasts an hour now. Delivered by /api/pvp/reports + ack. */

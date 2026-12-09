@@ -1,6 +1,6 @@
 'use strict';
 // Phil 7 Dec 2026: "Let's use the same math as the tears, 5% of the heroes hp is carried back of each resource" - the attacker's heroes
-// still standing carry home 5 % of their max HP from EACH resource (4 minerals + Enemies' Tears), capped by what the defender has.
+// still standing carry home 5 % of their max HP from EACH resource (4 minerals + Tears of Blood), capped by what the defender has.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const src=fs.readFileSync(process.argv[2]||'server.js','utf8');
 const a=src.indexOf('const PLUNDER_CARRY_HP_PCT='),b=src.indexOf('function commitWallGrace(',a);

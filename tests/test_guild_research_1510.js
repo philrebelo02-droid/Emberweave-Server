@@ -1,5 +1,5 @@
 'use strict';
-// v1510 GUILD RESEARCH (Phil 8 Dec 2026, "Yes that's good"): the Technology building researches Academy Speed -2 %, Enemies' Tears +3 %,
+// v1510 GUILD RESEARCH (Phil 8 Dec 2026, "Yes that's good"): the Technology building researches Academy Speed -2 %, Tears of Blood +3 %,
 // March Speed +2 %, Guard Building +4 %, Mineral Plunder +3 % a level; the Bloodbanner ("that's the war one") Attack Damage, Ability Power,
 // Health, Armor and Magic Resistance +1.5 % a level for members' World Map fights inside their own guild area. Each line's top level = the
 // building's level. Leader/officers start ONE research at a time per building, paid with guild points: 5000 x L^2, 8 h x L. Every member

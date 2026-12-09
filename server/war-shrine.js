@@ -1,5 +1,5 @@
 'use strict';
-/* War Shrine (v1509, Phil 7-8 Dec 2026): a personal World Map talent tree bought with Enemies' Tears.
+/* War Shrine (v1509, Phil 7-8 Dec 2026): a personal World Map talent tree bought with Tears of Blood.
    Phil: "It's like the talent tree but its world map specifically" / "Farming, War, Utility are 3 different ones" / "It should be like
    talents but 3 columns and the rows need to go really far like reaching the bottom should be a year out thing. Reaching multiple bottoms
    is multiple years" / "at the middle and the very end of every tree there is one really big upgrade that makes it worth aiming" /
@@ -145,12 +145,12 @@ const FX_TEXT = Object.freeze({
   'mine:hpPct': '+{v}% health in mine fights', 'mine:atkAp': '+{v} attack damage and ability power in mine fights',
   'mine:atkApPct': '+{v}% attack damage and ability power in mine fights',
   haulPct: '+{v}% minerals from each mine haul', gatherPct: '-{v}% mining time', doubleHaulPct: '{v}% chance a mine haul pays double',
-  vaultPct: '+{v}% of your minerals safe from plunder', tearsPct: "+{v}% Enemies' Tears from fights", trickleAdd: "+{v} Enemies' Tears a day from the Shrine",
-  trickleDays: '+{v} days of Shrine Tears banked while away', trickleMulPct: "+{v}% Enemies' Tears a day from the Shrine",
-  mineMarchPct: '-{v}% march time to mines', mineTears: "Mine fights pay Enemies' Tears", repairCostPct: '-{v}% wall repair cost',
-  rich5Pct: '+{v}% haul from level 5+ mines', rich8Pct: '+{v}% haul from level 8+ mines', tearsDefPct: "+{v}% Enemies' Tears when your castle defends",
-  tearsGroupPct: "+{v}% Enemies' Tears from Group Attacks", freeRepairMin: '-{v} min free wall repair wait', mineMarches: '+{v} mine march at a time',
-  tearsVaultPct: "+{v}% of your Enemies' Tears safe from plunder", harvestMoon: 'Once a day, a won mine march pays double',
+  vaultPct: '+{v}% of your minerals safe from plunder', tearsPct: "+{v}% Tears of Blood from fights", trickleAdd: "+{v} Tears of Blood a day from the Shrine",
+  trickleDays: '+{v} days of Shrine Tears of Blood kept while away', trickleMulPct: "+{v}% Tears of Blood a day from the Shrine",
+  mineMarchPct: '-{v}% march time to mines', mineTears: "Mine fights pay Tears of Blood", repairCostPct: '-{v}% wall repair cost',
+  rich5Pct: '+{v}% haul from level 5+ mines', rich8Pct: '+{v}% haul from level 8+ mines', tearsDefPct: "+{v}% Tears of Blood when your castle defends",
+  tearsGroupPct: "+{v}% Tears of Blood from Group Attacks", freeRepairMin: '-{v} min free wall repair wait', mineMarches: '+{v} mine march at a time',
+  tearsVaultPct: "+{v}% of your Tears of Blood safe from plunder", harvestMoon: 'Once a day, a won mine march pays double',
   credPct: '+{v}% Diplomatic Credentials from guild mines', guardBuildPct: '+{v}% build points from your Embassy guards',
   marchPct: '-{v}% march time', wallTakenPct: '-{v}% wall damage taken', wallDmgPct: '+{v}% damage to enemy walls',
   firstMarchPct: '-{v}% march time on your first march each day', regenPct: '+{v}% wall repair speed', wallPct: '+{v} wall damage on each castle hit',
@@ -223,7 +223,7 @@ function whyNot(s, id, _cls, tears) {
     const m = BY_ID[rid];
     return lv === 1 ? 'Unlock ' + m.name + ' first.' : n.hub ? 'Raise all three upgrades above to level ' + lv + ' first.' : 'Raise ' + m.name + ' to level ' + lv + ' first.';
   }
-  if ((tears | 0) < nextCost(n)) return 'Not enough Enemies\' Tears.';
+  if ((tears | 0) < nextCost(n)) return 'Not enough Tears of Blood.';
   return '';
 }
 function learn(s, id) { const n = BY_ID[id]; s.r[id] = rank(s, id) + 1; return nextCost(n); }

@@ -232,7 +232,7 @@ function embassyView(g, gLevel, now, meId) {
    paid with guild points (the guild's exp pool, the same one the guild levels with): 5000 x L^2 for level L, 8 h x L. Every member can
    Help once a day (24 h) per building: 1 hour off the running research. Finishing is lazy: settle() on read applies a level once its time is up. */
 const RESEARCH = Object.freeze({
-  technology: Object.freeze({ academy: { name: 'Academy Speed', pct: 2 }, tears: { name: "Enemies' Tears", pct: 3 }, march: { name: 'March Speed', pct: 2 },
+  technology: Object.freeze({ academy: { name: 'Academy Speed', pct: 2 }, tears: { name: "Tears of Blood", pct: 3 }, march: { name: 'March Speed', pct: 2 },
     guard: { name: 'Guard Building', pct: 4 }, minerals: { name: 'Mineral Plunder', pct: 3 } }),
   bloodbanner: Object.freeze({ atk: { name: 'Attack Damage', pct: 1.5 }, ap: { name: 'Ability Power', pct: 1.5 }, hp: { name: 'Health', pct: 1.5 },
     armor: { name: 'Armor', pct: 1.5 }, mr: { name: 'Magic Resistance', pct: 1.5 } }),

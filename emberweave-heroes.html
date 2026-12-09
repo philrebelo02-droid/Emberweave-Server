@@ -19846,7 +19846,7 @@ function endBattle(won){
         :(V&&String(CUR.tId||'').startsWith('bot_')?`<div style="color:#8b98a9">${ewT('result.loot_cap_reached')}</div>`:'');   /* v1508 (Kimi QA): the cap line only where gold can be capped (a bot castle) */
       const recap=(V&&V.recap)?`<div style="font-size:11px;color:#cdd8ea;margin-top:6px">${escapeHTML(V.recap)}</div>`:'';
       const atks=(V&&V.attacksLeft!=null)?`<div style="font-size:10.5px;color:#6f7d90;margin-top:4px">${ewT('result.city_attacks_left',{n:V.attacksLeft})}</div>`:'';
-      const tearsL=(V&&V.tears>0)?`<div style="margin-top:4px"><span class="coins" title="Enemies' Tears">${wsTearsIc(18)} +${(V.tears|0).toLocaleString()}</span> <span style="font-size:10.5px;color:#8b98a9">Enemies' Tears for the War Shrine${V.shrineDimmed?' (their Shrine Flame went out: +50%)':''}</span></div>`:'';   /* v1510: the Tears this fight paid (5% of the defeated heroes' health) */
+      const tearsL=(V&&V.tears>0)?`<div style="margin-top:4px"><span class="coins" title="Tears of Blood">${wsTearsIc(18)} +${(V.tears|0).toLocaleString()}</span> <span style="font-size:10.5px;color:#8b98a9">Tears of Blood for the War Shrine${V.shrineDimmed?' (their Shrine Flame went out: +50%)':''}</span></div>`:'';   /* v1510: the Tears this fight paid (5% of the defeated heroes' health) */
       document.getElementById('resultReward').innerHTML=badge+`<div style="margin-bottom:4px"><b>${escapeHTML(CUR.oppName||ewT('result.rival_city'))}</b></div>`+(sWon?loot:`<div>${ewT('result.held_wall',{name:escapeHTML(CUR.oppName||ewT('result.they'))})}</div>`)+tearsL+recap+atks;
       document.getElementById('resultHint').textContent=''; show('result'); },900); return; }
   if(CUR.mode==='graid' && CUR.attemptId){ const att=CUR.attemptId, RB=CUR.raid||{}; CUR.attemptId=null;   /* v666: guild raid boss */
@@ -35120,7 +35120,7 @@ function gbSmallGuards(v,b){ const can=!!v.canManage, now=Date.now(), u=b.upgrad
     ${b.kind==='infirmary'?'<div style="font-size:10px;color:#ffb35e;margin-bottom:3px">Only teams at full health.</div>':''}${lines}`); }
 function gbEffectText(kind,b){ const f=b&&b.effect||{};
   if(kind==='infirmary') return f.pctPerHour?`Hurt heroes of members inside the guild area heal <b style="color:#5ee89b">${f.pctPerHour}%</b> of their max HP an hour${f.next?' (next level '+f.next+'%)':''}.`:'';
-  if(kind==='storehouse') return f.safePct?`<b style="color:#5ee89b">${f.safePct}%</b> of each mineral and <b style="color:#5ee89b">${f.tearsPct}%</b> of Enemies' Tears are safe from plunder for members inside the guild area${f.next?' (next level '+f.next+'% and '+f.tearsNext+'%)':''}.`:'';
+  if(kind==='storehouse') return f.safePct?`<b style="color:#5ee89b">${f.safePct}%</b> of each mineral and <b style="color:#5ee89b">${f.tearsPct}%</b> of Tears of Blood are safe from plunder for members inside the guild area${f.next?' (next level '+f.next+'% and '+f.tearsNext+'%)':''}.`:'';
   if(kind==='quarry') return f.speedPct?`Members inside the guild area mine <b style="color:#5ee89b">${f.speedPct}%</b> faster${f.next?' (next level '+f.next+'%)':''}.`:'';
   return ''; }
 /* v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings"): Embassy | Technology | Bloodbanner | Infirmary | Quarry | Storehouse */
@@ -35129,7 +35129,7 @@ const GB_ABOUT={technology:'Officers start guild research here. Every member can
   bloodbanner:'Guild research that makes the heroes of members stronger in World Map fights inside the guild area.',
   infirmary:'Hurt heroes of members whose castle is inside the guild area heal over time. Faster each level.',
   quarry:'Members mine faster inside the guild area, and officers open special guild mines that pay all four materials and Diplomatic Credentials.',
-  storehouse:'Keeps part of each member\'s minerals and Enemies\' Tears safe while their castle is inside the guild area.'};
+  storehouse:'Keeps part of each member\'s minerals and Tears of Blood safe while their castle is inside the guild area.'};
 function gbSubTabs(v){ return `<div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-bottom:9px">${['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].map(k=>
     `<button class="btn sm${k===_gbSub?'':' secondary'}" data-gbsub="${k}" style="min-height:34px;font-size:11px;padding:0 9px">${escapeHTML(gbName(k))}</button>`).join('')}</div>`; }
 function gbSmallPage(v,kind){ const can=!!v.canManage, hasEmb=!!v.embassy, b=(v.buildings||[]).find(x=>x.kind===kind)||{kind};
@@ -35142,7 +35142,7 @@ function gbSmallPage(v,kind){ const can=!!v.canManage, hasEmb=!!v.embassy, b=(v.
     ${can&&hasEmb?`<div style="text-align:right;margin-top:8px"><button class="btn sm${b.placed?' secondary':''}" data-gbk="${kind}" style="min-height:36px">${b.placed?'Move':'Place'}</button></div>`:''}</div></div></div>`;
   return card+(kind==='quarry'?gbQuarryRow(can,v.quarry):'')+((kind==='technology'||kind==='bloodbanner')?gbResearchRows(v,kind):'')+(b.placed&&hasEmb&&b.cap?gbSmallGuards(v,b):''); }
 /* v1510 GUILD RESEARCH (Phil 8 Dec): 5 lines a building, one research at a time, paid with guild points; every member helps once a day (-1 h) */
-const GB_RES_FX={academy:'Academy research time',tears:"Enemies' Tears plundered",march:'World Map march speed',guard:'Embassy guard build points',minerals:'Minerals plundered',
+const GB_RES_FX={academy:'Academy research time',tears:"Tears of Blood plundered",march:'World Map march speed',guard:'Embassy guard build points',minerals:'Minerals plundered',
   atk:'Attack damage',ap:'Ability power',hp:'Health',armor:'Armor',mr:'Magic resistance'};
 function gbResPct(id,p){ return (id==='academy'?'-':'+')+(+p||0)+'%'; }
 function gbResearchRows(v,kind){ const R=v.research&&v.research[kind]; if(!R) return '';
@@ -37575,7 +37575,7 @@ async function wellRefresh(){ if(!ACC.token) return null; await wellResendPendin
 function wellBackToMap(){ show('home'); setTimeout(()=>{ try{ openWell(); }catch(e){} },0); }
 /* v1510 WAR SHRINE screen (Phil 8 Dec 22:00: "war shrin and embassy system needs to be implemented and working"; 7-8 Dec: 3 talent-style trees
    Farming / War / Utility you swap between with tabs, World Map only, opens at commander 65). The server (server/war-shrine.js, /api/shrine)
-   owns every rule; this screen shows the trees, your Enemies' Tears and the Shrine Flame, and buys one level at a time. The final art is
+   owns every rule; this screen shows the trees, your Tears of Blood and the Shrine Flame, and buys one level at a time. The final art is
    ChatGPT's open job (1208-SHRINE-UI-HQ) - this is the working screen in the game's own style until it lands. */
 const WS_TEARS_ICON='/assets/img/ui/enemies-tears-64.png?v=1';
 const WS_TAB_NAME={farming:'Farming',war:'War',utility:'Utility'};
@@ -37583,14 +37583,14 @@ let WS={tab:'war',sel:null,S:null,msg:''};
 /* v1510: what the War Shrine and the guild added to a won mine haul (march report) */
 function wsHaulExtras(r){ if(!r) return ''; const x=[];
   if(r.goldenHaul) x.push('Golden Haul: double!'); if(r.harvestMoon) x.push('Harvest Moon: double!');
-  if(r.tears>0) x.push(wsTearsIc(14)+' +'+(r.tears|0).toLocaleString()+" Enemies' Tears"); if(r.credentials>0) x.push('+'+(r.credentials|0)+' Diplomatic Credentials');
+  if(r.tears>0) x.push(wsTearsIc(14)+' +'+(r.tears|0).toLocaleString()+" Tears of Blood"); if(r.credentials>0) x.push('+'+(r.credentials|0)+' Diplomatic Credentials');
   return x.length?' · '+x.join(' · '):''; }
 function wsTearsIc(px){ return `<img src="${WS_TEARS_ICON}" alt="" style="width:${px}px;height:${px}px;vertical-align:-0.2em;object-fit:contain">`; }
 function wsRank(id){ return (WS.S&&WS.S.shrine&&WS.S.shrine.r&&WS.S.shrine.r[id])|0; }
 function wsNode(id){ return (WS.S&&WS.S.tree&&WS.S.tree.nodes||[]).find(n=>n.id===id); }
 function wsWhy(n){ const r=wsRank(n.id); if(r>=n.ranks) return 'max';
   for(const [rid,lv] of (n.needs||[])) if(wsRank(rid)<lv){ const m=wsNode(rid); return lv===1?'Unlock '+(m?m.name:'')+' first.':n.hub?'Raise all three upgrades above to level '+lv+' first.':'Raise '+(m?m.name:'')+' to level '+lv+' first.'; }
-  if((WS.S.tears|0)<(n.cost|0)) return "Not enough Enemies' Tears.";
+  if((WS.S.tears|0)<(n.cost|0)) return "Not enough Tears of Blood.";
   return ''; }
 function wsFx(n,r){ const f=n.hub?(r?1:0):r/n.ranks; const T=WS.S.tree.fxText||{};
   return n.fx.map(([k,v])=>{ const t=T[k]; return t?t.replace('{v}',String(Math.round(v*f*100)/100)):''; }).join(', '); }
@@ -37615,7 +37615,7 @@ function wsDraw(){ const ov=document.getElementById('wsMap'); if(!ov||!WS.S) ret
   if(S.locked){ ov.querySelector('.wsBody').innerHTML=`<div class="wsLocked">The War Shrine opens at commander level ${S.unlockLevel}.<br><span>You are level ${S.playerLevel}.</span></div>`; return; }
   const dim=S.shrine&&S.shrine.dimUntil>Date.now();
   const spent=S.shrine&&S.shrine.spent||{};
-  body.innerHTML=`<div class="wsBar"><span class="wsTears">${wsTearsIc(20)} <b>${(S.tears|0).toLocaleString()}</b> Enemies' Tears</span>
+  body.innerHTML=`<div class="wsBar"><span class="wsTears">${wsTearsIc(20)} <b>${(S.tears|0).toLocaleString()}</b> Tears of Blood</span>
       <span class="wsFlame${dim?' wsDim':''}">${dim?'Shrine Flame dimmed: every bonus at half for '+fmtDur(S.shrine.dimUntil-Date.now())+'. Win a World Map player fight to relight it.':'Shrine Flame lit'}</span></div>
     ${WS.msg?`<div class="wsMsg">${escapeHTML(WS.msg)}</div>`:''}<div class="wsTabs">${S.tree.paths.map(p=>`<button class="btn sm${p===WS.tab?'':' secondary'}" data-wstab="${p}">${WS_TAB_NAME[p]||p} · ${spent[p]|0}</button>`).join('')}</div>
     <div class="wsTree">${wsTree()}</div>${wsDetail()}`;
@@ -37638,7 +37638,7 @@ async function openShrine(){
   if(!S||!S.ok){ ov.querySelector('.wsBody').innerHTML='<div class="wsLocked">'+escapeHTML((S&&S.error)||'Could not reach the War Shrine.')+'</div>'; return; }
   WS.S=S; WS.msg='';
   wsDraw();
-  if(S.trickled>0){ WS.msg='+'+S.trickled.toLocaleString()+" Enemies' Tears from the Shrine today"; wsDraw(); }
+  if(S.trickled>0){ WS.msg='+'+S.trickled.toLocaleString()+" Tears of Blood from the Shrine today"; wsDraw(); }
 }
 async function openWell(){
   let ov=document.getElementById('wlMap'); if(ov) ov.remove();

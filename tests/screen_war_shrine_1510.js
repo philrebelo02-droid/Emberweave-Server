@@ -1,6 +1,6 @@
 'use strict';
 /* v1510 (Phil 8 Dec 22:00: "war shrin and embassy system needs to be implemented and working"): the War Shrine is now in the game.
-   A commander past level 65 with Enemies' Tears and some upgrades taps the town's War Shrine plate, sees the Shrine screen (Tears, Shrine
+   A commander past level 65 with Tears of Blood and some upgrades taps the town's War Shrine plate, sees the Shrine screen (Tears, Shrine
    Flame, Farming / War / Utility tabs), switches tabs, picks an upgrade and buys one level through the server. Full screen + phone, SHOT64. */
 const fs=require('fs');
 const H=require('./helpers/screens-lockdown.js');
@@ -12,7 +12,7 @@ const OWN={w_bloodoath:1,w_stonehide:5,w_lifebloom:3,w_fleetfoot:2,w_warbrand:2,
   u_galemarch:1,u_forcedmarch:2,u_irongates:2,u_siegecraft:4,u_vanguard:1};
 (async()=>{
   const {file}=H.seedDB(HEROES,u=>{ u.led.tears=250000; u.led.shrine={r:{...OWN},dimUntil:0,day:'2026-01-01'}; });
-  C.ok(Object.keys(OWN).every(id=>W.BY_ID[id]),'setup: commander past 65, 250k Enemies\' Tears, 20 upgrades owned across the 3 trees, Shrine last visited long ago');
+  C.ok(Object.keys(OWN).every(id=>W.BY_ID[id]),'setup: commander past 65, 250k Tears of Blood, 20 upgrades owned across the 3 trees, Shrine last visited long ago');
   const s=await H.server(file); let pg=null;
   try{
     for(const k of ['full','phone']){ const S=H.SIZES[k];
@@ -25,9 +25,9 @@ const OWN={w_bloodoath:1,w_stonehide:5,w_lifebloom:3,w_fleetfoot:2,w_warbrand:2,
       await H.wait(900);
       const v=await pg.evaluate(()=>{ const o=document.getElementById('wsMap'); if(!o) return null; return {tx:o.innerText, tabs:[...o.querySelectorAll('[data-wstab]')].map(b=>b.dataset.wstab),
         cards:o.querySelectorAll('[data-ws]').length, can:o.querySelectorAll('.wsCan').length, lock:o.querySelectorAll('.wsLock').length}; });
-      C.ok(v&&/WAR SHRINE|War Shrine/.test(v.tx)&&/Enemies' Tears/.test(v.tx)&&/Shrine Flame lit/.test(v.tx),S.tag+' the plate opens the War Shrine screen: Tears and the Shrine Flame ('+how+')',v&&v.tx.slice(0,200));
+      C.ok(v&&/WAR SHRINE|War Shrine/.test(v.tx)&&/Tears of Blood/.test(v.tx)&&/Shrine Flame lit/.test(v.tx),S.tag+' the plate opens the War Shrine screen: Tears and the Shrine Flame ('+how+')',v&&v.tx.slice(0,200));
       const trick=W.trickle(W.norm({r:{...OWN},dimUntil:0,day:'2026-01-01'}),'2026-12-31'), cost=W.nextCost(W.BY_ID.w_lifebloom), had=k==='full'?250000+trick:250000+trick-cost, r0=k==='full'?3:4;   /* 7 days x (250 + Tear Well) */   /* the phone run reuses the same account */
-      C.ok(v&&v.tx.includes(had.toLocaleString('en-US'))&&(k!=='full'||v.tx.includes('+'+trick.toLocaleString('en-US')+" Enemies' Tears from the Shrine today")),S.tag+(k==='full'?' the Shrine pays the Tears it made while you were away (7 days, Tear Well included: +'+trick+')':' Tears carry over from the last visit'),v&&v.tx.slice(0,300));
+      C.ok(v&&v.tx.includes(had.toLocaleString('en-US'))&&(k!=='full'||v.tx.includes('+'+trick.toLocaleString('en-US')+" Tears of Blood from the Shrine today")),S.tag+(k==='full'?' the Shrine pays the Tears it made while you were away (7 days, Tear Well included: +'+trick+')':' Tears carry over from the last visit'),v&&v.tx.slice(0,300));
       C.ok(v&&v.tabs.join()==='farming,war,utility'&&v.cards===54&&/Tank \+ Bruiser/.test(v.tx)&&/Mage \+ Support/.test(v.tx)&&/Assassin \+ Marksman/.test(v.tx),S.tag+' 3 tabs; the War tree shows 54 upgrades under the 3 class pairs',v&&{tabs:v.tabs,cards:v.cards});
       C.ok(v&&v.can>0&&v.lock>0&&/Blood Oath/.test(v.tx)&&/CONQUEROR/.test(v.tx),S.tag+' upgrades you can buy are lit, the rest wait (row 1 Blood Oath to row 24 CONQUEROR)',v&&{can:v.can,lock:v.lock});
       await shot(pg,S.tag+' War Shrine - War tab',{quality:90,scale:'device'});
