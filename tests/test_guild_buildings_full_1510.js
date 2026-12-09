@@ -112,7 +112,7 @@ const H1=3600000;
   v=await view(L); ok(v.embassy.used===0&&v.buildings.find(b=>b.kind==='storehouse').used===0,'their guard teams leave both buildings',{emb:v.embassy.used});
   r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(0,2),requestId:'x3'}); ok(r.data.ok!==true,'their heroes are free again (not stuck guarding) and they can no longer guard',r.data);
   { const mk=await req('/api/world/marches',X); ok((mk.data.marches||[]).every(m=>!m.embassy||m.resolved||m.recall||m.homeAt<1e12+Date.now()),'no guard march is left stationed',mk.data.marches); }
-  r=await req('/api/world/embassy/garrison',M,{heroIds:['sylthaine'],kind:'storehouse',requestId:'m5'}); ok(r.data.ok,'another member guards the Storehouse',r.data);
+  r=await req('/api/world/embassy/garrison',M,{heroIds:['brannus'],kind:'storehouse',requestId:'m5'}); ok(r.data.ok,'another member guards the Storehouse',r.data);
   r=await req('/api/guild/leave',M,{}); ok(r.data.ok,'that member leaves the guild',r.data);
   v=await view(L); ok(v.buildings.find(b=>b.kind==='storehouse').used===0&&v.buildings.find(b=>b.kind==='infirmary').used===0,'the leaver\'s guards leave the Storehouse and the Infirmary');
   // client: every small building tab has its guards + upgrade, no "coming update"
