@@ -19,7 +19,7 @@ function freePort(){return new Promise((res,rej)=>{const s=net.createServer().on
 async function start(admin=''){
   const port=await freePort(); base='http://127.0.0.1:'+port;
   proc=spawn(process.execPath,['server.js'],{cwd:root,windowsHide:true,stdio:['ignore','ignore','pipe'],
-    env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',DB_STORE:'',DB_FILE:db,PORT:String(port),ADMIN_IDS:admin,SIM_WORKERS:'0',SERVER_SECRET:'embatk-1513',WORLD_CITY_TEST_MS:'300',
+    env:{...process.env,NODE_ENV:'test',DATABASE_URL:'',DB_STORE:'',DB_FILE:db,PORT:String(port),ADMIN_IDS:admin,SIM_WORKERS:'0',SERVER_SECRET:'embatk-1513',WORLD_CITY_TEST_MS:'1500',
       ACCOUNT_AUTHORITY:'',GITHUB_BACKUP_TOKEN:'',REG_PER_MIN:'1000',REG_ACCOUNTS_PER_IP:'1000'}});
   log=''; proc.stderr.on('data',d=>{log=(log+d).slice(-6000);});
   for(const end=Date.now()+35000;Date.now()<end;){ if(proc.exitCode!==null) throw Error('server stopped: '+log); try{ if((await fetch(base+'/health')).ok) return; }catch(_){} await sleep(100); }
@@ -87,8 +87,8 @@ const H1=3600000;
   const m1=r.data.marchId;
   { const w=await req('/api/world/state',X); ok(!(w.data.shieldUntil>Date.now()),'attacking an Embassy breaks the attacker\'s own shield (castle rule)',w.data.shieldUntil); }
   { const mk=await req('/api/world/marches',X); const row=(mk.data.marches||[]).find(x=>x.id===m1); ok(row&&row.embAttack&&row.siteName==='Embassy Keep'&&row.resultPending,'the march lists as an Embassy attack awaiting its result',row); }
-  r=await req('/api/world/embassy/attack',X,{marchId:m1,requestId:'early'}); ok(r.data.ok!==true&&/not reached/.test(r.data.error||''),'not before it arrives',r.data);
-  await sleep(450);
+  r=await req('/api/world/embassy/attack',X,{marchId:m1,requestId:'early'}); ok(r.data.ok!==true&&/not reached/.test(r.data.error||''),'not before it arrives',r.data);   // v1513: marches take 1.5 s in this test (was 0.3 s - a busy cluster node got there first)
+  await sleep(1650);
   const before=await view();
   r=await req('/api/world/embassy/attack',X,{marchId:m1,requestId:'r1'});
   ok(r.data.ok&&r.data.won&&r.data.penetrated&&r.data.defenders===0&&r.data.taken===1,'no guard: the army walks in - it broke through and took 1 credential',r.data);
@@ -107,9 +107,9 @@ const H1=3600000;
   r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS,requestId:'gM'}); ok(r.data.ok,'a strong team garrisons first',r.data);
   await sleep(120);
   r=await req('/api/world/embassy/garrison',Wk,{heroIds:['vael'],requestId:'gW'}); ok(r.data.ok,'then a weak team',r.data);
-  await sleep(450);
+  await sleep(1650);
   r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,...XY,heroIds:['vael','sylthaine'],requestId:'a2'}); const m2=r.data.marchId; ok(r.data.ok,'a weak raider attacks the guarded Embassy',r.data);
-  await sleep(450); const b2=await view();
+  await sleep(1650); const b2=await view();
   r=await req('/api/world/embassy/attack',X,{marchId:m2,requestId:'r2'});
   ok(r.data.ok&&r.data.fought&&r.data.fought[0]==='EaWeakGrd','the newest guard team fights first (Phil 10:4x)',r.data.fought);
   ok(r.data.won===false&&!r.data.penetrated&&r.data.defenders===2&&r.data.taken===0&&r.data.red===0&&r.data.replay,'a guard team still stands: no break-through, nothing taken ('+r.data.fights+' fight(s), '+r.data.cleared+' team(s) cleared)',r.data);
@@ -123,9 +123,9 @@ const H1=3600000;
   { const mk=(await req('/api/world/marches',M)).data.marches.find(x=>x.embassy); r=await req('/api/world/city/recall',M,{marchId:mk.id,requestId:'rcM'}); ok(r.data.ok,'the strong guards go home'); }
   { const mk=((await req('/api/world/marches',Wk)).data.marches||[]).find(x=>x.embassy&&x.phase==='stationed'); if(mk) await req('/api/world/city/recall',Wk,{marchId:mk.id,requestId:'rcW'}); }
   r=await req('/api/world/embassy/garrison',W2,{heroIds:['vael'],requestId:'gW2'}); ok(r.data.ok,'a weak team guards instead',r.data);
-  await sleep(450);
+  await sleep(1650);
   r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,...XY,heroIds:KEYS,requestId:'a3'}); const m3=r.data.marchId; ok(r.data.ok,'a strong raider attacks',r.data);
-  await sleep(450); const b3=await view();
+  await sleep(1650); const b3=await view();
   r=await req('/api/world/embassy/attack',Z,{marchId:m3,requestId:'r3'});
   ok(r.data.ok&&r.data.won&&r.data.penetrated&&r.data.defenders===1&&r.data.fights===1&&r.data.cleared===1&&r.data.taken===1&&r.data.red===Math.floor(r.data.landedHp/10)&&r.data.landedHp>0,'it beat every guard team: red = 10 % of the survivors\' HP',r.data);
   v=await view(); ok(v.credentials===b3.credentials-1&&v.embassy.red>=b3.embassy.red+r.data.red-5&&v.embassy.used===0,'credential gone, red added on top, the beaten team cleared',{v:v.embassy.red,b:b3.embassy.red,add:r.data.red,used:v.embassy.used});
@@ -137,7 +137,7 @@ const H1=3600000;
   await edit(w=>{ const A=w.guilds[gA.id], e=A.buildings.embassy; e.level=2; e.red=GB.embassyBar(2)-1; e.build=5000; A.embassyGarrison=[]; A.credentials=3; delete w.users[Z.id].pvpDay; },admin.id);
   v=await view(); ok(v.embassy.level===2&&v.embassy.used===0&&v.embassy.upgrade.code==='damaged','set up: Embassy Lv2, no guards, red near the bar - a damaged Embassy cannot upgrade',{lv:v.embassy.level,up:v.embassy.upgrade.code,red:v.embassy.red});
   r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,...XY,heroIds:KEYS,requestId:'a5'}); const m5=r.data.marchId; ok(r.data.ok,'attack on the damaged Embassy',r.data);
-  await sleep(450);
+  await sleep(1650);
   r=await req('/api/world/embassy/attack',Z,{marchId:m5,requestId:'r5'});
   ok(r.data.ok&&r.data.penetrated&&r.data.lost===1&&r.data.level===1,'red past the bar: the Embassy drops to level 1 (Phil 11:2x)',r.data);
   v=await view(); ok(v.embassy.level===1&&v.embassy.radius===16&&v.embassy.cap===8,'level 1: the guild area shrinks to 16, guards 8',{lv:v.embassy.level,r:v.embassy.radius});

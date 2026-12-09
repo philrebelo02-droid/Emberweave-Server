@@ -52,8 +52,10 @@ const setEgp=base=>editDB(u=>{ u.led.patron={v:1,base,prestiged:false,edpBase:0}
   const pick=picks.find(x=>x!=='targeted5'); if(pick){ const before=(await led()).gems; const r=await call('/api/shop/buy',{what:pick,requestId:R()}); const after=(await led()).gems;
     const full={warchest:250,shields3:550,arenacoins:600}[pick]; ok(r.data.ok===true&&before-after===Math.round(full*0.9),'a picked item costs 10 % less ('+pick+': '+(before-after)+' of '+full+')'); }
   // static: march cap + speed wired, chart served, chat tags
-  ok((src.match(/patronOpenMarches\(me,now\)>=patronRow\(/g)||[]).length+((/const cap=patronRow\(led,'marches'\)[^;]*;[^\n]*\n\s*if\(patronOpenMarches\(me,now\)>=cap\)/.test(src))?1:0)===6,   /* v1509: the mine start adds War Shrine marches to the cap (const cap=patronRow(...)+...); v1510: the Embassy/guild-building guard march is the 6th start */
-  'all six march starts (mine, city attack, v1097 city defend, v1235 city siege, v1237 city garrison, v1510 guild-building guard) check the armies-out cap');
+  ok((src.match(/patronOpenMarches\(me,now\)>=patronRow\(/g)||[]).length+((/const cap=patronRow\(led,'marches'\)[^;]*;[^\n]*\n\s*if\(patronOpenMarches\(me,now\)>=cap\)/.test(src))?1:0)===7,   /* v1509: the mine start adds War Shrine marches to the cap (const cap=patronRow(...)+...); v1510: the Embassy/guild-building guard march is the 6th start; v1513: the Embassy attack start is the 7th */
+  'all seven march starts (mine, city attack, v1097 city defend, v1235 city siege, v1237 city garrison, v1510 guild-building guard, v1513 Embassy attack) check the armies-out cap');
+  { const st=src.slice(src.indexOf("p==='/api/world/embassy/attack/start'"),src.indexOf("p==='/api/world/embassy/attack' ")), rl=src.slice(src.indexOf('function rallyLine('),src.indexOf('function rallyReserve('));
+    ok(/patronOpenMarches\(me,now\)>=patronRow\(led,'marches'\)/.test(st)&&/patronOpenMarches\(actor,now\)>=patronRow\(led,'marches'\)\) return rallyErr\('armies-out'\)/.test(rl),'v1513: the Embassy attack start (solo) and every Group Attack line (start + join, Embassy included) check the armies-out cap'); }
   ok((src.match(/patronMarchMs\(/g)||[]).length>=3,'EDP march speed shortens the planned travel');
   const bf=await fetch(base+'/server/patron-benefits.js'); const bt=await bf.text();
   ok(bf.status===200&&/EGP|stamina/i.test(bt),'the chart is served to the client');
