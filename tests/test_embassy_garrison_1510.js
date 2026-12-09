@@ -65,7 +65,7 @@ const H1=3600000;
   // a member sends a team to guard
   r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),requestId:'g1'}); ok(r.data.ok&&r.data.used===1&&r.data.cap===8,'a member sends a team to guard the Embassy (1/8)',r.data);
   const mMarch=r.data.marchId;
-  r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(1,3),requestId:'g2'}); ok(r.data.ok!==true&&/already marching/i.test(r.data.error||''),'a guarding hero cannot march anywhere else',r.data);
+  r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(1,3),requestId:'g2'}); ok(r.data.ok!==true&&r.data.code==='one-building'&&r.data.at==='embassy','a player already guarding cannot send a second team (one building at a time, Phil 9 Dec)',r.data);
   r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),requestId:'g1'}); ok(r.data.ok&&r.data.marchId===mMarch,'a retried request is the same team, not a second one',r.data);
   v=await view(L); ok(v.embassy.used===1&&v.embassy.lines[0].name==='EgMember'&&v.embassy.lines[0].power>0,'the leader sees the guard line with its power',v.embassy.lines);
   { const mk=await req('/api/world/marches',M); const row=(mk.data.marches||[]).find(x=>x.id===mMarch); ok(row&&row.embassy&&row.defend,'the team shows in the member\'s marches as a stationed Embassy guard',row); }
