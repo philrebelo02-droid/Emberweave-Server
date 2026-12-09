@@ -6,5 +6,6 @@
   { "re": "^(no such report|GET only|dev only|floor 1\\.\\.7|guild-war|different build)$", "why": "dev / admin routes and internal protocol replies" },
   { "re": "^(battle engine not loaded|unknown battle method)", "why": "battle worker internals (server to server)" },
   { "re": "^That player has no cloud save yet", "why": "admin tool reply (/api/admin/*, dev role only)" }
- ]
+ ],
+ "files": { "server/backup-child.js": "the hourly backup worker (v1490): its {ok,error} lines go to server.js over stdout, never to a player" }
 }
