@@ -111,6 +111,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   // 5. over HTTP: start, pay, one at a time, help once a day, finish, cap, the view, and the Academy timer
   await start(); const admin=await register('GrAdmin',11), L=await register('GrLeader',12), O=await register('GrOfficer',13), M=await register('GrMember',14), X=await register('GrLone',15);
   await stop(); await start(admin.id);
+  for(const u of [L,O,M,X]){ const r0=await req('/api/admin/led-grant',admin,{userId:u.id,unlock:['vael','sylthaine'],heroKeys:['vael','sylthaine'],px:900000}); assert.equal(r0.data.ok,true,JSON.stringify(r0.data)); }
   const g=(await req('/api/guild/create',L,{name:'Research Hall'})).data.guild; ok(!!g,'guild created');
   const Hb=hub();
   await sleep(400); await stop();
