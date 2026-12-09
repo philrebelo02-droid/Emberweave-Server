@@ -814,6 +814,9 @@ node tests/test_bot_castles_off_1508.js || FAILED=1
 node tests/test_castle_loot_text_1508.js || FAILED=1
 node tests/test_guild_contrib_1508.js || FAILED=1
 node tests/test_war_shrine_1509.js || FAILED=1
+node tests/test_shrine_world_1509.js || FAILED=1
+node tests/test_shrine_fight_1509.js || FAILED=1
+node tests/test_war_shrine_final_1510.js || FAILED=1
 node tests/test_guild_buildings_1510.js || FAILED=1
 node tests/test_embassy_garrison_1510.js || FAILED=1
 node tests/test_guild_research_1510.js || FAILED=1
@@ -825,6 +828,8 @@ note "screen_castles_academy_1510.js (v1510, needs playwright: 21 castles side b
 node tests/screen_castles_academy_1510.js || FAILED=1
 note "screen_embassy_tab_1510.js (v1510, needs playwright: Guild Hall > Embassy tab - level, guards, build points, upgrade, buildings)"
 node tests/screen_embassy_tab_1510.js || FAILED=1
+note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
+node tests/screen_war_shrine_1510.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1

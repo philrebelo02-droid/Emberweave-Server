@@ -11,7 +11,7 @@ const srv=fs.readFileSync(path.join(root,'server.js'),'utf8');
 const ranked=(ids,lv)=>{const s=W.fresh(); for(const id of ids) s.r[id]=lv||W.BY_ID[id].ranks; return s;};
 // Parked for Phil: the game has nothing on the World Map for these to act on (Academy is not World Map; no World Map monsters
 // besides mine guardians; no raiders; mine hauls are already shown to everyone; enemies never see your march; a 6th defender).
-const PARKED=['acadMinPct','acadResPct','monsterPct','monsterTears','safeCarts','oreSense','ghostRoadPct','garrisonSlots'];
+const PARKED=[];   /* v1510: none left - the 15 that waited now use World Map effects (test_war_shrine_final_1510) */
 
 // 1. every key the tree gives is wired or parked - and every wired non-fight key is read by server.js
 { const keys=new Set(); for(const n of W.NODES) for(const [k] of n.fx) keys.add(k);
