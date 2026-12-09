@@ -13471,7 +13471,8 @@ async function api(req,res,url){
     if(p==='/api/guild/embassy/upgrade' && req.method==='POST'){   /* v1510 (Phil 8 Dec): "Only credentials and build points" / "Make it so the officers have to upgrade it in guild tabs embassy" */
       if(rateLimited(req,'gembup:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});
       const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
-      const kind=GUILD_BLD.KINDS[b.kind]?String(b.kind):'embassy', nm=GUILD_BLD.KINDS[kind].name;   /* v1510: the 5 small buildings upgrade here too */
+      const kind=GUILD_BLD.KINDS[b.kind]?String(b.kind):'embassy', nm=GUILD_BLD.KINDS[kind].name;
+      if(kind!=='embassy') return send(res,400,{error:'The '+nm+' levels up by itself when its build points reach 100%.',code:'auto'});   /* Phil 9 Dec: small buildings need no officer */
       if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers upgrade the '+nm+'.',code:'rank'});
       const now=Date.now(); embassyGarrisonPrune(g,now);
       const u=GUILD_BLD.upgradeFor(g,g.level|0,kind,now);

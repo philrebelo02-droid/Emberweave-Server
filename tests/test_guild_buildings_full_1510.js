@@ -88,19 +88,21 @@ const H1=3600000;
   { const ws=(await req('/api/witch/state',M)).data, hp=k=>(ws.heroes||[]).find(h=>h.key===k)?.hp;
     ok(hp('brannus')===5600&&hp('vireo')===9600,'Infirmary Lv1: 2 hours inside the guild area heal 6 % (5000 -> 5600, 9000 -> 9600)',(ws.heroes||[]).map(h=>[h.key,h.hp])); }
   r=await req('/api/world/embassy/garrison',M,{heroIds:['mirelle'],kind:'infirmary',requestId:'i2'}); ok(r.data.ok&&r.data.bkind==='infirmary','a full-health team guards the Infirmary',r.data);
-  // A) upgrade a small building: officers only, capped by the Embassy, half its cost
-  r=await req('/api/guild/embassy/upgrade',M,{kind:'technology'}); ok(r.status===403,'a member cannot upgrade the Technology',r.data);
+  // A) Phil 9 Dec: small buildings need no officer - at 100% build they level up by themselves (capped by the Embassy, half its build points, no credentials)
+  r=await req('/api/guild/embassy/upgrade',O,{kind:'technology'}); ok(r.status===400&&r.data.code==='auto','nobody upgrades the Technology by hand (it levels itself)',r.data);
   await sleep(400); await stop();
   { const w=JSON.parse(fs.readFileSync(db)), G=w.guilds[g.id]; G.buildings.technology.build=120000; G.credentials=1000; fs.writeFileSync(db,JSON.stringify(w)); }
   await start(admin.id);
-  r=await req('/api/guild/embassy/upgrade',O,{kind:'technology'}); ok(r.status===400&&r.data.code==='embassy-level','the Technology cannot pass the Embassy level',r.data);
+  r=await req('/api/guild/mine',M); tech=r.data.guild.embassy.buildings.find(b=>b.kind==='technology');
+  ok(tech.level===1&&tech.build===100000&&tech.upgrade&&tech.upgrade.code==='embassy-level','full but the Embassy is level 1: the Technology holds at 100% (100k)',{lv:tech.level,b:tech.build,u:tech.upgrade});
   await sleep(400); await stop();
   { const w=JSON.parse(fs.readFileSync(db)), G=w.guilds[g.id]; G.buildings.embassy.level=2; fs.writeFileSync(db,JSON.stringify(w)); }
   await start(admin.id);
-  r=await req('/api/guild/embassy/upgrade',O,{kind:'technology'}); ok(r.data.ok&&r.data.kind==='technology'&&r.data.level===2,'an officer upgrades the Technology to level 2',r.data);
-  tech=r.data.guild.embassy.buildings.find(b=>b.kind==='technology');
-  ok(tech.level===2&&tech.cap===5&&r.data.guild.embassy.credentials===1000&&tech.build>=20000&&tech.build<21000,'it spends 100k build points and no credentials; guards 5',{lv:tech.level,cap:tech.cap,cr:r.data.guild.embassy.credentials,b:tech.build});
-  { const glog=(await req('/api/guild/mine',L)).data.guild.log||[]; ok(glog.some(e=>/upgraded the Technology to level 2/.test(e.tx||'')),'the guild log says who upgraded it'); }
+  r=await req('/api/guild/mine',M); tech=r.data.guild.embassy.buildings.find(b=>b.kind==='technology');
+  ok(tech.level===2&&tech.cap===5&&r.data.guild.embassy.credentials===1000&&tech.build>=0&&tech.build<2000,'once the Embassy is level 2 the Technology levels itself to 2: 100k build points spent, no credentials; guards 5',{lv:tech.level,cap:tech.cap,cr:r.data.guild.embassy.credentials,b:tech.build});
+  { const glog=r.data.guild.log||[]; ok(glog.some(e=>/The Technology reached level 2/.test(e.tx||'')),'the guild log says the Technology reached level 2'); }
+  { let G={buildings:{embassy:{level:5,x:0,y:0},quarry:{level:1,build:GB.upgradeFor({buildings:{embassy:{level:5},quarry:{level:1}}},9,'quarry',0).build+5}}};
+    GB.smallAutoLevel(G,'quarry',1); ok(G.buildings.quarry.level===2&&G.buildings.quarry.build===5,'the leftover build points carry into the next level',G.buildings.quarry); }
   // E) a moved building sends its guards home
   { const at=H.at(-2,-3); r=await req('/api/guild/building/place',O,{kind:'technology',x:at.x,y:at.y}); ok(r.data.ok&&r.data.sentHome===1,'moving the Technology sends its 1 guard team home',r.data); }
   v=await view(M); ok(v.buildings.find(b=>b.kind==='technology').used===0,'the Technology has no guards after the move');
@@ -118,6 +120,6 @@ const H1=3600000;
   v=await view(L); ok(v.buildings.find(b=>b.kind==='storehouse').used===0&&v.buildings.find(b=>b.kind==='infirmary').used===0,'the leaver\'s guards leave the Storehouse and the Infirmary');
   // client: every small building tab has its guards + upgrade, no "coming update"
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
-  ok(!/Its effect opens in a coming update/.test(html)&&/function gbSmallGuards/.test(html)&&/data-gbguard=/.test(html)&&/data-gbup=/.test(html),'each small building tab shows its effect, guards and Upgrade (no "coming update")');
+  ok(!/Its effect opens in a coming update/.test(html)&&/function gbSmallGuards/.test(html)&&/data-gbguard=/.test(html)&&!/data-gbup="${b.kind}"/.test(html)&&/Levels up by itself when the bar is full/.test(html),'each small building tab shows its effect, guards and "levels up by itself" (no Upgrade button, no "coming update")');
   await stop(); console.log('\n'+P+' passed');
 })().catch(async e=>{ console.error('FAIL',e.message); try{ await stop(); }catch(_){} process.exit(1); });

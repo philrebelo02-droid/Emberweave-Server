@@ -187,8 +187,18 @@ function accrueKind(g, kind, now) {
   let add = +b.buildFrac || 0;
   for (const l of garrisonOf(g, kind)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
     if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
-  const whole = Math.floor(add + 1e-9); b.build = (b.build | 0) + whole; b.buildFrac = Math.max(0, add - whole); return whole;
+  const whole = Math.floor(add + 1e-9); b.build = (b.build | 0) + whole; b.buildFrac = Math.max(0, add - whole);
+  smallAutoLevel(g, kind, now); return whole;
 }
+/* Phil 9 Dec 2026: 'They also don't require an officer upgrading them. Once they hit 100% build they level up' - a small building levels itself up the moment
+   its build points reach the next level's cost (half the Embassy's), never past the Embassy's level; while it waits on the Embassy it holds at 100%. */
+function smallAutoLevel(g, kind, now) { const b = g && g.buildings && g.buildings[kind], e = g && g.buildings && g.buildings.embassy; if (!b || !e || kind === 'embassy' || !KINDS[kind]) return 0; let n = 0;
+  for (;;) { const to = (b.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) break; const need = Math.round(row[0] / 2);
+    if (to > (e.level | 0 || 1)) { if ((b.build | 0) > need) { b.build = need; b.buildFrac = 0; } break; }
+    if ((b.build | 0) < need) break;
+    b.build = (b.build | 0) - need; b.level = to; b.upAt = now; n++;
+    g.log = Array.isArray(g.log) ? g.log : []; g.log.push({ sys: 1, tx: 'The ' + KINDS[kind].name + ' reached level ' + to + '.', t: now }); if (g.log.length > 100) g.log = g.log.slice(-100); }
+  return n; }
 function accrueAll(g, now) { let n = 0; for (const k of Object.keys(KINDS)) n += accrueKind(g, k, now); return n; }
 function buildRateOf(g, kind, now) { if (kind === 'embassy') return buildRate(g, now); let r = 0; for (const l of garrisonOf(g, kind)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return r; }
 function upgradeFor(g, gLevel, kind, now) {
@@ -197,9 +207,8 @@ function upgradeFor(g, gLevel, kind, now) {
   const b = g && g.buildings && g.buildings[kind], e = g && g.buildings && g.buildings.embassy;
   if (!e) return { code: 'no-embassy' }; if (!b) return { code: 'no-building' };
   const to = (b.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) return { code: 'max', level: b.level };
-  const readyAt = (+b.upAt || 0) + row[2] * 864e5, need = { build: Math.round(row[0] / 2), credentials: 0, to, readyAt, waitDays: row[2] };   /* Phil 9 Dec: 'Small buildings dont take credentials' / 'They only require building points' */
+  const readyAt = (+b.upAt || 0) + row[2] * 864e5, need = { build: Math.round(row[0] / 2), credentials: 0, to, readyAt: 0, waitDays: 0, auto: true };   /* Phil 9 Dec: 'Small buildings dont take credentials' / 'They only require building points' */
   if (to > (e.level | 0 || 1)) return { ...need, code: 'embassy-level' };
-  if (now < readyAt) return { ...need, code: 'wait' };
   if ((b.build | 0) < need.build) return { ...need, code: 'build' };
   return { ...need, ok: true };
 }
@@ -292,4 +301,4 @@ function researchView(g, kind, uid, now) {
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { CRED_CHANCE, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
