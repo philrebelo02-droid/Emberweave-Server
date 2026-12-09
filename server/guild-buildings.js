@@ -169,12 +169,12 @@ function accrue(g, now) {
 }
 function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return Math.floor(r * (1 + researchPct(g, 'technology', 'guard') / 100)); }
 /* v1510 SMALL BUILDINGS level up like the Embassy (Claude for Phil, 8 Dec 22:00 "war shrin and embassy system needs to be implemented and working"):
-   members send guard teams to a small building (4 teams at level 1, 1 more a level); team power earns THAT building build points (same
+   members send guard teams to a small building (always 8 teams, any level - Phil 9 Dec); team power earns THAT building build points (same
    power/1000 an hour); an upgrade costs half the Embassy's build points and Diplomatic Credentials for the same level, the same wait,
    and a small building never passes the Embassy's level. The Infirmary takes only teams whose heroes are all at full health (Phil 8 Dec:
    "Infirmary can only be built by full health troops"). Lines live in g.bldGarrison[kind] (the Embassy keeps g.embassyGarrison). */
-const SMALL_GARRISON_BASE = 4;
-function garrisonCapOf(kind, level) { const L = Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)); return (kind === 'embassy' ? GARRISON_BASE : SMALL_GARRISON_BASE) + L - 1; }
+const SMALL_GARRISON_BASE = 8;   /* Phil 9 Dec 2026: 'Small buildings can hold 8 people always no matter what level' */
+function garrisonCapOf(kind, level) { const L = Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)); return kind === 'embassy' ? GARRISON_BASE + L - 1 : SMALL_GARRISON_BASE; }
 function garrisonOf(g, kind) { if (!kind || kind === 'embassy') return garrison(g);
   if (!g.bldGarrison || typeof g.bldGarrison !== 'object' || Array.isArray(g.bldGarrison)) g.bldGarrison = {};
   for (const k of Object.keys(g.bldGarrison)) if (!KINDS[k] || k === 'embassy') delete g.bldGarrison[k];

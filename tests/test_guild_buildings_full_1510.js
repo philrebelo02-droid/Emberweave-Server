@@ -34,7 +34,7 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
 const H1=3600000;
 (async()=>{
   // 1. the pure rules
-  ok(GB.garrisonCapOf('technology',1)===4&&GB.garrisonCapOf('infirmary',3)===6&&GB.garrisonCapOf('embassy',1)===8,'small buildings hold 4 guard teams at level 1, 1 more a level (the Embassy 8)');
+  ok(GB.garrisonCapOf('technology',1)===8&&GB.garrisonCapOf('infirmary',3)===8&&GB.garrisonCapOf('quarry',10)===8&&GB.garrisonCapOf('embassy',1)===8,'small buildings always hold 8 guard teams at any level (Phil 9 Dec; the Embassy 8 at level 1)');
   { const g={buildings:{embassy:{level:1,x:50,y:50},technology:{level:1,x:50,y:50,build:200000}},credentials:5000};
     let u=GB.upgradeFor(g,6,'technology',10*864e5); ok(u.code==='embassy-level'&&u.build===100000&&u.credentials===0,'a small building costs half the Embassy (100k build points to Lv2, no credentials - Phil 9 Dec) and never passes the Embassy level',u);
     g.buildings.embassy.level=2; u=GB.upgradeFor(g,6,'technology',10*864e5); ok(u.ok&&u.to===2,'with the Embassy at 2 it can upgrade',u);
@@ -71,10 +71,10 @@ const H1=3600000;
   const E=H.at(0,0); let r=await req('/api/guild/building/place',O,{kind:'embassy',x:E.x,y:E.y}); ok(r.data.ok,'officer places the Embassy',r.data);
   for(const [k,dx,dy] of [['technology',3,2],['infirmary',-3,2],['storehouse',2,-3]]){ const at=H.at(dx,dy); r=await req('/api/guild/building/place',O,{kind:k,x:at.x,y:at.y}); ok(r.data.ok,'officer places the '+k,r.data); }
   let v=await view(M); let tech=v.buildings.find(b=>b.kind==='technology');
-  ok(tech.cap===4&&tech.used===0&&tech.upgrade&&tech.upgrade.code==='embassy-level'&&tech.upgrade.build===100000,'the tab shows Technology guards 0/4 and its upgrade (100k build points, needs the Embassy first)',tech);
+  ok(tech.cap===8&&tech.used===0&&tech.upgrade&&tech.upgrade.code==='embassy-level'&&tech.upgrade.build===100000,'the tab shows Technology guards 0/8 and its upgrade (100k build points, needs the Embassy first)',tech);
   ok(v.buildings.find(b=>b.kind==='infirmary').effect.pctPerHour===3&&v.buildings.find(b=>b.kind==='storehouse').effect.safePct===3&&v.buildings.find(b=>b.kind==='storehouse').effect.tearsPct===1.5,'the tab shows the real Infirmary (3 %/h) and Storehouse (3 %) numbers');
   // A) guards on a small building
-  r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),kind:'technology',requestId:'t1'}); ok(r.data.ok&&r.data.bkind==='technology'&&r.data.cap===4&&r.data.used===1,'a member sends a team to guard the Technology (1/4)',r.data);
+  r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),kind:'technology',requestId:'t1'}); ok(r.data.ok&&r.data.bkind==='technology'&&r.data.cap===8&&r.data.used===1,'a member sends a team to guard the Technology (1/8)',r.data);
   const techMarch=r.data.marchId;
   v=await view(L); tech=v.buildings.find(b=>b.kind==='technology'); ok(tech.used===1&&tech.lines[0].name==='GfMember'&&v.embassy.used===0,'the line counts for the Technology, not the Embassy',{tech:tech.used,emb:v.embassy.used});
   { const mk=await req('/api/world/marches',M); const row=(mk.data.marches||[]).find(x=>x.id===techMarch); ok(row&&row.embassy&&row.siteName==='Technology','the march shows as guarding the Technology',row); }
@@ -99,7 +99,7 @@ const H1=3600000;
   { const w=JSON.parse(fs.readFileSync(db)), G=w.guilds[g.id]; G.buildings.embassy.level=2; fs.writeFileSync(db,JSON.stringify(w)); }
   await start(admin.id);
   r=await req('/api/guild/mine',M); tech=r.data.guild.embassy.buildings.find(b=>b.kind==='technology');
-  ok(tech.level===2&&tech.cap===5&&r.data.guild.embassy.credentials===1000&&tech.build>=0&&tech.build<2000,'once the Embassy is level 2 the Technology levels itself to 2: 100k build points spent, no credentials; guards 5',{lv:tech.level,cap:tech.cap,cr:r.data.guild.embassy.credentials,b:tech.build});
+  ok(tech.level===2&&tech.cap===8&&r.data.guild.embassy.credentials===1000&&tech.build>=0&&tech.build<2000,'once the Embassy is level 2 the Technology levels itself to 2: 100k build points spent, no credentials; still 8 guards',{lv:tech.level,cap:tech.cap,cr:r.data.guild.embassy.credentials,b:tech.build});
   { const glog=r.data.guild.log||[]; ok(glog.some(e=>/The Technology reached level 2/.test(e.tx||'')),'the guild log says the Technology reached level 2'); }
   { let G={buildings:{embassy:{level:5,x:0,y:0},quarry:{level:1,build:GB.upgradeFor({buildings:{embassy:{level:5},quarry:{level:1}}},9,'quarry',0).build+5}}};
     GB.smallAutoLevel(G,'quarry',1); ok(G.buildings.quarry.level===2&&G.buildings.quarry.build===5,'the leftover build points carry into the next level',G.buildings.quarry); }
