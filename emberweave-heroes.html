@@ -35120,7 +35120,7 @@ function gbSmallGuards(v,b){ const can=!!v.canManage, now=Date.now(), u=b.upgrad
     ${b.kind==='infirmary'?'<div style="font-size:10px;color:#ffb35e;margin-bottom:3px">Only teams at full health.</div>':''}${lines}`); }
 function gbEffectText(kind,b){ const f=b&&b.effect||{};
   if(kind==='infirmary') return f.pctPerHour?`Hurt heroes of members inside the guild area heal <b style="color:#5ee89b">${f.pctPerHour}%</b> of their max HP an hour${f.next?' (next level '+f.next+'%)':''}.`:'';
-  if(kind==='storehouse') return f.safePct?`<b style="color:#5ee89b">${f.safePct}%</b> of each mineral and of Enemies' Tears is safe from plunder for members inside the guild area${f.next?' (next level '+f.next+'%)':''}.`:'';
+  if(kind==='storehouse') return f.safePct?`<b style="color:#5ee89b">${f.safePct}%</b> of each mineral and <b style="color:#5ee89b">${f.tearsPct}%</b> of Enemies' Tears are safe from plunder for members inside the guild area${f.next?' (next level '+f.next+'% and '+f.tearsNext+'%)':''}.`:'';
   if(kind==='quarry') return f.speedPct?`Members inside the guild area mine <b style="color:#5ee89b">${f.speedPct}%</b> faster${f.next?' (next level '+f.next+'%)':''}.`:'';
   return ''; }
 /* v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings"): Embassy | Technology | Bloodbanner | Infirmary | Quarry | Storehouse */

@@ -42,15 +42,15 @@ const H1=3600000;
     ok(g.buildings.technology.build===600,'guards earn that building power/1000 build points an hour',g.buildings.technology.build); }
   { const g={buildings:{embassy:{level:3,x:50,y:50},infirmary:{level:2,x:50,y:50},storehouse:{level:3,x:50,y:50}}};
     ok(GB.infirmaryPct(g,50,50)===4&&GB.infirmaryPctPerHour(1)===3,'Infirmary: 2 % + 1 % a level of max HP an hour (3 % at Lv1, 4 % at Lv2)');
-    ok(GB.storehousePct(g,50,50)===9&&GB.storehousePct(g,5,5)===0,'Storehouse: 3 % a level safe, only inside the guild area'); }
+    ok(GB.storehousePct(g,50,50)===9&&GB.storehousePct(g,50,50,true)===4.5&&GB.storehousePct(g,5,5)===0,'Storehouse: 3 % a level safe, only inside the guild area'); }
   // Storehouse inside the real plunder step (same slice test as test_city_plunder_math)
   { const vm=require('node:vm'), src=fs.readFileSync(path.join(root,'server.js'),'utf8'), a=src.indexOf('const PLUNDER_CARRY_HP_PCT='), b=src.indexOf('function commitWallGrace(',a);
     const keys=['iron','crystal','silver','coal'], c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,acadCollect:()=>{},ledTx:()=>{},
-      WAR_SHRINE:{pct:()=>0,levelMul:()=>1},ledPlayerLevel:()=>10,ensureLedger:u=>u.led,ECON_CAP:{tears:1e7},guildResPct:()=>0,guildStorehousePct:u=>u.safe||0});
+      WAR_SHRINE:{pct:()=>0,levelMul:()=>1},ledPlayerLevel:()=>10,ensureLedger:u=>u.led,ECON_CAP:{tears:1e7},guildResPct:()=>0,guildStorehousePct:(u,t)=>t?(u.safeT||0):(u.safe||0)});
     vm.runInContext(src.slice(a,b),c);
     const atk={id:'a',acad:{res:{iron:0,crystal:0,silver:0,coal:0}},led:{tears:0}}, def=()=>({id:'d',acad:{res:{iron:100,crystal:100,silver:100,coal:100}},led:{tears:100}});
-    const plain=c.cityPlunder(atk,def(),8,1,1e6), kept=c.cityPlunder(atk,{...def(),safe:40},8,1,1e6);
-    ok(plain.iron===100&&kept.iron===60&&plain.tears===100&&kept.tears===60,'a 40 % Storehouse keeps 40 of 100 iron and 40 of 100 Tears safe (Phil 8 Dec: "Should include tears protection")',{plain,kept}); }
+    const plain=c.cityPlunder(atk,def(),8,1,1e6), kept=c.cityPlunder(atk,{...def(),safe:40,safeT:20},8,1,1e6);
+    ok(plain.iron===100&&kept.iron===60&&plain.tears===100&&kept.tears===80,'a Storehouse at 40 % minerals / 20 % Tears keeps 40 of 100 iron and 20 of 100 Tears safe (Phil 8 Dec: "Should include tears protection")',{plain,kept}); }
   // Bloodbanner reaches group attacks, group defenders and sieges (each passes the fight's place)
   { const src=fs.readFileSync(path.join(root,'server.js'),'utf8');
     ok(/shrineCtx:\{group:true\},at:r\.target/.test(src)&&/shrineCtx:\{def:true\},at:d\.worldLocation\}\)\);if/.test(src)&&(src.match(/shrine:'pvp',at:\{x:site\.x,y:site\.y\}/g)||[]).length===2,'Bloodbanner: group attacks, group defence and city sieges pass where the fight is'); }
@@ -72,7 +72,7 @@ const H1=3600000;
   for(const [k,dx,dy] of [['technology',3,2],['infirmary',-3,2],['storehouse',2,-3]]){ const at=H.at(dx,dy); r=await req('/api/guild/building/place',O,{kind:k,x:at.x,y:at.y}); ok(r.data.ok,'officer places the '+k,r.data); }
   let v=await view(M); let tech=v.buildings.find(b=>b.kind==='technology');
   ok(tech.cap===4&&tech.used===0&&tech.upgrade&&tech.upgrade.code==='embassy-level'&&tech.upgrade.build===100000,'the tab shows Technology guards 0/4 and its upgrade (100k build points, needs the Embassy first)',tech);
-  ok(v.buildings.find(b=>b.kind==='infirmary').effect.pctPerHour===3&&v.buildings.find(b=>b.kind==='storehouse').effect.safePct===3,'the tab shows the real Infirmary (3 %/h) and Storehouse (3 %) numbers');
+  ok(v.buildings.find(b=>b.kind==='infirmary').effect.pctPerHour===3&&v.buildings.find(b=>b.kind==='storehouse').effect.safePct===3&&v.buildings.find(b=>b.kind==='storehouse').effect.tearsPct===1.5,'the tab shows the real Infirmary (3 %/h) and Storehouse (3 %) numbers');
   // A) guards on a small building
   r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),kind:'technology',requestId:'t1'}); ok(r.data.ok&&r.data.bkind==='technology'&&r.data.cap===4&&r.data.used===1,'a member sends a team to guard the Technology (1/4)',r.data);
   const techMarch=r.data.marchId;
