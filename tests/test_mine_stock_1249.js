@@ -8,7 +8,8 @@ let pass=0; const ok=(c,m)=>{ assert(c,m); pass++; console.log('  ok '+m); };
 ok(/const MINE_HAULS=3;/.test(srv)&&/function mineLeft\(node,epoch\)/.test(srv),'a mine holds MINE_HAULS hauls (mineLeft)');
 ok(/nodes:WORLD_MINES\.field\(epoch\)\.map\(n=>\(\{\.\.\.n,left:mineLeft\(n,epoch\),total:/.test(srv),'/api/world/mines sends left and total per mine');
 ok(!/That mine was already claimed this cycle/.test(srv)&&/That mine is empty/.test(srv),'no once-a-cycle claim: a mine is refused only when empty');
-ok(/_st\.used\[march\.node\.id\]=\(_st\.used\[march\.node\.id\]\|0\)\+take/.test(srv),'only a WON haul takes from the stock');
+ok(/mineShared\(_st\.used,march\.node\.id,\(_st\.used\[march\.node\.id\]\|0\)\+take\)/.test(srv),   /* v1513: through mineShared (undone if the save fails) */
+  'only a WON haul takes from the stock');
 ok(/p==='\/api\/world\/mine\/recall'/.test(srv)&&/granted:0/.test(srv),'a retreat (recall) settles the march with nothing taken');
 ok(/api\('\/api\/world\/mine\/recall','POST'/.test(html),'the client retreat tells the server');
 ok(/Left in the mine/.test(html)&&/Your miners are working here/.test(html),'the mine panel shows what is left and your miners');

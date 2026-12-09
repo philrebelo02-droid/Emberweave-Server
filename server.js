@@ -6528,16 +6528,28 @@ function worldCityMarches(u,now=Date.now()){
 }
 // Resolve receipts outlive the 1-hour idempotency cache (v1042; was 24 h) so a late retry cannot
 // pay again. Keep every unfinished trip; discard only old, settled mine history.
+/* v1513 (Ember's mine field walk 9 Dec, BUG 1): a mine resolve also writes SHARED world state - the field mine's stock
+   (DB.mineStock.used), a guild mine's stock (guildMines.used) and the guild's Diplomatic Credentials. Those writes go through
+   mineShared(), which logs the old value; worldMineDurable undoes them when the player's commit fails (or the planner throws), so a
+   503 storageFailed + a retry with the same requestId takes the stock / pays the credentials exactly once. Happy path unchanged. */
+let _mineUndo=null;
+function mineShared(obj,key,val){ const had=Object.prototype.hasOwnProperty.call(obj,key), old=obj[key];
+  if(_mineUndo) _mineUndo.push(()=>{ if(had) obj[key]=old; else delete obj[key]; });
+  obj[key]=val; }
+function mineUndoRun(undo){ for(let i=undo.length-1;i>=0;i--) undo[i](); undo.length=0; }
 function worldMineDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'Mine storage restore pending.'};
   const draft=JSON.parse(JSON.stringify(user));
-  const reply=fn(draft);
-  if(!reply?.ok)return reply;
+  const undo=[], outer=_mineUndo; _mineUndo=undo;
+  let reply;
+  try{ reply=fn(draft); }catch(e){ mineUndoRun(undo); throw e; }finally{ _mineUndo=outer; }
+  if(!reply?.ok){ mineUndoRun(undo); return reply; }
   const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
-  const committed=durableUserCommit(user,draft,receipts,'world-mine');
-  if(!committed.ok)return committed;
+  let committed;
+  try{ committed=durableUserCommit(user,draft,receipts,'world-mine'); }catch(e){ mineUndoRun(undo); throw e; }
+  if(!committed.ok){ mineUndoRun(undo); return committed; }   /* v1513: the shared stock / credentials go back with the failed save */
   return reply;
 }
 function worldMineMarches(u,now=Date.now()){
@@ -10192,8 +10204,8 @@ async function api(req,res,url){
         const _gm=march.node.res==='all'&&march.node.guild?DB.guilds[march.node.guild]:null, _gmLive=!!(_gm&&_gm.guildMines&&_gm.guildMines.nodes&&_gm.guildMines.nodes.some(n=>n.id===march.node.id));   /* v1510: a Guild Quarry mine keeps its own stock */
         const take=march.node.res==='all'?(_gmLive?Math.min(mineHaulBase(mineLv),Math.max(0,march.node.total-((_gm.guildMines.used[march.node.id])|0))):mineHaulBase(mineLv))
           :(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
-        if(_gmLive){ _gm.guildMines.used[march.node.id]=(_gm.guildMines.used[march.node.id]|0)+take; }
-        else if(march.node.res!=='all'&&_st.epoch===_ep){ _st.used[march.node.id]=(_st.used[march.node.id]|0)+take; try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+        if(_gmLive){ mineShared(_gm.guildMines.used,march.node.id,(_gm.guildMines.used[march.node.id]|0)+take); }   /* v1513: undone if the save fails */
+        else if(march.node.res!=='all'&&_st.epoch===_ep){ mineShared(_st.used,march.node.id,(_st.used[march.node.id]|0)+take); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
         granted=(take>=mineHaulBase(mineLv))?Math.round((40+mineLv*55)*(1+(mineLv-1)*0.18)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
         if(granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul */
         { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
@@ -10201,7 +10213,7 @@ async function api(req,res,url){
           A.mineDay[r]=(A.mineDay[r]|0)+granted; A.res[r]=(A.res[r]|0)+granted; }
         const _gmCred=!!(_gm&&((((_gm.guildMines||{}).nodes||[]).find(n=>n.id===march.node.id)||march.node).cred));   /* Phil 8 Dec: only 1 in 3 guild mines carries credentials (rolled when it spawns) */
         if(_gm&&_gmCred&&granted>0){ let cr=GUILD_BLD.credentialsFor(mineLv); { const cp=WAR_SHRINE.pct(shrineOf(me),'credPct',now), L=ensureLedger(me); if(cp>0){ const x=cr*cp/100+(+L.credFrac||0), w=Math.floor(x+1e-9); L.credFrac=Math.round((x-w)*1000)/1000; cr+=w; } }   /* v1510 War Shrine Scholar / Archive / Grand Academy: +% credentials (the part under 1 carries to the next haul) */
-          _gm.credentials=(_gm.credentials|0)+cr; march.credentials=cr; }   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
+          mineShared(_gm,'credentials',(_gm.credentials|0)+cr); march.credentials=cr; }   /* v1513: undone if the save fails */   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       march.resolved=true; march.resolvedAt=now;

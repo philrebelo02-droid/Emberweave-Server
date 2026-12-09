@@ -841,6 +841,8 @@ note "screen_cred_mine_fx_1513.js (v1513, needs playwright: a credential guild m
 node tests/screen_cred_mine_fx_1513.js || FAILED=1
 note "test_infirmary_move_1513.js (v1513: a castle move settles the guild Infirmary clock - moving in heals nothing for the hours outside, moving out heals the hours inside only)"
 node tests/test_infirmary_move_1513.js || FAILED=1
+note "test_mine_commit_fail_1513.js (v1513: a mine resolve whose save fails puts the shared mine stock + guild credentials back; the retry takes / pays exactly once)"
+node tests/test_mine_commit_fail_1513.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1
