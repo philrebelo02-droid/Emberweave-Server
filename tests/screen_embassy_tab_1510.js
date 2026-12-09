@@ -42,7 +42,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       await pg.waitForFunction(()=>[...document.querySelectorAll('#gTabBody img')].every(i=>i.complete),null,{timeout:20000}).catch(()=>{});
       await H.wait(1200);
       const v=await pg.evaluate(()=>{ const b=document.getElementById('gTabBody'), tx=b?b.innerText:'';
-        return {tx, guard:!!document.getElementById('gbGuard'), up:(document.getElementById('gbUpgrade')||{}).textContent||'', recall:document.querySelectorAll('[data-gbrecall]').length,
+        return {tx, guard:!!document.getElementById('gbGuard'), up:((document.getElementById('gbUpgrade')||{}).title||'')+' '+((document.getElementById('gbUpgrade')||{}).textContent||''), recall:document.querySelectorAll('[data-gbrecall]').length,
           art:[...b.querySelectorAll('img')].map(i=>(i.getAttribute('src')||'').replace(/^.*\//,'')),
           btnMax:Math.max(0,...[...b.querySelectorAll('button')].map(x=>x.getBoundingClientRect().width/b.getBoundingClientRect().width)) }; });
       C.ok(/Embassy · Lv 3/.test(v.tx)&&/Guild area 20 squares/.test(v.tx)&&/3\/10/.test(v.tx),S.tag+' the tab shows Embassy Lv 3, guild area 20 squares, guards 3/10',v.tx.slice(0,300));
