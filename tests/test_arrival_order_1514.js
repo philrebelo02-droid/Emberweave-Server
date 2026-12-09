@@ -196,6 +196,7 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
     ok(t.result&&t.result.won===true&&t.result.seized===true,'the Group Attack fought the garrison lines one by one and broke through all 15',t.result);
     const lines=lineIds.map(x=>marchOf(w,{id:x.uid},x.marchId));
     ok(lines.every(m=>m&&m.resolved&&m.recall&&m.recall.why==='defeated'&&m.homeAt===m.resolvedAt),'every defeated line is home at once (no walk)',lines.map(m=>m&&m.recall));
+    ok(Hs.every(u=>(w.users[u.id].pvpMail||[]).some(r=>r.kind==='garrison-report'&&r.held===false&&r.beaten===true)),'every beaten line owner gets the sent-home garrison mail (beaten), not the marching one');
     ok(h.type==='guild'&&h.id===gB.id&&h.garrison.length===1&&h.garrison[0].uid===B1.id&&!h.garrison.some(l=>lineIds.some(x=>x.marchId===l.marchId)),'the city is the rally guild\'s; the 15 slots are free and its leader\'s line holds it',h.garrison.map(l=>l.name));
     const sm=sStarts.map((id,i)=>marchOf(w,C[i],id)), ord=[1,2,0].map(i=>sm[i]);
     ok(sm.every(m=>m.resolved&&m.receipt&&m.receipt.ok),'all three sieges are settled - the one whose player never called too');

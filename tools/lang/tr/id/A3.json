@@ -313,6 +313,7 @@
 "march.attacked_at":"{a} menyerang {b} pada {t}.",
 "siege.garrison_held_body":"Garnisun guild-mu berhasil mempertahankannya.",
 "siege.garrison_broke_body":"Pengepungan menghancurkan garnisun; pahlawanmu yang ditempatkan berbaris pulang.",
+"siege.garrison_beaten_body":"Pengepungan menghancurkan garnisun; pahlawanmu yang ditempatkan telah dipulangkan.",
 "march.defenders_fought":"Pertahananmu bertarung di {name}",
 "march.def_lost":"Pahlawanmu yang ditempatkan tidak dapat menahan tembok. Luka tetap ada sampai disembuhkan di {hut}.",
 "march.def_helped":"Pahlawanmu yang ditempatkan membantu menahan tembok. Luka tetap ada sampai disembuhkan di {hut}.",

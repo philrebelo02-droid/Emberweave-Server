@@ -6367,11 +6367,11 @@ function rallyResolveCity(actor,r,other,at,extra){
   if(!chain) return {ok:true};
   const mailed=new Set();
   if(won){
+    for(const l of chain.defeated){ const u=other(l.uid); if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,beaten:true,t:at,marchId:l.marchId}); } }   // home already (v1514)
     for(const l of (h&&h.garrison)||[]){   // lines that had not arrived when it landed: their side lost the city - they walk home (as before)
       const u=other(l.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===l.marchId);
       if(m&&!m.recall){if(l.arriveAt<=at)cityPayAccrue(u,l,site,at);Object.assign(m,siegeLineHome(m,at,'displaced',u));}
       if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId}); } }
-    for(const l of chain.defeated){ const u=other(l.uid); if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId}); } }
     const u=other(r.starterId),m=u&&worldCityMarches(u,at).find(m=>m.id===starter.marchId);
     const snaps=(original?worldFightSnaps(original,u,host,at):[]).map(s=>{
       const o=chain.aSnaps.find(o=>o.key===s.key),hp=Math.min(s.maxHp,Math.max(o?.hp>0?1:0,Math.floor((o?.hp||0)*s.maxHp/Math.max(1,o?.maxHp||s.maxHp))));
@@ -6969,20 +6969,20 @@ function siegeArrivalPlan(me,sieges,other,march,now){
     won=chain.won; outcomes=chain.aSnaps.map(s=>({key:s.key,hp:Math.max(0,s.hp|0),maxHp:s.maxHp}));
     injuries=WITCH.applyBattle(w.state,outcomes,march.heroIds);
     heroUsageNote(me,'siege',march.heroIds,won);   // v1427: World Map
-    const mailOwner=(l,held)=>{ const owner=lineOwner(l.uid); if(!owner||owner===me) return; owner.pvpMail=owner.pvpMail||[];
-      owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held,t:now,marchId:l.marchId}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); };
-    const mailed=new Set(), mailOnce=(l,held)=>{ if(mailed.has(l.uid)) return; mailed.add(l.uid); mailOwner(l,held); };
+    const mailOwner=(l,held,beaten)=>{ const owner=lineOwner(l.uid); if(!owner||owner===me) return; owner.pvpMail=owner.pvpMail||[];
+      owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held,...(beaten?{beaten:true}:{}),t:now,marchId:l.marchId}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); };   // beaten: the line is home already (v1514)
+    const mailed=new Set(), mailOnce=(l,held,beaten)=>{ if(mailed.has(l.uid)) return; mailed.add(l.uid); mailOwner(l,held,beaten); };
     if(won){
       if(cityGuardLevelRefusal(me,site)){note='Capitals require a level 3 guild.';noteReasons.push({kind:'capital-level'});}
       else if(!g){ note='Join a guild to take '+site.name+'.'; noteReasons.push({kind:'join-guild'}); }   // v1237: only a guild takes a site
       else {
         const h=WORLD_SIEGE.holderOf(sieges,site.id);
+        for(const l of chain.defeated){ sentHome++; mailOnce(l,false,true); }   // beaten lines first: their owner's mail says home already
         /* lines that had not arrived when it landed: their side lost the site - they turn for home (the walk, as before) */
         for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ const owner=lineOwner(l.uid); if(!owner) continue;
           const m=worldCityMarches(owner,now).find(x=>x&&x.id===l.marchId); if(!m||m.recall) continue;
           if(l.arriveAt<=now)cityPayAccrue(owner,l,site,now);
           Object.assign(m,siegeLineHome(m,now,'displaced',owner)); sentHome++; mailOnce(l,false); }
-        for(const l of chain.defeated){ sentHome++; mailOnce(l,false); }
         sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:land,protectedUntil:land+WORLD_SIEGE.protectionMs(site),by:me.id,byName:me.name,marchId:march.id,garrison:[]};
         cityChangeGuildBonuses(sieges,[holder?.type==='guild'?holder.id:null,me.guildId],lineOwner,now);
         sieges.rev=(sieges.rev|0)+1; seized=true; station(); }

@@ -314,6 +314,7 @@
 "march.attacked_at":"{a} atacou {b} às {t}.",
 "siege.garrison_held_body":"A guarnição da sua guilda a manteve.",
 "siege.garrison_broke_body":"O cerco rompeu a guarnição; seus heróis posicionados estão voltando para casa.",
+"siege.garrison_beaten_body":"O cerco rompeu a guarnição; seus heróis posicionados foram mandados para casa.",
 "march.defenders_fought":"Seus defensores lutaram em {name}",
 "march.def_lost":"Seus heróis posicionados não conseguiram segurar a muralha. Os ferimentos ficam até serem curados na {hut}.",
 "march.def_helped":"Seus heróis posicionados ajudaram a segurar a muralha. Os ferimentos ficam até serem curados na {hut}.",

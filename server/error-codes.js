@@ -339,7 +339,6 @@ const EXACT=[
   ["resource_offer_changed","Resource offer changed."],
   ["research_changed_open_academy","Research changed. Open the Academy again."],
   ["capitals_require_a_level_3_guild","Capitals require a level 3 guild."],
-  ["battle_inputs_changed_prepare_siege","Battle inputs changed - prepare the siege again."],
   ["raid_next_boss_at_reset","The next raid boss arrives at the daily reset."],
   ["clear_the_previous_floor_first","Clear the previous floor first."],
   ["unknown_quest","Unknown quest."],

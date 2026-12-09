@@ -314,6 +314,7 @@
 "march.attacked_at":"{a} ha attaccato {b} alle {t}.",
 "siege.garrison_held_body":"Il presidio della tua gilda ha resistito.",
 "siege.garrison_broke_body":"L’assedio ha spezzato il presidio; i tuoi eroi di stanza stanno tornando a casa.",
+"siege.garrison_beaten_body":"L’assedio ha spezzato il presidio; i tuoi eroi di stanza sono stati rimandati a casa.",
 "march.defenders_fought":"I tuoi difensori hanno combattuto a {name}",
 "march.def_lost":"I tuoi eroi di stanza non hanno tenuto le mura. Le ferite restano finché non vengono curate a {hut}.",
 "march.def_helped":"I tuoi eroi di stanza hanno aiutato a tenere le mura. Le ferite restano finché non vengono curate a {hut}.",

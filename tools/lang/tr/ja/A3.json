@@ -314,6 +314,7 @@
 "march.attacked_at":"{a}が{t}に{b}を攻撃しました。",
 "siege.garrison_held_body":"ギルドの駐屯部隊が守り抜きました。",
 "siege.garrison_broke_body":"攻城で駐屯部隊が破られました。配置していたヒーローは帰還中です。",
+"siege.garrison_beaten_body":"攻城で駐屯部隊が破られました。配置していたヒーローは帰還しました。",
 "march.defenders_fought":"防衛メンバーが{name}で戦いました",
 "march.def_lost":"配置したヒーローは城壁を守れませんでした。負傷は{hut}で回復するまで残ります。",
 "march.def_helped":"配置したヒーローが城壁の防衛に貢献しました。負傷は{hut}で回復するまで残ります。",

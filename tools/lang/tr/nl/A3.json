@@ -313,6 +313,7 @@
 "march.attacked_at":"{a} viel {b} aan om {t}.",
 "siege.garrison_held_body":"Het garnizoen van je gilde hield stand.",
 "siege.garrison_broke_body":"De belegering brak het garnizoen; je gelegerde helden marcheren naar huis.",
+"siege.garrison_beaten_body":"De belegering brak het garnizoen; je gelegerde helden zijn naar huis gestuurd.",
 "march.defenders_fought":"Je verdedigers vochten bij {name}",
 "march.def_lost":"Je gelegerde helden konden de muur niet houden. Verwondingen blijven tot ze genezen zijn in de {hut}.",
 "march.def_helped":"Je gelegerde helden hielpen de muur te houden. Verwondingen blijven tot ze genezen zijn in de {hut}.",

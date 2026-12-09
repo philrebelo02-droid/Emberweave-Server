@@ -314,6 +314,7 @@
 "march.attacked_at":"{a} a attaqué {b} à {t}.",
 "siege.garrison_held_body":"La garnison de votre guilde a tenu.",
 "siege.garrison_broke_body":"Le siège a brisé la garnison ; vos héros stationnés rentrent.",
+"siege.garrison_beaten_body":"Le siège a brisé la garnison ; vos héros stationnés ont été renvoyés chez eux.",
 "march.defenders_fought":"Vos défenseurs ont combattu à {name}",
 "march.def_lost":"Vos héros stationnés n’ont pas pu tenir le rempart. Les blessures restent jusqu’aux soins à la {hut}.",
 "march.def_helped":"Vos héros stationnés ont aidé à tenir le rempart. Les blessures restent jusqu’aux soins à la {hut}.",

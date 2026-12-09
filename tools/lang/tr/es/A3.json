@@ -314,6 +314,7 @@
 "march.attacked_at":"{a} atacó {b} a las {t}.",
 "siege.garrison_held_body":"La guarnición de tu gremio lo mantuvo.",
 "siege.garrison_broke_body":"El asedio rompió la guarnición; tus héroes destinados vuelven a casa.",
+"siege.garrison_beaten_body":"El asedio rompió la guarnición; tus héroes destinados fueron enviados a casa.",
 "march.defenders_fought":"Tus defensores lucharon en {name}",
 "march.def_lost":"Tus héroes destinados no pudieron defender la muralla. Las heridas permanecen hasta curarlas en la {hut}.",
 "march.def_helped":"Tus héroes destinados ayudaron a defender la muralla. Las heridas permanecen hasta curarlas en la {hut}.",

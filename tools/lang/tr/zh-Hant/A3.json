@@ -314,6 +314,7 @@
 "march.attacked_at":"{a} 於 {t} 進攻了 {b}。",
 "siege.garrison_held_body":"你的公會駐軍守住了此地。",
 "siege.garrison_broke_body":"圍攻擊破了駐軍；你駐紮的英雄正在返回。",
+"siege.garrison_beaten_body":"圍攻擊破了駐軍；你駐紮的英雄已被送回。",
 "march.defenders_fought":"你的防守者在 {name} 作戰",
 "march.def_lost":"你駐紮的英雄未能守住城牆。傷勢需到{hut}治療。",
 "march.def_helped":"你駐紮的英雄協助守住了城牆。傷勢需到{hut}治療。",
