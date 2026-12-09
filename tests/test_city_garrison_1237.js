@@ -189,7 +189,8 @@ async function run(clientChecks) {
     ok(wE.body.ok && wE.body.seized && wE.body.holder.name === 'Grey Banner' && wE.body.sentHome === before && wE.body.garrisoned && wE.body.lines === 1, 'the win takes ' + site.name + ' for Grey Banner, sends ' + wE.body.sentHome + ' old lines home and stations the attacker (1/8)');
     const [mA1, mA2] = await Promise.all([marches(a1), marches(a2)]);   // read at once: the fixture's way home is 1.5 s
     const homeA1 = mA1.find(m => m.id === s1.body.marchId), homeA2 = mA2.filter(m => lines.some(l => l.id === m.id));
-    ok([homeA1, ...homeA2].every(m => !m || m.homeAt <= Date.now()), 'v1514: every beaten line is home at once - no walk (their own accounts)');
+    const inGarrison = new Set(rec.garrison.map(l => l.marchId));   // the lines that stood in the city when the siege landed (a line Returned earlier still walks)
+    ok([...mA1, ...mA2].filter(m => inGarrison.has(m.id)).every(m => m.homeAt <= Date.now()), 'v1514: every beaten line is home at once - no walk (their own accounts)');
     await sleep(1700);   // the old lines reach home
     sv = await sieges(a1); ok(sv.sites[site.id].name === 'Grey Banner' && sv.sites[site.id].lines === 1 && !sv.sites[site.id].garrison && sv.armies.out === 0, 'Iron Vow sees Grey Banner 1/8; its armies are home and free (' + sv.armies.out + ' out)');
     await S.stop(); await S.start(adm.body.profile.id);
