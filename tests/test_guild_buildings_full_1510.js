@@ -82,12 +82,14 @@ const H1=3600000;
   await sleep(400); await stop();
   let now=Date.now();
   { const w=JSON.parse(fs.readFileSync(db)), u=w.users[M.id]; u.witch=Object.assign(u.witch||{level:20,brew:0,tickAt:now,spent:[],surgeUntil:0,shopDay:'',shopUses:{first:0,second:0}},{hp:{vireo:9000,brannus:5000},infAt:now-2*H1});
+    const o=w.users[O.id]; o.witch=Object.assign(o.witch||{level:20,brew:0,tickAt:now,spent:[],surgeUntil:0,shopDay:'',shopUses:{first:0,second:0}},{hp:{vireo:9000}});
     fs.writeFileSync(db,JSON.stringify(w)); }
   await start(admin.id);
-  r=await req('/api/world/embassy/garrison',M,{heroIds:['vireo'],kind:'infirmary',requestId:'i1'}); ok(r.data.ok!==true&&r.data.code==='not-full','a hurt hero cannot guard the Infirmary',r.data);
+  r=await req('/api/world/embassy/garrison',M,{heroIds:['mirelle'],kind:'infirmary',requestId:'i0'}); ok(r.data.ok!==true&&r.data.code==='one-building'&&r.data.at==='technology','one building at a time: a member guarding the Technology cannot also guard the Infirmary (Phil 9 Dec)',r.data);
+  r=await req('/api/world/embassy/garrison',O,{heroIds:['vireo'],kind:'infirmary',requestId:'i1'}); ok(r.data.ok!==true&&r.data.code==='not-full','a hurt hero cannot guard the Infirmary',r.data);
   { const ws=(await req('/api/witch/state',M)).data, hp=k=>(ws.heroes||[]).find(h=>h.key===k)?.hp;
     ok(hp('brannus')===5600&&hp('vireo')===9600,'Infirmary Lv1: 2 hours inside the guild area heal 6 % (5000 -> 5600, 9000 -> 9600)',(ws.heroes||[]).map(h=>[h.key,h.hp])); }
-  r=await req('/api/world/embassy/garrison',M,{heroIds:['mirelle'],kind:'infirmary',requestId:'i2'}); ok(r.data.ok&&r.data.bkind==='infirmary','a full-health team guards the Infirmary',r.data);
+  r=await req('/api/world/embassy/garrison',O,{heroIds:['mirelle'],kind:'infirmary',requestId:'i2'}); ok(r.data.ok&&r.data.bkind==='infirmary','a full-health team guards the Infirmary',r.data);
   // A) Phil 9 Dec: small buildings need no officer - at 100% build they level up by themselves (capped by the Embassy, half its build points, no credentials)
   r=await req('/api/guild/embassy/upgrade',O,{kind:'technology'}); ok(r.status===400&&r.data.code==='auto','nobody upgrades the Technology by hand (it levels itself)',r.data);
   await sleep(400); await stop();
@@ -109,15 +111,15 @@ const H1=3600000;
   { const mk=await req('/api/world/marches',M); const row=(mk.data.marches||[]).find(x=>x.id===techMarch); ok(row&&(row.resolved||row.recall||row.dir==='home'||row.homeAt>Date.now()),'the team walks home',row); }
   // E) a kicked member / a member who leaves: their guards go home
   r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(0,2),requestId:'x1'}); ok(r.data.ok,'a member guards the Embassy',r.data);
-  r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(2,4),kind:'storehouse',requestId:'x2'}); ok(r.data.ok,'and the Storehouse',r.data);
+  r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(2,4),kind:'storehouse',requestId:'x2'}); ok(r.data.ok!==true&&r.data.code==='one-building','but not the Storehouse too (one building at a time)',r.data);
   r=await req('/api/guild/kick',L,{id:X.id}); ok(!!r.data.guild,'the leader removes that member',r.data);
-  v=await view(L); ok(v.embassy.used===0&&v.buildings.find(b=>b.kind==='storehouse').used===0,'their guard teams leave both buildings',{emb:v.embassy.used});
+  v=await view(L); ok(v.embassy.used===0&&v.buildings.find(b=>b.kind==='storehouse').used===0,'their guard team leaves the Embassy',{emb:v.embassy.used});
   r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(0,2),requestId:'x3'}); ok(r.data.ok!==true,'their heroes are free again (not stuck guarding) and they can no longer guard',r.data);
   { const mk=await req('/api/world/marches',X); ok((mk.data.marches||[]).every(m=>!m.embassy||m.resolved||m.recall||m.homeAt<1e12+Date.now()),'no guard march is left stationed',mk.data.marches); }
   await sleep(1200);   // the Technology team (sent home by the move, 300 ms trip in tests) is home again
   r=await req('/api/world/embassy/garrison',M,{heroIds:['brannus'],kind:'storehouse',requestId:'m5'}); ok(r.data.ok,'another member guards the Storehouse',r.data);
   r=await req('/api/guild/leave',M,{}); ok(r.data.ok,'that member leaves the guild',r.data);
-  v=await view(L); ok(v.buildings.find(b=>b.kind==='storehouse').used===0&&v.buildings.find(b=>b.kind==='infirmary').used===0,'the leaver\'s guards leave the Storehouse and the Infirmary');
+  v=await view(L); ok(v.buildings.find(b=>b.kind==='storehouse').used===0&&v.buildings.find(b=>b.kind==='infirmary').used===1,'the leaver\'s guards leave the Storehouse (the officer team on the Infirmary stays)');
   // client: every small building tab has its guards + upgrade, no "coming update"
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
   ok(!/Its effect opens in a coming update/.test(html)&&/function gbSmallGuards/.test(html)&&/data-gbguard=/.test(html)&&!/data-gbup="${b.kind}"/.test(html)&&/Levels up by itself when the bar is full/.test(html),'each small building tab shows its effect, guards and "levels up by itself" (no Upgrade button, no "coming update")');

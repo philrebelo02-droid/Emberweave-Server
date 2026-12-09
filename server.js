@@ -12379,6 +12379,8 @@ async function api(req,res,url){
       if(!e) return {ok:false,error:'Your guild has no Embassy yet.'};
       const bkind=GUILD_BLD.KINDS[b.kind]?String(b.kind):'embassy', bld=g.buildings[bkind], bname=GUILD_BLD.KINDS[bkind].name;   /* v1510: guards for every guild building */
       if(!bld) return {ok:false,error:'Place the '+bname+' first.',code:'no-building'};
+      { const mine=GUILD_BLD.allLines(g).find(x=>x.line&&x.line.uid===me.id);   /* Phil 9 Dec: 'One player can only occupy one building at once, he cannot build multiple' */
+        if(mine) return {ok:false,error:'You already guard the '+GUILD_BLD.KINDS[mine.kind].name+'. Recall that team first - one building at a time.',code:'one-building',at:mine.kind}; }
       const cap=GUILD_BLD.garrisonCapOf(bkind,bld.level), used=GUILD_BLD.garrisonOf(g,bkind).length;
       if(used>=cap) return {ok:false,error:'The '+bname+' is full ('+used+'/'+cap+' teams).',code:'full',used,cap};
       const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
