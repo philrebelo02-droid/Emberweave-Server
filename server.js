@@ -5956,7 +5956,7 @@ function rallyBattleOutcome(snaps,digest,side){
     return {key:s.key,maxHp:s.maxHp,hp};
   });
 }
-function rallyCastleLoot(actor,r,def,winning,at,carryHp){
+function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
   const loot={gold:0,guildCoins:0};
   if(!winning) return loot;
   const real=def.d, defended=!!def.snaps.length, led=ensureLedger(actor), day=pvpDayOf(actor);
@@ -5979,7 +5979,9 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp){
     hit.mult=shrineBreach(actor,at); const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor)+WAR_SHRINE.pct(ensureLedger(actor).shrine,'wallPct'),actor.name,r.departAt,hit);
     const plunder=defended?cityPlunder(actor,real,hit.drop,at,carryHp):null;
     if(plunder) loot.plunder=plunder;
-    rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct:Math.round(wallDur(real,at).pct),wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
+    const wallPct=Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(real,at).pct);   /* v1512: read before an instant relocation resets the wall to 100 */
+    if(out) out.wallPct=wallPct;
+    rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct,wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
   }
   return loot;
 }
@@ -6015,17 +6017,24 @@ function rallyResolve(actor,r,other,at,extra){
     return {won:fight.won,defenders,outcomes,entrySnaps:snaps,killed,lost,game:{v:2,seed,mineSnap:snaps,foe,won:fight.won,engine:host.buildVersion||null}};
   }):{won:false,winner:null,results:[],defenders:[]};
   const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
-  if(castleU&&!castleU.isNpc){ /* v1509 War Shrine: Group Attacks pay Tears of Blood like a castle attack - each line earns 5 % of the HP it
-       killed (+ Tear Harvest, Tearwarden, Grief Harvest); the castle owner earns for the attackers killed (+ Tear Toll) */
-    const ld=ledPlayerLevel(ensureLedger(castleU)), sd=shrineOf(castleU); let defT=0; result.tears={};
-    for(const f of chain.results||[]){ const u=other(f.uid); if(!u) continue; const la=ledPlayerLevel(ensureLedger(u)), su=shrineOf(u);
-      const a=Math.round(WAR_SHRINE.tearsForHp(f.killed||0,la,ld)*(1+(WAR_SHRINE.pct(su,'tearsPct',at)+WAR_SHRINE.pct(su,'tearsGroupPct',at))/100));
-      if(a>0){ shrineGive(u,a); result.tears[f.uid]=a; } defT+=WAR_SHRINE.tearsForHp(f.lost||0,ld,la); }
-    defT=Math.round(defT*(1+(WAR_SHRINE.pct(sd,'tearsPct',at)+WAR_SHRINE.pct(sd,'tearsDefPct',at))/100)); if(defT>0){ shrineGive(castleU,defT); result.tears.def=defT; } }
   WORLD_RALLY.finish(r,at,result);
   const winRes=chain.won?(chain.results||[]).find(x=>x.uid===chain.winner&&x.won):null;   /* the winning line's standing heroes carry the plunder */
-  const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at,plunderCarry(winRes&&winRes.outcomes)):null;
+  const wallOut={};
+  const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at,plunderCarry(winRes&&winRes.outcomes),wallOut):null;
   if(loot)result.loot=loot;
+  if(castleU&&!castleU.isNpc){ /* v1509 War Shrine: Group Attacks pay Tears of Blood like a castle attack - each line earns 5 % of the HP it
+       killed (+ Tear Harvest, Tearwarden, Grief Harvest); the castle owner earns for the attackers killed (+ Tear Toll).
+       v1512 (Ember 9 Dec): settled after the wall hit, like a castle attack, with the Shrine Flame too - a lost defence that leaves the
+       wall under 70 % dims the owner's flame and every attacking line earns +50 %; a held defence relights it, the winner relights theirs. */
+    const ld=ledPlayerLevel(ensureLedger(castleU)), sd=shrineOf(castleU); let defT=0; result.tears={};
+    const fought=def.snaps.length>0&&(chain.results||[]).some(f=>f.game), winU=chain.won?other(chain.winner):null;
+    const dimmed=fought?shrineFlame(winU?shrineOf(winU):null,sd,!!chain.won,chain.won?wallOut.wallPct:null,at):false;
+    if(dimmed) result.shrineDimmed=true;
+    for(const f of chain.results||[]){ const u=other(f.uid); if(!u) continue; const la=ledPlayerLevel(ensureLedger(u)), su=shrineOf(u);
+      let a=Math.round(WAR_SHRINE.tearsForHp(f.killed||0,la,ld)*(1+(WAR_SHRINE.pct(su,'tearsPct',at)+WAR_SHRINE.pct(su,'tearsGroupPct',at))/100));
+      if(dimmed) a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS));
+      if(a>0){ shrineGive(u,a); result.tears[f.uid]=a; } defT+=WAR_SHRINE.tearsForHp(f.lost||0,ld,la); }
+    defT=Math.round(defT*(1+(WAR_SHRINE.pct(sd,'tearsPct',at)+WAR_SHRINE.pct(sd,'tearsDefPct',at))/100)); if(defT>0){ shrineGive(castleU,defT); result.tears.def=defT; } }
   for(const line of r.lines){
     const owner=other(line.uid);if(!owner)continue;
     const fought=chain.results.find(f=>f.uid===line.uid);
@@ -6820,7 +6829,7 @@ function wallSettleGrace(d,now=Date.now(),returning=false){
   return next;
 }
 function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null){
-  if(hit) hit.drop=0;
+  if(hit){ hit.drop=0; delete hit.pct; }
   if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
   const w=wallDur(d,now);
   let drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus)*((hit&&hit.mult)||1)*(1-WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')/100));
@@ -6828,7 +6837,7 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
     if(moat>0&&drop>0&&sd.moatDay!==dk){ sd.moatDay=dk; drop*=1-0.5*moat; }
     const lg=WAR_SHRINE.pct(sd,'lastGate',now); if(lg>0&&w.pct>lg) drop=Math.min(drop,w.pct-lg); }   /* v1509: War Shrine Last Gate */   /* v1509: War Shrine Breach (attacker) / Iron Gates (defender) */
   w.pct=Math.max(0,w.pct-drop);
-  if(hit) hit.drop=drop;   // capture the actual drop before relocation resets durability
+  if(hit){ hit.drop=drop; hit.pct=w.pct; }   // capture the actual drop AND the wall left (v1512: the Shrine Flame reads it) before relocation resets durability
   if(w.pct>0) return null;
   if(WORLD_LOCATION.REGIONS[d.worldLocation?.region]&&now-(+d.lastSeen||0)>WALL_RECENT_MS){
     d.wallGraceUntil=now+WALL_GRACE_MS; d.wallGraceAttacker=from;
@@ -6850,16 +6859,26 @@ function shrineCounter(d,out,now){ const cs=d&&!d.isNpc?WAR_SHRINE.pct(shrineOf(
    pays more). The attacker earns for defenders killed, the castle owner for attackers killed. Shrine Flame: a lost defence that
    leaves the wall under 70 % dims the owner's flame 24 h (Shrine bonuses at half) and the attacker earns +50 %; winning a World Map
    player fight relights your own flame. */
+/* v1512 (Ember 9 Dec): the Shrine Flame half of the settle, shared by castle attacks and Group Attacks. sa = the winning attacker's
+   shrine (relit on a win), sd = the castle owner's. A lost defence (won) with the wall under 70 % dims sd for 24 h unless Shrine Ward
+   holds; a held defence relights sd. wallPct must be the wall left by the hit, read BEFORE any relocation resets it to 100.
+   Returns true when the flame dimmed (the attackers then earn +50 % Tears from that fight). */
+function shrineFlame(sa,sd,won,wallPct,now){
+  let dimmed=false;
+  const warded=WAR_SHRINE.pct(sd,'shrineWard',now)>=1&&(+sd.dimAt||0)>now-3*864e5;   /* v1509: War Shrine Shrine Ward - never dimmed twice in 3 days */
+  if(won&&!warded&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; sd.dimAt=now; dimmed=true; }
+  if(won){ if(sa) sa.dimUntil=0; } else sd.dimUntil=0;
+  return dimmed;
+}
 function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   if(!atk||!def||def.isNpc||!k) return null;
   const fallen=out=>(out||[]).reduce((t,o)=>t+(o.hp<=0?Math.max(0,+o.maxHp||0):0),0);
   const la=ledPlayerLevel(ensureLedger(atk)), ld=ledPlayerLevel(ensureLedger(def));   /* Phil 7 Dec: same level 100 %, -5 % a level below you, +10 % a level above */
   let a=WAR_SHRINE.tearsForHp(fallen(k.bOut),la,ld), b=WAR_SHRINE.tearsForHp(fallen(k.aOut),ld,la);
-  const sa=shrineOf(atk), sd=shrineOf(def); let dimmed=false;
+  const sa=shrineOf(atk), sd=shrineOf(def);
   a=Math.round(a*(1+WAR_SHRINE.pct(sa,'tearsPct',now)/100)); b=Math.round(b*(1+(WAR_SHRINE.pct(sd,'tearsPct',now)+WAR_SHRINE.pct(sd,'tearsDefPct',now))/100));   /* + Tear Toll (castle defence) */   /* Farming: Tear Harvest */
-  const warded=WAR_SHRINE.pct(sd,'shrineWard',now)>=1&&(+sd.dimAt||0)>now-3*864e5;   /* v1509: War Shrine Shrine Ward - never dimmed twice in 3 days */
-  if(won&&!warded&&Number.isFinite(wallPct)&&wallPct<WAR_SHRINE.DIM_WALL_PCT){ sd.dimUntil=now+WAR_SHRINE.DIM_MS; sd.dimAt=now; dimmed=true; a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS)); }
-  if(won) sa.dimUntil=0; else sd.dimUntil=0;
+  const dimmed=shrineFlame(sa,sd,won,wallPct,now);
+  if(dimmed) a=Math.round(a*(1+WAR_SHRINE.DIM_ATTACKER_BONUS));
   shrineGive(atk,a); shrineGive(def,b);
   return {atk:a,def:b,dimmed};
 }
@@ -12179,7 +12198,7 @@ async function api(req,res,url){
         if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
         const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut)):null;
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
-        const wallPct=d.isNpc?null:Math.round(wallDur(d).pct);
+        const wallPct=d.isNpc?null:Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(d).pct);   /* v1512: the wall the hit left, read before an instant relocation resets it to 100 */
         const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Tears of Blood + Shrine Flame */
         d.pvpMail=d.pvpMail||[];
         /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
