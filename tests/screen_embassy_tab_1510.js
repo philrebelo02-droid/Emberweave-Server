@@ -54,6 +54,20 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       await pg.evaluate(()=>{ const h=[...document.querySelectorAll('#gTabBody .panel')].find(p=>/Guild buildings/.test(p.innerText)); if(h) h.scrollIntoView({block:'start'}); });
       await H.wait(800);
       await shot(pg,S.tag+' Embassy tab buildings',{quality:92,scale:'device'});
+      // World Map "Embassy" button (Phil 8 Dec: "it only appears for officers. They click this and it gives them a pop out if they wanna move a building")
+      await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
+      await (S.touch?pg.tap('#wall>[data-nav="world"]',{timeout:10000}):pg.click('#wall>[data-nav="world"]',{timeout:10000}));
+      await pg.waitForFunction(()=>state==='world'&&document.getElementById('mapEmbassy'),null,{timeout:60000}); await H.wait(1500);
+      const btn=await pg.evaluate(()=>{ const b=document.getElementById('mapEmbassy'), r=b.getBoundingClientRect(); return {hidden:b.hidden, w:Math.round(r.width), h:Math.round(r.height)}; });
+      C.ok(!btn.hidden&&btn.w>0&&btn.h>0,S.tag+' the leader sees the Embassy button on the World Map',btn);
+      await pg.evaluate(()=>document.getElementById('mapEmbassy').click()); await H.wait(900);
+      const pop=await pg.evaluate(()=>{ const o=document.getElementById('wmEmbassy'); return o?{rows:o.querySelectorAll('[data-gbmk]').length, tx:o.innerText}:null; });
+      C.ok(pop&&pop.rows===6&&/Embassy · Lv 3/.test(pop.tx)&&/Move/.test(pop.tx),S.tag+' it pops out the 6 guild buildings with Move',pop);
+      await shot(pg,S.tag+' World Map Embassy pop-out',{quality:92,scale:'device'});
+      await pg.evaluate(()=>{ const o=document.querySelector('#wmEmbassy [data-gbmk="quarry"]'); o.click(); }); await H.wait(600);
+      C.ok(await pg.evaluate(()=>_gbPlaceKind==='quarry'&&!document.getElementById('wmEmbassy')),S.tag+' Move starts placing that building on the map');
+      await pg.evaluate(()=>{ _gbPlaceKind=null; GS.guild=Object.assign({},GS.guild,{youLeader:false,myRankId:'member'}); renderWorldMap(true); }); await H.wait(1200);
+      C.ok(await pg.evaluate(()=>{ const b=document.getElementById('mapEmbassy'); return !b||b.hidden&&b.getBoundingClientRect().width===0; }),S.tag+' a plain member does not see the Embassy button');
       C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }
   }catch(e){ C.ok(false,'the test ran to the end',String(e&&e.stack||e).slice(0,600)); try{ if(pg) await shot(pg,'error'); }catch(_){} }
