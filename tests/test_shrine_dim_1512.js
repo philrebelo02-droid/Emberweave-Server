@@ -19,7 +19,7 @@ const ensureLedger=u=>{u.led=u.led||{tears:0}; u.led.shrine=u.led.shrine||W.fres
 const host={auto(snaps,foe){ const won=snaps.some(s=>s.win);   // the test line decides who wins
   const u=[...foe.map(s=>[s.key,'enemy',won?0:1,won?0:s.hp]),...snaps.map(s=>[s.key,'ally',won?1:0,won?s.hp:0])];
   return {won,digest:JSON.stringify({won,u})}; }};
-const ctx=vm.createContext({
+const ctx=vm.createContext({guildInfirmarySettle(){},   /* v1513: wallRelocate settles the guild Infirmary first (test_infirmary_move_1513.js) */ 
   WAR_SHRINE:W, WORLD_RALLY:RALLY, ensureLedger, shrineOf:u=>ensureLedger(u).shrine, ledPlayerLevel:()=>70, ledTx(){}, ECON_CAP:{tears:1e7},
   nyDayKey:t=>new Date(t||NOW).toISOString().slice(0,10), uid:()=>'id'+(++n), PVP_MAIL_KEEP:20, DB:{guilds:{}},
   WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:(r)=>({region:r,x:40+(++n),y:40})}, worldBlockedKeys:()=>new Set(),

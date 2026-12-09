@@ -12,7 +12,7 @@ function box(DB){ const b={DB,DB_FILE:'isolated.json',PG_BOOT_PENDING:false,Date
   vm.createContext(b); vm.runInContext(SHARED,b); return b; }
 function check(name){
   const user={id:'u',value:1},DB={users:{u:user,other:{id:'other',value:9}},idem:{}},b=box(DB);
-  vm.runInContext(fnSource(name),b);const fn=b[name];
+  vm.runInContext((name==='worldMineDurable'?source.slice(source.indexOf('let _mineUndo=null;'),source.indexOf('function worldMineDurable(')):'')+fnSource(name),b);const fn=b[name];   /* v1513: its shared-write undo helpers */
   const mutate=u=>{u.value=2;return {ok:true,value:2};},before=JSON.stringify(DB);
   for(const action of ['writeFileSync','renameSync']){const old=b.fs[action];b.fs[action]=()=>{throw Error('injected');};const r=fn(user,'k',mutate);assert.equal(r.storageFailed,true);assert.equal(JSON.stringify(DB),before);b.fs[action]=old;}
   b.PG_BOOT_PENDING=true;let called=false;const pr=fn(user,'k',()=>{called=true;return {ok:true};});assert.equal(pr.storageFailed,true);b.PG_BOOT_PENDING=false;
@@ -28,7 +28,7 @@ check('worldMoveDurable');
 // first castle placement: a failed save publishes nothing and throws WORLD_STORAGE_FAILURE; a good save keeps the SAME account object in the DB
 { const me={id:'me',lvl:30},DB={users:{me,other:{id:'other',worldLocation:{x:1,y:1}}},idem:{}},b=box(DB);
   Object.assign(b,{ledPlayerLevel:()=>30,ensureLedger:u=>u,WITCH:{UNLOCK_LEVEL:10},WORLD_LOCATION:{valid:l=>!!l,cellKey:(x,y)=>x+','+y,place:()=>({x:50,y:60})},
-    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},crypto:{randomInt:()=>0},_durableIdemActive:false});
+    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},crypto:{randomInt:()=>0},guildInfirmarySettle:()=>{},_durableIdemActive:false});   /* v1513: a move settles the Infirmary first (test_infirmary_move_1513.js) */
   vm.runInContext(fnSource('worldLocation'),b);
   b.fs.renameSync=()=>{throw Error('injected');};
   assert.throws(()=>b.worldLocation(me),e=>e.code==='WORLD_STORAGE_FAILURE');
@@ -42,7 +42,7 @@ check('worldMoveDurable');
 // section's final save persists it (it used to save the whole DB mid-route, a reward before its receipt)
 { const me={id:'me2'},DB={users:{me2:me},idem:{}},b=box(DB);
   Object.assign(b,{ledPlayerLevel:()=>30,ensureLedger:u=>u,WITCH:{UNLOCK_LEVEL:10},WORLD_LOCATION:{valid:l=>!!l,cellKey:(x,y)=>x+','+y,place:()=>({x:7,y:8})},
-    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},crypto:{randomInt:()=>0},_durableIdemActive:true});
+    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},crypto:{randomInt:()=>0},guildInfirmarySettle:()=>{},_durableIdemActive:true});
   vm.runInContext(fnSource('worldLocation'),b);
   b.fs.renameSync=()=>{throw Error('a commit was attempted inside the atomic section');};
   assert.deepEqual(JSON.parse(JSON.stringify(b.worldLocation(me))),{x:7,y:8});

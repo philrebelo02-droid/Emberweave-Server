@@ -12,7 +12,7 @@ const oldSrv = cp.execSync('git show 4eccf066:server.js', { cwd: ROOT, maxBuffer
 const grab = name => { const i = srv.indexOf(name); const j = srv.indexOf('\nfunction ', i + 10), k = srv.indexOf('\nconst PATRON_COSTS', i); return srv.slice(i, Math.min(...[j, k].filter(x => x > 0))); };
 const src = srv.slice(srv.indexOf('const WALL_DUR='), srv.indexOf('const PATRON_COSTS='));
 const moved = [];
-const ctx = vm.createContext({ Math, Number, Object, Set, Date,
+const ctx = vm.createContext({guildInfirmarySettle(){},   /* v1513: wallRelocate settles the guild Infirmary first (test_infirmary_move_1513.js) */  Math, Number, Object, Set, Date,
   ensureAcad: u => ({ lv: { academy: u.acadLv | 0 } }), WORLD_LOCATION: { REGIONS: { r1: 1 }, footKeys: (x, y) => [x + ',' + y], openInRegion: (reg, blocked) => { moved.push([reg, blocked.size]); return { region: reg, x: 77, y: 88 }; } },
   worldBlockedKeys: () => new Set(['a', 'b']),
   /* v1509 War Shrine: wallHit / wallView read the castle owner's shrine (no ranks here = no change) */
