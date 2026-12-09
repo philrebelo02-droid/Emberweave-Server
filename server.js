@@ -13232,7 +13232,7 @@ async function api(req,res,url){
       const myPerms = guildPermsOf(g,me.id);
       return { id:g.id, name:g.name, banner:g.banner||null,   /* v769 */
         levelReadyAt: guildLvReadyAt(g),   /* v1508: the level 8/9 wait (120 / 180 days) */
-        level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g.level||1),   /* v1513: at level 10 the guild points bar is N / 12,600 */
+        level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g),   /* v1513: at level 10 the guild points bar is N / the next research level's cost (min 12,600) */
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
         ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallChampionUntil:+g.skyfallChampionUntil>Date.now()?+g.skyfallChampionUntil:0}:{}),
         rallyEnabled:WORLD_RALLY_ENABLED,rallyBadge:rallyBadge(me,Date.now()),
@@ -13659,7 +13659,7 @@ async function api(req,res,url){
         if(!du.guildContrib || du.guildContrib.day!==_dk) du.guildContrib={day:_dk,n:0};
         if(du.guildContrib.n>=GUILD_CONTRIB_DAILY) return { ok:false, capped:true, guild:guildView(gg) };
         /* v1513 (Phil 9 Dec 'After 10, points continue'): level 10 keeps taking contributions; only a full level-10 pool refuses, before any spend */
-        if(GUILD_BLD.guildPointsMax(gg.level||1) && (+gg.exp||0)>=GUILD_BLD.guildPointsMax(gg.level||1)) return {ok:false,error:'Your guild points are full. Spend some on research first.'};
+        if(GUILD_BLD.guildPointsMax(gg) && (+gg.exp||0)>=GUILD_BLD.guildPointsMax(gg)) return {ok:false,error:'Your guild points are full. Spend some on research first.'};
         const led=ensureLedger(du), offers=guildOffers(du,gg.level||1);
         /* v1508: the player picks one of the 3 offers (slot + round from /api/guild/mine). A changed round (another device, a level-up
            that dropped gold) answers with the current offers and nothing spent. */

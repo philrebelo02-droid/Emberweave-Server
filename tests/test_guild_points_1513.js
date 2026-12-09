@@ -24,6 +24,20 @@ ok(/function guildExpNeeded\(lvl\)\{ lvl=lvl\|\|guildLevel\(\); return 700\*lvl;
 
 // 2. level 10 keeps earning, up to 2 x the 9 -> 10 cost
 ok(GB.GUILD_POINTS_MAX === 2 * 6300 && GB.guildPointsMax(10) === 12600 && GB.guildPointsMax(9) === 0, 'level-10 guild points max = 2 x the level 9 -> 10 cost = 12,600 (no max below 10)');
+// v1513 (Phil 9 Dec 12:2x, approved): the level-10 max = the cost of the guild's next research level (cheapest startable line), never below 12,600
+{ const lvAll = n => Object.fromEntries(Object.keys(GB.RESEARCH.technology).map(id => [id, n])), lvAllB = n => Object.fromEntries(Object.keys(GB.RESEARCH.bloodbanner).map(id => [id, n]));
+  const g = { level: 10, exp: 0, buildings: { technology: { level: 10, x: 1, y: 1 }, bloodbanner: { level: 10, x: 2, y: 2 } }, research: { technology: { lv: lvAll(7) }, bloodbanner: { lv: lvAllB(9) } } };
+  ok(GB.guildNextResearchCost(g) === 320000 && GB.guildPointsMax(g) === 320000, 'level 10, all lines at 7+: the max = the next research level (8) = 320,000', GB.guildPointsMax(g));
+  g.research.technology.lv = lvAll(9); ok(GB.guildPointsMax(g) === 500000, 'everything at 9: the max = research level 10 = 500,000');
+  g.research.technology.lv.academy = 0; ok(GB.guildPointsMax(g) === 12600, 'a line still at 0 (next = 5,000): the max never drops below 12,600', GB.guildPointsMax(g));
+  g.research.technology.lv.academy = 1; g.research.technology.run = { line: 'academy', to: 2, endsAt: 9e15 }; ok(GB.guildPointsMax(g) === 45000, 'a running line counts from the level after it (academy 2 running -> 3 = 45,000)', GB.guildPointsMax(g));
+  g.research.technology = { lv: lvAll(10) }; g.research.bloodbanner = { lv: lvAllB(10) }; ok(GB.guildNextResearchCost(g) === 0 && GB.guildPointsMax(g) === 12600, 'nothing left to research: the max stays 12,600');
+  const g2 = { level: 10, exp: 0, buildings: { technology: { level: 8, x: 1, y: 1 } }, research: { technology: { lv: lvAll(8) } } };
+  ok(GB.guildPointsMax(g2) === 12600, 'lines at the top level of the building cannot start: they do not count (Tech Lv8, all at 8 -> 12,600)');
+  g2.buildings.technology.level = 9; ok(GB.guildPointsMax(g2) === 405000, 'the building levels up: research 9 opens, the max = 405,000');
+  const g3 = { level: 10, exp: 404900, buildings: g2.buildings, research: g2.research }; ok(GB.addGuildPoints(g3, 250, 1) === 100 && g3.exp === 405000, 'the pool fills up to exactly the next research cost');
+  ok(GB.researchStart(g3, 'technology', 'academy', 1).ok && g3.exp === 0, 'so that research can always be paid at level 10');
+  ok(GB.guildPointsMax(9) === 0 && GB.guildPointsMax({ level: 9, buildings: g2.buildings, research: g2.research }) === 0, 'below level 10 there is still no max'); }
 { const g = { level: 10, exp: 0 }, t = 1;
   ok(GB.addGuildPoints(g, 250, t) === 250 && g.exp === 250 && g.level === 10, 'level 10: a raid kill / contribution still adds guild points');
   g.exp = 12500; ok(GB.addGuildPoints(g, 250, t) === 100 && g.exp === 12600, 'the pool fills to 12,600 and the rest is turned away');
@@ -38,7 +52,7 @@ ok(/GUILD_BLD\.addGuildPoints\(gg,o\.exp,Date\.now\(\)\)/.test(srv) && /GUILD_BL
   'contributions, the raid kill and the season reward all add through addGuildPoints');
 ok(/Your guild points are full\. Spend some on research first\./.test(srv) && /\["guild_points_full","Your guild points are full\. Spend some on research first\."\]/.test(fs.readFileSync(path.join(root, 'server/error-codes.js'), 'utf8')),
   'a full level-10 pool refuses the contribution with a translatable text (err.guild_points_full)');
-ok(/expMax:GUILD_BLD\.guildPointsMax\(g\.level\|\|1\)/.test(srv) && /function guildPtsMax\(\)/.test(html) && /guildPtsTxt\(\)/.test(html.slice(html.indexOf('function renderGuildContribute'))), 'the guild screen shows level 10 as N / 12,600 guild points');
+ok(/expMax:GUILD_BLD\.guildPointsMax\(g\)/.test(srv) && /GUILD_BLD\.guildPointsMax\(gg\) && \(\+gg\.exp\|\|0\)>=GUILD_BLD\.guildPointsMax\(gg\)/.test(srv) && /function guildPtsMax\(\)/.test(html) && /guildPtsTxt\(\)/.test(html.slice(html.indexOf('function renderGuildContribute'))), 'the guild screen shows level 10 as N / the max (next research cost, min 12,600); contribute checks the same max');
 ok(!/function doContributeOffer\(slot\)\{ const o=\(GS\.contrib\|\|\[\]\)\[slot\]; if\(!o\|\|guildMaxed\(\)/.test(html), 'the page lets a level-10 guild contribute');
 
 // 3. build points on EVERY guild building pay 1 guild point per 100
@@ -71,6 +85,7 @@ ok(R.halfAloneNoMax.tier.technology[10] <= R.bothNoMax.tier.technology[10] + 5, 
 ok(R.halfBothNoMax.tier.technology[8] - R.bothNoMax.tier.technology[8] > 100 && R.halfBothNoMax.tier.bloodbanner[8] - R.bothNoMax.tier.bloodbanner[8] > 100,
   'all three at half effort falls months behind: constant contributing is needed for all three');
 { const e = R.bothNoMax.earned, share = e.build / (e.contrib + e.raid + e.build); ok(share > 0.02 && share < 0.1, 'build points are a real but small share of the income at 1:100 (' + (100 * share).toFixed(1) + ' %) - contributing stays the main source'); }
-ok(Object.keys(R.both.blocked).length === 2 && R.both.blocked.technology.tier === 8, 'FLAG for Phil: with the 12,600 level-10 max, research level 8+ (320,000+) can never be paid after level 10 (model shows BLOCKED)', R.both.blocked);
+ok(Object.keys(R.both.blocked).length === 0, 'with the next-research max, nothing is BLOCKED when all three are worked', R.both.blocked);
+for (const k of ['technology', 'bloodbanner']) for (let n = 8; n <= 10; n++) ok(R.both.tier[k][n] != null && R.both.tier[k][n] <= 900, 'all three at full effort: ' + k + ' research level ' + n + ' reachable after guild level 10 (day ' + R.both.tier[k][n] + ')', R.both.tier[k]);
 
 console.log('\ntest_guild_points_1513: ' + P + ' passed, 0 failed');
