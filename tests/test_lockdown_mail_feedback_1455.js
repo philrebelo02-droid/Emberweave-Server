@@ -120,7 +120,7 @@ const child = mode => new Promise(resolve => { const c = cp.spawn(process.execPa
     if (typeof S.feedbackDesyncSignal === 'function') S.feedbackDesyncSignal(u, 'campaign-replay', 'Replay disagreement ...', 'battle integrity');
     const f = (S.worldPlanningDB().feedback || [])[0] || {};
     ok(f.kind === 'desync' && f.signal === 'campaign-replay', 'filed as kind "desync" (' + f.kind + ')');
-    for (const [sig, re] of [['campaign-replay', /feedbackDesyncSignal\(u,'campaign-replay',/], ['province-replay', /feedbackDesyncSignal\(me,'province-replay:'/], ['siege-replay', /feedbackDesyncSignal\(me,flag\.signal,flag\.detail,'battle integrity'\)/]])
+    for (const [sig, re] of [['campaign-replay', /feedbackDesyncSignal\(u,'campaign-replay',/], ['province-replay', /feedbackDesyncSignal\(me,'province-replay:'/]])   /* v1514: siege-replay is gone - the server fights the siege itself, so there is no player result to disagree with */
       ok(re.test(SRC), sig + ': filed through feedbackDesyncSignal');
     ok(!/'(Province|Siege) replay mismatch/.test(SRC), 'no "replay mismatch" wording left for province / siege');
     const well = fs.readFileSync(path.join(root, 'server', 'starless-well.js'), 'utf8');

@@ -12739,8 +12739,10 @@ async function api(req,res,url){
       const m1=await arrivalSettleMarch(me,marchId);
       if(!(m1&&m1.resolved&&m1.receipt)) return send(res,503,ARRIVAL_PENDING());
       /* the read goes through the staged world transaction as before (v930): it trims settled march history past MARCH_KEEP_MS and saves */
+      const c0={...ATTACK_COPY_STATS};
       const out=worldSettlementDurable(me,me.id+':pvpatk:'+reqId,'',me=>{ const m=worldCityMarches(me).find(x=>x&&x.id===marchId);
         return m&&m.resolved&&m.receipt?m.receipt:{ok:false,error:'No registered city march.'}; });
+      Object.assign(ATTACK_COPY_STATS,{accounts:c0.accounts,fieldsCopied:c0.fieldsCopied,bytesCopied:c0.bytesCopied,reads:(c0.reads|0)+1});   // a receipt read is not an attack copy (v1127 stats)
       return send(res,out.storageFailed?503:200,out); }
   }
   /* v999 (World audit #6): RETIRED - any player could write a fake report (made-up result, 8 KB blob) into any player's mail and push

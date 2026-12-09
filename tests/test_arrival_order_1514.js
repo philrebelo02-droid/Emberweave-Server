@@ -51,14 +51,14 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
     if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
   throw Error('no open hub'); }
 // castle squares within reach of a city (a siege / Group Attack starts within 20 squares of the site), kept apart from each other
-function nearSite(site,n){ const out=[], [sx,sy]=[Math.round(site.cx),Math.round(site.cy)];
+function nearSite(site,n){ const out=[], cells=[], [sx,sy]=[Math.round(site.cx),Math.round(site.cy)];
   for(let r=4;r<=60&&out.length<n;r++) for(let a=0;a<360&&out.length<n;a+=4){
     const x=Math.round(sx+Math.cos(a*Math.PI/180)*r), y=Math.round(sy+Math.sin(a*Math.PI/180)*r);
     if(!RLM.isOpen(x,y)) continue; const zone=RLM.landZone(x,y); if(!zone||!LOC.REGIONS[zone]) continue;
     const pos={x:LOC.cornerX(x),y:LOC.cornerY(y),region:zone}; if(!LOC.targetAllowed(zone,pos.x,pos.y)) continue;
     const d=SG.distance(pos,site); if(d>18||d<3) continue;
-    if(out.some(o=>Math.abs(o.x-pos.x)<6&&Math.abs(o.y-pos.y)<6)) continue;
-    out.push(pos); }
+    if(cells.some(([cx,cy])=>Math.abs(cx-x)<6&&Math.abs(cy-y)<6)) continue;   // apart in realm squares (pos is in map percent)
+    out.push(pos); cells.push([x,y]); }
   return out.length>=n?out:null; }
 const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
 
