@@ -197,11 +197,10 @@ function upgradeFor(g, gLevel, kind, now) {
   const b = g && g.buildings && g.buildings[kind], e = g && g.buildings && g.buildings.embassy;
   if (!e) return { code: 'no-embassy' }; if (!b) return { code: 'no-building' };
   const to = (b.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) return { code: 'max', level: b.level };
-  const readyAt = (+b.upAt || 0) + row[2] * 864e5, need = { build: Math.round(row[0] / 2), credentials: Math.round(row[1] / 2), to, readyAt, waitDays: row[2] };
+  const readyAt = (+b.upAt || 0) + row[2] * 864e5, need = { build: Math.round(row[0] / 2), credentials: 0, to, readyAt, waitDays: row[2] };   /* Phil 9 Dec: 'Small buildings dont take credentials' / 'They only require building points' */
   if (to > (e.level | 0 || 1)) return { ...need, code: 'embassy-level' };
   if (now < readyAt) return { ...need, code: 'wait' };
   if ((b.build | 0) < need.build) return { ...need, code: 'build' };
-  if ((g.credentials | 0) < need.credentials) return { ...need, code: 'credentials' };
   return { ...need, ok: true };
 }
 /* INFIRMARY: a member's hurt heroes heal 2 % + 1 % a level of their max HP an hour while the member's castle is inside the guild area.

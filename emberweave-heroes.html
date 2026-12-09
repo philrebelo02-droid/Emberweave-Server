@@ -35100,14 +35100,13 @@ async function gbUpgradeEmbassy(el,kind){ kind=kind||'embassy'; try{ const d=awa
     if(d&&d.ok){ if(d.guild){ GS.guild=d.guild; syncLocalGuild(); } bannerMsg('🏛 '+escapeHTML(gbName(kind))+' upgraded to level '+d.level+'.'); }
     else bannerMsg(escapeHTML((d&&d.error)||'Not yet.')); }catch(err){ bannerMsg(escapeHTML((err&&err.message)||'Not yet.')); }
   renderGuildEmbassy(el); }
-/* v1510: a small building's guards (they earn its build points) and its upgrade (half the Embassy's cost, never past the Embassy's level) */
+/* v1510: a small building's guards (they earn its build points) and its upgrade (half the Embassy's build points, no credentials, never past the Embassy's level) */
 function gbSmallGuards(v,b){ const can=!!v.canManage, now=Date.now(), u=b.upgrade||{}, top=u.code==='max', wait=Math.max(0,(u.readyAt||0)-now);
   const why={'embassy-level':'Upgrade the Embassy first.',wait:'Ready in '+fmtDur(wait),build:'Needs more build points',credentials:'Needs more credentials'}[u.code]||'';
   const row=(label,have,need,col,extra)=>`<div style="display:flex;font-size:11px;margin-top:7px"><span style="flex:1;color:#cdd6e4">${label}${extra?' <span style="color:#5ee89b">'+extra+'</span>':''}</span><b>${gbShort(have)} / ${gbShort(need)}</b></div>${gbBar(have,need,col)}`;
   const up=top?`<div style="font-size:12px;color:#ffd45e">Highest level reached.</div>`
     :`<div style="font-weight:800;font-size:13px">Next: Lv ${u.to}</div>`
-     +row('Build points',b.build||0,u.build,'linear-gradient(90deg,#3a8f5a,#5ee89b)',b.ratePerHour?'+'+gbShort(b.ratePerHour)+'/h':'')
-     +row('Credentials',v.credentials,u.credentials,'linear-gradient(90deg,#a07a1e,#ffd45e)')
+     +row('Build points',b.build||0,u.build,'linear-gradient(90deg,#3a8f5a,#5ee89b)',b.ratePerHour?'+'+gbShort(b.ratePerHour)+'/h':'')   /* Phil 9 Dec: small buildings need build points only */
      +`<div style="display:flex;align-items:center;gap:10px;margin-top:9px"><span style="flex:1;font-size:10px;color:${u.ok?'#5ee89b':'#ffb35e'}">${u.ok?'Ready to upgrade':escapeHTML(why)}</span>${can?`<button class="btn sm" data-gbup="${b.kind}" style="min-height:40px" ${u.ok?'':'disabled'} title="${escapeHTML(why)}">Upgrade</button>`:''}</div>`;
   let lines=(b.lines||[]).map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 2px;border-top:1px solid #1c2434;font-size:11px">
       <div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="color:${l.mine?'#ffd45e':'#e6edf3'}">${escapeHTML(l.name)}</b> <span style="color:#8b98a9">${gbShort(l.power||0)}</span></div>
