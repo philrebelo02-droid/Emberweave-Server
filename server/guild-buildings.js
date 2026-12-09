@@ -167,6 +167,7 @@ function accrue(g, now) {
   for (const l of garrison(g)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
     if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
   let pts = (add - (+e.buildFrac || 0)) * (1 + researchPct(g, 'technology', 'guard') / 100);   /* v1510 Technology: Guard Building +4 % a level */
+  creditBuildPoints(g, pts, now);   /* v1513 (Phil 9 Dec): 1 guild point per 100 build points PRODUCED - repair build points pay too (Claude's call: guards still build, the bar just mends first) */
   /* v1513 (Phil 9 Dec): "Red health on the building bar is built back 3x as fast as normal buildings" - guard points repair red first, 3 red a point */
   const red = +e.red || 0; if (red > 0 && pts > 0) { const rep = Math.min(red, pts * RED_REPAIR_MUL); pts -= rep / RED_REPAIR_MUL; e.red = red - rep > 1e-6 ? red - rep : 0; }
   add = (+e.buildFrac || 0) + pts;
@@ -218,7 +219,7 @@ function accrueKind(g, kind, now) {
   let add = +b.buildFrac || 0;
   for (const l of garrisonOf(g, kind)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
     if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
-  const whole = Math.floor(add + 1e-9); b.build = (b.build | 0) + whole; b.buildFrac = Math.max(0, add - whole);
+  const whole = Math.floor(add + 1e-9); b.build = (b.build | 0) + whole; b.buildFrac = Math.max(0, add - whole); creditBuildPoints(g, whole, now);   /* v1513: + guild points */
   smallAutoLevel(g, kind, now); return whole;
 }
 /* Phil 9 Dec 2026: 'They also don't require an officer upgrading them. Once they hit 100% build they level up' - a small building levels itself up the moment
@@ -273,6 +274,51 @@ function embassyView(g, gLevel, now, meId) {
     upgrade: embassyUpgrade(g, gLevel, now) };
   return out;
 }
+/* v1513 GUILD POINTS (Phil 9 Dec 2026): "reduce the amount of points required to upgrade the guild. By about 30% the thing that should hold a
+   guild back is time not points. The upgrades for tech and banner hall should be achievable. But if they want to do all 3 simultaneously they
+   need to be constantly contributing. Add contribution points for building also. Let's say 1 points per 100 building points" /
+   "All buildings being built applies to this rule" / "After 10, points continue" / "The next building max should be double of what it took to reach 10".
+   One pool (g.exp, shown as guild points). A level costs 700 x level (was 1000 x level) and is taken automatically once the level's wait is over;
+   everything above it stays in the pool for Technology / Bloodbanner research. At guild level 10 points keep coming in up to a max of
+   the guild's next research level's cost (never below 2 x the level 9 -> 10 cost = 12,600); a full pool takes nothing more until research
+   spends some (points already above the max are kept).
+   Every guild building's build points (Embassy + the 5 small ones, first build and every level) pay the guild 1 guild point per 100. */
+const GUILD_MAX_LEVEL = 10, GUILD_LEVEL_COST_PER = 700, BUILD_POINTS_PER_GUILD_POINT = 100;
+const GUILD_LV_WAIT_MS = Object.freeze({ 8: 120 * 864e5, 9: 180 * 864e5 });   /* v1508 Phil 7 Dec: 4 months before 9, 6 months before 10 (unchanged) */
+function guildLevelCost(level) { return GUILD_LEVEL_COST_PER * Math.max(1, level | 0); }
+const GUILD_POINTS_MAX = 2 * guildLevelCost(GUILD_MAX_LEVEL - 1);   // the floor of the level-10 max (12,600)
+/* v1513 (Phil 9 Dec 12:2x, approved choice): the level-10 max = the cost of the guild's NEXT research level - the cheapest next level among its
+   Technology and Bloodbanner lines it can still start (what it is saving for) - never below 12,600; nothing left to research -> 12,600.
+   A line that is running counts from the level after the running one. Takes the guild (a bare level number gives the 12,600 floor). */
+function guildNextResearchCost(g) { if (!g || typeof g !== 'object') return 0; let best = 0;
+  for (const kind of Object.keys(RESEARCH)) { const cap = researchCap(g, kind); if (!cap) continue;
+    const r = (g.research && g.research[kind]) || {}, lv = (r.lv && typeof r.lv === 'object') ? r.lv : {}, run = r.run && RESEARCH[kind][r.run.line] ? r.run : null;
+    for (const id of Object.keys(RESEARCH[kind])) { const to = Math.max((lv[id] | 0), run && run.line === id ? (run.to | 0) : 0) + 1;
+      if (to <= cap) { const c = researchCost(to); if (!best || c < best) best = c; } } }
+  return best; }
+function guildPointsMax(gOrLevel) { const g = gOrLevel && typeof gOrLevel === 'object' ? gOrLevel : null, level = g ? (g.level | 0) : (gOrLevel | 0);
+  if (level < GUILD_MAX_LEVEL) return 0;   // 0 = no max (the bar is the next level's cost)
+  return Math.max(GUILD_POINTS_MAX, guildNextResearchCost(g)); }
+function guildLvReady(g, now) { const w = GUILD_LV_WAIT_MS[g.level || 1]; if (!w) return true; now = now || Date.now(); if (!(+g.levelAt > 0)) g.levelAt = now; return now - g.levelAt >= w; }
+function guildLvReadyAt(g) { const w = GUILD_LV_WAIT_MS[g.level || 1]; return (w && +g.levelAt > 0) ? g.levelAt + w : null; }
+/* take every level the pool pays for and the waits allow; returns the levels gained */
+function guildLevelUp(g, now) { now = now || Date.now(); let n = 0;
+  while ((g.level || 1) < GUILD_MAX_LEVEL && (+g.exp || 0) >= guildLevelCost(g.level || 1) && guildLvReady(g, now)) {
+    g.exp = (+g.exp || 0) - guildLevelCost(g.level || 1); g.level = (g.level || 1) + 1; g.levelAt = now; n++;
+    g.log = Array.isArray(g.log) ? g.log : []; g.log.push({ sys: 1, tx: 'The guild reached Level ' + g.level + '!', t: now }); if (g.log.length > 100) g.log = g.log.slice(-100); }
+  return n; }
+/* add guild points (contribution, raid kill, building); returns the points actually added (a full level-10 pool takes none) */
+function addGuildPoints(g, pts, now) { if (!g) return 0; pts = Math.max(0, Math.floor(+pts || 0)); g.level = Math.max(1, g.level | 0 || 1);
+  const max = guildPointsMax(g), have = +g.exp || 0;
+  const add = max ? Math.max(0, Math.min(pts, max - have)) : pts;
+  g.exp = have + add; if (add) guildLevelUp(g, now);
+  return add; }
+/* build points earned on any guild building -> guild points, 1 per 100 (the remainder carries) */
+function creditBuildPoints(g, build, now) { if (!g || !(build > 0)) return 0;
+  const tot = (+g.buildPtsFrac || 0) + build, pts = Math.floor(tot / BUILD_POINTS_PER_GUILD_POINT);
+  g.buildPtsFrac = Math.round((tot - pts * BUILD_POINTS_PER_GUILD_POINT) * 1e6) / 1e6;   /* v1513: the Embassy credits fractional produced points (repair included) */
+  return pts ? addGuildPoints(g, pts, now) : 0; }
+
 /* GUILD RESEARCH (Phil 8 Dec 2026, "Yes that's good"): the Technology building researches 5 guild-wide lines, the Bloodbanner ("that's the
    war one") 5 fight stats. Each line's top level = that building's level. Leader/officers start ONE research at a time per building,
    paid with guild points (the guild's exp pool, the same one the guild levels with): 5000 x L^2 for level L, 8 h x L. Every member can
@@ -324,7 +370,7 @@ function researchHelp(g, kind, uid, now) {
 }
 function researchView(g, kind, uid, now) {
   const cap = researchCap(g, kind), r = (g.research && g.research[kind]) || { lv: {} }, last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
-  return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0),
+  return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0), pointsMax: guildPointsMax(g),   /* v1513: 0 = no max below guild level 10; at 10 = the next research level's cost, min 12,600 */
     run: r.run ? { line: r.run.line, to: r.run.to, endsAt: +r.run.endsAt || 0, startAt: +r.run.startAt || 0 } : null,
     helpedToday: last > 0 && now - last < RESEARCH_HELP_EVERY_MS, helpReadyAt: last ? last + RESEARCH_HELP_EVERY_MS : 0, helpHours: RESEARCH_HELP_MS / 3600000,
     lines: Object.entries(RESEARCH[kind]).map(([id, d]) => { const lv = (r.lv && r.lv[id]) | 0;
@@ -333,4 +379,4 @@ function researchView(g, kind, uid, now) {
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { ATTACK_CREDENTIALS, RED_HP_PCT, RED_REPAIR_MUL, embassyBar, redFor, embassyHit, redNow, CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { guildNextResearchCost, GUILD_MAX_LEVEL, GUILD_LEVEL_COST_PER, BUILD_POINTS_PER_GUILD_POINT, GUILD_LV_WAIT_MS, GUILD_POINTS_MAX, guildLevelCost, guildPointsMax, guildLvReady, guildLvReadyAt, guildLevelUp, addGuildPoints, creditBuildPoints, ATTACK_CREDENTIALS, RED_HP_PCT, RED_REPAIR_MUL, embassyBar, redFor, embassyHit, redNow, CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

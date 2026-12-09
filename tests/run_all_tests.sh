@@ -822,6 +822,8 @@ node tests/test_embassy_garrison_1510.js || FAILED=1
 node tests/test_embassy_attack_1513.js || FAILED=1
 node tests/test_guild_research_1510.js || FAILED=1
 node tests/test_guild_buildings_full_1510.js || FAILED=1
+note "test_guild_points_1513.js (Phil 9 Dec: guild levels -30 %, level 10 keeps earning to 12,600, 1 guild point per 100 build points on every building, pace model)"
+node tests/test_guild_points_1513.js || FAILED=1
 note "screen_embassy_1510.js (v1510, needs playwright: Embassy + 5 guild buildings + guild area + ring of castles on the World Map, one placed live from the map; desktop + phone)"
 node tests/screen_embassy_1510.js || FAILED=1
 note "screen_embassy_levels_1510.js (v1510, needs playwright: the 10 Embassy levels side by side on the World Map, 3x3 each, their own art)"

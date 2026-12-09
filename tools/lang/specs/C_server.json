@@ -661,6 +661,7 @@
   "err.research_busy": "Another research is already running here.",
   "err.research_max": "This research is at its highest level. Upgrade the building first.",
   "err.not_enough_guild_points": "Not enough guild points.",
+  "err.guild_points_full": "Your guild points are full. Spend some on research first.",
   "err.no_research_running_here": "No research is running here.",
   "err.already_helped_today": "You already helped today.",
   "err.embassy_guild_level": "The Embassy cannot pass the guild level. Level the guild up first.",

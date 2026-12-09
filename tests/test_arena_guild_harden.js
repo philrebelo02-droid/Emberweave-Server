@@ -4,7 +4,7 @@ process.env.RAID_MIN_WATCH_MUL = process.env.RAID_MIN_WATCH_MUL || '0';   // v14
 //  - a campaign sweep with the same hero five times pays that hero ONE share of hero XP;
 //  - a raid input log of [null,null] is sanitised and replayed (it used to throw into the claim fallback);
 //  - a raid fight that cannot be replayed books NOTHING: no boss damage, the attempt is kept, the client's number is ignored;
-//  - contributing at max guild level is refused before any gold is taken;
+//  - contributing at max guild level adds guild points (v1513); a full pool is refused before anything is taken;
 //  - the Arena (daily claim + fight) is refused below player level 10, and nobody fights themselves.
 // Asserts (non-zero exit). Control: AUD_SERVER=<pre-fix server copied into the repo root> must FAIL.
 const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),net=require('net'),{spawn}=require('child_process');
@@ -38,7 +38,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   // level 14, vael owned, stage 2 three-starred, a level-7 guild and a level-1 guild member
   await editDB((db,u)=>{ u.led.px=1000; u.led.unlocked.vael=true; u.led.hero.vael=u.led.hero.vael||{xp:0,stars:1,pips:0}; u.led.gold=5000; u.led.stam={v:999,t:Date.now()}; u._arenaOffer=[{id:oppId,t:Date.now()}];   /* v1078: an offered opponent */
     u.led.camp=u.led.camp||{}; u.led.camp.cleared=5; u.led.camp.stars=Object.assign({},u.led.camp.stars,{2:3}); u.team=['vael'];
-    db.guilds=db.guilds||{}; db.guilds.gmax={id:'gmax',name:'Max Guild',members:[id],level:10,exp:0};   /* v1508: max guild level 10 (Phil 7 Dec 18:40) */ u.guildId='gmax'; });
+    db.guilds=db.guilds||{}; db.guilds.gmax={id:'gmax',name:'Max Guild',members:[id],level:10,exp:0}; u.led.gems=Math.max(u.led.gems|0,500); u.led.acad=Object.assign({lv:{academy:0},learn:{},incAt:Date.now()},u.led.acad||{},{res:{iron:5000,crystal:5000,silver:5000,coal:5000}});   /* v1513: level 10 contributes, so the offer must be affordable */   /* v1508: max guild level 10 (Phil 7 Dec 18:40) */ u.guildId='gmax'; });
 
   // Arena at level 14
   const self=await call('/api/arena/start',{oppId:id,requestId:'ar-self'});   /* v1450: the opponent is checked when the fight starts */
@@ -54,7 +54,11 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   // Contribute at max guild level
   const c0=await led(); const cm=await call('/api/guild/contribute',{slot:0});
   const c1=await led();
-  ok(/max level/.test(cm.data.error||'')&&c1.gold===c0.gold,'contributing at max guild level is refused, no gold taken ('+(cm.data.error||JSON.stringify(cm.data).slice(0,80))+', gold '+c0.gold+' -> '+c1.gold+')');
+  /* v1513 (Phil 9 Dec 'After 10, points continue'): level 10 keeps contributing; a full pool (12,600) refuses before any spend */
+  ok(cm.data.ok===true&&cm.data.guild&&cm.data.guild.exp>0,'contributing at max guild level adds guild points ('+(cm.data.error||'exp '+(cm.data.guild&&cm.data.guild.exp))+')');
+  await editDB((db)=>{ db.guilds.gmax.exp=12600; });
+  const f0=await led(), fm=(await call('/api/guild/mine')).data, fc=await call('/api/guild/contribute',{slot:0,round:fm.contrib&&fm.contrib[0].round}), f1=await led();
+  ok(/guild points are full/.test(fc.data.error||'')&&f1.gold===f0.gold&&f1.gems===f0.gems,'a full level-10 pool refuses the contribution, nothing taken ('+(fc.data.error||JSON.stringify(fc.data).slice(0,80))+')');
 
   // Sweep: five copies of one hero earn one share
   const h0=(await led()).hero.vael.xp;

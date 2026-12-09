@@ -13,7 +13,7 @@ const check = (ok, what) => { n++; if (!ok) { fail++; console.log('FAIL: ' + wha
 // v1508: the exp is the offer's (gold 100 / minerals 150 / diamonds 250) x (1 + 0.05 x guild level), dealt by guildOffers and added as o.exp
 const line = srv.split('\n').find(l => /exp:Math\.round\(GUILD_OFFER\[kind\]\.exp\*\(1\+L\*[\d.]+\)\)/.test(l));
 check(!!line, 'server guildOffers exp formula not found');
-check(/gg\.exp=\(gg\.exp\|\|0\)\+o\.exp;/.test(srv), 'the contribution does not add the offer exp');
+check(/GUILD_BLD\.addGuildPoints\(gg,o\.exp,/.test(srv), 'the contribution does not add the offer exp');   // v1513: through addGuildPoints (level-ups, level-10 max)
 const srvMul = line ? line.match(/exp:Math\.round\(GUILD_OFFER\[kind\]\.exp\*\((1\+L\*[\d.]+)\)\)/)[1] : null;
 const clientMul = (html.match(/function embassyContribMul\(\)\{ return G\.guild \? (1\+guildLevel\(\)\*[\d.]+) : 1; \}/) || [])[1];
 check(!!clientMul, 'client embassyContribMul not found');
