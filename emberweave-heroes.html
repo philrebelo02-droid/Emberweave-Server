@@ -35120,7 +35120,7 @@ function gbSmallGuards(v,b){ const can=!!v.canManage, now=Date.now(), u=b.upgrad
     ${b.kind==='infirmary'?'<div style="font-size:10px;color:#ffb35e;margin-bottom:3px">Only teams at full health.</div>':''}${lines}`); }
 function gbEffectText(kind,b){ const f=b&&b.effect||{};
   if(kind==='infirmary') return f.pctPerHour?`Hurt heroes of members inside the guild area heal <b style="color:#5ee89b">${f.pctPerHour}%</b> of their max HP an hour${f.next?' (next level '+f.next+'%)':''}.`:'';
-  if(kind==='storehouse') return f.safePct?`<b style="color:#5ee89b">${f.safePct}%</b> of each mineral is safe from plunder for members inside the guild area${f.next?' (next level '+f.next+'%)':''}.`:'';
+  if(kind==='storehouse') return f.safePct?`<b style="color:#5ee89b">${f.safePct}%</b> of each mineral and of Enemies' Tears is safe from plunder for members inside the guild area${f.next?' (next level '+f.next+'%)':''}.`:'';
   if(kind==='quarry') return f.speedPct?`Members inside the guild area mine <b style="color:#5ee89b">${f.speedPct}%</b> faster${f.next?' (next level '+f.next+'%)':''}.`:'';
   return ''; }
 /* v1510 (Phil 8 Dec: "Under embassy make sure to have tabs for each of the small buildings"): Embassy | Technology | Bloodbanner | Infirmary | Quarry | Storehouse */
@@ -35129,7 +35129,7 @@ const GB_ABOUT={technology:'Officers start guild research here. Every member can
   bloodbanner:'Guild research that makes the heroes of members stronger in World Map fights inside the guild area.',
   infirmary:'Hurt heroes of members whose castle is inside the guild area heal over time. Faster each level.',
   quarry:'Members mine faster inside the guild area, and officers open special guild mines that pay all four materials and Diplomatic Credentials.',
-  storehouse:'Keeps part of each member\'s minerals safe while their castle is inside the guild area.'};
+  storehouse:'Keeps part of each member\'s minerals and Enemies\' Tears safe while their castle is inside the guild area.'};
 function gbSubTabs(v){ return `<div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-bottom:9px">${['embassy','technology','bloodbanner','infirmary','quarry','storehouse'].map(k=>
     `<button class="btn sm${k===_gbSub?'':' secondary'}" data-gbsub="${k}" style="min-height:34px;font-size:11px;padding:0 9px">${escapeHTML(gbName(k))}</button>`).join('')}</div>`; }
 function gbSmallPage(v,kind){ const can=!!v.canManage, hasEmb=!!v.embassy, b=(v.buildings||[]).find(x=>x.kind===kind)||{kind};

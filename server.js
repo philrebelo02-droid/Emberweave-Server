@@ -631,7 +631,7 @@ function guildResearchSettle(g,now=Date.now()){ if(!g||!g.research) return [];
   return done; }
 function guildResPct(u,kind,line,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId]; if(!g||!g.research) return 0;
   guildResearchSettle(g,now); return GUILD_BLD.researchPct(g,kind,line); }
-/* v1510 Storehouse: 5 % a level of each mineral safe from plunder while the member's castle stands inside the guild area */
+/* v1510 Storehouse: 3 % a level of each mineral and Enemies' Tears safe from plunder while the member's castle stands inside the guild area */
 function guildStorehousePct(u){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=u&&u.worldLocation;
   return g&&loc&&Number.isFinite(+loc.x)&&Number.isFinite(+loc.y)?GUILD_BLD.storehousePct(g,+loc.x,+loc.y):0; }
 /* v1510 Infirmary: a member's hurt heroes heal 2 % + 1 % a level of max HP an hour while the castle stands inside the guild area (counted lazily) */
@@ -6887,7 +6887,7 @@ function cityPlunder(atk,def,drop,now,carryHp){
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
-    const tLock=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct'));   /* v1510: the Storehouse keeps minerals, not Tears */   /* v1509: War Shrine Tear Vault */
+    const tLock=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct')+guildStorehousePct(def));   /* v1510 Phil 8 Dec 23:25 'Should include tears protection': the Storehouse keeps Tears too */   /* v1509: War Shrine Tear Vault */
     const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,Math.max(0,Math.min(Math.floor(carry*(1+tearPct/100)),Math.floor(Math.round(stock*(100-tLock))/100))));   /* never take Tears the attacker cannot hold */
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=(la.tears|0)+n; } }

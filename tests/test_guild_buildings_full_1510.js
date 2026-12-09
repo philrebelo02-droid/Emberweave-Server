@@ -50,7 +50,7 @@ const H1=3600000;
     vm.runInContext(src.slice(a,b),c);
     const atk={id:'a',acad:{res:{iron:0,crystal:0,silver:0,coal:0}},led:{tears:0}}, def=()=>({id:'d',acad:{res:{iron:100,crystal:100,silver:100,coal:100}},led:{tears:100}});
     const plain=c.cityPlunder(atk,def(),8,1,1e6), kept=c.cityPlunder(atk,{...def(),safe:40},8,1,1e6);
-    ok(plain.iron===100&&kept.iron===60&&kept.tears===100,'a 40 % Storehouse keeps 40 of 100 iron safe; Tears are not covered',{plain,kept}); }
+    ok(plain.iron===100&&kept.iron===60&&plain.tears===100&&kept.tears===60,'a 40 % Storehouse keeps 40 of 100 iron and 40 of 100 Tears safe (Phil 8 Dec: "Should include tears protection")',{plain,kept}); }
   // Bloodbanner reaches group attacks, group defenders and sieges (each passes the fight's place)
   { const src=fs.readFileSync(path.join(root,'server.js'),'utf8');
     ok(/shrineCtx:\{group:true\},at:r\.target/.test(src)&&/shrineCtx:\{def:true\},at:d\.worldLocation\}\)\);if/.test(src)&&(src.match(/shrine:'pvp',at:\{x:site\.x,y:site\.y\}/g)||[]).length===2,'Bloodbanner: group attacks, group defence and city sieges pass where the fight is'); }
