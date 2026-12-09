@@ -34,8 +34,8 @@ const OWN={w_bloodoath:1,w_stonehide:5,w_lifebloom:3,w_fleetfoot:2,w_warbrand:2,
       for(const tab of ['farming','utility']){
         await pg.evaluate(t=>document.querySelector('[data-wstab="'+t+'"]').click(),tab); await H.wait(500);
         const tv=await pg.evaluate(()=>{ const o=document.getElementById('wsMap'); return {tx:o.innerText, cards:o.querySelectorAll('[data-ws]').length}; });
-        C.ok(tv.cards===54&&(tab==='farming'?/Prospector/.test(tv.tx)&&/MIDAS/.test(tv.tx)&&/Diplomatic Credentials/.test(tv.tx):/Gale March/.test(tv.tx)&&/BREACH/.test(tv.tx)&&/Embassy guards/.test(tv.tx)),
-          S.tag+' the '+tab+' tab shows its own 54 upgrades',tv.tx.slice(0,160));
+        C.ok(tv.cards===(tab==='utility'?55:54)&&(tab==='farming'?/Prospector/.test(tv.tx)&&/MIDAS/.test(tv.tx)&&/Diplomatic Credentials/.test(tv.tx):/Gale March/.test(tv.tx)&&/BREACH/.test(tv.tx)&&/Embassy guards/.test(tv.tx)),
+          S.tag+' the '+tab+' tab shows its own '+(tab==='utility'?55:54)+' upgrades',tv.tx.slice(0,160));
         await shot(pg,S.tag+' War Shrine - '+tab+' tab',{quality:90,scale:'device'}); }
       // pick an open upgrade and buy one level
       await pg.evaluate(()=>document.querySelector('[data-wstab="war"]').click()); await H.wait(400);
