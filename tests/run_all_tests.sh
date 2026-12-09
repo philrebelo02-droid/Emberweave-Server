@@ -833,6 +833,8 @@ note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended her
 node tests/screen_glyphs_maxed_1510.js || FAILED=1
 note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
 node tests/screen_war_shrine_1510.js || FAILED=1
+note "screen_war_shrine_art_1513.js (v1513, needs playwright: War Shrine screen art - hall, title, plates, card frames; fits phone landscape / desktop / portrait, nothing covers a tap)"
+node tests/screen_war_shrine_art_1513.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1
