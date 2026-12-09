@@ -10172,11 +10172,12 @@ async function api(req,res,url){
         { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
         for(const r of (march.node.res==='all'?GUILD_BLD.MINE_RES:[march.node.res])){   /* v1510: a guild mine pays all four materials */
           A.mineDay[r]=(A.mineDay[r]|0)+granted; A.res[r]=(A.res[r]|0)+granted; }
-        if(_gm&&granted>0){ const cr=GUILD_BLD.credentialsFor(mineLv); _gm.credentials=(_gm.credentials|0)+cr; march.credentials=cr; }   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
+        if(_gm&&granted>0){ let cr=GUILD_BLD.credentialsFor(mineLv); { const cp=WAR_SHRINE.pct(shrineOf(me),'credPct',now), L=ensureLedger(me); if(cp>0){ const x=cr*cp/100+(+L.credFrac||0), w=Math.floor(x+1e-9); L.credFrac=Math.round((x-w)*1000)/1000; cr+=w; } }   /* v1510 War Shrine Scholar / Archive / Grand Academy: +% credentials (the part under 1 carries to the next haul) */
+          _gm.credentials=(_gm.credentials|0)+cr; march.credentials=cr; }   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       march.resolved=true; march.resolvedAt=now;
-      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,
+      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
       delete march.snaps; delete march.academy;
@@ -12398,7 +12399,8 @@ async function api(req,res,url){
       return {ok:true,marchId:march.id,gid:g.id,bkind,name:bname,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,power:siegeLinePower(me,ids),used:used+1,cap};
     });
     if(out&&out.ok){ const g=DB.guilds[out.gid], gl=g&&GUILD_BLD.garrisonOf(g,out.bkind||'embassy'); if(g&&!gl.some(l=>l.marchId===out.marchId)){
-      gl.push({marchId:out.marchId,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:out.heroIds.slice(),power:out.power|0,arriveAt:out.arriveAt,lastAt:out.arriveAt});
+      gl.push({marchId:out.marchId,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:out.heroIds.slice(),power:out.power|0,arriveAt:out.arriveAt,lastAt:out.arriveAt,
+        boost:WAR_SHRINE.pct(shrineOf(me),'guardBuildPct')});   /* v1510 War Shrine Garrison Hall: this team's build points +% (fixed when sent, like its power) */
       writeDBNow([me.id]); } }
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }

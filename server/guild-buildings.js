@@ -152,7 +152,7 @@ function embassyUpgrade(g, gLevel, now) {   // what the next Embassy level costs
 const GARRISON_BASE = 8;
 function garrisonCap(level) { return GARRISON_BASE + (Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)) - 1); }
 function garrison(g) { if (!Array.isArray(g.embassyGarrison)) g.embassyGarrison = []; return g.embassyGarrison; }
-function lineRate(line) { return Math.floor((+line.power || 0) * BUILD_PER_POWER_HOUR); }
+function lineRate(line) { return Math.floor((+line.power || 0) * BUILD_PER_POWER_HOUR * (1 + Math.max(0, +line.boost || 0) / 100)); }   /* v1510: + the sender's War Shrine Garrison Hall */
 function accrue(g, now) {
   const e = g && g.buildings && g.buildings.embassy; if (!e) return 0;
   let add = +e.buildFrac || 0;

@@ -11,7 +11,7 @@ const srv=fs.readFileSync(path.join(root,'server.js'),'utf8');
 const ranked=(ids,lv)=>{const s=W.fresh(); for(const id of ids) s.r[id]=lv||W.BY_ID[id].ranks; return s;};
 // Parked for Phil: the game has nothing on the World Map for these to act on (Academy is not World Map; no World Map monsters
 // besides mine guardians; no raiders; mine hauls are already shown to everyone; enemies never see your march; a 6th defender).
-const PARKED=['acadMinPct','acadResPct','monsterPct','monsterTears','safeCarts','oreSense','ghostRoadPct','garrisonSlots'];
+const PARKED=[];   /* v1510: none left - the 15 that waited now use World Map effects (test_war_shrine_final_1510) */
 
 // 1. every key the tree gives is wired or parked - and every wired non-fight key is read by server.js
 { const keys=new Set(); for(const n of W.NODES) for(const [k] of n.fx) keys.add(k);
@@ -63,7 +63,7 @@ const PARKED=['acadMinPct','acadResPct','monsterPct','monsterTears','safeCarts',
 // 6. the places each perk is read (source checks - these routes need a full world to run)
 { ok(/function shrineMarchMs\(u,ms,kind,now=Date\.now\(\)\)/.test(srv)&&/firstMarchDay!==dk/.test(srv),'Vanguard: the first march of the game day only');
   ok(/shrineMarchMs\(me,patronMarchMs\(led,distance\*60000\),'mine',now\)/.test(srv),'Long Haul on mine marches');
-  ok((srv.match(/shrineMarchMs\(me,patronMarchMs\(led,distance\*(60000|30000)\),'guild',now\)/g)||[]).length===2,'Relay Posts on defend and garrison marches');
+  ok((srv.match(/shrineMarchMs\(me,patronMarchMs\(led,distance\*(60000|30000)\),'guild',now\)/g)||[]).length===3,'Relay Posts on defend, garrison and Embassy guard marches');
   ok(/'groupMarchPct'\)\/100\)\);   \/\* v1509: War Shrine Warpath/.test(srv),'Warpath on Group Attack marches');
   ok((srv.match(/shrineBackMs\((me|actor),travel|shrineBackMs\(actor,timing\.travel/g)||[]).length>=4,'Road Network / Horse Lines on every normal trip home');
   ok(/'mineMarches',now\)/.test(srv),'Caravan Master / MIDAS raise the mine march cap');

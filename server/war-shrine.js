@@ -65,27 +65,27 @@ const TREES = {
   ],
   farming: [
     H('prospector', 'Prospector', [['haulPct', 5]]),
-    L(N('deepveins', 'Deep Veins', [['haulPct', 10]]), N('tearwell', 'Tear Well', [['trickleAdd', 100]]), N('quarryworks', 'Quarry Works', [['acadMinPct', 10]])),
+    L(N('deepveins', 'Deep Veins', [['haulPct', 10]]), N('tearwell', 'Tear Well', [['trickleAdd', 100]]), N('quarryworks', 'Quarry Works', [['gatherPct', 5]])),
     L(N('steadyhands', 'Steady Hands', [['gatherPct', 5]]), N('tearharvest', 'Tear Harvest', [['tearsPct', 5]]), N('vaultguard', 'Vault Guard', [['vaultPct', 10]])),
     H('goldenvein', 'Golden Vein', [['doubleHaulPct', 5]]),
     L(N('longhaul', 'Long Haul', [['mineMarchPct', 10]]), N('weepingstones', 'Weeping Stones', [['mineTears', 1]]), N('masonguild', 'Mason Guild', [['repairCostPct', 15]])),
-    L(N('minergrit', 'Miner Grit', [['mine:hpPct', 15]]), N('tearlantern', 'Tear Lantern', [['trickleDays', 3]]), N('treasury', 'Treasury', [['acadMinPct', 15]])),
-    H('monsterbounty', 'Monster Bounty', [['monsterPct', 25]]),
-    L(N('pickbreaker', 'Pickbreaker', [['mine:atkAp', 100]]), N('sorrowspring', 'Sorrow Spring', [['trickleAdd', 150]]), N('scholar', 'Scholar', [['acadResPct', 10]])),
+    L(N('minergrit', 'Miner Grit', [['mine:hpPct', 15]]), N('tearlantern', 'Tear Lantern', [['trickleDays', 3]]), N('treasury', 'Treasury', [['vaultPct', 10]])),
+    H('monsterbounty', 'Monster Bounty', [['mine:atkApPct', 10]]),
+    L(N('pickbreaker', 'Pickbreaker', [['mine:atkAp', 100]]), N('sorrowspring', 'Sorrow Spring', [['trickleAdd', 150]]), N('scholar', 'Scholar', [['credPct', 10]])),
     L(N('richseams', 'Rich Seams', [['rich5Pct', 15]]), N('teartoll', 'Tear Toll', [['tearsDefPct', 10]]), N('ironvault', 'Iron Vault', [['vaultPct', 10]])),
     H('foreman', 'Foreman', [['gatherPct', 10]]),
-    L(N('oresense', 'Ore Sense', [['oreSense', 1]]), N('griefharvest', 'Grief Harvest', [['tearsGroupPct', 10]]), N('freemason', 'Free Mason', [['freeRepairMin', 15]])),
+    L(N('oresense', 'Ore Sense', [['rich8Pct', 10]]), N('griefharvest', 'Grief Harvest', [['tearsGroupPct', 10]]), N('freemason', 'Free Mason', [['freeRepairMin', 15]])),
     H('motherlode', 'MOTHER LODE', [['haulPct', 25], ['doubleHaulPct', 10]], true),
-    L(N('deepshafts', 'Deep Shafts', [['haulPct', 15]]), N('tearcistern', 'Tear Cistern', [['trickleAdd', 250]]), N('overseer', 'Overseer', [['acadMinPct', 20]])),
-    L(N('ironcladcarts', 'Ironclad Carts', [['safeCarts', 1]]), N('mourningbell', 'Mourning Bell', [['monsterTears', 1]]), N('strongroom', 'Strongroom', [['vaultPct', 10]])),
+    L(N('deepshafts', 'Deep Shafts', [['haulPct', 15]]), N('tearcistern', 'Tear Cistern', [['trickleAdd', 250]]), N('overseer', 'Overseer', [['gatherPct', 10]])),
+    L(N('ironcladcarts', 'Ironclad Carts', [['mine:hpPct', 15]]), N('mourningbell', 'Mourning Bell', [['tearsDefPct', 15]]), N('strongroom', 'Strongroom', [['vaultPct', 10]])),
     H('caravanmaster', 'Caravan Master', [['mineMarches', 1]]),
-    L(N('swiftpicks', 'Swift Picks', [['gatherPct', 10]]), N('bitterrain', 'Bitter Rain', [['tearsPct', 10]]), N('archive', 'Archive', [['acadResPct', 15]])),
-    L(N('gemseeker', 'Gem Seeker', [['doubleHaulPct', 5]]), N('tearvault', 'Tear Vault', [['tearsVaultPct', 15]]), N('royalmint', 'Royal Mint', [['acadMinPct', 25]])),
-    H('bountyhunter', 'Bounty Hunter', [['monsterPct', 50]]),
+    L(N('swiftpicks', 'Swift Picks', [['gatherPct', 10]]), N('bitterrain', 'Bitter Rain', [['tearsPct', 10]]), N('archive', 'Archive', [['credPct', 15]])),
+    L(N('gemseeker', 'Gem Seeker', [['doubleHaulPct', 5]]), N('tearvault', 'Tear Vault', [['tearsVaultPct', 15]]), N('royalmint', 'Royal Mint', [['haulPct', 15]])),
+    H('bountyhunter', 'Bounty Hunter', [['mine:atkApPct', 20]]),
     L(N('motherlodemap', 'Motherlode Map', [['rich8Pct', 20]]), N('weepingcrown', 'Weeping Crown', [['trickleAdd', 350]]), N('citadelstores', 'Citadel Stores', [['vaultPct', 15]])),
-    L(N('tireless', 'Tireless', [['gatherPct', 15]]), N('sorrowtithe', 'Sorrow Tithe', [['tearsPct', 15]]), N('grandacademy', 'Grand Academy', [['acadResPct', 20]])),
+    L(N('tireless', 'Tireless', [['gatherPct', 15]]), N('sorrowtithe', 'Sorrow Tithe', [['tearsPct', 15]]), N('grandacademy', 'Grand Academy', [['credPct', 20]])),
     H('harvestmoon', 'Harvest Moon', [['harvestMoon', 1]]),
-    L(N('earthshaker', 'Earthshaker', [['mine:atkAp', 200]]), N('riveroftears', 'River of Tears', [['trickleAdd', 500]]), N('goldenage', 'Golden Age', [['acadMinPct', 35]])),
+    L(N('earthshaker', 'Earthshaker', [['mine:atkAp', 200]]), N('riveroftears', 'River of Tears', [['trickleAdd', 500]]), N('goldenage', 'Golden Age', [['haulPct', 25]])),
     L(N('veinlord', 'Veinlord', [['mine:hpPct', 20]]), N('tearwarden', 'Tearwarden', [['tearsPct', 10], ['trickleMulPct', 10]]), N('unbreakablevault', 'Unbreakable Vault', [['vaultPct', 15]])),
     H('midas', 'MIDAS', [['haulPct', 50], ['vaultPct', 50], ['mineMarches', 1]], true)
   ],
@@ -95,7 +95,7 @@ const TREES = {
     L(N('vanguard', 'Vanguard', [['firstMarchPct', 25]]), N('mason', 'Mason', [['regenPct', 5]]), N('wallbreaker', 'Wallbreaker', [['wallPct', 1]])),
     H('peacepact', 'Peace Pact', [['peaceCdH', 2]]),
     L(N('roadnetwork', 'Road Network', [['returnMarchPct', 10]]), N('stoneskin', 'Stone Skin', [['wallTakenPct', 5]]), N('batteringram', 'Battering Ram', [['wallDmgPct', 10]])),
-    L(N('quickmuster', 'Quick Muster', [['groupGatherPct', 20]]), N('garrisonhall', 'Garrison Hall', [['garrisonSlots', 1]]), N('plunderer', 'Plunderer', [['plunderPct', 10]])),
+    L(N('quickmuster', 'Quick Muster', [['groupGatherPct', 20]]), N('garrisonhall', 'Garrison Hall', [['guardBuildPct', 15]]), N('plunderer', 'Plunderer', [['plunderPct', 10]])),
     H('extraassault', 'Extra Assault', [['attacks', 1]]),
     L(N('pathfinder', 'Pathfinder', [['marchPct', 5]]), N('spikedwalls', 'Spiked Walls', [['spikedPct', 5]]), N('sapper', 'Sapper', [['wallDmgPct', 15]])),
     L(N('supplywagons', 'Supply Wagons', [['group:hpPct', 5]]), N('rebuild', 'Rebuild', [['regenPct', 8]]), N('looter', 'Looter', [['plunderPct', 10]])),
@@ -109,7 +109,7 @@ const TREES = {
     L(N('rallyhorn', 'Rally Horn', [['groupGatherPct', 40]]), N('lastgate', 'Last Gate', [['lastGate', 10]]), N('torchbearer', 'Torchbearer', [['wallPct', 3]])),
     H('shrineward', 'Shrine Ward', [['shrineWard', 1]]),
     L(N('windrider', 'Windrider', [['marchPct', 10]]), N('fortress', 'Fortress', [['wallTakenPct', 15]]), N('trebuchet', 'Trebuchet', [['wallDmgPct', 25]])),
-    L(N('ghostroad', 'Ghost Road', [['ghostRoadPct', 50]]), N('counterstrike', 'Counterstrike', [['counterPct', 10]]), N('pillager', 'Pillager', [['plunderPct', 20]])),
+    L(N('ghostroad', 'Ghost Road', [['returnMarchPct', 20]]), N('counterstrike', 'Counterstrike', [['counterPct', 10]]), N('pillager', 'Pillager', [['plunderPct', 20]])),
     H('thirdassault', 'Third Assault', [['attacks', 1]]),
     L(N('lightningmarch', 'Lightning March', [['marchPct', 15]]), N('unbreakablewall', 'Unbreakable Wall', [['regenPct', 12]]), N('doombringer', 'Doombringer', [['wallDmgPct', 30]])),
     L(N('warpath', 'Warpath', [['groupMarchPct', 20]]), N('citadel', 'Citadel', [['wallTakenPct', 20]]), N('wreckingball', 'Wrecking Ball', [['wallPct', 5]])),
@@ -127,8 +127,40 @@ const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'c
   'lastGate', 'tearsDefPct', 'shrineWard', 'tearsVaultPct', 'spikedPct', 'counterPct', 'tearsGroupPct', 'peaceCdH', 'trickleDays', 'trickleMulPct', 'rich5Pct', 'rich8Pct', 'harvestMoon', 'mineTears',
   /* stage 2 (8 Dec): fight keys - server.js campaignHeroSpec adds them through fightRatings; group: / def: through shrineCtx */
   'pierce', 'lifesteal', 'block', 'dodge', 'ccRes', 'haste', 'aspd', 'critDmg', 'startEnergy', 'energyRegen', 'dmgTaken', 'ability',
-  'enemyCrit', 'pvp:dmgTaken', 'group:atkApPct', 'group:hpPct', 'def:hpPct']));
+  'enemyCrit', 'pvp:dmgTaken', 'group:atkApPct', 'group:hpPct', 'def:hpPct',
+  /* v1510 (Phil 8 Dec 22:00 "war shrine and embassy system needs to be implemented and working"): the 15 upgrades that had nothing on the
+     World Map to act on now use World Map effects - PROPOSALS for Phil. credPct = Diplomatic Credentials from guild mines (server.js mine haul),
+     guardBuildPct = your Embassy guard teams' build points (guild-buildings lineRate via the line's boost), mine:atkApPct = mine fights. */
+  'credPct', 'guardBuildPct', 'mine:atkApPct']));
 
+/* v1510: what each effect does, in player words ({v} = the value). The client shows it on every upgrade; a test checks every key has one. */
+const FX_TEXT = Object.freeze({
+  hp: '+{v} health', atkAp: '+{v} attack damage and ability power', armor: '+{v} armor', mr: '+{v} magic resistance', armorMr: '+{v} armor and magic resistance',
+  crit: '+{v}% critical chance', atkApPct: '+{v}% attack damage and ability power', hpPct: '+{v}% health', pierce: '+{v} armor and magic penetration',
+  lifesteal: '+{v}% life steal', block: '+{v}% block chance', dodge: '+{v}% dodge', ccRes: '+{v}% control resistance', haste: '+{v}% ability haste',
+  aspd: '+{v}% attack speed', critDmg: '+{v}% critical damage', startEnergy: '+{v} starting energy', energyRegen: '+{v}% energy gain',
+  dmgTaken: '-{v}% damage taken', ability: '+{v}% ability damage', enemyCrit: '-{v}% enemy critical chance',
+  'pvp:dmgTaken': '-{v}% damage taken from players', 'group:atkApPct': '+{v}% attack damage and ability power in Group Attacks',
+  'group:hpPct': '+{v}% health in Group Attacks', 'def:hpPct': '+{v}% health for your castle defenders',
+  'mine:hpPct': '+{v}% health in mine fights', 'mine:atkAp': '+{v} attack damage and ability power in mine fights',
+  'mine:atkApPct': '+{v}% attack damage and ability power in mine fights',
+  haulPct: '+{v}% minerals from each mine haul', gatherPct: '-{v}% mining time', doubleHaulPct: '{v}% chance a mine haul pays double',
+  vaultPct: '+{v}% of your minerals safe from plunder', tearsPct: "+{v}% Enemies' Tears from fights", trickleAdd: "+{v} Enemies' Tears a day from the Shrine",
+  trickleDays: '+{v} days of Shrine Tears banked while away', trickleMulPct: "+{v}% Enemies' Tears a day from the Shrine",
+  mineMarchPct: '-{v}% march time to mines', mineTears: "Mine fights pay Enemies' Tears", repairCostPct: '-{v}% wall repair cost',
+  rich5Pct: '+{v}% haul from level 5+ mines', rich8Pct: '+{v}% haul from level 8+ mines', tearsDefPct: "+{v}% Enemies' Tears when your castle defends",
+  tearsGroupPct: "+{v}% Enemies' Tears from Group Attacks", freeRepairMin: '-{v} min free wall repair wait', mineMarches: '+{v} mine march at a time',
+  tearsVaultPct: "+{v}% of your Enemies' Tears safe from plunder", harvestMoon: 'Once a day, a won mine march pays double',
+  credPct: '+{v}% Diplomatic Credentials from guild mines', guardBuildPct: '+{v}% build points from your Embassy guards',
+  marchPct: '-{v}% march time', wallTakenPct: '-{v}% wall damage taken', wallDmgPct: '+{v}% damage to enemy walls',
+  firstMarchPct: '-{v}% march time on your first march each day', regenPct: '+{v}% wall repair speed', wallPct: '+{v} wall damage on each castle hit',
+  peaceCdH: '+{v} h on every peace shield', returnMarchPct: '-{v}% march time home', groupGatherPct: '-{v}% Group Attack gathering time',
+  plunderPct: '+{v}% minerals plundered', attacks: '+{v} castle attack a day', spikedPct: 'Attackers start fights at your castle with {v}% less health',
+  groupSlots: '+{v} army in your Group Attacks', moat: 'The first hit on your wall each day does up to half damage', guildMarchPct: '-{v}% march time to guild sites',
+  lastGate: 'One hit never takes your wall below {v}%', shrineWard: 'Your Shrine Flame cannot dim twice in 3 days',
+  counterPct: 'Attackers who fail at your castle lose {v}% more health', groupMarchPct: '-{v}% Group Attack march time', breach: 'Your first won castle hit each day does double wall damage'
+});
+function fxText(key, v) { const t = FX_TEXT[key]; return t ? t.replace('{v}', String(Math.round(v * 100) / 100)) : ''; }
 const NODES = Object.freeze((() => {
   const out = [];
   for (const path of PATHS) {
@@ -275,10 +307,10 @@ function view(s, now) {
 }
 const TREE = Object.freeze({ version: 'v5c', unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS,
   laneLevels: LANE_LEVELS, openAt: OPEN_AT, hubRows: HUB_ROWS, bigRows: BIG_ROWS, rowCost: ROW_COST, hubMul: HUB_MUL, bigMul: BIG_MUL,
-  nodes: NODES.map(n => ({ ...n, needs: NEEDS[n.id] })), dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
+  nodes: NODES.map(n => ({ ...n, needs: NEEDS[n.id], cost: nextCost(n), text: n.fx.map(([k, v]) => fxText(k, v)).join(', ') })), fxText: FX_TEXT, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
   trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT });
 
 module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, NEEDS, PATHS, TREE, ROWS, COLS, LANE_LEVELS, OPEN_AT, HUB_ROWS, BIG_ROWS, ROW_COST,
   HUB_MUL, BIG_MUL, REPICK_COST, WIRED, DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost,
   treeCost, whyNot, learn, dimmed, fightAdd, fightRatings, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT,
-  trickle, view, nodeAt };
+  trickle, view, nodeAt, FX_TEXT, fxText };
