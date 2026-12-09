@@ -56,7 +56,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
       // the World Map card of an enemy Embassy
       await pg.evaluate(()=>openEmbassyCard({gid:'g-enemy',guild:'Ashfang',kind:'embassy',x:50,y:50,level:5,build:300000,bar:2460000,red:400000,guards:3,cap:12})); await H.wait(1200);
       const c=await pg.evaluate(()=>{ const o=document.getElementById('wmEmbCard'); if(!o) return null; const red=o.querySelector('.gbRed'), bar=o.querySelector('.gbRedBar');
-        return {tx:o.innerText, redW:red&&bar?red.getBoundingClientRect().width/bar.getBoundingClientRect().width:0, attack:!!o.querySelector('#ecAttack'), img:(o.querySelector('img')||{}).getAttribute?.('src')}; });
+        return {tx:o.innerText, redW:red&&bar?red.getBoundingClientRect().width/bar.getBoundingClientRect().width:0, attack:!!o.querySelector('#ecAttack'), img:(o.querySelector('img[src*="embassy_lv"]')||{}).getAttribute?.('src')}; });
       C.ok(c&&/Ashfang/.test(c.tx)&&/Guards 3\/12/.test(c.tx)&&c.redW>0.1&&/Red damage 400k/.test(c.tx)&&c.attack&&/embassy_lv5_burning/.test(c.img||''),S.tag+' the map card: guild, guards, the bar with its red, the burning art and Attack',c);
       await shot(pg,S.tag+' World Map Embassy card',{quality:92,scale:'device'});
       C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
