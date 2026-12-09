@@ -144,5 +144,8 @@ const H1=3600000;
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
   ok(/\/api\/world\/embassy\/attack\/start/.test(html)&&/\/api\/world\/embassy\/attack'/.test(html),'the client starts and settles Embassy attacks');
   ok(/function gbRedBar/.test(html)&&/gbBurnArt/.test(html)&&/function openEmbassyCard/.test(html),'the bar with its red part, the burning art map and the map card are in the page');
+  { /* v1513 release merge: red repair (3x) and guild points live together in accrue() - repair build points pay guild points too (1 per 100 produced) */
+    const g={level:8,exp:0,buildings:{embassy:{level:3,x:50,y:50,red:3000}},embassyGarrison:[{power:1000000,arriveAt:0}]};
+    const w=GB.accrue(g,2*H1); ok(w===1000&&g.buildings.embassy.red===0&&g.exp===20,'2,000 build points: 1,000 mend 3,000 red, 1,000 go on the bar, and all 2,000 pay 20 guild points',{w,red:g.buildings.embassy.red,exp:g.exp}); }
   await stop(); console.log('\n'+P+' passed');
 })().catch(async e=>{ console.error('FAIL',e.message); try{ await stop(); }catch(_){} process.exit(1); });
