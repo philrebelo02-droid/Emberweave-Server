@@ -5762,7 +5762,7 @@ function _stageKeyed(live){
     defineProperty(t,k,d){ if(typeof k==='symbol') return false; put(k,d.value); return true; },
     getPrototypeOf(){ return Object.prototype; } }); }
 /* v1514: the castle attack planner (was the body of /api/pvp/attack) - run by arrivalSettle on the attacker's account at the march's turn */
-function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
+function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flameSet=new Set(flameIds||[]);   /* v1513: the castle owner's held flames' owners commit with this fight */
         const led=ensureLedger(me);acadCollect(ensureAcad(me));
         const march=worldCityMarches(me).find(m=>m.id===marchId);
         if(!march||march.kind==='defend'||march.kind==='siege'||march.kind==='garrison'||march.defId!==defId) return {ok:false,error:'No registered city march.'};
@@ -5928,6 +5928,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
         const hit={drop:0}; let wallFell=null;
         if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
         const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut),hit.loc):null;
+        const flameHit=won&&!d.isNpc&&hit.drop>0?shrineFlameHit(me,d,hit.drop,battleAt,id=>flameSet.has(id)?DB.users[id]:null,srvSeed('shrineflame',me.id,march.id)):null;   /* v1513 Shrine Flame: wall damage sends home d's held flames, then the 5-30 % steal */
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(d).pct);   /* v1512: the wall the hit left, read before an instant relocation resets it to 100 */
         const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Tears of Blood + Shrine Flame */
@@ -5944,7 +5945,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
         if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
         DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
         w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
-        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
+        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell, ...(flameHit?{flame:{stolen:flameHit.stolen,returned:flameHit.returned}}:{})};
         delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // v1520: no snaps kept. The settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
         // A synchronous currency write must include the settled march and retry receipt.
         if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});
@@ -6456,7 +6457,7 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
     const plunder=defended?cityPlunder(actor,real,hit.drop,at,carryHp,hit.loc):null;
     if(plunder) loot.plunder=plunder;
     const wallPct=Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(real,at).pct);   /* v1512: read before an instant relocation resets the wall to 100 */
-    if(out) out.wallPct=wallPct;
+    if(out){ out.wallPct=wallPct; out.drop=hit.drop; }   /* v1513: the Shrine Flame reads the drop */
     rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct,wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
   }
   return loot;
@@ -6621,6 +6622,8 @@ function rallyResolve(actor,r,other,at,extra){
   const wallOut={};
   const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at,plunderCarry(winRes&&winRes.outcomes),wallOut):null;
   if(loot)result.loot=loot;
+  if(castleU&&!castleU.isNpc&&wallOut.drop>0){ const fh=shrineFlameHit(actor,castleU,wallOut.drop,at,other,srvSeed('shrineflame',actor.id,r.id));   /* v1513: the Group Attack's leader is the one who can take the flame */
+    if(fh) result.flame={stolen:fh.stolen,returned:fh.returned}; }
   if(castleU&&!castleU.isNpc){ /* v1509 War Shrine: Group Attacks pay Tears of Blood like a castle attack - each line earns 5 % of the HP it
        killed (+ Tear Harvest, Tearwarden, Grief Harvest); the castle owner earns for the attackers killed (+ Tear Toll).
        v1512 (Ember 9 Dec): settled after the wall hit, like a castle attack, with the Shrine Flame too - a lost defence that leaves the
@@ -6821,8 +6824,8 @@ async function arrivalRun(e){
   if(!u) return {ok:false,error:'No such account.'};
   const key=u.id+':arrival:'+e.id;
   if(e.kind==='castle'){ const m=(u.worldCityMarches||[]).find(x=>x&&x.id===e.id); if(!m) return {ok:false,error:'No registered city march.'};
-    const garrisonIds=m.botTeam?[]:worldGarrisonOwners(m.defId,now,u.id);
-    return arrivalWork(()=>worldSettlementDurable(u,key,m.botTeam?'':m.defId,(me,SDB)=>castleArrivalPlan(me,SDB,e.id,m.defId,garrisonIds),garrisonIds)); }
+    const garrisonIds=m.botTeam?[]:worldGarrisonOwners(m.defId,now,u.id), flameIds=m.botTeam?[]:shrineFlameHeldIds(DB.users[m.defId],u.id);   /* v1513: the castle owner's held flames go home if the wall is damaged - their owners commit with this fight */
+    return arrivalWork(()=>worldSettlementDurable(u,key,m.botTeam?'':m.defId,(me,SDB)=>castleArrivalPlan(me,SDB,e.id,m.defId,garrisonIds,flameIds),garrisonIds.concat(flameIds.filter(id=>!garrisonIds.includes(id))))); }
   if(e.kind==='embattack'){ const m=(u.worldCityMarches||[]).find(x=>x&&x.id===e.id), tg=m&&DB.guilds&&DB.guilds[m.gid];
     if(tg) embassyGarrisonPrune(tg,now);   /* guards settled (and lines that left dropped) before the fight */
     const land=m?+m.arriveAt:now, guardIds=tg?[...new Set(GUILD_BLD.garrison(tg).filter(l=>+l.arriveAt<=land&&l.uid!==u.id).map(l=>l.uid))]:[];
@@ -7779,7 +7782,7 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
 }
 // The World Map settlement planner commits both sides and the march receipt atomically.
 /* v1509 War Shrine Breach: the first won castle hit of the game day does double wall damage. */
-function shrineBreach(u,now){ const s=shrineOf(u), m=1+WAR_SHRINE.pct(s,'wallDmgPct',now)/100; if(!WAR_SHRINE.hasBreach(s)) return m; const dk=nyDayKey(now); if(s.breachDay===dk) return m; s.breachDay=dk; return 2*m; }   /* v1509: Siegecraft / Battering Ram (% castle damage) x Breach */
+function shrineBreach(u,now){ const s=shrineOf(u), m=1+WAR_SHRINE.pct(s,'wallDmgPct',now)/100; if(!WAR_SHRINE.hasBreach(s,now)) return m; const dk=nyDayKey(now); if(s.breachDay===dk) return m; s.breachDay=dk; return 2*m; }   /* v1509: Siegecraft / Battering Ram (% castle damage) x Breach */
 /* v1509 War Shrine castle defence: Spiked Walls - attacking heroes enter the fight a share of max HP lower (never below 1);
    Counterstrike - attackers who fail lose that share of max HP more after the fight. d = the castle owner. */
 function shrineSpikes(d,snaps,now){ const sp=d&&!d.isNpc?WAR_SHRINE.pct(shrineOf(d),'spikedPct',now):0; if(!(sp>0)) return snaps;
@@ -7815,6 +7818,60 @@ function shrineSettle(atk,def,atkIds,defOwned,k,won,wallPct,now){
   return {atk:a,def:b,dimmed};
 }
 function shrineGive(u,n){ if(!(n>0)) return; const led=ensureLedger(u); led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(u,'shrine-tears',{tears:n}); }
+/* v1513 SHRINE FLAME STEALING (Phil 9 Dec 2026). The numbers live in server/war-shrine.js (FLAME); this wires them to the World Map:
+   - shrineFlameHit: a castle hit (or the leader's Group Attack hit) that damages a wall first sends home EVERY flame the castle's owner
+     holds ("any damage done to their wall sends back all flames they are holding"), then rolls the attacker's steal: 5 % + Flame Thief
+     (max 30 %), only if the flame is home and unprotected and the attacker holds fewer than 10.
+   - shrineFlameReturn: one flame home early (send back / wall damage) - the holder is paid up to now, the victim's protection follows
+     Phil's table by how long it was lost. A 5-day return needs no write: both sides read it from the time (shrineFlameSettle writes it
+     with the mail on their next visit or fight).
+   - The holder's Tears from a held flame are paid in shrineFlameSettle / shrineFlameReturn only (each flame keeps the time it was paid to). */
+function shrineFlameMail(u,rec){ if(!u||u.isNpc) return; u.pvpMail=u.pvpMail||[]; u.pvpMail.push({id:uid(),t:Date.now(),...rec}); if(u.pvpMail.length>PVP_MAIL_KEEP) u.pvpMail=u.pvpMail.slice(-PVP_MAIL_KEEP); }
+function shrineFlameGive(u,n){ if(!(n>0)) return; const led=ensureLedger(u); led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(u,'shrine-flame-tears',{tears:n}); }
+/* One player's own side only: pay held flames up to now, let 5-day flames go home (holder mail), write the 24 h protection of their own
+   flame back by time (victim mail). Writes only u. */
+function shrineFlameSettle(u,now){
+  if(!u||u.isNpc) return {tears:0};
+  const s=shrineOf(u), n=WAR_SHRINE.flamePay(s,now);
+  shrineFlameGive(u,n);
+  for(const e of WAR_SHRINE.flameExpire(s,now)) shrineFlameMail(u,{kind:'flame-gone',to:e.name,why:'time',t:e.at+WAR_SHRINE.FLAME.awayMs});
+  const h=WAR_SHRINE.flameHomeByTime(s,now); if(h) shrineFlameMail(u,{kind:'flame-home',from:h.name,why:'time',guardMs:h.guardMs,lostMs:h.back-h.at,t:h.back});
+  return {tears:n};
+}
+/* holder sends victim's flame home now; why: 'sent' (the holder chose to) or 'wall' (byName damaged the holder's wall). Writes both. */
+function shrineFlameReturn(holder,victim,now,why,byName){
+  if(!holder||!victim) return null;
+  const sh=shrineOf(holder), e=sh.held.find(x=>x.id===victim.id); if(!e) return null;
+  shrineFlameGive(holder,WAR_SHRINE.flamePay(sh,now));   /* paid up to now, never again for that time */
+  sh.held=sh.held.filter(x=>x!==e);
+  const back=Math.min(now,e.at+WAR_SHRINE.FLAME.awayMs), how=now>=e.at+WAR_SHRINE.FLAME.awayMs?'time':why, sv=shrineOf(victim); let guardMs=0;
+  if(sv.fl&&sv.fl.by===holder.id&&sv.fl.at===e.at){ guardMs=WAR_SHRINE.flameGuardMs(back-e.at); sv.guard=Math.max(+sv.guard||0,back+guardMs); sv.last={at:e.at,back}; sv.fl=null;
+    shrineFlameMail(victim,{kind:'flame-home',from:holder.name,why:how,by:byName||'',guardMs,lostMs:back-e.at}); }
+  shrineFlameMail(holder,{kind:'flame-gone',to:victim.name,why:how,by:byName||''});
+  return {id:victim.id,name:victim.name,guardMs,why:how};
+}
+/* atk damaged d's wall by drop (> 0). userOf(id) = a held victim's account staged in this commit (null = not staged: left for later). */
+function shrineFlameHit(atk,d,drop,now,userOf,seed){
+  if(!atk||!d||atk.isNpc||d.isNpc||atk.id===d.id||!(drop>0)) return null;
+  shrineFlameSettle(atk,now); shrineFlameSettle(d,now);
+  const out={returned:[],stolen:false,chance:0,roll:null}, sd=shrineOf(d);
+  for(const e of sd.held.slice()){ const v=e.id===atk.id?atk:userOf(e.id);
+    if(!v){ if(!DB.users[e.id]) sd.held=sd.held.filter(x=>x!==e); continue; }   /* a deleted account's flame is let go */
+    const r=shrineFlameReturn(d,v,now,'wall',atk.name); if(r) out.returned.push(r.name); }
+  const sa=shrineOf(atk);
+  if(WAR_SHRINE.flameAway(sd,now)||WAR_SHRINE.flameGuardUntil(sd,now)>now||sa.held.length>=WAR_SHRINE.FLAME.holdMax) return out;
+  out.chance=WAR_SHRINE.flameChance(sa,now); out.roll=WAR_SHRINE.flameRoll(seed);
+  if(!(out.roll<out.chance)) return out;
+  const back=now+WAR_SHRINE.FLAME.awayMs, tph=WAR_SHRINE.flameTph(sd);
+  sd.fl={by:atk.id,name:String(atk.name||'').slice(0,40),at:now}; sd.guard=0;
+  sa.held.push({id:d.id,name:String(d.name||'').slice(0,40),at:now,tph,paid:now,frac:0});
+  shrineFlameMail(d,{kind:'flame-stolen',from:atk.name,back});
+  shrineFlameMail(atk,{kind:'flame-taken',to:d.name,back,tph});
+  out.stolen=true; return out;
+}
+/* the accounts whose flames u holds (to stage them with a castle attack on u) */
+function shrineFlameHeldIds(u,skip){ const h=u&&u.led&&u.led.shrine&&Array.isArray(u.led.shrine.held)?u.led.shrine.held:[];
+  return [...new Set(h.map(e=>e&&e.id).filter(id=>typeof id==='string'&&id!==skip&&id!==u.id&&DB.users[id]))]; }
 /* Phil 7 Dec 22:50: "Let's use the same math as the tears, 5% of the heroes hp is carried back of each resource" - the attacking heroes
    still standing after the won fight carry home 5 % of their max HP from EACH resource (the 4 minerals and Tears of Blood), never more
    than the defender has. Plunderer (War Shrine) raises the carry; the defender's Vault Guard locks that share of each pile. The hit
@@ -11292,12 +11349,24 @@ async function api(req,res,url){
   if(p==='/api/shrine' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
     { const _pl=ledPlayerLevel(ensureLedger(me)); if(!isDev(me)&&_pl<WAR_SHRINE.UNLOCK_LEVEL) return send(res,200,{ok:true,locked:true,unlockLevel:WAR_SHRINE.UNLOCK_LEVEL,playerLevel:_pl}); }   /* Phil 7 Dec: opens at commander 65 */
     const s0=WAR_SHRINE.norm(JSON.parse(JSON.stringify(ensureLedger(me).shrine||null))), from=s0.day||'new'; let trickled=0;
-    if(!s0.day||WAR_SHRINE.trickle(s0,nyDayKey())>0){   /* the daily trickle is owed: pay it once per game day, saved before the reply */
-      const out=durableCommit(me,me.id+':shrinetrickle:'+from+':'+nyDayKey(),(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.trickle(s,nyDayKey());
+    const fNow=Date.now(), fOwed=WAR_SHRINE.flameOwed(s0,fNow); let flameTears=0;   /* v1513: held flames' Tears and 5-day returns are settled here too */
+    if(!s0.day||WAR_SHRINE.trickle(s0,nyDayKey(),fNow)>0||fOwed){   /* the daily trickle is owed: pay it once per game day, saved before the reply */
+      const out=durableCommit(me,me.id+':shrinetrickle:'+from+':'+nyDayKey()+(fOwed?':f'+fNow:''),(me)=>{ const led=ensureLedger(me), s=shrineOf(me), n=WAR_SHRINE.trickle(s,nyDayKey(),fNow);
         if(n>0){ led.tears=Math.min(ECON_CAP.tears,(led.tears|0)+n); ledTx(me,'shrine-trickle',{tears:n}); }
-        return {ok:true,trickled:n}; });
-      if(out.storageFailed) return send(res,503,out); trickled=out.trickled|0; }
-    return send(res,200,{ok:true, tree:WAR_SHRINE.TREE, shrine:WAR_SHRINE.view(shrineOf(me)), tears:ensureLedger(me).tears|0, trickled}); }
+        const f=shrineFlameSettle(me,fNow);
+        return {ok:true,trickled:n,flameTears:f.tears}; });
+      if(out.storageFailed) return send(res,503,out); trickled=out.trickled|0; flameTears=out.flameTears|0; }
+    return send(res,200,{ok:true, tree:WAR_SHRINE.TREE, shrine:WAR_SHRINE.view(shrineOf(me)), tears:ensureLedger(me).tears|0, trickled, flameTears}); }
+  /* v1513 (Phil 9 Dec): "the player can send it back by clicking in shrine flame clicking the players name then clicking send back flame" -
+     {id: the flame's owner, requestId}. Writes the holder and the owner together (the owner's protection by how long it was lost). */
+  if(p==='/api/shrine/flame/send' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const vid=String(b.id||'').slice(0,64), held=(ensureLedger(me).shrine&&Array.isArray(ensureLedger(me).shrine.held))?ensureLedger(me).shrine.held:[];
+    if(vid===me.id||!DB.users[vid]||!held.some(e=>e&&e.id===vid)){ const prior=DB.idem?.[me.id+':flamesend:'+reqId]; if(!(prior&&prior.resp?.ok)) return send(res,400,{ok:false,error:'You do not hold that flame.'}); }
+    const out=worldSettlementDurable(me,me.id+':flamesend:'+reqId,vid,(me,DB)=>{ const now=Date.now(); shrineFlameSettle(me,now);
+      const r=shrineFlameReturn(me,DB.users[vid],now,'sent',me.name); if(!r) return {ok:false,error:'You do not hold that flame.'};
+      return {ok:true, sent:{name:r.name,guardMs:r.guardMs}, shrine:WAR_SHRINE.view(shrineOf(me),now), tears:ensureLedger(me).tears|0}; });
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if(p==='/api/shrine/learn' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const node=String(b.node||'').slice(0,24), cls='';   /* v5c (8 Dec): no class picks - War lanes are fixed class pairs */

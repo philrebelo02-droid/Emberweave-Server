@@ -33,7 +33,7 @@ const ROW_COST = Object.freeze(Array.from({ length: ROWS + 1 }, (_, r) => r ? ti
    ccRes / haste / aspd / critDmg / energyRegen / dmgTaken / ability / enemyCrit are percents; hp / atkAp / armorMr / pierce /
    startEnergy are flat. Everything else is read with pct(s, key). WIRED lists the keys server.js reads today (the rest are stage 2:
    new game rules still to build; they are stored and shown but do nothing until wired). */
-const H = (k, name, fx, big) => ({ hub: true, big: !!big, k, name, fx });
+const H = (k, name, fx, big, side) => ({ hub: true, big: !!big, k, name, fx, side: side || null });   /* v1513: side = a 5-level upgrade beside the hub (column 3) */
 const L = (a, b, c) => ({ lane: [a, b, c] });
 const N = (k, name, fx) => ({ k, name, fx });
 const TREES = {
@@ -101,7 +101,7 @@ const TREES = {
     L(N('supplywagons', 'Supply Wagons', [['group:hpPct', 5]]), N('rebuild', 'Rebuild', [['regenPct', 8]]), N('looter', 'Looter', [['plunderPct', 10]])),
     H('siegecamp', 'Siege Camp', [['groupSlots', 1]]),
     L(N('swiftbanners', 'Swift Banners', [['marchPct', 10]]), N('bastion', 'Bastion', [['wallTakenPct', 10]]), N('catapult', 'Catapult', [['wallPct', 2]])),
-    H('wardrums', 'WAR DRUMS', [['marchPct', 15]], true),
+    H('wardrums', 'WAR DRUMS', [['marchPct', 15]], true, N('flamethief', 'Flame Thief', [['flameSteal', 25]])),   /* v1513 (Phil 9 Dec): halfway down Utility, beside WAR DRUMS; +5 % flame steal chance a level (5 % base -> 30 % at max) */
     L(N('nightmarch', 'Night March', [['marchPct', 5]]), N('moat', 'Moat', [['moat', 1]]), N('firebrand', 'Firebrand', [['wallDmgPct', 15]])),
     L(N('relayposts', 'Relay Posts', [['guildMarchPct', 25]]), N('guardtowers', 'Guard Towers', [['def:hpPct', 10]]), N('raider', 'Raider', [['plunderPct', 15]])),
     H('secondassault', 'Second Assault', [['attacks', 1]]),
@@ -131,7 +131,9 @@ const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'c
   /* v1510 (Phil 8 Dec 22:00 "war shrine and embassy system needs to be implemented and working"): the 15 upgrades that had nothing on the
      World Map to act on now use World Map effects - PROPOSALS for Phil. credPct = Diplomatic Credentials from guild mines (server.js mine haul),
      guardBuildPct = your Embassy guard teams' build points (guild-buildings lineRate via the line's boost), mine:atkApPct = mine fights. */
-  'credPct', 'guardBuildPct', 'mine:atkApPct']));
+  'credPct', 'guardBuildPct', 'mine:atkApPct',
+  /* v1513 Shrine Flame stealing: Flame Thief - read by flameChance (server.js shrineFlameHit) */
+  'flameSteal']));
 
 /* v1510: what each effect does, in player words ({v} = the value). The client shows it on every upgrade; a test checks every key has one. */
 const FX_TEXT = Object.freeze({
@@ -158,7 +160,7 @@ const FX_TEXT = Object.freeze({
   plunderPct: '+{v}% minerals plundered', attacks: '+{v} castle attack a day', spikedPct: 'Attackers start fights at your castle with {v}% less health',
   groupSlots: '+{v} army in your Group Attacks', moat: 'The first hit on your wall each day does up to half damage', guildMarchPct: '-{v}% march time to guild sites',
   lastGate: 'One hit never takes your wall below {v}%', shrineWard: 'Your Shrine Flame cannot dim twice in 3 days',
-  counterPct: 'Attackers who fail at your castle lose {v}% more health', groupMarchPct: '-{v}% Group Attack march time', breach: 'Your first won castle hit each day does double wall damage'
+  counterPct: 'Attackers who fail at your castle lose {v}% more health', flameSteal: '+{v}% chance to take a Shrine Flame on each wall hit', groupMarchPct: '-{v}% Group Attack march time', breach: 'Your first won castle hit each day does double wall damage'
 });
 function fxText(key, v) { const t = FX_TEXT[key]; return t ? t.replace('{v}', String(Math.round(v * 100) / 100)) : ''; }
 const NODES = Object.freeze((() => {
@@ -168,13 +170,13 @@ const NODES = Object.freeze((() => {
     rows.forEach((row, i) => {
       const r = i + 1;
       if (!!row.hub !== HUB_ROWS.includes(r)) throw Error('war-shrine: ' + path + ' row ' + r + ' hub/lane mismatch');
-      const list = row.hub ? [[row, 1]] : row.lane.map((n, c) => [n, c]);
-      for (const [n, c] of list) out.push(Object.freeze({
-        id: path[0] + '_' + n.k, path, k: n.k, name: n.name, row: r, col: c, hub: !!row.hub, big: !!row.big,
-        ranks: row.hub ? 1 : LANE_LEVELS, for: row.hub ? null : (PAIRS[path][c] ? Object.freeze(PAIRS[path][c].slice()) : null),
+      const list = row.hub ? [[row, 1]].concat(row.side ? [[row.side, 2]] : []) : row.lane.map((n, c) => [n, c]);
+      for (const [n, c] of list) { const hub = n === row; out.push(Object.freeze({
+        id: path[0] + '_' + n.k, path, k: n.k, name: n.name, row: r, col: c, hub, big: hub && !!row.big, side: !!row.hub && !hub,
+        ranks: hub ? 1 : LANE_LEVELS, for: hub ? null : (PAIRS[path][c] ? Object.freeze(PAIRS[path][c].slice()) : null),
         fx: Object.freeze(n.fx.map(e => Object.freeze(e.slice()))),
         wired: n.fx.every(([k]) => WIRED.has(k))
-      }));
+      })); }
     });
   }
   return out;
@@ -185,6 +187,7 @@ const AT = Object.freeze(Object.fromEntries(NODES.map(n => [n.path + ':' + n.row
 const nodeAt = (path, row, col) => AT[path + ':' + row + ':' + col] || null;
 /* What must be owned before n opens: [[id, level], ...] */
 function needs(n) {
+  if (n.side) return [[nodeAt(n.path, n.row, 1).id, 1]];   /* v1513: a side upgrade opens with the hub beside it; nothing below needs it */
   if (n.row === 1) return [];
   const above = n.row - 1;
   if (HUB_ROWS.includes(above)) { const h = nodeAt(n.path, above, 1); return [[h.id, 1]]; }
@@ -200,13 +203,37 @@ const DIM_WALL_PCT = 70, DIM_MS = 24 * 3600 * 1000, DIM_ATTACKER_BONUS = 0.5;
 const TRICKLE_BASE = 250, TRICKLE_MAX_DAYS = 7;
 const TEARS_HP_PCT = 5;
 
-function fresh() { return { r: {}, dimUntil: 0, day: '' }; }
+/* v1513 SHRINE FLAME STEALING (Phil 9 Dec 2026): "When someone breaks your wall they have a 5% chance to take your shrine flame. When
+   someone has your shrine flame everything you get from war shrine is deactivated until you get your flame back. Each player can hold 10
+   enemy flames." / "While you are holding someone flame, you earn their blood per hour upgrade perks from their farming upgrades" /
+   "The flame is either automatically sent back after 5 days, with a 24 hour protection when returned, the player can send it back ...
+   Or anyone can hit their wall, any damage done to their wall sends back all flames they are holding. If you receive your flame back
+   early, you receive protection on the flame for every hour you had it lost" (1 day 4 h, 2 days 8.5 h, 3 days 13 h, 4 days 19.5 h,
+   5 days 24 h). The one config for every flame number: */
+const FLAME = Object.freeze({
+  basePct: 5, maxPct: 30,          // steal chance on each hit that damages the wall; Flame Thief (Utility row 12) adds +5 % a level
+  holdMax: 10,                     // enemy flames one player can hold
+  awayMs: 5 * 864e5,               // a flame goes home by itself after 5 days
+  guardTable: Object.freeze([[0, 0], [24, 4], [48, 8.5], [72, 13], [96, 19.5], [120, 24]])   // [hours lost, hours of protection]; linear per whole hour between
+});
+/* Hours of protection for a flame that was away lostMs: counted in whole hours lost, straight line between Phil's points (0 h -> 0). */
+function flameGuardMs(lostMs) {
+  const T = FLAME.guardTable, h = Math.max(0, Math.min(T[T.length - 1][0], Math.floor((+lostMs || 0) / 3600000 + 1e-9)));
+  for (let i = 1; i < T.length; i++) if (h <= T[i][0]) { const [h0, g0] = T[i - 1], [h1, g1] = T[i]; return Math.round((g0 + (g1 - g0) * (h - h0) / (h1 - h0)) * 3600000); }
+  return Math.round(T[T.length - 1][1] * 3600000);
+}
+function fresh() { return { r: {}, dimUntil: 0, day: '', fl: null, guard: 0, held: [] }; }
 function norm(s) {
   const o = (s && typeof s === 'object') ? s : fresh();
   if (!o.r || typeof o.r !== 'object') o.r = {};
   for (const k of Object.keys(o.r)) { const n = BY_ID[k]; if (!n) { delete o.r[k]; continue; } o.r[k] = Math.max(0, Math.min(n.ranks, o.r[k] | 0)); if (!o.r[k]) delete o.r[k]; }
   delete o.cls;   // v5c: no class picks (War columns are fixed class pairs)
   o.dimUntil = +o.dimUntil || 0; o.day = typeof o.day === 'string' ? o.day : '';
+  /* v1513 Shrine Flame: fl = your flame while an enemy holds it {by, name, at}; guard = protected until; held = enemy flames you hold */
+  o.fl = (o.fl && typeof o.fl === 'object' && typeof o.fl.by === 'string' && Number.isFinite(+o.fl.at)) ? { by: o.fl.by, name: String(o.fl.name || '').slice(0, 40), at: +o.fl.at } : null;
+  o.guard = +o.guard || 0;
+  o.held = (Array.isArray(o.held) ? o.held : []).filter(e => e && typeof e.id === 'string' && Number.isFinite(+e.at)).slice(0, FLAME.holdMax)
+    .map(e => ({ id: e.id, name: String(e.name || '').slice(0, 40), at: +e.at, tph: Math.max(0, +e.tph || 0), paid: Number.isFinite(+e.paid) ? +e.paid : +e.at, frac: Math.max(0, +e.frac || 0) }));
   return o;
 }
 const rank = (s, id) => (s && s.r && s.r[id]) | 0;
@@ -229,7 +256,12 @@ function whyNot(s, id, _cls, tears) {
 function learn(s, id) { const n = BY_ID[id]; s.r[id] = rank(s, id) + 1; return nextCost(n); }
 
 const dimmed = (s, now) => !!(s && s.dimUntil > (now || Date.now()));
-const mul = (s, now) => dimmed(s, now) ? 0.5 : 1;
+/* v1513: your flame is away (an enemy holds it) - every War Shrine bonus is off until it is back; this beats the 24 h dim */
+const flameAway = (s, now) => !!(s && s.fl && (now || Date.now()) < s.fl.at + FLAME.awayMs);
+/* protected (cannot be taken) until: the saved guard, or 24 h after a 5-day return the server has not written yet */
+function flameGuardUntil(s, now) { if (!s) return 0; let g = +s.guard || 0; const t = now || Date.now();
+  if (s.fl && t >= s.fl.at + FLAME.awayMs) g = Math.max(g, s.fl.at + FLAME.awayMs + flameGuardMs(FLAME.awayMs)); return g > t ? g : 0; }
+const mul = (s, now) => flameAway(s, now) ? 0 : dimmed(s, now) ? 0.5 : 1;
 const share = (n, r) => n.hub ? 1 : r / LANE_LEVELS;   // a lane upgrade gives a fifth of its max value a level
 
 /* Fight additions for one hero of class `role`. kind: 'pvp' (any World Map player fight) or 'mine'. ctx: { group, def } flags for
@@ -281,7 +313,33 @@ function pct(s, stat, now) {
   for (const n of NODES) { const r = rank(s, n.id); if (r) for (const [st, max] of n.fx) if (st === stat) t += max * share(n, r); }
   return Math.round(t * mul(s, now) * 100) / 100;
 }
-const hasBreach = s => rank(s, 'u_breach') > 0;
+const hasBreach = (s, now) => rank(s, 'u_breach') > 0 && !flameAway(s, now);   /* v1513: off while your flame is away */
+/* v1513: the steal chance (in %) on each hit that damages an enemy wall: 5 % + Flame Thief, at most 30 % (your own Shrine rules apply) */
+function flameChance(s, now) { return Math.min(FLAME.maxPct, FLAME.basePct + pct(s, 'flameSteal', now)); }
+/* the server's seeded roll (a uint) as 0.00-99.99; a steal happens when it is under flameChance */
+const flameRoll = seed => ((seed >>> 0) % 10000) / 100;
+/* The Tears of Blood an hour a flame's holder earns: the victim's Farming upgrades' part of the Shrine's daily Tears (Tear Well, Sorrow
+   Spring, Tear Cistern, Weeping Crown, River of Tears, Tearwarden), at the victim's ranks, not the Shrine's own 250 a day. */
+function rawPct(s, stat) { let t = 0; if (s) for (const n of NODES) { const r = rank(s, n.id); if (r) for (const [st, max] of n.fx) if (st === stat) t += max * share(n, r); } return t; }
+function flameTph(s) { const day = (TRICKLE_BASE + rawPct(s, 'trickleAdd')) * (1 + rawPct(s, 'trickleMulPct') / 100) - TRICKLE_BASE; return Math.max(0, Math.round(day / 24 * 100) / 100); }
+/* Pays the holder every held flame's Tears up to now (or its 5-day end), once: each flame keeps the time it was paid to + the part under 1. */
+function flamePay(s, now) { let t = 0;
+  for (const e of (s && s.held) || []) { const end = Math.min(now, e.at + FLAME.awayMs); if (!(end > e.paid)) continue;
+    const x = e.tph * (end - e.paid) / 3600000 + (e.frac || 0), w = Math.floor(x + 1e-9); e.frac = Math.round((x - w) * 1000) / 1000; e.paid = end; t += w; }
+  return t; }
+/* Held flames whose 5 days are over: removed and returned (call flamePay first). */
+function flameExpire(s, now) { const gone = (s.held || []).filter(e => now >= e.at + FLAME.awayMs); if (gone.length) s.held = s.held.filter(e => !gone.includes(e)); return gone; }
+/* The victim side of a 5-day return: writes the 24 h protection. Returns {by,name,at,back,guardMs} or null. */
+function flameHomeByTime(s, now) { if (!s || !s.fl || now < s.fl.at + FLAME.awayMs) return null;
+  const f = s.fl, back = f.at + FLAME.awayMs, guardMs = flameGuardMs(FLAME.awayMs); s.guard = Math.max(+s.guard || 0, back + guardMs); s.last = { at: f.at, back }; s.fl = null;
+  return { by: f.by, name: f.name, at: f.at, back, guardMs }; }
+/* Is anything owed (Tears to pay, a 5-day return to write)? Read-only. */
+function flameOwed(s, now) { if (!s) return false; if (s.fl && now >= s.fl.at + FLAME.awayMs) return true;
+  for (const e of s.held || []) { if (now >= e.at + FLAME.awayMs) return true; if (e.tph * (now - e.paid) / 3600000 + (e.frac || 0) >= 1) return true; } return false; }
+/* Game days (of [from, to)) the flame was away - the Shrine's daily Tears are not made on them */
+function flameAwayDays(s, fromMs, toMs, now) { let ms = 0; const w = [];
+  if (s && s.fl) w.push([s.fl.at, Math.min(now || Date.now(), s.fl.at + FLAME.awayMs)]); if (s && s.last) w.push([s.last.at, s.last.back]);
+  for (const [a, b] of w) ms += Math.max(0, Math.min(b, toMs) - Math.max(a, fromMs)); return Math.round(ms / 864e5); }
 
 /* Phil: "5% of all the heroes defeated hp added up" - the full (max) HP of every enemy hero you defeated. */
 /* Phil 7 Dec 22:35: "a player the same level of you gives 100% of the amount. For every level below you lose 5% of the rewards,
@@ -294,23 +352,29 @@ function levelMul(myLv, foeLv) {
 }
 function tearsForHp(sumMaxHp, myLv, foeLv) { return Math.max(0, Math.round((+sumMaxHp || 0) * TEARS_HP_PCT / 100 * levelMul(myLv, foeLv))); }
 /* Days of trickle owed since s.day (YYYY-MM-DD game days), banked up to TRICKLE_MAX_DAYS. Returns tears and moves s.day. */
-function trickle(s, today) {
+function trickle(s, today, now) {
   if (!s.day) { s.day = today; return 0; }
   if (s.day >= today) return 0;
   const days = Math.min(TRICKLE_MAX_DAYS + Math.floor(pct(s, 'trickleDays') + 1e-9), Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(s.day + 'T00:00:00Z')) / 864e5));
+  const away = flameAwayDays(s, Date.parse(s.day + 'T00:00:00Z'), Date.parse(today + 'T00:00:00Z'), now);   /* v1513: no Shrine Tears on days your flame was away */
   s.day = today;
-  return Math.max(0, days) * Math.round((TRICKLE_BASE + pct(s, 'trickleAdd')) * (1 + pct(s, 'trickleMulPct') / 100));   /* Tear Lantern banks more days; Tearwarden +10 % */
+  const P = k => flameAway(s, now) ? rawPct(s, k) : pct(s, k);   /* v1513: the days before a steal keep their upgrades */
+  return Math.max(0, days - away) * Math.round((TRICKLE_BASE + P('trickleAdd')) * (1 + P('trickleMulPct') / 100));   /* Tear Lantern banks more days; Tearwarden +10 % */
 }
-function view(s, now) {
-  return { r: { ...s.r }, dimUntil: s.dimUntil > (now || Date.now()) ? s.dimUntil : 0, total: totalRanks(s),
-    spent: Object.fromEntries(PATHS.map(p => [p, pathSpent(s, p)])) };
+function view(s, now) { const t = now || Date.now();
+  return { r: { ...s.r }, dimUntil: s.dimUntil > t ? s.dimUntil : 0, total: totalRanks(s),
+    spent: Object.fromEntries(PATHS.map(p => [p, pathSpent(s, p)])),
+    flame: { away: flameAway(s, t) ? { by: s.fl.by, name: s.fl.name, at: s.fl.at, back: s.fl.at + FLAME.awayMs } : null, guardUntil: flameGuardUntil(s, t),
+      held: (s.held || []).filter(e => t < e.at + FLAME.awayMs).map(e => ({ id: e.id, name: e.name, at: e.at, back: e.at + FLAME.awayMs, tph: e.tph })),
+      max: FLAME.holdMax, chance: flameChance(s, t) } };
 }
 const TREE = Object.freeze({ version: 'v5c', unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS,
   laneLevels: LANE_LEVELS, openAt: OPEN_AT, hubRows: HUB_ROWS, bigRows: BIG_ROWS, rowCost: ROW_COST, hubMul: HUB_MUL, bigMul: BIG_MUL,
   nodes: NODES.map(n => ({ ...n, needs: NEEDS[n.id], cost: nextCost(n), text: n.fx.map(([k, v]) => fxText(k, v)).join(', ') })), fxText: FX_TEXT, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
-  trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT });
+  trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT, flame: FLAME });
 
 module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, NEEDS, PATHS, TREE, ROWS, COLS, LANE_LEVELS, OPEN_AT, HUB_ROWS, BIG_ROWS, ROW_COST,
   HUB_MUL, BIG_MUL, REPICK_COST, WIRED, DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost,
   treeCost, whyNot, learn, dimmed, fightAdd, fightRatings, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT,
-  trickle, view, nodeAt, FX_TEXT, fxText };
+  trickle, view, nodeAt, FX_TEXT, fxText,
+  FLAME, flameGuardMs, flameAway, flameGuardUntil, flameChance, flameRoll, flameTph, flamePay, flameExpire, flameHomeByTime, flameOwed, flameAwayDays };
