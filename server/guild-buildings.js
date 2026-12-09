@@ -65,12 +65,13 @@ function blockedKeys(guilds) {
   return out;
 }
 /* what the World Map draws: every placed building with its guild, and each Embassy's area */
-function mapView(guilds) {
+function mapView(guilds, now) {
   const out = [];
   for (const g of Object.values(guilds || {})) {
     if (!g || !g.buildings) continue;
     for (const [kind, b] of Object.entries(g.buildings)) if (b && KINDS[kind])
-      out.push({ gid: g.id, guild: g.name, kind, x: b.x, y: b.y, level: b.level | 0 || 1, art: KINDS[kind].art, r: kind === 'embassy' ? radius(b.level) : 0 });
+      out.push({ gid: g.id, guild: g.name, kind, x: b.x, y: b.y, level: b.level | 0 || 1, art: KINDS[kind].art, r: kind === 'embassy' ? radius(b.level) : 0,
+        ...(kind === 'embassy' ? { build: b.build | 0, bar: embassyBar(b.level), red: redNow(g, now || Date.now()), guards: garrison(g).length, cap: garrisonCap(b.level) } : {}) });   /* v1513: the map card's bar (red = damage) */
   }
   return out;
 }
@@ -146,6 +147,7 @@ function embassyUpgrade(g, gLevel, now) {   // what the next Embassy level costs
   const to = (e.level | 0 || 1) + 1, row = EMBASSY_UP[to]; if (!row) return { code: 'max', level: e.level };
   const readyAt = (+e.upAt || 0) + row[2] * 864e5, need = { build: row[0], credentials: row[1], to, readyAt, waitDays: row[2] };
   if (to > (gLevel | 0)) return { ...need, code: 'guild-level' };
+  if ((+e.red || 0) > 0) return { ...need, code: 'damaged', red: Math.ceil(+e.red) };   /* v1513: red damage is repaired before the next level */
   if (now < readyAt) return { ...need, code: 'wait' };
   if ((e.build | 0) < row[0]) return { ...need, code: 'build' };
   if ((g.credentials | 0) < row[1]) return { ...need, code: 'credentials' };
@@ -164,9 +166,37 @@ function accrue(g, now) {
   let add = +e.buildFrac || 0;
   for (const l of garrison(g)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
     if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
-  add = (+e.buildFrac || 0) + (add - (+e.buildFrac || 0)) * (1 + researchPct(g, 'technology', 'guard') / 100);   /* v1510 Technology: Guard Building +4 % a level */
+  let pts = (add - (+e.buildFrac || 0)) * (1 + researchPct(g, 'technology', 'guard') / 100);   /* v1510 Technology: Guard Building +4 % a level */
+  /* v1513 (Phil 9 Dec): "Red health on the building bar is built back 3x as fast as normal buildings" - guard points repair red first, 3 red a point */
+  const red = +e.red || 0; if (red > 0 && pts > 0) { const rep = Math.min(red, pts * RED_REPAIR_MUL); pts -= rep / RED_REPAIR_MUL; e.red = red - rep > 1e-6 ? red - rep : 0; }
+  add = (+e.buildFrac || 0) + pts;
   const whole = Math.floor(add + 1e-9); e.build = (e.build | 0) + whole; e.buildFrac = Math.max(0, add - whole); return whole;
 }
+/* v1513 EMBASSY ATTACKS (Phil 9 Dec 11:0x): "The embassies can be attacked, when they are attacked if they penetrate they take 1 credential per attack,
+   also they do temporary damage equal to 10% of the troops hp that landed. The temporary damage is displayed as red. Red health on the building bar is
+   built back 3x as fast as normal buildings. You recover the embassy by buildings it". Phil 11:2x: "The attackers guild gets the credentials added.
+   Yes it can drop it a level, lowering the size of the embass".
+   red = floor(10 % of the HP the attacker's surviving heroes still have); it sits on the Embassy bar (the next level's build points) as damage.
+   Red past the bar drops the Embassy a level (never below 1) and the rest carries into the lower level's bar; at level 1 red stops at the bar.
+   Build points already earned are kept; the lost level comes back by a normal upgrade. While any red is left the Embassy cannot upgrade. */
+const ATTACK_CREDENTIALS = 1, RED_HP_PCT = 10, RED_REPAIR_MUL = 3;
+function embassyBar(level) { const L = Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)); return EMBASSY_UP[Math.min(MAX_LEVEL, L + 1)][0]; }
+function redFor(landedHp) { return Math.max(0, Math.floor((+landedHp || 0) * RED_HP_PCT / 100)); }
+/* def = the defending guild, atk = the attacker's guild (or null). Settles build points first. Returns what the hit did. */
+function embassyHit(def, atk, landedHp, now) {
+  const e = def && def.buildings && def.buildings.embassy; if (!e) return null;
+  accrue(def, now);
+  const dmg = redFor(landedHp), from = e.level | 0 || 1; let r = (+e.red || 0) + dmg;
+  while (r > embassyBar(e.level) && (e.level | 0 || 1) > 1) { r -= embassyBar(e.level); e.level = (e.level | 0 || 1) - 1; }
+  r = Math.min(r, embassyBar(e.level)); e.red = r; if (e.level !== from) e.lostAt = now;
+  const taken = Math.min(ATTACK_CREDENTIALS, Math.max(0, def.credentials | 0));
+  def.credentials = Math.max(0, (def.credentials | 0) - taken); if (atk && atk !== def) atk.credentials = (atk.credentials | 0) + taken;
+  return { red: dmg, redTotal: Math.ceil(r), bar: embassyBar(e.level), taken, levelFrom: from, level: e.level | 0 || 1, lost: from - (e.level | 0 || 1) };
+}
+/* red left at `now` without changing anything (the World Map reads this; the bar settles for real on the next guild read) */
+function redNow(g, now) { const e = g && g.buildings && g.buildings.embassy; if (!e || !(+e.red > 0)) return 0;
+  let pts = 0; for (const l of garrison(g)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0); if (now > from) pts += lineRate(l) * (now - from) / 3600000; }
+  pts *= 1 + researchPct(g, 'technology', 'guard') / 100; return Math.max(0, Math.ceil(+e.red - pts * RED_REPAIR_MUL - 1e-6)); }
 function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return Math.floor(r * (1 + researchPct(g, 'technology', 'guard') / 100)); }
 /* v1510 SMALL BUILDINGS level up like the Embassy (Claude for Phil, 8 Dec 22:00 "war shrin and embassy system needs to be implemented and working"):
    members send guard teams to a small building (always 8 teams, any level - Phil 9 Dec); team power earns THAT building build points (same
@@ -238,6 +268,7 @@ function embassyView(g, gLevel, now, meId) {
   const lv = e.level | 0 || 1, lines = garrison(g);
   out.embassy = { level: lv, maxLevel: Math.min(MAX_LEVEL, gLevel | 0), radius: radius(lv), nextRadius: lv < MAX_LEVEL ? radius(lv + 1) : 0,
     build: e.build | 0, ratePerHour: buildRate(g, now), cap: garrisonCap(lv), used: lines.length,
+    red: Math.ceil(+e.red || 0), bar: embassyBar(lv), redRepairPerHour: buildRate(g, now) * RED_REPAIR_MUL,   /* v1513 red damage */
     lines: lines.map(l => ({ marchId: l.marchId, name: l.name, power: l.power | 0, perHour: lineRate(l), arrived: now >= (+l.arriveAt || 0), arriveAt: +l.arriveAt || 0, mine: l.uid === meId })),
     upgrade: embassyUpgrade(g, gLevel, now) };
   return out;
@@ -302,4 +333,4 @@ function researchView(g, kind, uid, now) {
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { ATTACK_CREDENTIALS, RED_HP_PCT, RED_REPAIR_MUL, embassyBar, redFor, embassyHit, redNow, CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };

@@ -578,6 +578,11 @@ const EXACT=[
   ["already_helped_today","You already helped today."],
   ["embassy_guild_level","The Embassy cannot pass the guild level. Level the guild up first."],
   ["not_enough_build_points","Not enough build points yet."],
+  ["emb_attack_gone","That Embassy is gone."],   // v1513 Embassy attacks
+  ["emb_attack_no_guild","Join a guild to attack an Embassy."],
+  ["emb_attack_own","You cannot attack your own guild's Embassy."],
+  ["emb_attack_not_reached","The army has not reached the Embassy."],
+  ["embassy_damaged","Repair the Embassy's red damage first."],
   ["not_enough_credentials","Not enough Diplomatic Credentials yet."],
   ["shrine_no_such","No such Shrine upgrade."],
   ["shrine_max_rank","Already at max rank."],

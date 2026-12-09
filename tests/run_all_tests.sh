@@ -819,6 +819,7 @@ node tests/test_shrine_fight_1509.js || FAILED=1
 node tests/test_war_shrine_final_1510.js || FAILED=1
 node tests/test_guild_buildings_1510.js || FAILED=1
 node tests/test_embassy_garrison_1510.js || FAILED=1
+node tests/test_embassy_attack_1513.js || FAILED=1
 node tests/test_guild_research_1510.js || FAILED=1
 node tests/test_guild_buildings_full_1510.js || FAILED=1
 note "screen_embassy_1510.js (v1510, needs playwright: Embassy + 5 guild buildings + guild area + ring of castles on the World Map, one placed live from the map; desktop + phone)"
@@ -829,6 +830,8 @@ note "screen_castles_academy_1510.js (v1510, needs playwright: 21 castles side b
 node tests/screen_castles_academy_1510.js || FAILED=1
 note "screen_embassy_tab_1510.js (v1510, needs playwright: Guild Hall > Embassy tab - level, guards, build points, upgrade, buildings)"
 node tests/screen_embassy_tab_1510.js || FAILED=1
+note "screen_embassy_red_1513.js (v1513, needs playwright: Embassy tab + map card with red damage, burning art)"
+node tests/screen_embassy_red_1513.js || FAILED=1
 note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended hero's Glyphs tab shows the six filled-in glyphs, not a completed prompt)"
 node tests/screen_glyphs_maxed_1510.js || FAILED=1
 note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
