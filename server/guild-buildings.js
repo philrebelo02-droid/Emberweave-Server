@@ -217,7 +217,7 @@ function researchHelp(g, kind, uid, now) {
   if (!RESEARCH[kind]) return { code: 'kind' }; researchSettle(g, now); const r = researchOf(g, kind);
   if (!r.run) return { code: 'none' };
   const last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
-  if (now - last < RESEARCH_HELP_EVERY_MS) return { code: 'helped', readyAt: last + RESEARCH_HELP_EVERY_MS };
+  if (last > 0 && now - last < RESEARCH_HELP_EVERY_MS) return { code: 'helped', readyAt: last + RESEARCH_HELP_EVERY_MS };
   if (!g.researchHelp || typeof g.researchHelp !== 'object') g.researchHelp = {};
   if (!g.researchHelp[kind] || typeof g.researchHelp[kind] !== 'object') g.researchHelp[kind] = {};
   for (const [id, t] of Object.entries(g.researchHelp[kind])) if (now - (+t || 0) >= RESEARCH_HELP_EVERY_MS) delete g.researchHelp[kind][id];
@@ -229,7 +229,7 @@ function researchView(g, kind, uid, now) {
   const cap = researchCap(g, kind), r = (g.research && g.research[kind]) || { lv: {} }, last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
   return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0),
     run: r.run ? { line: r.run.line, to: r.run.to, endsAt: +r.run.endsAt || 0, startAt: +r.run.startAt || 0 } : null,
-    helpedToday: now - last < RESEARCH_HELP_EVERY_MS, helpReadyAt: last ? last + RESEARCH_HELP_EVERY_MS : 0, helpHours: RESEARCH_HELP_MS / 3600000,
+    helpedToday: last > 0 && now - last < RESEARCH_HELP_EVERY_MS, helpReadyAt: last ? last + RESEARCH_HELP_EVERY_MS : 0, helpHours: RESEARCH_HELP_MS / 3600000,
     lines: Object.entries(RESEARCH[kind]).map(([id, d]) => { const lv = (r.lv && r.lv[id]) | 0;
       return { id, name: d.name, pctPer: d.pct, level: lv, pct: +(lv * d.pct).toFixed(2), next: lv < cap ? { level: lv + 1, cost: researchCost(lv + 1), hours: researchMs(lv + 1) / 3600000 } : null }; }) };
 }
