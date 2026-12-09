@@ -36,14 +36,14 @@ async function png(pg,name){ try{ const buf=await pg.screenshot({type:'png',scal
           tabs:[...o.querySelectorAll('.wsTab')].map(b=>b.innerText.trim()), tears:SL.txt('#wsMap .wsTears'), flame:SL.txt('#wsMap .wsFlame'),
           frames:[...new Set([...o.querySelectorAll('.wsCard')].map(c=>(c.className.match(/wsFr\w+/)||[''])[0]+(c.classList.contains('wsBig')?'/big':c.classList.contains('wsHub')?'/hub':'/normal')))]}; });
       C.ok(art&&/war-shrine-hall\.webp/.test(art.urls.join())&&/war-shrine-title\.webp/.test(art.urls.join())&&art.bad===0,size+' the hall, title plaque and every plate / frame load ('+how+')',art&&art.urls);
-      C.ok(art&&art.h1==='War Shrine'&&art.aria==='War Shrine'&&/Tears of Blood/.test(art.tears)&&/Shrine Flame lit/.test(art.flame)&&/^Farming · \d+$/.test(art.tabs[0])&&/^War · \d+$/.test(art.tabs[1]),
+      C.ok(art&&/^War Shrine$/.test(art.h1)&&art.aria==='War Shrine'&&/Tears of Blood/.test(art.tears)&&/Shrine Flame lit/.test(art.flame)&&/^Farming · \d+$/.test(art.tabs[0])&&/^War · \d+$/.test(art.tabs[1]),
         size+' the title, Tears, Shrine Flame and tabs are still real text',art&&{h1:art.h1,tears:art.tears,flame:art.flame,tabs:art.tabs});
       C.ok(art&&['wsFrMax/normal','wsFrAv/normal','wsFrLock/normal'].every(f=>art.frames.includes(f))&&art.frames.some(f=>/hub|big/.test(f)),size+' maxed, open and locked cards each wear their frame, hubs their wider one',art&&art.frames);
       const fit=await pg.evaluate(()=>{ const o=document.getElementById('wsMap'), q=s=>o.querySelector(s);
         const ctl=[q('.wlBackB'),...o.querySelectorAll('.wsTab')];
         const out={}; out.inView=ctl.concat([q('.wsTears'),q('.wsFlame'),q('.wlH1'),q('.wsDet'),q('.wsTree')]).filter(e=>!SL.inView(e)).map(e=>e.className);
         out.covered=ctl.filter(e=>!SL.front(e)).map(e=>e.className+' <- '+SL.whoAt(e));
-        const tr=q('.wsTree'), tb=tr.getBoundingClientRect(); const cards=[...o.querySelectorAll('.wsCard')].filter(c=>{ const r=c.getBoundingClientRect(); return r.top>=tb.top+(q('.wsCols')?q('.wsCols').offsetHeight:0)&&r.bottom<=tb.bottom; });
+        const tr=q('.wsTree'), tb=SL.R(tr), top=tb.y+(q('.wsCols')?q('.wsCols').offsetHeight:0); const cards=[...o.querySelectorAll('.wsCard')].filter(c=>{ const r=SL.R(c); return r.y>=top-0.5&&r.b<=tb.b+0.5; });   /* game rectangles: a portrait phone shows the game turned */
         out.cards=cards.length; out.cardCovered=cards.filter(c=>!SL.front(c)).map(c=>c.dataset.ws+' <- '+SL.whoAt(c));
         const tt=SL.R(q('.wlH1')), lab=[q('.wsTears'),q('.wsFlame'),q('.wlBackB')].map(SL.R);
         out.titleHit=lab.filter(r=>SL.overlap(r,tt)).length; out.tabsOverBar=[...o.querySelectorAll('.wsTab')].some(t=>SL.overlap(SL.R(t),SL.R(q('.wsTears')))||SL.overlap(SL.R(t),SL.R(q('.wsFlame'))));
