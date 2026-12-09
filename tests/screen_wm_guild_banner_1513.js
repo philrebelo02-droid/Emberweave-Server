@@ -10,10 +10,19 @@ const LOC=require('../server/world-location.js');
 const TEST='screen_wm_guild_banner_1513.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
 const GA='g-screens-1513-gbA', GB_='g-screens-1513-gbB';
-const BAN_A={shape:1,emblem:3,color:0,img:null}, BAN_B={shape:2,emblem:7,color:5,img:null};
+/* Ashfang has an UPLOADED picture (a real ~30 KB PNG, the size a player upload can be): castle rows must not carry it, the page fetches it once */
+function bigPng(){ const zlib=require('zlib'), W=64, H_=64, raw=Buffer.alloc((W*3+1)*H_);
+  for(let y=0;y<H_;y++){ raw[y*(W*3+1)]=0; for(let x=0;x<W;x++){ const o=y*(W*3+1)+1+x*3, on=((x+y)>>3)&1; raw[o]=on?235:40; raw[o+1]=on?170:90; raw[o+2]=on?40:170; } }
+  const crcT=(()=>{ const t=[]; for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+  const crc=b=>{ let c=0xffffffff; for(const x of b) c=crcT[(c^x)&255]^(c>>>8); return (c^0xffffffff)>>>0; };
+  const chunk=(t,d)=>{ const l=Buffer.alloc(4); l.writeUInt32BE(d.length); const td=Buffer.concat([Buffer.from(t),d]); const c=Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l,td,c]); };
+  const ihdr=Buffer.alloc(13); ihdr.writeUInt32BE(W,0); ihdr.writeUInt32BE(H_,4); ihdr[8]=8; ihdr[9]=2;
+  const pad=Buffer.concat([Buffer.from('Comment\0'),Buffer.alloc(30000,65)]);
+  return 'data:image/png;base64,'+Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('tEXt',pad),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]).toString('base64'); }
+const BAN_A={shape:1,emblem:3,color:0,img:null}, BAN_B={shape:2,emblem:7,color:5,img:bigPng()};
 /* [name, guild, dx, dy] around the hub: 2 squares apart so the labels never touch */
 const CASTLES=[['Ashenvalor',GA,-4,-2],['Brightfang',GA,0,-2],['Cinderhelm',GB_,4,-2],
-  ['Duskwarden',GB_,-4,2],['Emberstorm',null,0,2],['Frostmaker',null,4,2]];
+  ['Duskwarden',GB_,-4,2],['Emberstorm',null,0,2],['Frostmaker',null,4,2],['Glimmerholt',GB_,4,0]];
 
 function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
@@ -38,12 +47,13 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{},log:[]});
     db.guilds={[GA]:mk(GA,'Emberguard','EMB',BAN_A),[GB_]:mk(GB_,'Ashfang','ASH',BAN_B)};
     fs.writeFileSync(file,JSON.stringify(db));
-    C.ok(true,'setup: 2 guilds with banners (4 member castles), 2 guildless castles, your castle in Emberguard',{hub:[HB.cx,HB.cy]}); }
+    C.ok(true,'setup: 2 guilds with banners (5 member castles, Ashfang with an uploaded ~30 KB picture), 2 guildless castles, your castle in Emberguard',{hub:[HB.cx,HB.cy]}); }
   const s=await H.server(file); let pg=null;
   try{
     // the server row carries the banner object for a guild castle, nothing for a guildless one
     for(const [k,png] of [['phone','phone'],['full','desktop']]){ const S=H.SIZES[k];
       pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,dpr:k==='phone'?2:1});   /* phone sharp at 2x; full screen 1:1 keeps the PNG small */
+      const imgReq=[]; pg.on('request',r=>{ if(/\/api\/guild\/banner-img/.test(r.url())) imgReq.push(r.url()); });
       await H.prep(pg);
       await pg.evaluate(async()=>{ if(typeof guildFetch==='function') await guildFetch(); });
       await openWorld(pg,S);
@@ -54,8 +64,12 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
         z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[mid.x,mid.y,k==='full'?16:11]);
       await H.wait(2500);
       await pg.waitForFunction(n=>[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&/^screens-1513-gb/.test(e._wmCity.id)).length>=n,CASTLES.length,{timeout:40000}).catch(()=>{});
+      { const sz=await pg.evaluate(()=>[..._rcRaw.values()].filter(c=>/^screens-1513-gb/.test(c.id)).map(c=>{ const j=JSON.stringify(c), w=Object.assign({},c); delete w.guildBanner;
+          return {n:c.name, gb:c.guildBanner, extra:j.length-JSON.stringify(w).length, inline:/data:image/.test(j)}; }));
+        const pic=sz.filter(r=>r.gb&&r.gb.imgV);
+        C.ok(pic.length>=2&&pic.every(r=>r.extra<200&&!r.inline&&!('img' in r.gb)),S.tag+' a castle of a guild with an uploaded picture: the banner adds under 200 bytes to its row (no picture inline, just imgV)',sz); }
       if(k==='phone'){ const rows=await pg.evaluate(()=>REAL_CITIES.filter(c=>/^screens-1513-gb/.test(c.id)).map(c=>({n:c.name,b:c.guildBanner})));
-        C.ok(rows.length===CASTLES.length&&rows.every(r=>{ const want=CASTLES.find(c=>c[0]===r.n); return want[1]?(r.b&&r.b.shape===(want[1]===GA?BAN_A:BAN_B).shape&&r.b.emblem===(want[1]===GA?BAN_A:BAN_B).emblem):r.b===null; }),
+        C.ok(rows.length===CASTLES.length&&rows.every(r=>{ const want=CASTLES.find(c=>c[0]===r.n); return want[1]?(r.b&&r.b.shape===(want[1]===GA?BAN_A:BAN_B).shape&&r.b.emblem===(want[1]===GA?BAN_A:BAN_B).emblem&&(want[1]===GA?!r.b.imgV:/^[0-9a-f]{10}$/.test(r.b.imgV||''))):r.b===null; }),
           'the World Map rows carry the owner\'s guild banner (none for a guildless castle)',rows); }
       const v=await pg.evaluate(()=>{ const zoom=typeof worldZoom==='number'?worldZoom:0;
         const one=(el,name)=>{ const lab=el.querySelector(':scope > .wlab'), lv=lab&&lab.querySelector('.wmLv'), ban=lv&&lv.querySelector('svg.gBanner'), any=lab&&lab.querySelector('svg,img');
@@ -75,9 +89,16 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       C.ok(!v.nolab,S.tag+' the castle labels show at this zoom',{zoom:v.zoom,lab:v.lab});
       const want=n=>CASTLES.find(c=>c[0]===n)[1];
       const guilded=v.others.filter(o=>want(o.name)), guildless=v.others.filter(o=>!want(o.name));
-      C.ok(guilded.length===4&&guilded.every(o=>o.banner),S.tag+' every guild castle shows its banner on the level line',guilded.map(o=>[o.name,o.banner]));
+      C.ok(guilded.length===5&&guilded.every(o=>o.banner),S.tag+' every guild castle shows its banner on the level line',guilded.map(o=>[o.name,o.banner]));
       C.ok(guilded.every(o=>o.gap!==null&&o.gap>=0&&o.gap<=8&&o.dy<=2),S.tag+' the banner is LEFT of "Lv N" on the same row, vertically centred',guilded.map(o=>({n:o.name,gap:o.gap,dy:o.dy})));
       C.ok(guilded.every(o=>o.bH>=20),S.tag+' the banner is at least 20 px tall on screen (name + level lines together: '+(guilded[0]?(guilded[0].nameH+guilded[0].lvH):0)+' px)',guilded.map(o=>({n:o.name,h:o.bH,w:o.bW})));
+      /* the uploaded picture: fetched ONCE for all of Ashfang's castles, then drawn in every one of their banners */
+      await pg.waitForFunction(()=>{ const sp=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&e._wmCity.guildBanner&&e._wmCity.guildBanner.imgV).map(e=>e.querySelector('.wmGBan'));
+        return sp.length>=2&&sp.every(x=>x&&x.querySelector('image')); },null,{timeout:20000}).catch(()=>{});
+      const pic=await pg.evaluate(()=>[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&e._wmCity.guildBanner&&e._wmCity.guildBanner.imgV)
+        .map(e=>{ const im=e.querySelector('.wmGBan image'), sv=e.querySelector('.wmGBan svg'); return {n:e._wmCity.name, img:!!im&&/^data:image\/png/.test(im.getAttribute('href')||''), h:sv?Math.round(sv.getBoundingClientRect().height*10)/10:0}; }));
+      C.ok(pic.length>=3&&pic.every(p=>p.img&&p.h>=20),S.tag+' every Ashfang castle draws the uploaded picture in its banner, same size',pic);
+      C.ok(imgReq.length===1,S.tag+' the picture was fetched once for '+pic.length+' castles of that guild',imgReq);
       C.ok(guilded.every(o=>o.sharp===true),S.tag+' the banner is a sharp vector, no blur filter',guilded.map(o=>o.sharp));
       C.ok(guildless.length===2&&guildless.every(o=>!o.banner&&!o.anyIcon),S.tag+' a guildless castle has no banner',guildless);
       C.ok(v.others.every(o=>/^Lv \d+$/.test(o.lvText)),S.tag+' the level line text is still just "Lv N" (no new text)',v.others.map(o=>o.lvText));

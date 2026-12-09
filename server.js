@@ -7914,6 +7914,14 @@ function _cityTileMove(id,from,to){ if(from===to) return;
   if(from){ const s=_cityTiles.get(from); if(s){ s.delete(id); if(!s.size) _cityTiles.delete(from); } }
   if(to){ let s=_cityTiles.get(to); if(!s){ s=new Set(); _cityTiles.set(to,s); } s.add(id); } }
 function _cityChanged(id){ _cityLog.push({rev:_cityRev,id}); if(_cityLog.length>CITY_LOG_MAX){ const cut=_cityLog.splice(0,_cityLog.length-CITY_LOG_MAX); _cityLogFloor=cut[cut.length-1].rev; } }
+/* v1513 World Map guild banners: a castle row carries only shape/emblem/color (+ imgV, a short hash, when the guild uploaded a picture);
+   the picture itself (up to 40 KB) comes once per guild from /api/guild/banner-img?g=<id>&v=<imgV>, so many castles never repeat it. */
+const _gbImgV=new Map();   // guild id -> {img, v}: the hash is worked out once per picture, not per castle per refresh
+function wmGuildBannerImgV(g){ const img=g&&g.banner&&g.banner.img; if(!img){ _gbImgV.delete(g&&g.id); return ''; }
+  const c=_gbImgV.get(g.id); if(c&&c.img===img) return c.v;
+  const v=crypto.createHash('sha1').update(String(img)).digest('hex').slice(0,10); _gbImgV.set(g.id,{img,v}); return v; }
+function wmGuildBannerRow(g){ const b=g&&g.banner; if(!b||typeof b!=='object') return null;
+  const row={shape:b.shape|0,emblem:b.emblem|0,color:b.color|0}; const v=wmGuildBannerImgV(g); if(v) row.imgV=v; return row; }
 function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cityBuiltAt<WORLD_CITIES_REFRESH_MS) return; _cityBuiltAt=now;
   const seen=new Set();
   for(const u of Object.values(DB.users)){ if(!u||u.delReq||!WORLD_LOCATION.valid(u.worldLocation)) continue; seen.add(u.id);   /* v1232: a pending deletion is hidden */
@@ -7923,7 +7931,7 @@ function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cit
         skyfallChampionUntil:+u.skyfallChampionUntil>now?+u.skyfallChampionUntil:0}:{}),
       academy:(u.led&&u.led.acad&&u.led.acad.lv)?(u.led.acad.lv.academy|0):undefined,
       power:serverTeamPower(line,u)|0, region:u.worldLocation.region, x:u.worldLocation.x, y:u.worldLocation.y, guildId:u.guildId||null,
-      ...(u.guildId&&DB.guilds?.[u.guildId]?{guildBanner:DB.guilds[u.guildId].banner||null}:{}),   /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map"): the owner's guild banner */
+      ...(u.guildId&&DB.guilds?.[u.guildId]?{guildBanner:wmGuildBannerRow(DB.guilds[u.guildId])}:{}),   /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map"): the owner's guild banner, small fields only */
       shieldUntil:(+u.shieldUntil||0)>now?+u.shieldUntil:0,
       burning:(function(){ try{ return wallView(u).pct<100; }catch(e){ return false; } })() };   /* v1392 (Phil 16 Nov): a damaged wall burns on the map */
     const s=JSON.stringify(row), old=_cityRows.get(u.id);
@@ -13147,6 +13155,11 @@ async function api(req,res,url){
       return send(res,200,{ rev:_cityEpoch+'.'+_cityRev, reset, tiles:[...want], cities:[...out.values()], gone:[...gone], targets, bots, wars, myGuildId: me.guildId||null,
         guildBuildings:GUILD_BLD.mapView(DB.guilds,Date.now()) }); } }   /* v1510: every guild's Embassy (with its area) and small buildings */   /* v1127: the whole-map list (no since) and the whole-map delta (since, no tiles) are gone - see the zoom gate */
 
+  if(p==='/api/guild/banner-img' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   /* v1513: a guild's uploaded banner picture, once per guild + version */
+    if(rateLimited(req,'gbimg:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+    const g=(DB.guilds||{})[String(url.searchParams.get('g')||'')], img=g&&g.banner&&g.banner.img;
+    if(!img) return send(res,404,{error:'No picture.'});
+    return send(res,200,{g:g.id,v:wmGuildBannerImgV(g),img}); }
   if(p==='/api/world/city' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   /* v1124: one castle's defending team, fetched when the player taps it */
     if(rateLimited(req,'wcity:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
     const u=DB.users[String(url.searchParams.get('id')||'')];

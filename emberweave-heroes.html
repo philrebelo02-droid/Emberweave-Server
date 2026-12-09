@@ -30362,7 +30362,7 @@ function fetchRealCities(force){
         const tm=Array.isArray(c.team)?(c.team.length?c.team.slice(0,5):seededTeam((String(c.id).length*77+(c.level||1)*13)%997)):(_rcTeams.get(c.id)||undefined);   // fallback if they never saved a wall; v1124: delta rows carry no team - it comes on tap
         return { id:c.id, name:c.name, level:c.level||1, power:c.power||0, rank:c.rank||undefined, academy:(typeof c.academy==='number'?c.academy:undefined),   // v1099: owner's Academy level -> castle art
                  team:tm, region:c.region, x, y, real:true, shieldUntil:Number(c.shieldUntil)||0, burning:!!c.burning,
-                 skyfallGuildUntil:+c.skyfallGuildUntil||0,skyfallChampionUntil:+c.skyfallChampionUntil||0,guildBanner:(c.guildId&&c.guildBanner&&typeof c.guildBanner==='object')?c.guildBanner:null,   /* v1392: wall below 100% -> the castle burns on the map */
+                 skyfallGuildUntil:+c.skyfallGuildUntil||0,skyfallChampionUntil:+c.skyfallChampionUntil||0,guildId:c.guildId||null, guildBanner:(c.guildId&&c.guildBanner&&typeof c.guildBanner==='object')?c.guildBanner:null,   /* v1392: wall below 100% -> the castle burns on the map */
                  ally: !!(_rcMyGuild && c.guildId && c.guildId===_rcMyGuild) };  // guildmate = green ally castle
       });
       _botCache={};                                                              // bot fill depends on real counts
@@ -31166,7 +31166,21 @@ function worldMapTarget(el,label){
 /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map" / "The banner needs to not be too small"): the castle owner's
    guild banner on the level line, [banner][Lv N]; 22 label px = the name and level lines together, and it scales with the label (vector, stays sharp) */
 const WM_GBAN_PX=22;
-function wmGuildBanner(b){ return (b&&typeof b==='object')?'<span class="wmGBan">'+guildBannerSVG(b,WM_GBAN_PX)+'</span>':''; }
+/* A castle row carries shape/emblem/color (+ imgV when the guild uploaded a picture). The picture comes ONCE per guild + version from
+   /api/guild/banner-img and is kept here; until it arrives (or if it fails) the plain banner shows, then every castle of that guild swaps in. */
+const _wmGbImg=new Map();   // 'gid|imgV' -> {img, failed, busy}
+function wmGuildBanner(b,gid){ if(!b||typeof b!=='object') return '';
+  const plain={shape:b.shape,emblem:b.emblem,color:b.color,img:null};
+  if(b.img) return '<span class="wmGBan">'+guildBannerSVG(b,WM_GBAN_PX)+'</span>';   /* your own guild: the guild screen already holds the picture */
+  if(!b.imgV||!gid) return '<span class="wmGBan">'+guildBannerSVG(plain,WM_GBAN_PX)+'</span>';
+  const key=gid+'|'+b.imgV; let e=_wmGbImg.get(key);
+  if(e&&e.img) return '<span class="wmGBan" data-gbk="'+escapeHTML(key)+'">'+guildBannerSVG(Object.assign({},plain,{img:e.img}),WM_GBAN_PX)+'</span>';
+  if(!e){ e={img:null,failed:false,busy:true,b:plain}; _wmGbImg.set(key,e);
+    api('/api/guild/banner-img?g='+encodeURIComponent(gid)+'&v='+encodeURIComponent(b.imgV)).then(d=>{
+      if(d&&typeof d.img==='string'&&/^data:image\//.test(d.img)){ e.img=d.img;
+        document.querySelectorAll('#wzoneInner .wmGBan[data-gbk]').forEach(sp=>{ if(sp.dataset.gbk===key) sp.innerHTML=guildBannerSVG(Object.assign({},e.b,{img:e.img}),WM_GBAN_PX); }); }
+      else e.failed=true; }).catch(()=>{ e.failed=true; }).finally(()=>{ e.busy=false; }); }
+  return '<span class="wmGBan" data-gbk="'+escapeHTML(key)+'">'+guildBannerSVG(plain,WM_GBAN_PX)+'</span>'; }
 function wmSkyfallBanner(el,until){
   if(!(until>Date.now()))return;
   const n=document.createElement('span');n.className='wmSkyfallBanner';
@@ -31297,7 +31311,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl wmLv" style="color:#ffd45e;font-size:9px">${wmGuildBanner(c.guildBanner)}<span>${t('wover.lv',{n:c.level||1})}</span></div></div>`;   /* v1513: the guild banner left of the level; v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl wmLv" style="color:#ffd45e;font-size:9px">${wmGuildBanner(c.guildBanner,c.guildId)}<span>${t('wover.lv',{n:c.level||1})}</span></div></div>`;   /* v1513: the guild banner left of the level; v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
