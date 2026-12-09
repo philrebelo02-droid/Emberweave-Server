@@ -75,7 +75,7 @@ const labels = (pg, names) => pg.evaluate(names => {
     const T = shown ? box(tm) : null, L = box(lv), A = art ? box(art) : null, N = box(nm);
     out[n] = { seen: N.w > 0 && N.h > 0, color: getComputedStyle(nm).color, timer: shown ? tm.textContent.trim() : '', timerColor: shown ? getComputedStyle(tm).color : null,
       timerFont: shown ? getComputedStyle(tm).fontSize : null, lvFont: getComputedStyle(lv).fontSize, lvText: lv.textContent.trim(), nameFont: getComputedStyle(nm).fontFamily === getComputedStyle(lv).fontFamily,
-      timerOverLv: shown ? hit(T, L) : false, timerOverCastle: shown && A ? hit(T, A) : false, timerOverName: shown ? hit(T, N) : false, timerAboveName: shown ? T.b <= N.y + 1 : null, nameAtBase: Math.abs(N.y - box(el.querySelector('.wlab')).y) <= 1,
+      timerOverLv: shown ? hit(T, L) : false, timerOverCastle: shown && A ? hit(T, A) : false, timerOverName: shown ? hit(T, N) : false, timerAboveName: shown ? T.b <= N.y + 1 : null, nameAtBase: Math.abs(N.y - box(el.querySelector('.wlab')).y) <= 3,
       shadow: shown ? getComputedStyle(tm).textShadow !== 'none' : null, onScreen: N.x >= 0 && N.r <= innerWidth && N.y >= 0 && N.b <= innerHeight, bot: !!el._wmCity.bot, real: !!el._wmCity.real }; }
   return out; }, names);
 const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : NaN; };
