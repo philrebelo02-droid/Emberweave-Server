@@ -748,7 +748,7 @@ note "test_autopause_modes_1489.js (lockdown v1489 Auto-pause, needs playwright:
 node tests/test_autopause_modes_1489.js || FAILED=1
 note "test_war_name_1489.js (Phil 3 Dec, needs playwright: declare war -> the castle's map name is red with 'War in mm:ss' under it (same font as Lv, over neither the Lv line nor the castle), ticking down; a player, a bot and one who declared war on you; reload keeps it (server war list); war started -> still red, countdown gone; war ended -> normal blue; 1280x720 + 844x390)"
 node tests/test_war_name_1489.js || FAILED=1
-note "test_tap_to_learn_1489.js (Phil 3 Dec Build it, needs playwright: one tap learns a talent and shows its cost on the talent; locked / no-points taps say why; phone 844x390 and desktop 1280x720; temp DB, never live)"
+note "test_tap_to_learn_1489.js (Phil 3 Dec, v1510 8 Dec: a tap selects + shows, Learn spends one point; was: one tap learns a talent and shows its cost on the talent; locked / no-points taps say why; phone 844x390 and desktop 1280x720; temp DB, never live)"
 node tests/test_tap_to_learn_1489.js || FAILED=1
 note "test_affinity_tutorial_copy_1490.js (Light and Dark tutorial copy and locale cache versions)"
 node tests/test_affinity_tutorial_copy_1490.js || FAILED=1
@@ -829,6 +829,8 @@ note "screen_castles_academy_1510.js (v1510, needs playwright: 21 castles side b
 node tests/screen_castles_academy_1510.js || FAILED=1
 note "screen_embassy_tab_1510.js (v1510, needs playwright: Guild Hall > Embassy tab - level, guards, build points, upgrade, buildings)"
 node tests/screen_embassy_tab_1510.js || FAILED=1
+note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended hero's Glyphs tab shows the six filled-in glyphs, not a completed prompt)"
+node tests/screen_glyphs_maxed_1510.js || FAILED=1
 note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
 node tests/screen_war_shrine_1510.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
