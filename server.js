@@ -6445,6 +6445,15 @@ function worldGarrisonOwners(defId,now,excludeId){ const d=DB.users[defId], out=
     if(u.worldCityMarches.some(m=>m&&m.kind==='defend'&&!m.resolved&&m.defId===defId&&+m.arriveAt<=now)) out.push(u.id); }
   return out; }
 const MARCH_KEEP_MS=2*86400000;   // v1038: how long a settled march is held (authenticates late retries), then let go
+/* v1510 EMBASSY GARRISON (Phil 8 Dec): settle build points up to now, then drop lines that no longer stand there (recalled, home,
+   left the guild). The line's march on the member's own account is the truth; the guild keeps the slot list and the build points. */
+function embassyGarrisonPrune(g,now=Date.now()){
+  if(!g) return [];
+  GUILD_BLD.accrue(g,now); const lines=GUILD_BLD.garrison(g);
+  g.embassyGarrison=lines.filter(l=>{ const u=DB.users[l.uid]; if(!u||u.guildId!==g.id) return false;
+    const m=Array.isArray(u.worldCityMarches)?u.worldCityMarches.find(x=>x.id===l.marchId):null;
+    return !!(m&&m.kind==='embassy'&&!m.resolved&&(+m.homeAt||0)>now); });
+  return g.embassyGarrison; }
 function worldCityMarches(u,now=Date.now()){
   if(!Array.isArray(u.worldCityMarches)) u.worldCityMarches=[];
   /* v1038 (Phil 6 Oct: finished marches are "held onto for a bit to authenticate the battle was legit then let go"): a settled
@@ -12294,7 +12303,7 @@ async function api(req,res,url){
       return send(res,out.ok?200:503,out.ok?reply:out);
     }
     let planned;
-    if(march.kind==='defend'){   /* v1097 (sweep #12): before arrival it turns round where it is; stationed, it makes the full trip home */
+    if(march.kind==='defend'||march.kind==='embassy'){   /* v1097 (sweep #12): before arrival it turns round where it is; stationed, it makes the full trip home */
       const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
       const rp=WAR_SHRINE.pct(draft.led&&draft.led.shrine,'returnMarchPct');   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - the trip home only, never the trip out */
       const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
@@ -12305,7 +12314,43 @@ async function api(req,res,url){
     Object.assign(march,{depart:planned.depart,arriveAt:planned.arriveAt,homeAt:planned.homeAt,route:planned.route,recall:planned.recall,resolved:true,resolvedAt:now,receipt:reply});
     const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
     const out=durableUserCommit(me,draft,receipts,'world-city-recall');
+    if(out.ok&&march.kind==='embassy'){ const g=DB.guilds[march.gid]; if(g){ GUILD_BLD.accrue(g,now); g.embassyGarrison=GUILD_BLD.garrison(g).filter(l=>l.marchId!==march.id); writeDBNow([me.id]); } }   /* v1510: the line leaves the Embassy */
     return send(res,out.ok?200:503,out.ok?reply:out);
+  }
+  if(p==='/api/world/embassy/garrison' && req.method==='POST'){   /* v1510 (Phil 8 Dec): "Garrison the level 1 embassy. It can hold 8 at level 1, and 1 more per level" */
+    if(!me) return send(res,401,{error:'auth'});
+    const b=await body(req),rid=String(b.requestId||'').slice(0,48);
+    if(!rid) return send(res,400,{ok:false,error:'requestId required'});
+    const g0=me.guildId?DB.guilds[me.guildId]:null;
+    if(g0) embassyGarrisonPrune(g0,Date.now());
+    const out=worldMoveDurable(me,me.id+':worldemb:garrison:'+rid,(me)=>{
+      const now=Date.now(),loc=worldLocation(me),g=me.guildId?DB.guilds[me.guildId]:null,e=g&&g.buildings&&g.buildings.embassy;
+      if(!loc) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
+      if(!g) return {ok:false,error:'You are not in a guild.'};
+      if(!e) return {ok:false,error:'Your guild has no Embassy yet.'};
+      const cap=GUILD_BLD.garrisonCap(e.level), used=GUILD_BLD.garrison(g).length;
+      if(used>=cap) return {ok:false,error:'The Embassy is full ('+used+'/'+cap+' teams).',code:'full',used,cap};
+      const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
+      const led=ensureLedger(me),w=witchState(me,now);
+      if(!ids.length||ids.some(k=>!SIM.HERO_BASE[k]||!ownsHeroK(led,k))) return {ok:false,error:'Pick up to five heroes you own.'};
+      const mines=worldMineMarches(me,now), marches=worldCityMarches(me,now);
+      if([...mines,...marches].some(m=>m.homeAt>now&&m.heroIds?.some(k=>ids.includes(k)))||ids.some(k=>WORLD_TREE_CONTROL.busy(DB.worldTreeControl,me.id,k,now)))
+        return {ok:false,error:'A selected hero is already marching.'};
+      if(patronOpenMarches(me,now)>=patronRow(led,'marches')) return {ok:false,error:'All your armies are out ('+patronRow(led,'marches')+' at your patron level).'};
+      if(w&&ids.some(k=>WITCH.health(w.state,k)<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
+      const target={x:e.x,y:e.y}, distance=WORLD_LOCATION.marchSquares(loc,target);
+      const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
+      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now));   // like defend: half the attack time a square
+      const travel=fixtureMs||timing.travelMs;
+      const march={id:uid(),kind:'embassy',gid:g.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
+        target,route:WORLD_MARCH_ROUTE.capture(loc,target,'Embassy',travel,0,timing?.pacing)};
+      marches.push(march);
+      return {ok:true,marchId:march.id,gid:g.id,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,power:siegeLinePower(me,ids),used:used+1,cap};
+    });
+    if(out&&out.ok){ const g=DB.guilds[out.gid]; if(g&&!GUILD_BLD.garrison(g).some(l=>l.marchId===out.marchId)){
+      GUILD_BLD.garrison(g).push({marchId:out.marchId,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:out.heroIds.slice(),power:out.power|0,arriveAt:out.arriveAt,lastAt:out.arriveAt});
+      writeDBNow([me.id]); } }
+    return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
   if(p==='/api/world/city/defend' && req.method==='POST'){   /* v1097 (sweep 9 Oct #12) */
     if(!me) return send(res,401,{error:'auth'});
@@ -13121,6 +13166,11 @@ async function api(req,res,url){
         permList:GUILD_PERMS.slice(), rankMax:GUILD_RANK_MAX, myPerms, myRankId:youLeader?'leader':guildRankOf(g,me.id).id,
         requests: myPerms.includes('members_accept') ? (g.reqs||[]).map(r=>({id:r.id,name:nameOf(r.id),rank:rankOf(r.id),t:r.t})) : [],
         pendingReqCount:(g.reqs||[]).length,
+        embassy:(()=>{ try{ const now=Date.now(); embassyGarrisonPrune(g,now); const v=GUILD_BLD.embassyView(g,g.level|0,now,me.id), q=GUILD_BLD.quarryLevel(g);
+          v.canManage=g.leader===me.id||guildRankOf(g,me.id).id!=='member';   /* v1510 (Phil 8 Dec): "officers have to upgrade it in guild tabs embassy" */
+          v.quarry=q?{level:q,speedPct:q*GUILD_BLD.QUARRY_SPEED_PCT,readyAt:GUILD_BLD.openMinesReadyAt(g),cooldownH:GUILD_BLD.openMinesCooldownMs(q)/3600000,
+            credentials:g.credentials|0,mines:GUILD_BLD.guildMineCount(q),until:(g.guildMines&&g.guildMines.until)||0,coming:GUILD_BLD.guildMines(g,now,true).filter(n=>n.openAt>now).length}:null;
+          return v; }catch(e){ return null; } })(),   /* v1510: the Guild Hall Embassy tab reads this - no World Map load needed */
         log:(g.log||[]).filter(e=>e.sys||!e.t||(Date.now()-e.t)<6*3600000).filter(e=>e.sys||!chatBlocked(me.id,e.id)).slice(-60) };   /* v1097: blocked players hidden */   // guild CHAT messages disappear after 6h (system notices kept)
     }
     // ---- reads ----
@@ -13336,6 +13386,20 @@ async function api(req,res,url){
       g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' opened the guild mines ('+out.nodes.length+').',t:now}); guildLogCap(g);
       writeDBNow([me.id]);
       return send(res,200,{ok:true,mines:out.nodes.length,openNow:out.nodes.filter(n=>!(n.openAt>now)).length,readyAt:GUILD_BLD.openMinesReadyAt(g),until:g.guildMines.until}); }
+
+    if(p==='/api/guild/embassy/upgrade' && req.method==='POST'){   /* v1510 (Phil 8 Dec): "Only credentials and build points" / "Make it so the officers have to upgrade it in guild tabs embassy" */
+      if(rateLimited(req,'gembup:'+me.id,10,60000)) return send(res,429,{error:'Slow down.'});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      if(g.leader!==me.id&&guildRankOf(g,me.id).id==='member') return send(res,403,{error:'Only the leader and officers upgrade the Embassy.',code:'rank'});
+      const now=Date.now(); embassyGarrisonPrune(g,now);
+      const u=GUILD_BLD.embassyUpgrade(g,g.level|0,now);
+      if(!u.ok){ const MSG={'no-embassy':'Place the Embassy first.',max:'The Embassy is at its highest level.','guild-level':'The Embassy cannot pass the guild level. Level the guild up first.',
+          wait:'The Embassy can be upgraded again in '+Math.ceil(((u.readyAt||0)-now)/3600000)+' h.',build:'Not enough build points yet.',credentials:'Not enough Diplomatic Credentials yet.'};
+        return send(res,400,{error:MSG[u.code]||'Not now.',code:u.code,need:u}); }
+      const e=g.buildings.embassy; e.build=(e.build|0)-u.build; g.credentials=(g.credentials|0)-u.credentials; e.level=u.to; e.upAt=now;
+      g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:(me.name||'An officer')+' upgraded the Embassy to level '+u.to+'.',t:now}); guildLogCap(g);
+      writeDBNow([me.id]);
+      return send(res,200,{ok:true,level:u.to,guild:guildView(g)}); }
 
     if((p==='/api/guild/request'||p==='/api/guild/cancelRequest')&&rateLimited(req,'greq:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});   /* v1011 (re-audit Arena N10 / Market #15 / Guild #12): per-account throttle on a heavy read */
     if(p==='/api/guild/request'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */

@@ -31179,8 +31179,8 @@ function gbEmbassyPanel(){ const mine=gbMine(), can=gbCanPlace();
     ${gbQuarryRow(can)}
     ${can?'':'<div style="font-size:10px;color:#6f7d90;text-align:center">The leader and officers place guild buildings.</div>'}</div>`; }
 /* v1510 Guild Quarry "Open Mines" (Phil 8 Dec): every 24 h - 1 h a Quarry level; 10 mines +2 a level, a third at once, the rest over 2 h */
-function gbQuarryRow(can){ if(!gbMine().some(b=>b.kind==='quarry')) return '';
-  const q=(typeof worldMineFieldState==='function'&&worldMineFieldState().quarry)||null; if(!q) return '';
+function gbQuarryRow(can,qv){ if(!qv&&!gbMine().some(b=>b.kind==='quarry')) return '';
+  const q=qv||(typeof worldMineFieldState==='function'&&worldMineFieldState().quarry)||null; if(!q) return '';
   const now=Date.now(), wait=Math.max(0,(q.readyAt||0)-now), open=q.until>now;
   return `<div style="background:#14110a;border:1px solid #5a4a1e;border-radius:10px;padding:9px 10px;margin:4px 0 7px">
     <div style="font-weight:800;font-size:13px;color:#ffd45e">Quarry · Lv ${q.level}</div>
@@ -32360,6 +32360,18 @@ async function startMarch(ctype,c,heroes){
       bannerMsg(langMsg(serverMarch&&serverMarch.error)||ewT('march.city_fail')); return;
     }
     t=serverMarch.depart; out=serverMarch.travel;
+  }
+  if(ctype==='embassy'){   /* v1510 (Phil 8 Dec): a team guards the guild's Embassy - kept locally as a stationed Defend line named "Embassy" */
+    if(!ACC.token||cityMarchStartPending) return;
+    cityMarchStartPending=true;
+    try{ const hs=(heroes||[]).slice(0,5); serverMarch=await marchStartPost('/api/world/embassy/garrison','embassy:'+c.id+':'+hs.join(','),{heroIds:hs}); }catch(_e){serverMarch=null;}
+    finally{cityMarchStartPending=false;}
+    if(!serverMarch||!serverMarch.ok){ bannerMsg(escapeHTML((serverMarch&&serverMarch.error)||'The team could not leave.')); return; }
+    activeMarches().push({ id:'m'+serverMarch.depart+'_emb', dir:'out', ctype:'defend', embassy:true, tName:'Embassy', tId:c.id, real:true, fx:serverMarch.target.x, fy:serverMarch.target.y,
+      serverCityId:serverMarch.marchId, ally:true, heroes:serverMarch.heroIds.slice(), dTeam:[], depart:serverMarch.depart, arrive:serverMarch.arriveAt, home:serverMarch.homeAt, out:serverMarch.travel, resolved:false });
+    saveG(); bannerMsg('🏛 Team on the way to guard the Embassy ('+fmtDur(serverMarch.travel)+').');
+    try{ await guildFetch(); if(typeof renderGuild==='function'&&document.getElementById('gTabBody')) renderGuild(); }catch(_){}
+    return;
   }
   if(ctype==='defend' && c.real && ACC.token){   /* v1097 (sweep 9 Oct #12): the defenders stand on the ally's wall on the server */
     if(cityMarchStartPending)return;
@@ -34197,7 +34209,7 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
   const sel=new Set();first.forEach(k=>{if(G.unlocked[k]&&!busy.has(k)&&sel.size<5)sel.add(k);});
   const rallyStart=ctype==='rally-start',rallyJoin=ctype==='rally-join',rally=rallyStart||rallyJoin,identity=rallyIdentity();
   let wait=5,submitting=false;
-  const verb=rallyJoin?ewT('rally.join'):(rallyStart||ctype==='group')?ewT('castle.group_attack'):ctype==='garrison'?ewT('castle.defense'):ctype==='defend'?ewT('castle.defend'):ewT('castle.attack');
+  const verb=rallyJoin?ewT('rally.join'):(rallyStart||ctype==='group')?ewT('castle.group_attack'):ctype==='garrison'?ewT('castle.defense'):ctype==='defend'?ewT('castle.defend'):ctype==='embassy'?'Guard':ewT('castle.attack');
   const target=escapeHTML(c.siteId?siegeSiteDisplayName(c.name,c.siteId):c.name);
   const ov=document.createElement('div');ov.className='mc-overlay';
   ov.innerHTML='<section class="mc-card" role="dialog" aria-modal="true" aria-labelledby="mcTitle"><header class="mc-header">'
@@ -34984,6 +34996,57 @@ function renderGuildRequests(el,g){
   wireDecision('[data-deny]','deny','deny');
 }
 // ---- EMBASSY tab: guild-wide perks that grow with guild level ----
+/* v1510 EMBASSY TAB (Phil 8 Dec: "fix ingame embassy tab to show everything we put in" / "Make it so the officers have to upgrade it in guild
+   tabs embassy"): the Embassy building - level and look, guild area, guards and build points, credentials, the upgrade (leader and officers
+   only, only here), the 6 guild buildings and the Quarry. Reads GS.guild.embassy (the server's guildView) - no World Map load needed. */
+function gbSyncFromGuild(){ const g=GS.guild, v=g&&g.embassy; if(!v||!Array.isArray(v.buildings)) return;
+  const r=v.embassy?v.embassy.radius:0, mine=v.buildings.filter(b=>b.placed).map(b=>({gid:g.id,guild:g.name,kind:b.kind,x:b.x,y:b.y,level:b.level||1,art:b.art,r:b.kind==='embassy'?r:0}));
+  GUILD_BLDS=GUILD_BLDS.filter(b=>b.gid!==g.id).concat(mine); }
+function gbBar(have,need,col){ const f=need>0?Math.max(0,Math.min(1,have/need)):1;
+  return `<div style="height:9px;border-radius:5px;background:#0a0e17;border:1px solid #2a3550;overflow:hidden;margin-top:4px"><div style="height:100%;width:${(f*100).toFixed(1)}%;background:${col}"></div></div>`; }
+function gbEmbassyTop(v){ const e=v.embassy, can=!!v.canManage, now=Date.now();
+  const card=(inner,gold)=>`<div style="background:linear-gradient(180deg,#1a1408,#0f1420);border:1px solid ${gold?'#b98a2e':'#1e2740'};border-radius:12px;padding:11px 12px;margin-bottom:8px">${inner}</div>`;
+  if(!e) return card(`<div style="text-align:center"><img src="/assets/img/world-map/guild/embassy_lv1.png" alt="" style="height:90px;opacity:.55"><div style="font-weight:800;font-size:15px;margin-top:4px">Embassy · not placed</div>
+    <div style="font-size:11px;color:#8b98a9;margin-top:3px">${can?'Place the Embassy on the World Map to start.':'The leader and officers place the Embassy on the World Map.'}</div></div>`,true);
+  const u=e.upgrade||{}, top=u.code==='max';
+  const head=card(`<div style="display:flex;gap:12px;align-items:center"><img src="/assets/img/world-map/guild/embassy_lv${Math.max(1,Math.min(10,e.level))}.png" alt="" style="height:110px;width:80px;object-fit:contain">
+    <div style="flex:1;text-align:left"><div style="font-weight:800;font-size:17px;color:#ffd45e">Embassy · Lv ${e.level}</div>
+    <div style="font-size:11px;color:#cdd6e4;margin-top:3px;line-height:1.6">Guild area: <b>${e.radius}</b> squares out${e.nextRadius?' (next level: '+e.nextRadius+')':''}<br>Guards: <b>${e.used}/${e.cap}</b> teams<br>Highest level now: <b>${e.maxLevel}</b> (the guild level)</div></div></div>`,true);
+  let lines=e.lines.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-top:1px solid #1c2434;font-size:11px">
+      <div style="flex:1"><b style="color:${l.mine?'#ffd45e':'#e6edf3'}">${escapeHTML(l.name)}</b> <span style="color:#8b98a9">· ${Number(l.power||0).toLocaleString()} power</span></div>
+      <div style="color:${l.arrived?'#5ee89b':'#8b98a9'};font-weight:700">${l.arrived?'+'+l.perHour.toLocaleString()+'/h':'on the way'}</div>
+      ${l.mine?`<button class="btn sm secondary" data-gbrecall="${escapeHTML(l.marchId)}" style="min-height:36px">Recall</button>`:''}</div>`).join('');
+  if(!lines) lines='<div style="font-size:11px;color:#8b98a9;padding:6px 0">No teams guard the Embassy yet.</div>';
+  const guards=card(`<div style="display:flex;align-items:center"><div style="flex:1;font-weight:800;font-size:14px">Embassy guards</div><div style="font-size:12px;color:#ffd45e;font-weight:800">${e.used}/${e.cap}</div></div>
+    <div style="font-size:10px;color:#8b98a9;margin:2px 0 4px">Each team guarding the Embassy adds 1 build point an hour for every 1,000 power.</div>${lines}
+    <button class="btn sm" id="gbGuard" style="min-height:44px;margin-top:8px;width:100%" ${e.used>=e.cap?'disabled':''}>${e.used>=e.cap?'The Embassy is full':'Send a team to guard'}</button>`);
+  let up;
+  if(top) up=card(`<div style="font-weight:800;font-size:14px;text-align:center">The Embassy is at its highest level.</div>`,true);
+  else { const wait=Math.max(0,(u.readyAt||0)-now), why={'guild-level':'The Embassy cannot pass the guild level. Level the guild up first.',wait:'Next upgrade in '+fmtDur(wait)+'.',build:'Needs more build points.',credentials:'Needs more Diplomatic Credentials.'}[u.code]||'';
+    up=card(`<div style="font-weight:800;font-size:14px">Upgrade to Lv ${u.to}</div>
+      <div style="font-size:11px;margin-top:6px;display:flex"><span style="flex:1">Build points</span><b>${Number(e.build).toLocaleString()} / ${Number(u.build).toLocaleString()}</b></div>${gbBar(e.build,u.build,'linear-gradient(90deg,#3a8f5a,#5ee89b)')}
+      <div style="font-size:10px;color:#5ee89b;margin-top:2px">+${Number(e.ratePerHour).toLocaleString()} an hour from the guards</div>
+      <div style="font-size:11px;margin-top:6px;display:flex"><span style="flex:1">Diplomatic Credentials</span><b>${Number(v.credentials).toLocaleString()} / ${Number(u.credentials).toLocaleString()}</b></div>${gbBar(v.credentials,u.credentials,'linear-gradient(90deg,#a07a1e,#ffd45e)')}
+      <div style="font-size:10px;color:#8b98a9;margin-top:2px">From guild mines (Quarry · Open Mines).</div>
+      ${wait>0?`<div style="font-size:11px;color:#ffb35e;margin-top:6px">Next upgrade in ${fmtDur(wait)} (a ${u.waitDays}-day wait after each upgrade).</div>`:''}
+      ${can?`<button class="btn sm" id="gbUpgrade" style="min-height:44px;margin-top:8px;width:100%" ${u.ok?'':'disabled'}>${u.ok?'Upgrade the Embassy':escapeHTML(why||'Not yet')}</button>`
+        :`<div style="font-size:10px;color:#6f7d90;margin-top:8px;text-align:center">The leader and officers upgrade the Embassy here.${why?' '+escapeHTML(why):''}</div>`}`,true); }
+  return head+guards+up; }
+function gbBuildingsCard(v){ const can=!!v.canManage, hasEmb=!!v.embassy;
+  const ART={technology:'guild-technology',bloodbanner:'bloodbanner-hall',infirmary:'guild-infirmary',quarry:'guild-quarry',storehouse:'guild-storehouse'};
+  const rows=v.buildings.map(b=>{ const locked=b.kind!=='embassy'&&!hasEmb;
+    return `<div style="display:flex;align-items:center;gap:10px;background:#0f1420;border:1px solid #1e2740;border-radius:10px;padding:8px 10px;margin-bottom:7px">
+      <img src="${gbArt({kind:b.kind,level:b.level||1,art:ART[b.kind]})}" alt="" style="width:34px;height:57px;object-fit:contain">
+      <div style="flex:1"><div style="font-weight:800;font-size:13px">${escapeHTML(gbName(b.kind))}${b.placed?' · Lv '+b.level:''}</div><div style="font-size:10px;color:#8b98a9">${b.placed?'Placed':(locked?'Place the Embassy first':'Not placed')}</div></div>
+      ${can&&!locked?`<button class="btn sm${b.placed?' secondary':''}" data-gbk="${b.kind}" style="min-height:44px">${b.placed?'Move':'Place'}</button>`:''}</div>`; }).join('');
+  return `<div class="panel" style="margin-top:2px"><div style="font-weight:800;font-size:15px;text-align:center;margin-bottom:8px">Guild buildings</div>${rows}${gbQuarryRow(can,v.quarry)}
+    ${can?'':'<div style="font-size:10px;color:#6f7d90;text-align:center">The leader and officers place guild buildings.</div>'}</div>`; }
+async function gbGuardSend(){ const v=GS.guild&&GS.guild.embassy, e=v&&v.buildings.find(b=>b.kind==='embassy'&&b.placed); if(!e) return;
+  openMarchSelect('embassy',{id:'emb:'+GS.guild.id,name:'Embassy',x:e.x,y:e.y,real:true,ally:true}); }
+async function gbUpgradeEmbassy(el){ try{ const d=await api('/api/guild/embassy/upgrade','POST',{});
+    if(d&&d.ok){ if(d.guild){ GS.guild=d.guild; syncLocalGuild(); } bannerMsg('🏛 Embassy upgraded to level '+d.level+'.'); }
+    else bannerMsg(escapeHTML((d&&d.error)||'Not yet.')); }catch(err){ bannerMsg(escapeHTML((err&&err.message)||'Not yet.')); }
+  renderGuildEmbassy(el); }
 function renderGuildEmbassy(el){
   const lv=guildLevel(), maxed=guildMaxed();
   if(lv<4){ el.innerHTML=`<div class="panel" style="text-align:center;padding:26px 18px">
@@ -34995,13 +35058,18 @@ function renderGuildEmbassy(el){
       <div style="font-size:22px;width:30px;text-align:center">${ic}</div>
       <div style="flex:1"><div style="font-weight:800;font-size:13px">${(k=>k?ewT(k):name)({'Miner’s Charter':'embassy2.miners_charter','Envoy’s Favor':'embassy2.envoys_favor','War Spoils':'embassy2.war_spoils'}[name])}</div><div style="font-size:10px;color:#8b98a9">${desc}</div></div>
       <div style="text-align:right"><div style="font-weight:800;color:#5ee89b;font-size:15px">${flat?'+'+v:'+'+v+'%'}</div>${maxed?'':`<div style="font-size:9px;color:#6f7d90">${t('guild.next_val',{v:flat?'+'+(v+2):'+'+(v+ (name.indexOf('Miner')>=0?3:name.indexOf('Envoy')>=0?5:4))+'%'})}</div>`}</div></div>`; }).join('');
-  el.innerHTML=`<div class="panel" style="text-align:center">
+  const V=GS.guild&&GS.guild.embassy; gbSyncFromGuild();
+  const perksHtml=`<div class="panel" style="text-align:center;margin-top:10px">
       <div style="font-size:28px">🏛</div><div style="font-weight:800;font-size:16px">${t('guild.embassy')}</div>
       <div style="font-size:11px;color:#8b98a9;margin-top:2px">${maxed?t('guild.embassy_desc_maxed'):t('guild.embassy_desc')}</div></div>
     ${rows}
-    <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>${gbEmbassyPanel()}`;
+    <div style="font-size:10px;color:#6f7d90;text-align:center;margin-top:6px">${t('guild.embassy_foot')}</div>`;
+  el.innerHTML=V?(gbEmbassyTop(V)+gbBuildingsCard(V)+'<div style="font-weight:800;font-size:13px;text-align:center;margin:12px 0 4px;color:#8b98a9">Guild level perks</div>'+perksHtml):(perksHtml+gbEmbassyPanel());
+  { const gb=el.querySelector('#gbGuard'); if(gb) gb.onclick=()=>gbGuardSend(); }
+  { const ub=el.querySelector('#gbUpgrade'); if(ub) ub.onclick=()=>{ ub.disabled=true; gbUpgradeEmbassy(el); }; }
+  el.querySelectorAll('[data-gbrecall]').forEach(btn=>btn.onclick=async()=>{ btn.disabled=true; await recallServerCity(btn.dataset.gbrecall); await guildFetch(); renderGuildEmbassy(el); });
   el.querySelectorAll('[data-gbk]').forEach(btn=>btn.onclick=()=>gbEnterPlace(btn.dataset.gbk));   /* v1510 */
-  { const ob=el.querySelector('#gbOpenMines'); if(ob) ob.onclick=async()=>{ ob.disabled=true; await gbOpenMines(); renderGuildEmbassy(el); }; }
+  { const ob=el.querySelector('#gbOpenMines'); if(ob) ob.onclick=async()=>{ ob.disabled=true; await gbOpenMines(); try{ await guildFetch(); }catch(_){} renderGuildEmbassy(el); }; }
 }
 // ---- WAR tab: REAL guild-vs-guild. Your members duel the opponent guild's real member squads. ----
 function warResetLabel(endsAt){ const ms=endsAt-Date.now(); if(ms<=0) return 'ending now';

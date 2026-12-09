@@ -10,7 +10,7 @@ function summarize(user,now=Date.now()){
       if(!m||typeof m.id!=='string'||!m.id||![m.depart,m.arriveAt,m.homeAt].every(Number.isFinite)
           ||m.depart>m.arriveAt||m.arriveAt>m.homeAt||m.depart>now)continue;
       if(m.resolved&&now>=m.homeAt)continue;
-      const defend=kind==='city'&&m.kind==='defend';   // v1097: a Defend march has no result - it is stationed until recalled
+      const defend=kind==='city'&&(m.kind==='defend'||m.kind==='embassy');   /* v1510: an Embassy line is stationed like a Defend line */   // v1097: a Defend march has no result - it is stationed until recalled
       /* v1237 CITY GARRISON: a garrison line (kind 'garrison', or a won siege that stayed: m.station) is stationed in its site until
          recalled or sent home by a siege (both set m.recall) */
       const garrison=kind==='city'&&(m.kind==='garrison'||(m.kind==='siege'&&typeof m.station==='string'));
@@ -30,6 +30,7 @@ function summarize(user,now=Date.now()){
       if(rally){item.rallyId=m.rallyId; if(!m.resolved&&item.route)item.stationed=true;}
       if(kind==='city'&&(m.kind==='siege'||m.kind==='garrison')&&typeof m.siteName==='string'&&m.siteName)item.siteName=m.siteName.slice(0,40);   // v1455 lockdown (Watch Tower "Target names"): a siege march names its site (a public map name)
       if(defend)item.defend=true;
+      if(kind==='city'&&m.kind==='embassy'){item.embassy=true;item.siteName='Embassy';if(m.target&&Number.isFinite(m.target.x))item.target={x:m.target.x,y:m.target.y};}
       if(garrison){item.garrison=true;item.siteId=String(m.station||m.siteId||'');if(!m.recall)item.stationed=true;}
       marches.push(item);
     }

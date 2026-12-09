@@ -55,7 +55,7 @@ function whyNot(g, gLevel, kind, x, y, blocked, others) {
 }
 function place(g, kind, x, y, by, now) {
   const b = norm(g), s = LOC.snap(x, y), cur = b[kind];
-  b[kind] = { x: s.x, y: s.y, level: cur ? cur.level : 1, by, at: now };
+  b[kind] = Object.assign({}, cur || {}, { x: s.x, y: s.y, level: cur ? cur.level : 1, by, at: now });   // moving keeps build points, upgrade time
   return b[kind];
 }
 /* cell keys every guild building holds (so castles, teleports and other buildings keep off them) */
@@ -145,7 +145,37 @@ function embassyUpgrade(g, gLevel, now) {   // what the next Embassy level costs
   if ((g.credentials | 0) < row[1]) return { ...need, code: 'credentials' };
   return { ...need, ok: true };
 }
+/* EMBASSY GARRISON + BUILD POINTS (Phil 8 Dec 2026): "Garrison the level 1 embassy. It can hold 8 at level 1, and 1 more per level" /
+   "The total power of the lines garrisoning brings the embassy build points up" -> every line guarding the Embassy adds
+   floor(power / 1000) build points an hour from the moment it arrives. Counted lazily from timestamps (no timer per line):
+   accrue(g, now) settles every line up to now. A line = { marchId, uid, name, heroIds, power, arriveAt, lastAt }. */
+const GARRISON_BASE = 8;
+function garrisonCap(level) { return GARRISON_BASE + (Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1)) - 1); }
+function garrison(g) { if (!Array.isArray(g.embassyGarrison)) g.embassyGarrison = []; return g.embassyGarrison; }
+function lineRate(line) { return Math.floor((+line.power || 0) * BUILD_PER_POWER_HOUR); }
+function accrue(g, now) {
+  const e = g && g.buildings && g.buildings.embassy; if (!e) return 0;
+  let add = +e.buildFrac || 0;
+  for (const l of garrison(g)) { const from = Math.max(+l.arriveAt || 0, +l.lastAt || 0);
+    if (now > from) { add += lineRate(l) * (now - from) / 3600000; l.lastAt = now; } }
+  const whole = Math.floor(add + 1e-9); e.build = (e.build | 0) + whole; e.buildFrac = Math.max(0, add - whole); return whole;
+}
+function buildRate(g, now) { let r = 0; for (const l of garrison(g)) if (now >= (+l.arriveAt || 0)) r += lineRate(l); return r; }
+/* what the Guild Hall Embassy tab shows (Phil 8 Dec: "fix ingame embassy tab to show everything we put in") */
+function embassyView(g, gLevel, now, meId) {
+  const b = norm(g), e = b.embassy;
+  const kinds = Object.keys(KINDS).map(k => { const x = b[k]; return { kind: k, name: KINDS[k].name, art: KINDS[k].art, placed: !!x,
+    level: x ? (x.level | 0 || 1) : 0, x: x ? x.x : null, y: x ? x.y : null }; });
+  const out = { buildings: kinds, credentials: g.credentials | 0, openLevel: OPEN_GUILD_LEVEL };
+  if (!e) return out;
+  const lv = e.level | 0 || 1, lines = garrison(g);
+  out.embassy = { level: lv, maxLevel: Math.min(MAX_LEVEL, gLevel | 0), radius: radius(lv), nextRadius: lv < MAX_LEVEL ? radius(lv + 1) : 0,
+    build: e.build | 0, ratePerHour: buildRate(g, now), cap: garrisonCap(lv), used: lines.length,
+    lines: lines.map(l => ({ marchId: l.marchId, name: l.name, power: l.power | 0, perHour: lineRate(l), arrived: now >= (+l.arriveAt || 0), arriveAt: +l.arriveAt || 0, mine: l.uid === meId })),
+    upgrade: embassyUpgrade(g, gLevel, now) };
+  return out;
+}
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
