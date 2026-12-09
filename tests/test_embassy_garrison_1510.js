@@ -38,7 +38,7 @@ const H1=3600000;
   ok(GB.lineRate({power:100000})===100&&GB.lineRate({power:1999})===1,'a guarding team adds power/1000 build points an hour (rounded down)');
   { const g={buildings:{embassy:{level:1}},embassyGarrison:[{power:100000,arriveAt:0},{power:50000,arriveAt:2*H1}]};
     GB.accrue(g,4*H1); ok(g.buildings.embassy.build===100*4+50*2,'build points: each line counts from its arrival, by the hour',g.buildings.embassy);
-    GB.accrue(g,4*H1+H1/2); ok(g.buildings.embassy.build===600+75,'half an hour later: half an hour more (no double count)',g.buildings.embassy);
+    GB.accrue(g,4*H1+H1/2); ok(g.buildings.embassy.build===500+75,'half an hour later: half an hour more (no double count)',g.buildings.embassy);
     ok(GB.buildRate(g,5*H1)===150,'the rate is the sum of the arrived lines'); }
   { const v=GB.embassyView({},4,0,'x'); ok(v.buildings.length===6&&!v.embassy,'no Embassy yet: the tab lists the 6 buildings, not placed'); }
 
