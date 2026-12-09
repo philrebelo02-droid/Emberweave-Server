@@ -638,7 +638,8 @@ function guildStorehousePct(u,tears,at){ const g=u&&u.guildId&&DB.guilds&&DB.gui
 function guildInfirmaryHeal(u,state,now){ if(!state) return 0;
   const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=u&&u.worldLocation;
   const pct=g&&loc&&Number.isFinite(+loc.x)&&Number.isFinite(+loc.y)?GUILD_BLD.infirmaryPct(g,+loc.x,+loc.y):0;
-  const from=+state.infAt||0; state.infAt=now; if(!pct||!(now>from)||!from) return 0;
+  const from=+state.infAt||0; if(from&&!(now>from)) return 0;   /* v1513: a settle at an earlier moment (a battle time) never winds the clock back */
+  state.infAt=now; if(!pct||!from) return 0;
   const add=Math.floor(Math.min(now-from,48*3600000)/3600000*pct*WITCH.HP_FULL/100); if(add<=0){ state.infAt=from; return 0; }   /* keep counting until a whole basis point */
   let n=0; for(const k of Object.keys(state.hp||{})){ const hp=WITCH.health(state,k); if(hp>0&&hp<WITCH.HP_FULL){ state.hp[k]=Math.min(WITCH.HP_FULL,hp+add); n++; } }
   return n; }
@@ -646,6 +647,9 @@ function guildInfirmaryHeal(u,state,now){ if(!state) return 0;
    changes - the time so far heals at the old guild's rate (none outside a guild) and the clock restarts, so a new guild's Infirmary
    never pays for hours spent elsewhere. */
 function guildInfirmarySettle(u,now=Date.now()){ if(u&&u.witch) guildInfirmaryHeal(u,u.witch,now); }
+/* v1513: and at every castle move (teleport / wild / region transfer / wall-fall relocation / boot or map re-placement), BEFORE
+   worldLocation changes - the time so far heals at the OLD square's rate and the clock restarts, so moving into the guild area never
+   heals the hours spent outside it, and moving out still heals the hours spent inside. */
 /* Bloodbanner (Phil: "that's the war one"): +1.5 % a level to a stat for a guild member's World Map fight INSIDE their own guild area */
 function guildBloodPct(u,at,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], e=g&&g.buildings&&g.buildings.embassy;
   if(!e||!g.research||!at||!Number.isFinite(+at.x)||!Number.isFinite(+at.y)||!GUILD_BLD.inArea(e,+at.x,+at.y)) return null;
@@ -5647,8 +5651,8 @@ function worldLocation(u){
     &&WORLD_LOCATION.nearestInRegion(old.region,old.x,old.y,worldBlockedKeys(u,Date.now())))
     ||WORLD_LOCATION.place(taken,crypto.randomInt,mines.flatMap(n=>WORLD_LOCATION.GEO.mineKeys(n.x,n.y)));   /* v1227: sea + city cells are refused by the realm itself (regionSquare) */
   // A staged move or mine account is committed by its outer transaction, never here.
-  if(DB.users[u.id]!==u||_durableIdemActive){u.worldLocation=next;return next;}   /* v1017 (release review #8): inside an atomic section (durable idem, arena result) the section's own final save persists it - committing here saved the whole DB mid-route, a reward before its receipt */
-  const draft=JSON.parse(JSON.stringify(u));draft.worldLocation=next;
+  if(DB.users[u.id]!==u||_durableIdemActive){guildInfirmarySettle(u);u.worldLocation=next;return next;}   /* v1017 (release review #8): inside an atomic section (durable idem, arena result) the section's own final save persists it - committing here saved the whole DB mid-route, a reward before its receipt */
+  const draft=JSON.parse(JSON.stringify(u));guildInfirmarySettle(draft);draft.worldLocation=next;   /* v1513 */
   const out=durableUserCommit(u,draft,DB.idem,'world-location');
   if(!out.ok){const error=Error(out.error);error.code='WORLD_STORAGE_FAILURE';throw error;}
   Object.assign(u,draft); // Existing callers retain their authenticated account reference.
@@ -6448,7 +6452,7 @@ function migrateBlockedWorldCastles(){
     const blocked=worldBlockedKeys(u,now); for(const key of held) blocked.add(key);
     const next=WORLD_LOCATION.nearestInRegion(loc.region,loc.x,loc.y,blocked);
     if(!next) throw Error('No open world square remains for a terrain-blocked castle.');
-    u.worldLocation=next; moved++; for(const key of WORLD_LOCATION.footKeys(next.x,next.y)) held.add(key);
+    guildInfirmarySettle(u,now); u.worldLocation=next; moved++; for(const key of WORLD_LOCATION.footKeys(next.x,next.y)) held.add(key);
   }
   if(moved) writeDBNow();
   console.log('Terrain-blocked castles moved at boot: '+moved);
@@ -6814,7 +6818,7 @@ function wallRelocate(d,now,waitForSquare=false){
   const next=WORLD_LOCATION.openInRegion(loc.region,blocked);
   if(!next&&waitForSquare) return null;
   d.wallDur={pct:100,t:now}; d.wallFellAt=now;
-  if(next) d.worldLocation=next;
+  if(next){ guildInfirmarySettle(d,now); d.worldLocation=next; }   /* v1513 */
   return next||null;
 }
 function wallSettleGrace(d,now=Date.now(),returning=false){
@@ -12755,7 +12759,7 @@ async function api(req,res,url){
         if(t.teleUsed<1) t.teleUsed++;
         else if(t.teleScrolls>0) t.teleScrolls--;
         else return {ok:false,error:'No free teleport or scroll remains.'};
-        me.worldLocation={region:loc.region,x,y};
+        guildInfirmarySettle(me,now); me.worldLocation={region:loc.region,x,y};   /* v1513 */
       }else if(kind==='wild'){
         if(_troopsOut) return _troopsOut;
         const blocked=worldBlockedKeys(me,now); for(const key of WORLD_LOCATION.footKeys(loc.x,loc.y)) blocked.add(key);   /* v1009: a wild teleport always moves you */
@@ -12764,7 +12768,7 @@ async function api(req,res,url){
         if(now-t.wildLast>=6*3600000) t.wildLast=now;
         else if(t.wildScrolls>0) t.wildScrolls--;
         else return {ok:false,error:'Wild teleport is on cooldown and no scroll remains.'};
-        me.worldLocation=next;
+        guildInfirmarySettle(me,now); me.worldLocation=next;   /* v1513 */
       }else if(kind==='transfer'){
         if(_troopsOut) return _troopsOut;
         const region=String(b.region||'');
@@ -12777,7 +12781,7 @@ async function api(req,res,url){
         if(paid){
           if((led.gems|0)<1000) return {ok:false,error:'Not enough diamonds for region transfer.'};
         }
-        t.lastTransfer=now; me.worldLocation=next;
+        t.lastTransfer=now; guildInfirmarySettle(me,now); me.worldLocation=next;   /* v1513 */
         if(paid){ led.gems-=1000; ledTx(me,'world:transfer',{gems:-1000}); }
       }else return {ok:false,error:'Unknown castle move.'};
       return {...worldView(me,now),ledger:ledgerView(me)};
