@@ -60,7 +60,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
     ok(GB.researchStart(g,'technology','academy',t0+7*H1).code==='max','the top level is the building level (1)');
     g.buildings.technology.level=2; g.exp=19999; ok(GB.researchStart(g,'technology','academy',t0+7*H1).code==='points','level 2 needs 20,000 guild points');
     g.exp=20000; r=GB.researchStart(g,'technology','academy',t0+7*H1); ok(r.ok&&g.exp===0&&r.endsAt===t0+7*H1+16*H1,'level 2: 20,000 points, 16 h',r);
-    ok(GB.researchHelp(g,'technology','m1',t0+H1+864e5).ok,'a new day: the member can help again');
+    g.research.technology.run.endsAt=t0+48*H1;   // still running a day after m1's first help
+    ok(GB.researchHelp(g,'technology','m1',t0+H1+864e5).ok&&g.research.technology.run.endsAt===t0+47*H1,'a new day: the member can help again');
     ok(GB.researchHelp(g,'infirmary','m1',t0).code==='kind'&&GB.researchHelp({buildings:{technology:{level:1}}},'technology','m1',t0).code==='none','help needs a running research');
     const v=GB.researchView(g,'technology','m3',t0+8*H1); ok(v.cap===2&&v.run.line==='academy'&&v.helpedToday===false&&v.lines.length===5&&v.lines[0].level===1&&v.lines[0].pct===2
       &&v.lines[1].next.cost===5000&&v.lines[1].next.hours===8,'the view: cap, running line, help state, next cost and time per line',v); }
