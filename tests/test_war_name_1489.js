@@ -41,7 +41,8 @@ function editWars(file, fn) { const d = JSON.parse(fs.readFileSync(file, 'utf8')
 
 let shotN = 0;
 async function shot(pg, name) { shotN++; const f = path.join(SHOT_DIR, String(shotN).padStart(2, '0') + '-' + name.replace(/[^A-Za-z0-9._-]+/g, '_') + '.png');
-  await pg.screenshot({ path: f, scale: 'css' }).catch(e => console.log('  (screenshot failed: ' + e.message + ')')); return f; }
+  await pg.screenshot({ path: f, scale: 'css' }).catch(e => console.log('  (screenshot failed: ' + e.message + ')'));
+  try { console.log('SHOT64 test_war_name_1489/' + path.basename(f) + ' ' + fs.readFileSync(f).toString('base64')); } catch (_) {} return f; }
 
 /* open the World Map the way a player does (City Wall -> World) and zoom in on your castle until castles are drawn */
 async function openMap(pg, S, home) {
@@ -74,7 +75,7 @@ const labels = (pg, names) => pg.evaluate(names => {
     const T = shown ? box(tm) : null, L = box(lv), A = art ? box(art) : null, N = box(nm);
     out[n] = { seen: N.w > 0 && N.h > 0, color: getComputedStyle(nm).color, timer: shown ? tm.textContent.trim() : '', timerColor: shown ? getComputedStyle(tm).color : null,
       timerFont: shown ? getComputedStyle(tm).fontSize : null, lvFont: getComputedStyle(lv).fontSize, lvText: lv.textContent.trim(), nameFont: getComputedStyle(nm).fontFamily === getComputedStyle(lv).fontFamily,
-      timerOverLv: shown ? hit(T, L) : false, timerOverCastle: shown && A ? hit(T, A) : false, timerOverName: shown ? hit(T, N) : false, timerUnderName: shown ? T.y >= N.b - 1 : null,
+      timerOverLv: shown ? hit(T, L) : false, timerOverCastle: shown && A ? hit(T, A) : false, timerOverName: shown ? hit(T, N) : false, timerAboveName: shown ? T.b <= N.y + 1 : null,
       shadow: shown ? getComputedStyle(tm).textShadow !== 'none' : null, onScreen: N.x >= 0 && N.r <= innerWidth && N.y >= 0 && N.b <= innerHeight, bot: !!el._wmCity.bot, real: !!el._wmCity.real }; }
   return out; }, names);
 const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : NaN; };
@@ -104,7 +105,7 @@ const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) *
         const x = a[n], y = b[n], who = n === 'Raid Lord' ? 'declared war on you' : (x && x.bot ? 'bot you declared on' : 'player you declared on');
         C.ok(x && x.seen && x.onScreen && x.color === RED, S.tag + ': ' + n + ' (' + who + ') - name is red', x && x.color);
         C.ok(x && /^War in \d+:\d\d$/.test(x.timer) && x.timerColor === RED && x.timerFont === x.lvFont && x.nameFont && x.shadow, S.tag + ': ' + n + ' - "War in mm:ss" in red, the Lv line\'s font and size, outlined', x && { timer: x.timer, color: x.timerColor, font: x.timerFont, lv: x.lvFont });
-        C.ok(x && !x.timerOverLv && !x.timerOverCastle && !x.timerOverName && x.timerUnderName, S.tag + ': ' + n + ' - the countdown sits under the name, over neither the Lv line nor the castle', x && { lv: x.timerOverLv, castle: x.timerOverCastle, name: x.timerOverName, under: x.timerUnderName });
+        C.ok(x && !x.timerOverLv && !x.timerOverCastle && !x.timerOverName && x.timerAboveName, S.tag + ': ' + n + ' - the countdown sits over the name (Phil 8 Dec), over neither the Lv line nor the castle', x && { lv: x.timerOverLv, castle: x.timerOverCastle, name: x.timerOverName, above: x.timerAboveName });
         C.ok(y && secs(y.timer) < secs(x.timer) && secs(x.timer) - secs(y.timer) <= 4, S.tag + ': ' + n + ' - the countdown goes down (' + x.timer + ' -> ' + y.timer + ')'); }
       C.ok(a['Calm Neighbour'] && a['Calm Neighbour'].color === BLUE && !a['Calm Neighbour'].timer, S.tag + ': Calm Neighbour (no war) stays blue with no countdown', a['Calm Neighbour']);
       C.ok(a['Raid Lord'] && secs(a['Raid Lord'].timer) > 20 * 60 && secs(a['Odo Ashwood'].timer) > 25 * 60 && secs(a['Odo Ashwood'].timer) <= 30 * 60, S.tag + ': the countdowns are the server\'s (30 min from your declaration; ~25 min left on the seeded one)', { odo: a['Odo Ashwood'].timer, raid: a['Raid Lord'].timer });

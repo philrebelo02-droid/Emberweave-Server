@@ -1035,7 +1035,7 @@
   @media(prefers-reduced-motion:reduce){.wnode.wmFireReady>.wmCastleFireClip{animation:none;}}
   .wnode .wlab{position:absolute;left:50%;top:100%;transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0;white-space:nowrap;text-align:center;pointer-events:none;line-height:1.15;}
   .wnode .wlab .nl{margin-top:1px;}
-  .wnode .wlab .wmWarT{color:#ff5b5b;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;}   /* v1489: "War in 29:41" under a castle you are at war with */
+  .wnode .wlab .wmWarT{color:#ff5b5b;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;}   /* v1489: "War in 29:41" on a castle you are at war with; v1510 (Phil 8 Dec: "it should be over their name is bold red"): the line above the name */
   .wnode.me .castle-spr,.wnode.me .wmCastleFireClip{filter:drop-shadow(0 0 10px rgba(255,212,94,.55)) drop-shadow(0 4px 7px rgba(0,0,0,.6));}
   .wnode.ally .ic{border-color:#5ee89b;}
   /* v1127 zoom gate: above the close picture level the map shows no castles or mines - only small markers for your castle and your
@@ -31194,7 +31194,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl wmWarT" hidden></div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;   /* v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
