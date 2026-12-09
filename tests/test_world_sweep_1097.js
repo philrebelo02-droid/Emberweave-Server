@@ -79,7 +79,8 @@ const reports=async who=>((await call('/api/pvp/reports',null,who)).data.reports
   const rc=await reports(C);
   ok(rc.some(r=>r.kind==='defend-report'&&r.to&&r.marchId===m2.data.marchId),'C gets a war mail line about the fight');
   const rec=await call('/api/world/city/recall',{marchId:cd.data.marchId,requestId:'wd-rc'},C);
-  ok(rec.data.ok===true&&rec.data.homeAt>Date.now()&&rec.data.homeAt<Date.now()+60000,'C recalls the stationed squad; it makes the trip home ('+(rec.data.error||'ok')+')');
+  /* v1514 (Phil 9 Dec): a squad whose every hero fell in that fight is already home (why 'defeated', no walk); a standing squad makes the trip home */
+  ok(rec.data.ok===true&&(rec.data.why==='defeated'?rec.data.homeAt<=Date.now():rec.data.homeAt>Date.now()&&rec.data.homeAt<Date.now()+60000),'C recalls the stationed squad; it makes the trip home - or is home already if the fight beat it ('+(rec.data.error||rec.data.why||'ok')+')');
   const s3=await call('/api/world/scout',{defId:B.id,requestId:'wd-s3'},X);
   ok(s3.data.ok===true&&s3.data.allyDefenders===0,'after the recall no ally squad stands on B\'s wall');
   // static: the client sends them

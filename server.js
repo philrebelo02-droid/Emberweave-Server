@@ -6688,7 +6688,8 @@ function arrivalCapped(me,land){ if(nyDayKey(land)!==nyDayKey()) { pvpDayOf(me);
 function lineDefeatedHome(u,march,at){
   if(!u||!march||march.resolved) return false;
   Object.assign(march,{depart:at,arriveAt:at,homeAt:at,route:null,recall:{at,stationed:true,returnMs:0,why:'defeated'},resolved:true,resolvedAt:at});
-  if(march.kind==='garrison') march.recallReceipt={ok:true,recalled:true,marchId:march.id,heroIds:(march.heroIds||[]).slice(),depart:at,arriveAt:at,homeAt:at,route:null,siteId:march.station||march.siteId||null,why:'defeated'};
+  march.recallReceipt={ok:true,recalled:true,marchId:march.id,heroIds:(march.heroIds||[]).slice(),depart:at,arriveAt:at,homeAt:at,route:null,why:'defeated'};   // a later Return reads this
+  if(march.kind==='garrison') march.recallReceipt.siteId=march.station||march.siteId||null;
   return true; }
 function lineAllDown(u,keys,at){ const w=u&&witchState(u,at); return !!w&&(keys||[]).length>0&&keys.every(k=>WITCH.health(w.state,k)<=0); }
 /* the ally Defend squads at a castle whose every hero is down go home at once */
