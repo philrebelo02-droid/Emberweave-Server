@@ -632,7 +632,7 @@ function guildResearchSettle(g,now=Date.now()){ if(!g||!g.research) return [];
 function guildResPct(u,kind,line,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId]; if(!g||!g.research) return 0;
   guildResearchSettle(g,now); return GUILD_BLD.researchPct(g,kind,line); }
 /* v1510 Storehouse: 3 % a level of each mineral and Tears of Blood safe from plunder while the member's castle stands inside the guild area */
-function guildStorehousePct(u,tears){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=u&&u.worldLocation;
+function guildStorehousePct(u,tears,at){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], loc=at||(u&&u.worldLocation);   /* v1512: at = where the castle stood when hit (before a wall-fall relocation) */
   return g&&loc&&Number.isFinite(+loc.x)&&Number.isFinite(+loc.y)?GUILD_BLD.storehousePct(g,+loc.x,+loc.y,!!tears):0; }
 /* v1510 Infirmary: a member's hurt heroes heal 2 % + 1 % a level of max HP an hour while the castle stands inside the guild area (counted lazily) */
 function guildInfirmaryHeal(u,state,now){ if(!state) return 0;
@@ -642,6 +642,10 @@ function guildInfirmaryHeal(u,state,now){ if(!state) return 0;
   const add=Math.floor(Math.min(now-from,48*3600000)/3600000*pct*WITCH.HP_FULL/100); if(add<=0){ state.infAt=from; return 0; }   /* keep counting until a whole basis point */
   let n=0; for(const k of Object.keys(state.hp||{})){ const hp=WITCH.health(state,k); if(hp>0&&hp<WITCH.HP_FULL){ state.hp[k]=Math.min(WITCH.HP_FULL,hp+add); n++; } }
   return n; }
+/* v1512 (Ember's Infirmary walk 9 Dec): settle the Infirmary heal at every guild join / leave / kick / disband / create, BEFORE guildId
+   changes - the time so far heals at the old guild's rate (none outside a guild) and the clock restarts, so a new guild's Infirmary
+   never pays for hours spent elsewhere. */
+function guildInfirmarySettle(u,now=Date.now()){ if(u&&u.witch) guildInfirmaryHeal(u,u.witch,now); }
 /* Bloodbanner (Phil: "that's the war one"): +1.5 % a level to a stat for a guild member's World Map fight INSIDE their own guild area */
 function guildBloodPct(u,at,now=Date.now()){ const g=u&&u.guildId&&DB.guilds&&DB.guilds[u.guildId], e=g&&g.buildings&&g.buildings.embassy;
   if(!e||!g.research||!at||!Number.isFinite(+at.x)||!Number.isFinite(+at.y)||!GUILD_BLD.inArea(e,+at.x,+at.y)) return null;
@@ -5977,7 +5981,7 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
   if(real){
     const hit={drop:0};
     hit.mult=shrineBreach(actor,at); const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor)+WAR_SHRINE.pct(ensureLedger(actor).shrine,'wallPct'),actor.name,r.departAt,hit);
-    const plunder=defended?cityPlunder(actor,real,hit.drop,at,carryHp):null;
+    const plunder=defended?cityPlunder(actor,real,hit.drop,at,carryHp,hit.loc):null;
     if(plunder) loot.plunder=plunder;
     const wallPct=Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(real,at).pct);   /* v1512: read before an instant relocation resets the wall to 100 */
     if(out) out.wallPct=wallPct;
@@ -6829,7 +6833,7 @@ function wallSettleGrace(d,now=Date.now(),returning=false){
   return next;
 }
 function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null){
-  if(hit){ hit.drop=0; delete hit.pct; }
+  if(hit){ hit.drop=0; delete hit.pct; delete hit.loc; }
   if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
   const w=wallDur(d,now);
   let drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus)*((hit&&hit.mult)||1)*(1-WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')/100));
@@ -6837,7 +6841,7 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
     if(moat>0&&drop>0&&sd.moatDay!==dk){ sd.moatDay=dk; drop*=1-0.5*moat; }
     const lg=WAR_SHRINE.pct(sd,'lastGate',now); if(lg>0&&w.pct>lg) drop=Math.min(drop,w.pct-lg); }   /* v1509: War Shrine Last Gate */   /* v1509: War Shrine Breach (attacker) / Iron Gates (defender) */
   w.pct=Math.max(0,w.pct-drop);
-  if(hit){ hit.drop=drop; hit.pct=w.pct; }   // capture the actual drop AND the wall left (v1512: the Shrine Flame reads it) before relocation resets durability
+  if(hit){ hit.drop=drop; hit.pct=w.pct; hit.loc=d.worldLocation?{...d.worldLocation}:null; }   // capture the actual drop AND the wall left (v1512: the Shrine Flame reads it) before relocation resets durability
   if(w.pct>0) return null;
   if(WORLD_LOCATION.REGIONS[d.worldLocation?.region]&&now-(+d.lastSeen||0)>WALL_RECENT_MS){
     d.wallGraceUntil=now+WALL_GRACE_MS; d.wallGraceAttacker=from;
@@ -6889,14 +6893,14 @@ function shrineGive(u,n){ if(!(n>0)) return; const led=ensureLedger(u); led.tear
    must still have damaged the wall (drop > 0: no plunder through a relocation grace). Was: half the wall % from each pile. */
 const PLUNDER_CARRY_HP_PCT=5;
 function plunderCarry(outcomes){ return (outcomes||[]).reduce((t,o)=>t+(o&&o.hp>0?Math.max(0,+o.maxHp||0):0),0); }
-function cityPlunder(atk,def,drop,now,carryHp){
+function cityPlunder(atk,def,drop,now,carryHp,at){   /* v1512: at = the castle's square when hit (wallHit's hit.loc), so a wall-breaking hit keeps the Storehouse */
   if(!atk||!def||atk.id===def.id||def.isNpc||!Number.isFinite(drop)||drop<=0||!(carryHp>0)) return null;
   const give=ensureAcad(atk), take=ensureAcad(def), la=ensureLedger(atk), ld=ensureLedger(def);
   give.res=give.res||{}; take.res=take.res||{};
   acadCollect(give,now); acadCollect(take,now);
   const lvMul=WAR_SHRINE.levelMul(ledPlayerLevel(la),ledPlayerLevel(ld));   /* same level gap as the Tears (Ember's 8 Dec check): 100 %, -5 %/level below, +10 %/level above */
   const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
-  const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+guildStorehousePct(def));   /* v1509: War Shrine Vault Guard; v1510: + guild Storehouse (minerals) */
+  const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+guildStorehousePct(def,false,at));   /* v1509: War Shrine Vault Guard; v1510: + guild Storehouse (minerals) */
   const minPct=guildResPct(atk,'technology','minerals',now), tearPct=guildResPct(atk,'technology','tears',now);   /* v1510 guild Technology: Mineral Plunder / Tears of Blood +3 % a level */
   const takeOf=stock=>Math.max(0,Math.min(Math.floor(carry*(1+minPct/100)),Math.floor(Math.round(stock*(100-lockedPct))/100)));
   const credit={}, debit={};
@@ -6906,7 +6910,7 @@ function cityPlunder(atk,def,drop,now,carryHp){
     if(n){ take.res[key]=stock-n; give.res[key]=Math.max(0,Math.floor(Number(give.res[key])||0))+n; }
   }
   { /* v1509 Phil 7 Dec: "Also add enemy tears as a resource you can plunder along the other 4" - the same carry */
-    const tLock=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct')+guildStorehousePct(def,true));   /* v1510 Phil 8 Dec 23:25 'Should include tears protection': the Storehouse keeps Tears too - 1.5 % a level (Phil 23:30) */   /* v1509: War Shrine Tear Vault */
+    const tLock=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+WAR_SHRINE.pct(ld.shrine,'tearsVaultPct')+guildStorehousePct(def,true,at));   /* v1510 Phil 8 Dec 23:25 'Should include tears protection': the Storehouse keeps Tears too - 1.5 % a level (Phil 23:30) */   /* v1509: War Shrine Tear Vault */
     const stock=Math.max(0,ld.tears|0), room=Math.max(0,ECON_CAP.tears-(la.tears|0)), n=Math.min(room,Math.max(0,Math.min(Math.floor(carry*(1+tearPct/100)),Math.floor(Math.round(stock*(100-tLock))/100))));   /* never take Tears the attacker cannot hold */
     credit.tears=n; debit.tears=n?-n:0;
     if(n){ ld.tears=stock-n; la.tears=(la.tears|0)+n; } }
@@ -12196,7 +12200,7 @@ async function api(req,res,url){
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
         const hit={drop:0}; let wallFell=null;
         if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
-        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut)):null;
+        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut),hit.loc):null;
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
         const wallPct=d.isNpc?null:Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(d).pct);   /* v1512: the wall the hit left, read before an instant relocation resets it to 100 */
         const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Tears of Blood + Shrine Flame */
@@ -13430,7 +13434,7 @@ async function api(req,res,url){
       { const bad=badNewName(name); if(bad) return send(res,400,{error:bad}); }   /* v982 (3 Oct Guild audit #11): the same name rules as a player name (hidden characters, stacked accents, reserved names) */
       if(Object.values(DB.guilds).some(g=>(g.name||'').toLowerCase()===name.toLowerCase()||(nameSkeleton(name)&&nameSkeleton(g.name)===nameSkeleton(name)))) return send(res,409,{error:'That guild name is already taken'});   /* v1085: two symbol-only names both fold to '' */   /* v1080: look-alikes too */
       const id=uid(); const g={ id, name, leader:me.id, members:[me.id], reqs:[], level:1, exp:0, motd:'Welcome to '+name+'!', log:[], createdAt:Date.now() };
-      DB.guilds[id]=g; me.guildId=id; writeDBNow([me.id]);   /* v1360 (night audit, currency R1): the debounced save lost the new guild when the server stopped right after the ok (2 of 2 kills) */
+      guildInfirmarySettle(me); DB.guilds[id]=g; me.guildId=id; writeDBNow([me.id]);   /* v1512: Infirmary clock restarts */   /* v1360 (night audit, currency R1): the debounced save lost the new guild when the server stopped right after the ok (2 of 2 kills) */
       return send(res,200,{ guild:guildView(g) }); }
 
     /* v1510 GUILD BUILDINGS (Phil 7 Dec): the leader or an officer places the Embassy (guild level 4+, starts at level 1, one square) and
@@ -13535,7 +13539,7 @@ async function api(req,res,url){
       if((g.members||[]).length>=gCap(g)) return send(res,400,{error:'Your guild is full.'});
       const joinedAt=Date.now(), cooldown=guildJoinCooldown(tu,joinedAt); if(cooldown) return send(res,429,cooldown);
       tu.guildJoinTimes=[...guildJoinTimes(tu,joinedAt),joinedAt];
-      cityMembershipRate(tu,g.id,joinedAt);
+      cityMembershipRate(tu,g.id,joinedAt); guildInfirmarySettle(tu,joinedAt);   /* v1512 */
       g.members.push(tid); tu.guildId=g.id; g.reqs=g.reqs.filter(r=>r.id!==tid); guildRanksEnsure(g); delete g.memberRank[tid];   /* v1372 (ChatGPT check): every join starts as Member */
       g.log=g.log||[]; g.log.push({sys:1,tx:tu.name+' joined the guild.',t:Date.now()}); if(g.log.length>100)g.log=g.log.slice(-100);
       writeDB([me.id,tu.id]);   /* v1124: the guild (shared world) + the leader + the new member */ return send(res,200,{ guild:guildView(g) }); }
@@ -13544,7 +13548,7 @@ async function api(req,res,url){
       warPoolForget(g.id);
       if(!(g.members||[]).includes(b.id)) return send(res,400,{error:'Not a member.'});
       if(!guildCanKick(g,me.id,b.id)) return send(res,403,{error:'You can only remove members of a lower rank.'});   /* v1372 */
-      g.members=g.members.filter(x=>x!==b.id); if(g.memberRank) delete g.memberRank[b.id]; const tu=DB.users[b.id]; if(tu&&tu.guildId===g.id){cityMembershipRate(tu,null,Date.now());delete tu.guildId;} if(tu) guildGuardsHome(tu,g.id);   /* v1510: their guild-building guards walk home */
+      g.members=g.members.filter(x=>x!==b.id); if(g.memberRank) delete g.memberRank[b.id]; const tu=DB.users[b.id]; if(tu&&tu.guildId===g.id){cityMembershipRate(tu,null,Date.now());guildInfirmarySettle(tu);delete tu.guildId;} if(tu) guildGuardsHome(tu,g.id);   /* v1510: their guild-building guards walk home */
       g.log=g.log||[]; g.log.push({sys:1,tx:nameOf(b.id)+' was removed from the guild.',t:Date.now()}); guildLogCap(g);
       warDropMember(g.id,String(b.id));   /* Grok bug hunt 12 Nov: off the Skyfall board until the lock too */
       siegeSettleGuilds(Date.now());   /* v1240: the removed member's garrison lines march home */
@@ -13616,13 +13620,13 @@ async function api(req,res,url){
         return saved(); }
       return send(res,404,{error:'not found'});
     }
-    if(p==='/api/guild/disband'){ for(const mid of (g.members||[])){ const mu=DB.users[mid]; if(mu&&mu.guildId===g.id){cityMembershipRate(mu,null,Date.now());delete mu.guildId;} if(mu) guildGuardsHome(mu,g.id); }
+    if(p==='/api/guild/disband'){ for(const mid of (g.members||[])){ const mu=DB.users[mid]; if(mu&&mu.guildId===g.id){cityMembershipRate(mu,null,Date.now());guildInfirmarySettle(mu);delete mu.guildId;} if(mu) guildGuardsHome(mu,g.id); }
       delete DB.guilds[g.id]; warDropDeletedGuild(g.id); siegeSettleGuilds(Date.now()); writeDB([me.id,...(g.members||[])]); return send(res,200,{ ok:true, disbanded:true }); }   /* v1240: its sites go */   // v1124: every member's guildId
 
     if(p==='/api/guild/leave'){ if(!g) return send(res,400,{error:'You are not in a guild.'});
       warPoolForget(g.id);
       if(g.leader===me.id && (g.members||[]).length>1) return send(res,400,{error:'Transfer leadership to another member before you leave.'});
-      g.members=(g.members||[]).filter(x=>x!==me.id); cityMembershipRate(me,null,Date.now()); delete me.guildId; if(g.memberRank) delete g.memberRank[me.id]; guildGuardsHome(me,g.id);   /* v1510 */   /* v1372 (ChatGPT check): a rank never survives leaving */
+      g.members=(g.members||[]).filter(x=>x!==me.id); cityMembershipRate(me,null,Date.now()); guildInfirmarySettle(me); delete me.guildId; if(g.memberRank) delete g.memberRank[me.id]; guildGuardsHome(me,g.id);   /* v1510 */   /* v1372 (ChatGPT check): a rank never survives leaving */
       if((g.members||[]).length===0){ delete DB.guilds[g.id]; warDropDeletedGuild(g.id); siegeSettleGuilds(Date.now()); writeDB([me.id]); return send(res,200,{ ok:true, disbanded:true }); }
       g.log=g.log||[]; g.log.push({sys:1,tx:me.name+' left the guild.',t:Date.now()}); guildLogCap(g);
       warDropMember(g.id,me.id);   /* Grok bug hunt 12 Nov: leaving during prep takes your lines off the Skyfall board */
