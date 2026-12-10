@@ -8976,7 +8976,9 @@ function payRes(c){ for(const k in c){ G.res[k]=(G.res[k]||0)-c[k]; } }
 /* v1377 (tester 12 Nov, Academy: "I don't know what the diamond, the chain, the hook, and the rock represent ... the stones mined on the map have different icons"): a cost shows the same mine art as the top bar and the map, not the old emoji */
 function resCostStr(c){ return Object.entries(c).map(([k,v])=>resIconHtml(k,14)+(+v).toLocaleString()).join(' '); }
 let G = JSON.parse(JSON.stringify(DEFAULT_G));
-function saveGLocalOnly(){ try{ localStorage.setItem('emberweave_save_v08', JSON.stringify(G)); }catch(e){} }
+function saveGLocalOnly(){ let s; try{ s=gSaveJSON(); }catch(e){ s=JSON.stringify(G); }   /* v1515: the report tabs live in the device's report store (gSaveJSON) */
+  try{ localStorage.setItem('emberweave_save_v08', s); }catch(e){}
+  try{ if(RPT&&RPT.ok){ if(rptUsable()) rptSave(); else rptSync(); } }catch(e){} }
 function saveG(){ G.mtime=Date.now(); saveGLocalOnly(); if(ACC.token) cloudSync(); }
 /* v1023 (Phil 4 Oct: real names for every hero, keys renamed everywhere): a save written before v1023 names 20 heroes by their old
    keys. The server renames them in its data at boot (migrateHeroKeys1023); this does the same for a save still held by this browser. */
@@ -8992,7 +8994,7 @@ function heroKeysRename(v,depth){ const M=HERO_KEY_RENAME_1023; depth=depth|0; i
     return v; }
   return v; }
 function loadG(){ try{ const s=localStorage.getItem('emberweave_save_v08'); if(s){ deepMerge(G, heroKeysRename(JSON.parse(s))); } }catch(e){} migrateG();
-  if(chatPruneSaved()) saveGLocalOnly(); }   /* v1127: chat older than the last 100 lines leaves this device's storage at once */
+  if(chatPruneSaved()) saveGLocalOnly(); setTimeout(()=>{ try{ rptSync(); }catch(e){} },0); }   /* v1515: this device's report store is read once the account is known */   /* v1127: chat older than the last 100 lines leaves this device's storage at once */
 // HERO-ID RENAME (v926): old concept keys -> in-game-name keys. Map mirrors server.js HERO_ID_RENAME.
 const HERO_ID_RENAME={tallow:'gruel',vharn:'korvux',fathom:'maren',sprocket:'rivet',sablewick:'tessit',arrears:'grimsby',meryln:'dandra'};
 function renameHeroIdsDeep(o){
@@ -23646,7 +23648,7 @@ function renderSkyfall(data){
     real:!!m, matchId:(m&&m.id)||null, state:(m&&m.state)||null,
     you:Object.assign({},(m&&m.you)||{},{citadels:(m&&m.you&&m.you.citadels)||WAR_LANE_NAMES.map((n,i)=>({lane:i,name:n,alive:0,total:0,defenders:[]}))}),
     foe:Object.assign({},(m&&m.foe)||{},{citadels:(m&&m.foe&&m.foe.citadels)||WAR_LANE_NAMES.map((n,i)=>({lane:i,name:n,alive:0,total:0,defenders:[]}))}),
-    log:(m&&Array.isArray(m.log))?m.log.slice():[]
+    log:(m&&Array.isArray(m.log)&&m.log.length)?(rptSkyLogPut(m.id,m.log),m.log.slice()):(m&&m.fightsExpiredAt?rptSkyLogGet(m.id):[])   /* v1515: this device's copy once the server's is gone */
   };
   /* v741 - anything drawn while no sim is running is the REAL board, so the simulator's leftovers
      go before it is built. This is the belt to skyStageNow's braces: it stops a stale flag reaching
@@ -25514,8 +25516,10 @@ async function skySimWatch(n){
      underneath them, so you come back to the war as it now stands. */
   bannerMsg('\u25b6 '+ewT('skyhub.loading_march',{n}));
   /* v1458 - a REAL march is fetched as it was stored: the seed and both lines as they met, in the capture's own shape */
-  const q=r.real ? await api('/api/guild-war/fight','POST',{n})
+  let q=r.real ? await api('/api/guild-war/fight','POST',{n})
                  : await api('/api/guild-war/sim','POST',Object.assign({seed:r.seed,captureN:n},SKYSIM.p));
+  /* v1515: a real war's fight is kept on this device once watched; the server lets it go 4 h after the round's last fight */
+  if(r.real){ if(q&&!q.error&&q.fight) rptSkyFightPut(r.matchId,n,q); else { const dq=rptSkyFightGet(r.matchId,n); if(dq) q=dq; } }
   if(!q||q.error||!q.fight){ bannerMsg(langMsg(q&&q.error)||ewT('skyhub.fight_load_failed')); return; }
   const f=q.fight;
   /* v756 - THE HEALTH THEY ARRIVED WITH. The capture records each line's hpState as it stood when
@@ -30000,7 +30004,7 @@ let _cloudTimer=null;
 // (write-before-read race: an old device's local cache must never overwrite the cloud on boot).
 // Set true after applyCloudSave at boot/sign-in, on fresh accounts with no cloud blob, and for new guests.
 let _cloudReady=false;
-function pushSave(){ if(!ACC.token||!_cloudReady)return; const r=rosterPayload(); r.__save=JSON.stringify(G);
+function pushSave(){ if(!ACC.token||!_cloudReady)return; const r=rosterPayload(); try{ r.__save=gSaveJSON(); }catch(e){ r.__save=JSON.stringify(G); }   /* v1515: without the report tabs once this device's store holds them */
   const cp=(typeof myCastlePos==='function')?myCastlePos():{x:50,y:50};
   const world={ region:myRegion(), x:cp.x, y:cp.y, level:playerLevel(),
                 /* v805 - your own heroes: the card */
@@ -32303,7 +32307,7 @@ function healOrphanMines(){ if(_orphanMineBusy||!ACC.token) return; const cache=
       marchReport('{i:u:mode-mine} '+ewT('mine.complete'),ewT('mine.hauled',{amt:mnResIcon(res)+' '+got,res:label})+wsHaulExtras(r)); }
     else { addMineResultMail(res,'held',replay,0,'',row.level||1);
       marchReport('{i:u:mode-mine} '+ewT('mine.failed'),ewT('mine.held_heal',{hut:ewT('bld.witches_hut')})); }
-    updateMailBadges(); updateHubChrome(); saveG(); setTimeout(()=>syncWorldMarches(true),400);   /* the next orphan, if any */
+    updateMailBadges(); updateHubChrome(); saveG(); rptCollected([],[row.id]); setTimeout(()=>syncWorldMarches(true),400);   /* the next orphan, if any */
   }).catch(()=>{ _orphanMineBusy=false; }); }
 
 let _rallyPanel=null;
@@ -33025,6 +33029,69 @@ function mailDisplayText(mail,kind){
 }
 function addMail(kind,m){ ensureMail(); m.t=m.t||Date.now(); m.read=false; G.mail[kind].unshift(m); const cap=MAIL_CAP[kind]||40; if(G.mail[kind].length>cap)G.mail[kind].length=cap; }
 function hasWarMail(marchId){ ensureMail(); return !!marchId && G.mail.war.some(x=>x&&x.marchId===marchId); }   // v1042: one report per march
+/* ==== v1515 REPORTS LIVE ON THIS DEVICE (Phil 10 Dec 2026: "Battle reports should be primarily client host after hour") ====
+   The War / Mines / Scouts tabs (G.mail.war/mines/scouts, each report with its fight for Watch and Share) are kept in this device's
+   IndexedDB report store, one record per account - no longer inside the cloud save the server holds. The server keeps its own copy
+   of a report only until this device has collected it AND it is an hour old (server.js REPORTS block). Caps are the tabs' own
+   (MAIL_CAP: War 50, Phil's number; Mines and Scouts 40). Watched Skyfall fights are kept here too (newest RPT_SKY_KEEP), so a war's
+   replays stay watchable on this device after the server lets them go (4 h after the round's last fight).
+   Safety: nothing is written until this account's stored record has been read and merged (RPT.ready); a device without IndexedDB
+   keeps the old way - the tabs ride in the cloud save and the ack waits for the cloud save. */
+var RPT_TABS=['war','mines','scouts'], RPT_SKY_KEEP=50, RPT_SKY_LOGS=4;   // var: saveGLocalOnly may run before this line is reached
+var RPT={ok:typeof indexedDB!=='undefined', ready:false, key:null, loading:null, timer:null, acks:new Set(), marchAcks:new Set(), sky:{fights:{},logs:{}}};
+function rptKey(){ return 'r:'+((typeof ACC!=='undefined'&&ACC&&ACC.id)||'guest'); }
+function rptUsable(){ return !!(RPT&&RPT.ok&&RPT.ready&&RPT.key===rptKey()&&RPT.g===G); }   // RPT.g: the save object the store was merged into (a replaced save is merged again first)
+function _rptIdb(mode,fn){ return new Promise((ok,no)=>{ try{ const r=indexedDB.open('ew_reports',1); r.onupgradeneeded=()=>r.result.createObjectStore('acct'); r.onerror=()=>no(r.error);
+  r.onsuccess=()=>{ const db=r.result; try{ const tx=db.transaction('acct',mode), q=fn(tx.objectStore('acct')); tx.oncomplete=()=>{ ok(q&&q.result); db.close(); }; tx.onerror=tx.onabort=()=>{ no(tx.error); db.close(); }; }catch(e){ db.close(); no(e); } }; }catch(e){ no(e); } }); }
+/* one report's identity: the server id, else its march + kind, else its time + subject */
+function rptId(m){ return m?(m.id?'i:'+m.id:m.marchId?'m:'+m.marchId+':'+(m.subj||''):'t:'+(m.t||0)+':'+(m.subj||'')):''; }
+/* newest first, each report once, at most the tab's cap */
+function rptMergeTab(kind,a,b){ const seen=new Set(), out=[];
+  for(const m of [...(a||[]),...(b||[])]){ if(!m||typeof m!=='object') continue; const k=rptId(m); if(seen.has(k)) continue; seen.add(k); out.push(m); }
+  out.sort((x,y)=>(y.t||0)-(x.t||0)); const cap=MAIL_CAP[kind]||40; if(out.length>cap) out.length=cap; return out; }
+/* the account's stored reports are read and merged into the tabs before anything is written back */
+function rptSync(){ if(!RPT.ok) return Promise.resolve(false);
+  const key=rptKey(), g=G; if(rptUsable()) return Promise.resolve(true);
+  if(RPT.loading&&RPT.loading.key===key&&RPT.loading.g===g) return RPT.loading.p;
+  RPT.ready=false; RPT.key=key;
+  const p=_rptIdb('readonly',st=>st.get(key)).then(rec=>{ if(RPT.key!==key||G!==g) return false;
+    ensureMail(); rec=rec||{}; RPT.g=G;
+    RPT_TABS.forEach(k=>{ G.mail[k]=rptMergeTab(k,G.mail[k],rec[k]); });
+    RPT.sky=(rec.sky&&typeof rec.sky==='object')?{fights:rec.sky.fights||{},logs:rec.sky.logs||{}}:{fights:{},logs:{}};
+    RPT.ready=true; RPT.loading=null; try{ updateMailBadges(); if(typeof state!=='undefined'&&state==='mail'&&typeof renderMail==='function') renderMail(); }catch(e){}
+    return rptFlush().then(()=>{ try{ saveGLocalOnly(); }catch(e){} return true; }); })
+    .catch(()=>{ RPT.ok=false; RPT.loading=null; return false; });   // no IndexedDB here: the old way (tabs in the save)
+  RPT.loading={key,g,p}; return p; }
+function rptSave(){ if(!RPT.ok) return; if(RPT.timer) return; RPT.timer=setTimeout(()=>{ RPT.timer=null; rptFlush(); },300); }
+/* writes the tabs; resolves {ok:true} once IndexedDB has them, then tells the server what this device now holds */
+function rptFlush(){ if(!RPT.ok) return Promise.resolve({ok:false});
+  if(!rptUsable()) return rptSync().then(r=>({ok:!!r&&rptUsable()}));
+  ensureMail(); const key=RPT.key, rec={v:1,t:Date.now(),sky:RPT.sky};
+  RPT_TABS.forEach(k=>{ rec[k]=G.mail[k]; });
+  return _rptIdb('readwrite',st=>st.put(rec,key)).then(()=>{ rptAckSend(); return {ok:true}; }).catch(()=>({ok:false})); }
+/* the device holds these now: war mail by server id, settled World Map marches by march id */
+function rptCollected(ids,marchIds){ (ids||[]).forEach(x=>x&&RPT.acks.add(String(x))); (marchIds||[]).forEach(x=>x&&RPT.marchAcks.add(String(x)));
+  if(!rptUsable()) return Promise.resolve({ok:false}); return rptFlush(); }
+function rptAckSend(){ if(!(ACC&&ACC.token)||(!RPT.acks.size&&!RPT.marchAcks.size)) return;
+  const ids=[...RPT.acks].slice(0,200), marchIds=[...RPT.marchAcks].slice(0,200), token=ACC.token;
+  api('/api/pvp/reports-ack','POST',{ids,marchIds}).then(d=>{ if(d&&d.ok&&ACC.token===token){ ids.forEach(x=>RPT.acks.delete(x)); marchIds.forEach(x=>RPT.marchAcks.delete(x)); } }).catch(()=>{}); }
+/* the save as stored (this device's localStorage and the cloud): without the report tabs once this device's store holds them */
+function gSaveJSON(){ if(!rptUsable()||!G.mail||typeof G.mail!=='object') return JSON.stringify(G);
+  const keep={}; RPT_TABS.forEach(k=>{ keep[k]=G.mail[k]; G.mail[k]=[]; });
+  try{ return JSON.stringify(G); } finally { RPT_TABS.forEach(k=>{ G.mail[k]=keep[k]; }); } }
+/* Skyfall: a watched fight and the war's march list are kept on this device (newest RPT_SKY_KEEP fights, the last RPT_SKY_LOGS wars) */
+function rptSkyFightKey(mid,n){ return String(mid||'')+':'+(n|0); }
+function rptSkyFightPut(mid,n,q){ if(!RPT.ok||!mid||!q) return; const F=RPT.sky.fights; F[rptSkyFightKey(mid,n)]=Object.assign({},q,{_t:Date.now()});
+  const ks=Object.keys(F); if(ks.length>RPT_SKY_KEEP) ks.sort((a,b)=>(F[a]._t||0)-(F[b]._t||0)).slice(0,ks.length-RPT_SKY_KEEP).forEach(k=>{ delete F[k]; });
+  if(rptUsable()) rptSave(); }
+function rptSkyFightGet(mid,n){ const q=RPT.sky.fights[rptSkyFightKey(mid,n)]; return q||null; }
+function rptSkyLogPut(mid,log){ if(!RPT.ok||!mid||!Array.isArray(log)||!log.length) return; const L=RPT.sky.logs, cur=L[mid];
+  if(cur&&Array.isArray(cur.log)&&cur.log.length>=log.length) return;
+  L[mid]={log:log.slice(),_t:Date.now()}; const ks=Object.keys(L);
+  if(ks.length>RPT_SKY_LOGS) ks.sort((a,b)=>(L[a]._t||0)-(L[b]._t||0)).slice(0,ks.length-RPT_SKY_LOGS).forEach(k=>{ delete L[k]; });
+  if(rptUsable()) rptSave(); }
+function rptSkyLogGet(mid){ const e=mid&&RPT.sky.logs[mid]; return (e&&Array.isArray(e.log))?e.log.slice():[]; }
+/* ==== v1515 (end) ==== */
 function mailUnread(kind){ ensureMail(); const list=kind?(G.mail[kind]||[]):MAIL_KINDS.reduce((a,k)=>a.concat(G.mail[k]||[]),[]); return list.filter(x=>!x.read).length; }
 /* v1384 COMPENSATION from the team: the server's list (ledger view 'comps') shows at the top of the Inbox with its rewards and a Claim button;
    claimed ones say Claimed until they expire; the Mail badge counts the unclaimed ones. The claim is the server's (/api/comp/claim). */
@@ -33248,7 +33315,7 @@ function resolveMarch(m){
       const mail=addSiegeResultMail({siteName:r.siteName||m.tName,siteId:r.siteId||m.siteId,
         defenders,won,seized,note,noteReasons,garrisoned,lines,cap,holder},replay,m.serverCityId);
       marchReport('{i:s:attack} '+ewT(r.won?'march.victory_at':'march.defeat_at',{name:mail.from}),mail.body);
-      updateMailBadges(); saveG(); siegeRefresh();
+      updateMailBadges(); saveG(); rptCollected([],[m.serverCityId]); siegeRefresh();   /* v1515 */
     }).catch(()=>{ m.resolving=false; m.resolvingAt=0; m.arrive=Date.now()+5000; saveG(); });
     return false; }
   if(m.ctype==='mine'){   // mining = fight the mine's 5 monster guardians on full auto; win → haul the resources
@@ -33288,7 +33355,7 @@ function resolveMarch(m){
           addMineResultMail(m.res,'held',replay,0,'',m.mineLevel||1);
           marchReport('{i:u:mode-mine} '+ewT('mine.failed'),ewT('mine.held_heal',{hut:ewT('bld.witches_hut')}));
         }
-        updateMailBadges(); updateHubChrome(); saveG();
+        updateMailBadges(); updateHubChrome(); saveG(); rptCollected([],[m.serverMineId]);   /* v1515: the report is on this device */
       }).catch(()=>{ m.resolving=false; m.resolvingAt=0; m.arrive=Date.now()+5000; saveG(); });
       return false;
     }
@@ -33387,7 +33454,7 @@ function resolveMarch(m){
       const mail=hasWarMail(m.serverCityId)?pvpReportMail(report):addOutgoingRaidMail(report);
       const title='{i:s:attack} '+ewT(r.won?'march.victory_at':'march.defeat_at',{name:m.tName});
       marchReport(title,mail.body,r.won?castleVictoryBanner(m.tName,r.loot):undefined);
-      updateMailBadges(); ledgerSync&&ledgerSync(); saveG();
+      updateMailBadges(); ledgerSync&&ledgerSync(); saveG(); rptCollected([],[m.serverCityId]);   /* v1515 */
     }).catch(()=>{ m.resolving=false; m.resolvingAt=0; m.arrive=Date.now()+5000; saveG(); });
     return false;
   }
@@ -33508,6 +33575,9 @@ function pollPvpReports(){ if(!ACC.token||!online())return;
     { const ks=Object.keys(G.pvpSeen); if(ks.length>300) ks.sort((x,y)=>G.pvpSeen[x]-G.pvpSeen[y]).slice(0,ks.length-300).forEach(k=>{ delete G.pvpSeen[k]; }); }
     saveG();
     const ids=d.reports.map(r=>r.id).filter(Boolean);
+    /* v1515: the ack waits for THIS DEVICE's report store to hold them (the cloud save no longer carries the report tabs); a device
+       without IndexedDB keeps the v1213 way below */
+    if(ids.length&&typeof rptUsable==='function'&&rptUsable()){ rptCollected(ids,[]); return; }
     if(ids.length) Promise.resolve(typeof pushSave==='function'?pushSave():null).then(sv=>{ if(sv&&sv.ok&&ACC.token===token&&ACC.id===who)return api('/api/pvp/reports-ack','POST',{ids}); }).catch(()=>{});
   }).catch(()=>{});
 }

@@ -4178,19 +4178,17 @@ function warSummaryOf(m){ const L=(m&&m.eventLog)||[], fell=L.filter(e=>e&&(e.e=
    FIGHT RULE: nothing here decides anything; the record is written after the march has been settled.
    BOUNDED: at most SKY_FIGHTS_MAX per war (a fight kills a line, so a war has fewer fights than lines - 2 x 60 players x 7
    lines tops out near 840; past the cap rows stop being kept, the war itself is unaffected), about 0.4 KB each. Old wars go:
-   a match whose reports have come down (resultsUntil) drops its fights, and the whole tournament is let go weekly (v799).
+   a match drops its fights 4 h after the last fight of its round (v1515, Phil 10 Dec; was: when its reports came down at resultsUntil), and the whole tournament is let go weekly (v799).
    It lives on the match in DB.tournaments, so it is saved, survives a restart and is in every backup. */
 const SKY_FIGHTS_MAX=Math.max(50,+(process.env.SKY_FIGHTS_MAX||900));
 function warHpIn(st){ return (st||[]).map(x=>({hp:Math.max(0,Math.round(+(x&&x.hp)||0)),energy:Math.max(0,Math.round(+(x&&x.energy)||0))})); }
 function warHpPct(state){ let hp=0,max=0; for(const x of (state||[])){ max+=Math.max(0,+x.maxHp||0); if(x.alive!==false) hp+=Math.max(0,+x.hp||0); } return Math.round(100*hp/Math.max(1,max)); }
-function warPruneFights(t,keep){ try{ const now=warNow();
-    for(const id of Object.keys((t&&t.matches)||{})){ const m2=t.matches[id]; if(!m2||m2===keep||!m2.fights) continue;
-      const until=((t.schedule||[])[m2.roundIndex|0]||{}).resultsUntil||0;
-      if(m2.state==='finished' && until && now>=until){ delete m2.fights; } } }catch(e){} }
+/* v1515: warPruneFights moved to the REPORTS block (Skyfall: 4 h after the round's last fight, Phil 10 Dec; was resultsUntil) */
 function warRecordFight(t,m,rec){ if(!m) return null;
   m.fights=m.fights||[]; m.fightN=(m.fightN|0)+1;
   const e=Object.assign({n:m.fightN, t:warNow()}, rec);
   if(m.fights.length<SKY_FIGHTS_MAX) m.fights.push(e);
+  m.lastFightAt=e.t;   // v1515: the Skyfall 4 h report clock runs from the round's last fight
   warPruneFights(t,m);
   return e; }
 function warDefIndex(m){ const ix=new Map();
@@ -4231,7 +4229,7 @@ function warMatchView(t,m,meGid,meId){
     resultsUntil:((t.schedule[m.roundIndex]||{}).resultsUntil)||0,
     nextPrepOpensAt:((t.schedule[(m.roundIndex|0)+1]||{}).planningOpensAt)||((t.schedule[m.roundIndex]||{}).resultsUntil)||0,
     you:warSideView(m,meGid,false,meId), foe:preReveal?null:warSideView(m, Object.keys(m.sides).find(g=>g!==meGid)),
-    lanes:WAR_LANES, version:m.version, eventLog:(m.eventLog||[]).slice(-30), summary:warSummaryOf(m),
+    lanes:WAR_LANES, version:m.version, eventLog:(m.eventLog||[]).slice(-30), summary:warSummaryOf(m), ...(m.fightsExpiredAt?{fightsExpiredAt:m.fightsExpiredAt}:{}),   /* v1515: the server's copy of the fights is gone (the device may hold them) */
     log:(preReveal||m.state==='planning')?[]:warFightLogView(m,meGid,meId) };   /* v1458: the real fights, played on the board */
   /* v770 (Phil: "still cannot place my lines in a tower") - YOUR OWN LINES, wherever they are.
      Built from the ENTRANT - the registered lines the lock will hydrate - rather than from what
@@ -4296,7 +4294,7 @@ const SPIKE_MS   = 60000;           // …inside one minute → report it
 const SEED_REPORT_GEMS = 20000;     // an account whose FIRST ledger is seeded above this is reported
 const REPORTS_KEEP = 500;
 const GEM_LOG_KEEP = 400;           // per-account gem-gain history the weekly audit reads
-const RESOURCE_LOG_KEEP = 2000;
+const RESOURCE_LOG_KEEP = 200;   // v1515 (Phil 10 Dec): was 2000. Read only by the 60 s spike window below (the day alarm keeps its own total in gainDay)
 const RESOURCE_ALARMS = Object.freeze({
   gems: {window:2000, day:20000}, gold: {window:5000000, day:50000000},
   frags: {window:300, day:1500}, stamina: {window:300, day:1500},
@@ -4330,6 +4328,78 @@ function feedbackIsAuto(f){ return !!f&&(f.kind==='cheat'||f.kind==='desync'); }
 /* v1455 lockdown (mail-quests-tutorial-feedback "No lost reports"): undelivered war reports kept per player until the game collects them
    (was 20 - 23 declarations on a player who was away lost the first 3). Display only: no reward rides on a report. */
 const PVP_MAIL_KEEP=200;
+/* ==== v1515 REPORTS LIVE ON THE DEVICE (begin) ====
+   Phil 10 Dec 2026: "The only issues for holding should be arena top picks and skyfall reports. The rest shouldn't last more than an
+   hour before its left in the players reports" + "Battle reports should be primarily client host after hour" (his 6 Oct rule, v1042:
+   "one hour, with a copy of the report living in the players war inbox up to 50 mails total").
+   EVERY battle / war report except the Arena top picks + defence records (untouched) and Skyfall (its own 4 h rule below):
+   - war mail (u.pvpMail): the server keeps a report until BOTH the player's device has collected it (/api/pvp/reports-ack - the
+     game acks only after the report is written into the device's report store) AND REPORT_SERVER_MS has passed since it was made.
+     A report nobody collected (an offline defender) stays until it is fetched (PVP_MAIL_KEEP still caps the list). The ack used to
+     delete at once; it now stamps ackAt and the sweep drops the report an hour after it was made. 'skyfall-season' mail (a season
+     result notice) is unchanged: dropped at the ack, as before.
+   - settled World Map marches (city attack, siege, mine, Embassy): the march itself is still held MARCH_KEEP_MS (2 days) - it is the
+     record that stops a late retry paying twice - but once its report is collected and an hour old, its receipt loses the fight
+     (replay / log / battle / mine guards) and keeps only the small result. A late retry still meets the settled march and gets
+     that small receipt: nothing is paid twice.
+   - DB.watch (Watch Tower activity, shown only while < 10 min old): an entry over an hour old is let go.
+   Shared replays (📤 Share) carry the whole fight inside the chat message, so they never needed the server copy.
+   Ember's feedback / cheat queue (DB.feedback, DB.reports) and the 1 h request receipts are not touched. */
+const REPORT_SERVER_MS=3600000;
+/* Phil 10 Dec 13:4x: "Sky fall should essentially have fully watchable reports until basically 4 hours after the last fight finished" */
+const SKY_REPORT_MS=4*3600000;
+const REPORT_SWEEP_MS=Math.max(5000,+(process.env.REPORT_SWEEP_MS||300000));
+function pvpMailPrune(u,now){ if(!u||!Array.isArray(u.pvpMail)||!u.pvpMail.length) return false;
+  const before=u.pvpMail.length;
+  u.pvpMail=u.pvpMail.filter(r=>!(r&&r.ackAt&&now-(+r.t||+r.ackAt||0)>REPORT_SERVER_MS));
+  return u.pvpMail.length!==before; }
+const REPORT_HEAVY_KEYS=['replay','log','battle'];
+function marchReceiptSlim(m,now){
+  if(!m||!m.resolved||!m.reportAckAt||!m.receipt||typeof m.receipt!=='object'||m.receipt.slim) return false;
+  if(now-(+m.resolvedAt||0)<=REPORT_SERVER_MS) return false;
+  const r=Object.assign({},m.receipt);
+  for(const k of REPORT_HEAVY_KEYS) delete r[k];
+  if(Array.isArray(r.garrison)) delete r.garrison;   // a mine receipt's guards (a siege receipt's `garrisoned` flag stays)
+  r.slim=true; m.receipt=r; return true; }
+function reportsSweepUser(u,now){ if(!u) return false; let ch=pvpMailPrune(u,now);
+  for(const list of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(list)) for(const m of list) if(marchReceiptSlim(m,now)) ch=true;
+  return ch; }
+/* The device says it holds these reports: war mail by id, settled marches by id. */
+function reportsAck(u,ids,marchIds,now){ if(!u) return 0; let n=0;
+  const idSet=new Set((ids||[]).map(String)), mSet=new Set((marchIds||[]).map(String));
+  if(Array.isArray(u.pvpMail)&&idSet.size){
+    u.pvpMail=u.pvpMail.filter(r=>{ if(!r||!idSet.has(String(r.id))) return true; n++;
+      if(r.kind==='skyfall-season') return false;   // unchanged: the season notice goes at the ack
+      if(!r.ackAt) r.ackAt=now; if(r.marchId) mSet.add(String(r.marchId)); return true; }); }
+  for(const list of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(list)) for(const m of list)
+    if(m&&m.resolved&&mSet.has(String(m.id))&&!m.reportAckAt){ m.reportAckAt=now; n++; }
+  reportsSweepUser(u,now);
+  return n; }
+/* Skyfall: a round's fights (Watch + the board's march list) stay until SKY_REPORT_MS after the LAST fight of that round - every
+   match of the round finished. Results are not here: standings, rewards, champions and DB.tournaments.history never read m.fights. */
+function warRoundLastFightAt(t,ri){ let last=0, any=false;
+  for(const m of Object.values((t&&t.matches)||{})){ if(!m||(m.roundIndex|0)!==ri) continue; any=true;
+    if(m.state!=='finished') return 0;
+    const F=Array.isArray(m.fights)?m.fights:[];
+    last=Math.max(last,+m.lastFightAt||0,F.length?(+F[F.length-1].t||0):0); }
+  return any?last:0; }
+function warPruneFights(t,keep,now){ let ch=false; try{ now=now||warNow();
+    for(const id of Object.keys((t&&t.matches)||{})){ const m2=t.matches[id]; if(!m2||m2===keep||!m2.fights) continue;
+      if(m2.state!=='finished') continue;
+      const last=warRoundLastFightAt(t,m2.roundIndex|0);
+      if(last&&now>=last+SKY_REPORT_MS){ delete m2.fights; m2.fightsExpiredAt=now; ch=true; } } }catch(e){} return ch; }
+function watchPrune(now){ let ch=false; if(!DB.watch||typeof DB.watch!=='object') return false;
+  for(const k of Object.keys(DB.watch)){ const w=DB.watch[k]; if(!w||now-(+w.t||0)>REPORT_SERVER_MS){ delete DB.watch[k]; typeof _dpk==='function'&&_dpk('watch',k); ch=true; } }
+  return ch; }
+function reportsSweepAll(now){ now=now||Date.now();
+  if(_worldSettlementPlanning||PG_BOOT_PENDING) return {users:0};
+  const ids=[]; for(const u of Object.values(DB.users||{})) if(reportsSweepUser(u,now)) ids.push(u.id);
+  const pieces=[];
+  if(watchPrune(now)) pieces.push('watch');
+  const t=DB.tournaments&&DB.tournaments.current; if(t&&warPruneFights(t,null,warNow())){ typeof _dp==='function'&&_dp('tournaments'); pieces.push('tournaments'); }
+  if(ids.length||pieces.length) writeDB(ids,pieces);
+  return {users:ids.length,pieces}; }
+/* ==== v1515 REPORTS LIVE ON THE DEVICE (end) ==== */
 const FEEDBACK_KEEP=5000;   /* v1010 (re-audit Account N9): the inbox was unbounded (only received items older than 30 days were pruned) */
 function feedbackAppend(item){
   const DB=worldPlanningDB();
@@ -12857,11 +12927,16 @@ async function api(req,res,url){
     if(rateLimited(req,'pvpReports:'+me.id,Math.round(60*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #1) */
     const _noId=(me.pvpMail||[]).some(r=>!r.id);
     me.pvpMail=(me.pvpMail||[]).map(r=>r.id?r:Object.assign({id:uid()},r));
-    if(_noId) writeDB([me.id]); return send(res,200,{reports:me.pvpMail}); }   /* v1083: saves only when an old report got its id */
+    const _swept=reportsSweepUser(me,Date.now());   /* v1515: collected reports over an hour old go */
+    if(_noId||_swept) writeDB([me.id]);   /* v1083: saves only when an old report got its id (v1515: or the sweep dropped one) */
+    return send(res,200,{reports:me.pvpMail.filter(r=>!r.ackAt)}); }   /* v1515: only what this player's device has not collected yet */
   if(p==='/api/pvp/reports-ack' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
-    const b2=await body(req); const ids=new Set(Array.isArray(b2.ids)?b2.ids.map(String):[]);
-    me.pvpMail=(me.pvpMail||[]).filter(r=>!ids.has(String(r.id)));
-    writeDB([me.id]);   /* v1124: this player's mail */ return send(res,200,{ok:true, remaining:(me.pvpMail||[]).length}); }
+    /* v1515: the device has stored these (ids = war mail, marchIds = settled World Map marches it made a report from). The server keeps
+       its copy until the report is an hour old (REPORT_SERVER_MS), then the sweep drops it - see the REPORTS block */
+    const b2=await body(req);
+    const ids=Array.isArray(b2.ids)?b2.ids.slice(0,PVP_MAIL_KEEP).map(String):[], marchIds=Array.isArray(b2.marchIds)?b2.marchIds.slice(0,200).map(String):[];
+    reportsAck(me,ids,marchIds,Date.now());
+    writeDB([me.id]);   /* v1124: this player's mail */ return send(res,200,{ok:true, remaining:(me.pvpMail||[]).filter(r=>!r.ackAt).length}); }
 
   // ---- WORLD MAP: every registered player's castle (server-assigned position).
   //      The client shows these as REAL cities and fills the rest of each region with NPC bots. ----
@@ -15021,7 +15096,8 @@ setInterval(rallyTick,250).unref();
 setInterval(arrivalTick,ARRIVAL_TICK_MS).unref();   /* v1514: every landed World Map attack, settled in arrival order */
 setInterval(seasonRewardTick,2000).unref();
 setInterval(cityPayTick,5000).unref();
-setInterval(defendArrivalSweep,2000).unref();   /* v1513: castle defender lines are decided on arrival (10 max) */
+setInterval(defendArrivalSweep,2000).unref();
+setInterval(()=>{ try{ if(_booted) reportsSweepAll(Date.now()); }catch(e){ console.error('report sweep:',e.message); } },REPORT_SWEEP_MS).unref();   /* v1515: reports past their server time (REPORTS block) */   /* v1513: castle defender lines are decided on arrival (10 max) */
 let _worldTreeTicking=false;
 setInterval(()=>{if(!WORLD_TREE_CONTROL_ENABLED||!DB.worldTreeControl||_worldTreeTicking)return;_worldTreeTicking=true;
   simRunLive(()=>_reqCtx.run({},()=>worldTreeRun(null,'tick',{})),'worldtree').then(out=>{if(out&&out.busy)LIVE_STATS.tickBusy=(LIVE_STATS.tickBusy|0)+1;},e=>console.error('World Tree tick:',e.message)).finally(()=>{_worldTreeTicking=false;});},1000).unref();

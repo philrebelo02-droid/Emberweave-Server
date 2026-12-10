@@ -35,15 +35,17 @@ ok(/async function skySimReplay\(r, opts\)/.test(H)&&/if\(REAL && !skyRealUnseen
   let clock=1000;
   const ctx={ process:{env:{SKY_FIGHTS_MAX:'60'}}, warNow:()=>clock, Math, Object };
   vm.createContext(ctx);
-  vm.runInContext('const SKY_FIGHTS_MAX=Math.max(50,+(process.env.SKY_FIGHTS_MAX||900));\n'+pick('warPruneFights')+'\n'+pick('warRecordFight')+'\nthis.R=warRecordFight;this.P=warPruneFights;',ctx);
+  vm.runInContext('const SKY_FIGHTS_MAX=Math.max(50,+(process.env.SKY_FIGHTS_MAX||900)), SKY_REPORT_MS=4*3600000;\n'+pick('warRoundLastFightAt')+'\n'+pick('warPruneFights')+'\n'+pick('warRecordFight')+'\nthis.R=warRecordFight;this.P=warPruneFights;',ctx);
   const t={ schedule:[{resultsUntil:5000},{resultsUntil:9000}], matches:{} };
-  const old={ id:'m0', roundIndex:0, state:'finished', fights:[{n:1}] }, cur={ id:'m1', roundIndex:1, state:'live' };
+  const old={ id:'m0', roundIndex:0, state:'finished', fights:[{n:1,t:1000}], lastFightAt:1000 }, cur={ id:'m1', roundIndex:1, state:'live' };
   t.matches.m0=old; t.matches.m1=cur;
   for(let i=0;i<75;i++) ctx.R(t,cur,{lane:i%5});
   ok(cur.fights.length===60 && cur.fightN===75,'a war keeps at most SKY_FIGHTS_MAX fights (60 of 75 here) and still counts them');
   ok(Array.isArray(old.fights),'a finished war keeps its fights while its reports stand');
-  clock=6000; ctx.R(t,cur,{lane:0});
-  ok(!('fights' in old),'a finished war drops its fights once its reports come down (resultsUntil)');
+  clock=1000+4*3600000-60000; ctx.R(t,cur,{lane:0});
+  ok(Array.isArray(old.fights),'v1515: 3 h 59 min after its round\'s last fight a finished war still keeps its fights');
+  clock=1000+4*3600000+60000; ctx.R(t,cur,{lane:0});
+  ok(!('fights' in old),'v1515 (Phil 10 Dec): a finished war drops its fights 4 h after its round\'s last fight (was: when its reports came down)');
   ok(Array.isArray(cur.fights),'the war being fought keeps its own'); }
 
 /* ---- 2b. unit: the client's real-war cursors, run from the page's own source ---- */
