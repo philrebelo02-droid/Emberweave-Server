@@ -4,7 +4,8 @@
 //     in 2 slots at Grey / Green / Green +1 and 1 slot Blue..Orange: 2 x (5.9+7+7.5) + (8.6+...+36.7) = 300. Checked on a LIVE server:
 //     a real tank's board at ascension 16 is recomputed at boot from its real path (migrateGlyphDefenseAv2) and read back;
 //   equipment 300 (15%): the Tank helms (E09 / E10, Green) and armors (E26 / E27, Blue +2): best helm + best armor at max Temper
-//     (x1.75) and max Resonance (x1.10) = (48 + 107.8) x 1.925 = 299.9 -> 300;
+//     (x1.75) and max Resonance (x1.10) = (48 + 107.8) x 1.925 = 299.9 -> 300; since v1514 22a-flat the same 300 comes as
+//     FLAT grants: E09 48 + 36 Temper + 8.4 growth, E26 107.8 + 80.85 Temper + 18.87 growth = 300;
 //   prayer 200 (10%): the Temple "Armor, Magic resist & Defense" bar, 1 Defense a step, 200 steps.
 // Runs the REAL server functions (glyphFlatStats, gearHeroFlats + gearTT + gearResonanceRank from server.js in a vm, TempleOfAsh
 // heroBonuses + TempleEffects.coreRatings), the combat core and the client makeUnit (spec path): each source hits its share exactly,
@@ -26,8 +27,11 @@ function serverFns(srv, glyphRaw, gearCat) {
   const byId = {}; for (const d of glyphRaw) { byId[d.id] = d; d.stats = d.passiveStats.split(';').map(s => s.trim()).filter(Boolean).map(s => {
     const m = /^(.+?)\s*\+([\d.]+)(%?)$/.exec(s); return { stat: m[1], val: +m[2], pct: m[3] === '%' }; }); }
   gearCat.byId = {}; for (const d of gearCat.items) gearCat.byId[d.id] = d;
-  const ctx = vm.createContext({ Math, GLYPHS: { byId, raw: glyphRaw }, GEARCAT: gearCat });
-  vm.runInContext(['glyphFlatStats', 'gearTT', 'gearResonanceRank', 'gearHeroFlats'].map(fn).join('\n') + '\n;this.out={glyphFlatStats,gearHeroFlats};', ctx);
+  /* v1514 22a-flat (Phil 10 Dec: "equipment temper should be flat"): gearHeroFlats adds Temper, item growth and Resonance as FLAT grants
+     through these helpers - carried along when the source has them (the v1122 control does not) */
+  const flatHelpers = ['gearOffenceSplit', 'gearTemperFlat', 'gearResonanceFlat', 'gearItemGrowth'].filter(n => srv.includes('function ' + n + '('));
+  const ctx = vm.createContext({ Math, Object, GLYPHS: { byId, raw: glyphRaw }, GEARCAT: gearCat, SIM: require('../server/sim.js') });
+  vm.runInContext(['glyphFlatStats', 'gearTT', 'gearResonanceRank', ...flatHelpers, 'gearHeroFlats'].map(fn).join('\n') + '\n;this.out={glyphFlatStats,gearHeroFlats};', ctx);
   const ov = srv.slice(srv.indexOf('const GLYPH_ROLE_OVERRIDES='), srv.indexOf('};', srv.indexOf('const GLYPH_ROLE_OVERRIDES=')) + 2);
   const fams = srv.slice(srv.indexOf('const GLYPH_SLOT_FAMILIES='), srv.indexOf('};', srv.indexOf('const GLYPH_SLOT_FAMILIES=')) + 2);
   vm.runInContext(fams.replace('const ', 'this.') + '\n' + ov.replace('const ', 'this.'), ctx);
