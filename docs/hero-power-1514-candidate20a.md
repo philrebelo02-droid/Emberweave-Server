@@ -1,6 +1,6 @@
 # Candidate 20a · review-only Heroes balance
 
-20a passes the current two-seed-set balance guard relative to the live baseline. This is the validated fallback while the Attack-only share alternatives are still being measured. Do not deploy without Phil’s approval. No personal Mythical effect or affinity change is present.
+20a passes the current two-seed-set tank guard relative to the live baseline, but it is **not a release candidate**. The broader registered CPU suite exposed a Vault 95 regression. Keep this as a measured trade-off, not a fallback to ship. Do not deploy without Phil’s approval. No personal Mythical effect or affinity change is present.
 
 ## Progression shares
 
@@ -35,3 +35,7 @@ All 61 roster fixtures preserve live-version total card power, Equipment margina
 Class scale for the new late Temper offense only: Tank 0.20, Assassin 0.25, Support 0.50, Mage 0.05, Marksman 1.0. Mage protective Defense becomes 0.25 times the Temper quality-weighted level and the new Mage protective HP is removed. All legacy earned item amounts remain. Late Resonance offense and all Marksman protection remain. Level offensive growth is ×1.08 for the existing configured hero branches, excluding custom growth and monsters. Academy Attack and Ability bases go from 0.858 to 0.95; other tracks are unchanged.
 
 Source runs are in the scratch results-20a directory and followup-20a-full-guard.json. See hero-power-1514-followup-1210.md for the diagnosis and hero-power-1514-mythical-affinity-review.md for separate Mythical analysis.
+
+## Supplemental Vault regression
+
+Exact commit 7ea504cdc in the registered CPU run failed the 20-boss enrage fight check at Vault 95. The headless probe on the same fixed team and seed confirms the mechanism: on authored health, 14d won and fired Asterion’s 50% ward, while 20a fired it but lost. At twice authored boss health (the existing test stress multiplier), 14d reached 36.28% and fired, while 20a reached only 70.07% before the team died. The ward itself remains unchanged. The test and seed were not weakened. The Attack-only 20c overlay reaches the ward and wins at both authored and doubled health; its complete release review still requires the independent tank trials and exact-commit CPU suite.
