@@ -27,7 +27,8 @@ function controlStore() {
 }
 
 // the io worker has no checkpoint under way and nothing left to unlink - the test reads the files (tools stop the game first)
-async function idle(st) { for (let i = 0; i < 200; i++) { st.flush(); const j = st.stats.io.journal || {}; if (!j.ckptActive && !j.lazy) return; await R.sleep(50); } }
+// (a checkpoint is started by the worker AFTER it answers a save, so one quiet answer is not enough: two in a row, 50 ms apart; up to 60 s on a loaded host - it gave up after 10 s before)
+async function idle(st) { let calm = 0; for (let i = 0; i < 1200; i++) { st.flush(); const j = st.stats.io.journal || {}; if (!j.ckptActive && !j.lazy) { if (++calm >= 2) return; } else calm = 0; await R.sleep(50); } }
 async function unit(mode) {
   process.env.DB_STORE_CKPT_BYTES = '20000';   // small checkpoints (read when the store starts its journal)
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-journal-')), file = path.join(temp, 'db.json');
@@ -75,9 +76,15 @@ async function unit(mode) {
   const st2 = WS.create(file, { split: true, journal: true, io: mode }), d2 = st2.load(); d2.users.u9.gold = 99;
   if (mode === 'sync') st2.write(d2, ['u9']); else { await st2.writeAsync(d2, ['u9']); await idle(st2); }
   R.ok(WS.readWorld(file).users.u9.gold === 99 && st2.stats.io.journal.truncated === 1, m + 'the next server cuts the torn line off before it appends; its append reads back');
-  fs.writeFileSync(path.join(st.dir, 'j-999999.log'), ''); fs.writeFileSync(path.join(st.dir, '7-999999.json'), '{}');
-  const st3 = WS.create(file, { split: true, journal: true }); st3.load();
-  R.ok(st3.sweepOrphans() === 2 && orphans(file).length === 0, m + 'a journal and a base file no manifest names are swept at boot');
+  /* a boot sweeps before its first save starts the io worker's journal (world-store jinitOp), so no checkpoint of its own can be writing then;
+     here st2's worker is still alive - stop it first, as a restart would (a checkpoint it was in the middle of leaves files no manifest names:
+     the sweep removes those too, which is what a boot after a crash must do) */
+  if (st2.io && st2.io().close) st2.io().close();
+  const planted = ['j-999999.log', '7-999999.json'];
+  fs.writeFileSync(path.join(st.dir, planted[0]), ''); fs.writeFileSync(path.join(st.dir, planted[1]), '{}');
+  const st3 = WS.create(file, { split: true, journal: true }); st3.load(); const swept = st3.sweepOrphans();
+  R.ok(swept >= 2 && !planted.some(f => fs.existsSync(path.join(st.dir, f))) && orphans(file).length === 0 && WS.readWorld(file).users.u9.gold === 99,
+    m + 'a journal and a base file no manifest names are swept at boot (' + swept + ' swept, ' + orphans(file).length + ' left; the world still reads)');
   WS.writeWorld(file, Object.assign(WS.readWorld(file), { seeded: 'tool' }));
   R.ok(WS.layoutOf(file) === 'journal' && WS.readWorld(file).seeded === 'tool', m + 'writeWorld (setpass, restores) keeps the journal layout');
   let refused = null; try { controlStore().readWorld(file); } catch (e) { refused = e.code; }
