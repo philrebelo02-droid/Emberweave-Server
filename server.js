@@ -3590,17 +3590,26 @@ function witchView(u,now){
    known and falls back to the unit alone where it is not. */
 function heroPower(h){ return unitCardPower(h, h&&h.key); }
 const SKYFALL_CARD=Object.freeze({skyfall:true}), SKYFALL_GATE=Object.freeze({skyfall:true,noTalents:true});
-function buildRegisteredLines(u){
+/* v1517 (10 Dec 2026, 24 h test finding): the guild panel froze the server 3-4 s for a 30-member guild with full gear - the sort
+   below recomputed every hero's card power (gear maths included) n\u00b7log n times per member, and guildView built every line just to
+   count them. Each hero's power is now worked out ONCE per call (same numbers, same order), and opts.countOnly returns just the
+   number of lines without pricing any of them. */
+function buildRegisteredLines(u, opts){
+  const countOnly=!!(opts&&opts.countOnly);
   const save=parseSaveOf(u);
   const rled=ensureLedger(u);   // AUDIT v229 (P0): only heroes this member actually OWNS count toward war power
-  const mk=(heroes,i)=>({ memberId:u.id, line:i, name:u.name+' \u00b7 line '+(i+1),
+  const ledOK=!!(u&&u.led&&u.led.migratedAt);   /* what snapshotHeroFromServer needs to build any hero (ensureLedger above has already run) */
+  const pCard=new Map(), pGate=new Map();
+  const powCard=(k)=>{ if(!pCard.has(k)) pCard.set(k, heroCardPower(u,k,SKYFALL_CARD)); return pCard.get(k); };
+  const powGate=(k)=>{ if(!pGate.has(k)) pGate.set(k, heroCardPower(u,k,SKYFALL_GATE)); return pGate.get(k); };
+  const mk=(heroes,i)=>countOnly ? null : ({ memberId:u.id, line:i, name:u.name+' \u00b7 line '+(i+1),
     /* v785 - skill level is part of power now */
     /* v806 - a line is the sum of its heroes' CARDS */
-    heroes, power:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key,SKYFALL_CARD),0)),
+    heroes, power:Math.round(heroes.reduce((s,h)=>s+powCard(h&&h.key),0)),
     /* 14 Nov 2026 (WIRING/41d): the line FIGHTS with stat talents only (no mechanic talents in the line model), so every Skyfall decision
        made from a line's number - the Monday cut and seeding (seedPool), the tie-break, which line marches and which defender meets it -
        reads this talent-less sum. `power` stays the card sum the boards show. */
-    gatePower:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key,SKYFALL_GATE),0)) });
+    gatePower:Math.round(heroes.reduce((s,h)=>s+powGate(h&&h.key),0)) });
 
   /* v740 - THE MEMBER'S OWN CHOICE WINS, when they have made one. Re-checked against the ledger on
      every read rather than trusted from when it was saved, and a hero that somehow appears twice is
@@ -3615,17 +3624,18 @@ function buildRegisteredLines(u){
       const heroes=[];
       for(const k of line){
         if(!SIM.HERO_BASE[k] || !ownsHeroK(rled,k) || seen.has(k)) continue;
-        const h=snapshotHeroFromServer(u,k,save,SKYFALL_CARD); if(!h) continue;
+        const h=countOnly ? (ledOK ? {key:k} : null) : snapshotHeroFromServer(u,k,save,SKYFALL_CARD); if(!h) continue;   /* v1517: a count needs no snapshot - one is null only when the account has no migrated ledger */
         seen.add(k); heroes.push(h);
       }
       if(heroes.length===5) out.push(mk(heroes,out.length));
     }
-    if(out.length) return out;
+    if(out.length) return countOnly ? out.length : out;
   }
 
   /* no choice made (or none of it survives): the automatic deal, strongest first, five at a time */
+  if(countOnly) return ledOK ? Math.min(WAR_LINES_MAX, Math.floor(Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).length/5)) : 0;
   const all=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean);
-  all.sort((a,b)=>heroCardPower(u,b&&b.key,SKYFALL_GATE)-heroCardPower(u,a&&a.key,SKYFALL_GATE));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on */
+  all.sort((a,b)=>powGate(b&&b.key)-powGate(a&&a.key));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on. v1517: each power once per call */
   const out=[];
   for(let i=0; i+5<=all.length && out.length<WAR_LINES_MAX; i+=5) out.push(mk(all.slice(i,i+5), out.length));
   return out;
@@ -3644,7 +3654,7 @@ function warLinesView(u, editable, why){
   for(const L of lines) for(const h of L.heroes) onALine.add(h.key);
   const bench=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)&&!onALine.has(k))
     .map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean)
-    .sort((a,b)=>heroCardPower(u,b&&b.key,SKYFALL_CARD)-heroCardPower(u,a&&a.key,SKYFALL_CARD)).map(card);   /* v806 */
+    .map(h=>({h,p:heroCardPower(u,h&&h.key,SKYFALL_CARD)})).sort((x,y)=>y.p-x.p).map(o=>o.h).map(card);   /* v806; v1517: each power once, same order (stable sort) */
   return { ok:true, cap:WAR_LINES_MAX, chosen:!!(Array.isArray(u.warLines)&&u.warLines.length),
     owned:onALine.size+bench.length,
     lines:lines.map(L=>({ line:L.line|0, power:L.power, heroes:L.heroes.map(card) })),
@@ -4197,12 +4207,12 @@ function warSummaryOf(m){ const L=(m&&m.eventLog)||[], fell=L.filter(e=>e&&(e.e=
 const SKY_FIGHTS_MAX=Math.max(50,+(process.env.SKY_FIGHTS_MAX||900));
 function warHpIn(st){ return (st||[]).map(x=>({hp:Math.max(0,Math.round(+(x&&x.hp)||0)),energy:Math.max(0,Math.round(+(x&&x.energy)||0))})); }
 function warHpPct(state){ let hp=0,max=0; for(const x of (state||[])){ max+=Math.max(0,+x.maxHp||0); if(x.alive!==false) hp+=Math.max(0,+x.hp||0); } return Math.round(100*hp/Math.max(1,max)); }
-/* v1515: warPruneFights moved to the REPORTS block (Skyfall: 4 h after the round's last fight, Phil 10 Dec; was resultsUntil) */
+/* v1515: warPruneFights moved to the REPORTS block (Skyfall: 4 h after the tournament's last fight, Phil 10 Dec; was resultsUntil) */
 function warRecordFight(t,m,rec){ if(!m) return null;
   m.fights=m.fights||[]; m.fightN=(m.fightN|0)+1;
   const e=Object.assign({n:m.fightN, t:warNow()}, rec);
   if(m.fights.length<SKY_FIGHTS_MAX) m.fights.push(e);
-  m.lastFightAt=e.t;   // v1515: the Skyfall 4 h report clock runs from the round's last fight
+  m.lastFightAt=e.t;   // v1515: the Skyfall 4 h report clock runs from the tournament's last fight
   warPruneFights(t,m);
   return e; }
 function warDefIndex(m){ const ix=new Map();
@@ -4308,7 +4318,7 @@ const SPIKE_MS   = 60000;           // …inside one minute → report it
 const SEED_REPORT_GEMS = 20000;     // an account whose FIRST ledger is seeded above this is reported
 const REPORTS_KEEP = 500;
 const GEM_LOG_KEEP = 400;           // per-account gem-gain history the weekly audit reads
-const RESOURCE_LOG_KEEP = 200;   // v1515 (Phil 10 Dec): was 2000. Read only by the 60 s spike window below (the day alarm keeps its own total in gainDay)
+const RESOURCE_LOG_KEEP = 200;   // v1515 (Phil 10 Dec): was 2000. Read only by the 60 s spike window (the day alarm keeps its own total in gainDay); entries inside the window are never cut
 const RESOURCE_ALARMS = Object.freeze({
   gems: {window:2000, day:20000}, gold: {window:5000000, day:50000000},
   frags: {window:300, day:1500}, stamina: {window:300, day:1500},
@@ -4341,7 +4351,10 @@ function devReport(u, kind, amount, detail){
 function feedbackIsAuto(f){ return !!f&&(f.kind==='cheat'||f.kind==='desync'); }
 /* v1455 lockdown (mail-quests-tutorial-feedback "No lost reports"): undelivered war reports kept per player until the game collects them
    (was 20 - 23 declarations on a player who was away lost the first 3). Display only: no reward rides on a report. */
-const PVP_MAIL_KEEP=200;
+const PVP_MAIL_KEEP=100;   /* v1515 (Phil 10 Dec 15:2x: "Actually sorry let's make it 100" - each mail tab holds 100, rolling: the 101st
+   report removes only the single oldest; "Even if they are offline for days it should stay in their mail"). Was 200 (v1455). Every writer
+   pushes one and trims to the keep, so one in = one out. */
+const MAIL_TAB_KEEP=100;   // v1515: the same 100 for the War tab's march reports (castle attack / siege / Embassy) and the Mines tab's
 /* ==== v1515 REPORTS LIVE ON THE DEVICE (begin) ====
    Phil 10 Dec 2026: "The only issues for holding should be arena top picks and skyfall reports. The rest shouldn't last more than an
    hour before its left in the players reports" + "Battle reports should be primarily client host after hour" (his 6 Oct rule, v1042:
@@ -4349,35 +4362,52 @@ const PVP_MAIL_KEEP=200;
    EVERY battle / war report except the Arena top picks + defence records (untouched) and Skyfall (its own 4 h rule below):
    - war mail (u.pvpMail): the server keeps a report until BOTH the player's device has collected it (/api/pvp/reports-ack - the
      game acks only after the report is written into the device's report store) AND REPORT_SERVER_MS has passed since it was made.
-     A report nobody collected (an offline defender) stays until it is fetched (PVP_MAIL_KEEP still caps the list). The ack used to
+     A report nobody collected (an offline defender, away for days) stays until it is fetched; the only cap is the tab's rolling 100
+     (PVP_MAIL_KEEP: the 101st arrival removes the single oldest). The ack used to
      delete at once; it now stamps ackAt and the sweep drops the report an hour after it was made. 'skyfall-season' mail (a season
      result notice) is unchanged: dropped at the ack, as before.
    - settled World Map marches (city attack, siege, mine, Embassy): the march itself is still held MARCH_KEEP_MS (2 days) - it is the
      record that stops a late retry paying twice - but once its report is collected and an hour old, its receipt loses the fight
      (replay / log / battle / mine guards) and keeps only the small result. A late retry still meets the settled march and gets
-     that small receipt: nothing is paid twice.
+     that small receipt: nothing is paid twice. A march whose report is NOT collected is kept past the 2 days (its report is the
+     only copy - marchListTrim), up to the tab's rolling 100 (MAIL_TAB_KEEP per list: War = worldCityMarches, Mines =
+     worldMineMarches); past 100 the oldest uncollected report goes (its march keeps the small receipt while inside the 2 days).
+     Marches settled before this build (DB.reportsEpoch1515) were delivered the old way and keep the old 2-day rule.
+     Scouts: the server holds no scout report - a scout result is the answer to the device's own request (1 h request receipt).
    - DB.watch (Watch Tower activity, shown only while < 10 min old): an entry over an hour old is let go.
-   Shared replays (📤 Share) carry the whole fight inside the chat message, so they never needed the server copy.
+   Shared replays (the Share button) carry the whole fight inside the chat message, so they never needed the server copy.
    Ember's feedback / cheat queue (DB.feedback, DB.reports) and the 1 h request receipts are not touched. */
 const REPORT_SERVER_MS=3600000;
 /* Phil 10 Dec 13:4x: "Sky fall should essentially have fully watchable reports until basically 4 hours after the last fight finished" */
 const SKY_REPORT_MS=4*3600000;
-const REPORT_SWEEP_MS=Math.max(5000,+(process.env.REPORT_SWEEP_MS||300000));
+const REPORT_SWEEP_MS=Math.max(5000,+((typeof process!=="undefined"&&process.env.REPORT_SWEEP_MS)||300000));
 function pvpMailPrune(u,now){ if(!u||!Array.isArray(u.pvpMail)||!u.pvpMail.length) return false;
   const before=u.pvpMail.length;
   u.pvpMail=u.pvpMail.filter(r=>!(r&&r.ackAt&&now-(+r.t||+r.ackAt||0)>REPORT_SERVER_MS));
   return u.pvpMail.length!==before; }
 const REPORT_HEAVY_KEYS=['replay','log','battle'];
+function marchReceiptLite(rc){ const r=Object.assign({},rc);   // v1515 (NOT receiptSlim(key,resp) - that is the 1 h request-receipt shrinker)
+  for(const k of REPORT_HEAVY_KEYS) delete r[k];
+  if(Array.isArray(r.garrison)) delete r.garrison;   // a mine receipt's guards (a siege receipt's `garrisoned` flag stays)
+  r.slim=true; return r; }
 function marchReceiptSlim(m,now){
   if(!m||!m.resolved||!m.reportAckAt||!m.receipt||typeof m.receipt!=='object'||m.receipt.slim) return false;
   if(now-(+m.resolvedAt||0)<=REPORT_SERVER_MS) return false;
-  const r=Object.assign({},m.receipt);
-  for(const k of REPORT_HEAVY_KEYS) delete r[k];
-  if(Array.isArray(r.garrison)) delete r.garrison;   // a mine receipt's guards (a siege receipt's `garrisoned` flag stays)
-  r.slim=true; m.receipt=r; return true; }
+  m.receipt=marchReceiptLite(m.receipt); return true; }
+const MARCH_REPORT_KINDS=new Set([undefined,'','castle','embattack','siege','mine']);   // marches whose receipt is a tab report (not defend / garrison / rally / Embassy guard lines)
+/* a settled march whose report this player's device has not collected yet (settled under v1515) */
+function marchReportPending(m,mine){ return !!(m&&m.resolved&&!m.reportAckAt&&m.receipt&&typeof m.receipt==='object'&&!m.receipt.slim&&!m.receipt.recalled
+  &&(mine||MARCH_REPORT_KINDS.has(m.kind))&&(+m.resolvedAt||0)>=(+DB.reportsEpoch1515||Infinity)); }
+/* The settled-march list trim (was: every settled march older than MARCH_KEEP_MS dropped). Uncollected reports roll at MAIL_TAB_KEEP. */
+function marchListTrim(list,now,mine){ const keepAfter=now-MARCH_KEEP_MS;
+  const pend=list.filter(m=>marchReportPending(m,mine));
+  if(pend.length>MAIL_TAB_KEEP){ pend.sort((a,b)=>(+b.resolvedAt||0)-(+a.resolvedAt||0));
+    for(const m of pend.slice(MAIL_TAB_KEEP)){ m.receipt=marchReceiptLite(m.receipt); m.reportRolled=true; } }   // the 101st report rolls the oldest out
+  const old=m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter&&!marchReportPending(m,mine);
+  return list.some(old)?list.filter(m=>!old(m)):list; }
 function reportsSweepUser(u,now){ if(!u) return false; let ch=pvpMailPrune(u,now);
   for(const list of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(list)) for(const m of list) if(marchReceiptSlim(m,now)) ch=true;
-  return ch; }
+  return ch; }   // (the march lists themselves are trimmed by worldCityMarches() / worldMineMarches() on every use - marchListTrim)
 /* The device says it holds these reports: war mail by id, settled marches by id. */
 function reportsAck(u,ids,marchIds,now){ if(!u) return 0; let n=0;
   const idSet=new Set((ids||[]).map(String)), mSet=new Set((marchIds||[]).map(String));
@@ -4389,19 +4419,21 @@ function reportsAck(u,ids,marchIds,now){ if(!u) return 0; let n=0;
     if(m&&m.resolved&&mSet.has(String(m.id))&&!m.reportAckAt){ m.reportAckAt=now; n++; }
   reportsSweepUser(u,now);
   return n; }
-/* Skyfall: a round's fights (Watch + the board's march list) stay until SKY_REPORT_MS after the LAST fight of that round - every
-   match of the round finished. Results are not here: standings, rewards, champions and DB.tournaments.history never read m.fights. */
-function warRoundLastFightAt(t,ri){ let last=0, any=false;
-  for(const m of Object.values((t&&t.matches)||{})){ if(!m||(m.roundIndex|0)!==ri) continue; any=true;
+/* Skyfall: every fight of the tournament (Watch + the board's march list, earlier rounds included) stays fully watchable until
+   SKY_REPORT_MS after the LAST fight of the whole tournament - the tournament finished, champion decided (Phil 10 Dec: "until
+   basically 4 hours after the last fight finished"; players rewatch earlier rounds while the event runs). Results are not here:
+   standings, rewards, champions and DB.tournaments.history never read m.fights. */
+function warTournamentLastFightAt(t){ if(!t||t.state!=='finished') return 0; let last=0;
+  for(const m of Object.values(t.matches||{})){ if(!m) continue;
     if(m.state!=='finished') return 0;
     const F=Array.isArray(m.fights)?m.fights:[];
     last=Math.max(last,+m.lastFightAt||0,F.length?(+F[F.length-1].t||0):0); }
-  return any?last:0; }
+  return last; }
 function warPruneFights(t,keep,now){ let ch=false; try{ now=now||warNow();
+    const last=warTournamentLastFightAt(t);
+    if(!last||now<last+SKY_REPORT_MS) return false;
     for(const id of Object.keys((t&&t.matches)||{})){ const m2=t.matches[id]; if(!m2||m2===keep||!m2.fights) continue;
-      if(m2.state!=='finished') continue;
-      const last=warRoundLastFightAt(t,m2.roundIndex|0);
-      if(last&&now>=last+SKY_REPORT_MS){ delete m2.fights; m2.fightsExpiredAt=now; ch=true; } } }catch(e){} return ch; }
+      delete m2.fights; m2.fightsExpiredAt=now; ch=true; } }catch(e){} return ch; }
 function watchPrune(now){ let ch=false; if(!DB.watch||typeof DB.watch!=='object') return false;
   for(const k of Object.keys(DB.watch)){ const w=DB.watch[k]; if(!w||now-(+w.t||0)>REPORT_SERVER_MS){ delete DB.watch[k]; typeof _dpk==='function'&&_dpk('watch',k); ch=true; } }
   return ch; }
@@ -4462,7 +4494,11 @@ function resourceGain(u, res, amount, reason, opts){
   const source=String(reason||'misc').slice(0,32);
   u.gainLog=Array.isArray(u.gainLog)?u.gainLog:[];
   u.gainLog.push({t:now,res,n:amount,r:source});
-  if(u.gainLog.length>RESOURCE_LOG_KEEP) u.gainLog=u.gainLog.slice(-RESOURCE_LOG_KEEP);
+  /* v1515 (Phil 10 Dec): the log keeps its newest RESOURCE_LOG_KEEP entries AND every entry still inside the 60 s spike window, so
+     200+ small gains in one minute are still all counted by the window below (the 200 cut never weakens the spike check). */
+  if(u.gainLog.length>RESOURCE_LOG_KEEP){ let cut=u.gainLog.length-RESOURCE_LOG_KEEP;
+    while(cut>0&&now-(+u.gainLog[cut-1].t||0)<=SPIKE_MS) cut--;
+    if(cut>0) u.gainLog=u.gainLog.slice(cut); }
   const dk=nyDayKey(now);
   u.gainDay=u.gainDay&&u.gainDay.k===dk?u.gainDay:{k:dk};
   /* v1420 (CHT-0011 false alarm, Phil 18 Nov "fix all of these"): a verified paid purchase ('purchase:<offer>' - only the server's
@@ -7330,9 +7366,7 @@ function worldCityMarches(u,now=Date.now()){
   /* v1038 (Phil 6 Oct: finished marches are "held onto for a bit to authenticate the battle was legit then let go"): a settled
      march is kept 2 days - past the 24 h receipt, so a late retry still meets it and cannot be paid twice - then dropped. Was
      only trimmed above 100 marches, so nearly every player kept every march forever. Unfinished marches are always kept. */
-  const keepAfter=now-MARCH_KEEP_MS;
-  if(u.worldCityMarches.some(m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter))
-    u.worldCityMarches=u.worldCityMarches.filter(m=>!m.resolved||Math.max(+m.resolvedAt||0,+m.homeAt||0)>=keepAfter);
+  u.worldCityMarches=marchListTrim(u.worldCityMarches,now,false);   /* v1515: an uncollected report is kept past the 2 days (rolling 100) - REPORTS block */
   return u.worldCityMarches;
 }
 // Resolve receipts outlive the 1-hour idempotency cache (v1042; was 24 h) so a late retry cannot
@@ -7366,9 +7400,7 @@ function worldMineMarches(u,now=Date.now()){
   /* v1038 (Phil 6 Oct: finished marches are "held onto for a bit to authenticate the battle was legit then let go"): a settled
      march is kept 2 days - past the 24 h receipt, so a late retry still meets it and cannot be paid twice - then dropped. Was
      only trimmed above 100 marches, so nearly every player kept every march forever. Unfinished marches are always kept. */
-  const keepAfter=now-MARCH_KEEP_MS;
-  if(u.worldMineMarches.some(m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter))
-    u.worldMineMarches=u.worldMineMarches.filter(m=>!m.resolved||Math.max(+m.resolvedAt||0,+m.homeAt||0)>=keepAfter);
+  u.worldMineMarches=marchListTrim(u.worldMineMarches,now,true);   /* v1515: an uncollected report is kept past the 2 days (rolling 100) - REPORTS block */
   return u.worldMineMarches;
 }
 function worldHeroReturnAt(u,key,now=Date.now()){
@@ -13932,7 +13964,7 @@ async function api(req,res,url){
       const mem=(g.members||[]).map(id=>{ const u=DB.users[id];
         let power=0, lines=0;
         try{ power=serverTeamPower((u&&Array.isArray(u.wall)&&u.wall.length?u.wall:((u&&u.team)||[])), u)|0; }catch(e){}
-        try{ lines=(u&&!u.isNpc)?buildRegisteredLines(u).length:0; }catch(e){}
+        try{ lines=(u&&!u.isNpc)?buildRegisteredLines(u,{countOnly:true}):0; }catch(e){}   /* v1517: count only, no pricing */
         /* v1372: the member's guild rank, and whether THIS viewer may remove them (the server's answer, never the client's) */
         const gr=id===g.leader?null:guildRankOf(g,id);
         return {id,name:nameOf(id),rank:rankOf(id),online:isOnline(id),leader:id===g.leader,power,lines,
@@ -15032,6 +15064,7 @@ function bootFinish(){ if(_booted) return;
   if(_DB_LOAD_FAILED){ _worldLoadRefusal(_DB_LOAD_FAILED,['PostgreSQL had no world to restore either']); process.exit(1); }   // v1183: never seed over a world that did not load
   _booted=true; PG_BOOT_PENDING=false;
   if(WORLD_CITY_PAY_ENABLED&&!DB.cityPayActivatedAt){DB.cityPayActivatedAt=Date.now();_bootDirty=true;}
+  if(!DB.reportsEpoch1515){DB.reportsEpoch1515=Date.now();_bootDirty=true;}   /* v1515: marches settled from now on keep an uncollected report past the 2 days (REPORTS block) */
   seed(); migrateAdminRoles(); testerLaunchSweep(); /* v1376: PREBETA off = the test accounts leave the live world */ migrateLogins1253(); /* v1253 */ migrateTokenHashes(); migrateDeviceKeys(); migrateHeroKeys1023();   /* v1023: first, so every later migration sees the new keys */ migrateTankGlyphPath();   /* v1019 */ migrateGlyphPaths1022();   /* v1022 */ migrateGlyphDefenseAv2();   /* Academy v2 */ migrateAurethGlyphPath();   /* v1369 */   // stamp role:admin from ADMIN_IDS; hash any plaintext tokens (v241: the Vault, like the Campaign, refuses to boot without its authored table)
   migrateLegacyFeedback();
   migrateBlockedWorldCastles();
