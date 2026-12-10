@@ -52,6 +52,19 @@ Vulmar's AP rose from 4,464 to 5,443 in the Max snapshot. Swapping only that AP 
 
 These are the original paired Max Brannus seed sets, not the full tank guard. No runtime candidate is promoted from a single row. The five-stage matched timings, other tanks, roster gains, and mode limits are being rerun. Separately, the older 15b and 15c share experiments cost 18 and 19 development Mythical tank deaths relative to 14d (459 and 458 versus 477).
 
+## Progression-only alternatives after the Mage cap
+
+| Candidate | Max Gear / Level / Stars / Academy | Max Brannus holdout | Cmd80 Brannus holdout | Decision |
+| --- | --- | ---: | ---: | --- |
+| Live target/reference | 14 / 8 / 7 / 5 | 24/36 | 30/36 | Comparator; target shares shown |
+| 20a | 13.84 / 6.97 / 8.72 / 4.16 | 25/36 | 27/36 | Hold for the Vault 95 regression |
+| 20c, +24% AD growth and 1.13 Academy AD | 13.68 / 7.20 / 8.65 / 4.48 | 25/36 | 23/36 | Keep as comparison; Cmd80 completion remains low |
+| 20d, +42% AD growth and 1.28 Academy AD | 13.53 / 7.45 / 8.58 / 4.73 | 27/36 | 25/36 | Reject; +28.68% Cmd80 Grosk and +22.23% Cmd50 Brannus matched times |
+
+The 20c and 20d experiments leave Magic and Healer growth, Academy Ability, and the legacy item values unchanged versus the 14d base. 20c has no hard timing breach but its independent Cmd80 Brannus sample loses seven kills relative to live, even though it improves over 14d's 19/36. This is disclosed rather than treated as an all-outcome pass.
+
+At Vault 95, eight authored-health paired seeds give live 7/8 wins, 20a 4/8, and 20c 7/8. Across the same eight doubled-health stress seeds, live 1/8, 20a 1/8 and 20c 4/8. In the unchanged registered test's specific 5095 seed, 20c validates all 20 actual boss replays and all 82 assertions. The test fixture and boss rules remain unchanged. This is a headless result, not a browser validation.
+
 ## Verification
 
 This document does not approve the 14d balance or the unmerged Mythical patch. The original detailed gate and timing evidence is in hero-power-1514-candidate14d-validation.md.
