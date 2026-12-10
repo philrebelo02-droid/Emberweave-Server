@@ -427,7 +427,7 @@ function create(file, opts) {
     return { pieces, core, cp, considered };
   }
   function prepareJournal(db, userIds, dirtyPieces, slice) {
-    const broken = st.broken, full = !userIds || st.layout !== 'journal' || broken;
+    const broken = st.broken, full = !userIds || st.layout !== 'journal' || broken || st.forceFull;
     if (full) { const plan = newFull(db), ops = []; while (!plan.done) for (const op of fullStep(db, plan, 0)) ops.push(op); return { ops, lazy: null }; }   // a synchronous full save: all its parts in one job
     const t0 = Date.now(), S = st.stats;
     const ops = !st.jinitSent ? [{ mk: dir }] : [], init = jinitOp(); if (init) ops.push(init);
@@ -438,14 +438,16 @@ function create(file, opts) {
     const declared = new Set(); for (const id of userIds) if (typeof id === 'string' && id) declared.add(id);
     const units = [], covered = new Set(); let bytes = 0;
     for (const id of declared) { st.dirty.delete(id); bytes += unitOf(users, id, false, units, covered); }
-    if (slice && slice.of > 0) { S.slices++; const tb = Date.now();
+    let tb = Date.now();   // the sweep budget's clock (dirty players, then presence)
+    if (slice && slice.of > 0) { S.slices++; tb = Date.now();
       for (const id of st.dirty) { if (Date.now() - tb >= SWEEP_BUDGET_MS) { S.sweepDeferred++; break; } st.dirty.delete(id); if (covered.has(id)) continue; bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; } }
     const lightIds = [];
-    for (const [id, fl] of st.light) {   // v1516 PRESENCE: lastSeen of players not written whole above - a field patch, the player is not stringified
-      st.light.delete(id); if (covered.has(id) || !own(users, id)) continue;
-      if (!st.known.has(id)) { bytes += unitOf(users, id, true, units, covered); continue; }   // never on disk: a field patch would make a stub - write it whole
-      const f = {}; for (const k of fl) { const v = JSON.stringify(users[id][k]); if (v !== undefined) f[k] = v; }
-      units.push([id, f, 'F']); lightIds.push(id); S.lightWrites = (S.lightWrites | 0) + 1; }
+    if (slice && slice.of > 0) {
+      for (const [id, fl] of st.light) {   // v1516 PRESENCE (sweep slices only, as v1128): the player whole while the sweep budget lasts (a change no save named is
+        st.light.delete(id); if (covered.has(id) || !own(users, id)) continue;   // still caught for active players), else only the touched fields - the player is not stringified
+        if (!st.known.has(id) || Date.now() - tb < SWEEP_BUDGET_MS) { bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; continue; }   // never on disk: a field patch would make a stub - whole
+        const f = {}; for (const k of fl) { const v = JSON.stringify(users[id][k]); if (v !== undefined) f[k] = v; }
+        units.push([id, f, 'F']); lightIds.push(id); S.lightWrites = (S.lightWrites | 0) + 1; } }
     S.dirtyNow = st.dirty.size;
     const rcand = new Set(covered); for (const id of st.rdirty) rcand.add(id); st.rdirty.clear();
     const { receipts, coreIdem } = receiptLines(db, rcand, slice);
@@ -490,7 +492,7 @@ function create(file, opts) {
   }
   function newFull(db) {
     const users = db.users || {}, { by } = receiptsOf(db, null);
-    st.dirty.clear(); st.light.clear(); st.rdirty.clear(); st.known = new Set(); st.rk = new Map(); if (st.verify) st.vhash = new Map();
+    st.forceFull = false; st.dirty.clear(); st.light.clear(); st.rdirty.clear(); st.known = new Set(); st.rk = new Map(); if (st.verify) st.vhash = new Map();
     return { kind: 'full', ids: Object.keys(users), pos: 0, by, done: false, first: true, broken: st.broken, bytes: 0, db };
   }
   function fullStep(db, plan, budget) {
@@ -547,7 +549,7 @@ function create(file, opts) {
     drainPlan();
     return runPlan(newScan(db));
   }
-  const scannable = () => SCAN && JOURNAL && st.layout === 'journal' && !st.broken && st.jinitSent !== null;
+  const scannable = () => SCAN && JOURNAL && st.layout === 'journal' && !st.broken && !st.forceFull;
   /* DB_STORE_VERIFY=1 (journal): after a partial save, every player it did not look at is compared with what was last written for it
      (presence ignored) - a difference is a change no save declared; and every piece it did not look at. Counted, never fatal. */
   function verifyUnits(db, looked, cp, considered) {
@@ -591,7 +593,7 @@ function create(file, opts) {
     if (JOURNAL) {
       if (st.plan) return new Promise((res, rej) => st.waiting.push(() => writeAsync(db, userIds, dirtyPieces, slice).then(res, rej)));
       if (!userIds && scannable()) return scanAsync(db);   // v1516: a save that names no players: a scan in steps (not a full save)
-      if (!userIds || st.layout !== 'journal' || st.broken) return runPlan(newFull(db));   // v1516: a full save in steps
+      if (!userIds || st.layout !== 'journal' || st.broken || st.forceFull) return runPlan(newFull(db));   // v1516: a full save in steps
     }
     let j; try { j = prepare(db, userIds, dirtyPieces, slice); } catch (e) { return Promise.reject(e); }
     return io().submit(j.ops, j.lazy).catch(e => { st.broken = true; throw e; });
@@ -642,6 +644,10 @@ function create(file, opts) {
     // v1516: a receipt of this player was pruned - the next save writes its receipts (not the player). Not the journal: a touch.
     touchReceipts(id) { if (!(st.split && typeof id === 'string' && id)) return; if (JOURNAL) st.rdirty.add(id); else st.dirty.add(id); },
     get planOpen() { return !!st.plan; },
+    /* v1516: the next save is a FULL save (a new base), whatever it names. A scan writes a request receipt once, when it is new (as every
+       partial save does) - a change made INSIDE existing receipts (the boot's small-receipts migration) or a world replaced wholesale
+       (a restore) needs the full save: server.js calls this at boot when the boot changed the world (_bootDirty). */
+    requireFull() { if (st.split) st.forceFull = true; },
     markPiece(k, sub) { if (!(st.split && st.pieces && typeof k === 'string' && k)) return; st.stats.piecesMarked++;   // v1134: a shared piece changed - the next save looks at it
       if (sub === undefined) { st.pdirty.add(k); return; }   // the whole piece; with `sub` only that key of an object piece (journal: a patch of the marked keys)
       let m = st.psub.get(k); if (!m) { m = new Set(); st.psub.set(k, m); } if (m.size < 4096) m.add(typeof sub === 'string' ? sub : null); else st.pdirty.add(k); },

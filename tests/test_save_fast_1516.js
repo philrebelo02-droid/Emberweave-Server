@@ -16,7 +16,7 @@
 //      its signature);
 //  (g) backups: written paced (fdatasync every few MB), older ones gzipped with their mtime kept, rotation counts .json + .json.gz,
 //      recover / readBackup read a .gz;
-//  (h) DB_STORE_SCAN off (no opts.scan) = the v1515 full save;
+//  (h) DB_STORE_SCAN off (no opts.scan) = the v1515 full save; requireFull() (server boot after migrations) = a full save;
 //  CONTROL 6a4566862 (v1515): the same id-less save holds the main thread in ONE step well over 100 ms.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), zlib = require('node:zlib');
 const R = require('./helpers/split-rig.cjs');
@@ -56,13 +56,13 @@ async function unitStore(WS) {
   R.ok(perK.every(x => x.seen === x.k), '(a) a save of k players stringifies exactly k of ' + N + ' (' + perK.map(x => x.k + ':' + x.seen + ' in ' + x.ms + ' ms').join(', ') + ')');
   const back1 = WS.readWorld(file);
   R.ok(back1.users.p0.gold === db.users.p0.gold && back1.users.p693.gold === db.users.p693.gold, '(a) ... and the io worker wrote their patches (read back)');
-  // presence: 300 players touched, budget lets the sweep write some whole and the rest as the lastSeen field only
-  for (let i = 0; i < 300; i++) { db.users['p' + (1000 + i)].lastSeen = 5000 + i; S.touchPresence('p' + (1000 + i), 'lastSeen'); }
+  // presence: 1,500 players touched - the sweep writes some whole within its budget and the rest as the lastSeen field only
+  for (let i = 0; i < 1500; i++) { db.users['p' + (300 + i)].lastSeen = 5000 + i; S.touchPresence('p' + (300 + i), 'lastSeen'); }
   seen = 0; const t0 = Date.now(); await S.writeAsync(db, [], [], { slice: 0, of: 16 }); const presMs = S.stats.lastMs;
   let left = S.dirtyCount, guard = 0; while (left && guard++ < 20) { await S.writeAsync(db, [], [], { slice: 1, of: 16 }); left = S.dirtyCount; }
   const back2 = WS.readWorld(file);
-  R.ok(Array.from({ length: 300 }, (_, i) => back2.users['p' + (1000 + i)].lastSeen === 5000 + i).every(Boolean) && presMs < 100,
-    '(a) 300 presence touches: on disk, the sweep step ' + presMs + ' ms (budget ' + (+process.env.DB_STORE_SWEEP_BUDGET_MS || 25) + ' ms; ' + seen + ' players written whole, ' + S.stats.lightWrites + ' as the lastSeen field only) in ' + (Date.now() - t0) + ' ms');
+  R.ok(Array.from({ length: 1500 }, (_, i) => back2.users['p' + (300 + i)].lastSeen === 5000 + i).every(Boolean) && presMs < 100 && seen < 1500 && S.stats.lightWrites > 0,
+    '(a) 1,500 presence touches: on disk, the sweep step ' + presMs + ' ms (budget ' + (+process.env.DB_STORE_SWEEP_BUDGET_MS || 25) + ' ms; ' + seen + ' players written whole, ' + S.stats.lightWrites + ' as the lastSeen field only) in ' + (Date.now() - t0) + ' ms');
   // a pruned receipt: receipts only
   delete db.idem['p5:cresolve:r3']; S.touchReceipts('p5'); seen = 0; await S.writeAsync(db, [], [], { slice: 2, of: 16 });
   R.ok(seen === 0 && !WS.readWorld(file).idem['p5:cresolve:r3'], '(a) a pruned receipt is written as gone without stringifying its player (' + seen + ')');
@@ -129,6 +129,9 @@ async function stepsFull(WS) {
   R.ok(!WS.readWorld(file).users.p3, '(f) a player deleted before their first write since boot is removed from disk');
   delete d3.users.p4; await S2.writeAsync(d3, null);
   R.ok(!WS.readWorld(file).users.p4, '(f) ... and a scan removes one nobody named');
+  // a receipt changed in place (the boot's small-receipts migration): requireFull() makes the next save a full one that writes it
+  d3.idem['p5:cresolve:r1'].resp = { ok: true, small: 1 }; const f1 = S2.stats.full; S2.requireFull(); await S2.writeAsync(d3, null);
+  R.ok(S2.stats.full === f1 + 1 && WS.readWorld(file).idem['p5:cresolve:r1'].resp.small === 1, '(f) requireFull(): the next save is a full one (receipts changed in place are written - a scan writes a receipt only when it is new)');
   S2.io().close();
   // (h) no scan option: the v1515 full save
   const S3 = WS.create(file, { split: true, journal: true, io: 'sync' }); const d4 = S3.load(); const f0 = S3.stats.full; await S3.writeAsync(d4, null);

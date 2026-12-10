@@ -151,7 +151,8 @@ async function main() {
     const a = src.indexOf('function backupDB('), z = src.indexOf('// off-site backup', a);
     const d = path.join(T, 'backups-unit'); fs.mkdirSync(path.join(d, 'backups'), { recursive: true });
     let safety; try { safety = require(path.join(root, 'server/world-safety.js')); } catch (e) { safety = undefined; }
-    const ctx = { fs, path, console: { log() {}, error() {} }, process, DB: null, DB_FILE: path.join(d, 'db.json'), _safety: safety, _DB_LOAD_FAILED: null, Date, JSON, Math };
+    const ctx = { fs, path, console: { log() {}, error() {} }, process: Object.assign(Object.create(process), { env: Object.assign({}, process.env, { BACKUP_KEEP: '48' }) }), DB: null,   // v1516: the server keeps 24 by default now - the rotation rule is checked at 48 as before
+      DB_FILE: path.join(d, 'db.json'), _safety: safety, _DB_LOAD_FAILED: null, Date, JSON, Math };
     vm.createContext(ctx); vm.runInContext(src.slice(a, z), ctx);
     const bdir = path.join(d, 'backups'), now = Date.now();
     // 48 old backups whose NAMES sort opposite to their age: by name the newest would go first

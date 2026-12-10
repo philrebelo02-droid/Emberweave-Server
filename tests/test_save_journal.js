@@ -168,8 +168,9 @@ async function migrateRollback(check) {
     await S.start(B.adminId, { DB_STORE_JOURNAL: '' }); await bootSaved(S, B, 'journal');
     const lg = await S.req('POST', '/api/login', { name: 'jmP1', pass: 'password1' }, null, '10.96.1.1');
     await S.kill();
-    check(WS.layoutOf(S.db) === 'journal' && deepEq(WS.readWorld(S.db).users, Object.assign(clone(w0.users), { [B.players[1].id]: WS.readWorld(S.db).users[B.players[1].id] })) && lg.status === 200 && orphans(S.db).length === 0,
-      'a v1128 server boots on the pieces world, its boot save writes the journal layout with every player; players sign in; the old files are gone');
+    { const lay = WS.layoutOf(S.db), wb = WS.readWorld(S.db), same = deepEq(wb.users, Object.assign(clone(w0.users), { [B.players[1].id]: wb.users[B.players[1].id] })), orph = orphans(S.db);   // v1516: which part failed, in the message
+      const why = [lay !== 'journal' ? 'layout ' + lay : '', same ? '' : 'players differ (' + Object.keys(w0.users).filter(id => JSON.stringify(w0.users[id]) !== JSON.stringify(wb.users[id]) && id !== B.players[1].id).slice(0, 3).join(',') + ')', lg.status !== 200 ? 'login ' + lg.status : '', orph.length ? orph.length + ' orphans (' + orph.slice(0, 3).join(',') + ')' : ''].filter(Boolean).join('; ');
+      check(!why, 'a v1128 server boots on the pieces world, its boot save writes the journal layout with every player; players sign in; the old files are gone' + (why ? ' - ' + why : '')); }
     const C = await R.server({ dir: R.controlTree(CONTROL), db: S.db, temp: S.temp });
     let refused = false; try { await C.start(B.adminId); } catch (e) { refused = /exited/.test(e.message); } await C.kill();
     check(refused && WS.layoutOf(S.db) === 'journal', CONTROL + ' refuses to start on the journal layout and leaves it untouched');

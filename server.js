@@ -15048,7 +15048,7 @@ function bootFinish(){ if(_booted) return;
   nameIdxRebuild();   /* v1184: the look-alike name index, built from the loaded world */
   engineSeenBoot();   /* v1391: when this server first ran its engine (the other-build grace clock; set once, never moved) */
   { const n=migrateSmallReceipts(Date.now()); if(n){ console.log('small receipts (v1490): '+n+' old receipts made small or dropped - one full save'); _bootDirty=true; } }
-  if(_bootDirty){ _bootDirty=false; writeDB(); }       // flush whatever the restore window suppressed
+  if(_bootDirty){ _bootDirty=false; if(typeof _store.requireFull==='function') _store.requireFull(); writeDB(); }       // flush whatever the restore window suppressed (v1516: as a FULL save - boot migrations change existing receipts in place, which a scan does not rewrite)
   if(_store.layoutMismatch){ console.log('world store: '+_store.layout+' on disk, '+(_store.pieces?'pieces':'split-v1')+' configured - one full save converts it'); writeDB(); }   /* v1127: an old-format world (one file, split-v1) is converted by its first save; DB_STORE_PIECES=0 converts back (rollback) */
   try{ const _mf=require('./server/memory-fit.js'), _r=_mf.check(require('v8')); (_r.ok?console.log:console.error)(_mf.line(_r)); }catch(e){}   /* v1490: heap limit vs the service's MemoryHigh/Max (logged, changes nothing) */
   backupDB(); setInterval(backupDB, 60*60*1000);   // snapshot on boot, then hourly (keeps ~48)
@@ -15088,6 +15088,7 @@ async function launchResetCli(){
   catch(e){ die('the backup failed ('+e.message+') - nothing changed', 3); }
   console.log('backup written: '+file);
   const r=LR.apply(DB,h,p);
+  if(typeof _store.requireFull==='function') _store.requireFull();   // v1516: a launch reset rewrites the world - a full save, not a scan
   if(!writeDBSync()) die('the save failed - the world file may be as before; the backup is '+file, 4);
   console.log('LAUNCH RESET DONE on Server '+SERVER_ID+': '+r.reset+' accounts reset, '+r.devs+' dev accounts kept, '+r.removed+' load-test accounts removed, '+r.bots+' bots made again. Start the game service.');
   process.exit(0); }
