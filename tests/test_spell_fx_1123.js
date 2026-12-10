@@ -72,7 +72,10 @@ const scen = (R, key, record) => JSON.parse(R(`(()=>{ const [how,foes,at]=${JSON
 
 let OLD = null;   // v1121 (78902fe8) from git, loaded beside this copy (sim-host reads hero-profiles.js next to the page), then removed
 { const f = path.join(ROOT, '.v1121-parity-' + process.pid + '.html');
-  try { fs.writeFileSync(f, cp.execSync('git show 78902fe8:emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 })); OLD = load(f); }
+  /* v1514 re-baseline: the approved hero power balance (22a-flat 7f8716fc2, Phil 10 Dec) gives Attack / Hybrid heroes x1.24 Attack growth per level,
+     so at level 30 Sorrel's, Carn's, Tharl's and Kon-Wu's casts hit harder live than on v1121 (Rhukk's taunt deals nothing and still matched).
+     tests/helpers/growth-1514.js writes that growth into the v1121 copy: both engines get today's approved stats, every tick is still compared. */
+  try { fs.writeFileSync(f, require('./helpers/growth-1514.js').withGrowth(cp.execSync('git show 78902fe8:emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 }).toString())); OLD = load(f); }
   catch (e) { console.log('  (v1121 not loadable: ' + String(e.message).split(/\r?\n/)[0] + ')'); } finally { try { fs.unlinkSync(f); } catch (e) {} } }
 
 const A = {}, P = {};
@@ -80,7 +83,7 @@ for (const key of Object.keys(SCEN)) {
   let a = null; try { a = scen(run, key, true); } catch (e) { a = { tr: [], log: [['error', e.message]] }; } A[key] = a;
   let n = null, o = null; try { n = scen(run, key, false); o = OLD ? scen(OLD, key, false) : null; } catch (e) { o = null; n = { tr: [e.message] }; }
   const hit = n.tr.findIndex(r => r.some((x, i) => i > 0 && (x[0] < 1e7 || x[1] > 0 || x[4])));
-  ck(`PARITY ${key}: the cast lands (damage / stun / taunt from tick ${hit}) and HP / stun / position / taunt / mark match v1121 on all ${n.tr.length} ticks`,
+  ck(`PARITY ${key}: the cast lands (damage / stun / taunt from tick ${hit}) and HP / stun / position / taunt / mark match v1121 (+ the v1514 growth) on all ${n.tr.length} ticks`,
     !!o && hit >= 0 && JSON.stringify(n.tr) === JSON.stringify(o.tr), o ? (n.tr.findIndex((r, i) => JSON.stringify(r) !== JSON.stringify(o.tr[i])) + ' first differing tick') : 'no v1121 engine');
 }
 const calls = (k, n) => A[k].log.filter(l => l[0] === n);
