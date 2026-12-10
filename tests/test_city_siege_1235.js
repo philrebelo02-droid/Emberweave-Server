@@ -247,6 +247,7 @@ async function clientChecks(info) {
     await page2.evaluate(t => { ACC.token = t; G.tutSkipped = true; document.querySelectorAll('#tutOffer').forEach(n => n.remove()); show('world'); }, p2.token);
     await page2.waitForFunction(() => _worldServerAccount === ACC.token && document.getElementById('wzoneInner'), null, { timeout: 15000 });
     const resolved = page2.waitForResponse(r => r.url().includes('/api/world/siege/resolve') && r.request().method() === 'POST', { timeout: 60000 });
+    resolved.catch(() => {});   /* 10 Dec: a check that throws before the await below closes the browser - without this the pending wait's rejection crashed the process and hid the real failure */
     await page2.evaluate(([id, keys]) => { const s = EmberweaveWorldSiege.byId(id); return startMarch('siege', { id, siteId: id, name: s.name, x: s.x, y: s.y }, keys); }, [t2.id, p2.keys]);
     const local = await page2.evaluate(() => (G.marches || []).filter(m => m.ctype === 'siege').map(m => ({ fx: m.fx, fy: m.fy, sid: m.serverCityId, has: !!(m.siege && m.siege.snaps) })));
     ok(local.length === 1 && Math.abs(local[0].fx - t2.x) < 1e-9 && Math.abs(local[0].fy - t2.y) < 1e-9 && local[0].sid && local[0].has, 'the client march heads for the centre of ' + t2.name + ' with the frozen fight');
