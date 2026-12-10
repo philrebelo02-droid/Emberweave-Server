@@ -60,14 +60,16 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   for(const [ex,ey] of [[2,0],[0,2],[-2,0],[0,-2],[2,2],[-2,-2]]){ r=await place(O,'quarry',ex,ey); if(r.data.code!=='taken') break; }   // the fresh realm can put a mine on a square
   ok(r.data.code==='embassy-first','small buildings wait for the Embassy',r.data);
   r=await place(O,'embassy',4,0); ok(r.data.code==='taken','not on a castle',r.data);
-  r=await place(O,'embassy',0,0); ok(r.data.ok&&r.data.building.level===1,'an officer places the Embassy at level 1',r.data);
+  let ED=[0,0]; for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ r=await place(O,'embassy',ex,ey); ED=[ex,ey]; if(r.data.code!=='taken') break; }   // the fresh realm can put a mine on the hub square
+  ok(r.data.ok&&r.data.building.level===1,'an officer places the Embassy at level 1',r.data);
+  const EA=H.at(...ED);   // the square the Embassy actually stands on
   { let out=null; for(const [dx,dy] of [[20,0],[0,20],[-20,0],[0,-20],[21,1],[-21,-1],[1,21],[-1,-21]]){ r=await place(L,'technology',dx,dy); if(r.data.code!=='taken'){ out=r; break; } }
     ok(out&&out.data.code==='outside','small buildings stay inside the guild area (first free square 20+ away)',out&&out.data); }
   const spots={technology:[2,1],bloodbanner:[-2,1],infirmary:[1,-2],quarry:[-1,-2],storehouse:[0,2]};
   /* a wild mine of the current 8 h field can stand on a planned spot (the field is random per epoch): step to the next free square near it */
   for(const [k,[dx,dy]] of Object.entries(spots)){ for(const [ex,ey] of [[0,0],[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,-1]]){ r=await place(L,k,dx+ex,dy+ey); if(r.data.code!=='taken') break; }
     ok(r.data.ok,'the leader places '+GB.KINDS[k].name,r.data); }
-  r=await place(L,'quarry',0,0); ok(r.data.code==='taken','not on another guild building',r.data);
+  r=await place(L,'quarry',...ED); ok(r.data.code==='taken','not on another guild building',r.data);
   ok(GB.keysAt('embassy',E.x,E.y).length===1&&GB.keysAt('quarry',E.x,E.y).length===1,'Embassy 1x1 on the bigger squares (Phil 8 Dec 15:10), small buildings 1 square');
   for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,-1]]){ r=await place(L,'quarry',-1+ex,-3+ey); if(r.data.code!=='taken') break; } ok(r.data.ok,'placing again moves a building',r.data);
   // every player's map gets them, with the area
@@ -89,7 +91,7 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   r=await req('/api/guild/quarry/open',O,{}); ok(r.status===400&&r.data.code==='cooldown','Open Mines waits for its cooldown',r.data);
   { const q=await req('/api/world/mines',M), gm=q.data.guildMines||[];
     ok(gm.length===4&&gm.every(n=>n.res==='all'&&n.level===4&&n.guild===g.id),'members see the 4 open guild mines (all four materials, level 4)',gm.map(n=>n.id));
-    ok(gm.every(n=>GB.inArea({...E,level:1},n.x,n.y)),'every guild mine is inside the guild area'); }
+    ok(gm.every(n=>GB.inArea({...EA,level:1},n.x,n.y)),'every guild mine is inside the guild area'); }
   { /* Phil 8 Dec: guild mines appear anywhere in the sanctuary, on tile corners, like the field mines (no edge margin, no ring kept clear, no gap) */
     const GEO=require('../server/world-location.js').GEO, ec=GB.cellOf(E.x,E.y), r=GB.radius(1); let far=0, near=99, bad=0, share=0;
     for(let sd=1;sd<=40;sd++){ let x=sd*7919; const rnd=()=>{ x=(x*1103515245+12345)%2147483648; return x/2147483648; };

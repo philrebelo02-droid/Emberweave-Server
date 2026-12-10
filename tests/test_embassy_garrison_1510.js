@@ -59,7 +59,8 @@ const H1=3600000;
   const view=async p=>(await req('/api/guild/mine',p)).data.guild.embassy;
   let v=await view(M); ok(v&&v.buildings.length===6&&!v.embassy&&v.canManage===false,'the Guild Hall Embassy tab gets its data from the guild (no World Map load): nothing placed yet; a member cannot manage',v);
   let r=await req('/api/world/embassy/garrison',M,{heroIds:KEYS.slice(0,2),requestId:'g0'}); ok(r.data.ok!==true&&/no Embassy/i.test(r.data.error||''),'no guards before the Embassy stands',r.data);
-  const E=H.at(0,0); r=await req('/api/guild/building/place',O,{kind:'embassy',x:E.x,y:E.y}); ok(r.data.ok,'an officer places the Embassy',r.data);
+  for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ const E=H.at(ex,ey); r=await req('/api/guild/building/place',O,{kind:'embassy',x:E.x,y:E.y}); if(r.data.code!=='taken') break; }   // the fresh realm can put a mine on the hub square
+  ok(r.data.ok,'an officer places the Embassy',r.data);
   v=await view(O); ok(v.canManage===true&&v.embassy&&v.embassy.level===1&&v.embassy.radius===16&&v.embassy.cap===8&&v.embassy.used===0&&v.embassy.upgrade.code==='build'&&v.embassy.upgrade.build===200000,
     'the tab shows Embassy Lv1, area 16, guards 0/8, next upgrade 200k build points',v.embassy);
   // a member sends a team to guard

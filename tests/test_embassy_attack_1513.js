@@ -72,7 +72,8 @@ const H1=3600000;
     [L,M,Wk,W2].forEach((u,i)=>{ w.users[u.id].guildId=gA.id; w.users[u.id].worldLocation=H.at(...ring[i]); });
     w.users[Z.id].guildId=gB.id; w.users[X.id].worldLocation=H.at(7,0); w.users[Z.id].worldLocation=H.at(-7,0); w.users[Y.id].worldLocation=H.at(0,7);
     w.users[X.id].shieldUntil=Date.now()+12*H1; },admin.id);
-  const E=H.at(0,0); let r=await req('/api/guild/building/place',L,{kind:'embassy',x:E.x,y:E.y}); ok(r.data.ok,'the leader places the Embassy',r.data);
+  let r; for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ const E=H.at(ex,ey); r=await req('/api/guild/building/place',L,{kind:'embassy',x:E.x,y:E.y}); if(r.data.code!=='taken') break; }   // the fresh realm can put a mine on the hub square
+  ok(r.data.ok,'the leader places the Embassy',r.data);
   const view=async()=>(await req('/api/guild/mine',L)).data.guild.embassy;
   const credB=async()=>{ const w=await req('/api/guild/mine',X); return w.data.guild.embassy?w.data.guild.embassy.credentials:(w.data.guild.credentials|0); };
   const EV=(await view()).buildings.find(k=>k.kind==='embassy'), XY={x:EV.x,y:EV.y};   // v1513 (Phil 12:3x): a start names the Embassy's World Map square

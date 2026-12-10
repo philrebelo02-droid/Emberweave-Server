@@ -64,7 +64,8 @@ async function until(p,id,pred){ const end=Date.now()+25000; while(Date.now()<en
     const ring=[[3,0],[-3,0],[0,3]]; [L,M,Wk].forEach((u,i)=>{ w.users[u.id].guildId=gA.id; w.users[u.id].worldLocation=H.at(...ring[i]); });
     w.users[A2.id].guildId=gB.id; w.users[A1.id].worldLocation=H.at(7,0); w.users[A2.id].worldLocation=H.at(7,2);
     for(const u of [A1,A2]){ w.users[u.id].beginnerBroken=true; w.users[u.id].shieldUntil=0; } },admin.id);
-  const E=H.at(0,0); let r=await req('/api/guild/building/place',L,{kind:'embassy',x:E.x,y:E.y}); ok(r.data.ok,'the defending guild places its Embassy',r.data);
+  let r; for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ const E=H.at(ex,ey); r=await req('/api/guild/building/place',L,{kind:'embassy',x:E.x,y:E.y}); if(r.data.code!=='taken') break; }   // the fresh realm can put a mine on the hub square
+  ok(r.data.ok,'the defending guild places its Embassy',r.data);
   const view=async()=>(await req('/api/guild/mine',L)).data.guild.embassy;
   const EV=(await view()).buildings.find(k=>k.kind==='embassy'), XY={x:EV.x,y:EV.y};
   r=await req('/api/world/embassy/garrison',M,{heroIds:['vael'],requestId:'gM'}); ok(r.data.ok,'an older guard team',r.data);

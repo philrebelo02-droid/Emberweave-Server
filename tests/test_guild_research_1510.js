@@ -122,7 +122,9 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   await start(admin.id);
   const view=async p=>(await req('/api/guild/mine',p)).data.guild.embassy.research;
   let r=await req('/api/guild/research/start',O,{building:'technology',line:'academy'}); ok(r.status===400&&r.data.code==='no-building','no research before the Technology is placed',r.data);
-  for(const [kind,at] of [['embassy',[0,0]],['technology',[3,3]],['bloodbanner',[-3,3]]]){ const p=Hb.at(...at); r=await req('/api/guild/building/place',O,{kind,x:p.x,y:p.y}); ok(r.data.ok,'officer places the '+kind,r.data); }
+  for(const [kind,[dx,dy]] of [['embassy',[0,0]],['technology',[3,3]],['bloodbanner',[-3,3]]]){   // a fresh realm can put a mine on a planned square: try the squares next to it
+    for(const [ex,ey] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ const p=Hb.at(dx+ex,dy+ey); r=await req('/api/guild/building/place',O,{kind,x:p.x,y:p.y}); if(r.data.code!=='taken') break; }
+    ok(r.data.ok,'officer places the '+kind,r.data); }
   let v=await view(M); ok(v.technology.placed&&v.technology.cap===1&&!v.technology.run&&v.technology.points===100000&&v.technology.lines.length===5&&v.technology.lines[0].next.cost===5000,'the guild view carries the research state',v.technology);
   r=await req('/api/guild/research/start',M,{building:'technology',line:'academy'}); ok(r.status===403&&r.data.code==='rank','a member cannot start research',r.data);
   r=await req('/api/guild/research/start',O,{building:'technology',line:'academy'}); ok(r.data.ok&&r.data.cost===5000&&r.data.guild.exp===95000,'an officer starts Academy Speed: 5,000 guild points',r.data);

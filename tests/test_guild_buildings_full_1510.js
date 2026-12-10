@@ -68,8 +68,11 @@ const H1=3600000;
     fs.writeFileSync(db,JSON.stringify(w)); }
   await start(admin.id);
   const view=async p=>(await req('/api/guild/mine',p)).data.guild.embassy;
-  const E=H.at(0,0); let r=await req('/api/guild/building/place',O,{kind:'embassy',x:E.x,y:E.y}); ok(r.data.ok,'officer places the Embassy',r.data);
-  for(const [k,dx,dy] of [['technology',3,2],['infirmary',-3,2],['storehouse',2,-3]]){ const at=H.at(dx,dy); r=await req('/api/guild/building/place',O,{kind:k,x:at.x,y:at.y}); ok(r.data.ok,'officer places the '+k,r.data); }
+  /* a fresh realm can put a mine on a planned square: try it, then the squares next to it, and stop at the first answer that is not 'taken' */
+  const RING=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+  const placeNear=async(p,kind,dx,dy)=>{ let r; for(const [ex,ey] of RING){ const at=H.at(dx+ex,dy+ey); r=await req('/api/guild/building/place',p,{kind,x:at.x,y:at.y}); if(r.data.code!=='taken') break; } return r; };
+  let r=await placeNear(O,'embassy',0,0); ok(r.data.ok,'officer places the Embassy',r.data);
+  for(const [k,dx,dy] of [['technology',3,2],['infirmary',-3,2],['storehouse',2,-3]]){ r=await placeNear(O,k,dx,dy); ok(r.data.ok,'officer places the '+k,r.data); }
   let v=await view(M); let tech=v.buildings.find(b=>b.kind==='technology');
   ok(tech.cap===8&&tech.used===0&&tech.upgrade&&tech.upgrade.code==='embassy-level'&&tech.upgrade.build===100000,'the tab shows Technology guards 0/8 and its upgrade (100k build points, needs the Embassy first)',tech);
   ok(v.buildings.find(b=>b.kind==='infirmary').effect.pctPerHour===3&&v.buildings.find(b=>b.kind==='storehouse').effect.safePct===3&&v.buildings.find(b=>b.kind==='storehouse').effect.tearsPct===1.5,'the tab shows the real Infirmary (3 %/h) and Storehouse (3 %) numbers');
@@ -106,7 +109,7 @@ const H1=3600000;
   { let G={buildings:{embassy:{level:5,x:0,y:0},quarry:{level:1,build:GB.upgradeFor({buildings:{embassy:{level:5},quarry:{level:1}}},9,'quarry',0).build+5}}};
     GB.smallAutoLevel(G,'quarry',1); ok(G.buildings.quarry.level===2&&G.buildings.quarry.build===5,'the leftover build points carry into the next level',G.buildings.quarry); }
   // E) a moved building sends its guards home
-  { const at=H.at(-2,-3); r=await req('/api/guild/building/place',O,{kind:'technology',x:at.x,y:at.y}); ok(r.data.ok&&r.data.sentHome===1,'moving the Technology sends its 1 guard team home',r.data); }
+  { r=await placeNear(O,'technology',-2,-3); ok(r.data.ok&&r.data.sentHome===1,'moving the Technology sends its 1 guard team home',r.data); }
   v=await view(M); ok(v.buildings.find(b=>b.kind==='technology').used===0,'the Technology has no guards after the move');
   { const mk=await req('/api/world/marches',M); const row=(mk.data.marches||[]).find(x=>x.id===techMarch); ok(row&&(row.resolved||row.recall||row.dir==='home'||row.homeAt>Date.now()),'the team walks home',row); }
   // E) a kicked member / a member who leaves: their guards go home
