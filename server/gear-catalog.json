@@ -23,22 +23,378 @@
       "Relic"
     ],
     "greyFragCost": 2,
+    "fixedItemGrowth": {
+      "note": "Two fixed columns per gear band: points per Temper level, points per Resonance rank. Use the default band unless the item names a specialty band. Base item values do not participate.",
+      "byQualitySlot": {
+        "Grey": {
+          "Weapon": {
+            "hp": [[1.4, 0.98], [1.75, 1.225], [2.345, 1.6415], [2.35, 1.645]],
+            "armor": [[0.165, 0.1155], [0.1675, 0.11725]],
+            "block": [[0.165, 0.1155]],
+            "mr": [[0.1675, 0.11725]],
+            "energy": [[0.1675, 0.11725], [0.0325, 0.02275]],
+            "apow": [[0.1675, 0.11725], [0.135, 0.0945]],
+            "atk": [[0.1675, 0.11725]],
+            "haste": [[0.1675, 0.11725]],
+            "acc": [[0.1675, 0.11725]],
+            "crit": [[0.9225, 0.64575]],
+            "range": [[0.1675, 0.11725]],
+            "healPow": [[0.1675, 0.11725]]
+          }
+        },
+        "Green": {
+          "Helm": {
+            "hp": [[2.25, 1.575], [2.8, 1.96], [3.7475, 2.62325], [3.75, 2.625]],
+            "ctrlRes": [[0.2675, 0.18725]],
+            "armor": [[0.2675, 0.18725]],
+            "defense": [[1.2, 0.84]],
+            "mr": [[0.2675, 0.18725]],
+            "apow": [[0.2675, 0.18725]],
+            "critRes": [[0.2675, 0.18725]],
+            "atk": [[0.2675, 0.18725]],
+            "acc": [[0.2675, 0.18725]],
+            "eva": [[0.2675, 0.18725]],
+            "crit": [[1.47, 1.029]],
+            "range": [[0.2675, 0.18725]],
+            "energy": [[0.0525, 0.03675]],
+            "healPow": [[0.2675, 0.18725]]
+          }
+        },
+        "Blue": {
+          "Boots": {
+            "hp": [[3.5, 2.45], [4.4, 3.08], [5.825, 4.0775], [5.845, 4.0915]],
+            "ctrlRes": [[0.4175, 0.29225]],
+            "armor": [[0.4175, 0.29225]],
+            "haste": [[0.4175, 0.29225]],
+            "mr": [[0.4175, 0.29225]],
+            "moveSpd": [[0.4175, 0.29225]],
+            "energy": [[0.0825, 0.05775], [0.195, 0.1365], [0.4175, 0.29225]],
+            "eva": [[0.4175, 0.29225], [1.46, 1.022]],
+            "atkSpd": [[1.8775, 1.31425]]
+          }
+        },
+        "Blue +2": {
+          "Armor": {
+            "hp": [[5.05, 3.535], [6.3, 4.41], [8.4, 5.88]],
+            "armor": [[0.6, 0.42]],
+            "block": [[0.6, 0.42]],
+            "defense": [[2.695, 1.8865]],
+            "mr": [[0.6, 0.42]],
+            "apow": [[0.6, 0.42], [0.48, 0.336], [0.56, 0.392]],
+            "lifesteal": [[0.6, 0.42]],
+            "atk": [[0.6, 0.42]],
+            "eva": [[0.6, 0.42], [2.1, 1.47]],
+            "crit": [[0.6, 0.42], [3.3, 2.31]],
+            "energy": [[0.12, 0.084], [0.6, 0.42]],
+            "magicPen": [[0.6, 0.42]],
+            "healPow": [[0.6, 0.42]],
+            "shieldStr": [[0.6, 0.42]]
+          }
+        },
+        "Purple": {
+          "Gloves": {
+            "armor": [[0.8325, 0.58275]],
+            "block": [[0.8325, 0.58275]],
+            "atk": [[0.8325, 0.58275]],
+            "mr": [[0.8325, 0.58275]],
+            "energy": [[0.8325, 0.58275]],
+            "haste": [[0.8325, 0.58275]],
+            "crit": [[0.8325, 0.58275], [4.5775, 3.20425]],
+            "apow": [[0.665, 0.4655], [0.8325, 0.58275]],
+            "atkSpd": [[0.8325, 0.58275], [3.745, 2.6215]],
+            "armorPen": [[0.8325, 0.58275]],
+            "magicPen": [[0.8325, 0.58275]],
+            "healPow": [[0.8325, 0.58275]]
+          }
+        },
+        "Purple +3": {
+          "Belt": {
+            "hp": [[9.8, 6.86], [12.25, 8.575], [13.6875, 9.58125], [16.345, 11.4415], [16.35, 11.445]],
+            "armor": [[1.1675, 0.81725]],
+            "regen": [[1.1675, 0.81725]],
+            "shieldStr": [[1.1675, 0.81725]],
+            "apow": [[1.1675, 0.81725], [0.935, 0.6545]],
+            "energy": [[1.1675, 0.81725], [0.2325, 0.16275]],
+            "atk": [[1.1675, 0.81725]],
+            "acc": [[1.1675, 0.81725]],
+            "crit": [[6.4225, 4.49575]],
+            "armorPen": [[1.1675, 0.81725]],
+            "haste": [[1.1675, 0.81725]],
+            "magicPen": [[1.1675, 0.81725]],
+            "healPow": [[1.1675, 0.81725]],
+            "mr": [[1.1675, 0.81725]]
+          }
+        },
+        "Gold +1": {
+          "Ring": {
+            "block": [[1.5825, 1.10775]],
+            "ctrlRes": [[1.5825, 1.10775]],
+            "mr": [[1.5825, 1.10775]],
+            "hp": [[13.3, 9.31], [22.175, 15.5225]],
+            "energy": [[1.5825, 1.10775]],
+            "atk": [[1.5825, 1.10775]],
+            "crit": [[1.5825, 1.10775], [8.7025, 6.09175]],
+            "lifesteal": [[1.5825, 1.10775]],
+            "apow": [[1.265, 0.8855], [1.5825, 1.10775], [1.585, 1.1095]],
+            "magicPen": [[1.5825, 1.10775], [1.585, 1.1095]],
+            "acc": [[1.5825, 1.10775]],
+            "armorPen": [[1.5825, 1.10775]],
+            "haste": [[1.5825, 1.10775]],
+            "healPow": [[1.5825, 1.10775]],
+            "shieldStr": [[1.5825, 1.10775]],
+            "armor": [[1.5825, 1.10775]]
+          }
+        },
+        "Gold +4": {
+          "Amulet": {
+            "hp": [[17.5, 12.25], [21.85, 15.295], [26.25, 18.375], [29.15, 20.405]],
+            "regen": [[2.0825, 1.45775]],
+            "mr": [[2.0825, 1.45775], [3.125, 2.1875]],
+            "atk": [[2.0825, 1.45775]],
+            "crit": [[2.0825, 1.45775], [11.4525, 8.01675]],
+            "apow": [[2.0825, 1.45775], [2.4975, 1.74825], [3.125, 2.1875]],
+            "haste": [[2.0825, 1.45775], [3.125, 2.1875]],
+            "atkSpd": [[9.37, 6.559]],
+            "eva": [[7.29, 5.103]],
+            "range": [[2.0825, 1.45775]],
+            "acc": [[2.0825, 1.45775]],
+            "energy": [[0.4175, 0.29225], [0.625, 0.4375]],
+            "healPow": [[2.0825, 1.45775]]
+          }
+        },
+        "Orange": {
+          "Relic": {
+            "hp": [[38.5, 26.95], [23.1, 16.17], [28.875, 20.2125]],
+            "armor": [[2.75, 1.925]],
+            "block": [[2.75, 1.925]],
+            "mr": [[2.75, 1.925]],
+            "shieldStr": [[2.75, 1.925]],
+            "ctrlRes": [[2.75, 1.925]],
+            "apow": [[2.75, 1.925], [2.2, 1.54]],
+            "lifesteal": [[2.75, 1.925]],
+            "acc": [[2.75, 1.925]],
+            "atk": [[2.75, 1.925]],
+            "moveSpd": [[2.75, 1.925]],
+            "crit": [[15.125, 10.5875]],
+            "armorPen": [[2.75, 1.925]],
+            "haste": [[2.75, 1.925]],
+            "energy": [[0.55, 0.385], [2.75, 1.925]],
+            "magicPen": [[2.75, 1.925]],
+            "healPow": [[2.75, 1.925]]
+          }
+        }
+      },
+      "specialtyBand": {
+        "E03": {
+          "hp": 1,
+          "armor": 1
+        },
+        "E04": {
+          "hp": 3
+        },
+        "H61E01": {
+          "hp": 2
+        },
+        "E07": {
+          "energy": 1,
+          "apow": 1
+        },
+        "E12": {
+          "hp": 1
+        },
+        "E16": {
+          "hp": 3
+        },
+        "H61E02": {
+          "hp": 2
+        },
+        "E20": {
+          "hp": 1,
+          "energy": 1
+        },
+        "E25": {
+          "hp": 2
+        },
+        "H61E03": {
+          "hp": 3,
+          "energy": 2
+        },
+        "E21": {
+          "eva": 1
+        },
+        "E28": {
+          "hp": 1
+        },
+        "E29": {
+          "hp": 1
+        },
+        "E32": {
+          "hp": 2,
+          "apow": 1
+        },
+        "H61E04": {
+          "hp": 2
+        },
+        "E27": {
+          "apow": 2
+        },
+        "E30": {
+          "eva": 1,
+          "crit": 1
+        },
+        "E34": {
+          "energy": 1
+        },
+        "E40": {
+          "crit": 1,
+          "atkSpd": 1
+        },
+        "E38": {
+          "apow": 1
+        },
+        "H61E05": {
+          "apow": 1
+        },
+        "E45": {
+          "hp": 2
+        },
+        "E47": {
+          "hp": 1
+        },
+        "E52": {
+          "hp": 4
+        },
+        "H61E06": {
+          "hp": 3
+        },
+        "E50": {
+          "apow": 1,
+          "energy": 1
+        },
+        "E51": {
+          "energy": 1
+        },
+        "E57": {
+          "hp": 1,
+          "apow": 2,
+          "magicPen": 1
+        },
+        "E58": {
+          "crit": 1
+        },
+        "E59": {
+          "crit": 1
+        },
+        "E60": {
+          "apow": 1
+        },
+        "E65": {
+          "hp": 2,
+          "mr": 1
+        },
+        "E66": {
+          "hp": 1
+        },
+        "E72": {
+          "hp": 3
+        },
+        "E68": {
+          "crit": 1
+        },
+        "E69": {
+          "crit": 1
+        },
+        "E67": {
+          "apow": 2,
+          "haste": 1
+        },
+        "E70": {
+          "apow": 1,
+          "energy": 1
+        },
+        "E74": {
+          "hp": 1
+        },
+        "E77": {
+          "hp": 2
+        },
+        "E80": {
+          "apow": 1
+        },
+        "E83": {
+          "energy": 1
+        }
+      }
+    },
     "temper": {
       "max": 30,
       "startBar": 10,
       "barGrowth": 1,
-      "dustGrowth": 0.2,
-      "passivePerTemper": 0.025,
+      "dustGrowth": 0.08,
+      "flat": {
+        "note": "Item stats retain their existing earned values. New flat damage grows above the Temper threshold. Attack heroes and healers gain AD, magic heroes gain AP, hybrids split it. Class multipliers affect only the new late bonus. The Mage cap avoids runaway opposing backline ability damage. Ranged protective flats are confined to Helm, Armor and Boots.",
+        "qualityStep": {
+          "Grey": 1,
+          "Green": 1.5,
+          "Blue": 2.2,
+          "Blue +2": 3,
+          "Purple": 4,
+          "Purple +3": 5.2,
+          "Gold +1": 6.6,
+          "Gold +4": 8.2,
+          "Orange": 10
+        },
+        "perLevel": {
+          "hp": 0,
+          "offence": 0.78,
+          "armor": 0,
+          "mr": 0
+        },
+        "slots": {
+          "Weapon": ["offence"],
+          "Helm": ["hp", "mr"],
+          "Boots": ["hp", "armor"],
+          "Armor": ["hp", "armor"],
+          "Gloves": ["offence"],
+          "Belt": ["hp"],
+          "Ring": ["offence"],
+          "Amulet": ["hp", "offence"],
+          "Relic": ["hp", "offence"]
+        },
+        "healerDamageAsAttack": true,
+        "offenceByClass": {
+          "Tank": 0.2,
+          "Assassin": 0.25,
+          "Support": 0.5,
+          "Mage": 0.05,
+          "Marksman": 1.0
+        },
+        "offenceAfterTemper": 22,
+        "protectFragile": {
+          "slots": ["Helm", "Armor", "Boots"],
+          "roles": {
+            "Mage": {
+              "defense": 0.25,
+              "hp": 0
+            },
+            "Marksman": {
+              "defense": 1.32,
+              "hp": 3.3,
+              "mr": 0.5
+            }
+          }
+        }
+      },
       "baseDust": {
-        "Grey": 5,
-        "Green": 13,
-        "Blue": 20,
-        "Blue +2": 35,
-        "Purple": 55,
-        "Purple +3": 80,
-        "Gold +1": 115,
-        "Gold +4": 165,
-        "Orange": 230
+        "Grey": 77,
+        "Green": 201,
+        "Blue": 309,
+        "Blue +2": 541,
+        "Purple": 850,
+        "Purple +3": 1236,
+        "Gold +1": 1777,
+        "Gold +4": 2549,
+        "Orange": 3553
       },
       "extractRefund": 0.8
     },
@@ -55,7 +411,14 @@
         1120,
         1360
       ],
-      "perRank": 0.01
+      "flatPerRank": {
+        "note": "Additional flat offense begins above the configured Resonance rank. Existing earned item values remain unchanged.",
+        "hp": 0,
+        "offence": 12,
+        "armor": 0,
+        "mr": 0,
+        "offenceAfterRank": 7
+      }
     },
     "recipe": {
       "prevTierItems": 2,

@@ -1,0 +1,108 @@
+{
+  "status": "Draft, not deployed",
+  "releaseCandidate": "1209-HERO-POWER",
+  "translations": {
+    "en": {
+      "title": "Forge and Achievement Journal",
+      "items": [
+        "Tempering and Forge Resonance now grant flat stat bonuses. The Forge shows the Dust needed to finish the next level. Achievement Journal milestones add card power to every hero."
+      ]
+    },
+    "de": {
+      "title": "Schmiede und Erfolgsjournal",
+      "items": [
+        "Härtung und Schmiederesonanz geben jetzt feste Werteboni. Die Schmiede zeigt den Staub bis zur nächsten Stufe an. Meilensteine im Erfolgsjournal erhöhen die Kartenmacht aller Helden."
+      ]
+    },
+    "es": {
+      "title": "Forja y diario de logros",
+      "items": [
+        "El temple y la resonancia de forja ahora dan bonificaciones fijas de atributos. La forja muestra el polvo que falta para completar el siguiente nivel. Los hitos del diario aumentan el poder de ficha de todos los héroes."
+      ]
+    },
+    "fr": {
+      "title": "Forge et journal des exploits",
+      "items": [
+        "La trempe et la résonance de forge donnent désormais des bonus fixes. La forge indique la poussière nécessaire pour terminer le prochain niveau. Les étapes du journal augmentent la puissance affichée de chaque héros."
+      ]
+    },
+    "hi": {
+      "title": "भट्ठी और उपलब्धि पत्रिका",
+      "items": [
+        "टेम्पर और भट्ठी अनुनाद अब विशेषताओं में निश्चित बोनस देते हैं। भट्ठी दिखाती है कि अगला स्तर पूरा करने के लिए कितनी धूल चाहिए। उपलब्धि पत्रिका के पड़ाव सभी हीरो की कार्ड शक्ति बढ़ाते हैं।"
+      ]
+    },
+    "id": {
+      "title": "Tempa dan Jurnal Pencapaian",
+      "items": [
+        "Tempaan dan Resonansi Tempa kini memberi bonus atribut tetap. Tempaan menampilkan jumlah Debu yang dibutuhkan untuk menuntaskan level berikutnya. Tonggak Jurnal Pencapaian menambah kekuatan kartu semua hero."
+      ]
+    },
+    "it": {
+      "title": "Fucina e diario degli obiettivi",
+      "items": [
+        "Tempra e risonanza della fucina ora danno bonus fissi alle statistiche. La fucina mostra quanta polvere serve per completare il prossimo livello. I traguardi del diario aumentano la potenza in scheda di tutti gli eroi."
+      ]
+    },
+    "ja": {
+      "title": "鍛冶場と実績記録",
+      "items": [
+        "鍛錬と鍛冶共鳴は固定値の能力ボーナスを付与します。鍛冶場では次のレベルに必要な鍛冶の粉を確認できます。実績記録を達成すると全英雄のカード戦力が上がります。"
+      ]
+    },
+    "ko": {
+      "title": "대장간과 업적 일지",
+      "items": [
+        "단련과 대장간 공명은 이제 고정 능력치 보너스를 줍니다. 대장간에서 다음 레벨까지 필요한 가루를 확인할 수 있습니다. 업적 일지의 목표를 달성하면 모든 영웅의 카드 전투력이 올라갑니다."
+      ]
+    },
+    "nl": {
+      "title": "Smederij en prestatiedagboek",
+      "items": [
+        "Harden en smeedresonantie geven nu vaste bonussen op eigenschappen. De smederij toont hoeveel smeedstof nodig is voor het volgende niveau. Mijlpalen in het prestatiedagboek verhogen de kaartkracht van elke held."
+      ]
+    },
+    "pt-BR": {
+      "title": "Forja e Diário de Conquistas",
+      "items": [
+        "Têmpera e Ressonância da Forja agora concedem bônus fixos de atributos. A Forja mostra o Pó necessário para concluir o próximo nível. Os marcos do Diário de Conquistas aumentam o Poder na ficha de todos os heróis."
+      ]
+    },
+    "ru": {
+      "title": "Кузница и журнал достижений",
+      "items": [
+        "Закалка и резонанс кузницы теперь дают фиксированные прибавки к характеристикам. Кузница показывает, сколько пыли нужно для следующего уровня. Этапы журнала достижений повышают силу на карточках всех героев."
+      ]
+    },
+    "th": {
+      "title": "โรงตีเหล็กและบันทึกความสำเร็จ",
+      "items": [
+        "การชุบแข็งและเรโซแนนซ์โรงตีเหล็กให้โบนัสค่าสถานะแบบคงที่ โรงตีเหล็กแสดงปริมาณผงตีเหล็กที่ต้องใช้จนถึงระดับถัดไป เป้าหมายในบันทึกความสำเร็จเพิ่มพลังบนการ์ดฮีโร่ทุกตัว"
+      ]
+    },
+    "tr": {
+      "title": "Demirhane ve Başarı Günlüğü",
+      "items": [
+        "Temper ve Demirhane Rezonansı artık sabit özellik bonusları veriyor. Demirhane bir sonraki seviyeyi tamamlamak için gereken Tozu gösteriyor. Başarı Günlüğü dönüm noktaları her kahramanın kart gücünü artırıyor."
+      ]
+    },
+    "zh-Hans": {
+      "title": "锻造与成就日志",
+      "items": [
+        "淬炼和锻造共鸣现在提供固定属性加成。锻造界面会显示升到下一级所需的锻造之尘。完成成就日志里程碑会提升每位英雄的卡片战力。"
+      ]
+    },
+    "zh-Hant": {
+      "title": "鍛造與成就日誌",
+      "items": [
+        "淬鍊和鍛造共鳴現在提供固定屬性加成。鍛造介面會顯示升到下一級所需的鍛造粉塵。完成成就日誌里程碑會提升每位英雄的卡片戰力。"
+      ]
+    },
+    "en-XA": {
+      "title": "[Fôrgë ànd Àchïëvëmënt Jôürnàl]",
+      "items": [
+        "[Tëmpërïng ànd Fôrgë Rësônàncë nôw grànt flàt stàt bônüsës. Thë Fôrgë shôws thë Düst nëëdëd tô fïnïsh thë nëxt lëvël. Àchïëvëmënt Jôürnàl mïlëstônës àdd càrd pôwër tô ëvëry hërô.]"
+      ]
+    }
+  }
+}

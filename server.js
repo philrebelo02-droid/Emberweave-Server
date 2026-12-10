@@ -2080,7 +2080,7 @@ function glyphStatScore(stats){ let p=0; for(const s of stats){ if(s.pct) p+=s.v
 /* v480 (Phil: "balance the glyphs out power wise — heroes all get around 25k power from Orange"): the glyph share of Power is a
    TIER CURVE identical for every hero (mirrors the client's glyphTierPower): 16 ascension steps growing 18% each, 25,000 total at
    Orange, plus a share of the next step for glyphs already slotted toward it. Stats still reach combat unchanged. */
-const GLYPH_POWER_TOTAL=25000, GLYPH_POWER_R=1.18;
+const GLYPH_POWER_TOTAL=25000, GLYPH_POWER_R=1.18;   /* Hero power balance: budget for a completed Glyph board. */
 const GLYPH_TIER_POWER=(function(){ const v=[]; let s=0; for(let i=0;i<GLYPH_MAX_ASC;i++){ v.push(Math.pow(GLYPH_POWER_R,i)); s+=v[i]; } return v.map(x=>x/s*GLYPH_POWER_TOTAL); })();
 function glyphTierPower(rank,filled){ let p=0; for(let i=0;i<Math.min(GLYPH_MAX_ASC,rank);i++) p+=GLYPH_TIER_POWER[i]; if(rank<GLYPH_MAX_ASC&&filled>0) p+=GLYPH_TIER_POWER[rank]*Math.min(6,filled)/6; return Math.round(p); }
 function glyphHeroPower(u, heroKey){
@@ -2146,7 +2146,7 @@ const TECH_MAX_SRV=60;
    and shielding". Defense is gone; Healing & Shielding ('heal') takes its slot and adds the same rating to healPow AND shieldStr. With
    growth x1.04 the 60 levels sum to base x 237.99, so crit / critres / heal base 0.8404 = 200 rating = 10% at track 60. Crit resist
    SUBTRACTS from the attacker's crit damage % (combat-core: +60% crit vs 10% resist = +50%). Attack = Ability power = 0.78 a level. */
-const TECH_BASE_SRV={atk:0.78, hp:10, ap:0.78, heal:0.8404, armor:0.13, mr:0.13, crit:0.8404, critres:0.8404};   // PROPOSED - Phil tunes
+const TECH_BASE_SRV={atk:0.92, hp:11, ap:0.858, heal:0.8404, armor:0.143, mr:0.143, crit:0.8404, critres:0.8404};   // Academy Attack base 0.92; retain the Ability and all other existing tracks.
 const TECH_GROWTH_SRV=1.04;
 const ACAD_TRACKS=['academy','atk','hp','ap','heal','armor','mr','crit','critres'];   /* Academy v2 (11 Oct): 'def' removed, 'heal' added */
 const ACADEMY_UNLOCK_LEVEL=20;   /* v988: = client ACADEMY_UNLOCK_LEVEL (test_durable_wall checks they match) */
@@ -3490,6 +3490,11 @@ function talentPowerFlat(key,list){ return TALENT_POWER.power(key,list); }
    FIGHTS (snapshotHeroFromServer): every fight carries the talents; only the decision number leaves them out. Both sides of every comparison
    or price that uses it are talent-less (the targets are authored or benchmark numbers that never carried talents). */
 const NO_TALENTS=Object.freeze({noTalents:true});
+/* v1511 (Phil 9 Dec, HERO POWER BALANCE 08DEC2026 4d): a skill level adds 20 card power; the Achievement Journal adds up to
+   JOURNAL_POWER_FULL to EVERY hero's card, account-wide, scaled by the Journal milestones done out of all the server can check
+   (bbJournalEarned / BB_JOURNAL_TOTAL - the page reads the same two numbers from the ledger view). Card power only: fights are unchanged. */
+const SKILL_CARD_POWER=20, JOURNAL_POWER_FULL=5000;
+function journalPowerFlat(u){ try{ if(!u||!u.led||!BB_JOURNAL_TOTAL) return 0; return JOURNAL_POWER_FULL*Math.min(1,bbJournalEarned(u)/BB_JOURNAL_TOTAL); }catch(e){ return 0; } }
 function heroGatePower(u,key){ return heroCardPower(u,key,NO_TALENTS); }
 /* v806 - ONE HERO, PRICED EXACTLY AS THEIR CARD PRICES THEM. */
 function heroCardPower(u,key,opt){
@@ -3499,11 +3504,12 @@ function heroCardPower(u,key,opt){
   const AC=rallyExtraAcademy(acadCombat(u,opt),opt?.academyExtra); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
   let TL=null; try{ TL=talentListFor(u.led,key); }catch(e){ TL=null; }   /* 14 Nov 2026 talents: TL is null for a hero with nothing learned - then PC is untouched and every line below runs as before */
   try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct,academyExtra:opt?.academyExtra}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
-  try{ const sk=ledSkillArr(u.led,key)||[]; for(let i=0;i<4;i++) p+=Math.max(0,((sk[i]|0)||1)-1)*20; }catch(e){}
+  try{ const sk=ledSkillArr(u.led,key)||[]; for(let i=0;i<4;i++) p+=Math.max(0,((sk[i]|0)||1)-1)*SKILL_CARD_POWER; }catch(e){}
   if(TL&&!(opt&&opt.noTalents)) p+=talentPowerFlat(key,TL);   /* opt.noTalents: heroGatePower (the decision number, WIRING/41d) */
+  const journal=opt?.noTalents?0:journalPowerFlat(u);
   try{ p+=glyphHeroPower(u,key); }catch(e){}
   const TB=templeBonusesFor(u,key), TP=(gf&&(gf.armorPen>0||gf.magicPen>0)) ? Object.assign({},TB,{armorPenFlat:(Number(TB&&TB.armorPenFlat)||0)+gf.armorPen, magicPenFlat:(Number(TB&&TB.magicPenFlat)||0)+gf.magicPen}) : TB;   /* v1316: gear pen joins the Temple pen term (= client heroPower) */
-  return Math.round(p*TEMPLE_EFFECTS.powerMultiplier(TP));
+  return Math.round(p*TEMPLE_EFFECTS.powerMultiplier(TP)+journal);
 }
 
 /* Witches Hut balance seam. The benchmark is an earned-power reference line, never the
@@ -7796,6 +7802,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     gshopLeft:gshopLeftView(led), gshopCd:gshopCdView(led),   /* v1391: Guild Shop weekly caps left + cooldown ms left */
     marketToday:{used:((led.marketDay&&led.marketDay.k===nyDayKey())?(led.marketDay.frags|0):0), max:12},   /* v998 (Market audit #12): the daily fragment cap, shown on the Market */
     journalAdventure:bbJournalAdventure(led),
+    journalEarned:(function(){ try{ return bbJournalEarned(u); }catch(e){ return 0; } })(), journalTotal:BB_JOURNAL_TOTAL,   /* v1511: the Journal's card power term (journalPowerFlat) */
     devJournal:led.devJournal?1:0,   /* v1438: the dev panel's Unlock all achievement journal */
     camp:{cleared:led.camp.cleared, stars:led.camp.stars}, starClaimed:(led.starClaimed==null?null:led.starClaimed|0),
     signin:(led.signin?{month:led.signin.month,claimed:(led.signin.claimed||[]).slice()}:null),
@@ -8330,6 +8337,37 @@ function gearEnabledFor(u){ return !!GEARCAT && (GEAR_V2_ENABLED || isDev(u)); }
 function ensureGear(u){ if(!u.gear) u.gear={ revision:1, fragments:{}, subs:{}, items:{}, equipped:{}, active:{}, seq:1, heroGearV:1 }; else if(u.gear.heroGearV!==1) gearConvertWorn(u.gear); return u.gear; }   /* v1336: an account that arrives after the boot pass (a world copy, a restore) converts here */
 function gearTemperBar(t){ return GEARCAT.meta.temper.startBar + t*GEARCAT.meta.temper.barGrowth; }
 function gearTemperCost(def,t){ return Math.round(GEARCAT.meta.temper.baseDust[def.quality]*Math.pow(1+GEARCAT.meta.temper.dustGrowth,t)); }
+/* v1511 (Phil 8-9 Dec, HERO POWER BALANCE 08DEC2026 4a/4b): Temper and Forge Resonance add FLAT stats. "offence" is the hero's damage stat:
+   Attack damage for Attack heroes, Ability power for Magic heroes and Healers, half each for Hybrids. The numbers live in gear-catalog.json
+   (meta.temper.flat, meta.resonance.flatPerRank) so the page (gearSockMul, the Forge) reads the very same table. */
+function gearOffenceSplit(heroKey,x,o){ const dp=((SIM.HERO_BASE[heroKey]||{}).damageProfile)||'Attack';
+  if(dp==='Magic'||(dp==='Healer'&&!GEARCAT?.meta?.temper?.flat?.healerDamageAsAttack)) o.apow=(o.apow||0)+x; else if(dp==='Hybrid'){ o.atk=(o.atk||0)+x/2; o.apow=(o.apow||0)+x/2; } else o.atk=(o.atk||0)+x; return o; }
+function gearTemperFlat(def,t,heroKey){ const M=GEARCAT?.meta, F=M?.temper?.flat; t=t|0; if(!F||!def||t<=0) return {};
+  const o=gearItemGrowth(M,def,t,0);
+  const q=(F.qualityStep[def.quality]||0)*t; if(!q) return o;
+  const role=SIM.HERO_BASE[heroKey]?.role;
+  for(const k of (F.slots[def.slot]||[])){ let v=(F.perLevel[k]||0)*q; if(k==='offence'){
+    const after=F.offenceAfterTemper||0; if(after>0) v*=Math.max(0,t-after)*30/(Math.max(1,30-after)*t);
+    v*=(F.offenceByClass?.[role]??1);
+    gearOffenceSplit(heroKey,v,o);
+  } else o[k]=(o[k]||0)+v; }
+  const roleFlats=F.protectFragile?.roles?.[SIM.HERO_BASE[heroKey]?.role];
+  if(roleFlats&&F.protectFragile.slots.includes(def.slot)) for(const [stat,amount] of Object.entries(roleFlats)) o[stat]=(o[stat]||0)+amount*q;
+  return o; }
+function gearResonanceFlat(rank,heroKey){ const R=GEARCAT&&GEARCAT.meta.resonance.flatPerRank, o={}; rank=rank|0; if(!R||rank<=0) return o;
+  for(const k of ['hp','offence','armor','mr']){ const after=R.offenceAfterRank||0; const effective=k==='offence'&&after>0?Math.max(0,rank-after)*10/Math.max(1,10-after):rank; const v=(R[k]||0)*effective; if(!v) continue; if(k==='offence') gearOffenceSplit(heroKey,v,o); else o[k]=(o[k]||0)+v; }
+  return o; }
+// Fixed per-slot and quality grant. The base item stays unchanged.
+function gearItemGrowth(meta,d,level,lane){
+  const out={}, G=meta?.fixedItemGrowth; if(!G||!d||!level) return out;
+  const rows=G.byQualitySlot[d.quality]?.[d.slot], band=G.specialtyBand[d.id]; if(!rows) return out;
+  for(const [stat,lanes] of Object.entries(rows)){
+    if(!Object.prototype.hasOwnProperty.call(d.stats||{},stat)) continue;
+    const points=lanes[band?.[stat]||0]?.[lane]||0;
+    if(points) out[stat]=points*level;
+  }
+  return out;
+}
 /* v1054 (Phil 7 Oct 2026: "well temper should be item wide / not hero speciifc" - Vex and Carn wore the same Grey Skirmisher Axe at
    Temper 5 and 4): Temper belongs to the ITEM TYPE (catalog id), account-wide. g.tt[defId] = {temper, prog, dustSpent} is the one
    record; every copy of that item mirrors it (gearTTSet), so every reader of it.temper - stats, the Forge screen, the bot - sees the
@@ -8373,13 +8411,19 @@ function gearHeroFlats(u,heroKey){
     energy:0,regenRating:0,haste:0,atkSpd:0,moveSpd:0,range:0,lifesteal:0,eva:0,acc:0,block:0,dmgBonus:0,dmgRed:0,
     shieldStr:0,ctrlHit:0,ctrlRes:0,healPow:0,startEnergy:0,defense:0,power:0}; const g=u&&u.gear; if(!g||!GEARCAT) return out;
   const eq=g.equipped[heroKey]; if(!eq) return out;
-  const res=gearResonanceRank(g); const rmul=1+GEARCAT.meta.resonance.perRank*res.rank;
-  for(const slot in eq){ const it=g.items[eq[slot]]; const def=it&&GEARCAT.byId[it.d]; if(!def) continue;
-    const tmul=(1+GEARCAT.meta.temper.passivePerTemper*(gearTT(g,it.d).temper||0))*rmul;   /* v1054: the item type's Temper */
-    for(const st in def.stats){ const v=def.stats[st]*tmul;
-      if(st==='hp') out.hp+=v; else if(st==='atk') out.atk+=v; else if(st==='regen') out.regenRating+=v;   // client: gear regen is a REGEN RATE for every unit, not healer output
-      else if(out[st]!=null) out[st]+=v;
-      out.power += (st==='hp'? v/8 : v); } }
+  const res=gearResonanceRank(g);
+  let nItems=0;
+  for(const slot in eq){ const it=g.items[eq[slot]]; const def=it&&GEARCAT.byId[it.d]; if(!def) continue; nItems++;
+    const tp=gearTT(g,it.d).temper||0;   /* v1054: the item type's Temper */
+    for(const table of [def.stats,gearTemperFlat(def,tp,heroKey),gearItemGrowth(GEARCAT.meta,def,res.rank,1)]){
+      for(const [st,v] of Object.entries(table||{})){
+        const k=st==='regen'?'regenRating':st;
+        if(out[k]!=null) out[k]+=v;
+        out.power+=(st==='hp'?v/8:v);
+      }
+    }
+  }
+  if(nItems){ const rf=gearResonanceFlat(res.rank,heroKey); for(const st in rf){ out[st]+=rf[st]; out.power += (st==='hp'? rf[st]/8 : rf[st]); } }   /* v1511: Resonance is flat, on every hero that wears gear */
   for(const k in out) out[k]=Math.round(out[k]);
   return out;
 }
@@ -10188,7 +10232,7 @@ async function api(req,res,url){
       const botTemper=Math.max(0,Math.min((GEARCAT&&GEARCAT.meta&&GEARCAT.meta.temper.max)||30,parseInt(b.botTemper,10)||0));
 
       /* A FULL SET AT ONE QUALITY, from the real catalog: the item of that quality in each of the
-         nine slots, summed, through the same temper multiplier gearHeroFlats applies. A quality
+         nine slots, summed, through the same Temper rules gearHeroFlats applies. A quality
          that has no item for a slot simply leaves it empty, which is honest - nothing is
          fabricated to fill it. */
       const botGearFlats=(()=>{
@@ -10196,13 +10240,16 @@ async function api(req,res,url){
           energy:0,regenRating:0,haste:0,atkSpd:0,moveSpd:0,range:0,lifesteal:0,eva:0,acc:0,block:0,
           dmgBonus:0,dmgRed:0,shieldStr:0,ctrlHit:0,ctrlRes:0,healPow:0,startEnergy:0,defense:0};
         if(!botGear||!GEARCAT) return out;
-        const tmul=1+((GEARCAT.meta.temper.passivePerTemper||0)*botTemper);
         const bySlot={};
         for(const d of (GEARCAT.byQuality[botGear]||[])) if(!bySlot[d.slot]) bySlot[d.slot]=d;
         for(const sl in bySlot){ const def=bySlot[sl];
-          for(const st in def.stats){ const v=def.stats[st]*tmul;
+          for(const st in def.stats){ const v=def.stats[st];
             if(st==='regen') out.regenRating+=v; else if(st in out) out[st]+=v; } }
+        out.__defs=Object.values(bySlot);   /* v1511: the flat Temper depends on the hero (offence = its damage stat) - added per hero in botHero */
         return out; })();
+      const botGearFor=(key)=>{ const o=Object.assign({},botGearFlats); delete o.__defs;
+        for(const def of (botGearFlats.__defs||[])){ const tf=gearTemperFlat(def,botTemper,key); for(const [st,v] of Object.entries(tf)){ const k=st==='regen'?'regenRating':st; o[k]=(o[k]||0)+v; } }
+        return o; };
 
       /* The academy, through its own maths: a bot at research level N gets exactly what a player at
          research level N gets, because this is ensureAcad's shape fed to techTotalSrv. */
@@ -10227,7 +10274,7 @@ async function api(req,res,url){
            snapshotHeroFromServer does for a player: the glyph board's flats, plus the gear set's
            flats, plus the academy's two flat lines, handed to the core as RAW typed ratings so the
            core owns every conversion. A bot built this way is a player build, not a scaled one. */
-        const gb=botGearFlats;
+        const gb=botGearFor(key);
         const R={ hpFlat:(fl.hp|0)+(gb.hp|0), atkFlat:(fl.atk|0)+(gb.atk|0), apowFlat:(fl.apow|0)+(gb.apow|0), healFlat:(gb.heal|0),
           armor:(fl.armor|0)+(gb.armor|0), mr:(fl.mr|0)+(gb.mr|0), armorPen:(fl.armorPen|0)+(gb.armorPen|0), magicPen:(fl.magicPen|0)+(gb.magicPen|0),
           crit:(fl.crit|0)+(gb.crit|0), critDmg:(fl.critDmg|0)+(gb.critDmg|0), critRes:(fl.critRes|0)+(gb.critRes|0),
