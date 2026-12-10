@@ -1048,7 +1048,10 @@
      castle (20:4x: "I said remove the levels"); mines and cities keep their labels.
      The banner is 1.3x the name's text height and its -1.5px margins keep the row as tall as the text, so the name does not move down. */
   .wnode.city .wlab{z-index:5;}   /* the label draws over the peace dome and the castle fire */
-  #wzoneInner .wnode.city .wlab .wmPName{display:flex;align-items:center;justify-content:center;gap:2px;font-size:8.8px;}
+  #wzoneInner .wnode.city .wlab .wmPName{display:flex;align-items:center;justify-content:center;gap:2px;font-size:8.8px;margin-top:0;}
+  /* v1513 (Phil 9 Dec 20:5x: "The name should be on the tile line under the castle"): the label's top is the castle tile's bottom grid line
+     (top: 50% + --wm-sq/2, the tile geometry); translateY(-50%) before the scale puts the row's CENTRE on that line at every zoom */
+  #wzoneInner .wnode.city .wlab{transform:translateX(-50%) scale(var(--wm-lab,1)) translateY(-50%);}
   .wnode .wlab .wmPName .wmGBan{display:block;flex:0 0 auto;line-height:0;margin:-1.5px 0;}
   .wnode .wlab .wmGBan svg{display:block;}
   .wnode .wlab .wmWarT{color:#ff5b5b;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;}

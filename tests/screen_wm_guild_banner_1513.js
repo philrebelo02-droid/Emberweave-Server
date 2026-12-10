@@ -57,7 +57,7 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,dpr:k==='phone'?2:1});   /* phone sharp at 2x; full screen 1:1 keeps the PNG small */
       const imgReq=[]; pg.on('request',r=>{ if(/\/api\/guild\/banner-img/.test(r.url())) imgReq.push(r.url()); });
       await H.prep(pg);
-      await pg.evaluate(async()=>{ if(typeof guildFetch==='function') await guildFetch(); });
+      await pg.evaluate(async()=>{ if(typeof guildFetch==='function') await guildFetch(); G.showGrid=true; });   /* the Grid ON: the shots show the tile lines */
       await openWorld(pg,S);
       await pg.evaluate(([x,y])=>mapZoomCloseAt(x,y),[mid.x,mid.y]); await H.wait(2500);
       /* close zoom with the castle labels showing (the close level fits about this many squares across) */
@@ -73,7 +73,9 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       if(k==='phone'){ const rows=await pg.evaluate(()=>REAL_CITIES.filter(c=>/^screens-1513-gb/.test(c.id)).map(c=>({n:c.name,b:c.guildBanner})));
         C.ok(rows.length===CASTLES.length&&rows.every(r=>{ const want=CASTLES.find(c=>c[0]===r.n); return want[1]?(r.b&&r.b.shape===(want[1]===GA?BAN_A:BAN_B).shape&&r.b.emblem===(want[1]===GA?BAN_A:BAN_B).emblem&&(want[1]===GA?!r.b.imgV:/^[0-9a-f]{10}$/.test(r.b.imgV||''))):r.b===null; }),
           'the World Map rows carry the owner\'s guild banner (none for a guildless castle)',rows); }
-      const v=await pg.evaluate(()=>{ const zoom=typeof worldZoom==='number'?worldZoom:0, inner=document.getElementById('wzoneInner');
+      const v=await pg.evaluate(()=>{ const zoom=typeof worldZoom==='number'?worldZoom:0, inner=document.getElementById('wzoneInner'), IR=inner.getBoundingClientRect();
+        /* the castle tile's bottom grid line, from the tile geometry: the piece's top % is its tile centre, the tile is GEO.CELL % tall */
+        const lineOf=el=>IR.top+(parseFloat(el.style.top)+GEO.CELL/2)/100*IR.height;
         const sqPx=parseFloat(getComputedStyle(inner).getPropertyValue('--wm-sq'))*worldZoom;
         const one=(el,name)=>{ const lab=el.querySelector(':scope > .wlab'), row=lab&&lab.querySelector('.wmPName'), ban=row&&row.querySelector('svg.gBanner'), any=lab&&lab.querySelector('svg,img');
           const txt=row&&row.querySelector(':scope > span:not(.wmGBan)'), r=el.getBoundingClientRect(), lr=lab?lab.getBoundingClientRect():null, R=row?row.getBoundingClientRect():null;
@@ -81,7 +83,7 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
           return {name, text:lab?lab.innerText.trim():'', lines:lab?lab.innerText.split(String.fromCharCode(10)).map(x=>x.trim()).filter(Boolean).length:0, banner:!!ban, anyIcon:!!any,
             bH:b?Math.round(b.height*10)/10:0, tH:t?Math.round(t.height*10)/10:0, font:row?getComputedStyle(row).fontSize:'',
             gap:b&&t?Math.round((t.left-b.right)*10)/10:null, dy:b&&t?Math.round(Math.abs((b.top+b.bottom)/2-(t.top+t.bottom)/2)*10)/10:null,
-            nameAt:R?Math.round(Math.abs(R.top-((r.top+r.bottom)/2+sqPx/2))*10)/10:null, rowFirst:!!(row&&[...lab.children].filter(c=>!c.classList.contains('wmWarT'))[0]===row),
+            nameAt:R?Math.round(Math.abs((R.top+R.bottom)/2-lineOf(el))*10)/10:null, rowFirst:!!(row&&[...lab.children].filter(c=>!c.classList.contains('wmWarT'))[0]===row),
             rowH:R?Math.round(R.height*10)/10:0, centre:lr?Math.round(Math.abs((lr.left+lr.right)/2-(r.left+r.right)/2)*10)/10:null,
             labZ:lab?getComputedStyle(lab).zIndex:'', shadow:row?getComputedStyle(row).textShadow:'',
             role:el.getAttribute('role'), aria:el.getAttribute('aria-label')||'', tab:el.tabIndex,
@@ -90,7 +92,7 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
         const me=document.querySelector('#wzoneInner .wnode.city.me');
         const npc=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&!e._wmCity.real&&!e.classList.contains('me')).map(e=>{ const lab=e.querySelector(':scope > .wlab'), row=lab&&lab.querySelector('.wmPName'), r=e.getBoundingClientRect(), R=row?row.getBoundingClientRect():null;
           return {n:e._wmCity.name, t:lab?lab.innerText.trim():'', font:row?getComputedStyle(row).fontSize:'', icon:!!(lab&&lab.querySelector('svg,img')), aria:e.getAttribute('aria-label')||'',
-            at:R?Math.round(Math.abs(R.top-((r.top+r.bottom)/2+sqPx/2))*10)/10:null, onScreen:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; }).filter(x=>x.onScreen);
+            at:R?Math.round(Math.abs((R.top+R.bottom)/2-lineOf(e))*10)/10:null, onScreen:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; }).filter(x=>x.onScreen);
         const mines=[...document.querySelectorAll('#wzoneInner .wnode.mine')].map(e=>{ const r=e.getBoundingClientRect(), lab=e.querySelector(':scope > .wlab'); return {t:lab?lab.innerText.trim():'', on:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; }).filter(m=>m.on&&m.t);
         const anyLv=[...document.querySelectorAll('#wzoneInner .wnode.city > .wlab')].map(l=>l.innerText).filter(t=>/Lv \d+/.test(t));
         return {zoom, nolab:inner.classList.contains('wm-nolab'), lab:getComputedStyle(inner).getPropertyValue('--wm-lab'), others, me:me?one(me,'(you)'):null, npc, mines, anyLv}; });
@@ -104,10 +106,10 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       C.ok(guilded.length===5&&guilded.every(o=>o.banner),S.tag+' every guild castle shows its banner in the name row',guilded.map(o=>[o.name,o.banner]));
       C.ok(guilded.every(o=>o.gap!==null&&o.gap>=0&&o.gap<=4&&o.dy<=1.5),S.tag+' the banner is LEFT of the name on the same row, vertically centred on it',guilded.map(o=>({n:o.name,gap:o.gap,dy:o.dy})));
       C.ok(guilded.every(o=>o.tH>0&&o.bH/o.tH>=1.15&&o.bH/o.tH<=1.45&&o.bH>=12),S.tag+' the banner is about 1.3x the name\'s text height',guilded.map(o=>({n:o.name,banner:o.bH,text:o.tH,x:o.tH?Math.round(o.bH/o.tH*100)/100:0})));
-      C.ok(all.every(o=>o.rowFirst&&o.nameAt!==null&&o.nameAt<=2.5&&o.tH>0&&o.rowH<=o.tH+0.6),S.tag+' the name row is in the name\'s old spot (top at the castle square\'s bottom edge) and the banner does not make it taller',all.map(o=>({n:o.name,off:o.nameAt,row:o.rowH,text:o.tH})));
+      C.ok(all.every(o=>o.rowFirst&&o.nameAt!==null&&o.nameAt<=2&&o.tH>0&&o.rowH<=o.tH+0.6),S.tag+' zoom '+v.zoom.toFixed(2)+': the name row is ON the grid line under the castle (its centre within 2 px of the tile bottom line), the banner does not make it taller',all.map(o=>({n:o.name,off:o.nameAt,row:o.rowH,text:o.tH})));
       /* Phil 20:4x: "I said remove the levels" - no level under ANY castle, NPC castles included; mines keep theirs */
       C.ok(v.anyLv.length===0,S.tag+' no "Lv N" under any castle on the map (players and NPC castles)',v.anyLv.slice(0,5));
-      C.ok(v.npc.length>=1&&v.npc.every(n=>n.t===n.n&&!n.icon&&n.font==='8.8px'&&n.at!==null&&n.at<=2.5&&/Lv \d+$/.test(n.aria)),S.tag+' NPC castles show just the name, 8.8 px, in the same spot, no banner; their level stays in the screen-reader text',v.npc.slice(0,4));
+      C.ok(v.npc.length>=1&&v.npc.every(n=>n.t===n.n&&!n.icon&&n.font==='8.8px'&&n.at!==null&&n.at<=2&&/Lv \d+$/.test(n.aria)),S.tag+' NPC castles show just the name, 8.8 px, in the same spot, no banner; their level stays in the screen-reader text',v.npc.slice(0,4));
       C.ok(v.mines.length>=1&&v.mines.every(m=>/Lv \d+/.test(m.t)),S.tag+' mines keep their name + level labels',v.mines.slice(0,4));
       C.ok(all.every(o=>/rgb\(0, 0, 0\)/.test(o.shadow)&&+o.labZ>=3),S.tag+' the row keeps the black text outline and draws over the castle art, dome and fire',all.map(o=>({n:o.name,z:o.labZ})));
       /* the uploaded picture: fetched ONCE for all of Ashfang's castles, then drawn in every one of their banners */
@@ -155,6 +157,16 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       fs.writeFileSync(require('path').join(require('os').tmpdir(),'wm-guild-banner-1513-'+png+'.png'),buf);
       console.log('SHOT64 '+TEST.replace(/\.js$/,'')+'/wm-guild-banner-1513-'+png+'.png '+buf.toString('base64'));
       await shot(pg,S.tag+' World Map castles with guild banners',{quality:92,scale:'device'});
+      /* a second zoom (further out, labels still showing): every castle's row is still centred on its tile's bottom line */
+      await pg.evaluate(([x,y,n])=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z), sq=GEO.CELL/100*WORLD_W;
+        worldZoom=Math.max(b.min,Math.min(b.max,z.clientWidth/(n*sq))); applyWorldZoom();
+        z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[mid.x,mid.y,k==='full'?48:30]);
+      await H.wait(2500);
+      const z2=await pg.evaluate(()=>{ const inner=document.getElementById('wzoneInner'), IR=inner.getBoundingClientRect();
+        const rows=[...inner.querySelectorAll('.wnode.city')].map(el=>{ const r=el.getBoundingClientRect(), R=el.querySelector(':scope > .wlab .wmPName')?.getBoundingClientRect(); if(!R||!R.height||r.right<0||r.left>innerWidth||r.bottom<0||r.top>innerHeight) return null;
+          return {n:(el._wmCity&&el._wmCity.name)||'(you)', d:Math.round(Math.abs((R.top+R.bottom)/2-(IR.top+(parseFloat(el.style.top)+GEO.CELL/2)/100*IR.height))*10)/10}; }).filter(Boolean);
+        return {zoom:worldZoom, nolab:inner.classList.contains('wm-nolab'), rows}; });
+      C.ok(!z2.nolab&&z2.rows.length>=6&&z2.rows.every(r=>r.d<=2),S.tag+' zoom '+z2.zoom.toFixed(2)+' (further out): every castle row still sits on its tile bottom grid line (within 2 px)',z2);
       C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }
   }catch(e){ C.ok(false,'the test ran to the end',String(e&&e.stack||e).slice(0,600)); try{ if(pg) await shot(pg,'error'); }catch(_){} }
