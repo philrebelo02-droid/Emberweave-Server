@@ -40,6 +40,10 @@ function partA() {
   vm.createContext(ctx); vm.runInContext(src.slice(a, b) + String.fromCharCode(10) + pick('rallyMail'), ctx);
   ok((src.match(/pvpMail\.push\(/g) || []).length === (src.match(/if\([a-z]+\.pvpMail\.length>PVP_MAIL_KEEP\) *[a-z]+\.pvpMail=[a-z]+\.pvpMail\.slice\(-PVP_MAIL_KEEP\)/g) || []).length,
     'every war-mail writer adds one report and trims to the keep (one in, one out)');
+  { const names = {}; for (const m of src.matchAll(/^function ([A-Za-z0-9_$]+)\(/gm)) names[m[1]] = (names[m[1]] || 0) + 1;
+    const dup = Object.keys(names).filter(k => names[k] > 1 && k !== 'findOpenSession');   // findOpenSession: two copies since before v1515
+    ok(dup.length === 0, 'no server function is declared twice (a second receiptSlim once replaced the request-receipt shrinker and broke every retry): ' + dup.join(','));
+    ok(/function receiptMake\(key,t,resp\)\{ const slim=receiptSlim\(key,resp\);/.test(src) && /function receiptSlim\(key,resp\)/.test(src), 'the request-receipt shrinker is the original receiptSlim(key,resp)'); }
   ok(/const RESOURCE_LOG_KEEP = 200;/.test(src), 'resource gain log keeps 200 (was 2000)');
   ok(/const GEM_LOG_KEEP = 400;/.test(src), 'gem log unchanged (400)');
   ok(/RESOURCE_LOG_KEEP/.test(src) && /u\.gainLog\.length>RESOURCE_LOG_KEEP/.test(src), 'the gain log is trimmed to its keep');

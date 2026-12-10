@@ -4362,14 +4362,14 @@ function pvpMailPrune(u,now){ if(!u||!Array.isArray(u.pvpMail)||!u.pvpMail.lengt
   u.pvpMail=u.pvpMail.filter(r=>!(r&&r.ackAt&&now-(+r.t||+r.ackAt||0)>REPORT_SERVER_MS));
   return u.pvpMail.length!==before; }
 const REPORT_HEAVY_KEYS=['replay','log','battle'];
-function receiptSlim(rc){ const r=Object.assign({},rc);
+function marchReceiptLite(rc){ const r=Object.assign({},rc);   // v1515 (NOT receiptSlim(key,resp) - that is the 1 h request-receipt shrinker)
   for(const k of REPORT_HEAVY_KEYS) delete r[k];
   if(Array.isArray(r.garrison)) delete r.garrison;   // a mine receipt's guards (a siege receipt's `garrisoned` flag stays)
   r.slim=true; return r; }
 function marchReceiptSlim(m,now){
   if(!m||!m.resolved||!m.reportAckAt||!m.receipt||typeof m.receipt!=='object'||m.receipt.slim) return false;
   if(now-(+m.resolvedAt||0)<=REPORT_SERVER_MS) return false;
-  m.receipt=receiptSlim(m.receipt); return true; }
+  m.receipt=marchReceiptLite(m.receipt); return true; }
 const MARCH_REPORT_KINDS=new Set([undefined,'','castle','embattack','siege','mine']);   // marches whose receipt is a tab report (not defend / garrison / rally / Embassy guard lines)
 /* a settled march whose report this player's device has not collected yet (settled under v1515) */
 function marchReportPending(m,mine){ return !!(m&&m.resolved&&!m.reportAckAt&&m.receipt&&typeof m.receipt==='object'&&!m.receipt.slim&&!m.receipt.recalled
@@ -4378,7 +4378,7 @@ function marchReportPending(m,mine){ return !!(m&&m.resolved&&!m.reportAckAt&&m.
 function marchListTrim(list,now,mine){ const keepAfter=now-MARCH_KEEP_MS;
   const pend=list.filter(m=>marchReportPending(m,mine));
   if(pend.length>MAIL_TAB_KEEP){ pend.sort((a,b)=>(+b.resolvedAt||0)-(+a.resolvedAt||0));
-    for(const m of pend.slice(MAIL_TAB_KEEP)){ m.receipt=receiptSlim(m.receipt); m.reportRolled=true; } }   // the 101st report rolls the oldest out
+    for(const m of pend.slice(MAIL_TAB_KEEP)){ m.receipt=marchReceiptLite(m.receipt); m.reportRolled=true; } }   // the 101st report rolls the oldest out
   const old=m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter&&!marchReportPending(m,mine);
   return list.some(old)?list.filter(m=>!old(m)):list; }
 function reportsSweepUser(u,now){ if(!u) return false; let ch=pvpMailPrune(u,now);
