@@ -60,6 +60,11 @@ function runJournal(op, ctx) {
   if (!ctx.engine) { const e = Error('world store: journal engine not started'); e.code = 'EJOURNAL'; throw e; }
   if (op.j === 'rec') ctx.engine.record(op.units, op.receipts, op.pieces, op.core);
   else if (op.j === 'full') ctx.engine.full(op.shards, op.pieces, op.core, op.sweep);
+  else if (op.j === 'spart') ctx.engine.scanPart(op.units, op.receipts);   // v1516: a whole-world scan, in parts (server/store-journal.js)
+  else if (op.j === 'scommit') ctx.engine.scanCommit(op.pieces, op.core);
+  else if (op.j === 'sabort') ctx.engine.scanAbort();
+  else if (op.j === 'fstart') ctx.engine.fullStart();   // v1516: a full save, in parts
+  else if (op.j === 'fpart') ctx.engine.fullPart(op.users, op.recs);
   if (ctx.sync) { if (ctx.engine.due()) ctx.engine.settle(); else ctx.engine.unlinkSome(1 << 30); }   // DB_STORE_IO=sync / tools: a due checkpoint runs to its end here
 }
 
@@ -104,6 +109,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       if (Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep();
     }
     if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
+    else if (ctx.engine && ctx.engine.seeding && !queue.length) { try { ctx.engine.seedStep(); } catch (e) {} kick(); }   // v1516: signatures of the players on disk, one base shard at a time, only while no save waits
     if (lazy.length) {   // idle: remove superseded files a batch at a time - a new job always goes first
       const batch = lazy.splice(0, lazy.length > 16 * LAZY_BATCH ? 4 * LAZY_BATCH : LAZY_BATCH);
       for (const f of batch) { try { fs.unlinkSync(f); } catch (e) {} }

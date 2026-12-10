@@ -6,7 +6,7 @@
    only reads), and writes the backup exactly as before (server/world-safety.js backupWorld: temp + fsync + rename, rotation by
    mtime, the pinned last-real-players backup). The game only spawns it and logs its one-line answer.
    A file the server removes while it reads (a checkpoint finishing) is retried with the newer manifest.
-   node server/backup-child.js <DB_FILE> <keep>   ->   prints one JSON line {ok, name, real, pinned, pinWhy, pinnedReal, ms} */
+   node server/backup-child.js <DB_FILE> <keep>   ->   prints one JSON line {ok, name, real, pinned, pinWhy, pinnedReal, ms, writeMs, compressed} */
 const WS = require('./world-store.js'), SAFE = require('./world-safety.js');
 const [file, keepArg] = process.argv.slice(2), t0 = Date.now();
 function out(o) { process.stdout.write(JSON.stringify(Object.assign({ ms: Date.now() - t0 }, o)) + '\n'); }
@@ -14,7 +14,17 @@ if (!file) { out({ ok: false, error: 'usage: node server/backup-child.js <DB_FIL
 let db = null, err = null;
 for (let i = 0; i < 5 && !db; i++) { try { db = WS.readWorld(file); } catch (e) { err = e; db = null; } }
 if (!db) { out({ ok: false, error: 'the world could not be read: ' + (err && err.message) }); process.exit(1); }
-try {
-  const r = SAFE.backupWorld(db, file, { keep: Math.max(2, +keepArg || 48) });
+/* v1516 (10 Dec soak: the longest save batch, 15.5 s, ran during a backup): the file is written at BACKUP_MBPS (32 MB/s) with an
+   fdatasync every BACKUP_SYNC_MB (8 MB) - a save's fsync never waits behind the whole ~195 MB; then the plain backups older than the
+   newest BACKUP_PLAIN (1) are gzipped (BACKUP_GZIP=0: kept plain, as v1515). The server starts this process at nice 19 and, on
+   Linux, ionice best-effort 7 (server.js backupChild). */
+const MBPS = process.env.BACKUP_MBPS === undefined ? 32 : +process.env.BACKUP_MBPS, SYNC_MB = +process.env.BACKUP_SYNC_MB || 8;
+const PLAIN = Math.max(1, process.env.BACKUP_PLAIN === undefined ? 1 : +process.env.BACKUP_PLAIN | 0), GZIP = process.env.BACKUP_GZIP !== '0';
+(async () => {
+  let r;
+  try { r = SAFE.backupWorld(db, file, { keep: Math.max(2, +keepArg || 48), mbps: MBPS > 0 ? MBPS : 0, syncMB: SYNC_MB }); }
+  catch (e) { out({ ok: false, error: e.message }); process.exit(1); }
+  db = null;   // the world goes before the gzip pass
+  if (GZIP) { try { r.compressed = await SAFE.compressOldBackups(require('path').join(require('path').dirname(file), 'backups'), PLAIN, { mbps: MBPS > 0 ? MBPS : 0 }); } catch (e) { r.compressError = e.message; } }
   out(Object.assign({ ok: true }, r));
-} catch (e) { out({ ok: false, error: e.message }); process.exit(1); }
+})();

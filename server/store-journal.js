@@ -95,7 +95,17 @@ function createEngine(o) {
   const CKPT_BYTES = Math.max(1 << 12, o.ckptBytes || 128 << 20), CKPT_MS = Math.max(1000, o.ckptMs || 10 * 60000);   // bench 12 Oct: 2 MB/s of journal under war + chat + play - a checkpoint about once a minute rewrites the touched base shards (~1.5 MB/s); boot replays at most ~128 MB
   const st = { gen: 0, baseGens: null, pieces: {}, core: '{}', journals: [], cur: null, curBytes: 0, pend: emptyPend(),
     ckpt: null, lastCkptAt: Date.now(), ckptRetryAt: 0, lazy: [], broken: false, ready: false };
-  const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, ckptSlow: [], journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0 };
+  const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, ckptSlow: [], journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0,
+    unitsWritten: 0, unitsSkipped: 0, sweepSkipped: 0, diffMs: 0, diffMaxMs: 0, wholeWrites: 0, fieldWrites: 0, seeded: 0, seedShards: 0, seedMs: 0, scans: 0, scanUnits: 0, scanSkippedFast: 0, emptySkipped: 0 };
+  /* v1516 SAVE DIFF IN THE IO WORKER (10 Dec 2026 soak, 2,000 players: preparing saves was ~31% of the main thread - each changed player was
+     turned into text AND compared field by field on the main thread). The main thread now sends each changed player as ONE JSON text
+     (JSON.stringify - the cheapest full snapshot there is, fixed at that moment); this engine compares it with the player as last written
+     (usig: server/store-diff.js signature; uh: md5 of the last text - the same text means nothing changed, no parse, no field compare)
+     and appends only the patch, exactly the patch v1490 wrote. A player with no signature yet is written whole ({"w":...}), as after a
+     boot before v1516; the engine also builds the signatures of every player on disk in the background after init (seed steps, one base
+     shard at a time between saves) so a whole-world scan after a restart writes only what changed. */
+  const usig = new Map(), uh = new Map(), seedTexts = new Map(); let seedTodo = null;   // seedTexts: players a full save just wrote - their signature is built from this text in the background (or when they are next written)
+  const md5 = s => crypto.createHash('md5').update(s).digest('base64');
   const P = n => path.join(dir, n);
   /* v1183 (world-load guard, kept in the journal layout): the manifest gets a hard-link copy in <DB_FILE>.m (`recover` reads it),
      every file it names that this step wrote is flushed with it - ONE syncfs, not an fsync per file - BEFORE the swap, and the swap
@@ -133,11 +143,52 @@ function createEngine(o) {
     }
     if (st.journals.length > 1) startCheckpoint(st.journals.slice(0, -1));   // a checkpoint a restart cut short: finish it
     st.ready = true; stats.pendingUnits = st.pend.u.size;
+    usig.clear(); uh.clear(); seedTexts.clear(); st.scan = null; st.fp = null;
+    seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s) => s).filter(s => st.baseGens[s] > 0);   // v1516: build every player's signature in the background
+  }
+
+  /* v1516: the units of a save as journal patches. A unit is [id, payload, kind, sweep]:
+       kind 'T' - payload = the player's whole JSON text: diffed here against what was last written (the patch, null = unchanged);
+       kind 'F' - payload = {field: JSON text} (presence): written as {"f":{...}} without looking at the rest of the player;
+       payload null - the player is gone;
+       kind true / false (v1128 form) - payload is already a patch (true = a whole player). */
+  function unitLines(units) {
+    const out = [], t0 = Date.now();
+    for (const u of units) {
+      const id = u[0], s = u[1], k = u[2];
+      if (s === null) { out.push([id, null, true]); usig.delete(id); uh.delete(id); seedTexts.delete(id); continue; }
+      if (k === 'T') {
+        const h = md5(s); let prev = usig.get(id);
+        if (!prev && seedTexts.has(id)) { const t = seedTexts.get(id); seedTexts.delete(id); if (t === s) { usig.set(id, D.diff(JSON.parse(t), null).sig); uh.set(id, h); if (u[3]) stats.sweepSkipped++; else stats.unitsSkipped++; continue; }
+          prev = D.diff(JSON.parse(t), null).sig; usig.set(id, prev); uh.set(id, md5(t)); }   // what the full save wrote for this player
+        if (prev && uh.get(id) === h) { if (u[3]) stats.sweepSkipped++; else stats.unitsSkipped++; continue; }   // the same text as last written
+        if (!prev) { usig.set(id, D.diff(JSON.parse(s), null).sig); uh.set(id, h); out.push([id, '{"w":' + s + '}', true]); stats.wholeWrites++; stats.unitsWritten++; continue; }
+        const r = D.diff(JSON.parse(s), prev); usig.set(id, r.sig); uh.set(id, h);
+        if (r.patch === null) { if (u[3]) stats.sweepSkipped++; else stats.unitsSkipped++; continue; }
+        out.push([id, r.patch, false]); stats.unitsWritten++; continue;
+      }
+      if (k === 'F') {
+        const prev = usig.get(id), parts = [];
+        for (const f of Object.keys(s)) { if (typeof s[f] !== 'string') continue; parts.push(JSON.stringify(f) + ':' + s[f]); if (prev) prev.set(f, { k: 'v', s: D.sig(s[f]) }); }
+        uh.delete(id); seedTexts.delete(id); if (!parts.length) continue;   // no signature (not built yet): the next text of this player is written whole
+        out.push([id, '{"f":{' + parts.join(',') + '}}', false]); stats.fieldWrites++; continue;
+      }
+      usig.delete(id); uh.delete(id); seedTexts.delete(id);   // a patch made elsewhere (v1128 form): the signature no longer describes what is on disk - the next text of this player is written whole
+      out.push([id, s, !!k]);
+    }
+    const ms = Date.now() - t0; stats.diffMs += ms; if (ms > stats.diffMaxMs) stats.diffMaxMs = ms;
+    return out;
   }
 
   /* one save: the players / receipts / pieces / core it changed. The line is built and hashed here (off the main thread). */
   function record(units, receipts, pieces, core) {
     if (!st.ready || st.broken || !st.cur) { const e = Error('world store: the journal is not open (a full save must come first)'); e.code = 'EJOURNAL'; throw e; }
+    if (st.scan) { const e = Error('world store: a scan is open - nothing may be appended before it commits'); e.code = 'EJOURNAL'; throw e; }
+    units = unitLines(units);
+    if (!units.length && !(receipts && receipts.length) && !(pieces && pieces.length) && (core === null || core === undefined)) { stats.emptySkipped++; return 0; }   // v1516: nothing changed - no line, no fsync
+    return appendLine(units, receipts, pieces, core);
+  }
+  function appendLine(units, receipts, pieces, core) {
     if (!st.v2) { st.gen++; manifest(cur(), [], true); st.v2 = true; }   // v1490: the manifest says journal-v2 BEFORE the first line that may hold a shift - older code then refuses this world instead of misreading it
     let json = '{"u":{', first = true;
     for (const [id, s] of units) { json += (first ? '' : ',') + JSON.stringify(id) + ':' + (s === null ? 'null' : s); first = false; }
@@ -157,9 +208,68 @@ function createEngine(o) {
     return line.length;
   }
 
+  /* v1516 WHOLE-WORLD SCAN (a save that names no players - an id-less writeDB(): the server does not know which players changed). Until
+     v1516 that was a FULL save: every player and receipt turned into a new base of 512 shard files plus a whole-filesystem flush, the
+     whole world stringified on the main thread in one go (8.7 s on the 10 Dec soak). Now the main thread sends the players in parts,
+     a few dozen milliseconds of work at a time ({j:'spart'}); each part is diffed here at once (unchanged players cost one md5) and kept;
+     {j:'scommit'} appends ONE line with every change, the pieces and the core - the scan is all or nothing like the full save was.
+     While a scan is open nothing else may be appended (the server holds its saves; record() refuses) - so the line never lands after
+     a newer state of the same player. {j:'sabort'} drops an open scan (its players' signatures go: their next write is whole). */
+  function scanPart(units, receipts) {
+    if (!st.ready || st.broken || !st.cur) { const e = Error('world store: the journal is not open (a full save must come first)'); e.code = 'EJOURNAL'; throw e; }
+    if (!st.scan) { st.scan = { units: [], receipts: [], ids: [] }; stats.scans++; }
+    for (const u of units) st.scan.ids.push(u[0]);
+    const n0 = stats.unitsSkipped; for (const l of unitLines(units)) st.scan.units.push(l); stats.scanSkippedFast += stats.unitsSkipped - n0; stats.scanUnits += units.length;
+    if (receipts) for (const r of receipts) st.scan.receipts.push(r);
+  }
+  function scanCommit(pieces, core) {
+    const sc = st.scan || { units: [], receipts: [], ids: [] }; st.scan = null;
+    if (!st.ready || st.broken || !st.cur) { for (const id of sc.ids) { usig.delete(id); uh.delete(id); } const e = Error('world store: the journal is not open (a full save must come first)'); e.code = 'EJOURNAL'; throw e; }
+    if (!sc.units.length && !sc.receipts.length && !(pieces && pieces.length) && (core === null || core === undefined)) { stats.emptySkipped++; return 0; }
+    try { return appendLine(sc.units, sc.receipts, pieces, core); }
+    catch (e) { for (const id of sc.ids) { usig.delete(id); uh.delete(id); } throw e; }
+  }
+  function scanAbort() { if (!st.scan) return; for (const id of st.scan.ids) { usig.delete(id); uh.delete(id); } st.scan = null; }
+  /* v1516 FULL SAVE IN PARTS (after a failed save, a lost io worker, or a layout change): the main thread sends each part of the new base
+     as it stringifies it ({j:'fpart'}: [shard, player text] / [shard, receipt text]); {j:'full', shards:null} writes the base from them.
+     The server holds every other save while a full save is being prepared, so the parts are one consistent world as before. */
+  function fullStart() { st.fp = { u: Array.from({ length: SHARDS }, () => []), r: Array.from({ length: SHARDS }, () => []) }; }
+  function fullPart(users, recs) { if (!st.fp) fullStart(); for (const [s, id, t] of users) { st.fp.u[s].push(JSON.stringify(id) + ':' + t); (st.fp.texts || (st.fp.texts = [])).push([id, t]); } if (recs) for (const [s, t] of recs) st.fp.r[s].push(t); }
+  /* v1516 SIGNATURE SEEDING: after init (boot) and after a full save, one base shard per step - its players as on disk (base + the
+     journal patches not folded yet) get their signature and text md5, unless a save already wrote them. Runs only between saves. */
+  function seedStep() {
+    if (st.scan || st.fp) return false;   // a scan / full save in parts is open: its players' signatures are ahead of the disk - wait
+    if (seedTexts.size) { const t0 = Date.now(); for (const [id, t] of seedTexts) { seedTexts.delete(id); if (!usig.has(id)) { usig.set(id, D.diff(JSON.parse(t), null).sig); uh.set(id, md5(t)); stats.seeded++; } if (Date.now() - t0 >= 20) break; } stats.seedMs += Date.now() - t0; return true; }
+    if (!seedTodo || !seedTodo.length || !st.ready || st.broken) { seedTodo = null; return false; }
+    const t0 = Date.now(), s = seedTodo.shift();
+    try {
+      const g = st.baseGens[s]; if (!(g > 0)) return true;
+      const base = JSON.parse(fs.readFileSync(P(s + '-' + g + '.json'), 'utf8')), users = base.users || {};
+      const lists = new Map(), add = (id, l) => { let a = lists.get(id); if (!a) lists.set(id, a = []); for (const x of l) a.push(x); };
+      if (st.ckpt) { const m = st.ckpt.byShard.get(s); if (m) for (const [id, l] of m.u) add(id, l); }   // a checkpoint not committed yet: the committed base is still the old one - its frozen patches first
+      for (const [id, l] of st.pend.u) if (shardOf(id) === s) { if (l.some(x => x === null || (x && x.startsWith('{"w":')))) lists.set(id, []); add(id, l); }
+      const ids = new Set([...Object.keys(users), ...lists.keys()]);
+      for (const id of ids) {
+        if (usig.has(id)) continue;
+        let u = Object.prototype.hasOwnProperty.call(users, id) ? users[id] : null;
+        const l = lists.get(id); if (l) u = applyPatches(u, l.map(x => x === null ? null : JSON.parse(x)));
+        if (u === null || u === undefined) continue;
+        const t = JSON.stringify(u); usig.set(id, D.diff(u, null).sig); uh.set(id, md5(t)); stats.seeded++;
+      }
+      stats.seedShards++;
+    } catch (e) { /* a base file gone under us (a checkpoint finished) - this shard's players are written whole when they first change */ }
+    stats.seedMs += Date.now() - t0;
+    if (!seedTodo.length) seedTodo = null;
+    return true;
+  }
+
   /* a whole new base: shardStrs[s] = shard JSON for every s, pieceStrs = [[key, json]] for every piece, core = inline JSON */
   function full(shardStrs, pieceStrs, core, sweep) {   // sweep: after a failure - every store file the new manifest does not name goes
     const g = st.gen + 1, written = [];
+    let texts = null;
+    if (!shardStrs) { const fp = st.fp || { u: [], r: [] }; st.fp = null; texts = fp.texts || [];   // v1516: the base from the parts (fpart)
+      shardStrs = Array.from({ length: SHARDS }, (_, s) => '{"users":{' + (fp.u[s] || []).join(',') + '},"idem":{' + (fp.r[s] || []).join(',') + '}}'); }
+    st.scan = null; usig.clear(); uh.clear(); seedTexts.clear(); seedTodo = null;   // v1516: what was written before is gone with the old base; signatures are seeded again once this commits
     try {
       fs.mkdirSync(dir, { recursive: true });
       for (let s = 0; s < SHARDS; s++) { const n = s + '-' + g + '.json'; fs.writeFileSync(P(n), shardStrs[s]); written.push(n); }
@@ -176,6 +286,8 @@ function createEngine(o) {
         for (const f of files) if ((/^\d+-\d+\.json$/.test(f) || /^p-[A-Za-z0-9_$]{1,64}-\d+\.json$/.test(f) || J_FILE.test(f)) && !keep.has(f)) st.lazy.push(P(f)); }
       st.gen = g; st.baseGens = m.baseGens; st.pieces = pieces; st.core = core; st.journals = [j]; st.cur = j; st.curBytes = 0;
       st.pend = emptyPend(); st.broken = false; st.ready = true; st.lastCkptAt = Date.now(); st.v2 = true;
+      if (texts) for (const [id, t] of texts) seedTexts.set(id, t);   // v1516: what this base holds - signatures built in the background (seedStep) or when the player is next written
+      else seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s2) => s2);   // a base written whole by a tool: seeded from disk in the background
       stats.fulls++; stats.journalBytes = 0; stats.pendingUnits = 0; stats.lazy = st.lazy.length;
       return bytes;
     } catch (e) { for (const n of written) { try { fs.unlinkSync(P(n)); } catch (e2) {} } throw e; }
@@ -255,7 +367,8 @@ function createEngine(o) {
      waiting (defer), then ONE fsync of the journal makes them all durable, and only then are any of them answered. */
   function deferSync(on) { st.defer = !!on; }
   function syncNow() { if (!st.unsynced) return; try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
-  return { init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
+  return { init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, scanPart, scanCommit, scanAbort, fullStart, fullPart, seedStep, get seeding() { return !!((seedTodo && seedTodo.length) || seedTexts.size) && !st.scan && !st.fp; }, get scanOpen() { return !!st.scan; },
+    get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
 }
 
 module.exports = { createEngine, shardOfN, parseJournal, foldJournals, applyUnits, applyPatches, applyPiece, lineHash, frame, J_FILE };

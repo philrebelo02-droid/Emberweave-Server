@@ -131,7 +131,7 @@ function pgSave(){ if(PG_BOOT_PENDING) return;   // v327: never UPSERT the pre-r
     .finally(()=>{ _pgWriting=false; if(_pgDirty){ _pgDirty=false; pgSave(); } }); }
 /* v1037 PER-PLAYER STORAGE (server/world-store.js). DB_STORE=split: the world file is a manifest + 512 player shard files and a
    save writes only the shards whose players changed; without it the one-file world is read and written exactly as before. */
-const _store=require('./server/world-store.js').create(DB_FILE,{split:process.env.DB_STORE==='split',verify:process.env.DB_STORE_VERIFY==='1',flagged:process.env.DB_STORE_PIECE_COMPARE==='1'?[]:undefined,pieces:process.env.DB_STORE_PIECES!=='0',journal:process.env.DB_STORE_PIECES!=='0'&&process.env.DB_STORE_JOURNAL!=='0',
+const _store=require('./server/world-store.js').create(DB_FILE,{split:process.env.DB_STORE==='split',verify:process.env.DB_STORE_VERIFY==='1',flagged:process.env.DB_STORE_PIECE_COMPARE==='1'?[]:undefined,pieces:process.env.DB_STORE_PIECES!=='0',journal:process.env.DB_STORE_PIECES!=='0'&&process.env.DB_STORE_JOURNAL!=='0', scan:process.env.DB_STORE_SCAN!=='0',   /* v1516: a save that names no players is a whole-world scan in small steps that writes only what changed (DB_STORE_SCAN=0 = the full save of v1515) */
   io:(process.env.DB_STORE==='split'&&process.env.DB_STORE_IO!=='sync')?'worker':'sync', onFailure:e=>console.error('world save failed: '+e.message+' - every save not yet on disk is answered as failed; the next save rewrites the world')});   /* v1128: the save file work on the store io worker (DB_STORE_IO=sync = on this thread, as v1127) */   /* v1127: the shared world in per-system pieces (DB_STORE_PIECES=0 = the v1037 split-v1 layout, for a rollback) */
 const _safety=require('./server/world-safety.js');   // v1183: world-load guard, durable writes, pinned backup, push guard
 const STORE_SWEEP_MS=Math.max(1000,+process.env.DB_STORE_SWEEP_MS||30000);   // partial saves: a full save at least this often
@@ -297,7 +297,12 @@ function _sweepIfDue(){ if(Date.now()-_sliceAt>STORE_SWEEP_MS/STORE_SLICES){ _sl
    players and never stringifies a clean one. A route that changes a player must still name it in its save (writeDB(ids), a durable
    commit); DB_STORE_VERIFY=1 counts changes no save declared and no touch marked (save-stats store.undeclared). */
 let _dirtyT=null;
-function _touch(id){ _store.touch(id); if(!_dirtyT&&_store.split){ _dirtyT=setTimeout(()=>{ _dirtyT=null; if(_store.dirtyCount){ _slicePending=true; writeDB([]); } },Math.max(50,STORE_SWEEP_MS/STORE_SLICES)); if(_dirtyT.unref) _dirtyT.unref(); } }
+function _touch(id){ _store.touch(id); _armDirty(); }
+/* v1516: presence (lastSeen) is written as that one field unless the sweep has time to write the whole player (world-store touchPresence);
+   a pruned receipt writes that player's receipts, not the player (touchReceipts). The sweep timer re-arms while players stay marked
+   (a sweep slice writes the marked players only within its main-thread budget - DB_STORE_SWEEP_BUDGET_MS). */
+function _touchPresence(id){ if(typeof _store.touchPresence==='function') _store.touchPresence(id,'lastSeen'); else _store.touch(id); _armDirty(); }
+function _armDirty(){ if(!_dirtyT&&_store.split){ _dirtyT=setTimeout(()=>{ _dirtyT=null; if(_store.dirtyCount){ _slicePending=true; writeDB([]); _armDirty(); } },Math.max(50,STORE_SWEEP_MS/STORE_SLICES)); if(_dirtyT.unref) _dirtyT.unref(); } }
 /* v1134 PIECE DIRTY FLAGS (server/world-store.js FLAGGED_PIECES): the big shared pieces - tokens, feedback, reports, watch, byName,
    ipAccounts, devices, guestByDevice - are looked at by a save only when it names them or they are marked here: EVERY change to one
    of them calls _dp('<piece>') (the whole piece) or _dpk('<piece>', key) (one key of an object piece - the journal writes a patch of
@@ -309,7 +314,7 @@ function _dpk(k,sub){ if(typeof _store!=='undefined'&&_store.split) _store.markP
    receipts without walking the whole table (14% of the main thread at 2,500 players). A receipt nobody notes is still found by the
    store's full walk (table replaced, boot, every ~30 s on sweep slice 0). */
 function _rkn(k){ if(typeof _rqPush==='function') _rqPush(k,Date.now()); if(typeof _store!=='undefined'&&_store.split) _store.noteReceipt(k); }   // v1490: + the prune queue (receiptPrune)
-function _touchOwner(k){ const i=String(k).indexOf(':'); if(i>0){ const o=k.slice(0,i); if(DB.users&&DB.users[o]) _touch(o); } }
+function _touchOwner(k){ const i=String(k).indexOf(':'); if(i>0){ const o=k.slice(0,i); if(DB.users&&DB.users[o]){ if(typeof _store.touchReceipts==='function') _store.touchReceipts(o); else _store.touch(o); _armDirty(); } } }   // v1516: its receipts only
 function _takeSlice(){ if(!_slicePending) return null; _slicePending=false; return {slice:_sliceNext,of:STORE_SLICES}; }
 function _sliceDone(sl){ if(!sl) return; _sliceNext=(_sliceNext+1)%STORE_SLICES; _sliceAt=Date.now(); }
 /* v1036 GROUP SAVES (Phil 5 Oct 2026, after the war load test - "do it all"). 90% of the server's CPU went to saving the WHOLE
@@ -1294,7 +1299,7 @@ function sanitizeSave(u, roster){
 function backupDB(){ if(_DB_LOAD_FAILED) return;
   if(typeof _store!=='undefined'&&_store.split&&process.env.BACKUP_IN_PROCESS!=='1'&&!(typeof PG_BOOT_PENDING!=='undefined'&&PG_BOOT_PENDING)) return backupChild();   /* v1490: see backupChild */
   try{
-  const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) });
+  const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||BACKUP_KEEP_DEFAULT) });
   if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)');
 }catch(e){ console.error('backup failed:', e.message); } }
 /* v1490 THE HOURLY BACKUP IN A CHILD PROCESS (S1 copy soak 4 Dec 2026, 2,000 players: stringifying the ~195 MB world and writing it twice
@@ -1303,13 +1308,21 @@ function backupDB(){ if(_DB_LOAD_FAILED) return;
    (temp + fsync + rename, rotation, pinned copy - now a hard link) at the lowest CPU priority. One at a time; if the child cannot run,
    the backup is made here as before. BACKUP_IN_PROCESS=1 = the old way. */
 let _backupChild=null;
+/* v1516 (10 Dec soak: 48 backups x ~195 MB = 9.4 GB on a 16 GB disk; the longest save batch, 15.5 s, ran during a backup): 24 kept
+   (BACKUP_KEEP), the newest plain and the rest gzipped by the backup process (~a tenth each: ~0.2 + 23 x ~0.02 GB); the backup file is
+   written paced with an fdatasync every few MB (server/backup-child.js); on Linux the process also runs at ionice best-effort 7
+   (BACKUP_IONICE: a class, e.g. 3 = idle; 0 = no ionice). The history beyond a day is the nightly vzdump of the container. */
+const BACKUP_KEEP_DEFAULT=24;
+let _ionice; function _ioniceArgs(){ if(_ionice===undefined){ _ionice=null; const cls=String(process.env.BACKUP_IONICE===undefined?'2':process.env.BACKUP_IONICE);
+    if(process.platform==='linux'&&cls!=='0') for(const b of ['/usr/bin/ionice','/bin/ionice']) if(fs.existsSync(b)){ _ionice=[b,'-c',cls].concat(cls==='2'?['-n','7']:[]); break; } } return _ionice; }
 function backupChild(){ if(_backupChild){ console.error('backup: the previous backup is still running - this hour is skipped'); return; }
   const t0=Date.now(), env=Object.assign({},process.env); delete env.NODE_OPTIONS;
-  let ch; try{ ch=require('child_process').execFile(process.execPath,['--max-old-space-size=2048',path.join(__dirname,'server','backup-child.js'),DB_FILE,String(Math.max(2,+process.env.BACKUP_KEEP||48))],{env,timeout:20*60000,maxBuffer:1<<20},(err,stdout)=>{ _backupChild=null;
+  const _args=['--max-old-space-size=2048',path.join(__dirname,'server','backup-child.js'),DB_FILE,String(Math.max(2,+process.env.BACKUP_KEEP||BACKUP_KEEP_DEFAULT))], _ion=_ioniceArgs();
+  let ch; try{ ch=require('child_process').execFile(_ion?_ion[0]:process.execPath,_ion?_ion.slice(1).concat([process.execPath],_args):_args,{env,timeout:20*60000,maxBuffer:1<<20},(err,stdout)=>{ _backupChild=null;
       let r=null; try{ r=JSON.parse(String(stdout||'').trim().split(String.fromCharCode(10)).pop()); }catch(e){}
-      if(r&&r.ok){ console.log('backup '+r.name+' written by the backup process in '+r.ms+' ms ('+r.real+' real players'+(r.pinned?', pinned':'')+')'); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)'); }
+      if(r&&r.ok){ console.log('backup '+r.name+' written by the backup process in '+r.ms+' ms ('+r.real+' real players'+(r.pinned?', pinned':'')+(r.compressed&&r.compressed.length?', gzipped: '+r.compressed.join(' '):'')+')'); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)'); }
       else console.error('backup failed (backup process, '+(Date.now()-t0)+' ms): '+((r&&r.error)||(err&&err.message)||'no answer')); }); }
-  catch(e){ console.error('backup process could not start ('+e.message+') - backing up here'); _backupChild=null; try{ const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||48) }); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy); }catch(e2){ console.error('backup failed:', e2.message); } return; }
+  catch(e){ console.error('backup process could not start ('+e.message+') - backing up here'); _backupChild=null; try{ const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||BACKUP_KEEP_DEFAULT) }); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy); }catch(e2){ console.error('backup failed:', e2.message); } return; }
   _backupChild=ch; try{ require('os').setPriority(ch.pid,19); }catch(e){} }
 
 // off-site backup: push the whole DB to a private GitHub repo.
@@ -2564,6 +2577,7 @@ function getDungeonProgress(id){
   if(!DB.dungeonProgress[id]) DB.dungeonProgress[id]={ accountId:id, currentFloor:1, highestClearedFloor:0,
     vaultStatus:'active', claimedFloors:{}, sweep:{dateKey:dungeonServerDayKey(),freeUsesRemaining:2,totalSweepsToday:0},
     activeAttempt:null, lastTeamHeroIds:[], version:0 };
+  typeof _dpk==='function'&&_dpk('dungeonProgress',id);   // v1516: dungeonProgress is a flagged piece - whoever gets a climb may change it: the next save looks at this key
   return DB.dungeonProgress[id]; }
 function resetDungeonSweepIfNewDay(sw){ const k=dungeonServerDayKey(); if(sw.dateKey!==k){ sw.dateKey=k; sw.freeUsesRemaining=VAULT_SWEEP_FREE; sw.totalSweepsToday=0; } }
 function vaultSweepNextCost(sw){ if(sw.freeUsesRemaining>0) return 0; const paid=Math.max(0,(sw.totalSweepsToday|0)-VAULT_SWEEP_FREE); return paid<VAULT_SWEEP_PAID_COST.length+(sw.extraPaid|0)?VAULT_SWEEP_PAID_COST[Math.min(paid,VAULT_SWEEP_PAID_COST.length-1)]:null; }   /* v1092: EGP adds paid sweeps at the last price */   // 0 = free, null = none left today
@@ -2611,10 +2625,10 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
      to the result they judge (ChatGPT review 3 Oct): if the result is not saved its flag is not kept, and the retry that
      does save files it exactly once. Phil's review-first rule is unchanged (a flag never cuts a reward). Inner saves are
      deferred so the ONE final save writes reward and receipt together; a throw inside the action restores everything. */
-  const snap=JSON.parse(JSON.stringify(du));
+  const snapText=JSON.stringify(du);   // v1516: kept as text - parsed only if the action is undone (one stringify per durable action instead of stringify + parse)
   const dpHad=!!(DB.dungeonProgress&&DB.dungeonProgress[du.id]), dpSnap=dpHad?JSON.parse(JSON.stringify(DB.dungeonProgress[du.id])):null;
   const fbSnap=Array.isArray(DB.feedback)?DB.feedback.slice():null, rpSnap=Array.isArray(DB.reports)?DB.reports.slice():null;
-  const rollback=()=>{ _adoptUser(du.id,snap); if(DB.dungeonProgress){ if(dpHad) DB.dungeonProgress[du.id]=dpSnap; else delete DB.dungeonProgress[du.id]; }
+  const rollback=()=>{ _adoptUser(du.id,JSON.parse(snapText)); if(DB.dungeonProgress){ if(dpHad) DB.dungeonProgress[du.id]=dpSnap; else delete DB.dungeonProgress[du.id]; typeof _dpk==='function'&&_dpk('dungeonProgress',du.id); }
     if(fbSnap) DB.feedback=fbSnap; else delete DB.feedback; if(rpSnap) DB.reports=rpSnap; else delete DB.reports; typeof _dp==='function'&&_dp('feedback','reports'); };
   let resp; _durableIdemActive=true; try{ resp=fn(); } catch(e){ rollback(); throw e; } finally { _durableIdemActive=false; }
   DB.idem[key]=receiptMake(key,now,resp); typeof _rkn==='function'&&_rkn(key);
@@ -4093,7 +4107,7 @@ function deleteAccountData(u){
     if(f.chat&&f.chat.senderId===tid){ f.chat.sender=DELETED_NAME; f.chat.senderId=null; }
     if(f.reporterId===tid){ f.reporterName=DELETED_NAME; f.reporterId=null; }
     for(const c of (Array.isArray(f.context)?f.context:[])) if(c&&c.senderId===tid){ c.who=DELETED_NAME; c.senderId=null; } }
-  if(DB.dungeonProgress) delete DB.dungeonProgress[tid];
+  if(DB.dungeonProgress){ delete DB.dungeonProgress[tid]; _dpk('dungeonProgress',tid); }   // v1516: dungeonProgress is a flagged piece
   if(DB.idem) for(const k of Object.keys(DB.idem)) if(k.startsWith(tid+':')) delete DB.idem[k];
   if(oldName&&DB.byName[oldName.toLowerCase()]===tid) delete DB.byName[oldName.toLowerCase()];
   if(u.gid&&DB.byGid&&DB.byGid[u.gid]===tid) delete DB.byGid[u.gid];
@@ -4564,7 +4578,7 @@ const STARTER_GOLD=1000, STARTER_GEMS=300;   // a new account's opening gold / d
 const PRE_RESET_KEYS=['led','econ','glyphs','gear','dust','flag','roster','team','wall'];
 function resetProgressOf(u){
   delete u.glyphs; delete u.gear; u.dust=0;
-  if(DB.dungeonProgress) delete DB.dungeonProgress[u.id];
+  if(DB.dungeonProgress){ delete DB.dungeonProgress[u.id]; _dpk('dungeonProgress',u.id); }   // v1516: flagged piece
   // rebuild the ledger at its starter state — the same shape a brand-new account is given
   const led={ v:1, migratedAt:Date.now(), rev:1, refTrack:SIM.REFINE_TRACK_V, gold:0, gems:0, px:0,
     hero:{}, unlocked:{}, frags:{},
@@ -4586,7 +4600,7 @@ function preResetTake(u, by){ const o={}; for(const k of PRE_RESET_KEYS) if(u[k]
   o.dungeonProgress=(DB.dungeonProgress||{})[u.id]||null; u.preReset={ t:Date.now(), by:String(by||'').slice(0,40), data:JSON.stringify(o) }; }
 function preResetUndo(u){ if(!u.preReset||!u.preReset.data) return false; let o=null; try{ o=JSON.parse(u.preReset.data); }catch(e){ return false; }
   for(const k of PRE_RESET_KEYS){ if(o[k]===undefined) delete u[k]; else u[k]=o[k]; }
-  DB.dungeonProgress=DB.dungeonProgress||{}; if(o.dungeonProgress) DB.dungeonProgress[u.id]=o.dungeonProgress; else delete DB.dungeonProgress[u.id];
+  DB.dungeonProgress=DB.dungeonProgress||{}; if(o.dungeonProgress) DB.dungeonProgress[u.id]=o.dungeonProgress; else delete DB.dungeonProgress[u.id]; _dpk('dungeonProgress',u.id);
   delete u.preReset; if(u.led&&u.led.txs) ledTx(u,'account:reset-undo',{}); return true; }
 /* v1379: one row of the dev panel's player list - what the Players tab sorts by (level, name, last played, Patron level) and shows */
 function adminRow(u, now){ const led=(u.led&&u.led.migratedAt)?u.led:null; let lv=0, egp=0, edp=0, pre=false;
@@ -9201,7 +9215,7 @@ async function api(req,res,url){
     return send(res,200,{ ok:true, token:tok, profile:profileFor(r.u), deletionCancelled:r.delCancelled||undefined }); }
 
   const me=authUser(req);
-  if(me){ me.lastSeen=Date.now(); _touch(me.id); }   // presence, for the dev "players online" view (v1490: also what makes an account a Server 1 player, frontPlayer); v1128: marked dirty - the sweep writes it (no clean player is stringified)
+  if(me){ me.lastSeen=Date.now(); _touchPresence(me.id); }   // presence, for the dev "players online" view (v1490: also what makes an account a Server 1 player, frontPlayer); v1128: marked dirty - the sweep writes it (no clean player is stringified)
 
   /* 30 Aug (Phil) — A BAN LOCKS THE ACCOUNT OUT, IT DOES NOT TAKE ANYTHING FROM IT.
      Nothing is rolled back and nothing is deleted: the account simply cannot act until the ban
@@ -9339,7 +9353,7 @@ async function api(req,res,url){
     if(p==='/api/admin/log'){ const id=String(url.searchParams.get('id')||''); const n=Math.max(1,Math.min(300,parseInt(url.searchParams.get('n')||'100',10)||100));
       return send(res,200,{ ok:true, log:adminLogFor(id||null, n) }); }
     if(p==='/api/admin/status'){ const bdir=path.join(path.dirname(DB_FILE),'backups'); let last=null, n=0;
-      try{ for(const f of fs.readdirSync(bdir)){ if(!/^db-.*\.json$/.test(f)) continue; n++; const m=fs.statSync(path.join(bdir,f)).mtimeMs; if(!last||m>last.t) last={ name:f, t:Math.round(m) }; } }catch(e){}
+      try{ for(const f of fs.readdirSync(bdir)){ if(!_safety.BACKUP_RX.test(f)) continue; n++; const m=fs.statSync(path.join(bdir,f)).mtimeMs; if(!last||m>last.t) last={ name:f, t:Math.round(m) }; } }catch(e){}
       let pin=null; try{ pin=_safety.readPinMeta(bdir); }catch(e){}
       const now=Date.now(), us=Object.values(DB.users||{}).filter(u=>!u.isNpc);
       let tu=ACCOUNT_AUTHORITY?await totalUsersReport():totalUsersHere(); if(!tu){ const c=localUserCounts(); tu={ total:c.guests, accounts:null, guests:c.guests, servers:1, partial:true }; }

@@ -78,7 +78,7 @@ const JLAYOUT = 'journal-v2', JLAYOUTS = new Set(['journal-v1', 'journal-v2']); 
    compares ONE flagged piece in turn (all of them within ~15 s); a difference nobody marked is written there and counted
    (save-stats store.pieceMissed / pieceMissedNames) - a missing _dp() costs at most ~15 s of that piece, never the data.
    DB_STORE_PIECE_COMPARE=1 (server.js) = no flagged pieces: every save compares every piece again, as 6bfeb24d. */
-const FLAGGED_PIECES = ['tokens', 'feedback', 'reports', 'watch', 'byName', 'ipAccounts', 'devices', 'guestByDevice'];
+const FLAGGED_PIECES = ['tokens', 'feedback', 'reports', 'watch', 'byName', 'ipAccounts', 'devices', 'guestByDevice', 'adminLog', 'dungeonProgress'];   // v1516: + adminLog (server.js adminLog() marks it), dungeonProgress (per player: a save of player X looks at key X - markOwned)
 
 function shardOf(id) {   // FNV-1a over the id - stable across restarts and Node versions
   let h = 0x811c9dc5; const s = String(id);
@@ -97,10 +97,14 @@ function create(file, opts) {
   const st = { split: !!opts.split, verify: !!opts.verify, pieces: opts.pieces !== false, gen: 0, names: null, last: null,
     pnames: null, plast: new Map(), pflag: new Set(), layout: null, shash: new Map(), broken: false,
     usig: new Map(), psig: new Map(), rk: new Map(), vhash: null, dirty: new Set(), jcore: null, jstate: null, jinitSent: false, jfiles: null,
-    manCopy: null,
+    manCopy: null, known: new Set(), light: new Map(), rdirty: new Set(), plan: null, waiting: [], scanNext: null,   // v1516 (see prepareJournal / plans)
     stats: { lastSyncMs: 0, durable: sync, full: 0, partial: 0, shardsWritten: 0, lastMs: 0, lastShards: 0, lastFullAt: 0, undeclared: 0, undeclaredIds: [],
       piecesWritten: 0, piecesSkipped: 0, slices: 0, sweepSkipped: 0, lastPieces: [], bytes: { shards: 0, pieces: 0, manifest: 0 }, undeclaredPieces: 0, undeclaredPieceNames: [], mainMs: 0, mainMaxMs: 0, io: null, unitsWritten: 0, unitsSkipped: 0, receiptsWritten: 0, sweepLooked: 0, dirtyNow: 0 } };
-  st.stats.bytes.journal = 0;
+  /* v1516: the patches are made by the journal engine (io worker) now - what it wrote / skipped and the journal bytes are its counts */
+  { const own0 = { unitsWritten: 0, unitsSkipped: 0, sweepSkipped: 0 }, jn = () => (st.stats.io && st.stats.io.journal) || null;
+    for (const k of Object.keys(own0)) Object.defineProperty(st.stats, k, { enumerable: true, get() { const j = jn(); return own0[k] + ((j && j[k]) | 0); }, set(v) { const j = jn(); own0[k] = v - ((j && j[k]) | 0); } });
+    Object.defineProperty(st.stats.bytes, 'journal', { enumerable: true, get() { const j = jn(); return (j && j.appendBytes) | 0; }, set() {} }); }
+  Object.assign(st.stats, { sweepDeferred: 0, lightWrites: 0, scans: 0, scanPlayers: 0, stepsOver100: 0, unitsSent: 0, textBytes: 0 });
   Object.assign(st.stats, { piecesLooked: 0, pieceBytesLooked: 0, pieceAudits: 0, pieceMissed: 0, pieceMissedNames: [], piecesMarked: 0 });   // v1134
   const FLAGGED = new Set(Array.isArray(opts.flagged) ? opts.flagged : FLAGGED_PIECES);
   st.pdirty = new Set(); st.psub = new Map(); let auditNext = 0;
@@ -146,7 +150,11 @@ function create(file, opts) {
     if (!sets.length && !dels.length) return null;
     return '{"o":{"v":{"s":{' + sets.join(',') + '}' + (dels.length ? ',"x":' + JSON.stringify(dels) : '') + '}}}';
   }
-  const JOURNAL = st.split && st.pieces && opts.journal === true;   // v1128: the journal layout (the server turns it on; DB_STORE_JOURNAL=0 = the v1127 pieces layout)
+  const JOURNAL = st.split && st.pieces && opts.journal === true;
+  /* v1516 knobs: opts.scan (the server: DB_STORE_SCAN=0 = off) - a save that names no players is a whole-world scan in steps, not a
+     full save; DB_STORE_STEP_MS - the main-thread budget of one step of a scan / full save; DB_STORE_SWEEP_BUDGET_MS - of the
+     dirty players one sweep slice writes (the rest wait for the next slice); DB_STORE_SEED=0 - no background signatures after boot. */
+  const SCAN = opts.scan === true, STEP_MS = Math.max(5, +process.env.DB_STORE_STEP_MS || 40), SWEEP_BUDGET_MS = Math.max(5, +process.env.DB_STORE_SWEEP_BUDGET_MS || 25), SEED = process.env.DB_STORE_SEED !== '0';   // v1128: the journal layout (the server turns it on; DB_STORE_JOURNAL=0 = the v1127 pieces layout)
   const configured = () => JOURNAL ? 'journal' : (st.pieces ? 'pieces' : 'split-v1');
   /* v1128: opts.io = 'worker' (the file work of every save on the store io worker thread) or 'sync' (default: on this thread) */
   let _io = null;
@@ -356,84 +364,190 @@ function create(file, opts) {
     if (!keys.has('idem')) keys.add('idem');
     return { keys, inline, val: k => k === 'idem' ? coreIdem : db[k] };
   }
-  function jcfg() { return { file, dir, mdir, sync, shards: SHARDS, ckptBytes: +process.env.DB_STORE_CKPT_BYTES || 0, ckptMs: +process.env.DB_STORE_CKPT_MS || 0 }; }
+  function jcfg() { return { file, dir, mdir, sync, shards: SHARDS, ckptBytes: +process.env.DB_STORE_CKPT_BYTES || 0, ckptMs: +process.env.DB_STORE_CKPT_MS || 0, seed: SEED }; }
   function jinitOp() { if (st.jinitSent) return null; st.jinitSent = true;
     const m = st.jstate || { gen: st.gen | 0, baseGens: [], pieces: {}, core: '{}', journals: [] };
     return { j: 'init', m, cfg: jcfg() }; }
-  function prepareJournal(db, userIds, dirtyPieces, slice) {
-    const t0 = Date.now(), S = st.stats, broken = st.broken, full = !userIds || st.layout !== 'journal' || broken;
-    const ops = full || !st.jinitSent ? [{ mk: dir }] : [], init = jinitOp(); if (init) ops.push(init);
-    const users = db.users || {}, idem = db.idem || {};
-    let bytes = 0, unitN = 0;
-    if (full) {
-      const { by, coreIdem } = receiptsOf(db, null), shardUsers = Array.from({ length: SHARDS }, () => []), shardRec = Array.from({ length: SHARDS }, () => []);
-      st.usig = new Map(); st.rk = new Map(); if (st.verify) st.vhash = new Map();
-      for (const id of Object.keys(users)) {
-        const r = DIFF.diff(users[id], null, true), keys = by.get(id), s = sh(id);
-        shardUsers[s].push(JSON.stringify(id) + ':' + r.whole); st.usig.set(id, r.sig); if (st.vhash) st.vhash.set(id, md5(vclean(users[id])));
-        if (keys) { for (const k of keys) shardRec[s].push(JSON.stringify(k) + ':' + JSON.stringify(idem[k])); st.rk.set(id, new Set(keys)); }
-      }
-      const shards = shardUsers.map((u, s) => '{"users":{' + u.join(',') + '},"idem":{' + shardRec[s].join(',') + '}}');
-      const cp = coreParts(db, coreIdem), pieces = [];
-      st.plast = new Map(); st.psig = new Map();
-      for (const k of cp.keys) { const v = JSON.stringify(cp.val(k)); pieces.push([k, v]); st.plast.set(k, v); st.psig.set(k, DIFF.diff({ v: cp.val(k) }, null).sig); bytes += v.length; }
-      const core = JSON.stringify(cp.inline); st.jcore = core;
-      for (const x of shards) bytes += x.length;
-      ops.push({ j: 'full', shards, pieces, core, sweep: broken });   // after a failure (or a lost io worker) the files no manifest names go too
-      st.layout = 'journal'; st.broken = false; st.dirty.clear(); st.pdirty.clear(); st.psub.clear(); S.dirtyNow = 0; S.full++; S.lastFullAt = Date.now(); S.shardsWritten += SHARDS; S.bytes.shards += bytes; S.lastShards = SHARDS; S.lastPieces = pieces.map(p => p[0]);
-      st.jfiles = null; st.rscan = true; st.rnew = new Map();
-    } else {
-      // the players this save looks at: the declared ones, and on a sweep every player marked dirty since it was last written
-      // (v1128 dirty tracking: presence, pruned receipts - a clean player is never stringified)
-      const declared = new Set(); for (const id of userIds) if (typeof id === 'string' && id) declared.add(id);
-      const cand = new Set(declared);
-      if (slice && slice.of > 0) { S.slices++; for (const id of st.dirty) if (!declared.has(id)) { cand.add(id); S.sweepLooked++; } st.dirty.clear(); }
-      else for (const id of declared) st.dirty.delete(id);
-      S.dirtyNow = st.dirty.size;
-      const { by, coreIdem } = receiptsIndexed(db, cand, slice);   // v1134: was receiptsOf - a walk of every receipt per save
-      const units = [], receipts = [];
-      for (const id of cand) {
-        const had = st.rk.get(id);
-        if (!Object.prototype.hasOwnProperty.call(users, id)) {   // a player who is gone, and every receipt written for them
-          if (st.usig.has(id)) { units.push([id, null, true]); st.usig.delete(id); if (st.vhash) st.vhash.delete(id); }
-          if (had) { for (const k of had) receipts.push([k, null]); st.rk.delete(id); }
-          continue; }
-        const prev = st.usig.get(id), r = DIFF.diff(users[id], prev);
-        if (r.patch !== null) { units.push([id, r.patch, !prev]); bytes += r.patch.length; unitN++; if (st.vhash) st.vhash.set(id, md5(vclean(users[id]))); }
-        else if (declared.has(id)) S.unitsSkipped++; else S.sweepSkipped++;
-        st.usig.set(id, r.sig);
-        const keys = by.get(id) || [], now = new Set(keys);
-        for (const k of keys) if (!had || !had.has(k)) { const v = JSON.stringify(idem[k]); receipts.push([k, v]); bytes += v.length; }
-        if (had) for (const k of had) if (!now.has(k)) receipts.push([k, null]);
-        if (keys.length) st.rk.set(id, now); else st.rk.delete(id);
-      }
-      // shared pieces: the declared ones (or all), written when they differ from what was last written; a removed one is null
-      const cp = coreParts(db, coreIdem), pieces = [], declaredP = dirtyPieces ? new Set(dirtyPieces) : null;
-      /* v1134: flagged pieces (FLAGGED_PIECES) only when the save named them or they were marked dirty - never stringified just to
-         find out nothing changed; a save that names nothing still compares the small unflagged ones. A sweep slice audits one
-         flagged piece in turn (a change nobody marked is written there and counted). */
-      const written = k => st.plast.has(k), look = lookAt(cp.keys, declaredP, written, true), considered = look.out;
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const stepTime = (ms) => { const S = st.stats; S.lastMs = ms; S.mainMs += ms; if (ms > S.mainMaxMs) S.mainMaxMs = ms; if (ms > 100) S.stepsOver100 = (S.stepsOver100 | 0) + 1; };
+  /* v1516: one player for a journal save - its whole JSON text (the io worker diffs it, server/store-journal.js), or null when it is
+     gone and was on disk. `covered` = every player this save wrote whole or as gone. */
+  function unitOf(users, id, sweep, units, covered) {
+    covered.add(id);
+    if (!own(users, id)) { if (st.known.has(id)) { units.push([id, null]); st.known.delete(id); if (st.vhash) st.vhash.delete(id); } return 0; }
+    const t = JSON.stringify(users[id]); units.push([id, t, 'T', sweep]); st.known.add(id); st.light.delete(id);
+    if (st.vhash) st.vhash.set(id, md5(vclean(users[id])));
+    return t.length;
+  }
+  // the receipt lines of the players in rcand (new receipts once, gone ones as null) - v1128 rules, v1134 index
+  function receiptLines(db, rcand, slice) {
+    const users = db.users || {}, idem = db.idem || {}, out = [];
+    const { by, coreIdem } = receiptsIndexed(db, rcand, slice);
+    for (const id of rcand) {
+      const had = st.rk.get(id);
+      if (!own(users, id)) { if (had) { for (const k of had) out.push([k, null]); st.rk.delete(id); } continue; }
+      const keys = by.get(id) || [], now = new Set(keys);
+      for (const k of keys) if (!had || !had.has(k)) out.push([k, JSON.stringify(idem[k])]);
+      if (had) for (const k of had) if (!now.has(k)) out.push([k, null]);
+      if (keys.length) st.rk.set(id, now); else st.rk.delete(id);
+    }
+    return { receipts: out, coreIdem };
+  }
+  /* v1516 OWNED PIECE KEYS: DB.dungeonProgress[id] is player id's Vault climb. It is a flagged piece now (its ~0.3 KB per player was
+     stringified whole - ~0.6 MB at 2,000 players - by every save that named no pieces); a save that writes a player also looks at that
+     player's key (a per-key patch). Any other change is still caught by the sweep audit and counted (pieceMissed). */
+  function markOwned(db, ids) {
+    if (!FLAGGED.has('dungeonProgress') || !db.dungeonProgress || typeof db.dungeonProgress !== 'object') return;
+    let m = st.psub.get('dungeonProgress'); if (!m) { m = new Set(); st.psub.set('dungeonProgress', m); }
+    for (const id of ids) { if (m.size >= 4096) { st.pdirty.add('dungeonProgress'); return; } m.add(id); }
+  }
+  /* the shared pieces of a partial save (v1127 / v1134 rules - unchanged in v1516); all = every piece compared (scans) */
+  function pieceLines(db, coreIdem, dirtyPieces, slice, all) {
+    const S = st.stats, cp = coreParts(db, coreIdem), pieces = [], declaredP = dirtyPieces ? new Set(dirtyPieces) : null;
+    const written = k => st.plast.has(k);
+    let considered;
+    if (all) { considered = new Set(cp.keys); st.pdirty.clear(); st.psub.clear(); }
+    else {
+      const look = lookAt(cp.keys, declaredP, written, true); considered = look.out;
       for (const [k, keys] of look.subs) {   // v1134: an object piece marked by key: a patch of those keys only (tokens on a sign-in, watch on an attack)
         const r = subPatch(k, cp.val(k), keys); if (r === false) { considered.add(k); continue; }
         S.piecesLooked++; if (r === null) { S.piecesSkipped++; continue; }
-        st.plast.set(k, null); st.pflag.delete(k); pieces.push([k, r, false]); bytes += r.length; }
+        st.plast.set(k, null); st.pflag.delete(k); pieces.push([k, r, false]); }
       const audit = (slice && slice.of > 0) ? auditKey(cp.keys, considered, written) : null;
       if (audit) { const v = JSON.stringify(cp.val(audit)); S.pieceAudits++; S.pieceBytesLooked += v.length; const was = st.plast.get(audit);
         if (was !== v) { if (was === null && DIFF.diff({ v: cp.val(audit) }, st.psig.get(audit)).patch === null) st.plast.set(audit, v);   // after key patches: unchanged
           else { noteMissed(audit); considered.add(audit); } } }
-      for (const k of considered) { const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length; if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
-        const prev = st.psig.get(k), r = DIFF.diff({ v: cp.val(k) }, prev);
-        st.plast.set(k, v); st.psig.set(k, r.sig); st.pflag.delete(k); if (r.patch === null) continue;
-        pieces.push([k, r.patch, !prev]); bytes += r.patch.length; }
-      for (const k of [...st.plast.keys()]) if (!cp.keys.has(k)) { pieces.push([k, null, true]); st.plast.delete(k); st.psig.delete(k); }
-      const coreStr = JSON.stringify(cp.inline), core = coreStr !== st.jcore ? coreStr : null; if (core !== null) { st.jcore = coreStr; bytes += coreStr.length; }
-      if (units.length || receipts.length || pieces.length || core !== null) ops.push({ j: 'rec', units, receipts, pieces, core });
-      S.partial++; S.lastShards = 0; S.unitsWritten += unitN; S.receiptsWritten += receipts.length; S.piecesWritten += pieces.length; S.lastPieces = pieces.map(p => p[0]); S.bytes.journal += bytes;
-      if (st.verify) verifyUnits(db, cand, cp, considered);
     }
-    const ms = Date.now() - t0; S.lastMs = ms; S.mainMs += ms; if (ms > S.mainMaxMs) S.mainMaxMs = ms;
+    for (const k of considered) { const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length; if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
+      const prev = st.psig.get(k), r = DIFF.diff({ v: cp.val(k) }, prev);
+      st.plast.set(k, v); st.psig.set(k, r.sig); st.pflag.delete(k); if (r.patch === null) continue;
+      pieces.push([k, r.patch, !prev]); }
+    for (const k of [...st.plast.keys()]) if (!cp.keys.has(k)) { pieces.push([k, null, true]); st.plast.delete(k); st.psig.delete(k); }
+    const coreStr = JSON.stringify(cp.inline), core = coreStr !== st.jcore ? coreStr : null; if (core !== null) st.jcore = coreStr;
+    return { pieces, core, cp, considered };
+  }
+  function prepareJournal(db, userIds, dirtyPieces, slice) {
+    const broken = st.broken, full = !userIds || st.layout !== 'journal' || broken;
+    if (full) { const plan = newFull(db), ops = []; while (!plan.done) for (const op of fullStep(db, plan, 0)) ops.push(op); return { ops, lazy: null }; }   // a synchronous full save: all its parts in one job
+    const t0 = Date.now(), S = st.stats;
+    const ops = !st.jinitSent ? [{ mk: dir }] : [], init = jinitOp(); if (init) ops.push(init);
+    const users = db.users || {};
+    /* v1516: the players this save looks at - the declared ones, and on a sweep the players marked dirty (a change no save declared) oldest
+       first while the sweep's main-thread budget lasts (DB_STORE_SWEEP_BUDGET_MS); the rest stay marked for the next sweep. Each one is
+       ONE JSON.stringify here; what changed is worked out by the io worker. Presence (touchPresence) is written as its own field. */
+    const declared = new Set(); for (const id of userIds) if (typeof id === 'string' && id) declared.add(id);
+    const units = [], covered = new Set(); let bytes = 0;
+    for (const id of declared) { st.dirty.delete(id); bytes += unitOf(users, id, false, units, covered); }
+    if (slice && slice.of > 0) { S.slices++; const tb = Date.now();
+      for (const id of st.dirty) { if (Date.now() - tb >= SWEEP_BUDGET_MS) { S.sweepDeferred++; break; } st.dirty.delete(id); if (covered.has(id)) continue; bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; } }
+    const lightIds = [];
+    for (const [id, fl] of st.light) {   // v1516 PRESENCE: lastSeen of players not written whole above - a field patch, the player is not stringified
+      st.light.delete(id); if (covered.has(id) || !own(users, id)) continue;
+      if (!st.known.has(id)) { bytes += unitOf(users, id, true, units, covered); continue; }   // never on disk: a field patch would make a stub - write it whole
+      const f = {}; for (const k of fl) { const v = JSON.stringify(users[id][k]); if (v !== undefined) f[k] = v; }
+      units.push([id, f, 'F']); lightIds.push(id); S.lightWrites = (S.lightWrites | 0) + 1; }
+    S.dirtyNow = st.dirty.size;
+    const rcand = new Set(covered); for (const id of st.rdirty) rcand.add(id); st.rdirty.clear();
+    const { receipts, coreIdem } = receiptLines(db, rcand, slice);
+    markOwned(db, covered); markOwned(db, lightIds);
+    const pl = pieceLines(db, coreIdem, dirtyPieces, slice, false);
+    if (units.length || receipts.length || pl.pieces.length || pl.core !== null) ops.push({ j: 'rec', units, receipts, pieces: pl.pieces, core: pl.core });
+    S.partial++; S.lastShards = 0; S.receiptsWritten += receipts.length; S.piecesWritten += pl.pieces.length; S.lastPieces = pl.pieces.map(p => p[0]); S.unitsSent = (S.unitsSent | 0) + units.length; S.textBytes = (S.textBytes | 0) + bytes;
+    if (st.verify) verifyUnits(db, covered, pl.cp, pl.considered);
+    stepTime(Date.now() - t0);
     return { ops, lazy: null };
   }
+
+  /* ---------------- v1516 plans: a save done in steps (a whole-world scan, a full save) ----------------
+     A plan's steps run on the main thread a budget at a time (DB_STORE_STEP_MS, 40 ms) with the event loop free in between; each step's
+     work goes to the io worker at once. While a plan is open the server holds every other save (it counts as the save in flight), and
+     any save that still comes (a synchronous one: an exit, a tool) first finishes the plan here (drainPlan) - nothing can land between a
+     plan's parts. */
+  function newScan(db) {
+    const users = db.users || {}, ids = Object.keys(users); for (const id of st.known) if (!own(users, id)) ids.push(id);   // the players gone since they were written
+    st.rscan = true;   // the first step walks every receipt once (a receipt nobody noted is found too)
+    return { kind: 'scan', ids, pos: 0, done: false, first: true, db };
+  }
+  function scanStep(db, plan, budget) {
+    const t0 = Date.now(), S = st.stats, users = db.users || {}, ops = [];
+    let early = null;
+    if (plan.first) { if (!st.jinitSent) ops.push({ mk: dir }); const init = jinitOp(); if (init) ops.push(init); S.scans = (S.scans | 0) + 1;
+      const pre = new Set(st.rdirty); st.rdirty.clear(); early = receiptLines(db, pre, null).receipts; }   // the whole receipt walk first (st.rscan): later steps take each player's receipts from the index
+    const units = [], covered = new Set(); let n = 0;
+    while (plan.pos < plan.ids.length) { const id = plan.ids[plan.pos++]; st.dirty.delete(id); unitOf(users, id, false, units, covered); n++; if (budget && Date.now() - t0 >= budget) break; }
+    const { receipts, coreIdem } = receiptLines(db, covered, null); if (early) for (const r of early) receipts.push(r);
+    plan.first = false; S.scanPlayers = (S.scanPlayers | 0) + n;
+    if (units.length || receipts.length) ops.push({ j: 'spart', units, receipts });
+    if (plan.pos >= plan.ids.length) {   // the last step: every shared piece and the core, then the one line
+      for (const [id] of st.light) if (!own(users, id) || covered.has(id)) st.light.delete(id);
+      const pl = pieceLines(db, coreIdem, null, null, true);
+      ops.push({ j: 'scommit', pieces: pl.pieces, core: pl.core }); plan.done = true;
+      S.dirtyNow = st.dirty.size; S.piecesWritten += pl.pieces.length; S.lastPieces = pl.pieces.map(p => p[0]);
+    }
+    S.receiptsWritten += receipts.length;
+    stepTime(Date.now() - t0);
+    return ops;
+  }
+  function newFull(db) {
+    const users = db.users || {}, { by } = receiptsOf(db, null);
+    st.dirty.clear(); st.light.clear(); st.rdirty.clear(); st.known = new Set(); st.rk = new Map(); if (st.verify) st.vhash = new Map();
+    return { kind: 'full', ids: Object.keys(users), pos: 0, by, done: false, first: true, broken: st.broken, bytes: 0, db };
+  }
+  function fullStep(db, plan, budget) {
+    const t0 = Date.now(), S = st.stats, users = db.users || {}, idem = db.idem || {}, ops = [];
+    if (plan.first) { ops.push({ mk: dir }); const init = jinitOp(); if (init) ops.push(init); ops.push({ j: 'fstart' }); plan.first = false; }
+    const uparts = [], rparts = [];
+    while (plan.pos < plan.ids.length) {
+      const id = plan.ids[plan.pos++]; if (!own(users, id)) continue;
+      const t = JSON.stringify(users[id]), s = sh(id); uparts.push([s, id, t]); st.known.add(id); plan.bytes += t.length;
+      if (st.vhash) st.vhash.set(id, md5(vclean(users[id])));
+      const keys = (plan.by.get(id) || []).filter(k => own(idem, k));
+      for (const k of keys) { const v = JSON.stringify(idem[k]); rparts.push([s, JSON.stringify(k) + ':' + v]); plan.bytes += v.length; }
+      if (keys.length) st.rk.set(id, new Set(keys));
+      if (budget && Date.now() - t0 >= budget) break;
+    }
+    if (uparts.length || rparts.length) ops.push({ j: 'fpart', users: uparts, recs: rparts });
+    if (plan.pos >= plan.ids.length) {   // the last step: the shared world, then the new base
+      const coreIdem = {}; for (const k of Object.keys(idem)) { const o = ownerOf(k); if (!(o !== null && own(users, o) && st.known.has(o))) coreIdem[k] = idem[k]; }   // a receipt of no player written here is a shared one
+      const cp = coreParts(db, coreIdem), pieces = [];
+      st.plast = new Map(); st.psig = new Map();
+      for (const k of cp.keys) { const v = JSON.stringify(cp.val(k)); pieces.push([k, v]); st.plast.set(k, v); st.psig.set(k, DIFF.diff({ v: cp.val(k) }, null).sig); plan.bytes += v.length; }
+      const core = JSON.stringify(cp.inline); st.jcore = core;
+      ops.push({ j: 'full', shards: null, pieces, core, sweep: plan.broken });   // after a failure (or a lost io worker) the files no manifest names go too
+      st.layout = 'journal'; st.broken = false; st.pdirty.clear(); st.psub.clear(); S.dirtyNow = st.dirty.size; S.full++; S.lastFullAt = Date.now(); S.shardsWritten += SHARDS; S.bytes.shards += plan.bytes; S.lastShards = SHARDS; S.lastPieces = pieces.map(p => p[0]);
+      st.jfiles = null; st.rscan = true; st.rnew = new Map();   // receipts made while the parts were cut are found by the next save's walk
+      plan.done = true;
+    }
+    stepTime(Date.now() - t0);
+    return ops;
+  }
+  /* run a plan in steps; resolves when every part is on disk (the scan's line / the new base committed) */
+  function runPlan(plan) {
+    let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }), jobs = [];
+    const after = () => { runWaiting(); const nx = st.scanNext; if (nx) { st.scanNext = null; setImmediate(() => writeAsync(plan.db, null).then(nx.resolve, nx.reject)); } };   // the saves that waited, then one more scan for every scan asked for meanwhile
+    plan.finish = () => { if (st.plan === plan) st.plan = null; Promise.all(jobs).then(() => resolve(), reject); after(); };
+    plan.fail = e => { if (st.plan === plan) st.plan = null; plan.done = true; try { if (plan.kind === 'scan') io().submit([{ j: 'sabort' }], null).catch(() => {}); } catch (e2) {} Promise.all(jobs).catch(() => {}); reject(e); after(); };
+    plan.step = budget => {
+      if (plan.done) return;
+      if (plan.kind === 'scan' && st.broken) { plan.fail(Object.assign(Error('world store: an earlier save failed - the scan stops (a full save follows)'), { code: 'SAVE_POISONED' })); return; }
+      let ops; try { ops = plan.kind === 'scan' ? scanStep(plan.db, plan, budget) : fullStep(plan.db, plan, budget); } catch (e) { st.broken = true; plan.fail(e); return; }
+      if (ops.length) { const jp = io().submit(ops, null).catch(e => { st.broken = true; throw e; }); jp.catch(() => {}); jobs.push(jp); }   // handled at the plan's end
+      if (plan.done) plan.finish();
+    };
+    st.plan = plan;
+    const tick = () => { if (st.plan !== plan || plan.done) return; plan.step(STEP_MS); if (!plan.done) setImmediate(tick); };
+    tick();
+    return p;
+  }
+  function drainPlan() { const plan = st.plan; if (!plan) return; while (!plan.done) plan.step(0); }   // finish it here, now (a synchronous save came)
+  /* v1516: a save that names no players. Journal layout + scan on (the server; DB_STORE_SCAN=0 = off): a scan in steps. A scan asked for
+     while one runs is done after it (one more scan covers every request that came meanwhile). */
+  function scanAsync(db) {
+    if (st.plan && st.plan.kind === 'scan') { if (!st.scanNext) { let a, b; const pr = new Promise((x, y) => { a = x; b = y; }); st.scanNext = { promise: pr, resolve: a, reject: b }; } return st.scanNext.promise; }
+    drainPlan();
+    return runPlan(newScan(db));
+  }
+  const scannable = () => SCAN && JOURNAL && st.layout === 'journal' && !st.broken && st.jinitSent !== null;
   /* DB_STORE_VERIFY=1 (journal): after a partial save, every player it did not look at is compared with what was last written for it
      (presence ignored) - a difference is a change no save declared; and every piece it did not look at. Counted, never fatal. */
   function verifyUnits(db, looked, cp, considered) {
@@ -453,20 +567,32 @@ function create(file, opts) {
      player signature is built at boot (2.7 s on 8,500 players) - a player's first write after a boot is the whole player - except
      for DB_STORE_VERIFY, which compares every player. */
   function seedUnits(db, players) { st.rscan = true; st.rnew = new Map();
-    const users = db.users || {}, { by, coreIdem } = receiptsOf(db, null); st.usig = new Map(); st.rk = new Map(); st.dirty = new Set(); if (st.verify) st.vhash = new Map();
-    for (const id of Object.keys(users)) { if (players) st.usig.set(id, DIFF.diff(users[id], null).sig); if (st.vhash) st.vhash.set(id, md5(vclean(users[id]))); const k = by.get(id); if (k) st.rk.set(id, new Set(k)); }
+    const users = db.users || {}, { by, coreIdem } = receiptsOf(db, null); st.rk = new Map(); st.dirty = new Set(); st.light = new Map(); st.rdirty = new Set(); st.known = new Set(); if (st.verify) st.vhash = new Map();
+    for (const id of Object.keys(users)) { st.known.add(id); if (st.vhash) st.vhash.set(id, md5(vclean(users[id]))); const k = by.get(id); if (k) st.rk.set(id, new Set(k)); }   // v1516: the player signatures live in the journal engine (seeded there in the background)
     const cp = coreParts(db, coreIdem); st.jcore = JSON.stringify(cp.inline);
     st.plast = new Map(); st.psig = new Map(); for (const k of cp.keys) { st.plast.set(k, JSON.stringify(cp.val(k))); st.psig.set(k, DIFF.diff({ v: cp.val(k) }, null).sig); }
   }
 
   // a save that is on disk when it returns (throws if it did not commit)
   function write(db, userIds, dirtyPieces, slice) {
+    if (JOURNAL) { drainPlan();   // v1516: a save in steps still open is finished first - its parts go before this save
+      if (!userIds && scannable()) { const plan = newScan(db), ops = []; while (!plan.done) for (const op of scanStep(db, plan, 0)) ops.push(op);   // v1516: an id-less save: the whole-world scan, at once
+        try { io().submitSync(ops, null); } catch (e) { st.broken = true; throw e; } runWaiting(); return; } }
     const j = prepare(db, userIds, dirtyPieces, slice);
     try { io().submitSync(j.ops, j.lazy); } catch (e) { st.broken = true; throw e; }
+    if (JOURNAL) runWaiting();
   }
+  /* v1516: saves asked for while a plan (a scan / a full save in steps) is open wait here and are prepared, in order, the moment its
+     last part is with the io worker - they see the world as it is then (newer, never older), and their promise is their own commit */
+  function runWaiting() { if (st.plan) return; const w = st.waiting; st.waiting = []; for (const f of w) f(); }
   /* v1128: a save whose files the io worker writes - resolves once its manifest is renamed into place, rejects if it did not commit
      (and every save submitted after it before the failure was seen fails too). With DB_STORE_IO=sync it is the synchronous save. */
   function writeAsync(db, userIds, dirtyPieces, slice) {
+    if (JOURNAL) {
+      if (st.plan) return new Promise((res, rej) => st.waiting.push(() => writeAsync(db, userIds, dirtyPieces, slice).then(res, rej)));
+      if (!userIds && scannable()) return scanAsync(db);   // v1516: a save that names no players: a scan in steps (not a full save)
+      if (!userIds || st.layout !== 'journal' || st.broken) return runPlan(newFull(db));   // v1516: a full save in steps
+    }
     let j; try { j = prepare(db, userIds, dirtyPieces, slice); } catch (e) { return Promise.reject(e); }
     return io().submit(j.ops, j.lazy).catch(e => { st.broken = true; throw e; });
   }
@@ -509,13 +635,20 @@ function create(file, opts) {
   return { get split() { return st.split; }, get layout() { return st.layout; }, get pieces() { return st.split && st.pieces; },
     get layoutMismatch() { return st.split && st.layout !== null && st.layout !== configured(); }, get journal() { return JOURNAL; },
     touch(id) { if (st.split && typeof id === 'string' && id) st.dirty.add(id); },
+    /* v1516 PRESENCE: a change of these fields only (lastSeen on every signed-in request). The next sweep slice writes the player whole
+       while its budget lasts, else just these fields - the player is not stringified for them. Not the journal: a touch. */
+    touchPresence(id, ...fields) { if (!(st.split && typeof id === 'string' && id)) return; if (!JOURNAL) { st.dirty.add(id); return; }
+      let f = st.light.get(id); if (!f) st.light.set(id, f = new Set()); for (const k of fields) if (typeof k === 'string' && k) f.add(k); },
+    // v1516: a receipt of this player was pruned - the next save writes its receipts (not the player). Not the journal: a touch.
+    touchReceipts(id) { if (!(st.split && typeof id === 'string' && id)) return; if (JOURNAL) st.rdirty.add(id); else st.dirty.add(id); },
+    get planOpen() { return !!st.plan; },
     markPiece(k, sub) { if (!(st.split && st.pieces && typeof k === 'string' && k)) return; st.stats.piecesMarked++;   // v1134: a shared piece changed - the next save looks at it
       if (sub === undefined) { st.pdirty.add(k); return; }   // the whole piece; with `sub` only that key of an object piece (journal: a patch of the marked keys)
       let m = st.psub.get(k); if (!m) { m = new Set(); st.psub.set(k, m); } if (m.size < 4096) m.add(typeof sub === 'string' ? sub : null); else st.pdirty.add(k); },
     get flagged() { return [...FLAGGED]; },
     noteReceipt(k) { if (!st.split || typeof k !== 'string' || !k) return; const o = ownerOf(k);   // v1134: a request receipt was written (RECEIPT INDEX)
       if (o === null) { st.rcore.add(k); return; } let s = st.rnew.get(o); if (!s) { s = new Set(); st.rnew.set(o, s); } if (s.size < 10000) s.add(k); else st.rscan = true; },   // v1128: a change no save declared (presence, a pruned receipt) - the next sweep writes it
-    get dirtyCount() { return st.dirty.size; },
+    get dirtyCount() { return st.dirty.size + st.light.size + st.rdirty.size; },
     get broken() { return st.broken; }, get ioAsync() { return io().async; }, get ioPending() { return io().pending; },
     stats: st.stats, load, write, writeAsync, flush: () => io().flush(), io, sweepOrphans, shardOf, ownerOf, dir };
 }

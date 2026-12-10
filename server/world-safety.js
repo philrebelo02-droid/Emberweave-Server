@@ -8,7 +8,60 @@
    4. the off-site push is skipped for a world with 0 real players or one that lost more than half against the pinned backup.
    5. recover(): rebuild a split-store manifest from the files that survive in <DB_FILE>.m/ (exact) or <DB_FILE>.d/ (players
       exact, the shared world from the newest backup). Dry run unless asked to write. */
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
+/* v1516 BACKUPS THAT DO NOT STALL SAVES (10 Dec 2026 soak, 2,000 players: the longest save batch, 15.5 s, ran while the hourly backup
+   wrote its ~195 MB file - one big write + ONE fsync at the end: in ext4 data=ordered the journal's own fsyncs then wait behind all of
+   it; and 48 backups x ~195 MB = 9.4 GB would fill the 16 GB disk).
+     - the backup file is written in pieces at a capped rate (opts.mbps, the backup process: BACKUP_MBPS, 32 MB/s) with an fdatasync
+       every opts.syncMB (8 MB): never more than a few MB of it waits for the disk, so a save's fsync never queues behind ~195 MB;
+     - the newest opts.plain backups (BACKUP_PLAIN, 1) stay plain JSON (the off-site push and recover read them as before); older ones
+       become db-<stamp>.json.gz (gzip, the same mtime - rotation still goes by it) - about a tenth of the size;
+     - rotation (keep, BACKUP_KEEP - the server's default 24, was 48) counts .json and .json.gz together; recover reads both.
+   BACKUP_RX: every hourly backup file name. */
+const BACKUP_RX = /^db-.*\.json(\.gz)?$/;
+function readBackup(p) { const b = fs.readFileSync(p); return JSON.parse((p.endsWith('.gz') ? zlib.gunzipSync(b) : b).toString('utf8')); }
+const _sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+function sleepMs(ms) { if (ms > 0) Atomics.wait(_sleepBuf, 0, 0, Math.min(ms, 60000)); }
+function fdatasync(fd) { try { fs.fdatasyncSync(fd); } catch (e) { fs.fsyncSync(fd); } }
+/* temp + paced writes (mbps; fdatasync every syncMB) + fsync + rename + fsync the directory. Without mbps: writeAtomic. */
+function writePaced(p, str, opts) {
+  const mbps = +(opts && opts.mbps) || 0; if (!(mbps > 0)) return writeAtomic(p, str, '.tmp');
+  const tmp = p + '.tmp', dir = path.dirname(p), CH = 1 << 20, syncEvery = Math.max(1, +(opts.syncMB) || 8) * CH, t0 = Date.now();
+  const fd = fs.openSync(tmp, 'w'); let pos = 0, bytes = 0, sinceSync = 0;
+  try {
+    while (pos < str.length) {
+      let end = Math.min(str.length, pos + CH); const c = str.charCodeAt(end - 1); if (end < str.length && c >= 0xD800 && c <= 0xDBFF) end--;   // never split a surrogate pair
+      const n = fs.writeSync(fd, str.slice(pos, end)); pos = end; bytes += n; sinceSync += n;
+      if (sinceSync >= syncEvery) { fdatasync(fd); sinceSync = 0; }
+      sleepMs(Math.round(bytes / (mbps * CH) * 1000) - (Date.now() - t0));   // keep to mbps
+    }
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+  fsyncDir(dir); fs.renameSync(tmp, p); fsyncDir(dir);
+  return { bytes, ms: Date.now() - t0 };
+}
+// v1516: gzip the plain backups older than the newest `plain` ones, streamed and paced (opts.mbps of input). Resolves to the names done.
+async function compressOldBackups(bdir, plain, opts) {
+  opts = opts || {}; const mbps = +opts.mbps || 0, CH = 1 << 20, out = [], { pipeline } = require('stream/promises'), { Transform } = require('stream');
+  let files = []; try { files = fs.readdirSync(bdir).filter(f => /^db-.*\.json$/.test(f)).map(f => ({ f, m: fs.statSync(path.join(bdir, f)).mtimeMs })); } catch (e) { return out; }
+  files.sort((a, b) => b.m - a.m || (a.f < b.f ? 1 : -1));
+  for (const x of files.slice(Math.max(0, plain | 0))) {
+    const src = path.join(bdir, x.f), dst = src + '.gz', tmp = dst + '.tmp', t0 = Date.now();
+    try {
+      const st = fs.statSync(src); let rd = 0;
+      const pace = new Transform({ transform(chunk, enc, cb) { rd += chunk.length; const wait = mbps > 0 ? Math.round(rd / (mbps * CH) * 1000) - (Date.now() - t0) : 0; setTimeout(() => cb(null, chunk), Math.max(0, wait)); } });
+      await pipeline(fs.createReadStream(src, { highWaterMark: CH }), pace, zlib.createGzip({ level: 6 }), fs.createWriteStream(tmp));
+      const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      readBackupCheck(tmp, st.size);
+      fs.renameSync(tmp, dst); fs.utimesSync(dst, st.atime, st.mtime); fsyncDir(bdir);
+      fs.unlinkSync(src); fsyncDir(bdir);   // the pinned copy is a hard link of its own name: its bytes stay
+      out.push(x.f);
+    } catch (e) { try { fs.unlinkSync(tmp); } catch (e2) {} out.push(x.f + ' (not compressed: ' + e.message + ')'); }
+  }
+  return out;
+}
+// the .gz must give back the plain file's length before the plain file goes (a truncated / bad gzip throws here)
+function readBackupCheck(gzFile, size) { let n = 0; const z = zlib.gunzipSync(fs.readFileSync(gzFile)); n = z.length; if (n !== size) throw Error('gzip check: ' + n + ' bytes, expected ' + size); }
 
 /* ---------------------------------------------------------------- durable writes */
 function fsyncFile(p) { const fd = fs.openSync(p, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
@@ -72,7 +125,7 @@ function readPinMeta(bdir) {
 // keep the newest `keep` db-*.json by mtime (a name sorts by the clock that wrote it, not by when it landed)
 function rotateBackups(bdir, keep) {
   const files = [];
-  for (const f of fs.readdirSync(bdir)) { if (!/^db-.*\.json$/.test(f)) continue; try { files.push({ f, m: fs.statSync(path.join(bdir, f)).mtimeMs }); } catch (e) {} }
+  for (const f of fs.readdirSync(bdir)) { if (!BACKUP_RX.test(f)) continue; try { files.push({ f, m: fs.statSync(path.join(bdir, f)).mtimeMs }); } catch (e) {} }
   files.sort((a, b) => a.m - b.m || (a.f < b.f ? -1 : a.f > b.f ? 1 : 0));
   const gone = [];
   while (files.length > keep) { const o = files.shift(); try { fs.unlinkSync(path.join(bdir, o.f)); gone.push(o.f); } catch (e) {} }
@@ -99,11 +152,11 @@ function backupWorld(db, dbFile, opts) {
   const bdir = path.join(path.dirname(dbFile), 'backups'); fs.mkdirSync(bdir, { recursive: true });
   const body = JSON.stringify(db), real = realPlayerCount(db);
   const now = opts.now || new Date(), stamp = now.toISOString().replace(/[:.]/g, '-'), name = 'db-' + stamp + '.json';
-  writeAtomic(path.join(bdir, name), body, '.tmp');
+  const wrote = writePaced(path.join(bdir, name), body, opts);   // v1516: paced with opts.mbps (the backup process); otherwise as before
   const rotated = rotateBackups(bdir, opts.keep || 48);
   const meta = readPinMeta(bdir), v = pinVerdict(real, meta ? meta.real : 0);
   if (v.pin) { pinFrom(path.join(bdir, name), path.join(bdir, PIN), body); writeAtomic(path.join(bdir, PIN_META), JSON.stringify({ real, at: now.getTime(), from: name }), '.tmp'); }
-  return { name, real, rotated, pinned: v.pin, pinWhy: v.why, pinnedReal: v.pin ? real : (meta ? meta.real : 0) };
+  return { name, real, rotated, pinned: v.pin, pinWhy: v.why, pinnedReal: v.pin ? real : (meta ? meta.real : 0), bytes: body.length, writeMs: wrote && wrote.ms };
 }
 // the off-site push: skip a world with no real players, or one that lost more than half of the pinned backup's
 function pushVerdict(real, pinnedReal) {
@@ -131,7 +184,7 @@ function recover(file, opts) {
   opts = opts || {};
   const WS = require('./world-store.js');
   const dir = file + '.d', mdir = file + '.m', out = { file, source: null, warnings: [], wrote: false };
-  const readJSON = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+  const readJSON = p => p.endsWith('.gz') ? readBackup(p) : JSON.parse(fs.readFileSync(p, 'utf8'));   // v1516: + gzip backups
   // 1. a manifest copy whose shards all exist and parse: the exact last committed world
   let picked = null;
   let copies = []; try { copies = fs.readdirSync(mdir).map(f => { const m = /^manifest-(\d+)\.json$/.exec(f); return m ? { f, g: +m[1] } : null; }).filter(Boolean).sort((a, b) => b.g - a.g); } catch (e) {}
@@ -168,7 +221,7 @@ function recover(file, opts) {
     let coreFrom = opts.core || null, coreDb = null;
     if (!coreFrom) {
       const bdir = path.join(path.dirname(file), 'backups'); let cands = [];
-      try { cands = fs.readdirSync(bdir).filter(f => /^db-.*\.json$/.test(f) || f === PIN).map(f => ({ f: path.join(bdir, f), m: fs.statSync(path.join(bdir, f)).mtimeMs })).sort((a, b) => b.m - a.m); } catch (e) {}
+      try { cands = fs.readdirSync(bdir).filter(f => BACKUP_RX.test(f) || f === PIN).map(f => ({ f: path.join(bdir, f), m: fs.statSync(path.join(bdir, f)).mtimeMs })).sort((a, b) => b.m - a.m); } catch (e) {}
       for (const c of cands) { try { const d = readJSON(c.f); if (isWorld(d)) { coreFrom = c.f; coreDb = d; break; } } catch (e) { out.warnings.push('backup ' + c.f + ' unreadable'); } }
     } else coreDb = readJSON(coreFrom);
     if (!coreDb || !isWorld(coreDb)) { out.error = 'no readable backup to take the shared world from (pass --core <file>)'; return out; }
@@ -219,7 +272,7 @@ function recover(file, opts) {
    the next boot of a split server writes it back as a journal world (a full save). */
 function recoverLayout(file, files, opts, out) {
   const WS = require('./world-store.js'), J = require('./store-journal.js');
-  const dir = file + '.d', readJSON = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+  const dir = file + '.d', readJSON = p => p.endsWith('.gz') ? readBackup(p) : JSON.parse(fs.readFileSync(p, 'utf8'));   // v1516: + gzip backups
   const SH = WS.SHARDS, shards = new Map(), pfiles = new Map(), jlist = [];
   for (const f of files) { let m;
     if ((m = /^(\d+)-(\d+)\.json$/.exec(f))) { const s = +m[1]; if (!shards.has(s)) shards.set(s, []); shards.get(s).push({ f, g: +m[2] }); }
@@ -253,7 +306,7 @@ function recoverLayout(file, files, opts, out) {
     let coreDb = null, coreFrom = opts.core || null;
     if (coreFrom) { try { coreDb = readJSON(coreFrom); } catch (e) {} }
     else { const bdir = path.join(path.dirname(file), 'backups'); let c = [];
-      try { c = fs.readdirSync(bdir).filter(f => /^db-.*\.json$/.test(f) || f === PIN).map(f => ({ f: path.join(bdir, f), m: fs.statSync(path.join(bdir, f)).mtimeMs })).sort((a, b) => b.m - a.m); } catch (e) {}
+      try { c = fs.readdirSync(bdir).filter(f => BACKUP_RX.test(f) || f === PIN).map(f => ({ f: path.join(bdir, f), m: fs.statSync(path.join(bdir, f)).mtimeMs })).sort((a, b) => b.m - a.m); } catch (e) {}
       for (const x of c) { try { const d = readJSON(x.f); if (isWorld(d)) { coreDb = d; coreFrom = x.f; break; } } catch (e) {} } }
     if (coreDb) { let n = 0; for (const k of Object.keys(coreDb)) if (k !== 'users' && k !== 'idem' && db[k] === undefined) { db[k] = coreDb[k]; n++; }
       if (n) out.warnings.push(n + ' shared key(s) that are not pieces came from ' + coreFrom); }
@@ -275,4 +328,4 @@ function recoverLayout(file, files, opts, out) {
 }
 
 module.exports = { recoverLayout, fsyncFile, fsyncDir, flushBatch, writeDurable, writeAtomic, freshInstall, isWorld, isRealPlayer, realPlayerCount,
-  readPinMeta, rotateBackups, pinVerdict, backupWorld, pushVerdict, canon, worldDigest, recover, PIN, PIN_META };
+  readPinMeta, rotateBackups, pinVerdict, backupWorld, writePaced, compressOldBackups, readBackup, BACKUP_RX, pushVerdict, canon, worldDigest, recover, PIN, PIN_META };
