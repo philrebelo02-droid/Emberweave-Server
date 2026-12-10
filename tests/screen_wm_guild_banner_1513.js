@@ -158,15 +158,15 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       console.log('SHOT64 '+TEST.replace(/\.js$/,'')+'/wm-guild-banner-1513-'+png+'.png '+buf.toString('base64'));
       await shot(pg,S.tag+' World Map castles with guild banners',{quality:92,scale:'device'});
       /* a second zoom (further out, labels still showing): every castle's row is still centred on its tile's bottom line */
-      await pg.evaluate(([x,y,n])=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z), sq=GEO.CELL/100*WORLD_W;
-        worldZoom=Math.max(b.min,Math.min(b.max,z.clientWidth/(n*sq))); applyWorldZoom();
-        z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[mid.x,mid.y,k==='full'?48:30]);
+      await pg.evaluate(([x,y])=>{ const z=document.getElementById('wzone'), b=worldZoomBounds(z);   /* 80% of the game's own label cutoff (WM_LABEL_MAX_SQ squares across) */
+        worldZoom=Math.max(b.min,Math.min(b.max,z.clientWidth/(0.8*WM_LABEL_MAX_SQ*(WORLD_W/GRID_COLS)))); applyWorldZoom();
+        z.scrollLeft=x/100*WORLD_W*worldZoom-z.clientWidth/2+(typeof _wmPadX==='number'?_wmPadX:0); wzSetTop(z,y/100*WORLD_H-z.clientHeight/2/worldZoom); applyMapLOD(); },[mid.x,mid.y]);
       await H.wait(2500);
       const z2=await pg.evaluate(()=>{ const inner=document.getElementById('wzoneInner'), IR=inner.getBoundingClientRect();
         const rows=[...inner.querySelectorAll('.wnode.city')].map(el=>{ const r=el.getBoundingClientRect(), R=el.querySelector(':scope > .wlab .wmPName')?.getBoundingClientRect(); if(!R||!R.height||r.right<0||r.left>innerWidth||r.bottom<0||r.top>innerHeight) return null;
           return {n:(el._wmCity&&el._wmCity.name)||'(you)', d:Math.round(Math.abs((R.top+R.bottom)/2-(IR.top+(parseFloat(el.style.top)+GEO.CELL/2)/100*IR.height))*10)/10}; }).filter(Boolean);
         return {zoom:worldZoom, nolab:inner.classList.contains('wm-nolab'), rows}; });
-      C.ok(!z2.nolab&&z2.rows.length>=6&&z2.rows.every(r=>r.d<=2),S.tag+' zoom '+z2.zoom.toFixed(2)+' (further out): every castle row still sits on its tile bottom grid line (within 2 px)',z2);
+      C.ok(!z2.nolab&&z2.rows.length>=6&&z2.zoom<v.zoom-0.3&&z2.rows.every(r=>r.d<=2),S.tag+' zoom '+z2.zoom.toFixed(2)+' (further out): every castle row still sits on its tile bottom grid line (within 2 px)',z2);
       C.ok(pg._errs.length===0,S.tag+' no page errors',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }
   }catch(e){ C.ok(false,'the test ran to the end',String(e&&e.stack||e).slice(0,600)); try{ if(pg) await shot(pg,'error'); }catch(_){} }
