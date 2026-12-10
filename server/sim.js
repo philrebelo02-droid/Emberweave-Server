@@ -189,9 +189,9 @@ const MAGIC_GROWTH={
   Mage    :{dmg:0.4, apow:0.6} };
 function growthOffense(g,t){ if(!t||t.monster||t.growth) return {dmg:g.dmg, apow:g.apow};
   const d=t.damageProfile;   /* no profile = Attack (the last line) */
-  if(d==='Hybrid') return {dmg:g.dmg, apow:g.apow};
-  if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return m; }
-  return {dmg:g.dmg, apow:0}; }
+  if(d==='Hybrid') return {dmg:g.dmg*1.08, apow:g.apow*1.08};
+  if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return {dmg:m.dmg*1.08,apow:m.apow*1.08}; }
+  return {dmg:g.dmg*1.08, apow:0}; }
 /* Returns a COPY of the hero base with every stat advanced to `lvl`. Heroes whose role is missing
    from the table fall back to the old 0.05/level multiplier so nothing can resolve to null. */
 /* v1397 (Phil 17 Nov: "raise the base health of all classes now" / "everyone double + 1000 for everyone but tanks" / "thats at 100"; asked: the +1000 scales in with level, monsters and bosses double too): base HP x HP_MULT for heroes and monsters; every hero class but Tank also gets +HP_BONUS_L100 x (level-1)/99. Flat bonuses (glyphs, stars, Academy) are unchanged. MUST stay identical in emberweave-heroes.html and server/sim.js. */

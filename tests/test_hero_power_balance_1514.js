@@ -31,6 +31,18 @@ const Q = CAT.meta.qualities, byId = Object.fromEntries(CAT.items.map(d => [d.id
 const html = fs.readFileSync(path.join(ROOT, 'emberweave-heroes.html'), 'utf8');
 
 const T=CAT.meta.temper, RS=CAT.meta.resonance;
+{
+ const weapon=CAT.items.find(d=>d.slot==='Weapon');
+ const armor=CAT.items.find(d=>d.slot==='Armor');
+ const base=T.flat.perLevel.offence*T.flat.qualityStep[weapon.quality]*30;
+ ck('new late Mage weapon AP is capped without changing the Marksman bonus',
+  near(S.gearTemperFlat(weapon,30,'vulmar').apow,base*0.05,1e-8)&&
+  near(S.gearTemperFlat(weapon,30,'meridian').atk,base,1e-8));
+ const protect=S.gearTemperFlat(armor,30,'vulmar');
+ ck('Vulmar has no new Temper HP and only the revised protective Defense amount',
+  !protect.hp&&near(protect.defense,T.flat.qualityStep[armor.quality]*30*0.25,1e-8));
+}
+
 ck('nine quality-specific Temper dust bases and +8% per level', T.dustGrowth===0.08 &&
  JSON.stringify(CAT.meta.qualities.map(q=>T.baseDust[q]))==='[77,201,309,541,850,1236,1777,2549,3553]');
 ck('old percentage gains removed from item and Resonance multipliers', T.passivePerTemper===0 && RS.perRank===0);

@@ -35,7 +35,7 @@
       "dustGrowth": 0.08,
       "passivePerTemper": 0,
       "flat": {
-        "note": "Item stats retain their existing earned values. New flat damage grows above the Temper threshold. Attack heroes and healers gain AD, magic heroes gain AP, hybrids split it. Tank/Assassin only scale the new bonus. Ranged protective flats are confined to Helm, Armor and Boots.",
+        "note": "Item stats retain their existing earned values. New flat damage grows above the Temper threshold. Attack heroes and healers gain AD, magic heroes gain AP, hybrids split it. Class multipliers affect only the new late bonus. The Mage cap avoids runaway opposing backline ability damage. Ranged protective flats are confined to Helm, Armor and Boots.",
         "qualityStep": {
           "Grey": 1,
           "Green": 1.5,
@@ -66,16 +66,19 @@
         },
         "healerDamageAsAttack": true,
         "offenceByClass": {
-          "Tank": 0.65,
-          "Assassin": 0.6
+          "Tank": 0.2,
+          "Assassin": 0.25,
+          "Support": 0.5,
+          "Mage": 0.05,
+          "Marksman": 1.0
         },
         "offenceAfterTemper": 22,
         "protectFragile": {
           "slots": ["Helm", "Armor", "Boots"],
           "roles": {
             "Mage": {
-              "defense": 0.88,
-              "hp": 1.25
+              "defense": 0.25,
+              "hp": 0
             },
             "Marksman": {
               "defense": 1.32,
