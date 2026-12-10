@@ -4,7 +4,7 @@
 // "tanks however can gain defense stat this reduces crit chance%" (a Defense RATING, 20 = 1%, cap 60%: crit chance minus Defense).
 // 1. tracks: the 8 stat tracks are atk hp ap heal armor mr crit critres (no def) on server ACAD_TRACKS, client TECH_TRACKS, both tables.
 // 2. 1514 reviewed bases: atk = 0.92, ap = 0.858, crit / critres / heal 0.8404, hp 11, armor / mr 0.143; at track 60 crit / critres / heal = 200 rating = 10%;
-//    atk == ap at every level 0..60. Prints the table at 1 / 10 / 30 / 37 / 60.
+//    Each offense track follows its own approved base at every level 0..60. Prints the table at 1 / 10 / 30 / 37 / 60.
 // 3. heal track: the server unit (acadApply + heroCombatStats) gains healPow +0.10 and shieldStr +0.10 at 60; the client unit built
 //    from the server spec gains healPowMul / shieldStrMul x1.10, and the resolved snapshot keeps both; the client's own helpers agree.
 // 4. crit resist 10% = crit bonus +60% -> +50% (x1.50); 0% -> x1.60; resist above the bonus floors at x1.00 - server core and client
@@ -70,8 +70,14 @@ function checks(src) {
   /* 2. totals */
   const tot = (k, L) => S.techFlatSrv(lv(L), k);
   add('track 60: crit / crit resist / Healing & Shielding = 200 rating (10%)', tot('crit', 60) === 200 && tot('critres', 60) === 200 && tot('heal', 60) === 200, [tot('crit', 60), tot('critres', 60), tot('heal', 60)].join('/'));
-  let eq = true; for (let L = 0; L <= 60; L++) if (tot('atk', L) !== tot('ap', L)) eq = false;
-  add('Attack == Ability power at every level 0..60', eq, 'atk60 ' + tot('atk', 60) + ' ap60 ' + tot('ap', 60));
+  let correct = true; const expected = {atk: 0, ap: 0};
+  for (let L = 0; L <= 60; L++) {
+    for (const k of ['atk', 'ap']) {
+      if (tot(k, L) !== Math.round(expected[k]) || run('techFlat(' + JSON.stringify(k) + ',' + L + ')') !== Math.round(expected[k])) correct = false;
+      expected[k] += WANT[k] * Math.pow(1.04, L);
+    }
+  }
+  add('Attack and Ability follow their separate 22a curves at every level 0..60', correct, 'atk60 ' + tot('atk', 60) + ' ap60 ' + tot('ap', 60));
   const ctot = JSON.parse(run('JSON.stringify([1,10,30,37,60].map(L=>' + JSON.stringify(TRACKS) + '.map(k=>techFlat(k,L))))'));
   add('client techFlat = server techFlatSrv at 1/10/30/37/60', JSON.stringify(ctot) === JSON.stringify([1, 10, 30, 37, 60].map(L => TRACKS.map(k => tot(k, L)))), '');
   if (!src.dir) { console.log('    level ' + TRACKS.map(k => k.padStart(7)).join(''));
@@ -146,7 +152,7 @@ async function call(tok, route, data) { const r = await fetch(base + route, { me
     console.log('control (v1122 ' + BASE_REF + '):');
     ctl = sources(BASE_REF);
     const old = checks(ctl), failed = old.filter(x => !x[1]).map(x => x[0]);
-    const mustFail = ['Crit Resist detail line', 'the 8 tracks are', 'bases ', 'track 60: crit', 'Attack == Ability power', 'server unit, Healing', 'crit resist 10%', '30% crit vs 200 Defense', '30% crit vs 800 Defense'];
+    const mustFail = ['Crit Resist detail line', 'the 8 tracks are', 'bases ', 'track 60: crit', 'Attack and Ability follow', 'server unit, Healing', 'crit resist 10%', '30% crit vs 200 Defense', '30% crit vs 800 Defense'];
     for (const m of mustFail) ok(failed.some(n => n.indexOf(m) === 0), 'control: v1122 fails "' + m + '..."');
     ok(old.some(x => x[0].indexOf('crit resist 0%') === 0 && x[1]) && old.some(x => x[0].indexOf('30% crit vs 0 Defense') === 0 && x[1]), 'control: v1122 still passes the unchanged cases (0% resist x1.60, 0 Defense 30%) - the harness measures, not breaks');
 
