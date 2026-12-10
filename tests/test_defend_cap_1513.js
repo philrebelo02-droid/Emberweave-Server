@@ -36,7 +36,11 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   // ---------- 1. the source ----------
   const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'), html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
   ok(/const DEFEND_CASTLE_CAP=10;/.test(srv),'the cap is 10 defender lines per castle');
-  ok(/filter\(x=>defendStands\(x,d\.id,at\)\)/.test(srv)&&/filter\(x=>defendStands\(x,d\.id,battleAt\)\)/.test(srv)&&/u\.worldCityMarches\.some\(m=>defendStands\(m,defId,now\)\)/.test(srv),
+  /* v1514 (arrival order, merged 54071e708): a castle fight takes the lines that stood when the attack LANDED (defendStands at march.arriveAt, was
+     battleAt), a Group Attack the lines that had arrived when it landed (an extra arriveAt bound beside defendStands). No defend line may be picked
+     by a hand-written kind / resolved / defId test that skips the stationed stamp (the v1514 merge briefly did that in the castle fight). */
+  ok(/filter\(x=>defendStands\(x,d\.id,at\)(&&\+x\.arriveAt<=\(\+r\.arriveAt\|\|at\))?\)/.test(srv)&&/filter\(x=>defendStands\(x,d\.id,\+march\.arriveAt\)\)/.test(srv)&&/u\.worldCityMarches\.some\(m=>defendStands\(m,defId,now\)\)/.test(srv)
+    &&!/x\.kind==='defend'&&!x\.resolved&&x\.defId===d\.id/.test(srv),
     'only stationed lines defend (castle fights, Group Attack fights, scouting) - a turned-away line never does');
   ok(/setInterval\(defendArrivalSweep,2000\)/.test(srv),'arrivals are decided even when nobody looks (a 2 s sweep)');
   { const st=srv.slice(srv.indexOf("p==='/api/world/city/defend' && req.method==='POST'"),srv.indexOf("p==='/api/world/city/defend/arrive'")); ok(!/DEFEND_CASTLE_CAP\)\s*return \{ok:false/.test(st)&&!/return \{ok:false[^}]*(full|defenders)/i.test(st),'sending is never refused because the castle is full'); }

@@ -5664,7 +5664,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
         if(!d.isNpc&&d.guildId){ const taken=new Set(defOwned);
           for(const oid of garrisonIds){ const o=DB.users[oid]; if(!o||o.guildId!==d.guildId) continue;
             const ow=witchState(o,battleAt), ol=ensureLedger(o);
-            for(const gm of (o.worldCityMarches||[]).filter(x=>x&&x.kind==='defend'&&!x.resolved&&x.defId===d.id&&+x.arriveAt<=+march.arriveAt))   /* v1514: only squads that had arrived when the attack landed */
+            for(const gm of (o.worldCityMarches||[]).filter(x=>defendStands(x,d.id,+march.arriveAt)))   /* v1513: stationed lines only (a turned-away line never defends); v1514: only squads that had arrived when the attack landed */
               for(const k of (gm.heroIds||[])){ if(defOwned.length+garrison.length>=5||taken.has(k)) continue;
                 if(!ownsHeroK(ol,k)||(ow&&WITCH.health(ow.state,k)<=0)) continue;
                 taken.add(k); garrison.push({o,k,w:ow}); } } }
