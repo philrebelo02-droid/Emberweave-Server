@@ -24710,9 +24710,13 @@ const GUILD_BANNER_COLORS=[
 /* Draw one. `px` is the rendered size; the art is resolution-independent so this only sets the box.
    An uploaded picture replaces the emblem and the field but keeps the SHAPE, which is what stops a
    custom banner being an unframed square photo among a set of shields. */
-function guildBannerSVG(banner, px){
+function guildBannerSVG(banner, px, scr){
   px=px||36;
   const b=banner||{};
+  /* v1514 painted banners: the painted picture once its pieces are ready, else this vector (tagged so it swaps in).
+     scr = how much bigger than px the banner can show on screen (a World Map label grows up to 1.3x with the zoom) */
+  const art=gbBannerArt(b,px,scr);
+  if(art&&art.url) return gbPaintedSVG(art.url,px,art.key);
   const sh=GUILD_BANNER_SHAPES[(b.shape|0)%GUILD_BANNER_SHAPES.length]||GUILD_BANNER_SHAPES[0];
   const em=GUILD_BANNER_EMBLEMS[(b.emblem|0)%GUILD_BANNER_EMBLEMS.length]||GUILD_BANNER_EMBLEMS[0];
   const col=GUILD_BANNER_COLORS[(b.color|0)%GUILD_BANNER_COLORS.length]||GUILD_BANNER_COLORS[0];
@@ -24723,12 +24727,101 @@ function guildBannerSVG(banner, px){
     : '<rect x="0" y="0" width="100" height="100" fill="'+col[0]+'"/>'
       +'<path d="'+em+'" fill="'+(stroke?'none':col[2])+'"'
         +(stroke?(' stroke="'+col[2]+'" stroke-width="9" stroke-linecap="round"'):'')+'/>';
-  return '<svg class="gBanner" width="'+px+'" height="'+px+'" viewBox="0 0 100 100" aria-hidden="true">'
+  return '<svg class="gBanner" width="'+px+'" height="'+px+'" viewBox="0 0 100 100" aria-hidden="true"'+(art?' data-gbp="'+art.key+'"':'')+'>'
     +'<defs><clipPath id="'+uid+'"><path d="'+sh+'"/></clipPath></defs>'
     +'<g clip-path="url(#'+uid+')">'+inner+'</g>'
     +'<path d="'+sh+'" fill="none" stroke="'+col[1]+'" stroke-width="5" stroke-linejoin="round"/>'
     +'</svg>';
 }
+/* v1514 PAINTED BANNERS (Phil 9 Dec 2026 on the painted proof: "Much better"). The same {shape, emblem, color, img} a guild already
+   saves, drawn from painted pieces: a woven cloth tinted with the field colour and cut to the shape, the charge tinted with the charge
+   colour at its fitted spot, the worked-metal frame on top. An uploaded picture is cut to the same shape inside the frame (no charge).
+   Below 48 px (World Map labels, crests, lists) the SAME painted banner is composed at 128 px and shrunk in halves to a canvas a bit
+   bigger than the real screen pixels (px x scr x devicePixelRatio x 1.35, min 32, max 128), so the page only ever shrinks it
+   (Phil 10 Dec: "The 16px are horrible" / "dont build small work and stretch, over shoot slightly then shrink"). Under 64 canvas px
+   the frame is drawn a touch heavier so the metal rim still reads; a charge close in tone to its field (olive, dark brown) gets a
+   thin metal outline. The 16 px map/ pieces are no longer used (files kept).
+   Pieces are neutral grey WebPs in /assets/img/guild-banner/v1/ (153 KB for all 121; the service worker keeps them across deploys)
+   and are fetched only when a banner that needs them is drawn. Each banner is composed once per session on a canvas and reused.
+   The vector above shows until the pieces are ready, and stays for good if any piece fails - never a broken image. */
+const GB_ART='/assets/img/guild-banner/v1/';
+/* frame metal per colourway (= the trim colour, except 5 and 13 whose dark trim is lifted to iron so the metal reads) */
+const GB_METAL=['#f0cf78','#d8e2ef','#f0cf78','#e0c2ff','#f0cf78','#86949e','#9ef0e6','#ffd1e6','#d6e89a','#e8b77a',
+  '#8ab6f0','#f5f0a0','#b79ef0','#86949e','#7ef0b0','#f0a07a','#6fa8dc','#ffd45e','#f07ad8','#f0cf78'];
+/* charge placement [shape][emblem][0 = main, 1 = map] = x,y,w,h on the 100 box, in 1/2.56 steps, 2 hex digits each (art manifest 1209) */
+const GB_PLACE='69212da3662133a3355f9526355d952b3525959b3525959a352795973527959735429560354195633528959435289594352b958f352a95903b2189a33a218aa3352695983526959842217aa341217ca342217ba341217da3552154a3542157a3362193a3352194a335269598352795973523959f3523959e3525959a3525959a4f2160a34e2163a3442176a3432178a3354b954e35499552352195a2352295a16c26278d69262c8d355995263557952b3b26888d3b26888d3a268b8d3a268b8d353c9560353b956338268e8d38268e8d3626938d3626928d4426778d4326788d3a268a8d3a268a8d4b26698d4a266b8d4a266b8d49266c8d5b26488d5a264b8d40267f8d3f26808d3a268b8d3a268b8d3d26848d3d26858d3b26888d3b26888d5626538d5426568d4c26668d4b26688d3545954e354395523e26828d3e26828d6d2324816b23288139518d24394f8d2941237c8141237d8140237f8140237f8139368d5b39358d5d3e2382813e2382813c2386813c23868149236c8149236d8140237e8140237e814f2360814e2362814e2362814e2363815e2342815d234581452374814523758140237f8140237f81432379814323798141237d8141237d8159234c8158234e8150235e8150235f81393e8d4a393d8d4d44237781442377816d1f25856b1f29852e4ca32a2e4aa32f421e7a7f421e7a7f3e1f83853e1f83852e2da3692e2ba36c3c1f86853c1f86853a1f8a853a1f8a85471f7085471f70853e1f82853e1f82854e1f63854d1f65854d1f64854c1f6685601f3e795f1f4179431f7885431f78853e1f82853e1f8385411f7d85411f7d853f1f80853f1f8085581f4e85571f51854f1f60854e1f62852e36a3562e35a359411d7d88421f7b856f1e20736d1e2473364593253642932a4a1d6a6d4a1d6a6d451d7475451d74753628935f36279361441d7675441d7675421d7a75421d7a754f1e60734f1e6173471e7073471e7073541e5673541e5773541e5773531e5873641d3669631d38694b1e68734b1e6873471e7173471e7173491e6c73491e6c73471d7175461d72755d1e44735c1e4673561e5373551e55733631934d362f9351491d6c754a1e6a736b2e2993682e2e93356495263562952b382e8e93382e8e93372e9193372e91933547956035469563352e9493352e94933530958f352f9590412e7c93412e7d93372e9093372e9093482e6e93472e7093482e6f93472e7193592e4c93582e4f933d2e85933d2e8593372e9193372e91933a2e8a933a2e8a93382e8e93382e8e93542e5793532e59934a2e6b93492e6c933550954e354e95523c2e87933b2e88936b24289069242d902e57a32a2e54a32f3a208b903a208b9038248e9038248e902e37a3692e36a36c372491903724919034249690352495904324799042247a9039248d9039248d9049246c9049246d9049246d9048246e905a1e4a90591e4d903e2482903e24839038248e9038248e903c2487903b2488903a248b903a248b9055245590532458904b2469904a246a902e41a3562e3fa3593d2485903d2485906b33299568332e9550715f1850705f1b50485e6250485f624542757648456f714557754c49596d48504e5e5e504e5e5e4c4c66624e4d636050455f7151465d6e504d5e60504d5e604f3c6182503f5e7c4733719546337295592d4d95572d509550495f6950495f6938348f923c398688504b5e64504b5e644f4b6164504c5f625333589552335b9549336c954a346b9250645f3250635f3448416f794b4568716b1e2892691e2d92355495263552952b391e8d92391e8d923e2682833e2682833e3d82543e3c825648316e6d48316e6d3d2785803d2785804522758b4422768b381f8e91381f8e91491e6d92481e6f9250295e7c50295f7c5a1e4b92581e4e924b2d68744b2d6974381f8e91381f8e913b1e89923b1e89924a306b6e4a306b6e541e5692531e59924a1e6a92491e6c923540954e353e95523a1d8a953c1e87926c2b26896b2d2985325b9b2832599b2d4331787c4532757a473770714737707139428d5b39418d5d4f3f616050405f5e32259b9532259b954a306b7f49306c7f3e2d83853f2e80824521759d462472965639526c5639536c5721519d56235299523d5b65533e5963503f5f60503f5f603621939d3521949d513f5d60513f5d6051215d9d50215f9d52315a7c52325a7a32469b5232459b5539238d993a248a96692e2da4662e33a4356d9526356a952b3532959b3533959a363692933636929335509560354e95633e4082803e4082803538958f353895903a2e8aa43b3088a03534959835349598422e7ba4412e7da449386c8f49386d8f552e54a4532e58a4433d7885433d7985403f7f81403f7f813530959f3531959e403e7f83403e7f834f2e61a44d2e64a4453074a0443076a03559954e35579552352f95a2352f95a1692f2da1662f32a1356c9526356a952b3532959b3532959a3534959735349597354f9560354e956335359594353595943538958f353795903c2f87a13b2f88a13533959835339598432f78a1422f7aa1422f7aa1422f7ba1562f53a1542f56a1372f91a1362f92a135339598353495973530959f3530959e3532959a3532959a502f5fa14e2f62a1452f75a1442f77a13558954e35569552352f94a1352f95a16e1d227c6c1d267c2d46a52a2d43a530481d6f74471d7074421d7a7c421d7b7c2d26a56a2d25a56d411d7d7c411d7d7c3f1d817c3f1d817c4b1d687c4b1d697c431d797c431d797c511d5d7c501d5e7c501d5e7c501d5f7c621d3a71611d3c71471d707c471d707c421d7a7c421d7a7c451d747c451d757c431d787c431d787c5b1d497c5a1d4b7c521d5a7c521d5b7c2d30a5572d2ea55a451c757f461d737c692f2da1662f32a1306b9f2930689f2e322f9ba1322f9ba1302f9fa1302f9fa1304c9f67304b9f6930309f9e30309f9e30339f9930339f993c2f87a13b2f88a1302f9ea1302f9ea1432f78a1422f7aa1422f7aa1422f7ba1562f53a1542f56a1372f91a1362f92a1302f9ea1302f9ea1342f97a1332f98a1312f9ca1312f9ca1502f5fa14e2f62a1452f75a1442f77a130559f5430549f57352f94a1352f95a16b2d288f692d2c8f35619526355f952b3a2d8a8f3a2d8a8f392d8d8f392d8d8f3544956035439563372d908f372d908f352d958f352d948f432d788f432d798f392d8c8f392d8c8f4a2d6b8f492d6d8f492d6c8f482d6e8f5a2d4a8f592d4c8f3f2d818f3e2d828f392d8d8f392d8d8f3c2d868f3c2d878f3a2d8a8f3a2d8a8f552d548f542d578f4b2d688f4b2d698f354d954e354b95523d2d848f3d2d848f692e2da3662e33a33c6e86223c6c86273b38898e3b38898e31309d9f32319a9c314d9d65344e96633b3b89883b3b8988383a8f8a383a8f8a3c30869f3c30879f3d3c84873d3c8587422e7aa3412e7ca3422e7ba3412e7da3552e54a3542e57a33b3389983c3587952f2ea0a32f2ea0a33b3788913d38858e3b38898e3c3a868a4f2e60a34e2e63a3442e76a3432e78a33c5c86463c5b8649342e96a33630939f6a312b9d68332f99316c9d28346a962b3e3c83883e3c838845457576454575764459774d4559744d4e4f63624e4f636242457a75444677734a406b7f49406c7f3b3a888b3d3c8588422e7ba4412e7da45547557154475771552e54a4532e58a4514c5d67514c5d674f4f61624f4f6162322e9aa4322e9aa44f4d61654f4d61654f2e61a44d2e64a44e3c63884d3c64882d54a5572d53a55a3e38838f3f3a818b6a1e2b9a671e309a355895263556952b351e959b351e959a3520959735209597353b9560353a95633b2888873b2888873524958f352395903f1e819a3e1e829a351f9598351f9598461e739a451e759a4620729646207396581e4f9a561e529a3f24818f3e24828f351f959835209597361e929b361e929b3b25888c3b25888c521e5b9a511e5d9a471e709a471e719a3544954e35429552371d919d381e8e9a69182c9e6718319e41577d2041557d2441267d8241277d8141287d7f41287d7f413f7d51413e7d5341297d7c41297d7c412b7d78412b7d79411d7d95411e7d9341277d8041277d804519759c4419779d461c7297451b75985718519e5518549e41227d8a41227d8a41287d7f41287d7f41257d8541257d8541277d8141277d8151185d9e4f18609e4618729e4518749e41467d4241457d4541237d8841247d87692c2c9f672c319f30679f2930649f2e332c999f332c999f312c9d9f312c9d9f30489f6730479f69302c9f9e302c9f9e302f9f99302f9f993c2c869f3c2c879f312c9c9f312c9c9f442c779f432c799f432c789f422c7a9f562c529f552c559f372c909f372c909f312c9c9f312c9c9f352c959f342c969f322c9a9f322c9a9f502c5e9f4f2c619f462c739f452c759f30519f5430509f57362c929f362c939f';
+const GB_SMALL_PX=48;     /* below this a banner is composed for the screen it shows on */
+/* canvas px for a small banner: overshoot the real screen pixels 1.35x (never stretched up), min 32, max 128 = the pieces' own size */
+function gbSmallSize(px,scr){ const dpr=Math.max(1,Math.min(4,(typeof window!=='undefined'&&+window.devicePixelRatio)||1));
+  return Math.min(128,Math.max(32,Math.ceil((px||36)*(scr||1)*dpr*1.35))); }
+const _gbPieces=new Map();   // piece path -> Promise<Image>
+const _gbArtMap=new Map();   // banner key -> {url, fail, busy, p}
+const _gbPicIds=new Map();   // uploaded picture data URL -> short id for the key
+function gbIdx(v){ const i=(v|0)%20; return i<0?0:i; }
+function gbPlace(s,e,k){ const o=((s*20+e)*2+k)*8, r=[]; for(let j=0;j<4;j++) r.push(parseInt(GB_PLACE.substr(o+j*2,2),16)/2.56); return r; }
+function gbPiece(p){ let pr=_gbPieces.get(p); if(pr) return pr;
+  pr=new Promise((res,rej)=>{ const im=new Image(); im.decoding='async'; im.onload=()=>res(im); im.onerror=()=>rej(new Error('banner piece '+p)); im.src=GB_ART+p; });
+  _gbPieces.set(p,pr); return pr; }
+function gbLoadImg(src){ return new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>rej(new Error('banner picture')); im.src=src; }); }
+function gbLum(h){ const c=gbRGB(h); return (c[0]*0.299+c[1]*0.587+c[2]*0.114)/255; }
+function gbRGB(h){ return [parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]; }
+/* the art pack's tints (s = the grey shade 0..1 of the piece, c = the colourway channel) */
+const GB_TINT={
+  field:(c,s)=>c*(0.58+0.59*s)+Math.max(0,s-0.4)*14,
+  charge:(c,s)=>c*(0.44+0.61*s)+(255-c)*0.20*s*s*s,
+  frame:(c,s)=>c*(0.46+0.64*s)+(255-c)*0.27*s*s*s };
+function gbTinted(im,hex,kind){ const w=im.naturalWidth||im.width, h=im.naturalHeight||im.height, c=document.createElement('canvas'); c.width=w; c.height=h;
+  const x=c.getContext('2d'); x.drawImage(im,0,0); const d=x.getImageData(0,0,w,h), p=d.data, col=gbRGB(hex), f=GB_TINT[kind];
+  for(let i=0;i<p.length;i+=4){ if(!p[i+3]) continue; const s=(p[i]*0.299+p[i+1]*0.587+p[i+2]*0.114)/255;
+    for(let ch=0;ch<3;ch++){ const v=f(col[ch],s); p[i+ch]=v<0?0:v>255?255:v; } }
+  x.putImageData(d,0,0); return c; }
+function gbCompose(sh,em,co,S,pc,pic){ const B=128, k=B/100, col=GUILD_BANNER_COLORS[co]||GUILD_BANNER_COLORS[0], small=S<B;
+  const c=document.createElement('canvas'); c.width=B; c.height=B; const x=c.getContext('2d'); x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
+  if(pic){ const w=pic.naturalWidth||pic.width, h=pic.naturalHeight||pic.height, sc=Math.max(B/w,B/h);   /* cover-crop the picture to the box */
+    x.drawImage(pic,(B-w*sc)/2,(B-h*sc)/2,w*sc,h*sc); }
+  else x.drawImage(gbTinted(pc.cloth,col[0],'field'),0,0,B,B);
+  x.globalCompositeOperation='destination-in'; x.drawImage(pc.mask,0,0,B,B); x.globalCompositeOperation='source-over';   /* cut to the shape */
+  if(!pic){ const r=gbPlace(sh,em,0), ch=gbTinted(pc.charge,col[2],'charge');
+    /* small + a charge close in tone to its field (olive 11, dark brown 17): a thin rim of the frame metal round the charge, ~1 screen px, so it still reads */
+    if(small&&Math.abs(gbLum(col[0])*0.96-gbLum(col[2])*0.93)<0.3){ const h=document.createElement('canvas'); h.width=h.height=B; const hx=h.getContext('2d'), rad=0.9*B/S;
+      for(let i=0;i<16;i++){ const a=i*Math.PI/8; hx.drawImage(ch,r[0]*k+rad*Math.cos(a),r[1]*k+rad*Math.sin(a),r[2]*k,r[3]*k); }
+      hx.globalCompositeOperation='source-in'; hx.fillStyle=GB_METAL[co]||col[1]; hx.globalAlpha=0.9; hx.fillRect(0,0,B,B); x.drawImage(h,0,0); }
+    x.drawImage(ch,r[0]*k,r[1]*k,r[2]*k,r[3]*k); }
+  const fr=gbTinted(pc.frame,GB_METAL[co]||col[1],'frame');
+  if(small&&S<64){ const d=Math.min(1.6,0.4*B/S); [[-d,0],[d,0],[0,-d],[0,d]].forEach(([dx,dy])=>x.drawImage(fr,dx,dy,B,B)); }   /* a heavier rim for the smallest */
+  x.drawImage(fr,0,0,B,B);
+  return small?gbShrink(c,S):c; }
+/* shrink in halves (each step averages 2x2), then one last high-quality step to S: crisp, no shimmer */
+function gbShrink(src,S){ let cur=src;
+  const step=(w)=>{ const o=document.createElement('canvas'); o.width=o.height=w; const x=o.getContext('2d'); x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high'; x.drawImage(cur,0,0,w,w); cur=o; };
+  while((cur.width>>1)>=S) step(cur.width>>1);
+  if(cur.width!==S) step(S);
+  return cur; }
+function gbPaintedSVG(url,px,key){
+  return '<svg class="gBanner gbPainted" width="'+px+'" height="'+px+'" viewBox="0 0 100 100" aria-hidden="true" data-gbart="'+key+'">'
+    +'<image href="'+escapeHTML(url)+'" x="0" y="0" width="100" height="100" preserveAspectRatio="none"/></svg>'; }
+/* -> {key,url} ready, {key} still composing (the vector shows and swaps when done), null = this banner stays vector */
+function gbBannerArt(b,px,scr){
+  if(typeof document==='undefined'||typeof Image==='undefined'||typeof window==='undefined'||window.GB_ART_OFF) return null;
+  const sh=gbIdx(b.shape), em=gbIdx(b.emblem), co=gbIdx(b.color), small=(px||36)<GB_SMALL_PX, S=small?gbSmallSize(px,scr):128, img=(typeof b.img==='string'&&/^data:image\//.test(b.img))?b.img:null;
+  if(b.img&&!img) return null;
+  let pid=''; if(img){ pid=_gbPicIds.get(img); if(!pid){ pid=String(_gbPicIds.size+1); _gbPicIds.set(img,pid); } }
+  const key=(small?'s'+S+'.':'b')+sh+'-'+em+'-'+co+(img?'-p'+pid:'');
+  let e=_gbArtMap.get(key);
+  if(e) return e.fail?null:(e.url?{key,url:e.url}:{key});
+  e={url:null,fail:false,busy:true,p:null}; _gbArtMap.set(key,e);
+  const n=v=>String(v).padStart(2,'0'), want={mask:'field/mask-'+n(sh)+'.webp', frame:'frames/'+n(sh)+'.webp'};
+  if(!img){ want.charge='charges/'+n(em)+'.webp'; want.cloth='field/cloth.webp'; }
+  const names=Object.keys(want);
+  e.p=Promise.all(names.map(k=>gbPiece(want[k])).concat(img?[gbLoadImg(img)]:[])).then(list=>{
+    const pc={}; names.forEach((k,i)=>{ pc[k]=list[i]; });
+    const cv=gbCompose(sh,em,co,S,pc,img?list[names.length]:null);
+    return new Promise(res=>{ if(cv.toBlob) cv.toBlob(bl=>res(bl?URL.createObjectURL(bl):cv.toDataURL('image/png')),'image/png'); else res(cv.toDataURL('image/png')); });
+  }).then(url=>{ e.url=url; e.busy=false;
+    document.querySelectorAll('svg.gBanner[data-gbp="'+key+'"]').forEach(sv=>{ const w=sv.getAttribute('width')||px; sv.outerHTML=gbPaintedSVG(url,w,key); });
+    return url;
+  }).catch(err=>{ e.fail=true; e.busy=false; document.querySelectorAll('svg.gBanner[data-gbp="'+key+'"]').forEach(sv=>sv.removeAttribute('data-gbp')); return null; });
+  return {key}; }
 /* v716 - who owns a line. The simulator names its defenders "Somebody \u00b7 line 2", so the owner is
    the name with that suffix taken off; a live war has a memberId and does not need this. */
 function skyOwnerOf(d){ return String((d&&d.name)||'').replace(/\s*\u00b7\s*line\s*\d+\s*$/i,'') || '?'; }
@@ -31221,21 +31314,22 @@ function worldMapTarget(el,label){
 /* v1513 (Phil 9 Dec 19:3x: "put the banner next to the names"): the castle owner's guild banner left of the name, 13 label px = 1.3x the
    8.8 px name's text height (8.8 x 1.15); it scales with the label (vector, stays sharp). v1513 (10 Dec 01:2x): the name is 8 px -> 12 px banner (1.3 x 9.2) */
 const WM_GBAN_PX=12;
+const WM_GBAN_SCR=1.3;   /* v1514: the label grows to 13/10 = 1.3x with the zoom - the painted banner is composed for that size (12 px x 1.3 x DPR x 1.35 canvas, shrunk, never stretched) */
 /* A castle row carries shape/emblem/color (+ imgV when the guild uploaded a picture). The picture comes ONCE per guild + version from
    /api/guild/banner-img and is kept here; until it arrives (or if it fails) the plain banner shows, then every castle of that guild swaps in. */
 const _wmGbImg=new Map();   // 'gid|imgV' -> {img, failed, busy}
 function wmGuildBanner(b,gid){ if(!b||typeof b!=='object') return '';
   const plain={shape:b.shape,emblem:b.emblem,color:b.color,img:null};
-  if(b.img) return '<span class="wmGBan">'+guildBannerSVG(b,WM_GBAN_PX)+'</span>';   /* your own guild: the guild screen already holds the picture */
-  if(!b.imgV||!gid) return '<span class="wmGBan">'+guildBannerSVG(plain,WM_GBAN_PX)+'</span>';
+  if(b.img) return '<span class="wmGBan">'+guildBannerSVG(b,WM_GBAN_PX,WM_GBAN_SCR)+'</span>';   /* your own guild: the guild screen already holds the picture */
+  if(!b.imgV||!gid) return '<span class="wmGBan">'+guildBannerSVG(plain,WM_GBAN_PX,WM_GBAN_SCR)+'</span>';
   const key=gid+'|'+b.imgV; let e=_wmGbImg.get(key);
-  if(e&&e.img) return '<span class="wmGBan" data-gbk="'+escapeHTML(key)+'">'+guildBannerSVG(Object.assign({},plain,{img:e.img}),WM_GBAN_PX)+'</span>';
+  if(e&&e.img) return '<span class="wmGBan" data-gbk="'+escapeHTML(key)+'">'+guildBannerSVG(Object.assign({},plain,{img:e.img}),WM_GBAN_PX,WM_GBAN_SCR)+'</span>';
   if(!e){ e={img:null,failed:false,busy:true,b:plain}; _wmGbImg.set(key,e);
     api('/api/guild/banner-img?g='+encodeURIComponent(gid)+'&v='+encodeURIComponent(b.imgV)).then(d=>{
       if(d&&typeof d.img==='string'&&/^data:image\//.test(d.img)){ e.img=d.img;
-        document.querySelectorAll('#wzoneInner .wmGBan[data-gbk]').forEach(sp=>{ if(sp.dataset.gbk===key) sp.innerHTML=guildBannerSVG(Object.assign({},e.b,{img:e.img}),WM_GBAN_PX); }); }
+        document.querySelectorAll('#wzoneInner .wmGBan[data-gbk]').forEach(sp=>{ if(sp.dataset.gbk===key) sp.innerHTML=guildBannerSVG(Object.assign({},e.b,{img:e.img}),WM_GBAN_PX,WM_GBAN_SCR); }); }
       else e.failed=true; }).catch(()=>{ e.failed=true; }).finally(()=>{ e.busy=false; }); }
-  return '<span class="wmGBan" data-gbk="'+escapeHTML(key)+'">'+guildBannerSVG(plain,WM_GBAN_PX)+'</span>'; }
+  return '<span class="wmGBan" data-gbk="'+escapeHTML(key)+'">'+guildBannerSVG(plain,WM_GBAN_PX,WM_GBAN_SCR)+'</span>'; }
 function wmSkyfallBanner(el,until){
   if(!(until>Date.now()))return;
   const n=document.createElement('span');n.className='wmSkyfallBanner';
