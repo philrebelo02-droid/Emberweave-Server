@@ -836,6 +836,8 @@ note "screen_embassy_red_1513.js (v1513, needs playwright: Embassy tab + map car
 node tests/screen_embassy_red_1513.js || FAILED=1
 note "screen_wm_guild_banner_1513.js (v1513, needs playwright: World Map - castle label is one row [guild banner][Name] (NPC: name only) centred on the tile line under the castle at 2 zooms, no level, no YOU, none for a guildless castle, uploaded picture fetched once; shield, fire, war timer; phone + full screen)"
 node tests/screen_wm_guild_banner_1513.js || FAILED=1
+note "screen_guild_banner_art_1514.js (v1514, needs playwright: painted guild banners - World Map 16 px map pieces only, guild screen, banner picker 20 shapes + 20 emblems painted, uploaded picture inside the frame on every shape, 20x20 at both sizes, vector fallback when the pieces are blocked; phone + full screen)"
+node tests/screen_guild_banner_art_1514.js || FAILED=1
 note "test_embassy_group_attack_1513.js (v1513 Phil 12:3x: enemy Embassy = Attack + Group Attack on the World Map only; Group Attack resolves with the Embassy rules)"
 node tests/test_embassy_group_attack_1513.js || FAILED=1
 note "test_defend_cap_1513.js (v1513 Phil 9 Dec ~15:05: 10 defender lines per guild mate's castle, the 11th to arrive is turned away)"

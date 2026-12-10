@@ -43,7 +43,7 @@ async function closeBrowser(){ if(_browser){ try{ await _browser.close(); }catch
 
 /* the game, signed in as the seeded player, at w x h (touch = a phone), in language lang */
 async function game(port,o){ o=o||{}; const b=await browser(); const w=o.w||1280, h=o.h||720, touch=!!o.touch, lang=o.lang||'en';
-  const ctx=await b.newContext(Object.assign({viewport:{width:w,height:h},locale:lang==='en'?'en-US':lang},touch?{hasTouch:true,isMobile:true,deviceScaleFactor:2}:{},o.dpr?{deviceScaleFactor:o.dpr}:{}));   /* o.dpr: sharper shots on request */
+  const ctx=await b.newContext(Object.assign({viewport:{width:w,height:h},locale:lang==='en'?'en-US':lang},touch?{hasTouch:true,isMobile:true,deviceScaleFactor:2}:{},o.dpr?{deviceScaleFactor:o.dpr}:{},o.ctxOpt||{}));   /* o.dpr: sharper shots on request; v1514 o.ctxOpt: extra context options (e.g. serviceWorkers:'block') */
   await ctx.addInitScript(([tok,uid,name,lang])=>{ try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,name,rank:1,coins:0,id:uid,created:Date.now()-1000})); localStorage.setItem('ew_lang',lang); localStorage.setItem('ew_guest_step_'+uid,'1'); }catch(e){}
     const Px=new Proxy(function(){},{get:(t,k)=>k==='then'?undefined:(k===Symbol.toPrimitive?()=>0:(['value','currentTime','sampleRate'].includes(k)?0:Px)),apply:()=>Px,construct:()=>Px,set:()=>true});
     window.AudioContext=function(){ return Px; }; window.webkitAudioContext=window.AudioContext; },[TOKEN,UID,NAME,lang]);

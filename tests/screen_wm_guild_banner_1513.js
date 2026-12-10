@@ -114,9 +114,11 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       C.ok(all.every(o=>/rgb\(0, 0, 0\)/.test(o.shadow)&&+o.labZ>=3),S.tag+' the row keeps the black text outline and draws over the castle art, dome and fire',all.map(o=>({n:o.name,z:o.labZ})));
       /* the uploaded picture: fetched ONCE for all of Ashfang's castles, then drawn in every one of their banners */
       await pg.waitForFunction(()=>{ const sp=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&e._wmCity.guildBanner&&e._wmCity.guildBanner.imgV).map(e=>e.querySelector('.wmGBan'));
-        return sp.length>=2&&sp.every(x=>x&&x.querySelector('image')); },null,{timeout:20000}).catch(()=>{});
+        return sp.length>=2&&sp.every(x=>x&&x.querySelector('svg[data-gbart*="-p"] image, svg:not([data-gbp]):not([data-gbart]) image')); },null,{timeout:20000}).catch(()=>{});
+      /* v1514: the picture shows either in the vector banner (data:image/png) or in the PAINTED banner composed with it (blob:, key ends -p<n>) */
       const pic=await pg.evaluate(()=>[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&e._wmCity.guildBanner&&e._wmCity.guildBanner.imgV)
-        .map(e=>{ const im=e.querySelector('.wmGBan image'), sv=e.querySelector('.wmGBan svg'); return {n:e._wmCity.name, img:!!im&&/^data:image\/png/.test(im.getAttribute('href')||''), h:sv?Math.round(sv.getBoundingClientRect().height*10)/10:0}; }));
+        .map(e=>{ const im=e.querySelector('.wmGBan image'), sv=e.querySelector('.wmGBan svg'), href=im?(im.getAttribute('href')||''):'';
+          return {n:e._wmCity.name, img:!!im&&(/^data:image\/png/.test(href)||(/^blob:/.test(href)&&/-p\d+$/.test(sv.getAttribute('data-gbart')||''))), h:sv?Math.round(sv.getBoundingClientRect().height*10)/10:0}; }));
       C.ok(pic.length>=3&&pic.every(p=>p.img&&p.h>=12),S.tag+' every Ashfang castle draws the uploaded picture in its banner, same size',pic);
       C.ok(imgReq.length===1,S.tag+' the picture was fetched once for '+pic.length+' castles of that guild',imgReq);
       C.ok(guilded.every(o=>o.sharp===true),S.tag+' the banner is a sharp vector, no blur filter',guilded.map(o=>o.sharp));
