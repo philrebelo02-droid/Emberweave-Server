@@ -5005,9 +5005,9 @@ const MAGIC_GROWTH={
   Mage    :{dmg:0.4, apow:0.6} };
 function growthOffense(g,t){ if(!t||t.monster||t.growth) return {dmg:g.dmg, apow:g.apow};
   const d=t.damageProfile;   /* no profile = Attack (the last line) */
-  if(d==='Hybrid') return {dmg:g.dmg*1.08, apow:g.apow*1.08};
-  if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return {dmg:m.dmg*1.08,apow:m.apow*1.08}; }
-  return {dmg:g.dmg*1.08, apow:0}; }
+  if(d==='Hybrid') return {dmg:g.dmg*1.24, apow:g.apow};
+  if(d==='Magic'||d==='Healer'){ const m=MAGIC_GROWTH[t.role]; if(m) return m; }
+  return {dmg:g.dmg*1.24, apow:0}; }
 // additive growth for a hero type at a level (null for monsters / unknown roles -> caller keeps lvlScale)
 function roleGrow(t,lvl){ const g=t&&(t.growth||ROLE_GROWTH[t.role]); if(!g) return null; const n=Math.max(0,(lvl|0)-1);
   const gh=(t.role==='Tank'&&TANK_HP_GROWTH[t.damageProfile]!=null)?TANK_HP_GROWTH[t.damageProfile]:g.hp;
@@ -9050,7 +9050,7 @@ function migrateG(){
 //   Sized so a level-100 five-star hero at track 60 gets about the old percentage's effect (Ability power vs a median mage's 155 AP,
 //   Defense through defToDR at level 100 vs median Armor 988 / MR 794; crit and crit resist convert exactly). Mirrored in server.js.
 const TECH_MAX=60;                                        // every tech tops out at kingdom level 60
-const TECH_BASE={atk:0.95, hp:11, ap:0.95, heal:0.8404, armor:0.143, mr:0.143, crit:0.8404, critres:0.8404};   /* Mirrors server TECH_BASE_SRV, with crit, crit resist and healing caps unchanged. */   // PROPOSED - Phil tunes (Academy v2 11 Oct; was atk 0.7, def 7.2, crit 2.6, critres 4) (v1099: ap was 0.5%, def 0.13%, crit 0.13%, critres 0.2% a level)
+const TECH_BASE={atk:0.92, hp:11, ap:0.858, heal:0.8404, armor:0.143, mr:0.143, crit:0.8404, critres:0.8404};   /* Mirrors server TECH_BASE_SRV, with crit, crit resist and healing caps unchanged. */   // PROPOSED - Phil tunes (Academy v2 11 Oct; was atk 0.7, def 7.2, crit 2.6, critres 4) (v1099: ap was 0.5%, def 0.13%, crit 0.13%, critres 0.2% a level)
 const TECH_GROWTH=1.04;                                   // per-level gain rises ~4% each level (matches the reference curve)
 const TECH_FLAT={atk:1,hp:1,ap:1,heal:1,armor:1,mr:1,crit:1,critres:1};   // v1099: every track is raw stat points
 function techGainAt(k,lvl){ return (TECH_BASE[k]!=null?TECH_BASE[k]:0.1)*Math.pow(TECH_GROWTH, lvl||0); }   // gain for lvl → lvl+1

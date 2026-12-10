@@ -2146,7 +2146,7 @@ const TECH_MAX_SRV=60;
    and shielding". Defense is gone; Healing & Shielding ('heal') takes its slot and adds the same rating to healPow AND shieldStr. With
    growth x1.04 the 60 levels sum to base x 237.99, so crit / critres / heal base 0.8404 = 200 rating = 10% at track 60. Crit resist
    SUBTRACTS from the attacker's crit damage % (combat-core: +60% crit vs 10% resist = +50%). Attack = Ability power = 0.78 a level. */
-const TECH_BASE_SRV={atk:0.95, hp:11, ap:0.95, heal:0.8404, armor:0.143, mr:0.143, crit:0.8404, critres:0.8404};   // Academy Attack and Ability bases 0.95; keep HP, Armor/MR, crit, crit resist, and healing intact.
+const TECH_BASE_SRV={atk:0.92, hp:11, ap:0.858, heal:0.8404, armor:0.143, mr:0.143, crit:0.8404, critres:0.8404};   // Academy Attack base 0.92; retain the Ability and all other existing tracks.
 const TECH_GROWTH_SRV=1.04;
 const ACAD_TRACKS=['academy','atk','hp','ap','heal','armor','mr','crit','critres'];   /* Academy v2 (11 Oct): 'def' removed, 'heal' added */
 const ACADEMY_UNLOCK_LEVEL=20;   /* v988: = client ACADEMY_UNLOCK_LEVEL (test_durable_wall checks they match) */

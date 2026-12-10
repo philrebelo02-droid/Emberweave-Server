@@ -3,7 +3,7 @@
 // healing and shielding"; "Crit resist% reduces crit damage % not crit%" (SUBTRACTIVE: +60% crit damage vs 10% crit resist = +50%);
 // "tanks however can gain defense stat this reduces crit chance%" (a Defense RATING, 20 = 1%, cap 60%: crit chance minus Defense).
 // 1. tracks: the 8 stat tracks are atk hp ap heal armor mr crit critres (no def) on server ACAD_TRACKS, client TECH_TRACKS, both tables.
-// 2. 1514 reviewed bases: atk = ap = 0.95, crit / critres / heal 0.8404, hp 11, armor / mr 0.143; at track 60 crit / critres / heal = 200 rating = 10%;
+// 2. 1514 reviewed bases: atk = 0.92, ap = 0.858, crit / critres / heal 0.8404, hp 11, armor / mr 0.143; at track 60 crit / critres / heal = 200 rating = 10%;
 //    atk == ap at every level 0..60. Prints the table at 1 / 10 / 30 / 37 / 60.
 // 3. heal track: the server unit (acadApply + heroCombatStats) gains healPow +0.10 and shieldStr +0.10 at 60; the client unit built
 //    from the server spec gains healPowMul / shieldStrMul x1.10, and the resolved snapshot keeps both; the client's own helpers agree.
@@ -23,7 +23,7 @@ let pass = 0;
 const ok = (c, m) => { assert(c, m); pass++; console.log('  ok ' + m); };
 const near = (a, b, e) => Math.abs(a - b) < (e || 1e-9);
 const TRACKS = ['atk', 'hp', 'ap', 'heal', 'armor', 'mr', 'crit', 'critres'];
-const WANT = { atk: 0.95, hp: 11, ap: 0.95, heal: 0.8404, armor: 0.143, mr: 0.143, crit: 0.8404, critres: 0.8404 };
+const WANT = { atk: 0.92, hp: 11, ap: 0.858, heal: 0.8404, armor: 0.143, mr: 0.143, crit: 0.8404, critres: 0.8404 };
 
 /* ---- one source set (current tree, or v1122 for the control) ---- */
 function sources(ref) {
