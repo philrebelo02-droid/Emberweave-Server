@@ -174,8 +174,12 @@ console.log('== 9. a summon is untargetable and unhittable while it climbs out =
   ok(r.afterRaw === r.h0 && r.afterPool === r.h0, 'raw damage and a ground pool tick do nothing while it rises');
   ok(r.risen && r.hitAfterRise > 0, 'CONTROL: once risen it takes the hit (' + r.hitAfterRise + ')');
   // whole fights: no rising summon is targeted or damaged
-  R(`window.__RZ=null; (function(){ const ub=updateBattle; window.__ubR=ub; updateBattle=function(dt){ const Z=window.__RZ; const pre=Z?units.filter(u=>u._summon&&u.alive&&u._riseT>0).map(u=>[u,u.hp]):null; const r=ub.apply(this,arguments);
-    if(Z) pre.forEach(([u,h])=>{ Z.ticks++; if(u.alive&&u.hp<h-1e-9) Z.dmg++;   /* (a summon whose owner fell is removed by killSummon - not damage) */ if(units.some(o=>o.alive&&o.team!==u.team&&o.target===u)) Z.tgt++; }); return r; }; })()`);
+  /* v1514: "damaged" = health lost WHILE it rises. The hp of every summon rising at the start of a tick is watched: a drop counts only if it happens
+     while _riseT > 0. Before, any drop over a tick that began with it rising counted - also a legal hit later in the tick it finished rising
+     (seed 141 on the v1514 stats: an ink horror finished rising and was then hit, 3779 -> 3751, in the same tick; no hp write happened while it rose). */
+  R(`window.__RZ=null; window.__rzWatch=function(u){ if(u.__rzW) return; u.__rzW=1; let hp=u.hp; Object.defineProperty(u,'hp',{configurable:true,enumerable:true,get(){ return hp; },set(v){ if(v<hp-1e-9&&u._riseT>0) u.__rzHit=true; hp=v; }}); };
+  (function(){ const ub=updateBattle; window.__ubR=ub; updateBattle=function(dt){ const Z=window.__RZ; const pre=Z?units.filter(u=>u._summon&&u.alive&&u._riseT>0).map(u=>{ __rzWatch(u); u.__rzHit=false; return [u,u.hp]; }):null; const r=ub.apply(this,arguments);
+    if(Z) pre.forEach(([u,h])=>{ Z.ticks++; if(u.alive&&u.__rzHit) Z.dmg++;   /* (a summon whose owner fell is removed by killSummon - not damage) */ if(units.some(o=>o.alive&&o.team!==u.team&&o.target===u)) Z.tgt++; }); return r; }; })()`);
   const agg = { ticks: 0, dmg: 0, tgt: 0 };
   for (const seed of [141, 142]) { R('window.__RZ={ticks:0,dmg:0,tgt:0}'); setup(['hurne', 'aldren', 'zahri', 'vireo', 'rhukk'].map(k => spec(k, 50, 5)), ['fritz', 'astra', 'umbris', 'hollow', 'sylthaine'].map(k => spec(k, 50)), seed);
     R('window.__step(Math.round(60/SIM_STEP))'); const z = J('window.__RZ'); agg.ticks += z.ticks; agg.dmg += z.dmg; agg.tgt += z.tgt; }
