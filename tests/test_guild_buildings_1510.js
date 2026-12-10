@@ -57,7 +57,8 @@ function hub(){ const cells=LOC.REALM.zoneCells('crystor');
   let r=await place(L,'embassy',0,0); ok(r.status===400&&r.data.code==='guild-level','guild level 3: no Embassy yet',r.data);
   await stop(); { const w=JSON.parse(fs.readFileSync(db)); w.guilds[g.id].level=4; fs.writeFileSync(db,JSON.stringify(w)); } await start(admin.id);
   r=await place(M,'embassy',0,0); ok(r.status===403,'a plain member cannot place guild buildings',r.data);
-  r=await place(O,'quarry',2,0); ok(r.data.code==='embassy-first','small buildings wait for the Embassy',r.data);
+  for(const [ex,ey] of [[2,0],[0,2],[-2,0],[0,-2],[2,2],[-2,-2]]){ r=await place(O,'quarry',ex,ey); if(r.data.code!=='taken') break; }   // the fresh realm can put a mine on a square
+  ok(r.data.code==='embassy-first','small buildings wait for the Embassy',r.data);
   r=await place(O,'embassy',4,0); ok(r.data.code==='taken','not on a castle',r.data);
   r=await place(O,'embassy',0,0); ok(r.data.ok&&r.data.building.level===1,'an officer places the Embassy at level 1',r.data);
   { let out=null; for(const [dx,dy] of [[20,0],[0,20],[-20,0],[0,-20],[21,1],[-21,-1],[1,21],[-1,-21]]){ r=await place(L,'technology',dx,dy); if(r.data.code!=='taken'){ out=r; break; } }
