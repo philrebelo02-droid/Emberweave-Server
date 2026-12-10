@@ -3576,17 +3576,26 @@ function witchView(u,now){
    known and falls back to the unit alone where it is not. */
 function heroPower(h){ return unitCardPower(h, h&&h.key); }
 const SKYFALL_CARD=Object.freeze({skyfall:true}), SKYFALL_GATE=Object.freeze({skyfall:true,noTalents:true});
-function buildRegisteredLines(u){
+/* v1517 (10 Dec 2026, 24 h test finding): the guild panel froze the server 3-4 s for a 30-member guild with full gear - the sort
+   below recomputed every hero's card power (gear maths included) n\u00b7log n times per member, and guildView built every line just to
+   count them. Each hero's power is now worked out ONCE per call (same numbers, same order), and opts.countOnly returns just the
+   number of lines without pricing any of them. */
+function buildRegisteredLines(u, opts){
+  const countOnly=!!(opts&&opts.countOnly);
   const save=parseSaveOf(u);
   const rled=ensureLedger(u);   // AUDIT v229 (P0): only heroes this member actually OWNS count toward war power
-  const mk=(heroes,i)=>({ memberId:u.id, line:i, name:u.name+' \u00b7 line '+(i+1),
+  const ledOK=!!(u&&u.led&&u.led.migratedAt);   /* what snapshotHeroFromServer needs to build any hero (ensureLedger above has already run) */
+  const pCard=new Map(), pGate=new Map();
+  const powCard=(k)=>{ if(!pCard.has(k)) pCard.set(k, heroCardPower(u,k,SKYFALL_CARD)); return pCard.get(k); };
+  const powGate=(k)=>{ if(!pGate.has(k)) pGate.set(k, heroCardPower(u,k,SKYFALL_GATE)); return pGate.get(k); };
+  const mk=(heroes,i)=>countOnly ? null : ({ memberId:u.id, line:i, name:u.name+' \u00b7 line '+(i+1),
     /* v785 - skill level is part of power now */
     /* v806 - a line is the sum of its heroes' CARDS */
-    heroes, power:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key,SKYFALL_CARD),0)),
+    heroes, power:Math.round(heroes.reduce((s,h)=>s+powCard(h&&h.key),0)),
     /* 14 Nov 2026 (WIRING/41d): the line FIGHTS with stat talents only (no mechanic talents in the line model), so every Skyfall decision
        made from a line's number - the Monday cut and seeding (seedPool), the tie-break, which line marches and which defender meets it -
        reads this talent-less sum. `power` stays the card sum the boards show. */
-    gatePower:Math.round(heroes.reduce((s,h)=>s+heroCardPower(u,h&&h.key,SKYFALL_GATE),0)) });
+    gatePower:Math.round(heroes.reduce((s,h)=>s+powGate(h&&h.key),0)) });
 
   /* v740 - THE MEMBER'S OWN CHOICE WINS, when they have made one. Re-checked against the ledger on
      every read rather than trusted from when it was saved, and a hero that somehow appears twice is
@@ -3601,17 +3610,18 @@ function buildRegisteredLines(u){
       const heroes=[];
       for(const k of line){
         if(!SIM.HERO_BASE[k] || !ownsHeroK(rled,k) || seen.has(k)) continue;
-        const h=snapshotHeroFromServer(u,k,save,SKYFALL_CARD); if(!h) continue;
+        const h=countOnly ? (ledOK ? {key:k} : null) : snapshotHeroFromServer(u,k,save,SKYFALL_CARD); if(!h) continue;   /* v1517: a count needs no snapshot - one is null only when the account has no migrated ledger */
         seen.add(k); heroes.push(h);
       }
       if(heroes.length===5) out.push(mk(heroes,out.length));
     }
-    if(out.length) return out;
+    if(out.length) return countOnly ? out.length : out;
   }
 
   /* no choice made (or none of it survives): the automatic deal, strongest first, five at a time */
+  if(countOnly) return ledOK ? Math.min(WAR_LINES_MAX, Math.floor(Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).length/5)) : 0;
   const all=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean);
-  all.sort((a,b)=>heroCardPower(u,b&&b.key,SKYFALL_GATE)-heroCardPower(u,a&&a.key,SKYFALL_GATE));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on */
+  all.sort((a,b)=>powGate(b&&b.key)-powGate(a&&a.key));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on. v1517: each power once per call */
   const out=[];
   for(let i=0; i+5<=all.length && out.length<WAR_LINES_MAX; i+=5) out.push(mk(all.slice(i,i+5), out.length));
   return out;
@@ -3630,7 +3640,7 @@ function warLinesView(u, editable, why){
   for(const L of lines) for(const h of L.heroes) onALine.add(h.key);
   const bench=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)&&!onALine.has(k))
     .map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean)
-    .sort((a,b)=>heroCardPower(u,b&&b.key,SKYFALL_CARD)-heroCardPower(u,a&&a.key,SKYFALL_CARD)).map(card);   /* v806 */
+    .map(h=>({h,p:heroCardPower(u,h&&h.key,SKYFALL_CARD)})).sort((x,y)=>y.p-x.p).map(o=>o.h).map(card);   /* v806; v1517: each power once, same order (stable sort) */
   return { ok:true, cap:WAR_LINES_MAX, chosen:!!(Array.isArray(u.warLines)&&u.warLines.length),
     owned:onALine.size+bench.length,
     lines:lines.map(L=>({ line:L.line|0, power:L.power, heroes:L.heroes.map(card) })),
@@ -13843,7 +13853,7 @@ async function api(req,res,url){
       const mem=(g.members||[]).map(id=>{ const u=DB.users[id];
         let power=0, lines=0;
         try{ power=serverTeamPower((u&&Array.isArray(u.wall)&&u.wall.length?u.wall:((u&&u.team)||[])), u)|0; }catch(e){}
-        try{ lines=(u&&!u.isNpc)?buildRegisteredLines(u).length:0; }catch(e){}
+        try{ lines=(u&&!u.isNpc)?buildRegisteredLines(u,{countOnly:true}):0; }catch(e){}   /* v1517: count only, no pricing */
         /* v1372: the member's guild rank, and whether THIS viewer may remove them (the server's answer, never the client's) */
         const gr=id===g.leader?null:guildRankOf(g,id);
         return {id,name:nameOf(id),rank:rankOf(id),online:isOnline(id),leader:id===g.leader,power,lines,
