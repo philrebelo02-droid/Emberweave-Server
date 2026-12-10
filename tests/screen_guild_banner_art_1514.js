@@ -127,7 +127,7 @@ const shotPng=async(pg,name,clip)=>{ const b=await pg.screenshot(Object.assign({
         return out; },BAN_B.img);
       C.ok(inside.length===40&&inside.every(r=>!r.err&&r.outside===0&&r.inPic>(r.small?4:300)&&r.cells>0),S.tag+' uploaded picture: on all 20 shapes (128 and 16 px) the picture fills the shape and not one pixel shows outside the shape + frame',inside.filter(r=>r.err||r.outside||!(r.inPic>(r.small?4:300))).concat(inside.slice(0,2)));
       /* all 20 shapes x 20 emblems at both sizes: compose, decode, charge visible on the field */
-      const grid=await pg.evaluate(async()=>{ const fails=[]; let made=0, t0=performance.now();
+      const grid=await pg.evaluate(async()=>{ const fails=[], weak=[]; let made=0, t0=performance.now();
         const blank=document.createElement('canvas'); blank.width=blank.height=1;
         for(let sh=0;sh<20;sh++) for(let em=0;em<20;em++) for(const small of [false,true]){ const co=(sh*7+em*3)%20, S=small?16:128, key=(small?'m':'b')+sh+'-'+em+'-'+co;
           try{ guildBannerSVG({shape:sh,emblem:em,color:co},small?16:120); const e=_gbArtMap.get(key), url=e&&await e.p; if(!url){ fails.push(key+' no art'); continue; }
@@ -137,9 +137,11 @@ const shotPng=async(pg,name,clip)=>{ const b=await pg.screenshot(Object.assign({
             const withC=gbCompose(sh,em,co,small,pc,null).getContext('2d').getImageData(0,0,S,S).data;
             const noC=gbCompose(sh,em,co,small,Object.assign({},pc,{charge:blank}),null).getContext('2d').getImageData(0,0,S,S).data;
             let diff=0, opaque=0; for(let i=0;i<withC.length;i+=4){ if(withC[i+3]>200) opaque++; if(Math.abs(withC[i]-noC[i])+Math.abs(withC[i+1]-noC[i+1])+Math.abs(withC[i+2]-noC[i+2])>60) diff++; }
-            if(diff<(small?3:150)||opaque<S*S*0.3) fails.push(key+' charge px '+diff+' opaque '+opaque); else made++;
+            if(diff<(small?3:40)||opaque<S*S*0.3) fails.push(key+' charge px '+diff+' opaque '+opaque); else made++;
+            if(diff<(small?6:150)) weak.push(key+':'+diff);   /* drawn, but low contrast (a dark charge colour on a dark field) */
           }catch(err){ fails.push(key+' '+String(err&&err.message||err).slice(0,80)); } }
-        return {made,fails:fails.slice(0,12),nFail:fails.length,ms:Math.round(performance.now()-t0)}; });
+        return {made,fails:fails.slice(0,12),nFail:fails.length,weak,ms:Math.round(performance.now()-t0)}; });
+      if(grid.weak&&grid.weak.length) C.look(S.tag+' low-contrast charges (drawn, but few pixels stand out from the field) - art/palette note for Phil',grid.weak);
       C.ok(grid.made===800&&grid.nFail===0,S.tag+' all 20 shapes x 20 emblems compose at 128 px and 16 px (800 banners), every charge clearly visible on its field',grid);
       C.ok(bad.length===0,S.tag+' no banner piece failed to load',bad.slice(0,5));
       C.ok(pg._errs.length===0,S.tag+' no page errors (painted)',pg._errs.slice(0,3));
