@@ -82,7 +82,7 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
           const b=ban?ban.getBoundingClientRect():null, t=txt?txt.getBoundingClientRect():null;
           return {name, text:lab?lab.innerText.trim():'', lines:lab?lab.innerText.split(String.fromCharCode(10)).map(x=>x.trim()).filter(Boolean).length:0, banner:!!ban, anyIcon:!!any,
             bH:b?Math.round(b.height*10)/10:0, tH:t?Math.round(t.height*10)/10:0, font:row?getComputedStyle(row).fontSize:'',
-            gap:b&&t?Math.round((t.left-b.right)*10)/10:null, dy:b&&t?Math.round(Math.abs((b.top+b.bottom)/2-(t.top+t.bottom)/2)*10)/10:null,
+            gap:b&&t?Math.round((t.left-b.right)*10)/10:null, nameDx:t?Math.round(Math.abs((t.left+t.right)/2-(IR.left+parseFloat(el.style.left)/100*IR.width))*10)/10:null, dy:b&&t?Math.round(Math.abs((b.top+b.bottom)/2-(t.top+t.bottom)/2)*10)/10:null,
             nameAt:R?Math.round(Math.abs((R.top+R.bottom)/2-lineOf(el))*10)/10:null, rowFirst:!!(row&&[...lab.children].filter(c=>!c.classList.contains('wmWarT'))[0]===row),
             rowH:R?Math.round(R.height*10)/10:0, centre:lr?Math.round(Math.abs((lr.left+lr.right)/2-(r.left+r.right)/2)*10)/10:null,
             labZ:lab?getComputedStyle(lab).zIndex:'', shadow:row?getComputedStyle(row).textShadow:'',
@@ -102,14 +102,15 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       /* v1513 (Phil 9 Dec 19:3x: "remove the level, remove the "you". Reduce the size of the names slightly and put the banner next to the names") */
       C.ok(all.every(o=>o.lines===1&&!/Lv \d+/.test(o.text)&&!/YOU/.test(o.text)),S.tag+' every player castle label is one row: no "Lv N", no "YOU"',all.map(o=>o.text));
       C.ok(v.others.every(o=>o.text===o.name)&&v.me&&v.me.text&&!/·/.test(v.me.text),S.tag+' the row text is just the name (your castle: just your name)',all.map(o=>o.text));
-      C.ok(all.every(o=>{ const px=parseFloat(o.font); return px>=8.5&&px<=9.0; }),S.tag+' the name is ~12% smaller than the old 10 px name',all.map(o=>o.font));
+      C.ok(all.every(o=>o.font==='8px'),S.tag+' the name is 8 px (Phil 10 Dec 01:2x: "make the name font slightly smaller")',all.map(o=>o.font));
+      C.ok(all.every(o=>o.nameDx!==null&&o.nameDx<=1),S.tag+' the NAME itself is centred under the castle (its centre within 1 px of the tile centre), the banner does not push it',all.map(o=>({n:o.name,dx:o.nameDx})));
       C.ok(guilded.length===5&&guilded.every(o=>o.banner),S.tag+' every guild castle shows its banner in the name row',guilded.map(o=>[o.name,o.banner]));
-      C.ok(guilded.every(o=>o.gap!==null&&o.gap>=0&&o.gap<=4&&o.dy<=1.5),S.tag+' the banner is LEFT of the name on the same row, vertically centred on it',guilded.map(o=>({n:o.name,gap:o.gap,dy:o.dy})));
-      C.ok(guilded.every(o=>o.tH>0&&o.bH/o.tH>=1.15&&o.bH/o.tH<=1.45&&o.bH>=12),S.tag+' the banner is about 1.3x the name\'s text height',guilded.map(o=>({n:o.name,banner:o.bH,text:o.tH,x:o.tH?Math.round(o.bH/o.tH*100)/100:0})));
+      C.ok(guilded.every(o=>o.gap!==null&&o.gap>=0&&o.gap<=4&&o.dy<=1.5),S.tag+' the banner hangs LEFT of the name (its right edge left of the name), vertically centred on it',guilded.map(o=>({n:o.name,gap:o.gap,dy:o.dy})));
+      C.ok(guilded.every(o=>o.tH>0&&o.bH/o.tH>=1.15&&o.bH/o.tH<=1.45&&o.bH>=11),S.tag+' the banner is about 1.3x the name\'s text height',guilded.map(o=>({n:o.name,banner:o.bH,text:o.tH,x:o.tH?Math.round(o.bH/o.tH*100)/100:0})));
       C.ok(all.every(o=>o.rowFirst&&o.nameAt!==null&&o.nameAt<=2&&o.tH>0&&o.rowH<=o.tH+0.6),S.tag+' zoom '+v.zoom.toFixed(2)+': the name row is ON the grid line under the castle (its centre within 2 px of the tile bottom line), the banner does not make it taller',all.map(o=>({n:o.name,off:o.nameAt,row:o.rowH,text:o.tH})));
       /* Phil 20:4x: "I said remove the levels" - no level under ANY castle, NPC castles included; mines keep theirs */
       C.ok(v.anyLv.length===0,S.tag+' no "Lv N" under any castle on the map (players and NPC castles)',v.anyLv.slice(0,5));
-      C.ok(v.npc.length>=1&&v.npc.every(n=>n.t===n.n&&!n.icon&&n.font==='8.8px'&&n.at!==null&&n.at<=2&&/Lv \d+$/.test(n.aria)),S.tag+' NPC castles show just the name, 8.8 px, in the same spot, no banner; their level stays in the screen-reader text',v.npc.slice(0,4));
+      C.ok(v.npc.length>=1&&v.npc.every(n=>n.t===n.n&&!n.icon&&n.font==='8px'&&n.at!==null&&n.at<=2&&/Lv \d+$/.test(n.aria)),S.tag+' NPC castles show just the name, 8 px, in the same spot, no banner; their level stays in the screen-reader text',v.npc.slice(0,4));
       C.ok(v.mines.length>=1&&v.mines.every(m=>/Lv \d+/.test(m.t)),S.tag+' mines keep their name + level labels',v.mines.slice(0,4));
       C.ok(all.every(o=>/rgb\(0, 0, 0\)/.test(o.shadow)&&+o.labZ>=3),S.tag+' the row keeps the black text outline and draws over the castle art, dome and fire',all.map(o=>({n:o.name,z:o.labZ})));
       /* the uploaded picture: fetched ONCE for all of Ashfang's castles, then drawn in every one of their banners */

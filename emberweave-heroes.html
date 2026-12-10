@@ -1048,11 +1048,12 @@
      castle (20:4x: "I said remove the levels"); mines and cities keep their labels.
      The banner is 1.3x the name's text height and its -1.5px margins keep the row as tall as the text, so the name does not move down. */
   .wnode.city .wlab{z-index:5;}   /* the label draws over the peace dome and the castle fire */
-  #wzoneInner .wnode.city .wlab .wmPName{display:flex;align-items:center;justify-content:center;gap:2px;font-size:8.8px;margin-top:0;}
+  #wzoneInner .wnode.city .wlab .wmPName{position:relative;display:block;font-size:8px;margin-top:0;}   /* v1513 (Phil 10 Dec 01:2x: "Center the names a bit more, the guild banner left of it, make the name font slightly smaller"): the NAME alone is centred under the castle, 8 px */
   /* v1513 (Phil 9 Dec 20:5x: "The name should be on the tile line under the castle"): the label's top is the castle tile's bottom grid line
      (top: 50% + --wm-sq/2, the tile geometry); translateY(-50%) before the scale puts the row's CENTRE on that line at every zoom */
   #wzoneInner .wnode.city .wlab{transform:translateX(-50%) scale(var(--wm-lab,1)) translateY(-50%);}
-  .wnode .wlab .wmPName .wmGBan{display:block;flex:0 0 auto;line-height:0;margin:-1.5px 0;}
+  .wnode .wlab .wmPName>span:not(.wmGBan){display:inline-block;}
+  .wnode .wlab .wmPName .wmGBan{position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:2px;display:block;line-height:0;}   /* the banner hangs left of the name, takes no width, so it never shifts the name */
   .wnode .wlab .wmGBan svg{display:block;}
   .wnode .wlab .wmWarT{color:#ff5b5b;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;}
   .wnode.city .wlab .wmWarT{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin:0 0 1px;white-space:nowrap;}   /* v1510 (Phil 8 Dec: "Don't move the name man"): the countdown floats over the name; the name and level never move */   /* v1489: "War in 29:41" on a castle you are at war with; v1510 (Phil 8 Dec: "it should be over their name is bold red"): the line above the name */
@@ -31172,8 +31173,8 @@ function worldMapTarget(el,label){
   };
 }
 /* v1513 (Phil 9 Dec 19:3x: "put the banner next to the names"): the castle owner's guild banner left of the name, 13 label px = 1.3x the
-   8.8 px name's text height (8.8 x 1.15); it scales with the label (vector, stays sharp) */
-const WM_GBAN_PX=13;
+   8.8 px name's text height (8.8 x 1.15); it scales with the label (vector, stays sharp). v1513 (10 Dec 01:2x): the name is 8 px -> 12 px banner (1.3 x 9.2) */
+const WM_GBAN_PX=12;
 /* A castle row carries shape/emblem/color (+ imgV when the guild uploaded a picture). The picture comes ONCE per guild + version from
    /api/guild/banner-img and is kept here; until it arrives (or if it fails) the plain banner shows, then every castle of that guild swaps in. */
 const _wmGbImg=new Map();   // 'gid|imgV' -> {img, failed, busy}
