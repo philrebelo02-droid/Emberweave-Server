@@ -22587,8 +22587,8 @@ function gearStatLabel(k){ return statIcon(k)+gearStatText(k); }
    reads "Attack / Ability Power" (the item's Temper goes to whichever the wearer uses). */
 function gearFlatText(o,noHero){ const r=x=>Math.round(x*10)/10, parts=[];
   if(noHero&&(o.atk||o.apow)){ const v=(o.atk||0)+(o.apow||0); if(o.hp) parts.push('+'+r(o.hp).toLocaleString()+' '+gearStatText('hp')); parts.push('+'+r(v).toLocaleString()+' '+gearStatText('atk')+' / '+gearStatText('apow'));
-    for(const k of ['armor','mr']) if(o[k]) parts.push('+'+r(o[k]).toLocaleString()+' '+gearStatText(k)); return parts.join(' · '); }
-  for(const k of ['hp','atk','apow','armor','mr']) if(o[k]) parts.push('+'+r(o[k]).toLocaleString()+' '+gearStatText(k)); return parts.join(' · '); }
+    for(const k of ['armor','mr','defense']) if(o[k]) parts.push('+'+r(o[k]).toLocaleString()+' '+gearStatText(k)); return parts.join(' · '); }
+  for(const k of ['hp','atk','apow','armor','mr','defense']) if(o[k]) parts.push('+'+r(o[k]).toLocaleString()+' '+gearStatText(k)); return parts.join(' · '); }
 function gearStatText(k){ return (k==='range'?t('gloss.range'):GEAR_STAT_LABEL[k]?(t('gear.'+'stat_'+k.replace(/[A-Z]/g,c=>'_'+c.toLowerCase()))||GEAR_STAT_LABEL[k]):k); }
 const GEAR_STAT_LABEL={moveSpd:'Movement Speed',hp:'Health',atk:'Attack',apow:'Ability Power',armor:'Armor',mr:'Magic Resist',crit:'Crit',critDmg:'Crit Dmg',critRes:'Crit Resist',defense:'Defense',energy:'Energy Regen',regen:'HP Regen',ctrlRes:'Tenacity',ctrlHit:'Control Hit',startEnergy:'Start Energy',healPow:'Healing',lifesteal:'Lifesteal',atkSpd:'Attack Speed',haste:'Haste',eva:'Evasion',acc:'Accuracy',block:'Block',dmgBonus:'Damage Bonus',dmgRed:'Damage Reduction',shieldStr:'Shield Strength',armorPen:'Armor Pen',magicPen:'Magic Pen',heal:'Heal'};
 let gearSlotSel='Weapon';

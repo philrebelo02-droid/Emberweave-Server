@@ -62,6 +62,10 @@ function serverUser(key, st) {
 console.log('== 5. ONE POWER: page == server ==');
 const host = require(path.join(ROOT, 'server', 'sim-host.js')).load(path.join(ROOT, 'emberweave-heroes.html'));
 const R = c => vm.runInContext(c, host.ctx);
+ck('Forge flat amounts include Defense on equipped and generic item rows',
+  R('gearFlatText({defense:13})').includes(R("gearStatText('defense')")) &&
+  R('gearFlatText({defense:13})').includes('+13') &&
+  R('gearFlatText({atk:5,defense:13},true)').includes('+13 '+R("gearStatText('defense')")));
 R('FORGE.cat=' + JSON.stringify({ version: 1, meta: CAT.meta, items: CAT.items }) + ';');
 function clientSet(key, st, u) {
   const K = JSON.stringify(key), items = {}, eq = {};
