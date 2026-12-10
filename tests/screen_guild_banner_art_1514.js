@@ -1,8 +1,9 @@
 'use strict';
 /* v1514 PAINTED GUILD BANNERS (Phil 9 Dec 2026 on the painted proof: "Much better"). Same {shape, emblem, color, img} a guild saves,
-   drawn from the painted pieces in /assets/img/guild-banner/v1/ (cloth + frame + charge, tinted with the colourway; 16 px map pieces
-   at 24 px or less). Phone 844x390 + full screen 1920x1080:
-   - the World Map labels show the painted 16 px banners and the World Map fetches ONLY map/ pieces (no big pieces), lazily;
+   drawn from the painted pieces in /assets/img/guild-banner/v1/ (cloth + frame + charge, tinted with the colourway). Below 48 px
+   (Phil 10 Dec "The 16px are horrible"): the same painted banner shrunk to a canvas a bit BIGGER than the real screen pixels (never
+   stretched up), min 32, max 128. Phone 844x390 (DPR 2) + full screen 1920x1080 (DPR 1):
+   - the World Map labels show the painted banners sized for the screen; the World Map fetches only the pieces it needs (no map/ pieces);
    - the guild screen header and the banner picker (all 20 shapes + 20 emblems + 20 colours + the big preview) show painted banners;
    - an uploaded picture is cut to the shape and sits inside the painted frame (every shape: nothing outside the mask + frame);
    - all 20 shapes x 20 emblems compose at both sizes without errors, each charge visible on its field;
@@ -46,9 +47,13 @@ async function openGuild(pg,S){ await H.openBuilding(pg,'guild',S.touch);
   await pg.waitForFunction(()=>document.getElementById('guild').classList.contains('active')&&document.querySelector('#guildBody .gTabStrip'),null,{timeout:30000}).catch(()=>{});
   await H.wait(1000); await H.prep(pg); }
 /* a painted <svg class="gBanner gbPainted"> really shows a decoded picture of the expected size */
+/* want 128 = the big banner; want 'small' = a screen-sized banner: its canvas (the s<N>. in its key) is at least the real screen pixels
+   it shows at (nothing upscaled; 128 is the cap = the pieces' own size), min 32 */
 const PAINTED=()=>{ window.__gbOk=async(sv,want)=>{ const im=sv&&sv.querySelector('image'); if(!im||!sv.classList.contains('gbPainted')) return {ok:false,why:'not painted'};
   const src=im.getAttribute('href')||''; const r=await new Promise(res=>{ const i=new Image(); i.onload=()=>res({w:i.naturalWidth,h:i.naturalHeight}); i.onerror=()=>res(null); i.src=src; });
-  const box=sv.getBoundingClientRect(); return {ok:!!r&&r.w===want&&r.h===want&&box.width>0, key:sv.getAttribute('data-gbart'), nat:r&&r.w, css:Math.round(box.width*10)/10}; }; };
+  const box=sv.getBoundingClientRect(), key=sv.getAttribute('data-gbart')||'', dev=Math.round(box.width*devicePixelRatio*10)/10, out={key,nat:r&&r.w,css:Math.round(box.width*10)/10,dev};
+  if(want==='small'){ const m=/^s(\d+)\./.exec(key); out.ok=!!r&&!!m&&r.w===+m[1]&&r.h===r.w&&r.w>=32&&r.w<=128&&r.w>=Math.min(128,Math.floor(dev))&&box.width>0; return out; }
+  out.ok=!!r&&r.w===want&&r.h===want&&box.width>0; return out; }; };
 const shotPng=async(pg,name,clip)=>{ const b=await pg.screenshot(Object.assign({type:'png',scale:'device',timeout:30000},clip?{clip}:{})); console.log('SHOT64 '+TEST.replace(/\.js$/,'')+'/'+name+' '+b.toString('base64')); return name; };
 
 (async()=>{
@@ -74,15 +79,15 @@ const shotPng=async(pg,name,clip)=>{ const b=await pg.screenshot(Object.assign({
       pg.on('response',r=>{ if(ART.test(r.url())&&r.status()>=400) bad.push(r.status()+' '+r.url()); });
       await H.prep(pg); await pg.evaluate(PAINTED);
       await pg.evaluate(async()=>{ if(typeof guildFetch==='function') await guildFetch(); });
-      /* World Map first: only the 16 px map pieces, only for the banners on the map */
+      /* World Map first: only the pieces for the banners on the map, sized for the screen */
       phase='world'; await openWorld(pg,S,mid);
       await pg.waitForFunction(()=>{ const sv=[...document.querySelectorAll('#wzoneInner .wnode.city .wmGBan svg.gBanner')]; return sv.length>=6&&sv.every(x=>x.classList.contains('gbPainted')); },null,{timeout:30000}).catch(()=>{});
       const wm=await pg.evaluate(async()=>{ const out=[]; for(const el of document.querySelectorAll('#wzoneInner .wnode.city')){ const sv=el.querySelector('.wmGBan svg.gBanner'); if(!sv) continue;
-          const r=await __gbOk(sv,16); out.push({n:el._wmCity?el._wmCity.name:'(you)',...r,pic:!!(el._wmCity&&el._wmCity.guildBanner&&el._wmCity.guildBanner.imgV)}); } return out; });
-      C.ok(wm.length>=6&&wm.every(w=>w.ok&&/^m/.test(w.key||'')),S.tag+' World Map: every guild castle label shows the PAINTED banner from the native 16 px map pieces',wm);
+          const r=await __gbOk(sv,'small'); out.push({n:el._wmCity?el._wmCity.name:'(you)',...r,pic:!!(el._wmCity&&el._wmCity.guildBanner&&el._wmCity.guildBanner.imgV)}); } return out; });
+      C.ok(wm.length>=6&&wm.every(w=>w.ok),S.tag+' World Map: every guild castle label shows the PAINTED banner on a canvas at least its real screen pixels (never stretched up)',wm);
       C.ok(wm.filter(w=>w.pic).length>=3&&wm.filter(w=>w.pic).every(w=>/-p\d+$/.test(w.key||'')),S.tag+' World Map: Ashfang\'s castles show their uploaded picture inside the painted frame',wm.filter(w=>w.pic));
       const wreq=[...new Set(reqs.filter(r=>r.phase==='world').map(r=>r.u))];
-      C.ok(wreq.length>0&&wreq.every(u=>/^map\//.test(u))&&wreq.length<=9,S.tag+' World Map loads only the map pieces it needs (no 128 px pieces): '+wreq.length+' files',wreq);
+      C.ok(wreq.length>0&&!wreq.some(u=>/^map\//.test(u))&&wreq.length<=9,S.tag+' World Map loads only the painted pieces its banners need (no 16 px map/ pieces): '+wreq.length+' files',wreq);
       await pg.waitForFunction(()=>[...document.querySelectorAll('#wzoneInner .wnode img')].every(i=>i.complete),null,{timeout:30000}).catch(()=>{});
       await H.wait(800);
       await shotPng(pg,'banner-art-1514-worldmap-'+tagPng+'.png');
@@ -93,19 +98,19 @@ const shotPng=async(pg,name,clip)=>{ const b=await pg.screenshot(Object.assign({
       /* guild screen header */
       phase='guild'; await openGuild(pg,S);
       await pg.waitForFunction(()=>{ const sv=document.querySelector('#guildBody .gName svg.gBanner'); return sv&&sv.classList.contains('gbPainted'); },null,{timeout:20000}).catch(()=>{});
-      const gh=await pg.evaluate(async()=>__gbOk(document.querySelector('#guildBody .gName svg.gBanner'),128));
-      C.ok(gh.ok&&/^b4-9-2$/.test(gh.key||''),S.tag+' guild screen: the header shows your guild\'s PAINTED banner (deep swallowtail, flame, green)',gh);
+      const gh=await pg.evaluate(async()=>__gbOk(document.querySelector('#guildBody .gName svg.gBanner'),'small'));
+      C.ok(gh.ok&&/^s\d+\.4-9-2$/.test(gh.key||''),S.tag+' guild screen: the header shows your guild\'s PAINTED banner (deep swallowtail, flame, green)',gh);
       if(k==='phone') await shotPng(pg,'banner-art-1514-guild-phone.png');
       /* the banner picker: preview + 20 shapes + 20 emblems + 20 colours, all painted */
       await press(pg,S,'#gLeave'); await pg.waitForSelector('#gmBanner',{timeout:10000});
       await pg.waitForFunction(()=>{ const sv=document.querySelector('#gmBanPrev svg.gBanner'); return sv&&sv.classList.contains('gbPainted'); },null,{timeout:20000}).catch(()=>{});
-      const mp=await pg.evaluate(async()=>__gbOk(document.querySelector('#gmBanPrev svg.gBanner'),128));
+      const mp=await pg.evaluate(async()=>__gbOk(document.querySelector('#gmBanPrev svg.gBanner'),'small'));
       C.ok(mp.ok,S.tag+' guild manage: the banner preview is painted',mp);
       await press(pg,S,'#gmBanner'); await pg.waitForSelector('#gbPrev',{timeout:10000});
       const allPainted=()=>pg.waitForFunction(()=>{ const o=[...document.querySelectorAll('.gbOpt svg.gBanner')], p=document.querySelector('#gbPrev svg.gBanner'); return o.length===60&&p&&p.classList.contains('gbPainted')&&o.every(x=>x.classList.contains('gbPainted')); },null,{timeout:45000}).catch(()=>{});
       await allPainted();
       const pk=await pg.evaluate(async()=>{ const rows={}; for(const kind of ['shape','emblem','color']){ const sv=[...document.querySelectorAll('.gbPick[data-row="'+kind+'"] .gbOpt svg.gBanner')];
-          const rs=[]; for(const x of sv) rs.push(await __gbOk(x,128)); rows[kind]={n:sv.length,ok:rs.filter(r=>r.ok).length,keys:new Set(rs.map(r=>r.key)).size,bad:rs.filter(r=>!r.ok).slice(0,3)}; }
+          const rs=[]; for(const x of sv) rs.push(await __gbOk(x,'small')); rows[kind]={n:sv.length,ok:rs.filter(r=>r.ok).length,keys:new Set(rs.map(r=>r.key)).size,bad:rs.filter(r=>!r.ok).slice(0,3)}; }
         return {rows,prev:await __gbOk(document.querySelector('#gbPrev svg.gBanner'),128)}; });
       C.ok(['shape','emblem','color'].every(r=>pk.rows[r].n===20&&pk.rows[r].ok===20&&pk.rows[r].keys===20)&&pk.prev.ok,S.tag+' banner picker: the big preview and all 20 shape, 20 emblem and 20 colour buttons are painted, each one different',pk);
       if(k==='full') await shotPng(pg,'banner-art-1514-shop-desktop.png');
@@ -115,34 +120,35 @@ const shotPng=async(pg,name,clip)=>{ const b=await pg.screenshot(Object.assign({
       const pv=await pg.evaluate(async()=>__gbOk(document.querySelector('#gbPrev svg.gBanner'),128));
       C.ok(pv.ok&&pv.key==='b4-11-2',S.tag+' banner picker: picking the sword repaints the preview with it',pv);
       await pg.evaluate(()=>document.querySelectorAll('.gmodal-ov,.modalOv,.mdl-ov').forEach(n=>n.remove()));
-      /* an uploaded picture never leaves the frame: every shape, 128 and 16 px */
+      /* an uploaded picture never leaves the frame: every shape, 128 px and screen-sized */
       const inside=await pg.evaluate(async pic=>{ const out=[]; const n=v=>String(v).padStart(2,'0');
         const px=async(src,S)=>{ const im=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src; }); const c=document.createElement('canvas'); c.width=c.height=S; const x=c.getContext('2d'); x.drawImage(im,0,0,S,S); return x.getImageData(0,0,S,S).data; };
-        for(let sh=0;sh<20;sh++) for(const small of [false,true]){ const S=small?16:128, b={shape:sh,emblem:0,color:sh,img:pic};
-          guildBannerSVG(b,small?16:120); const key=(small?'m':'b')+sh+'-0-'+sh+'-p'+_gbPicIds.get(pic), e=_gbArtMap.get(key); const url=e&&await e.p;
+        for(let sh=0;sh<20;sh++) for(const small of [false,true]){ const S=small?gbSmallSize(16):128, b={shape:sh,emblem:0,color:sh,img:pic};
+          guildBannerSVG(b,small?16:120); const key=(small?'s'+S+'.':'b')+sh+'-0-'+sh+'-p'+_gbPicIds.get(pic), e=_gbArtMap.get(key); const url=e&&await e.p;
           if(!url){ out.push({sh,small,err:'no art'}); continue; }
-          const a=await px(url,S), m=await px(GB_ART+(small?'map/field/mask-':'field/mask-')+n(sh)+'.webp',S), f=await px(GB_ART+(small?'map/frames/':'frames/')+n(sh)+'.webp',S);
-          let outside=0, inPic=0, cells=0; for(let i=3;i<a.length;i+=4){ if(m[i]===0&&f[i]===0){ cells++; if(a[i]>8) outside++; } if(m[i]>250&&f[i]===0&&a[i]>250) inPic++; }
+          const a=await px(url,S), m=await px(GB_ART+'field/mask-'+n(sh)+'.webp',S), f=await px(GB_ART+'frames/'+n(sh)+'.webp',S);
+          /* small: the rim is drawn a touch heavier, so "outside" = 2+ px away from the shape and the frame */
+          const near=i=>{ if(!small) return m[i]>0||f[i]>0; const p=(i-3)/4, X=p%S, Y=(p/S)|0; for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ const xx=X+dx, yy=Y+dy; if(xx<0||yy<0||xx>=S||yy>=S) continue; const j=(yy*S+xx)*4+3; if(m[j]>0||f[j]>0) return true; } return false; };
+          let outside=0, inPic=0, cells=0; for(let i=3;i<a.length;i+=4){ if(!near(i)){ cells++; if(a[i]>8) outside++; } if(m[i]>250&&f[i]===0&&a[i]>250) inPic++; }
           out.push({sh,small,outside,cells,inPic}); }
         return out; },BAN_B.img);
-      C.ok(inside.length===40&&inside.every(r=>!r.err&&r.outside===0&&r.inPic>(r.small?4:300)&&r.cells>0),S.tag+' uploaded picture: on all 20 shapes (128 and 16 px) the picture fills the shape and not one pixel shows outside the shape + frame',inside.filter(r=>r.err||r.outside||!(r.inPic>(r.small?4:300))).concat(inside.slice(0,2)));
+      C.ok(inside.length===40&&inside.every(r=>!r.err&&r.outside===0&&r.inPic>(r.small?20:300)&&r.cells>0),S.tag+' uploaded picture: on all 20 shapes (128 px and screen-sized) the picture fills the shape and not one pixel shows outside the shape + frame',inside.filter(r=>r.err||r.outside||!(r.inPic>(r.small?20:300))).concat(inside.slice(0,2)));
       /* all 20 shapes x 20 emblems at both sizes: compose, decode, charge visible on the field */
       const grid=await pg.evaluate(async()=>{ const fails=[], weak=[]; let made=0, t0=performance.now();
         const blank=document.createElement('canvas'); blank.width=blank.height=1;
-        for(let sh=0;sh<20;sh++) for(let em=0;em<20;em++) for(const small of [false,true]){ const co=(sh*7+em*3)%20, S=small?16:128, key=(small?'m':'b')+sh+'-'+em+'-'+co;
+        for(let sh=0;sh<20;sh++) for(let em=0;em<20;em++) for(const small of [false,true]){ const co=(sh*7+em*3)%20, S=small?gbSmallSize(16):128, key=(small?'s'+S+'.':'b')+sh+'-'+em+'-'+co;
           try{ guildBannerSVG({shape:sh,emblem:em,color:co},small?16:120); const e=_gbArtMap.get(key), url=e&&await e.p; if(!url){ fails.push(key+' no art'); continue; }
-            const n=v=>String(v).padStart(2,'0'), want={mask:small?'map/field/mask-'+n(sh)+'.webp':'field/mask-'+n(sh)+'.webp', frame:(small?'map/frames/':'frames/')+n(sh)+'.webp', charge:(small?'map/charges/':'charges/')+n(em)+'.webp'};
-            if(!small) want.cloth='field/cloth.webp';
+            const n=v=>String(v).padStart(2,'0'), want={mask:'field/mask-'+n(sh)+'.webp', frame:'frames/'+n(sh)+'.webp', charge:'charges/'+n(em)+'.webp', cloth:'field/cloth.webp'};
             const pc={}; for(const k of Object.keys(want)) pc[k]=await gbPiece(want[k]);
-            const withC=gbCompose(sh,em,co,small,pc,null).getContext('2d').getImageData(0,0,S,S).data;
-            const noC=gbCompose(sh,em,co,small,Object.assign({},pc,{charge:blank}),null).getContext('2d').getImageData(0,0,S,S).data;
+            const withC=gbCompose(sh,em,co,S,pc,null).getContext('2d').getImageData(0,0,S,S).data;
+            const noC=gbCompose(sh,em,co,S,Object.assign({},pc,{charge:blank}),null).getContext('2d').getImageData(0,0,S,S).data;
             let diff=0, opaque=0; for(let i=0;i<withC.length;i+=4){ if(withC[i+3]>200) opaque++; if(Math.abs(withC[i]-noC[i])+Math.abs(withC[i+1]-noC[i+1])+Math.abs(withC[i+2]-noC[i+2])>60) diff++; }
-            if(diff<(small?3:40)||opaque<S*S*0.3) fails.push(key+' charge px '+diff+' opaque '+opaque); else made++;
-            if(diff<(small?6:150)) weak.push(key+':'+diff);   /* drawn, but low contrast (a dark charge colour on a dark field) */
+            if(diff<(small?10:40)||opaque<S*S*0.3) fails.push(key+' charge px '+diff+' opaque '+opaque); else made++;
+            if(diff<(small?30:150)) weak.push(key+':'+diff);   /* drawn, but low contrast (a dark charge colour on a dark field) */
           }catch(err){ fails.push(key+' '+String(err&&err.message||err).slice(0,80)); } }
         return {made,fails:fails.slice(0,12),nFail:fails.length,weak,ms:Math.round(performance.now()-t0)}; });
       if(grid.weak&&grid.weak.length) C.look(S.tag+' low-contrast charges (drawn, but few pixels stand out from the field) - art/palette note for Phil',grid.weak);
-      C.ok(grid.made===800&&grid.nFail===0,S.tag+' all 20 shapes x 20 emblems compose at 128 px and 16 px (800 banners), every charge clearly visible on its field',grid);
+      C.ok(grid.made===800&&grid.nFail===0,S.tag+' all 20 shapes x 20 emblems compose at 128 px and screen size (800 banners), every charge clearly visible on its field',grid);
       C.ok(bad.length===0,S.tag+' no banner piece failed to load',bad.slice(0,5));
       C.ok(pg._errs.length===0,S.tag+' no page errors (painted)',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null;
