@@ -442,14 +442,15 @@ function create(file, opts) {
     const declared = new Set(); for (const id of userIds) if (typeof id === 'string' && id) declared.add(id);
     const units = [], covered = new Set(); let bytes = 0;
     for (const id of declared) { st.dirty.delete(id); bytes += unitOf(users, id, false, units, covered); }
-    let tb = Date.now();   // the sweep budget's clock (dirty players, then presence)
-    if (slice && slice.of > 0) { S.slices++; tb = Date.now();
+    const tb = t0;   // the sweep budget counts from the start of this save (its named players too): dirty players, then presence
+    if (slice && slice.of > 0) { S.slices++;
       for (const id of st.dirty) { if (Date.now() - tb >= SWEEP_BUDGET_MS) { S.sweepDeferred++; break; } st.dirty.delete(id); if (covered.has(id)) continue; bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; } }
     const lightIds = [];
     if (slice && slice.of > 0) {
       for (const [id, fl] of st.light) {   // v1516 PRESENCE (sweep slices only, as v1128): the player whole while the sweep budget lasts (a change no save named is
         st.light.delete(id); if (covered.has(id) || !own(users, id)) continue;   // still caught for active players), else only the touched fields - the player is not stringified
-        if (!st.known.has(id) || Date.now() - tb < SWEEP_BUDGET_MS) { bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; continue; }   // never on disk: a field patch would make a stub - whole
+        if (!st.known.has(id) || (slice.slice !== 0 && Date.now() - tb < SWEEP_BUDGET_MS)) {   // slice 0 also walks every receipt: presence as fields only there
+          bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; continue; }   // never on disk: a field patch would make a stub - whole
         const f = {}; for (const k of fl) { const v = JSON.stringify(users[id][k]); if (v !== undefined) f[k] = v; }
         units.push([id, f, 'F']); lightIds.push(id); S.lightWrites = (S.lightWrites | 0) + 1; } }
     S.dirtyNow = st.dirty.size;
