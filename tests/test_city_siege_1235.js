@@ -152,7 +152,14 @@ async function serverChecks() {
       ok(loss.body.ok === true && loss.body.won === false && loss.body.seized === false && !after.sites[target2.id] && after.rev === before.rev, 'a reported loss changes nothing (' + target2.name + ' stays unheld, rev ' + after.rev + ')');
     }
     // restart: the holder survives, and every player reads it
-    await S.stop(); await S.start(adm.body.profile.id);
+    await S.stop();
+    { /* 10 Dec: since v1514 the server fights that loss itself, so its wounds are real - player two's 1-HP army fell and the Witches Hut
+         holds those heroes at 0% (the start refuses them: "A selected hero has 0% HP"). Heal them in the save (as a Hut heal would) so the
+         browser siege below starts with the same heroes */
+      const wd = JSON.parse(fs.readFileSync(S.db, 'utf8')), hut = wd.users[p2.id].witch;
+      if (hut && hut.hp) for (const k of p2.keys) delete hut.hp[k];   // u.witch is the Hut state; no entry = full health
+      fs.writeFileSync(S.db, JSON.stringify(wd)); }
+    await S.start(adm.body.profile.id);
     const st = await S.req('GET', '/api/world/state', null, p2.token, p2.ip);
     ok(st.body.sieges && st.body.sieges.sites[site.id] && st.body.sieges.sites[site.id].name === 'Ember Hold', 'after a restart the world read shows ' + site.name + ' held by Ember Hold (to another player)');
     const disk = JSON.parse(fs.readFileSync(S.db, 'utf8'));
