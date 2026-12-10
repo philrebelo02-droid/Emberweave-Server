@@ -208,7 +208,7 @@ async function partD() {
     ok(before > 250000, 'old-format world written: ' + Math.round(before / 1024) + ' KB of receipts');
     await S.start(B.adminId);
     let after = null, w2 = null;
-    for (let i = 0; i < 60; i++) { w2 = WS.readWorld(S.db); after = JSON.stringify(w2.idem).length; if (w2.idem[kNew] && w2.idem[kNew].rv === 1) break; await R.sleep(250); }
+    for (let i = 0; i < 60; i++) { try { w2 = WS.readWorld(S.db); } catch (e) { if (!/ENOENT|unreadable/.test(String(e && e.message))) throw e; await R.sleep(250); continue; }   /* v1516: the server is saving while this reads its files; a shard it just replaced is read again */ after = JSON.stringify(w2.idem).length; if (w2.idem[kNew] && w2.idem[kNew].rv === 1) break; await R.sleep(250); }
     ok(w2.idem[kNew] && w2.idem[kNew].rv === 1 && !w2.idem[kNew].resp.ledger && w2.idem[kNew].resp.reward, 'the boot made the kept receipt small on disk');
     ok(!w2.idem[kOld], 'a campaign receipt past its 30 min keep was dropped');
     ok(w2.idem[p.id + ':skillup:old'] && w2.idem[p.id + ':skillup:old'].rv === 1, 'a 50 min skill receipt is kept (1 h) and made small');
