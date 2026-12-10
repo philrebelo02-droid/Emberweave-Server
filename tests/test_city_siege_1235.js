@@ -249,8 +249,9 @@ async function clientChecks(info) {
     const resolved = page2.waitForResponse(r => r.url().includes('/api/world/siege/resolve') && r.request().method() === 'POST', { timeout: 60000 });
     resolved.catch(() => {});   /* 10 Dec: a check that throws before the await below closes the browser - without this the pending wait's rejection crashed the process and hid the real failure */
     await page2.evaluate(([id, keys]) => { const s = EmberweaveWorldSiege.byId(id); return startMarch('siege', { id, siteId: id, name: s.name, x: s.x, y: s.y }, keys); }, [t2.id, p2.keys]);
-    const local = await page2.evaluate(() => (G.marches || []).filter(m => m.ctype === 'siege').map(m => ({ fx: m.fx, fy: m.fy, sid: m.serverCityId, has: !!(m.siege && m.siege.snaps) })));
-    ok(local.length === 1 && Math.abs(local[0].fx - t2.x) < 1e-9 && Math.abs(local[0].fy - t2.y) < 1e-9 && local[0].sid && local[0].has, 'the client march heads for the centre of ' + t2.name + ' with the frozen fight');
+    const local = await page2.evaluate(() => (G.marches || []).filter(m => m.ctype === 'siege').map(m => ({ fx: m.fx, fy: m.fy, sid: m.serverCityId, has: !!(m.siege && m.siege.snaps) })).concat([{ banner: (document.getElementById('banner') || {}).textContent || '', all: (G.marches || []).map(m => m.ctype + ':' + (m.resolved ? 'r' : 'o')).join(',') }]));
+    const diag = local.pop();   /* 10 Dec: the start's banner and the march list go into the message below when the check fails */
+    ok(local.length === 1 && Math.abs(local[0].fx - t2.x) < 1e-9 && Math.abs(local[0].fy - t2.y) < 1e-9 && local[0].sid && local[0].has, 'the client march heads for the centre of ' + t2.name + ' with the frozen fight' + (local.length === 1 && local[0].has ? '' : ' - ' + JSON.stringify({ local, diag }).slice(0, 400)));
     const rr = await (await resolved).json();
     ok(rr.ok === true && rr.serverFought === true && rr.replay, 'v1514: the browser reads the fight the server ran (won ' + rr.won + ') and keeps its replay');
     await page2.waitForTimeout(800);
