@@ -23,7 +23,11 @@
       "Relic"
     ],
     "greyFragCost": 2,
-    "legacyRatings": { "temperPerLevel": 0.025, "resonancePerRank": 0.01 },
+    "legacyRatings": {
+      "temperPerLevel": 0.025,
+      "resonancePerRank": 0.01,
+      "preserveCoreEarned": true
+    },
     "temper": {
       "max": 30,
       "startBar": 10,
@@ -31,7 +35,7 @@
       "dustGrowth": 0.08,
       "passivePerTemper": 0,
       "flat": {
-        "note": "v1511 (Phil 8-9 Dec, HERO POWER BALANCE 08DEC2026 4a): Temper adds FLAT stats per Temper level, by slot and quality; the item's own stats get no percent. per level = qualityStep x perLevel, on the stats the slot lists. offence = Attack damage for Attack heroes, Ability power for Magic heroes and Healers, half each for Hybrids (damageProfile).",
+        "note": "Item stats retain their existing earned values. New flat damage grows above the Temper threshold. Attack heroes and healers gain AD, magic heroes gain AP, hybrids split it. Tank/Assassin only scale the new bonus. Ranged protective flats are confined to Helm, Armor and Boots.",
         "qualityStep": {
           "Grey": 1,
           "Green": 1.5,
@@ -44,10 +48,10 @@
           "Orange": 10
         },
         "perLevel": {
-          "hp": 1.8,
-          "offence": 0.46,
-          "armor": 0.14,
-          "mr": 0.14
+          "hp": 0,
+          "offence": 0.78,
+          "armor": 0,
+          "mr": 0
         },
         "slots": {
           "Weapon": ["offence"],
@@ -59,6 +63,26 @@
           "Ring": ["offence"],
           "Amulet": ["hp", "offence"],
           "Relic": ["hp", "offence"]
+        },
+        "healerDamageAsAttack": true,
+        "offenceByClass": {
+          "Tank": 0.65,
+          "Assassin": 0.6
+        },
+        "offenceAfterTemper": 22,
+        "protectFragile": {
+          "slots": ["Helm", "Armor", "Boots"],
+          "roles": {
+            "Mage": {
+              "defense": 0.88,
+              "hp": 1.25
+            },
+            "Marksman": {
+              "defense": 1.32,
+              "hp": 3.3,
+              "mr": 0.5
+            }
+          }
         }
       },
       "baseDust": {
@@ -89,11 +113,12 @@
       ],
       "perRank": 0,
       "flatPerRank": {
-        "note": "v1511 (HERO POWER BALANCE 08DEC2026 4b): every rank gives each geared hero flat stats; offence splits by damageProfile like Temper.",
-        "hp": 44,
-        "offence": 8,
-        "armor": 3,
-        "mr": 3
+        "note": "Additional flat offense begins above the configured Resonance rank. Existing earned item values remain unchanged.",
+        "hp": 0,
+        "offence": 12,
+        "armor": 0,
+        "mr": 0,
+        "offenceAfterRank": 7
       }
     },
     "recipe": {

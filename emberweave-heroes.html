@@ -8485,18 +8485,25 @@ function starMult(key){ return 1; }   // v1369: stars are FLAT stats (starFlat, 
 // FLAT Forge Resonance, both read from the catalog meta the server serves (gear-catalog.json) — and
 // sockStatTotal folds glyph + gear into one flat-stat bundle for the combat pipeline.
 function gearOffenceSplit(key,x,o){ const dp=((typeof HERO_TYPES!=='undefined'&&HERO_TYPES[key])||{}).damageProfile||'Attack';
-  if(dp==='Magic'||dp==='Healer') o.apow=(o.apow||0)+x; else if(dp==='Hybrid'){ o.atk=(o.atk||0)+x/2; o.apow=(o.apow||0)+x/2; } else o.atk=(o.atk||0)+x; return o; }
+  if(dp==='Magic'||(dp==='Healer'&&!FORGE.cat?.meta?.temper?.flat?.healerDamageAsAttack)) o.apow=(o.apow||0)+x; else if(dp==='Hybrid'){ o.atk=(o.atk||0)+x/2; o.apow=(o.apow||0)+x/2; } else o.atk=(o.atk||0)+x; return o; }
 /* = server gearTemperFlat / gearResonanceFlat (v1511): Temper and Resonance add flat stats; offence = the hero's damage stat */
 function gearTemperFlat(d,t,key){ const F=FORGE.cat&&FORGE.cat.meta&&FORGE.cat.meta.temper.flat, o={}; t=t|0; if(!F||!d||t<=0) return o;
   const q=(F.qualityStep[d.quality]||0)*t; if(!q) return o;
-  for(const k of (F.slots[d.slot]||[])){ const v=(F.perLevel[k]||0)*q; if(k==='offence') gearOffenceSplit(key,v,o); else o[k]=(o[k]||0)+v; }
+  const role=HERO_TYPES[key]?.role;
+  for(const k of (F.slots[d.slot]||[])){ let v=(F.perLevel[k]||0)*q; if(k==='offence'){
+    const after=F.offenceAfterTemper||0; if(after>0) v*=Math.max(0,t-after)*30/(Math.max(1,30-after)*t);
+    v*=(F.offenceByClass?.[role]??1);
+    gearOffenceSplit(key,v,o);
+  } else o[k]=(o[k]||0)+v; }
+  const roleFlats=F.protectFragile?.roles?.[HERO_TYPES[key]?.role];
+  if(roleFlats&&F.protectFragile.slots.includes(d.slot)) for(const [stat,amount] of Object.entries(roleFlats)) o[stat]=(o[stat]||0)+amount*q;
   return o; }
 function gearResonanceFlat(rank,key){ const R=FORGE.cat&&FORGE.cat.meta&&FORGE.cat.meta.resonance.flatPerRank, o={}; rank=rank|0; if(!R||rank<=0) return o;
-  for(const k of ['hp','offence','armor','mr']){ const v=(R[k]||0)*rank; if(!v) continue; if(k==='offence') gearOffenceSplit(key,v,o); else o[k]=(o[k]||0)+v; }
+  for(const k of ['hp','offence','armor','mr']){ const after=R.offenceAfterRank||0; const effective=k==='offence'&&after>0?Math.max(0,rank-after)*10/Math.max(1,10-after):rank; const v=(R[k]||0)*effective; if(!v) continue; if(k==='offence') gearOffenceSplit(key,v,o); else o[k]=(o[k]||0)+v; }
   return o; }
-/* Keep earned non-core ratings (e.g. Haste and penetration) at their existing flat values. */
+/* Retain earned legacy item values before adding the new flat layer, shared with the server. */
 function gearRetainedRating(meta,k,base,t,rank){
-  const L=meta?.legacyRatings; if(!L||['hp','atk','apow','armor','mr'].includes(k)) return 0;
+  const L=meta?.legacyRatings; if(!L||(!L.preserveCoreEarned&&['hp','atk','apow','armor','mr'].includes(k))) return 0;
   return base*(L.temperPerLevel*t+L.resonancePerRank*rank+L.temperPerLevel*t*L.resonancePerRank*rank);
 }
 function gearSockMul(key){

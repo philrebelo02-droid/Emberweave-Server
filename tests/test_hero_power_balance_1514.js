@@ -75,7 +75,7 @@ function clientSet(key, st, u) {
     'FORGE.st={enabled:true, items:' + JSON.stringify(items) + ', equipped:{' + K + ':' + JSON.stringify(eq) + '}, resonance:{rank:' + res.rank + '}};' +
     'LED.st=Object.assign({},LED.st||{},{journalEarned:' + S.bbJournalEarned(u) + ',journalTotal:' + S.BB_JOURNAL_TOTAL + '});');
 }
-const STUDY = { konwu: 'Bruiser', grosk: 'Tank', orryn: 'Mage' };
+const STUDY = { konwu: 'Bruiser', grosk: 'Tank', orryn: 'Mage', meridian: 'Marksman' };
 const PSTATES = {
   'Cmd 30, Temper 6': { cmd: 30, lv: 30, stars: 4, skill: 30, asc: 6, acad: 2, temper: 6 },
   'Cmd 50, Temper 13': { cmd: 50, lv: 50, stars: 5, skill: 50, asc: 9, acad: 16, temper: 13, extraTypes: 10 },
@@ -88,21 +88,28 @@ const PSTATES = {
     const sp = S.heroCardPower(u, key), cp = R('heroPower(' + JSON.stringify(key) + ')'), sg = S.heroGatePower(u, key), cg = R('heroGatePower(' + JSON.stringify(key) + ')');
     rows.push(key + ' ' + name + ': ' + sp + (u.gear ? ' (Resonance ' + S.gearResonanceRank(u.gear).rank + ')' : ''));
     if (sp !== cp || sg !== cg) badP.push([key, name, 'card', cp, sp, 'gate', cg, sg]); }
-  ck('page gearSockMul == server gearHeroFlats (flat Temper + flat Resonance), 3 heroes x 3 gear states', badG.length === 0, badG.slice(0, 5));
-  ck('page heroPower == server heroCardPower and heroGatePower match too, 3 heroes x 4 states', badP.length === 0, badP.slice(0, 5));
+  ck('page gearSockMul == server gearHeroFlats (flat Temper + flat Resonance), 4 heroes x 3 gear states', badG.length === 0, badG.slice(0, 5));
+  ck('page heroPower == server heroCardPower and heroGatePower match too, 4 heroes x 4 states', badP.length === 0, badP.slice(0, 5));
   for (const r of rows) console.log('     ' + r); }for(const key of Object.keys(STUDY)){
  const st=PSTATES['Max, Temper 30 + Journal'], u=serverUser(key,st);
  const rank=S.gearResonanceRank(u.gear).rank, gear=S.gearHeroFlats(u,key), want={};
  for(const iid of Object.values(u.gear.equipped[key])){
   const it=u.gear.items[iid];
   for(const [stat,val] of Object.entries(byId[it.d].stats)){
-   if(['hp','atk','apow','armor','mr'].includes(stat)) continue;
+
    const k=stat==='regen'?'regenRating':stat;
    want[k]=(want[k]||0)+val*(1+.025*it.temper)*(1+.01*rank);
   }
  }
- ck('earned secondary gear ratings stay intact ('+key+')',
-  Object.entries(want).every(([k,v])=>Math.round(v)===gear[k]), {want,gear});
+ ck('earned item stats stay intact ('+key+')',
+  Object.entries(want).every(([k,v])=>(gear[k]||0)>=Math.round(v)), {want,gear});
+ if(T.flat.offenceAfterTemper){
+   const weapon=CAT.items.find(d=>d.slot==='Weapon');
+   ck('new offensive flats start after the earned-item floor ('+key+')',
+      !(S.gearTemperFlat(weapon,T.flat.offenceAfterTemper,key).atk||
+        S.gearTemperFlat(weapon,T.flat.offenceAfterTemper,key).apow)&&
+      ((S.gearTemperFlat(weapon,30,key).atk||0)+(S.gearTemperFlat(weapon,30,key).apow||0))>0);
+ }
 
  const L=48, state=S.templeState(u.led), TP=S.TEMPLE;
  let pts=0; for(const row of TP.FLAMEKEEPER_TRACK){if(row.lv>L)break;pts+=row.exp|0;}

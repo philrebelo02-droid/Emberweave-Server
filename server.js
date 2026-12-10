@@ -7756,17 +7756,24 @@ function gearTemperCost(def,t){ return Math.round(GEARCAT.meta.temper.baseDust[d
    Attack damage for Attack heroes, Ability power for Magic heroes and Healers, half each for Hybrids. The numbers live in gear-catalog.json
    (meta.temper.flat, meta.resonance.flatPerRank) so the page (gearSockMul, the Forge) reads the very same table. */
 function gearOffenceSplit(heroKey,x,o){ const dp=((SIM.HERO_BASE[heroKey]||{}).damageProfile)||'Attack';
-  if(dp==='Magic'||dp==='Healer') o.apow=(o.apow||0)+x; else if(dp==='Hybrid'){ o.atk=(o.atk||0)+x/2; o.apow=(o.apow||0)+x/2; } else o.atk=(o.atk||0)+x; return o; }
+  if(dp==='Magic'||(dp==='Healer'&&!GEARCAT?.meta?.temper?.flat?.healerDamageAsAttack)) o.apow=(o.apow||0)+x; else if(dp==='Hybrid'){ o.atk=(o.atk||0)+x/2; o.apow=(o.apow||0)+x/2; } else o.atk=(o.atk||0)+x; return o; }
 function gearTemperFlat(def,t,heroKey){ const F=GEARCAT&&GEARCAT.meta.temper.flat, o={}; t=t|0; if(!F||!def||t<=0) return o;
   const q=(F.qualityStep[def.quality]||0)*t; if(!q) return o;
-  for(const k of (F.slots[def.slot]||[])){ const v=(F.perLevel[k]||0)*q; if(k==='offence') gearOffenceSplit(heroKey,v,o); else o[k]=(o[k]||0)+v; }
+  const role=SIM.HERO_BASE[heroKey]?.role;
+  for(const k of (F.slots[def.slot]||[])){ let v=(F.perLevel[k]||0)*q; if(k==='offence'){
+    const after=F.offenceAfterTemper||0; if(after>0) v*=Math.max(0,t-after)*30/(Math.max(1,30-after)*t);
+    v*=(F.offenceByClass?.[role]??1);
+    gearOffenceSplit(heroKey,v,o);
+  } else o[k]=(o[k]||0)+v; }
+  const roleFlats=F.protectFragile?.roles?.[SIM.HERO_BASE[heroKey]?.role];
+  if(roleFlats&&F.protectFragile.slots.includes(def.slot)) for(const [stat,amount] of Object.entries(roleFlats)) o[stat]=(o[stat]||0)+amount*q;
   return o; }
 function gearResonanceFlat(rank,heroKey){ const R=GEARCAT&&GEARCAT.meta.resonance.flatPerRank, o={}; rank=rank|0; if(!R||rank<=0) return o;
-  for(const k of ['hp','offence','armor','mr']){ const v=(R[k]||0)*rank; if(!v) continue; if(k==='offence') gearOffenceSplit(heroKey,v,o); else o[k]=(o[k]||0)+v; }
+  for(const k of ['hp','offence','armor','mr']){ const after=R.offenceAfterRank||0; const effective=k==='offence'&&after>0?Math.max(0,rank-after)*10/Math.max(1,10-after):rank; const v=(R[k]||0)*effective; if(!v) continue; if(k==='offence') gearOffenceSplit(heroKey,v,o); else o[k]=(o[k]||0)+v; }
   return o; }
-// Preserve the old flat rating amounts on secondary stat lines only. The new tables own the five core stats.
+// Preserve the earned legacy item values. The new flat layer adds progression without replacing those values.
 function gearRetainedRating(meta,k,base,t,rank){
-  const L=meta?.legacyRatings; if(!L||['hp','atk','apow','armor','mr'].includes(k)) return 0;
+  const L=meta?.legacyRatings; if(!L||(!L.preserveCoreEarned&&['hp','atk','apow','armor','mr'].includes(k))) return 0;
   return base*(L.temperPerLevel*t+L.resonancePerRank*rank+L.temperPerLevel*t*L.resonancePerRank*rank);
 }
 /* v1054 (Phil 7 Oct 2026: "well temper should be item wide / not hero speciifc" - Vex and Carn wore the same Grey Skirmisher Axe at
