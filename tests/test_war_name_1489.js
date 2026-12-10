@@ -70,7 +70,7 @@ const labels = (pg, names) => pg.evaluate(names => {
   const out = {}; const box = e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
   const hit = (a, b) => a.x < b.r - 0.5 && b.x < a.r - 0.5 && a.y < b.b - 0.5 && b.y < a.b - 0.5;
   for (const n of names) { const el = [...document.querySelectorAll('#wzoneInner .wnode.city')].find(e => e._wmCity && e._wmCity.name === n); if (!el) { out[n] = null; continue; }
-    const nm = el.querySelector('.wmName'), tm = el.querySelector('.wmWarT'), lv = el.querySelector('.wlab .nl:last-child'), art = el.querySelector('img.castle-spr') || el.querySelector('.ic');
+    const nm = el.querySelector('.wmName'), tm = el.querySelector('.wmWarT'), lv = el.querySelector('.wlab > .nl:not(.wmWarT):not(.wmName)') || el.querySelector('.wmName')   /* v1513 (Phil 9 Dec 19:3x): a player castle has no Lv line any more - its name row stands in */, art = el.querySelector('img.castle-spr') || el.querySelector('.ic');
     const shown = tm && !tm.hidden && getComputedStyle(tm).display !== 'none' && tm.textContent.trim() !== '';
     const T = shown ? box(tm) : null, L = box(lv), A = art ? box(art) : null, N = box(nm);
     out[n] = { seen: N.w > 0 && N.h > 0, color: getComputedStyle(nm).color, timer: shown ? tm.textContent.trim() : '', timerColor: shown ? getComputedStyle(tm).color : null,
@@ -104,7 +104,7 @@ const secs = s => { const m = /(\d+):(\d\d)/.exec(s || ''); return m ? (+m[1]) *
       for (const n of ['Odo Ashwood', botName, 'Raid Lord']) {
         const x = a[n], y = b[n], who = n === 'Raid Lord' ? 'declared war on you' : (x && x.bot ? 'bot you declared on' : 'player you declared on');
         C.ok(x && x.seen && x.onScreen && x.color === RED, S.tag + ': ' + n + ' (' + who + ') - name is red', x && x.color);
-        C.ok(x && /^War in \d+:\d\d$/.test(x.timer) && x.timerColor === RED && x.timerFont === x.lvFont && x.nameFont && x.shadow, S.tag + ': ' + n + ' - "War in mm:ss" in red, the Lv line\'s font and size, outlined', x && { timer: x.timer, color: x.timerColor, font: x.timerFont, lv: x.lvFont });
+        C.ok(x && /^War in \d+:\d\d$/.test(x.timer) && x.timerColor === RED && x.timerFont === '9px' && x.nameFont && x.shadow, S.tag + ': ' + n + ' - "War in mm:ss" in red, the Lv line\'s font and size, outlined', x && { timer: x.timer, color: x.timerColor, font: x.timerFont, lv: x.lvFont });
         C.ok(x && !x.timerOverLv && !x.timerOverName && x.timerAboveName && x.nameAtBase, S.tag + ': ' + n + ' - the countdown sits over the name (Phil 8 Dec), the name stays at the castle base (Phil: do not move the name)', x && { lv: x.timerOverLv, base: x.nameAtBase, name: x.timerOverName, above: x.timerAboveName });
         C.ok(y && secs(y.timer) < secs(x.timer) && secs(x.timer) - secs(y.timer) <= 4, S.tag + ': ' + n + ' - the countdown goes down (' + x.timer + ' -> ' + y.timer + ')'); }
       C.ok(a['Calm Neighbour'] && a['Calm Neighbour'].color === BLUE && !a['Calm Neighbour'].timer, S.tag + ': Calm Neighbour (no war) stays blue with no countdown', a['Calm Neighbour']);

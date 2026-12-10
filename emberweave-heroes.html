@@ -1043,14 +1043,12 @@
   @media(prefers-reduced-motion:reduce){.wnode.wmFireReady>.wmCastleFireClip{animation:none;}}
   .wnode .wlab{position:absolute;left:50%;top:100%;transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0;white-space:nowrap;text-align:center;pointer-events:none;line-height:1.15;}
   .wnode .wlab .nl{margin-top:1px;}
-  .wnode .wlab .wmLv{display:flex;align-items:center;justify-content:center;gap:3px;}   /* v1513: [guild banner][Lv N] on one row */
-  /* v1513 (Phil 9 Dec 18:5x: "put the level and banner above the names and leave name where it is dont lower it"): the war countdown and the
-     [banner][Lv N] row float together over the castle base (absolute: no layout space); the name stays the label's first line, where it always was */
-  .wnode.city .wlab{z-index:5;}
-  .wnode .wlab .wmAbove{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;white-space:nowrap;margin-bottom:1px;}
-  .wnode.city .wlab .wmAbove .wmWarT{position:static;transform:none;margin:0 0 1px;}
-  .wnode .wlab .wmAbove .wmLv{margin:0;}
-  .wnode .wlab .wmGBan{display:block;flex:0 0 auto;line-height:0;}
+  /* v1513 (Phil 9 Dec 19:3x: "remove the level, remove the "you". Reduce the size of the names slightly and put the banner next to the names"):
+     a PLAYER castle's label is one row [guild banner][Name] in the name's old spot, the name ~12% smaller; NPC castles keep name + level.
+     The banner is 1.3x the name's text height and its -1.5px margins keep the row as tall as the text, so the name does not move down. */
+  .wnode.city .wlab{z-index:5;}   /* the label draws over the peace dome and the castle fire */
+  #wzoneInner .wnode.city .wlab .wmPName{display:flex;align-items:center;justify-content:center;gap:2px;font-size:8.8px;}
+  .wnode .wlab .wmPName .wmGBan{display:block;flex:0 0 auto;line-height:0;margin:-1.5px 0;}
   .wnode .wlab .wmGBan svg{display:block;}
   .wnode .wlab .wmWarT{color:#ff5b5b;font-size:9px;font-weight:800;font-variant-numeric:tabular-nums;}
   .wnode.city .wlab .wmWarT{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);margin:0 0 1px;white-space:nowrap;}   /* v1510 (Phil 8 Dec: "Don't move the name man"): the countdown floats over the name; the name and level never move */   /* v1489: "War in 29:41" on a castle you are at war with; v1510 (Phil 8 Dec: "it should be over their name is bold red"): the line above the name */
@@ -31169,9 +31167,9 @@ function worldMapTarget(el,label){
     el.click();
   };
 }
-/* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map" / "The banner needs to not be too small"): the castle owner's
-   guild banner on the level line, [banner][Lv N]; 22 label px = the name and level lines together, and it scales with the label (vector, stays sharp) */
-const WM_GBAN_PX=22;
+/* v1513 (Phil 9 Dec 19:3x: "put the banner next to the names"): the castle owner's guild banner left of the name, 13 label px = 1.3x the
+   8.8 px name's text height (8.8 x 1.15); it scales with the label (vector, stays sharp) */
+const WM_GBAN_PX=13;
 /* A castle row carries shape/emblem/color (+ imgV when the guild uploaded a picture). The picture comes ONCE per guild + version from
    /api/guild/banner-img and is kept here; until it arrives (or if it fails) the plain banner shows, then every castle of that guild swaps in. */
 const _wmGbImg=new Map();   // 'gid|imgV' -> {img, failed, busy}
@@ -31317,7 +31315,9 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="wmAbove"><div class="nl wmWarT" hidden></div><div class="nl wmLv" style="color:#ffd45e;font-size:9px">${wmGuildBanner(c.guildBanner,c.guildId)}<span>${t('wover.lv',{n:c.level||1})}</span></div></div></div>`;   /* v1513 (Phil 9 Dec 18:5x: "put the level and banner above the names and leave name where it is"): [banner][Lv N] floats over the castle base, the name stays put; v1510 (Phil 8 Dec: "Name and level should be one line under the castle") */
+    el.innerHTML=c.real
+      ? `${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName wmPName" style="color:${cityNameColor(c)};font-weight:800">${wmGuildBanner(c.guildBanner,c.guildId)}<span>${escapeHTML(c.name||'')}</span></div></div>`   /* v1513 (Phil 9 Dec 19:3x): a player castle - [banner][Name], no level line (the level stays in the tap menu + screen-reader text) */
+      : `${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;   /* NPC castles: name, level under it (v1510 Phil 8 Dec) */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };
@@ -31773,7 +31773,7 @@ function renderWorldMap(keepView){
   const myImg=playerCastleImg();
   const meIc = myImg ? `<img class="castle-spr" src="${myImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
   const mapPlayerName=!G.nameChanged&&G.playerName==='Commander'?ewT('profile.commander'):(G.playerName||ewT('wmap.you'));
-  meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl" style="white-space:nowrap">${escapeHTML(mapPlayerName||'')} · ${ewT('wmap.you_tag')}</div><div class="wmAbove"><div class="nl wmLv" style="color:#ffd45e;font-size:9px">${wmGuildBanner(ACC.token&&GS.guild&&GS.guild.banner)}<span>${ewT('wmap.lv',{n:playerLevel()})}</span></div></div></div>`;   /* v1513: your guild's banner left of the level; v1510: name line, level line under it, as every castle */
+  meEl.innerHTML=`${meIc}<div class="wlab"><div class="nl wmPName" style="white-space:nowrap">${wmGuildBanner(ACC.token&&GS.guild&&GS.guild.banner)}<span>${escapeHTML(mapPlayerName||'')}</span></div></div>`;   /* v1513 (Phil 9 Dec 19:3x: "remove the level, remove the you"): [your guild's banner][your name]; the level and YOU stay in the screen-reader text */
   worldMapTarget(meEl,mapPlayerName+' · '+ewT('wmap.you_tag')+' · '+ewT('wmap.lv',{n:playerLevel()}));
   meEl.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; closeCityMenu(); show('home'); }; inner.appendChild(meEl);   // tap your own castle → back to your city
   wmSetCastleBurning(inner,meEl,wmOwnCastleBurning());
