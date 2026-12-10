@@ -32713,7 +32713,7 @@ function liveIncomingWars(){ return incomingWars().filter(warReady); } // enemie
 function atWarWith(name,incoming){ return pruneWars().some(w=>w.name===name && !!w.incoming===!!incoming && warReady(w)); }
 function warPending(name,incoming){ return pruneWars().some(w=>w.name===name && !!w.incoming===!!incoming && !warReady(w)); }
 function warPrepRemaining(name,incoming){ const w=pruneWars().find(x=>x.name===name && !!x.incoming===!!incoming && !warReady(x)); return w?warPrepLeft(w):0; }
-const MAIL_CAP={war:50};   /* v1042 (Phil 6 Oct 2026): the war inbox keeps 50 - the 51st pushes the oldest out; other tabs keep 40 */
+const MAIL_CAP={war:100,mines:100,scouts:100};   /* v1515 (Phil 10 Dec 15:2x: "let's make it 100"): each report tab keeps 100 - the 101st pushes only the oldest out (was War 50 / v1042, Mines + Scouts 40); the Inbox keeps 40 */
 
 const MINE_MAIL_FORMATS={
   cleared:['mine.cleared','mine.cleared_body'],held:['mine.guardians_held','mine.drove_off'],
@@ -33033,11 +33033,11 @@ function hasWarMail(marchId){ ensureMail(); return !!marchId && G.mail.war.some(
    The War / Mines / Scouts tabs (G.mail.war/mines/scouts, each report with its fight for Watch and Share) are kept in this device's
    IndexedDB report store, one record per account - no longer inside the cloud save the server holds. The server keeps its own copy
    of a report only until this device has collected it AND it is an hour old (server.js REPORTS block). Caps are the tabs' own
-   (MAIL_CAP: War 50, Phil's number; Mines and Scouts 40). Watched Skyfall fights are kept here too (newest RPT_SKY_KEEP), so a war's
+   (MAIL_CAP: War, Mines and Scouts 100 each, rolling - Phil 10 Dec). Watched Skyfall fights are kept here too (newest RPT_SKY_KEEP), so a war's
    replays stay watchable on this device after the server lets them go (4 h after the round's last fight).
    Safety: nothing is written until this account's stored record has been read and merged (RPT.ready); a device without IndexedDB
    keeps the old way - the tabs ride in the cloud save and the ack waits for the cloud save. */
-var RPT_TABS=['war','mines','scouts'], RPT_SKY_KEEP=50, RPT_SKY_LOGS=4;   // var: saveGLocalOnly may run before this line is reached
+var RPT_TABS=['war','mines','scouts'], RPT_SKY_KEEP=100, RPT_SKY_LOGS=4;   // var: saveGLocalOnly may run before this line is reached
 var RPT={ok:typeof indexedDB!=='undefined', ready:false, key:null, loading:null, timer:null, acks:new Set(), marchAcks:new Set(), sky:{fights:{},logs:{}}};
 function rptKey(){ return 'r:'+((typeof ACC!=='undefined'&&ACC&&ACC.id)||'guest'); }
 function rptUsable(){ return !!(RPT&&RPT.ok&&RPT.ready&&RPT.key===rptKey()&&RPT.g===G); }   // RPT.g: the save object the store was merged into (a replaced save is merged again first)

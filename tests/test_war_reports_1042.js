@@ -4,7 +4,7 @@
 // - a real server: after a city attack BOTH players' war mail (pvp reports) holds the report with the fight, which replays to the
 //   same winner on the ordinary engine; the settled march keeps the outcome without a second copy of the fight;
 // - receipts last one hour (idem() span with a controlled clock: 59 min replays, 61 min runs again);
-// - the client's war tab keeps 50, newest first, the 51st bumps the oldest; one report per march (reply + server copy).
+// - the client's war tab keeps 100 (v1515; was 50), newest first, the 101st bumps the oldest; one report per march (reply + server copy).
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net'), vm = require('node:vm');
 const { spawn } = require('node:child_process');
 const root = path.join(__dirname, '..');
@@ -83,10 +83,10 @@ async function server() {
     const s1 = html.indexOf('const MAIL_CAP='), s2 = html.indexOf('function mailUnread(');
     const c = { G: { mail: { inbox: [], war: [], mines: [], scouts: [] } }, ensureMail() {}, Date }; vm.createContext(c);
     vm.runInContext(html.slice(s1, s2).replace('const MAIL_CAP', 'var MAIL_CAP'), c);
-    for (let i = 1; i <= 55; i++) c.addMail('war', { subj: 'report ' + i, marchId: 'm' + i });
+    for (let i = 1; i <= 105; i++) c.addMail('war', { subj: 'report ' + i, marchId: 'm' + i });
     for (let i = 1; i <= 45; i++) c.addMail('inbox', { subj: 'note ' + i });
-    ok(c.G.mail.war.length === 50 && c.G.mail.war[0].subj === 'report 55' && c.G.mail.war[49].subj === 'report 6', 'war tab: 55 reports -> the newest 50 kept, the 5 oldest bumped out');
-    ok(c.G.mail.inbox.length === 40, 'other tabs keep 40 as before');
+    ok(c.G.mail.war.length === 100 && c.G.mail.war[0].subj === 'report 105' && c.G.mail.war[99].subj === 'report 6', 'war tab: 105 reports -> the newest 100 kept, the 5 oldest bumped out (v1515: 100, Phil 10 Dec; was 50)');
+    ok(c.G.mail.inbox.length === 40, 'the Inbox keeps 40 as before');
     ok(c.hasWarMail('m55') === true && c.hasWarMail('m3') === false && c.hasWarMail(undefined) === false, 'one report per march: a second copy of m55 is recognised');
     console.log('PASS ' + pass + ' checks');
   } catch (e) { console.log('FAIL after ' + pass + ' checks: ' + (e.stack || e.message)); process.exitCode = 1; }

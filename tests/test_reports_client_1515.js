@@ -7,7 +7,7 @@
 //      at the ack as before; a settled march keeps its small receipt (no fight) once collected + an hour old; Skyfall fights stay
 //      until 4 h after the round's last fight (3 h 59 kept, 4 h 01 gone) with results, rewards and tournaments.history unchanged;
 //      Arena top picks and defence records untouched; Watch Tower entries over an hour go; the gain log keeps 200.
-//   B) the device (the page's own mail + report-store code in a sandbox, a small IndexedDB stand-in): the War tab keeps 50; the
+//   B) the device (the page's own mail + report-store code in a sandbox, a small IndexedDB stand-in): each report tab keeps 100 rolling; the
 //      store merges and dedupes; the cloud save no longer carries the report tabs once the store holds them; the ack goes out only
 //      after the store has written; a device without IndexedDB keeps the old way.
 //   C) a real server (cluster only): a city attack's reports served, acked, kept, swept after an hour; the defender who never
@@ -30,8 +30,16 @@ function partA() {
   let writes = [], warClock = 0;
   const ctx = { DB: { users: {} }, console, process: { env: {} }, Math, Object, Array, Set, String, JSON, Number,
     _worldSettlementPlanning: null, PG_BOOT_PENDING: false, warNow: () => warClock,
-    writeDB: (ids, pieces) => writes.push({ ids: ids && ids.slice(), pieces: pieces && pieces.slice() }), _dp() {}, _dpk() {} };
-  vm.createContext(ctx); vm.runInContext(src.slice(a, b), ctx);
+    writeDB: (ids, pieces) => writes.push({ ids: ids && ids.slice(), pieces: pieces && pieces.slice() }), _dp() {}, _dpk() {},
+    MARCH_KEEP_MS: 2 * 86400000, uid: () => 'x' + (++uidN) };
+  let uidN = 0;
+  const keep = +(/const PVP_MAIL_KEEP=(\d+);/.exec(src) || [])[1], tabKeep = +(/const MAIL_TAB_KEEP=(\d+);/.exec(src) || [])[1];
+  ok(keep === 100 && tabKeep === 100, 'Phil 10 Dec: every report tab holds 100 on the server (war mail ' + keep + ', march reports ' + tabKeep + ')');
+  ctx.PVP_MAIL_KEEP = keep; ctx.MAIL_TAB_KEEP = tabKeep;
+  const pick = name => { const i = src.indexOf('function ' + name + '('); let d = 0; for (let k = src.indexOf('{', i); k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && !--d) return src.slice(i, k + 1); } };
+  vm.createContext(ctx); vm.runInContext(src.slice(a, b) + String.fromCharCode(10) + pick('rallyMail'), ctx);
+  ok((src.match(/pvpMail\.push\(/g) || []).length === (src.match(/if\([a-z]+\.pvpMail\.length>PVP_MAIL_KEEP\) *[a-z]+\.pvpMail=[a-z]+\.pvpMail\.slice\(-PVP_MAIL_KEEP\)/g) || []).length,
+    'every war-mail writer adds one report and trims to the keep (one in, one out)');
   ok(/const RESOURCE_LOG_KEEP = 200;/.test(src), 'resource gain log keeps 200 (was 2000)');
   ok(/const GEM_LOG_KEEP = 400;/.test(src), 'gem log unchanged (400)');
   ok(/RESOURCE_LOG_KEEP/.test(src) && /u\.gainLog\.length>RESOURCE_LOG_KEEP/.test(src), 'the gain log is trimmed to its keep');
@@ -67,6 +75,39 @@ function partA() {
   ctx.reportsAck(u, ['r3'], [], T + 3 * HOUR + MIN);
   ok(!u.pvpMail.some(r => r.id === 'r3'), 'once fetched and acked, a report already over an hour old goes at once');
   ok(JSON.stringify(u.arenaDefenses) === JSON.stringify(mkUser().arenaDefenses), 'Arena defence records untouched');
+
+  // Offline 3 days (Phil 10 Dec 15:2x): 130 attacks while away -> the newest 100, the oldest 30 rolled off one by one; nothing else drops them
+  { const off = { id: 'off', pvpMail: [], worldCityMarches: [], worldMineMarches: [] }; let oneByOne = true;
+    for (let i = 1; i <= 130; i++) { ctx.rallyMail(off, { from: 'R' + i, won: true, t: T + i * 33 * MIN, battle: { seed: i } });
+      if (i > 100 && !(off.pvpMail.length === 100 && off.pvpMail[0].from === 'R' + (i - 99) && off.pvpMail[99].from === 'R' + i)) oneByOne = false; }
+    ok(oneByOne && off.pvpMail.length === 100 && off.pvpMail[0].from === 'R31', 'War (server): offline 3 days, 130 attacks -> the newest 100 kept, the oldest 30 rolled off one by one');
+    for (const h of [1, 5, 48, 72, 96]) ctx.reportsSweepUser(off, T + 130 * 33 * MIN + h * HOUR);
+    ok(off.pvpMail.length === 100 && off.pvpMail.every(r => r.battle), 'the sweep never drops an uncollected report, even days later');
+    const ids = off.pvpMail.map(r => r.id); const now = T + 130 * 33 * MIN + 96 * HOUR;
+    ctx.reportsAck(off, ids, [], now); ok(off.pvpMail.length === 0, 'collected 4 days later (all over an hour old): the server copies go');
+    // the World Map tabs: settled marches whose report was never collected
+    ctx.DB.reportsEpoch1515 = T;
+    for (const [list, mine, kind] of [['worldMineMarches', true, undefined], ['worldCityMarches', false, 'siege']]) {
+      const pl = { id: 'pl', [list]: [] }; let one = true;
+      for (let i = 1; i <= 130; i++) { pl[list].push({ id: 'k' + i, kind, resolved: true, resolvedAt: T + i * 33 * MIN, receipt: { ok: true, won: true, granted: 5, replay: { seed: i } } });
+        pl[list] = ctx.marchListTrim(pl[list], T + i * 33 * MIN, mine);
+        if (i > 100 && pl[list].filter(m => m.receipt.replay).length !== 100) one = false;
+        { const r = pl[list].find(m => m.id === 'k' + (i - 100)); if (i > 100 && r && r.receipt.replay) one = false; } }
+      const tab = mine ? 'Mines' : 'War (sieges)';
+      ok(one && pl[list].filter(m => m.receipt.replay)[0].id === 'k31', tab + ' (server): 130 uncollected reports over 3 days -> the newest 100, the oldest 30 rolled off one by one');
+      const later = ctx.marchListTrim(pl[list], T + 130 * 33 * MIN + 3 * 86400000, mine);
+      ok(later.filter(m => m.receipt.replay).length === 100, tab + ': the 2-day settled-march cut never drops an uncollected report (3 days later: 100 still there)');
+      ok(!later.some(m => m.id === 'k1'), tab + ': a rolled-off report old march goes at the 2-day cut as before');
+      for (const m of later) m.reportAckAt = T + 130 * 33 * MIN + 3 * 86400000;
+      const after = ctx.marchListTrim(later, T + 130 * 33 * MIN + 3 * 86400000 + MIN, mine);
+      ok(after.length === 0, tab + ': once collected, marches past the 2 days go as before');
+    }
+    const legacy = [{ id: 'old', resolved: true, resolvedAt: T - 3 * 86400000, receipt: { ok: true, replay: { seed: 1 } } }];
+    ok(ctx.marchListTrim(legacy, T + HOUR, true).length === 0, 'a march settled before v1515 (delivered the old way) keeps the old 2-day rule');
+    const fresh = [{ id: 'f', resolved: true, resolvedAt: T + HOUR, receipt: { ok: true, won: false, replay: { seed: 1 } } }];
+    ok(ctx.marchListTrim(fresh, T + HOUR + MIN, true).length === 1, 'a fresh settled march stays (late-retry guard)');
+    ok(!ctx.marchReportPending({ kind: 'defend', resolved: true, resolvedAt: T + HOUR, receipt: { ok: true } }, false), 'defend / garrison / rally lines are not tab reports');
+    delete ctx.DB.reportsEpoch1515; }
 
   // Skyfall
   const fight = (k, t) => ({ n: k, t, ag: 'gA', am: 'p1', al: 0, dm: 'p2', dl: 0, lane: 0, seed: 100 + k, won: true, ah: [{ hp: 10 }], dh: [{ hp: 0 }] });
@@ -126,18 +167,26 @@ async function partB() {
   vm.createContext(c);
   vm.runInContext(html.slice(s1, s2).replace('const MAIL_CAP', 'var MAIL_CAP'), c);
   const flush = () => new Promise(r => setTimeout(r, 30));
-  for (let i = 1; i <= 55; i++) c.addMail('war', { subj: 'report ' + i, marchId: 'm' + i, t: 1000 + i });
-  ok(c.G.mail.war.length === 50 && c.G.mail.war[0].subj === 'report 55', 'the device keeps the newest 50 war reports');
-  // the account's stored reports (another session's) merge in, once each, newest 50
+  // Phil 10 Dec 15:2x: each tab holds 100, the 101st arrival rolls out only that tab's single oldest
+  for (const tab of ['war', 'mines', 'scouts']) {
+    let rolled = true;
+    for (let i = 1; i <= 130; i++) { c.addMail(tab, { subj: tab + ' ' + i, marchId: tab + i, t: 1000 + i });
+      const L = c.G.mail[tab]; if (i > 100 && !(L.length === 100 && L[0].subj === tab + ' ' + i && L[99].subj === tab + ' ' + (i - 99))) rolled = false; }
+    ok(rolled && c.G.mail[tab].length === 100 && c.G.mail[tab][99].subj === tab + ' 31', 'device ' + tab + ': 130 reports -> the newest 100, the oldest 30 rolled off one by one');
+  }
+  c.addMail('inbox', { subj: 'x' }); for (let i = 0; i < 45; i++) c.addMail('inbox', { subj: 'n' + i });
+  ok(c.G.mail.inbox.length === 40, 'the Inbox (not a report tab) keeps 40');
+  c.G.mail.war = []; c.G.mail.mines = []; c.G.mail.scouts = []; for (let i = 1; i <= 100; i++) c.addMail('war', { subj: 'report ' + i, marchId: 'm' + i, t: 1000 + i });
+  // the account's stored reports (another session's) merge in, once each, newest 100
   idb.stores['ew_reports/acct'] = new Map([['r:acct1', { v: 1, war: [{ id: 'S1', subj: 'stored', t: 5000 }, clone(c.G.mail.war[0])], mines: [{ subj: 'mine', t: 10 }], scouts: [] }]]);
-  ok(c.gSaveJSON().includes('report 55'), 'before the store is read the save still carries the tabs (nothing can be lost)');
+  ok(c.gSaveJSON().includes('report 100'), 'before the store is read the save still carries the tabs (nothing can be lost)');
   await c.rptSync(); await flush();
   ok(c.rptUsable(), 'the store is read and merged');
-  ok(c.G.mail.war.length === 50 && c.G.mail.war[0].id === 'S1' && c.G.mail.war.filter(m => m.subj === 'report 55').length === 1, 'merged newest first, each report once, still 50');
+  ok(c.G.mail.war.length === 100 && c.G.mail.war[0].id === 'S1' && c.G.mail.war.filter(m => m.subj === 'report 100').length === 1, 'merged newest first, each report once, still 100');
   ok(c.G.mail.mines.length === 1, 'the Mines tab comes back from the store');
   const saved = JSON.parse(c.gSaveJSON());
-  ok(saved.mail.war.length === 0 && saved.mail.mines.length === 0 && saved.gold === 5 && c.G.mail.war.length === 50, 'the save (local + cloud) no longer carries the report tabs; the game still shows them');
-  ok(idb.stores['ew_reports/acct'].get('r:acct1').war.length === 50, 'the store holds the merged 50');
+  ok(saved.mail.war.length === 0 && saved.mail.mines.length === 0 && saved.gold === 5 && c.G.mail.war.length === 100, 'the save (local + cloud) no longer carries the report tabs; the game still shows them');
+  ok(idb.stores['ew_reports/acct'].get('r:acct1').war.length === 100, 'the device store holds the merged 100');
   // the ack goes out only after the store has written
   idb.log.length = 0; apiLog.length = 0;
   c.addMail('war', { id: 'NEW', subj: 'new raid', t: 9999 });
@@ -149,10 +198,10 @@ async function partB() {
   c.G = { mail: { inbox: [], war: [], mines: [], scouts: [] } };
   ok(!c.rptUsable(), 'a replaced save is not written over the store');
   await c.rptSync(); await flush();
-  ok(c.G.mail.war.length === 50 && c.G.mail.war[0].id === 'NEW', 'after cloud adoption the tabs come back from the device');
-  // Skyfall fights kept on the device, newest 50
-  for (let i = 1; i <= 55; i++) c.rptSkyFightPut('match1', i, { fight: { n: i, seed: i }, won: true });
-  ok(Object.keys(c.RPT.sky.fights).length === 50 && c.rptSkyFightGet('match1', 55) && c.rptSkyFightGet('match1', 7) && !c.rptSkyFightGet('match1', 1), 'watched Skyfall fights: 50 kept on the device');
+  ok(c.G.mail.war.length === 100 && c.G.mail.war[0].id === 'NEW', 'after cloud adoption the tabs come back from the device');
+  // Skyfall fights kept on the device, newest 100
+  for (let i = 1; i <= 105; i++) c.rptSkyFightPut('match1', i, { fight: { n: i, seed: i }, won: true });
+  ok(Object.keys(c.RPT.sky.fights).length === 100 && c.rptSkyFightGet('match1', 105) && c.rptSkyFightGet('match1', 7) && !c.rptSkyFightGet('match1', 1), 'watched Skyfall fights: 100 kept on the device');
   c.rptSkyLogPut('match1', [{ n: 1 }, { n: 2 }]);
   ok(c.rptSkyLogGet('match1').length === 2, 'the Skyfall march list is kept on the device for when the server lets it go');
   // no IndexedDB: the old way
@@ -214,11 +263,15 @@ async function partC() {
       const warMail = { from: 'X', subj: 'Victory vs RptDefender', body: 'Your army broke through. 92% wall left.', t: Date.now(), read: true, marchId: 'm', pvpText: { kind: 'attack-report', to: 'RptDefender', won: true }, battle: mine.battle };
       const scoutMail = { from: 'X', subj: 'Scout report', body: 'Five defenders, 120k power.', t: Date.now(), read: true, scoutText: { name: 'RptDefender', power: 120000, team: keys.map(k => ({ key: k, level: 60, stars: 5, hp: 100 })) } };
       const full = B(p), slim = B(Object.fromEntries(Object.entries(p).filter(([k]) => !['replay', 'log', 'battle'].includes(k))));
-      const tabs = 50 * B(warMail) + 40 * B(warMail) + 40 * B(scoutMail);   // War 50, Mines 40 (each with its fight), Scouts 40
+      const tabs = 100 * B(warMail) + 100 * B(warMail) + 100 * B(scoutMail);   // War 100, Mines 100 (each with its fight), Scouts 100
       const marches = 40 + 48;   // 2 days held: 20 castle attacks a day + a mine trip an hour
-      const before = tabs + marches * full, after = 3 * B(mine) + (marches - 2) * slim + 2 * full;   // after: <= 1 h of collected war mail still on the server
-      console.log(`  SIZE one fight: war mail ${B(warMail)} B, report ${B(mine)} B, settled receipt ${full} B -> small receipt ${slim} B`);
-      console.log(`  SIZE synthetic war player on the server: cloud-save report tabs ${(tabs / 1024).toFixed(1)} KB + ${marches} settled receipts ${(marches * full / 1024).toFixed(1)} KB = ${(before / 1024).toFixed(1)} KB before; ${(after / 1024).toFixed(1)} KB after (-${(100 * (before - after) / before).toFixed(0)}%)`);
+      const before = 50 * B(warMail) + 40 * B(warMail) + 40 * B(scoutMail) + marches * full;   // v1514: tabs in the cloud save (50/40/40) + full receipts
+      const after = 3 * B(mine) + (marches - 2) * slim + 2 * full;   // v1515: <= 1 h of collected war mail + small receipts
+      const offline = 100 * B(mine) + 100 * full;   // v1515: an offline player with full War (100 uncollected war mails) + Mines (100 uncollected mine receipts); Scouts: nothing on the server
+      console.log(`  SIZE one fight: war mail ${B(warMail)} B, report ${B(mine)} B, settled receipt ${full} B -> small receipt ${slim} B, scout mail ${B(scoutMail)} B`);
+      console.log(`  SIZE device store, war-heavy player, 100 per tab x 3 tabs: ${(tabs / 1024).toFixed(1)} KB`);
+      console.log(`  SIZE server, active war player: ${(before / 1024).toFixed(1)} KB before (tabs in the cloud save + full receipts); ${(after / 1024).toFixed(1)} KB after (-${(100 * (before - after) / before).toFixed(0)}%)`);
+      console.log(`  SIZE server, offline player with full tabs (War 100 + Mines 100 uncollected): ${(offline / 1024).toFixed(1)} KB (it goes an hour after the device collects them)`);
     }
     const ack = await req('/api/pvp/reports-ack', a, { ids: [mine.id] });
     ok(ack.ok && ack.remaining === 0, 'the attacker\'s device acks its report');

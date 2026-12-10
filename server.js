@@ -4327,7 +4327,10 @@ function devReport(u, kind, amount, detail){
 function feedbackIsAuto(f){ return !!f&&(f.kind==='cheat'||f.kind==='desync'); }
 /* v1455 lockdown (mail-quests-tutorial-feedback "No lost reports"): undelivered war reports kept per player until the game collects them
    (was 20 - 23 declarations on a player who was away lost the first 3). Display only: no reward rides on a report. */
-const PVP_MAIL_KEEP=200;
+const PVP_MAIL_KEEP=100;   /* v1515 (Phil 10 Dec 15:2x: "Actually sorry let's make it 100" - each mail tab holds 100, rolling: the 101st
+   report removes only the single oldest; "Even if they are offline for days it should stay in their mail"). Was 200 (v1455). Every writer
+   pushes one and trims to the keep, so one in = one out. */
+const MAIL_TAB_KEEP=100;   // v1515: the same 100 for the War tab's march reports (castle attack / siege / Embassy) and the Mines tab's
 /* ==== v1515 REPORTS LIVE ON THE DEVICE (begin) ====
    Phil 10 Dec 2026: "The only issues for holding should be arena top picks and skyfall reports. The rest shouldn't last more than an
    hour before its left in the players reports" + "Battle reports should be primarily client host after hour" (his 6 Oct rule, v1042:
@@ -4335,13 +4338,18 @@ const PVP_MAIL_KEEP=200;
    EVERY battle / war report except the Arena top picks + defence records (untouched) and Skyfall (its own 4 h rule below):
    - war mail (u.pvpMail): the server keeps a report until BOTH the player's device has collected it (/api/pvp/reports-ack - the
      game acks only after the report is written into the device's report store) AND REPORT_SERVER_MS has passed since it was made.
-     A report nobody collected (an offline defender) stays until it is fetched (PVP_MAIL_KEEP still caps the list). The ack used to
+     A report nobody collected (an offline defender, away for days) stays until it is fetched; the only cap is the tab's rolling 100
+     (PVP_MAIL_KEEP: the 101st arrival removes the single oldest). The ack used to
      delete at once; it now stamps ackAt and the sweep drops the report an hour after it was made. 'skyfall-season' mail (a season
      result notice) is unchanged: dropped at the ack, as before.
    - settled World Map marches (city attack, siege, mine, Embassy): the march itself is still held MARCH_KEEP_MS (2 days) - it is the
      record that stops a late retry paying twice - but once its report is collected and an hour old, its receipt loses the fight
      (replay / log / battle / mine guards) and keeps only the small result. A late retry still meets the settled march and gets
-     that small receipt: nothing is paid twice.
+     that small receipt: nothing is paid twice. A march whose report is NOT collected is kept past the 2 days (its report is the
+     only copy - marchListTrim), up to the tab's rolling 100 (MAIL_TAB_KEEP per list: War = worldCityMarches, Mines =
+     worldMineMarches); past 100 the oldest uncollected report goes (its march keeps the small receipt while inside the 2 days).
+     Marches settled before this build (DB.reportsEpoch1515) were delivered the old way and keep the old 2-day rule.
+     Scouts: the server holds no scout report - a scout result is the answer to the device's own request (1 h request receipt).
    - DB.watch (Watch Tower activity, shown only while < 10 min old): an entry over an hour old is let go.
    Shared replays (📤 Share) carry the whole fight inside the chat message, so they never needed the server copy.
    Ember's feedback / cheat queue (DB.feedback, DB.reports) and the 1 h request receipts are not touched. */
@@ -4354,16 +4362,28 @@ function pvpMailPrune(u,now){ if(!u||!Array.isArray(u.pvpMail)||!u.pvpMail.lengt
   u.pvpMail=u.pvpMail.filter(r=>!(r&&r.ackAt&&now-(+r.t||+r.ackAt||0)>REPORT_SERVER_MS));
   return u.pvpMail.length!==before; }
 const REPORT_HEAVY_KEYS=['replay','log','battle'];
+function receiptSlim(rc){ const r=Object.assign({},rc);
+  for(const k of REPORT_HEAVY_KEYS) delete r[k];
+  if(Array.isArray(r.garrison)) delete r.garrison;   // a mine receipt's guards (a siege receipt's `garrisoned` flag stays)
+  r.slim=true; return r; }
 function marchReceiptSlim(m,now){
   if(!m||!m.resolved||!m.reportAckAt||!m.receipt||typeof m.receipt!=='object'||m.receipt.slim) return false;
   if(now-(+m.resolvedAt||0)<=REPORT_SERVER_MS) return false;
-  const r=Object.assign({},m.receipt);
-  for(const k of REPORT_HEAVY_KEYS) delete r[k];
-  if(Array.isArray(r.garrison)) delete r.garrison;   // a mine receipt's guards (a siege receipt's `garrisoned` flag stays)
-  r.slim=true; m.receipt=r; return true; }
+  m.receipt=receiptSlim(m.receipt); return true; }
+const MARCH_REPORT_KINDS=new Set([undefined,'','castle','embattack','siege','mine']);   // marches whose receipt is a tab report (not defend / garrison / rally / Embassy guard lines)
+/* a settled march whose report this player's device has not collected yet (settled under v1515) */
+function marchReportPending(m,mine){ return !!(m&&m.resolved&&!m.reportAckAt&&m.receipt&&typeof m.receipt==='object'&&!m.receipt.slim&&!m.receipt.recalled
+  &&(mine||MARCH_REPORT_KINDS.has(m.kind))&&(+m.resolvedAt||0)>=(+DB.reportsEpoch1515||Infinity)); }
+/* The settled-march list trim (was: every settled march older than MARCH_KEEP_MS dropped). Uncollected reports roll at MAIL_TAB_KEEP. */
+function marchListTrim(list,now,mine){ const keepAfter=now-MARCH_KEEP_MS;
+  const pend=list.filter(m=>marchReportPending(m,mine));
+  if(pend.length>MAIL_TAB_KEEP){ pend.sort((a,b)=>(+b.resolvedAt||0)-(+a.resolvedAt||0));
+    for(const m of pend.slice(MAIL_TAB_KEEP)){ m.receipt=receiptSlim(m.receipt); m.reportRolled=true; } }   // the 101st report rolls the oldest out
+  const old=m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter&&!marchReportPending(m,mine);
+  return list.some(old)?list.filter(m=>!old(m)):list; }
 function reportsSweepUser(u,now){ if(!u) return false; let ch=pvpMailPrune(u,now);
   for(const list of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(list)) for(const m of list) if(marchReceiptSlim(m,now)) ch=true;
-  return ch; }
+  return ch; }   // (the march lists themselves are trimmed by worldCityMarches() / worldMineMarches() on every use - marchListTrim)
 /* The device says it holds these reports: war mail by id, settled marches by id. */
 function reportsAck(u,ids,marchIds,now){ if(!u) return 0; let n=0;
   const idSet=new Set((ids||[]).map(String)), mSet=new Set((marchIds||[]).map(String));
@@ -7316,9 +7336,7 @@ function worldCityMarches(u,now=Date.now()){
   /* v1038 (Phil 6 Oct: finished marches are "held onto for a bit to authenticate the battle was legit then let go"): a settled
      march is kept 2 days - past the 24 h receipt, so a late retry still meets it and cannot be paid twice - then dropped. Was
      only trimmed above 100 marches, so nearly every player kept every march forever. Unfinished marches are always kept. */
-  const keepAfter=now-MARCH_KEEP_MS;
-  if(u.worldCityMarches.some(m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter))
-    u.worldCityMarches=u.worldCityMarches.filter(m=>!m.resolved||Math.max(+m.resolvedAt||0,+m.homeAt||0)>=keepAfter);
+  u.worldCityMarches=marchListTrim(u.worldCityMarches,now,false);   /* v1515: an uncollected report is kept past the 2 days (rolling 100) - REPORTS block */
   return u.worldCityMarches;
 }
 // Resolve receipts outlive the 1-hour idempotency cache (v1042; was 24 h) so a late retry cannot
@@ -7352,9 +7370,7 @@ function worldMineMarches(u,now=Date.now()){
   /* v1038 (Phil 6 Oct: finished marches are "held onto for a bit to authenticate the battle was legit then let go"): a settled
      march is kept 2 days - past the 24 h receipt, so a late retry still meets it and cannot be paid twice - then dropped. Was
      only trimmed above 100 marches, so nearly every player kept every march forever. Unfinished marches are always kept. */
-  const keepAfter=now-MARCH_KEEP_MS;
-  if(u.worldMineMarches.some(m=>m.resolved&&Math.max(+m.resolvedAt||0,+m.homeAt||0)<keepAfter))
-    u.worldMineMarches=u.worldMineMarches.filter(m=>!m.resolved||Math.max(+m.resolvedAt||0,+m.homeAt||0)>=keepAfter);
+  u.worldMineMarches=marchListTrim(u.worldMineMarches,now,true);   /* v1515: an uncollected report is kept past the 2 days (rolling 100) - REPORTS block */
   return u.worldMineMarches;
 }
 function worldHeroReturnAt(u,key,now=Date.now()){
@@ -15018,6 +15034,7 @@ function bootFinish(){ if(_booted) return;
   if(_DB_LOAD_FAILED){ _worldLoadRefusal(_DB_LOAD_FAILED,['PostgreSQL had no world to restore either']); process.exit(1); }   // v1183: never seed over a world that did not load
   _booted=true; PG_BOOT_PENDING=false;
   if(WORLD_CITY_PAY_ENABLED&&!DB.cityPayActivatedAt){DB.cityPayActivatedAt=Date.now();_bootDirty=true;}
+  if(!DB.reportsEpoch1515){DB.reportsEpoch1515=Date.now();_bootDirty=true;}   /* v1515: marches settled from now on keep an uncollected report past the 2 days (REPORTS block) */
   seed(); migrateAdminRoles(); testerLaunchSweep(); /* v1376: PREBETA off = the test accounts leave the live world */ migrateLogins1253(); /* v1253 */ migrateTokenHashes(); migrateDeviceKeys(); migrateHeroKeys1023();   /* v1023: first, so every later migration sees the new keys */ migrateTankGlyphPath();   /* v1019 */ migrateGlyphPaths1022();   /* v1022 */ migrateGlyphDefenseAv2();   /* Academy v2 */ migrateAurethGlyphPath();   /* v1369 */   // stamp role:admin from ADMIN_IDS; hash any plaintext tokens (v241: the Vault, like the Campaign, refuses to boot without its authored table)
   migrateLegacyFeedback();
   migrateBlockedWorldCastles();

@@ -317,7 +317,7 @@ note "test_major_war_1040.js (v1040: battle helper major-war mode - below-normal
 node tests/test_major_war_1040.js || FAILED=1
 note "test_cluster_help_1041.js (v1041: the cluster helps itself - tier 1 cluster before tier 2 PC, dedicated serve lists, shared half-machine share, a strained home server refuses help, phase file live, loopback-only strain endpoint)"
 node tests/test_cluster_help_1041.js || FAILED=1
-note "test_war_reports_1042.js (v1042: receipts 1 h; both players get the city attack report with the fight in war mail; war tab keeps 50; one report per march)"
+note "test_war_reports_1042.js (v1042: receipts 1 h; both players get the city attack report with the fight in war mail; war tab keeps 100 (v1515); one report per march)"
 node tests/test_war_reports_1042.js || FAILED=1
 note "test_reports_client_1515.js (v1515 Phil 10 Dec: battle reports live on the device - the server keeps a report until the device has collected it AND it is an hour old (59 min kept, 61 min gone), an offline defender's report stays until fetched, settled marches keep a small receipt so a retry never pays twice, Skyfall fights 4 h after the round's last fight with results + history kept, Arena top picks + defence records untouched, the device keeps 50 War reports in IndexedDB and acks after storing, gain log 200)"
 node tests/test_reports_client_1515.js || FAILED=1
