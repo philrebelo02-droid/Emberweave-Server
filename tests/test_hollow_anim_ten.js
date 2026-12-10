@@ -29,8 +29,12 @@ let OLD = process.env.EW_HTML_OLD;
    copied from the commits), so every blow below is still compared tick for tick and number for number with the pre-art engine on today's numbers;
    a CONTROL shows plain v1123 deals the old damage. */
 const BAL = require('./helpers/balance-1143-1150.js');
+/* v1514 re-baseline: the approved hero power balance (22a-flat 7f8716fc2, Phil 10 Dec) gives Attack / Hybrid heroes x1.24 Attack growth per
+   level, so at level 20 Hollow's swing is 107 on the live page and 93 on v1123 + v1143/v1144. tests/helpers/growth-1514.js writes the same
+   growth into both v1123 controls, so they get today's approved stats and every blow is still compared tick for tick and number for number. */
+const GROWTH = require('./helpers/growth-1514.js');
 const V1123 = (() => { try { return cp.execSync('git show ' + BASE_SHA + ':emberweave-heroes.html', { cwd: ROOT, maxBuffer: 64 << 20 }).toString(); } catch (e) { return null; } })();
-if (!OLD) { try { OLD = path.join(ROOT, '.test-hollow-v1123-control.html'); fs.writeFileSync(OLD, BAL.withChanges(V1123));
+if (!OLD) { try { OLD = path.join(ROOT, '.test-hollow-v1123-control.html'); fs.writeFileSync(OLD, GROWTH.withGrowth(BAL.withChanges(V1123)));
   const tmp = OLD; process.on('exit', () => { try { fs.unlinkSync(tmp); } catch (e) {} }); } catch (e) { OLD = null; } }
 const load = f => { const h = require(path.join(ROOT, 'server/sim-host.js')).load(f); return src => vm.runInContext(src, h.ctx); };
 const run = load(HTML);
@@ -114,14 +118,14 @@ try {
   const R0 = OLD ? load(OLD) : null;
   ck('control file (v1123 emberweave-heroes.html from git) loaded', !!R0, 'git show failed');
   { const fx = V1123 && path.join(ROOT, '.test-hollow-v1123-plain.html'); let P = null;
-    if (fx) { fs.writeFileSync(fx, V1123); process.on('exit', () => { try { fs.unlinkSync(fx); } catch (e) {} }); P = load(fx); }
+    if (fx) { fs.writeFileSync(fx, GROWTH.withGrowth(V1123)); process.on('exit', () => { try { fs.unlinkSync(fx); } catch (e) {} }); P = load(fx); }
     const a = act(run, 'attack'), u = act(run, 'ult'), pa = P && act(P, 'attack'), pu = P && act(P, 'ult');
-    ck('CONTROL: plain v1123 (before the v1143 / v1144 changes) lands the same blows on the same ticks with the old numbers (swing ' + (pa && pa.hits[0][1]) + ' vs ' + a.hits[0][1] + ', Vanishing Point ' + (pu && pu.hits[0][1]) + ' vs ' + u.hits[0][1] + ')',
+    ck('CONTROL: plain v1123 (before the v1143 / v1144 changes; v1514 growth) lands the same blows on the same ticks with the old numbers (swing ' + (pa && pa.hits[0][1]) + ' vs ' + a.hits[0][1] + ', Vanishing Point ' + (pu && pu.hits[0][1]) + ' vs ' + u.hits[0][1] + ')',
       !!P && JSON.stringify(pa.hits.map(h => h[0])) === JSON.stringify(a.hits.map(h => h[0])) && pa.hits[0][1] > a.hits[0][1] && pu.hits[0][1] > u.hits[0][1] * 1.5); }
   for (const kind of ['attack', 'crit', 'green', 'blue', 'ult', 'miss', 'drop']) {
     const a = act(run, kind), b = R0 ? act(R0, kind) : null;
     const strip = o => JSON.stringify(Object.assign({}, o, { pre: Object.assign({}, o.pre, { clip: undefined, hold: undefined }), dropHold: undefined }));
-    ck(kind + ': every blow, miss and landing on the same tick with the same damage as v1123 + the v1143/v1144 Hollow numbers', b && strip(a) === strip(b) && (kind === 'miss' || kind === 'drop' || a.hits.length > 0) && (kind !== 'green' || a.hits.some(h => h[1] !== a.hits[a.hits.length - 1][1] || h[0] < 0.6)),
+    ck(kind + ': every blow, miss and landing on the same tick with the same damage as v1123 + the v1143/v1144 Hollow numbers + the v1514 growth', b && strip(a) === strip(b) && (kind === 'miss' || kind === 'drop' || a.hits.length > 0) && (kind !== 'green' || a.hits.some(h => h[1] !== a.hits[a.hits.length - 1][1] || h[0] < 0.6)),
       JSON.stringify({ now: a, v1123: b }));
     if (kind === 'miss') {
       ck('the miss he causes fires his passive clip (2.0 s, PASSIVE2) on the blow it refuses', a.pre.missed === true && a.pre.ntReady === false && a.pre.clip === 'passive' && Math.abs(a.pre.hold - G.passive.n / G.passive.fps) < 1e-9, JSON.stringify(a.pre));
