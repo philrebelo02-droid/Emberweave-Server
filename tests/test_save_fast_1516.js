@@ -60,7 +60,7 @@ async function unitStore(WS) {
   R.ok(back1.users.p0.gold === db.users.p0.gold && back1.users.p693.gold === db.users.p693.gold, '(a) ... and the io worker wrote their patches (read back)');
   // presence: 1,500 players touched - the sweep writes some whole within its budget and the rest as the lastSeen field only
   for (let i = 0; i < 1500; i++) { db.users['p' + (300 + i)].lastSeen = 5000 + i; S.touchPresence('p' + (300 + i), 'lastSeen'); }
-  seen = 0; const t0 = Date.now(); await S.writeAsync(db, [], [], { slice: 3, of: 16 });   // slice 0 (which also walks every receipt) writes presence as fields only const presMs = S.stats.lastMs;
+  seen = 0; const t0 = Date.now(); await S.writeAsync(db, [], [], { slice: 3, of: 16 }); const presMs = S.stats.lastMs;   // slice 0 (which also walks every receipt) writes presence as fields only
   let left = S.dirtyCount, guard = 0; while (left && guard++ < 20) { await S.writeAsync(db, [], [], { slice: 1, of: 16 }); left = S.dirtyCount; }
   const back2 = WS.readWorld(file);
   R.ok(Array.from({ length: 1500 }, (_, i) => back2.users['p' + (300 + i)].lastSeen === 5000 + i).every(Boolean) && presMs < 100 && seen < 1500 && S.stats.lightWrites > 0,
