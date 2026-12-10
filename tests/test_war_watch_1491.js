@@ -118,7 +118,13 @@ async function runOn(dir, seed) {
   let ctlDir = null;
   try {
     const seed = await seedWorld();
-    const mine = await runOn(R.root, seed); ctlDir = R.controlTree(CONTROL); const ctl = await runOn(ctlDir, seed);
+    const mine = await runOn(R.root, seed); ctlDir = R.controlTree(CONTROL);
+    /* v1514 re-baseline: the approved hero power balance (22a-flat 7f8716fc2, Phil 10 Dec) gives Attack / Hybrid heroes x1.24 Attack growth per level;
+       the boot heroes are levelled (heroXp 200000), so every castle fight hit harder on this tree than on v1490. The control tree (this process's
+       own copy) gets the same growth in server/sim.js and the page (tests/helpers/growth-1514.js), so both servers fight with today's approved
+       stats and the replies are still compared whole. */
+    for (const f of ['server/sim.js', 'emberweave-heroes.html']) require('./helpers/growth-1514.js').patchFile(path.join(ctlDir, f));
+    const ctl = await runOn(ctlDir, seed);
     const fought = mine.replies.filter(r => !r.skipped).length;
     ok(mine.replies.length === 16 && fought >= 8, 'C. 16 attacks ran (' + fought + ' fought, the rest a fallen squad on both trees)');
     const rd = mine.replies.map((r, i) => digest(r) === digest(ctl.replies[i]) ? null : i).filter(x => x !== null);
