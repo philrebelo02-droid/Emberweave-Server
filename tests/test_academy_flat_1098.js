@@ -41,8 +41,9 @@ ok(JSON.stringify(CB) === JSON.stringify(Object.assign({}, S.TECH_BASE_SRV)) && 
 ok(TRACKS.every(k => run('!!TECH_FLAT.' + k)), 'every track is flat (TECH_FLAT has all eight)');
 ok(run('abilityPowerMul()') === 1 && !/techDef/.test(html.slice(html.indexOf('function mulsFromTotals'), html.indexOf('function heroMuls'))),
   'no Academy multiplier left: abilityPowerMul() is 1 and mulsFromTotals reads no techDef reduction');
-ok(/PROPOSED - Phil tunes/.test(srv.slice(srv.indexOf('const TECH_BASE_SRV'), srv.indexOf('const TECH_BASE_SRV') + 200))
-  && /PROPOSED - Phil tunes/.test(html.slice(html.indexOf('const TECH_BASE='), html.indexOf('const TECH_BASE=') + 200)), 'both tables are marked PROPOSED - Phil tunes');
+const maxTrack = { lv: Object.fromEntries(TRACKS.map(k => [k, 60])) };
+ok(['crit', 'critres', 'heal'].every(k => S.techFlatSrv(maxTrack, k) === 200 && run('techFlat(' + JSON.stringify(k) + ',60)') === 200),
+  'both Academy tables keep the unchanged 200-point crit, crit resist and Healing & Shielding caps');
 
 /* ---- 2. server unit vs client unit ---- */
 const keys = Object.keys(SIM.HERO_BASE);
