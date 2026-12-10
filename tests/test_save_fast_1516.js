@@ -16,6 +16,7 @@
 //      its signature);
 //  (g) backups: written paced (fdatasync every few MB), older ones gzipped with their mtime kept, rotation counts .json + .json.gz,
 //      recover / readBackup read a .gz;
+//  (i) a flagged piece patched by key and audited in the same sweep is never written twice in one journal line (the first patch was lost);
 //  (h) DB_STORE_SCAN off (no opts.scan) = the v1515 full save; requireFull() (server boot after migrations) = a full save;
 //  CONTROL 6a4566862 (v1515): the same id-less save holds the main thread in ONE step well over 100 ms.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), zlib = require('node:zlib');
@@ -40,8 +41,9 @@ function world() {
 }
 const usersEqual = (a, b) => { const ka = Object.keys(a), kb = Object.keys(b); if (ka.length !== kb.length) return 'player count ' + ka.length + ' vs ' + kb.length;
   for (const k of ka) { const x = JSON.stringify(a[k]), y = JSON.stringify(b[k]); if (x !== y) return 'player ' + k + ' differs'; } return ''; };
+const canon = v => require('../server/world-safety.js').canon(v);   // key order is not data (a key deleted and made again sits last in memory, in place on disk)
 const sameWorld = (mem, disk) => { const m = clone(mem); let w = usersEqual(m.users, disk.users); if (w) return w; w = usersEqual(m.idem, disk.idem); if (w) return 'receipts: ' + w;
-  for (const k of Object.keys(m)) if (k !== 'users' && k !== 'idem' && JSON.stringify(m[k]) !== JSON.stringify(disk[k])) return 'shared piece ' + k + ' differs'; return ''; };
+  for (const k of Object.keys(m)) if (k !== 'users' && k !== 'idem' && canon(m[k]) !== canon(disk[k])) { const a = m[k] || {}, b = disk[k] || {}; return 'shared piece ' + k + ' differs (' + Object.keys(a).concat(Object.keys(b)).filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])).slice(0, 3).join(',') + ')'; } return ''; };
 const tick = () => new Promise(r => setImmediate(r));
 
 async function unitStore(WS) {
@@ -139,6 +141,33 @@ async function stepsFull(WS) {
   return temp;
 }
 
+// (i) a flagged piece marked by key (dungeonProgress: owner keys) and changed without a mark, under sweeps and scans: always read back equal
+async function pieceRounds(WS) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-fast1516p-')), file = path.join(temp, 'db.json'), M = 300; let sd = 7;
+  const rnd = () => { sd = (sd * 1103515245 + 12345) & 0x7fffffff; return sd / 0x7fffffff; };
+  const db = { users: {}, idem: {}, dungeonProgress: {}, tokens: {}, seeded: true };
+  for (let i = 0; i < M; i++) { db.users['p' + i] = { id: 'p' + i, g: i, pad: 'x'.repeat(500) }; db.dungeonProgress['p' + i] = { f: i % 5 }; }
+  const S = WS.create(file, { split: true, journal: true, io: 'worker', scan: true }); S.write(db, null);
+  const log = console.error; console.error = () => {}; let bad = '';
+  try {
+    for (let round = 0; round < 30 && !bad; round++) {
+      const ps = [];
+      for (let k = 0; k < 40; k++) {
+        const id = 'p' + Math.floor(rnd() * M), r = rnd();
+        if (db.dungeonProgress[id]) { if (r < 0.3) db.dungeonProgress[id].f++; else if (r < 0.35) delete db.dungeonProgress[id]; } else db.dungeonProgress[id] = { f: 0 };
+        if (rnd() < 0.3) S.markPiece('dungeonProgress', id);
+        db.users[id].g++; const q = rnd();
+        if (q < 0.4) ps.push(S.writeAsync(db, [id], [])); else if (q < 0.5) ps.push(S.writeAsync(db, [id], null, { slice: Math.floor(rnd() * 16), of: 16 })); else if (q < 0.55) ps.push(S.writeAsync(db, null));
+        if (rnd() < 0.3) await tick();
+      }
+      await Promise.all(ps); await S.writeAsync(db, null);
+      const w = sameWorld(db, WS.readWorld(file)); if (w) bad = 'round ' + round + ': ' + w;
+    }
+  } finally { console.error = log; }
+  R.ok(!bad, '(i) 30 rounds of key-marked and unmarked changes to a flagged piece under batches, sweeps and scans: read back equal every round' + (bad ? ' - ' + bad : '') + ' (v1515 could write two patches of one piece in one line - an audit beside a key patch - and lose the first on the next boot)');
+  S.io().close(); return temp;
+}
+
 async function backups() {
   const SAFE = require('../server/world-safety.js');
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-fast1516b-')), file = path.join(temp, 'db.json'), bdir = path.join(temp, 'backups');
@@ -177,6 +206,7 @@ async function control() {
   try {
     console.log('== the store, ' + N + ' players, journal + io worker'); const u = await unitStore(require('../server/world-store.js')); temps.push(u.temp);
     console.log('== a full save in steps, a deleted player, no scan'); temps.push(await stepsFull(require('../server/world-store.js')));
+    console.log('== a flagged piece, key marks and audits'); temps.push(await pieceRounds(require('../server/world-store.js')));
     console.log('== backups'); temps.push(await backups());
     console.log('== control ' + CONTROL + ' (v1515)'); const m = await control();
     R.ok(m >= 100, 'CONTROL: on ' + CONTROL + ' the same id-less save held the main thread ' + m + ' ms in one step (a full save)');

@@ -413,7 +413,11 @@ function create(file, opts) {
         const r = subPatch(k, cp.val(k), keys); if (r === false) { considered.add(k); continue; }
         S.piecesLooked++; if (r === null) { S.piecesSkipped++; continue; }
         st.plast.set(k, null); st.pflag.delete(k); pieces.push([k, r, false]); }
-      const audit = (slice && slice.of > 0) ? auditKey(cp.keys, considered, written) : null;
+      /* v1516 fix: never audit a piece this save already patches by key. The audit then wrote a SECOND patch of the same piece into the
+         same journal line - {"p":{"k":<key patch>,"k":<audit patch>}} - and JSON keeps only the last: the key patch was lost on the next
+         boot (until a checkpoint folded it). v1134 code had it too; flagging dungeonProgress made it frequent. */
+      const looked = new Set(considered); for (const k of look.subs.keys()) looked.add(k);
+      const audit = (slice && slice.of > 0) ? auditKey(cp.keys, looked, written) : null;
       if (audit) { const v = JSON.stringify(cp.val(audit)); S.pieceAudits++; S.pieceBytesLooked += v.length; const was = st.plast.get(audit);
         if (was !== v) { if (was === null && DIFF.diff({ v: cp.val(audit) }, st.psig.get(audit)).patch === null) st.plast.set(audit, v);   // after key patches: unchanged
           else { noteMissed(audit); considered.add(audit); } } }
