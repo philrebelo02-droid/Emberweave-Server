@@ -41,6 +41,8 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
   { const db=JSON.parse(fs.readFileSync(file,'utf8')), me=db.users[H.UID], mem={[GA]:[H.UID],[GB_]:[]};
     CASTLES.forEach(([nm,gid,dx,dy],i)=>{ const id='screens-1513-gb'+i, u=JSON.parse(JSON.stringify(me));
       Object.assign(u,{id,name:nm,created:Date.now()-5000,worldLocation:HB.at(dx,dy)}); delete u.guildId; if(gid){ u.guildId=gid; mem[gid].push(id); }
+      if(nm==='Cinderhelm') u.shieldUntil=Date.now()+3*3600000;   /* a shielded castle (peace dome) */
+      if(nm==='Brightfang') u.wallDur={pct:20,t:Date.now()};       /* a burning castle (damaged wall) */
       db.users[id]=u; db.byName[nm.toLowerCase()]=id; });
     me.guildId=GA; me.worldLocation=HB.at(0,0);
     const mk=(id,name,tag,banner)=>({id,name,tag,leader:mem[id][0],members:mem[id],level:5,xp:0,created:Date.now()-86400000,banner,
@@ -75,7 +77,12 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
         const one=(el,name)=>{ const lab=el.querySelector(':scope > .wlab'), lv=lab&&lab.querySelector('.wmLv'), ban=lv&&lv.querySelector('svg.gBanner'), any=lab&&lab.querySelector('svg,img');
           const txt=lv&&[...lv.childNodes].find(n=>n.nodeType===1&&!n.classList.contains('wmGBan'));
           const r=el.getBoundingClientRect(), lr=lab?lab.getBoundingClientRect():null, b=ban?ban.getBoundingClientRect():null, t=txt?txt.getBoundingClientRect():null;
+          const nmEl=lab&&lab.querySelector('.nl:not(.wmLv):not(.wmWarT)'), row=lab&&lab.querySelector('.wmAbove'), inner=document.getElementById('wzoneInner');
+          const sqPx=parseFloat(getComputedStyle(inner).getPropertyValue('--wm-sq'))*worldZoom, N=nmEl?nmEl.getBoundingClientRect():null, R=row?row.getBoundingClientRect():null;
           return {name, lvText:lv?lv.innerText.trim():'', banner:!!ban, anyIcon:!!any,
+            nameTop:N?Math.round(N.top*10)/10:null, nameAt:N?Math.round(Math.abs(N.top-((r.top+r.bottom)/2+sqPx/2))*10)/10:null, nameFirst:!!(nmEl&&lab.firstElementChild===nmEl),
+            rowBottom:R?Math.round(R.bottom*10)/10:null, rowAbove:N&&R?Math.round((N.top-R.bottom)*10)/10:null, rowCentre:R?Math.round(Math.abs((R.left+R.right)/2-(r.left+r.right)/2)*10)/10:null,
+            labZ:lab?getComputedStyle(lab).zIndex:'', rowShadow:lv?getComputedStyle(lv).textShadow:'',
             bH:b?Math.round(b.height*10)/10:0, bW:b?Math.round(b.width*10)/10:0, gap:b&&t?Math.round((t.left-b.right)*10)/10:null,
             dy:b&&t?Math.round(Math.abs((b.top+b.bottom)/2-(t.top+t.bottom)/2)*10)/10:null,
             nameH:(()=>{ const nm=lab&&lab.querySelector('.nl:not(.wmLv):not(.wmWarT)'); return nm?Math.round(nm.getBoundingClientRect().height*10)/10:0; })(),
@@ -102,9 +109,36 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       C.ok(guilded.every(o=>o.sharp===true),S.tag+' the banner is a sharp vector, no blur filter',guilded.map(o=>o.sharp));
       C.ok(guildless.length===2&&guildless.every(o=>!o.banner&&!o.anyIcon),S.tag+' a guildless castle has no banner',guildless);
       C.ok(v.others.every(o=>/^Lv \d+$/.test(o.lvText)),S.tag+' the level line text is still just "Lv N" (no new text)',v.others.map(o=>o.lvText));
-      C.ok(v.others.every(o=>o.centre!==null&&o.centre<=2),S.tag+' every label stays centred under its castle',v.others.map(o=>({n:o.name,d:o.centre})));
+      C.ok(v.others.every(o=>o.centre!==null&&o.centre<=2&&o.rowCentre!==null&&o.rowCentre<=2),S.tag+' every label and its [banner][Lv] row stay centred on the castle',v.others.map(o=>({n:o.name,d:o.centre,row:o.rowCentre})));
+      /* v1513 (Phil 9 Dec 18:5x: "put the level and banner above the names and leave name where it is dont lower it") */
+      const all=v.others.concat(v.me?[v.me]:[]);
+      C.ok(all.every(o=>o.nameFirst&&o.nameAt!==null&&o.nameAt<=2.5),S.tag+' the name is where it was in v1512: the first line of the label, its top at the castle square\'s bottom edge',all.map(o=>({n:o.name,first:o.nameFirst,off:o.nameAt})));
+      C.ok(all.every(o=>o.rowAbove!==null&&o.rowAbove>=0&&o.rowAbove<=4),S.tag+' the [banner][Lv N] row sits ABOVE the name (its bottom over the name\'s top), over the castle base',all.map(o=>({n:o.name,gap:o.rowAbove})));
+      C.ok(all.every(o=>/rgb\(0, 0, 0\)/.test(o.rowShadow)&&+o.labZ>=3),S.tag+' the row keeps the black text outline and draws over the castle art, dome and fire',all.map(o=>({n:o.name,z:o.labZ})));
       C.ok(v.others.every(o=>o.role==='button'&&o.tab===0&&o.aria.startsWith(o.name+' · ')&&/Lv \d+$/.test(o.aria)),S.tag+' tap target + screen-reader text unchanged (worldMapTarget)',v.others.map(o=>o.aria));
       C.ok(v.me&&v.me.banner&&v.me.bH>=20&&v.me.gap>=0&&v.me.dy<=2&&v.me.centre<=2&&v.me.role==='button',S.tag+' your own castle shows your guild\'s banner left of your level',v.me);
+      /* a shielded castle (dome) and a burning castle (fire): the row shows over them, the name stays put */
+      await pg.waitForFunction(()=>{ const f=[...document.querySelectorAll('#wzoneInner .wnode.city')].find(e=>e._wmCity&&e._wmCity.name==='Brightfang'); return f&&f.classList.contains('wmFireReady'); },null,{timeout:20000}).catch(()=>{});
+      const sb=await pg.evaluate(()=>{ const f=n=>[...document.querySelectorAll('#wzoneInner .wnode.city')].find(e=>e._wmCity&&e._wmCity.name===n);
+        const sh=f('Cinderhelm'), bu=f('Brightfang'), z=e=>e?getComputedStyle(e).zIndex:'';
+        return {dome:!!(sh&&sh.querySelector('.wmPeaceDome')), domeZ:z(sh&&sh.querySelector('.wmPeaceDome')), labZ:z(sh&&sh.querySelector(':scope > .wlab')),
+          fire:!!(bu&&bu.classList.contains('wmFireReady')), fireZ:z(bu&&bu.querySelector('.wmCastleFireClip')), rowSeen:[sh,bu].every(e=>{ const r=e&&e.querySelector('.wmAbove').getBoundingClientRect(); return r&&r.height>=20&&r.width>0; })}; });
+      C.ok(sb.dome&&sb.fire&&sb.rowSeen&&(+sb.labZ>(+sb.domeZ||0))&&(+sb.labZ>(+sb.fireZ||0)),S.tag+' shielded Cinderhelm (dome) and burning Brightfang (fire) still show, and the [banner][Lv] row draws over them',sb);
+      /* the war countdown floats above the [banner][Lv] row, never on it or on the name */
+      const war=await pg.evaluate(()=>{ const el=[...document.querySelectorAll('#wzoneInner .wnode.city')].find(e=>e._wmCity&&e._wmCity.name==='Ashenvalor'); if(!el) return null;
+        const now=Date.now(); SERVER_WARS={token:ACC.token,byId:new Map([[String(el._wmCity.id),[{readyAt:now+25*60000,expireAt:now+85*60000,incoming:false}]]])}; wmWarLabel(el);
+        const b=e=>e.getBoundingClientRect(), t=el.querySelector('.wmWarT'), lv=el.querySelector('.wmLv'), nm=el.querySelector('.wmName'), T=b(t), L=b(lv), N=b(nm);
+        return {txt:t.textContent, shown:!t.hidden&&T.height>0, aboveRow:T.bottom<=L.top+0.5, rowAboveName:L.bottom<=N.top+0.5, centre:Math.round(Math.abs((T.left+T.right)/2-(L.left+L.right)/2)*10)/10}; });
+      C.ok(war&&war.shown&&/^War in \d+:\d\d$/.test(war.txt)&&war.aboveRow&&war.rowAboveName&&war.centre<=2,S.tag+' a war countdown sits above the [banner][Lv] row, which stays above the name',war);
+      if(k==='phone'){   /* close-ups: the shielded and the burning castle with the new row */
+        for(const [n,tag] of [['Cinderhelm','shielded'],['Brightfang','burning']]){
+          const clip=await pg.evaluate(n=>{ const el=[...document.querySelectorAll('#wzoneInner .wnode.city')].find(e=>e._wmCity&&e._wmCity.name===n); if(!el) return null;
+            const rs=[el.querySelector('img.castle-spr'),el.querySelector('.wmCastleFireClip'),el.querySelector('.wmPeaceDome'),el.querySelector('.wlab'),el.querySelector('.wmAbove')].filter(Boolean).map(e=>e.getBoundingClientRect()).filter(r=>r.width>0);
+            const x=Math.max(0,Math.min(...rs.map(r=>r.left))-14), y=Math.max(0,Math.min(...rs.map(r=>r.top))-10), r=Math.min(innerWidth,Math.max(...rs.map(r=>r.right))+14), b=Math.min(innerHeight,Math.max(...rs.map(r=>r.bottom))+10);
+            return {x,y,width:r-x,height:b-y}; },n);
+          if(!clip){ C.ok(false,S.tag+' close-up of '+n+' (castle on screen)'); continue; }
+          const cb=await pg.screenshot({type:'png',clip,scale:'device',timeout:30000});
+          console.log('SHOT64 '+TEST.replace(/\.js$/,'')+'/wm-guild-banner-1513-'+tag+'.png '+cb.toString('base64')); } }
       // tapping a guild castle still opens its menu
       const tapped=await pg.evaluate(()=>{ const el=[...document.querySelectorAll('#wzoneInner .wnode.city')].find(e=>e._wmCity&&e._wmCity.name==='Ashenvalor'); if(!el) return null;
         el.click(); return !!(typeof cityMenuEl!=='undefined'&&cityMenuEl&&cityMenuEl.isConnected); });
