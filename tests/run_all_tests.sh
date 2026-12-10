@@ -817,6 +817,7 @@ node tests/test_bot_castles_off_1508.js || FAILED=1
 node tests/test_castle_loot_text_1508.js || FAILED=1
 node tests/test_guild_contrib_1508.js || FAILED=1
 node tests/test_guild_panel_fast_1517.js || FAILED=1
+node tests/test_tech_sum_1518.js || FAILED=1
 node tests/test_war_shrine_1509.js || FAILED=1
 node tests/test_shrine_world_1509.js || FAILED=1
 node tests/test_shrine_fight_1509.js || FAILED=1
