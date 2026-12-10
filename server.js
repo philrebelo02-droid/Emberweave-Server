@@ -2164,7 +2164,15 @@ const TECH_GROWTH_SRV=1.04;
 const ACAD_TRACKS=['academy','atk','hp','ap','heal','armor','mr','crit','critres'];   /* Academy v2 (11 Oct): 'def' removed, 'heal' added */
 const ACADEMY_UNLOCK_LEVEL=20;   /* v988: = client ACADEMY_UNLOCK_LEVEL (test_durable_wall checks they match) */
 function techGainSrv(k,lvl){ return (TECH_BASE_SRV[k]!=null?TECH_BASE_SRV[k]:0.1)*Math.pow(TECH_GROWTH_SRV,lvl||0); }
-function techTotalSrv(A,k){ const lvl=(A&&A.lv&&A.lv[k])|0; let v=0; for(let i=0;i<lvl;i++) v+=techGainSrv(k,i); return v; }
+/* v1518: the 10 Dec 2,000-player profile spent 47% of the game thread re-adding the same research levels on every hero card power.
+   The running total per track is kept once (TECH_CUM_SRV[k][n] = sum of levels 0..n-1, added in the same order as before, so every
+   number is bit-identical); TECH_BASE_SRV / TECH_GROWTH_SRV are constants. test_tech_sum_1518 checks every track, levels 0..400. */
+const TECH_CUM_SRV=Object.create(null);
+function techTotalSrv(A,k){ const lvl=(A&&A.lv&&A.lv[k])|0; if(lvl<=0) return 0; if(lvl>4096) return techTotalSrvSlow(A,k);   /* a corrupt level never grows the table */
+  let c=TECH_CUM_SRV[k]; if(!c) c=TECH_CUM_SRV[k]=[0];
+  while(c.length<=lvl){ const i=c.length-1; c.push(c[i]+techGainSrv(k,i)); }
+  return c[lvl]; }
+function techTotalSrvSlow(A,k){ const lvl=(A&&A.lv&&A.lv[k])|0; let v=0; for(let i=0;i<lvl;i++) v+=techGainSrv(k,i); return v; }   /* v1518: the old loop, kept for the test */
 function techFlatSrv(A,k,pct=100){ return Math.round(Math.round(techTotalSrv(A,k))*pct/100); }   /* v1099: whole points, rounded per track like the client's techFlat */
 function learnDurSrv(lvl,acadLvl){ return Math.round((120+lvl*lvl*45)*1000*(1-Math.min(0.6,(acadLvl|0)*0.02))); }
 const RES_NAMES={iron:'Emberite',crystal:'Voidglass',silver:'Starsilver',coal:'Cinderwood'};   // Phil 3 Oct 2026 "Set a is good": player-facing names; keys unchanged
