@@ -1044,7 +1044,8 @@
   .wnode .wlab{position:absolute;left:50%;top:100%;transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0;white-space:nowrap;text-align:center;pointer-events:none;line-height:1.15;}
   .wnode .wlab .nl{margin-top:1px;}
   /* v1513 (Phil 9 Dec 19:3x: "remove the level, remove the "you". Reduce the size of the names slightly and put the banner next to the names"):
-     a PLAYER castle's label is one row [guild banner][Name] in the name's old spot, the name ~12% smaller; NPC castles keep name + level.
+     every castle's label is one row in the name's old spot, the name ~12% smaller: [guild banner][Name] for a player, the name alone for an NPC
+     castle (20:4x: "I said remove the levels"); mines and cities keep their labels.
      The banner is 1.3x the name's text height and its -1.5px margins keep the row as tall as the text, so the name does not move down. */
   .wnode.city .wlab{z-index:5;}   /* the label draws over the peace dome and the castle fire */
   #wzoneInner .wnode.city .wlab .wmPName{display:flex;align-items:center;justify-content:center;gap:2px;font-size:8.8px;}
@@ -31315,9 +31316,7 @@ function drawMapDetails(inner){ if(!inner)return;
   cities.forEach((c)=>{ const el=document.createElement('div'); el.className='wnode city'+(c.ally?' ally':''); el.style.left=pieceX(c.x)+'%'; el.style.top=pieceY(c.y)+'%';
     const cImg = (c.real && typeof c.academy==='number') ? castleImgAcad(c.academy) : npcCastle;   // v1099: a real player's castle shows their own Academy tier
     const ic = cImg ? `<img class="castle-spr" src="${cImg}" alt="" draggable="false">` : `<div class="ic">🏰</div>`;
-    el.innerHTML=c.real
-      ? `${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName wmPName" style="color:${cityNameColor(c)};font-weight:800">${wmGuildBanner(c.guildBanner,c.guildId)}<span>${escapeHTML(c.name||'')}</span></div></div>`   /* v1513 (Phil 9 Dec 19:3x): a player castle - [banner][Name], no level line (the level stays in the tap menu + screen-reader text) */
-      : `${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName" style="color:${cityNameColor(c)};font-weight:800">${escapeHTML(c.name||'')}</div><div class="nl" style="color:#ffd45e;font-size:9px">${t('wover.lv',{n:c.level||1})}</div></div>`;   /* NPC castles: name, level under it (v1510 Phil 8 Dec) */
+    el.innerHTML=`${ic}<div class="wlab"><div class="nl wmWarT" hidden></div><div class="nl wmName wmPName" style="color:${cityNameColor(c)};font-weight:800">${c.real?wmGuildBanner(c.guildBanner,c.guildId):''}<span>${escapeHTML(c.name||'')}</span></div></div>`;   /* v1513 (Phil 9 Dec 19:3x / 20:4x: "I said remove the levels"): EVERY castle - [guild banner][Name] for a player, just the name for an NPC castle; no level line (the level stays in the tap menu + screen-reader text) */
     el._wmCity=c; wmWarLabel(el);
     worldMapTarget(el,c.name+' · '+t('wover.lv',{n:c.level||1}));
     el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode)return; openCityMenu(c,document.activeElement===el?el:null); };

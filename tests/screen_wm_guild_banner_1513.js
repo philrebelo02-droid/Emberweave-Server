@@ -88,8 +88,12 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
             sharp:ban?getComputedStyle(ban).filter==='none'&&!/blur/.test(getComputedStyle(lab).filter||''):null}; };
         const others=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&/^screens-1513-gb/.test(e._wmCity.id)).map(e=>one(e,e._wmCity.name));
         const me=document.querySelector('#wzoneInner .wnode.city.me');
-        const npc=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&!e._wmCity.real).slice(0,3).map(e=>({n:e._wmCity.name,t:e.querySelector('.wlab').innerText.trim()}));
-        return {zoom, nolab:inner.classList.contains('wm-nolab'), lab:getComputedStyle(inner).getPropertyValue('--wm-lab'), others, me:me?one(me,'(you)'):null, npc}; });
+        const npc=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&!e._wmCity.real&&!e.classList.contains('me')).map(e=>{ const lab=e.querySelector(':scope > .wlab'), row=lab&&lab.querySelector('.wmPName'), r=e.getBoundingClientRect(), R=row?row.getBoundingClientRect():null;
+          return {n:e._wmCity.name, t:lab?lab.innerText.trim():'', font:row?getComputedStyle(row).fontSize:'', icon:!!(lab&&lab.querySelector('svg,img')), aria:e.getAttribute('aria-label')||'',
+            at:R?Math.round(Math.abs(R.top-((r.top+r.bottom)/2+sqPx/2))*10)/10:null, onScreen:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; }).filter(x=>x.onScreen);
+        const mines=[...document.querySelectorAll('#wzoneInner .wnode.mine')].map(e=>{ const r=e.getBoundingClientRect(), lab=e.querySelector(':scope > .wlab'); return {t:lab?lab.innerText.trim():'', on:r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight}; }).filter(m=>m.on&&m.t);
+        const anyLv=[...document.querySelectorAll('#wzoneInner .wnode.city > .wlab')].map(l=>l.innerText).filter(t=>/Lv \d+/.test(t));
+        return {zoom, nolab:inner.classList.contains('wm-nolab'), lab:getComputedStyle(inner).getPropertyValue('--wm-lab'), others, me:me?one(me,'(you)'):null, npc, mines, anyLv}; });
       C.ok(!v.nolab,S.tag+' the castle labels show at this zoom',{zoom:v.zoom,lab:v.lab});
       const want=n=>CASTLES.find(c=>c[0]===n)[1];
       const guilded=v.others.filter(o=>want(o.name)), guildless=v.others.filter(o=>!want(o.name)), all=v.others.concat(v.me?[v.me]:[]);
@@ -101,7 +105,10 @@ async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H
       C.ok(guilded.every(o=>o.gap!==null&&o.gap>=0&&o.gap<=4&&o.dy<=1.5),S.tag+' the banner is LEFT of the name on the same row, vertically centred on it',guilded.map(o=>({n:o.name,gap:o.gap,dy:o.dy})));
       C.ok(guilded.every(o=>o.tH>0&&o.bH/o.tH>=1.15&&o.bH/o.tH<=1.45&&o.bH>=12),S.tag+' the banner is about 1.3x the name\'s text height',guilded.map(o=>({n:o.name,banner:o.bH,text:o.tH,x:o.tH?Math.round(o.bH/o.tH*100)/100:0})));
       C.ok(all.every(o=>o.rowFirst&&o.nameAt!==null&&o.nameAt<=2.5&&o.tH>0&&o.rowH<=o.tH+0.6),S.tag+' the name row is in the name\'s old spot (top at the castle square\'s bottom edge) and the banner does not make it taller',all.map(o=>({n:o.name,off:o.nameAt,row:o.rowH,text:o.tH})));
-      C.ok(v.npc.length===0||v.npc.every(n=>/Lv \d+$/.test(n.t)),S.tag+' NPC castles keep their name + level lines',v.npc);
+      /* Phil 20:4x: "I said remove the levels" - no level under ANY castle, NPC castles included; mines keep theirs */
+      C.ok(v.anyLv.length===0,S.tag+' no "Lv N" under any castle on the map (players and NPC castles)',v.anyLv.slice(0,5));
+      C.ok(v.npc.length>=1&&v.npc.every(n=>n.t===n.n&&!n.icon&&n.font==='8.8px'&&n.at!==null&&n.at<=2.5&&/Lv \d+$/.test(n.aria)),S.tag+' NPC castles show just the name, 8.8 px, in the same spot, no banner; their level stays in the screen-reader text',v.npc.slice(0,4));
+      C.ok(v.mines.length>=1&&v.mines.every(m=>/Lv \d+/.test(m.t)),S.tag+' mines keep their name + level labels',v.mines.slice(0,4));
       C.ok(all.every(o=>/rgb\(0, 0, 0\)/.test(o.shadow)&&+o.labZ>=3),S.tag+' the row keeps the black text outline and draws over the castle art, dome and fire',all.map(o=>({n:o.name,z:o.labZ})));
       /* the uploaded picture: fetched ONCE for all of Ashfang's castles, then drawn in every one of their banners */
       await pg.waitForFunction(()=>{ const sp=[...document.querySelectorAll('#wzoneInner .wnode.city')].filter(e=>e._wmCity&&e._wmCity.guildBanner&&e._wmCity.guildBanner.imgV).map(e=>e.querySelector('.wmGBan'));
