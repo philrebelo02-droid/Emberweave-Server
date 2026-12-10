@@ -222,8 +222,9 @@ async function clientChecks(info) {
     ok(Math.abs(sizes[0].ship - sizes[1].ship) < 0.05 && Math.abs(sizes[0].dash - sizes[1].dash) < 0.05, 'the proportions hold across zoom');
     // a mine being gathered stays drawn with its timer; a depleted one is removed
     const mine = await page.evaluate(async () => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); await new Promise(r => setTimeout(r, 400)); await worldMineFieldCache().sync(true);
-      const inner = document.getElementById('wzoneInner'); const n = worldMines().find(m => mineAvailable(m)); if (!n) return { none: true };
+      let inner = document.getElementById('wzoneInner'); const n = worldMines().find(m => mineAvailable(m)); if (!n) return { none: true };
       mapZoomCloseAt(n.x, n.y); worldZoomTo(worldZoomBounds(document.getElementById('wzone')).max); await new Promise(r => setTimeout(r, 400));
+      inner = document.getElementById('wzoneInner');   /* 9 Dec (MINE GATHER TIMER TEST REVIEW 09DEC2026): the zoom above streams tiles and renderWorldMap replaces #wzoneInner, so re-grab the live element before the march is pushed - a stale reference made this check fail while the live map drew the timer */
       const now = Date.now(); G.marches.push({ id: 'mnTest', dir: 'out', ctype: 'mine', mineId: n.id, res: n.res, mineLevel: n.level, tName: 'x', fx: n.x, fy: n.y, heroes: [], depart: now - 60000, reachAt: now - 30000, arrive: now + 600000, home: now + 630000, out: 30000, resolved: false });
       mineClaimedSet().push(n.id); paintWorldMineField(inner); drawMarches();
       const el = inner.querySelector('.wnode.mine[data-mine-id="' + n.id + '"]'), timer = inner.querySelector('#marchVeh .marchTimer.mining');
