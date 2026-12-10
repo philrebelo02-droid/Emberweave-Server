@@ -98,7 +98,7 @@ const child = mode => new Promise(resolve => { const c = cp.spawn(process.execPa
     ok(r.code === 0 && +mm[2] === 0 && +mm[1] > 0, m.slice(2) + ' part: ' + (mm[1] || 0) + ' passed, ' + (mm[2] || '?') + ' failed'); }
 
   console.log('== 3. undelivered war reports: 200 kept ==');
-  { ok(/const PVP_MAIL_KEEP=200;/.test(SRC) && !/pvpMail\.slice\(-20\)/.test(SRC) && (SRC.match(/pvpMail\.slice\(-PVP_MAIL_KEEP\)/g) || []).length === 12, 'every war-mail queue keeps PVP_MAIL_KEEP (200), no slice(-20) left');
+  { ok(/const PVP_MAIL_KEEP=200;/.test(SRC) && !/pvpMail\.slice\(-20\)/.test(SRC) && (SRC.match(/pvpMail\.slice\(-PVP_MAIL_KEEP\)/g) || []).length === 11,   /* v1514+v1513: the siege's two garrison-report pushes (held / lost) are one in siegeLineChain; the turned-away defend-full mail adds its trim back */ 'every war-mail queue keeps PVP_MAIL_KEEP (200), no slice(-20) left');
     const d = await guest('war-def'); const u = S.DB.users[d.id]; u.pvpMail = [];
     for (let i = 0; i < 23; i++) { u.pvpMail.push({ id: 'w' + i, kind: 'war-declared', from: 'A' + i, t: Date.now() + i }); if (u.pvpMail.length > S.PVP_MAIL_KEEP) u.pvpMail = u.pvpMail.slice(-S.PVP_MAIL_KEEP); }
     const r = await call('/api/pvp/reports', null, d.T);
@@ -120,7 +120,7 @@ const child = mode => new Promise(resolve => { const c = cp.spawn(process.execPa
     if (typeof S.feedbackDesyncSignal === 'function') S.feedbackDesyncSignal(u, 'campaign-replay', 'Replay disagreement ...', 'battle integrity');
     const f = (S.worldPlanningDB().feedback || [])[0] || {};
     ok(f.kind === 'desync' && f.signal === 'campaign-replay', 'filed as kind "desync" (' + f.kind + ')');
-    for (const [sig, re] of [['campaign-replay', /feedbackDesyncSignal\(u,'campaign-replay',/], ['province-replay', /feedbackDesyncSignal\(me,'province-replay:'/], ['siege-replay', /feedbackDesyncSignal\(me,flag\.signal,flag\.detail,'battle integrity'\)/]])
+    for (const [sig, re] of [['campaign-replay', /feedbackDesyncSignal\(u,'campaign-replay',/], ['province-replay', /feedbackDesyncSignal\(me,'province-replay:'/]])   /* v1514: siege-replay is gone - the server fights the siege itself, so there is no player result to disagree with */
       ok(re.test(SRC), sig + ': filed through feedbackDesyncSignal');
     ok(!/'(Province|Siege) replay mismatch/.test(SRC), 'no "replay mismatch" wording left for province / siege');
     const well = fs.readFileSync(path.join(root, 'server', 'starless-well.js'), 'utf8');

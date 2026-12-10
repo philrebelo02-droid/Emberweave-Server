@@ -314,6 +314,7 @@
 "march.attacked_at":"{a} hat {b} um {t} angegriffen.",
 "siege.garrison_held_body":"Die Garnison deiner Gilde hat gehalten.",
 "siege.garrison_broke_body":"Die Belagerung hat die Garnison gebrochen; deine stationierten Helden marschieren heim.",
+"siege.garrison_beaten_body":"Die Belagerung hat die Garnison gebrochen; deine stationierten Helden wurden heimgeschickt.",
 "march.defenders_fought":"Deine Verteidiger haben bei {name} gekämpft",
 "march.def_lost":"Deine stationierten Helden konnten die Mauer nicht halten. Wunden bleiben, bis sie in der {hut} geheilt werden.",
 "march.def_helped":"Deine stationierten Helden haben geholfen, die Mauer zu halten. Wunden bleiben, bis sie in der {hut} geheilt werden.",

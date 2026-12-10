@@ -74,7 +74,11 @@ function moduleChecks() {
   for (const s of all) { const [x, y] = s.cells[0]; if (SG.atCell(x, y) !== s) throw Error('atCell ' + s.id); }
   ok(true, 'every site square maps back to its site');
   const t = SG.byId('tree'); ok(t && t.cells.length === RLM.META.tree.coreCells ** 2 && Math.abs(t.x - RLM.META.tree.cx * RLM.GEO.CELL) < 1e-9, 'the World Tree site is its core (META.tree.coreCells squared: 10 x 10 on the 600 grid), centred on the trunk');
-  const c = SG.byId('city-durrakh'); ok(c && c.guardLevel === 10 && SG.byId('city-hollin').guardLevel === 2 && SG.byId('oasis-nw').guardLevel === 1, 'guards scale with size (Durrakh 10, Hollin 2, an oasis 1)');
+  /* 9 Dec: the levels follow the realm's site squares (the realm was redrawn after v1235, so the old 10 / 2 numbers are gone) - checked as a rule:
+     the biggest city has the highest guard level, the smallest city the lowest, an oasis is 1 */
+  const c = SG.byId('city-durrakh'), cities = SG.sites().filter(s => s.kind === 'city'), big = cities.reduce((a, b) => b.squares > a.squares ? b : a), small = cities.reduce((a, b) => b.squares < a.squares ? b : a);
+  ok(cities.every(s => s.guardLevel === Math.max(...cities.filter(x => x.squares <= s.squares).map(x => x.guardLevel))) && big.guardLevel === Math.max(...cities.map(s => s.guardLevel)) && small.guardLevel === Math.min(...cities.map(s => s.guardLevel)) && big.guardLevel > small.guardLevel && SG.byId('oasis-nw').guardLevel === 1,
+    'guards scale with size (' + big.name + ' ' + big.guardLevel + ', ' + small.name + ' ' + small.guardLevel + ', an oasis 1)');
   ok(SG.RANGE_SQUARES === 20 && SG.PROTECT_MS === 12 * 3600000 && SG.protectionMs(c) === SG.PROTECT_MS && SG.protectionMs(t) === 3600000, '20 squares, 12 h for cities, 1 h for event sites');
   const s = SG.byId('oasis-nw'), near = { x: s.x, y: s.y + 0.5 }, now = Date.now(), held = { type: 'player', id: 'u1', name: 'A', protectedUntil: now + 600000 };
   // v1237: every attacker below is in a guild (a guild-less player is refused first - test_city_garrison_1237)
@@ -119,14 +123,15 @@ async function serverChecks() {
     const fight = host.auto(JSON.parse(JSON.stringify(r.body.snaps)), JSON.parse(JSON.stringify(r.body.foe)), r.body.seed >>> 0);
     out.honestWon = fight.won;
     const bad = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r0', won: true, digest: 'nope' }, p1.token, p1.ip);
-    ok(bad.body.ok === false && bad.body.unverified === true, 'an incomplete result is refused and nothing is spent');
+    /* v1514 ARRIVAL ORDER: the server fights the siege at its turn; whatever the client sends, the call reads the server's result */
+    ok(bad.body.ok === true && bad.body.serverFought === true && bad.body.won === fight.won && bad.body.replay && bad.body.replay.seed === (r.body.seed >>> 0), 'v1514: the server fought it - the same fight the browser would play (won ' + fight.won + '); a client claim changes nothing');
     // report a WIN (if the honest fight lost, the claim is a flag - never a verdict - and the win still stands)
     const dig = JSON.parse(fight.digest); dig.won = true;
     const claimDigest = fight.won ? fight.digest : JSON.stringify(dig);
     const build = host.buildVersion;   // v1391: the page sends its BUILD_ID; this is the current build's fight
     const win = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r1', won: true, digest: claimDigest, build }, p1.token, p1.ip);
     ok(win.body.ok === true && win.body.won === true && win.body.seized === true && win.body.holder && win.body.holder.name === 'Ember Hold' && win.body.holder.type === 'guild' && win.body.garrisoned === true, 'the reported win seizes ' + site.name + ' for the guild and the line stays (v1237)');
-    ok(win.body.digestMatch === fight.won && win.body.replayIncident === !fight.won, 'replay: honest win matches (' + fight.won + '); a mismatch is a flag only');
+    ok(JSON.stringify(win.body) === JSON.stringify(bad.body), 'v1514: every resolve call reads the one server result');
     const w2 = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r1', won: true, digest: claimDigest, build }, p1.token, p1.ip);
     const w3 = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r2', won: false, digest: JSON.stringify({ ...dig, won: false }), build }, p1.token, p1.ip);
     ok(JSON.stringify(w2.body) === JSON.stringify(win.body) && w3.body.won === true && w3.body.seized === true, 'idempotent: the same or a new request id gets the same receipt (cannot flip or pay twice)');
@@ -136,7 +141,11 @@ async function serverChecks() {
     const before = (await S.req('GET', '/api/world/sieges', null, p2.token, p2.ip)).body;
     const target2 = pick2.site; out.target2 = target2.id;
     {
-      const s2 = await S.req('POST', '/api/world/siege/start', { siteId: target2.id, heroIds: p2.keys, requestId: 'p2s' }, p2.token, p2.ip); assert.ok(s2.body.ok, JSON.stringify(s2.body).slice(0, 200)); await sleep(1700);
+      const s2 = await S.req('POST', '/api/world/siege/start', { siteId: target2.id, heroIds: p2.keys, requestId: 'p2s' }, p2.token, p2.ip); assert.ok(s2.body.ok, JSON.stringify(s2.body).slice(0, 200));
+      { /* v1514: the server's fight is the verdict - this army is made to lose (1 HP each) so the loss path is what is tested */
+        await S.stop(); const w = JSON.parse(fs.readFileSync(S.db, 'utf8')), m = w.users[p2.id].worldCityMarches.find(x => x.id === s2.body.marchId);
+        for (const s of m.snaps) { s.hp = 1; s.worldEntryHpCap = 1; } fs.writeFileSync(S.db, JSON.stringify(w)); await S.start(adm.body.profile.id); }
+      await sleep(1700);
       const f2 = host.auto(JSON.parse(JSON.stringify(s2.body.snaps)), JSON.parse(JSON.stringify(s2.body.foe)), s2.body.seed >>> 0), d2 = JSON.parse(f2.digest); d2.won = false;
       const loss = await S.req('POST', '/api/world/siege/resolve', { marchId: s2.body.marchId, requestId: 'p2r', won: false, digest: JSON.stringify(d2), build }, p2.token, p2.ip);
       const after = (await S.req('GET', '/api/world/sieges', null, p2.token, p2.ip)).body;
@@ -192,8 +201,8 @@ async function clientChecks(info) {
     ok(gate[0].dist === 19 && gate[0].dis === false && gate[1].dist === 21 && gate[1].dis === true && /21 squares/.test(gate[1].why), 'client gate: 19 squares Attack enabled, 21 disabled with the reason (' + JSON.stringify(gate) + ')');
     await page.evaluate(() => { G.castleX = null; G.castleY = null; }); await page.evaluate(() => siegeRefresh());
     const banner = await page.evaluate(id => { const b = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"]'); return b && { name: b.title, g: b.querySelector('.wmGarrison').textContent, shown: b.textContent }; }, siteId);
-    ok(banner && banner.name === 'Ember Hold' && banner.g === '1/8' && banner.shown === '1/8', 'the holder banner is on the map with the garrison count: ' + JSON.stringify(banner));
-    // march ship + trail in proportion to a castle, at two zooms
+    ok(banner && banner.name === 'Ember Hold' && banner.g === '1/8' && /^1\/8( Protection · \d+h \d+m)?$/.test(banner.shown.trim()),   /* since 1 Dec a taken city also shows its 12 h protection bubble */ 'the holder banner is on the map with the garrison count: ' + JSON.stringify(banner));
+    // march ship + trail in proportion to a castle, at two zooms (the ship against one grid square - since the 1 Dec castle art the sprite is not exactly a square)
     const sizes = [];
     for (const zf of ['close', 'max']) {
       sizes.push(await page.evaluate(zf => { const c = myCastlePos(); mapZoomCloseAt(c.x, c.y); const z = document.getElementById('wzone'); worldZoomTo(worldZoomBounds(z).max - (zf === 'max' ? 0 : 2 * WM_ZOOM_STEP));
@@ -206,7 +215,7 @@ async function clientChecks(info) {
         const centerX = art.left + art.width / 2, centerY = art.top + art.height / 2;
         const offPath = Math.abs((centerX - a.x) * dy - (centerY - a.y) * dx) / Math.hypot(dx, dy);
         G.marches = G.marches.filter(m => m.id !== 'szTest'); drawMarches();
-        return { zoom: worldZoom, shipSize: MARCH_SHIP.size, ship: ship.width / castle.width, dash: (da[0] + w) * pctPx / castle.width, thick: w * pctPx / castle.width, gap: (da[1] - w) * pctPx / castle.width, timerH: timer.height, gapBelow: timer.top - ship.bottom, offPath, castle: castle.width }; }, zf));
+        return { zoom: worldZoom, shipSize: MARCH_SHIP.size, ship: ship.width / (WORLD_W / GRID_COLS * worldZoom), dash: (da[0] + w) * pctPx / castle.width, thick: w * pctPx / castle.width, gap: (da[1] - w) * pctPx / castle.width, timerH: timer.height, gapBelow: timer.top - ship.bottom, offPath, castle: castle.width }; }, zf));
       await page.waitForTimeout(300); }
     for (const s of sizes) ok(Math.abs(s.ship - s.shipSize) <= 0.05 && s.shipSize === 0.9 && s.dash >= 0.25 && s.dash <= 0.5 && s.thick >= 0.08 && s.thick <= 0.16 && s.gap >= 0.25 && s.gap <= 0.5 && s.timerH >= 9 && s.timerH <= 22 && s.gapBelow >= 4 && s.gapBelow <= 9 && s.offPath <= 1,
       'zoom ' + s.zoom.toFixed(2) + ': ship ' + s.ship.toFixed(3) + ' castle (v1249: 0.9 squares), dash ' + s.dash.toFixed(2) + ' x ' + s.thick.toFixed(2) + ', gap ' + s.gap.toFixed(2) + ', timer ' + s.timerH.toFixed(1) + ' px (castle ' + s.castle.toFixed(1) + ' px)');
@@ -241,7 +250,7 @@ async function clientChecks(info) {
     const local = await page2.evaluate(() => (G.marches || []).filter(m => m.ctype === 'siege').map(m => ({ fx: m.fx, fy: m.fy, sid: m.serverCityId, has: !!(m.siege && m.siege.snaps) })));
     ok(local.length === 1 && Math.abs(local[0].fx - t2.x) < 1e-9 && Math.abs(local[0].fy - t2.y) < 1e-9 && local[0].sid && local[0].has, 'the client march heads for the centre of ' + t2.name + ' with the frozen fight');
     const rr = await (await resolved).json();
-    ok(rr.ok === true && rr.digestMatch === true && rr.replayIncident === false, 'the fight the browser played replays to the same end on the server (won ' + rr.won + ', no flag)');
+    ok(rr.ok === true && rr.serverFought === true && rr.replay, 'v1514: the browser reads the fight the server ran (won ' + rr.won + ') and keeps its replay');
     await page2.waitForTimeout(800);
     const mail = await page2.evaluate(name => ((G.mail && G.mail.war) || []).some(m => m && m.battle && String(m.subj || '').includes(name)), t2.name);
     ok(mail, 'the result is in War mail with its replay');

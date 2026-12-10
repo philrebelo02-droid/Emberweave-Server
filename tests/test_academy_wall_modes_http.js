@@ -103,15 +103,14 @@ const funded=async data=>{await stop();const disk=JSON.parse(fs.readFileSync(dbF
   assert.equal(wrong.data.ok,false,'cannot prepare another player\'s march');
   await funded(db=>{db.users[a.id].wallDur={pct:70,t:Date.now()+3600000};});
   await delay(Math.max(0,m.arriveAt-Date.now()+25));
+  /* v1514 ARRIVAL ORDER: the server fights the siege at its turn (fight-time durability); prepare / resolve read that result */
   const {data:f}=await req('/api/world/siege/prepare',a,{marchId:m.marchId,requestId:'prep'});
-  assert(f.ok,JSON.stringify(f).slice(0,220));assert.equal(hero(f.snaps).maxHp,camp[1]);
+  assert(f.ok&&f.receipt&&f.receipt.replay,JSON.stringify(f).slice(0,220));assert.equal(hero(f.receipt.replay.snaps).maxHp,camp[1]);
   const {data:retry}=await req('/api/world/siege/prepare',a,{marchId:m.marchId,requestId:'prep-retry'});
-  assert.deepEqual(retry,f,'retry freezes exact same input even with a different request id');
-  const battle=host.auto(f.snaps,f.foe,f.seed>>>0);
-  const {data:done}=await req('/api/world/siege/resolve',a,{marchId:m.marchId,requestId:'resolve',
-    won:battle.won,digest:battle.digest,build:host.buildVersion});
-  assert(done.ok&&done.digestMatch,JSON.stringify(done).slice(0,240));
-  const {data:reopen}=await req('/api/world/siege/prepare',a,{marchId:m.marchId,requestId:'reopen'});
-  assert.equal(reopen.receipt.digestMatch,true);
-  console.log('World siege prepares its fight-time durability after restart and the exact result replays');
+  assert.deepEqual(retry,f,'a retry (another request id) reads the exact same result');
+  const rp=f.receipt.replay, battle=host.auto(rp.snaps,rp.foe,rp.seed>>>0);
+  assert.equal(battle.won,rp.won,'the replay the client plays ends the way the server fought it');
+  const {data:done}=await req('/api/world/siege/resolve',a,{marchId:m.marchId,requestId:'resolve'});
+  assert.deepEqual(done,f.receipt,JSON.stringify(done).slice(0,240));
+  console.log('World siege is fought by the server at fight-time durability after restart and its replay replays');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(stop);

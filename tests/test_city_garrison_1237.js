@@ -168,7 +168,10 @@ async function run(clientChecks) {
     await S.stop();
     const disk = JSON.parse(fs.readFileSync(S.db, 'utf8')); const rec = disk.worldSieges && disk.worldSieges.sites[site.id];
     ok(rec && Array.isArray(rec.garrison) && rec.garrison.length === (clientChecks ? 7 : 8) && rec.id === gA.body.guild.id, 'the garrison lines are in the saved world file (' + (rec && rec.garrison.length) + ' lines)');
-    const before = rec.garrison.length; rec.protectedUntil = 0; fs.writeFileSync(S.db, JSON.stringify(disk));
+    const before = rec.garrison.length; rec.protectedUntil = 0;
+    /* v1514: the enemy army fights every line one by one and the server's fight is the verdict - the lines are left at 1 HP a hero so it breaks through */
+    for (const l of rec.garrison) for (const s of l.snaps || []) { s.hp = 1; s.worldEntryHpCap = 1; }
+    fs.writeFileSync(S.db, JSON.stringify(disk));
     await S.start(adm.body.profile.id);
     sv = await sieges(a1); row = (await marches(a1)).find(m => m.id === s1.body.marchId);
     ok(sv.sites[site.id].lines === before && sv.sites[site.id].protectedUntil === 0 && row && row.phase === 'stationed', 'after a restart: ' + before + '/8 and the first line still stationed');
@@ -186,7 +189,8 @@ async function run(clientChecks) {
     ok(wE.body.ok && wE.body.seized && wE.body.holder.name === 'Grey Banner' && wE.body.sentHome === before && wE.body.garrisoned && wE.body.lines === 1, 'the win takes ' + site.name + ' for Grey Banner, sends ' + wE.body.sentHome + ' old lines home and stations the attacker (1/8)');
     const [mA1, mA2] = await Promise.all([marches(a1), marches(a2)]);   // read at once: the fixture's way home is 1.5 s
     const homeA1 = mA1.find(m => m.id === s1.body.marchId), homeA2 = mA2.filter(m => lines.some(l => l.id === m.id));
-    ok(homeA1 && homeA1.phase === 'returning' && homeA1.homeAt < Date.now() + 600000 && homeA2.length === 2 && homeA2.every(m => m.phase === 'returning'), 'the old garrison owners\' marches turn for home (their own accounts)');
+    const inGarrison = new Set(rec.garrison.map(l => l.marchId));   // the lines that stood in the city when the siege landed (a line Returned earlier still walks)
+    ok([...mA1, ...mA2].filter(m => inGarrison.has(m.id)).every(m => m.homeAt <= Date.now()), 'v1514: every beaten line is home at once - no walk (their own accounts)');
     await sleep(1700);   // the old lines reach home
     sv = await sieges(a1); ok(sv.sites[site.id].name === 'Grey Banner' && sv.sites[site.id].lines === 1 && !sv.sites[site.id].garrison && sv.armies.out === 0, 'Iron Vow sees Grey Banner 1/8; its armies are home and free (' + sv.armies.out + ' out)');
     await S.stop(); await S.start(adm.body.profile.id);
@@ -214,7 +218,8 @@ function clientRunner(browser) {
       // your guild's site, full
       const pa = await open(a1);
       const banner = await pa.evaluate(id => { const b = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"]'); return b && { name: b.title, g: b.querySelector('.wmGarrison').textContent, shown: b.textContent }; }, site.id);
-      ok(banner && banner.name === 'Iron Vow' && banner.g === '8/8' && banner.shown === '8/8', 'map: the holder banner reads Iron Vow 8/8 (' + JSON.stringify(banner) + ')');
+      /* v1248 (Phil 1 Nov "Just put 1/8"): the map shows N/8, the guild's name is the banner's title; since 1 Dec a freshly taken city also shows its 12 h protection bubble */
+      ok(banner && banner.name === 'Iron Vow' && banner.g === '8/8' && /^8\/8( Protection · \d+h \d+m)?$/.test(banner.shown.trim()), 'map: the holder banner reads Iron Vow 8/8 (' + JSON.stringify(banner) + ')');
       const cap = await pa.evaluate(() => { const id = EmberweaveWorldSiege.CAPITALS[0]; _siegeState.sites[id] = { type: 'guild', id: 'gx', name: 'Capital Test', lines: 3, cap: 10 }; drawSiegeHolders();
         const t = document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"] .wmGarrison').textContent; delete _siegeState.sites[id]; drawSiegeHolders(); return t; });
       ok(cap === '3/10', 'map: a capital reads N/10 (' + cap + ')');
@@ -243,7 +248,7 @@ function clientRunner(browser) {
       const drawn = await pa.evaluate(async id => { const s = EmberweaveWorldSiege.byId(id); await syncWorldMarches(true); mapZoomCloseAt(s.x, s.y); drawMarches();
         const st = worldMarchCache().state(), v = EmberweaveWorldMarchVisual.views(st.rows, Date.now(), G.marches || []).filter(x => x.phase === 'stationed');
         return { n: v.length, atSite: v.every(x => Math.abs(x.x - s.x) < 1e-6 && Math.abs(x.y - s.y) < 1e-6 && x.from.x === x.to.x), timers: [...document.querySelectorAll('#marchVeh .marchTimer')].map(t => t.textContent) }; }, site.id);
-      ok(drawn.n === 1 && drawn.atSite && drawn.timers.length >= 1 && drawn.timers.every(t => t === ''), 'map: the stationed line sits at the site centre with no return line or timer (' + JSON.stringify(drawn) + ')');
+      ok(drawn.n === 1 && drawn.atSite && drawn.timers.every(t => t === '')   /* the map now draws no timer at all for a stationed line (was an empty one) */, 'map: the stationed line sits at the site centre with no return line or timer (' + JSON.stringify(drawn) + ')');
       // an enemy site: Attack + Close
       const pb = await open(b1); pn = await panel(pb, site.id);
       const gb = await pb.evaluate(id => document.querySelector('.wmSiegeHolder[data-site-id="' + id + '"] .wmGarrison').textContent, site.id);

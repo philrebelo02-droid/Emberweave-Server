@@ -5396,13 +5396,13 @@ function _adoptUser(id,draft){ const live=DB.users[id];
   Object.assign(live,draft); DB.users[id]=live; }
 const DURABLE_USER_POLICIES=Object.freeze({
   'skyfall-season':{related:true,fields:['skyfallSeason','guilds']},
-  'world-rally':{related:true,fields:['worldRallies','worldSieges','feedback']},
+  'world-rally':{related:true,fields:['worldRallies','worldSieges','feedback','guilds']},   /* v1514: + guilds - an Embassy Group Attack changes the guilds in the same save */
   'quest-chain':{related:false,fields:['feedback','reports']},
   'world-location':{related:false,fields:null},'world-move':{related:false,fields:null},
   'world-mine':{related:false,fields:null},'world-city-recall':{related:false,fields:null},
   'world-war':{related:true,fields:null},
   'academy-read':{related:false,fields:null},'witch-read':{related:false,fields:null},   // 3 Oct release review: reads that pay Academy income
-  'world-city-settlement':{related:true,fields:['watch','feedback','reports','meta']},
+  'world-city-settlement':{related:true,fields:['watch','feedback','reports','meta','guilds']},   /* v1514: + guilds - an Embassy attack changes the guilds in the same save */
   'world-siege':{related:true,fields:['worldSieges']}   // v1235: a siege march / result; a seize writes the shared holder table. v1237: related = the garrison owners a won siege sends home
 });
 function durableCommit(user,key,fn,opts={}){
@@ -5565,6 +5565,265 @@ function _stageKeyed(live){
       return { value:read(k), writable:true, enumerable:true, configurable:true }; },
     defineProperty(t,k,d){ if(typeof k==='symbol') return false; put(k,d.value); return true; },
     getPrototypeOf(){ return Object.prototype; } }); }
+/* v1514: the castle attack planner (was the body of /api/pvp/attack) - run by arrivalSettle on the attacker's account at the march's turn */
+function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
+        const led=ensureLedger(me);acadCollect(ensureAcad(me));
+        const march=worldCityMarches(me).find(m=>m.id===marchId);
+        if(!march||march.kind==='defend'||march.kind==='siege'||march.kind==='garrison'||march.defId!==defId) return {ok:false,error:'No registered city march.'};
+        if(march.resolved) return march.receipt;
+        if(Date.now()<march.arriveAt)
+          return {ok:false,error:'The army has not reached the city.',arriveAt:march.arriveAt};
+        if(march.botTeam){
+          const host=simHost(),ids=march.heroIds;
+          if(!host||!Array.isArray(march.botTeam)||!march.botTeam.length||!ids?.length)
+            return {ok:false,error:'The battle could not be resolved.'};
+          if(!march.snaps?.some(s=>s.hp>0))
+            return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+          const seed=srvSeed('worldbot',me.id,march.id);
+          const fightSnaps=worldFightSnaps(march,me,host,Date.now());
+          const fight=host.auto(fightSnaps,march.botTeam,seed);
+          let digest;
+          try{digest=JSON.parse(fight.digest);}catch(e){return {ok:false,error:'The battle result was incomplete.'};}
+          if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won)
+            return {ok:false,error:'The battle result was incomplete.'};
+          const outcomes=fightSnaps.map(s=>{
+            const row=digest.u.find(u=>u[0]===s.key&&u[1]==='ally');
+            return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
+          });
+          const w=witchState(me,Date.now());
+          const injuries={attacker:WITCH.applyBattle(w.state,outcomes,ids),defender:[]};
+          const loot={gold:0,guildCoins:0};
+          if(fight.won){
+            const led=ensureLedger(me),dk=nyDayKey();
+            if(!led.earnDay||led.earnDay.k!==dk) led.earnDay={k:dk};
+            const guild=me.guildId&&DB.guilds?.[me.guildId];
+            const guildMul=guild?1+((guild.level||1)*0.04):1;
+            const rolled=200+(srvSeed('worldbot-loot',me.id,march.id)%400);
+            /* v1078 (scan 9 Oct #8): v1017 removed the dead 'march' EARN_RULES entries, but this loot still read them - every win on a bot
+               castle threw a TypeError, the march never resolved and the player never got the win. Same numbers as before v1017, held here
+               (not in EARN_RULES, so /api/tx/earn stays closed to 'march'). */
+            const WBL={gold:{max:1200,day:20000},guildCoins:{max:40,day:400}};
+            const gold=Math.min(WBL.gold.max,Math.round(rolled*guildMul));
+            const goldLeft=Math.max(0,WBL.gold.day-(led.earnDay['gold:march']|0));
+            const coinLeft=Math.max(0,WBL.guildCoins.day-(led.earnDay['guildCoins:march']|0));
+            loot.gold=Math.max(0,Math.min(gold,goldLeft,ECON_CAP.gold-led.gold));
+            loot.guildCoins=Math.max(0,Math.min(40,coinLeft,ECON_CAP.guildCoins-(led.guildCoins|0)));
+            if(loot.gold||loot.guildCoins){
+              if(loot.gold) creditGold(me,led,loot.gold,'world-bot-march');
+              led.guildCoins=(led.guildCoins|0)+loot.guildCoins;
+              led.earnDay['gold:march']=(led.earnDay['gold:march']|0)+loot.gold;
+              led.earnDay['guildCoins:march']=(led.earnDay['guildCoins:march']|0)+loot.guildCoins;
+            }
+          }
+          heroUsageNote(me,'citypvp',ids,fight.won);   // v1428: City PvP (bot castle)
+          const receipt={ok:true,won:fight.won,rounds:0,loot,injuries,
+            replay:{seed,snaps:fightSnaps,foe:march.botTeam,engine:host.buildVersion,durationSec:digest.t}};
+          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;
+          // ledTx flushes synchronously: include the settled receipt before its payout write.
+          if(loot.gold||loot.guildCoins)
+            ledTx(me,'world-bot-march',{gold:loot.gold,guildCoins:loot.guildCoins});
+          writeDB(); return receipt;
+        }
+        const d=DB.users[march.defId];
+        if(!d||d.id===me.id) return {ok:false,error:'No such city.'};
+        /* v1097 (sweep 9 Oct #11): a shield raised while the march travelled (or beginner peace) stops it ON ARRIVAL - shields were only checked at
+           the declaration and at the start. Settled like the capped receipt: no fight, no attack counted, no loot; both sides get a war mail line. */
+        if(castleShieldedAt(d,+march.arriveAt)){   /* v1514: judged at the landing ms */
+          const t=Date.now(), receipt={ok:true,won:false,shielded:true,rounds:0,loot:{gold:0},note:d.name+' raised a protection shield before your army arrived. It came home with nothing.'};
+          d.pvpMail=d.pvpMail||[]; d.pvpMail.push({id:uid(),kind:'shield-blocked',from:me.name,t,marchId:march.id}); if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
+          me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'attack-report',to:d.name,won:false,shielded:true,t,marchId:march.id,loot:{gold:0}}); if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
+          delete march.academy; march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
+        pvpDayOf(me);   /* v1092: keeps today's bought attacks (extra) */
+        /* v1016 (re-audit Guild #6): a march that arrives after today's 20 attacks are used is SETTLED with no fight and no loot - a refusal
+           (ok:false) is never committed, so it stayed open forever and counted against every later day's cap */
+        if(arrivalCapped(me,+march.arriveAt)){ const receipt={ok:true,won:false,capped:true,rounds:0,loot:{gold:0},note:'No city attacks left today - your army came home.'};
+          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt; writeDB(); return receipt; }
+        const ids=march.heroIds;
+        if(!ids.length) return {ok:false,error:'Pick your squad.'};
+        for(const k of ids){ if(!ownsHeroK(led,k)) return {ok:false,error:'You have not unlocked '+heroDisplayName(k)+'.'}; }
+        const mySnaps=ids.map(k=>snapshotHeroFromServer(me,k)).filter(Boolean);
+        const defRoster=(Array.isArray(d.wall)&&d.wall.length?d.wall:(Array.isArray(d.team)?d.team:[])).filter(Boolean).slice(0,5);
+        if(!mySnaps.length) return {ok:false,error:'Bad squad.'};
+        const battleAt=Date.now(), myWitch=witchState(me,battleAt), defWitch=d.isNpc?null:witchState(d,battleAt);
+        const defLedger=d.isNpc?null:ensureLedger(d), defKeys=d.isNpc?[]:rosterKeys(defRoster);
+        const defenderCanFight=k=>!!ownsHeroK(defLedger,k)&&(!defWitch||WITCH.health(defWitch.state,k)>0);
+        const defOwned=defKeys.filter(defenderCanFight);
+        // Old accounts can have a nonempty monster placeholder wall without owning any
+        // of those heroes. Defend with their starters. An owned wall whose heroes are all
+        // at 0% HP must remain undefended under Phil's fallen-hero rule.
+        if(!d.isNpc && !defOwned.length && !defKeys.some(k=>ownsHeroK(defLedger,k)))
+          defOwned.push(...STARTER_HEROES.filter(defenderCanFight));
+        /* v1097 (sweep #12): guild allies' stationed Defend squads - the castle's own standing heroes first, then the allies fill to five */
+        const garrison=[];
+        if(!d.isNpc&&d.guildId){ const taken=new Set(defOwned);
+          for(const oid of garrisonIds){ const o=DB.users[oid]; if(!o||o.guildId!==d.guildId) continue;
+            const ow=witchState(o,battleAt), ol=ensureLedger(o);
+            for(const gm of (o.worldCityMarches||[]).filter(x=>x&&x.kind==='defend'&&!x.resolved&&x.defId===d.id&&+x.arriveAt<=+march.arriveAt))   /* v1514: only squads that had arrived when the attack landed */
+              for(const k of (gm.heroIds||[])){ if(defOwned.length+garrison.length>=5||taken.has(k)) continue;
+                if(!ownsHeroK(ol,k)||(ow&&WITCH.health(ow.state,k)<=0)) continue;
+                taken.add(k); garrison.push({o,k,w:ow}); } } }
+        const defSnaps=(d.isNpc?defRoster.map(function(e){ return snapshotNpcHero(e); }):defOwned
+          .map(function(k){ return snapshotHeroFromServer(d,k); }).concat(garrison.map(g=>snapshotHeroFromServer(g.o,g.k)))).filter(Boolean);
+        // v328: an unresolvable defence must FAIL CLOSED. This used to leave won=true when the
+        // wall produced no snapshots (empty roster via sanitizeRoster, or any future shape change),
+        // handing the attacker capped gold + guild coins + hero XP with no battle ever simulated.
+        // Returned before me.pvpDay.n++ so a phantom fight costs the attacker no daily attack.
+        if(!defSnaps.length && d.isNpc) return {ok:false,error:'That city has no defenders.'};
+        const carry=(snaps,w)=>snaps.map(s=>({hp:w?WITCH.combatHp(w.state,s.key,s.maxHp):s.maxHp,energy:0}));
+        const myCarry=carry(mySnaps,myWitch), defCarry=carry(defSnaps,defWitch);
+        if(!march.snaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+        let won=false, rounds=0, log=[], injuries={attacker:[],defender:[]}, replay=null, shrineKills=null;
+        const seed=srvSeed('citypvp',me.id,march.rid||march.id);   /* v1514: the fight is tied to the march, not the request */
+        if(!defSnaps.length){
+          // Phil: a 0%-HP wall hero cannot fight. With no standing defenders the arriving
+          // attacker wins an undefended castle without fabricating combat or fresh wounds.
+          won=true;
+        }else if(!d.isNpc){
+          const host=simHost();
+          if(!host) return {ok:false,error:'City battle engine unavailable.'};
+          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})));
+          if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
+          let aSnaps,bSnaps;
+          try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }
+          catch(e){ return {ok:false,error:'City squads could not be resolved.'}; }
+          if(aSnaps.length!==ids.length||bSnaps.length!==defOwned.length+garrison.length)
+            return {ok:false,error:'City squads are incomplete.'};
+          const cap=(snaps,w)=>snaps.map(s=>{
+            const hp=w?WITCH.combatHp(w.state,s.key,s.maxHp):s.maxHp;
+            return {...s,hp,worldEntryHpCap:hp};
+          });
+          bSnaps=cap(bSnaps.slice(0,defOwned.length),defWitch).concat(bSnaps.slice(defOwned.length).map((s,i)=>cap([s],garrison[i].w)[0]));   /* v1097: an ally's hero enters at its owner's HP */
+          if(!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+          aSnaps=shrineSpikes(d,aSnaps,battleAt);   /* v1509: War Shrine Spiked Walls */
+          const fight=host.auto(aSnaps,bSnaps,seed);
+          let digest;
+          try{ digest=JSON.parse(fight.digest); }catch(e){ return {ok:false,error:'City battle result was incomplete.'}; }
+          if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won)
+            return {ok:false,error:'City battle result was incomplete.'};
+          const outcomes=(snaps,side)=>snaps.map(s=>{
+            const row=digest.u.find(u=>u[0]===s.key&&u[1]===side);
+            return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
+          });
+          const aOut=outcomes(aSnaps,'ally'),bOut=outcomes(bSnaps,'enemy');
+          if(!fight.won) shrineCounter(d,aOut,battleAt);   /* v1509: War Shrine Counterstrike */
+          shrineKills={aOut,bOut,bOwners:defOwned.map(()=>d).concat(garrison.map(g=>g.o))};   /* v1509 War Shrine: who killed whom */
+          won=fight.won;
+          if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,aOut,ids);
+          if(defWitch) injuries.defender=WITCH.applyBattle(defWitch.state,bOut,defOwned);
+          for(const g of garrison) if(g.w) WITCH.applyBattle(g.w.state,bOut,[g.k]);   /* v1097: the allies' wounds stay with them */
+          for(const o of new Set(garrison.map(g=>g.o))) defendSquadsDefeatedHome(o,d.id,battleAt);   /* v1514: a squad with every hero down is home at once */
+          replay={seed,snaps:aSnaps,foe:bSnaps,engine:host.buildVersion,durationSec:digest.t};
+        }else{
+          const r=SIM.resolveLineBattle(SIM.makeLine(mySnaps,myCarry,true),SIM.makeLine(defSnaps,defCarry,true),seed);
+          won=r.won; rounds=r.rounds; log=r.log.slice(0,200);
+          if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,r.aState,ids);
+        }
+        if(defSnaps.length){ heroUsageNote(me,'citypvp',ids,won); if(!d.isNpc) heroUsageNote(d,'citydef',defOwned,!won); }   // v1428: City PvP + the defending city (no defenders = no fight)
+        me.pvpDay.n++;
+        let loot=null,paidGold=0,paidCoins=0;
+        /* v1080 (scan 2 #2): a castle with NO standing defender (its wall fell in an earlier attack) is taken without a fight - and pays
+           nothing. Before, it paid full loot + hero XP every time, so after one real win a whole guild could farm the fallen castle risk-free
+           (20 attacks a day each). The win and the war mail are unchanged. */
+        if(won&&!defSnaps.length) loot={gold:0,guildCoins:0,undefended:true};
+        /* v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a won hit pays only the mineral plunder
+           below - no gold, no guild coins, no hero XP. */
+        if(won&&defSnaps.length) loot={gold:0,guildCoins:0};
+        /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
+        const hit={drop:0}; let wallFell=null;
+        if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
+        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut),hit.loc):null;
+        if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
+        const wallPct=d.isNpc?null:Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(d).pct);   /* v1512: the wall the hit left, read before an instant relocation resets it to 100 */
+        const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Tears of Blood + Shrine Flame */
+        d.pvpMail=d.pvpMail||[];
+        /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
+           defender's wall, same seed) - the receipt that used to hold it lasts an hour now. Delivered by /api/pvp/reports + ack. */
+        const mailBattle=replay?{v:2,seed:replay.seed,mineSnap:replay.snaps,foe:replay.foe,won:!!won,oppName:me.name,attacker:me.name,defender:d.name,engine:replay.engine||null}:undefined;   /* v1391: the viewer compares the engine with its own */
+        d.pvpMail.push({id:uid(), from:me.name, won, t:Date.now(), verified:true, rounds, marchId:march.id, battle:mailBattle, ...(plunder?{plunder}:{}), wallPct, wallFell:!!wallFell, newLoc:wallFell?{x:wallFell.x,y:wallFell.y}:undefined});
+        if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
+        for(const o of new Set(garrison.map(g=>g.o))){ o.pvpMail=o.pvpMail||[]; o.pvpMail.push({id:uid(),kind:'defend-report',from:me.name,to:d.name,won,t:Date.now(),marchId:march.id}); if(o.pvpMail.length>PVP_MAIL_KEEP) o.pvpMail=o.pvpMail.slice(-PVP_MAIL_KEEP); }   /* v1097 */
+        me.pvpMail=me.pvpMail||[];
+        me.pvpMail.push({id:uid(), kind:'attack-report', to:d.name, won, t:Date.now(), marchId:march.id, loot,
+          battle:mailBattle?Object.assign({},mailBattle,{oppName:d.name}):undefined});
+        if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
+        DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
+        w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
+        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
+        delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // the settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
+        // A synchronous currency write must include the settled march and retry receipt.
+        if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});
+        if(paidCoins) ledTx(me,'city-pvp',{guildCoins:paidCoins});
+        writeDB(); return receipt;
+}
+/* v1514: the Embassy attack planner (was the body of /api/world/embassy/attack) - run by arrivalSettle on the attacker's account at the march's turn */
+function embassyArrivalPlan(me,SDB,marchId){
+      const led=ensureLedger(me), now=Date.now();
+      const march=worldCityMarches(me,now).find(m=>m.id===marchId&&m.kind==='embattack');
+      if(!march) return {ok:false,error:'No registered city march.'};
+      if(march.resolved) return march.receipt;
+      if(now<march.arriveAt) return {ok:false,error:'The army has not reached the Embassy.',arriveAt:march.arriveAt};
+      const tg=DB.guilds&&DB.guilds[march.gid], e=tg&&tg.buildings&&tg.buildings.embassy, gname=march.gname||'?';
+      const settle=receipt=>{ delete march.academy; delete march.snaps; march.resolved=true; march.resolvedAt=now; march.receipt=receipt;
+        me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'embassy-attack',to:gname,won:!!receipt.won,penetrated:!!receipt.penetrated,taken:receipt.taken|0,red:receipt.red|0,lost:receipt.lost|0,level:receipt.level|0,gone:!!receipt.gone,capped:!!receipt.capped,t:now,marchId:march.id,battle:receipt.battle});
+        if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP); return receipt; };
+      if(!tg||!e) return settle({ok:true,won:false,gone:true,guild:gname,note:'The Embassy was gone when your army arrived.'});   // moved away / guild disbanded: home with nothing, no attack counted
+      pvpDayOf(me);
+      if(arrivalCapped(me,+march.arriveAt)) return settle({ok:true,won:false,capped:true,guild:gname,note:'No city attacks left today - your army came home.'});
+      const ids=march.heroIds, host=simHost(); if(!host) return {ok:false,error:'City battle engine unavailable.'};
+      const battleAt=now, land=+march.arriveAt, myWitch=witchState(me,battleAt), at={x:e.x,y:e.y};
+      /* Phil 9 Dec 10:3x: "in order to drop an embassy you need to have cleared all garrisoned troops" - the army fights the arrived guard teams one
+         after another, newest garrison first, oldest last (each team its own fight, the army carrying its wounds on); it PENETRATES only when every team is beaten.
+         A beaten team (every hero down) is cleared - it goes home. No guard at all = the army walks in (an undefended castle is won without a fight). */
+      const lines=[];
+      for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=land)||l.uid===me.id) continue;   /* v1514: only guards that had arrived when the attack landed */
+        const o=SDB.users[l.uid]; if(!o||o.guildId!==tg.id) continue;
+        const gm=(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'&&!x.resolved); if(!gm) continue;
+        const ow=witchState(o,battleAt), ol=ensureLedger(o);
+        const keys=[...new Set(gm.heroIds||[])].filter(k=>ownsHeroK(ol,k)&&!(ow&&WITCH.health(ow.state,k)<=0)).slice(0,5);
+        lines.push({l,o,w:ow,keys,i:lines.length}); }
+      lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   /* Phil 9 Dec 10:4x: "The attacking enemy always fights in order of who garrisoned most recently to oldest" */
+      let aSnaps; try{ aSnaps=worldFightSnaps(march,me,host,battleAt); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }
+      if(!aSnaps||!aSnaps.length) return {ok:false,error:'City squad is incomplete.'};
+      aSnaps=aSnaps.map(s=>{ const hp=myWitch?Math.min(s.hp,WITCH.combatHp(myWitch.state,s.key,s.maxHp)):s.hp; return {...s,hp,worldEntryHpCap:Math.min(s.worldEntryHpCap??hp,hp)}; });
+      if(!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+      let won=true, replay=null, fights=0; const injuries={attacker:[],defender:[]}, cleared=[], fought=[];
+      for(const ln of lines){
+        if(!ln.keys.length){ cleared.push(ln.l); continue; }   // a team with no standing hero holds nothing
+        const alive=aSnaps.filter(s=>s.hp>0); if(!alive.length){ won=false; break; }
+        const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at}));
+        if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
+        let bSnaps; try{ bSnaps=host.snapFromSpecs(bSpecs); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }
+        if(bSnaps.length!==ln.keys.length) return {ok:false,error:'City squads are incomplete.'};
+        bSnaps=bSnaps.map(s=>{ const hp=ln.w?WITCH.combatHp(ln.w.state,s.key,s.maxHp):s.maxHp; return {...s,hp,worldEntryHpCap:hp}; });
+        const seed=srvSeed('embattack',me.id,march.id,String(fights)); fights++;
+        const fight=host.auto(alive,bSnaps,seed);
+        let digest; try{ digest=JSON.parse(fight.digest); }catch(err){ return {ok:false,error:'City battle result was incomplete.'}; }
+        if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won) return {ok:false,error:'City battle result was incomplete.'};
+        const outcomes=(snaps,side)=>snaps.map(s=>{ const row=digest.u.find(u=>u[0]===s.key&&u[1]===side); return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp}; });
+        const aOut=outcomes(alive,'ally'), bOut=outcomes(bSnaps,'enemy');
+        if(ln.w) WITCH.applyBattle(ln.w.state,bOut,ln.keys);   /* the guards' wounds stay with them */
+        aSnaps=aSnaps.map(s=>{ const o=aOut.find(x=>x.key===s.key); return o?{...s,hp:o.hp,worldEntryHpCap:o.hp}:s; });   // the army carries its wounds to the next team
+        replay={seed,snaps:alive,foe:bSnaps,engine:host.buildVersion,durationSec:digest.t};
+        fought.push(ln);
+        if(fight.won) cleared.push(ln.l); else { won=false; break; } }
+      /* v1514 (Phil 9 Dec: "When a line is defeated, its instantly sent back"): every beaten team (every hero down) is home at once, in this save */
+      for(const l of cleared){ const o=SDB.users[l.uid], gm=o&&(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'); if(gm) lineDefeatedHome(o,gm,now); }
+      const landed=won?aSnaps.reduce((n,s)=>n+Math.max(0,s.hp|0),0):0;   // the HP that landed = what the army still has once every team is down
+      if(myWitch&&fights) injuries.attacker=WITCH.applyBattle(myWitch.state,aSnaps.map(s=>({key:s.key,hp:Math.max(0,s.hp|0),maxHp:s.maxHp})),ids);
+      if(fights) heroUsageNote(me,'citypvp',ids,won);
+      me.pvpDay.n++;
+      /* what the attack does - planned on copies here, applied to the guilds once the march is saved */
+      const hitPlan={marchId:march.id,gid:tg.id,agid:null,landed,res:null,attackerName:me.name,cleared:cleared.map(l=>({uid:l.uid,marchId:l.marchId}))};
+      if(won){ const dc=JSON.parse(JSON.stringify(tg)), ac=me.guildId&&DB.guilds[me.guildId]&&me.guildId!==tg.id?JSON.parse(JSON.stringify(DB.guilds[me.guildId])):null;
+        dc.embassyGarrison=[]; hitPlan.agid=ac?ac.id:null; hitPlan.res=GUILD_BLD.embassyHit(dc,ac,landed,now); }
+      const h=hitPlan.res;
+      if(won||cleared.length) _arrivalGuildPlan=hitPlan;   /* v1514: applied to the guilds in this same save (worldSettlementDurable) */
+      const battle=replay?{v:2,seed:replay.seed,mineSnap:replay.snaps,foe:replay.foe,won,oppName:gname,attacker:me.name,defender:gname,engine:replay.engine||null}:undefined;
+      for(const o of new Set(fought.map(x=>x.o))){ o.pvpMail=o.pvpMail||[]; o.pvpMail.push({id:uid(),kind:'embassy-report',from:me.name,to:gname,won,taken:h?h.taken:0,red:h?h.red:0,lost:h?h.lost:0,level:h?h.level:0,t:now,marchId:march.id,battle:battle?Object.assign({},battle,{oppName:me.name}):undefined});
+        if(o.pvpMail.length>PVP_MAIL_KEEP) o.pvpMail=o.pvpMail.slice(-PVP_MAIL_KEEP); }
+      return settle({ok:true,won,penetrated:won,guild:gname,gid:tg.id,defenders:lines.length,fights,cleared:cleared.length,fought:fought.map(x=>String(x.l.name||'')),landedHp:landed,taken:h?h.taken:0,red:h?h.red:0,redTotal:h?h.redTotal:0,bar:h?h.bar:0,lost:h?h.lost:0,level:h?h.level:(e.level|0||1),
+        injuries,replay,battle,attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n),witch:witchView(me,now)});
+}
 function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extraIds = guild allies whose stationed Defend squads may fight (and be wounded) here */
   const now=Date.now(),prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
@@ -5590,16 +5849,20 @@ function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extr
   // The existing battle and its helpers are synchronous. No request can interleave this planning window.
   // DB itself is never swapped; account-independent helper fields explicitly use worldPlanningDB().
   const diagnostics=[];
-  _worldSettlementPlanning={db:staged,diagnostics};
+  _worldSettlementPlanning={db:staged,diagnostics}; _arrivalGuildPlan=null;
   try{reply=fn(actor,staged);if(reply&&typeof reply.then==='function')throw Error('Settlement planner must be synchronous');}
   finally{_worldSettlementPlanning=null;}
+  const guildPlan=_arrivalGuildPlan; _arrivalGuildPlan=null;
   if(!reply?.ok)return reply;
 
   const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
   const extra={...lazy}, subs={};   // v1037: only the stores the battle touched
   if(Object.prototype.hasOwnProperty.call(extra,'watch')){ const W=extra.watch&&extra.watch[_KEYED];   /* v1491: the touched entries on the live watch; the save is told them by name */
     if(W){ const ks=W.keys(); if(!ks.length) delete extra.watch; else { extra.watch=W.commit(DB.watch); subs.watch=ks; } } }
-  const out=durableUserCommit(user,_unstage(actor),receipts,'world-city-settlement',related.map(_unstage),extra,subs);   /* v1127: the committed accounts are plain objects */
+  const guildUndo=guildPlan?embassyPlanApply(guildPlan,now):null;   /* v1514: the Embassy's guild change goes in THIS save */
+  if(guildUndo) extra.guilds=DB.guilds;
+  let out; try{ out=durableUserCommit(user,_unstage(actor),receipts,'world-city-settlement',related.map(_unstage),extra,subs); }catch(e){ if(guildUndo) guildUndo(); throw e; }   /* v1127: the committed accounts are plain objects */
+  if(!out.ok&&guildUndo) guildUndo(); else if(guildUndo) arrivalGuildUndo(guildUndo);
   if(out.ok)for(const message of diagnostics)console.log(message);
   return out.ok?reply:out;
 }
@@ -5799,8 +6062,9 @@ function rallyDurable(user,key,fn){
   const staged={...DB};
   let feedback;
   Object.defineProperty(staged,'feedback',{get(){return feedback??=(DB.feedback||[]).slice();},set(v){feedback=v;}});
-  _worldSettlementPlanning={db:staged,diagnostics};
+  _worldSettlementPlanning={db:staged,diagnostics}; _arrivalGuildPlan=null;
   try{reply=fn(actor,table,other,now,extra);}finally{_worldSettlementPlanning=null;}
+  const guildPlan=_arrivalGuildPlan; _arrivalGuildPlan=null;
   if(!reply?.ok) return reply;
   if(feedback&&JSON.stringify(feedback)!==JSON.stringify(DB.feedback||[])) extra.feedback=feedback;
   const kept=new Map();
@@ -5811,7 +6075,10 @@ function rallyDurable(user,key,fn){
   for(const [id,r] of Object.entries(table))
     if(r.endedAt&&Math.max(r.endedAt,r.homeAt||0)<now-MARCH_KEEP_MS&&!kept.get(r.guildId)?.includes(id)) delete table[id];
   const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)}):DB.idem;
-  const saved=durableUserCommit(user,actor,receipts,'world-rally',[...related.values()],extra);
+  const guildUndo=guildPlan?embassyPlanApply(guildPlan,now):null;   /* v1514: an Embassy Group Attack changes the guilds in THIS save */
+  if(guildUndo) extra.guilds=DB.guilds;
+  let saved; try{ saved=durableUserCommit(user,actor,receipts,'world-rally',[...related.values()],extra); }catch(e){ if(guildUndo) guildUndo(); throw e; }
+  if(!saved.ok&&guildUndo) guildUndo(); else if(guildUndo) arrivalGuildUndo(guildUndo);
   if(saved.ok)for(const msg of diagnostics)console.log(msg);
   return saved.ok?reply:saved;
 }
@@ -5938,7 +6205,7 @@ function rallyDefenders(r,actor,other,host,at){
     return snaps.length?{snaps,owners:new Map(),bot:true}:null;
   }
   const d=other(r.target.id);
-  if(!d||d.guildId===r.guildId||castleShieldedUntil(d)>at||d.worldLocation?.x!==r.target.x||d.worldLocation?.y!==r.target.y) return null;
+  if(!d||d.guildId===r.guildId||castleShieldedAt(d,+r.arriveAt||at)||d.worldLocation?.x!==r.target.x||d.worldLocation?.y!==r.target.y) return null;
   const led=ensureLedger(d), w=witchState(d,at);
   const roster=rosterKeys((d.wall?.length?d.wall:d.team)||[]);
   const own=k=>ownsHeroK(led,k), standing=(u,k)=>{const h=witchState(u,at);return !h||WITCH.health(h.state,k)>0;};
@@ -5947,7 +6214,7 @@ function rallyDefenders(r,actor,other,host,at){
   const seen=new Set(group.map(x=>x.k));
   for(const id of worldGarrisonOwners(d.id,at,actor.id)){
     const u=other(id);if(!u||u.guildId!==d.guildId)continue;
-    for(const m of (u.worldCityMarches||[]).filter(x=>defendStands(x,d.id,at))){   /* v1513: stationed lines only (the 11th was turned away) */
+    for(const m of (u.worldCityMarches||[]).filter(x=>defendStands(x,d.id,at)&&+x.arriveAt<=(+r.arriveAt||at))){   /* v1513: stationed lines only (the 11th was turned away); v1514: squads that had arrived when the Group Attack landed */
       for(const k of m.heroIds||[]){
         if(group.length>=5||seen.has(k)||!ownsHeroK(ensureLedger(u),k)||!standing(u,k))continue;
         seen.add(k);group.push({u,k});
@@ -6012,11 +6279,9 @@ function rallyTurnHome(actor,r,line,now){
    castle (gather, march, the helpers' power lifts the leader's army - RALLY_ACADEMY) with the Embassy rules of /api/world/embassy/attack: the army fights
    the arrived guard teams newest first, each team its own fight, carrying its wounds on; it breaks through only when every team is beaten; then 1
    Diplomatic Credential goes to the attacking guild and red = 10 % of the HP the group's army still has (the whole group's power is in that army), which
-   can drop the Embassy a level. The guilds change once the rally is saved (embassyHitApply, keyed by the rally id - never twice). */
-const _rallyEmbHits=new Map();
+   can drop the Embassy a level. v1514: the guilds change in the SAME save as the rally (_arrivalGuildPlan, keyed by the rally id - never twice). */
 function rallyResolveEmbassy(actor,r,other,at){
   const host=simHost();if(!host)return rallyErr('battle');
-  _rallyEmbHits.delete(r.id);
   const tg=DB.guilds?.[r.target.id], e=tg?.buildings?.embassy, starter=r.lines.find(l=>l.uid===r.starterId);
   const can=!!(starter&&actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)&&tg&&e&&tg.id!==actor.guildId&&e.x===r.target.x&&e.y===r.target.y);
   const gname=String(r.target.name||tg?.name||'?').slice(0,40);
@@ -6025,7 +6290,7 @@ function rallyResolveEmbassy(actor,r,other,at){
   if(can){
     embassyGarrisonPrune(tg,at);
     const inRally=new Set(r.lines.map(l=>l.uid)), lines=[];
-    for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=at)||inRally.has(l.uid)) continue;
+    for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=(+r.arriveAt||at))||inRally.has(l.uid)) continue;   /* v1514: guards that had arrived when the Group Attack landed */
       const o=other(l.uid); if(!o||o.guildId!==tg.id) continue;
       const gm=(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'&&!x.resolved); if(!gm) continue;
       const ow=witchState(o,at), ol=ensureLedger(o);
@@ -6053,10 +6318,11 @@ function rallyResolveEmbassy(actor,r,other,at){
       if(fight.won) cleared.push(ln.l); else { won=false; break; } }
     if(fights) outcomes=aSnaps.map(s=>({key:s.key,maxHp:s.maxHp,hp:Math.max(0,s.hp|0)}));
     const landed=won?aSnaps.reduce((n,s)=>n+Math.max(0,s.hp|0),0):0;   /* what the group's army still has once every team is down */
-    plan={marchId:r.id,gid:tg.id,agid:null,landed,res:null,cleared:cleared.map(l=>({uid:l.uid,marchId:l.marchId}))};
+    plan={marchId:r.id,gid:tg.id,agid:null,landed,res:null,attackerName:actor.name,cleared:cleared.map(l=>({uid:l.uid,marchId:l.marchId}))};
+    for(const l of cleared){ const o=other(l.uid), gm=o&&(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'); if(gm) lineDefeatedHome(o,gm,at); }   /* v1514: a beaten team is home at once */
     if(won){ const dc=JSON.parse(JSON.stringify(tg)), ac=DB.guilds[r.guildId]&&r.guildId!==tg.id?JSON.parse(JSON.stringify(DB.guilds[r.guildId])):null;
       dc.embassyGarrison=[]; plan.agid=ac?ac.id:null; plan.res=GUILD_BLD.embassyHit(dc,ac,landed,at); }
-    if(won||cleared.length) _rallyEmbHits.set(r.id,plan);
+    if(won||cleared.length) _arrivalGuildPlan=plan;   /* v1514: the guilds change in this same save (rallyDurable) */
   }
   const h=plan&&plan.res;
   const result={won,winner:won?r.starterId:null,blocked:!can,embassy:h?{taken:h.taken,red:h.red,lost:h.lost,level:h.level,landedHp:plan.landed}:null};
@@ -6073,8 +6339,66 @@ function rallyResolveEmbassy(actor,r,other,at){
     battle:replay?{...replay,won,attacker:actor.name,defender:gname,oppName:actor.name}:undefined});
   return {ok:true};
 }
+/* v1514 GROUP ATTACK ON A CITY / CAPITAL (Phil 9 Dec: "the rally attack is fighting 15 garrison lines. The 10 attacks MUST wait until the rally fails
+   or breaks through all defending lines"): the Group Attack's army (the leader's line, lifted by the helpers - RALLY_ACADEMY) fights every garrison
+   line that had arrived when it landed, newest first, carrying its wounds (siegeLineChain) - was ONE combined 5-hero team. Beaten lines are home at
+   once; it seizes only when every line is down (no line = the NPC guards). Protection, the capital level rule and "already ours" judged at landing. */
+function rallyResolveCity(actor,r,other,at,extra){
+  const host=simHost(); if(!host) return rallyErr('battle');
+  const land=+r.arriveAt||at, site=WORLD_SIEGE.byId(r.target.id), starter=r.lines.find(l=>l.uid===r.starterId);
+  const sieges=JSON.parse(JSON.stringify(siegeState())), h=site?sieges.sites[site.id]||null:null;
+  const can=!!(site&&starter&&actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)&&!cityGuardLevelRefusal(actor,site)
+    &&!(h&&+h.protectedUntil>land)&&!(h&&WORLD_SIEGE.ownedBy(h,actor)));
+  let chain=null;
+  if(can){ const aSnaps=rallyAttackSnaps(starter,r,actor,host,at);
+    if(aSnaps.some(s=>s.hp>0)){ chain=siegeLineChain(sieges,site,land,at,aSnaps,r.seed>>>0,host,id=>other(id)); if(!chain) return rallyErr('battle'); } }
+  const won=!!(chain&&chain.won), result={won,winner:won?r.starterId:null,blocked:!can};
+  WORLD_RALLY.finish(r,at,result);
+  const game=chain&&chain.replay?{v:2,seed:chain.replay.seed,mineSnap:chain.replay.snaps,foe:chain.replay.foe,won:chain.replay.won,engine:chain.replay.engine}:null;
+  const original=DB.worldRallies?.[r.id]?.lines.find(l=>l.uid===r.starterId);
+  for(const line of r.lines){
+    const owner=other(line.uid); if(!owner) continue;
+    if(line.uid===r.starterId&&chain&&chain.fights){ const w=witchState(owner,at); if(w) WITCH.applyBattle(w.state,chain.aSnaps.map(s=>({key:s.key,maxHp:s.maxHp,hp:Math.max(0,s.hp|0)})),line.heroIds); }
+    rallyTurnHome(owner,r,line,at);
+    line.mailId=rallyMail(owner,{kind:'attack-report',to:r.target.name,won,t:at,marchId:r.id,rallyPower:r.power||null,rallySeized:won,
+      battle:line.uid===r.starterId&&game?{...game,attacker:owner.name,defender:r.target.name,oppName:r.target.name}:undefined});
+    delete line.snaps;delete line.specs;delete line.academy;
+  }
+  if(!chain) return {ok:true};
+  const mailed=new Set();
+  if(won){
+    for(const l of chain.defeated){ const u=other(l.uid); if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,beaten:true,t:at,marchId:l.marchId}); } }   // home already (v1514)
+    for(const l of (h&&h.garrison)||[]){   // lines that had not arrived when it landed: their side lost the city - they walk home (as before)
+      const u=other(l.uid),m=u&&worldCityMarches(u,at).find(m=>m.id===l.marchId);
+      if(m&&!m.recall){if(l.arriveAt<=at)cityPayAccrue(u,l,site,at);Object.assign(m,siegeLineHome(m,at,'displaced',u));}
+      if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:false,t:at,marchId:l.marchId}); } }
+    const u=other(r.starterId),m=u&&worldCityMarches(u,at).find(m=>m.id===starter.marchId);
+    const snaps=(original?worldFightSnaps(original,u,host,at):[]).map(s=>{
+      const o=chain.aSnaps.find(o=>o.key===s.key),hp=Math.min(s.maxHp,Math.max(o?.hp>0?1:0,Math.floor((o?.hp||0)*s.maxHp/Math.max(1,o?.maxHp||s.maxHp))));
+      return {...s,hp,worldEntryHpCap:hp};
+    }).filter(s=>s.hp>0);
+    const guild=DB.guilds[r.guildId],garrison=[],pay=cityPaySite(site)?WORLD_CITY_PAY.stay(at):null;
+    if(m&&snaps.length){
+      Object.assign(m,{kind:'garrison',siteId:site.id,siteName:r.target.name,station:site.id,
+        depart:at-r.travel,arriveAt:at,homeAt:pay?pay.expiresAt+r.travel:at+WORLD_DEFEND_STATION_MS,route:r.route,resolved:false});
+      garrison.push({marchId:m.id,uid:u.id,name:u.name,heroIds:starter.heroIds.slice(),snaps,
+        academy:original?.academy,power:siegeLinePower(u,starter.heroIds),arriveAt:at,since:at,...(pay?{cityPay:pay}:{})});
+    }
+    sieges.sites[site.id]={type:'guild',id:r.guildId,name:guild.name,since:land,protectedUntil:land+WORLD_SIEGE.protectionMs(site),
+      by:actor.id,byName:actor.name,marchId:r.id,garrison};
+    cityChangeGuildBonuses(sieges,[h?.type==='guild'?h.id:null,r.guildId],other,at);
+    result.seized=true;
+  }else{
+    if(cityPaySite(site)&&chain.fights)for(const l of chain.fought)cityPayDefense(other(l.uid));
+    for(const l of [...chain.fought,...chain.defeated]){ const u=other(l.uid); if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:true,t:at,marchId:l.marchId}); } }
+  }
+  sieges.rev=(sieges.rev|0)+1;
+  extra.worldSieges=sieges;
+  return {ok:true};
+}
 function rallyResolve(actor,r,other,at,extra){
   if(r.target?.type==='embassy') return rallyResolveEmbassy(actor,r,other,at);   /* v1513 */
+  if(r.target?.type==='city') return rallyResolveCity(actor,r,other,at,extra);   /* v1514: every garrison line, one by one */
   const host=simHost();if(!host)return rallyErr('battle');
   const eligible=r.lines.filter(line=>line.uid===r.starterId&&other(line.uid)?.guildId===r.guildId);
   const def=actor.id===r.starterId&&actor.guildId===r.guildId&&rallyActor(actor)?rallyDefenders(r,actor,other,host,at):null;
@@ -6136,6 +6460,7 @@ function rallyResolve(actor,r,other,at,extra){
     for(const [id,rows] of byOwner){
       const owner=other(id),w=owner&&witchState(owner,at);
       if(w)WITCH.applyBattle(w.state,rows,rows.map(x=>x.key));
+      if(owner&&def.d&&id!==def.d.id) defendSquadsDefeatedHome(owner,def.d.id,at);   /* v1514: a squad with every hero down is home at once */
       if(owner&&id!==def.d?.id&&!def.site)rallyMail(owner,{kind:'defend-report',from:actor.name,to:r.target.name,won:chain.won,t:at,marchId:r.id});
     }
   }
@@ -6204,7 +6529,7 @@ function rallyRollbackRemainder(actor,table,other,now,id,reason){
 function rallyTick(){
   if(_rallyTicking||PG_BOOT_PENDING)return;
   const at=Date.now(), ready=Object.values(rallyTable()).filter(r=>WORLD_RALLY_ENABLED?
-    ['due','arrived'].includes(WORLD_RALLY.phaseAt(r,at)):['assembling','marching'].includes(r.phase)).slice(0,8);
+    WORLD_RALLY.phaseAt(r,at)==='due':['assembling','marching'].includes(r.phase)).slice(0,8);   /* v1514: 'arrived' ones are settled by arrivalTick, in arrival order */
   if(!ready.length)return;
   _rallyTicking=true;
   (async()=>{
@@ -6225,17 +6550,210 @@ function rallyTick(){
           const r=table[pending.id];if(!r)return rallyErr('closed');
           const phase=WORLD_RALLY.phaseAt(r,at);
           if(phase==='due')return rallyLaunch(actor,r,other,at);
-          if(phase==='arrived')return rallyResolve(actor,r,other,at,extra);
-          return rallyErr('closed');
+          return rallyErr('closed');   /* v1514: an arrived Group Attack is settled in its target's arrival order (arrivalTick) */
         }),fn=>simRun(fn,'live'));
-        if(out?.ok&&_rallyEmbHits.has(pending.id)){ const plan=_rallyEmbHits.get(pending.id); try{ embassyHitApply(plan,DB.users[pending.starterId]||null); }catch(e){ console.error('Group Attack Embassy hit:',pending.id,e.message); } }   /* v1513: the guilds change once the rally is saved */
-        _rallyEmbHits.delete(pending.id);
+        if(out?.ok){ const r=rallyTable()[pending.id]; if(r&&r.phase==='marching') arrivalHint(arrivalKeyOfRally(r),r.id,r.arriveAt); }
         if(out?.ok||out?.code==='closed')_rallyFailures.delete(pending.id);
         else if(!out?.storageFailed&&!out?.busy)throw Error(out?.code||'Missing result');
       }catch(e){if(!e.storageFailed)featureFailures(_rallyFailures,pending.id,e);}
     }
   })().catch(e=>console.error('Group Attack tick:',e.message)).finally(()=>{_rallyTicking=false;});
 }
+
+/* v1514 ARRIVAL ORDER (Phil 9 Dec 2026, his words): "If 10 people attack a city at the same time, and land at the same second to attack. The server
+   calculated by ms which order they will fight. They are queued in order to fight. Anything arrive after them fights after not before." + "This is the
+   same for rally attack. If a rally attack lands 1 second before 10 attacks. And the rally attack is fighting 15 garrison lines. The 10 attacks MUST wait
+   until the rally fails or breaks through all defending lines. Then the other attacks proceed based on who arrived first by milliseconds." + "When a line
+   is defeated, its instantly sent back to the castle it belongs to."
+   - Every World Map attack that has landed is ONE entry in its target's queue: a castle attack, an Embassy attack, a city/capital siege, a Group Attack
+     (one entry at its own landing ms - its member lines are not entries). Target keys: castle:<id>, emb:<guild id>, site:<site id>; a bot castle has
+     no shared state, so each attack on one is its own key.
+   - The queue is ordered by landing ms, then set-off ms, then the march id. The SERVER settles it (arrivalTick, every ARRIVAL_TICK_MS) one entry after
+     another - each entry is planned on the target as the entries before it left it, and saved before the next is planned. Offline players too.
+   - A player's resolve call only reads the result: it settles every earlier arrival on that target first, then answers with its own receipt.
+   - A head that cannot be fought now (battle servers busy, a save failed) holds the queue: a later arrival never jumps it. A head that keeps failing
+     for another reason is settled with no fight after ARRIVAL_RETRY_CAP tries (the army comes home with nothing), so one broken march cannot block a target. */
+const ARRIVAL_TICK_MS=Math.max(50,+(process.env.WORLD_ARRIVAL_TICK_MS||250)), ARRIVAL_RESCAN_MS=15000, ARRIVAL_RUN_MAX=24, ARRIVAL_RETRY_CAP=3;
+const _arrivalLines=new Map(), _arrivalHints=new Map(), _arrivalFailures=new Map(), ARRIVAL_STATS={settled:0,held:0,voided:0,runs:0};
+let _arrivalRescanAt=0, _arrivalGuildPlan=null;
+function arrivalKeyOfMarch(uid,m){
+  if(!m||m.resolved) return null;
+  if(m.kind==='embattack') return m.gid?'emb:'+m.gid:null;
+  if(m.kind==='siege') return m.siteId?'site:'+m.siteId:null;
+  if(!m.kind&&m.defId) return m.botTeam?'bot:'+uid+':'+m.id:'castle:'+m.defId;
+  return null;   // defend / garrison / guard / Group Attack member lines are not attacks of their own
+}
+function arrivalKeyOfRally(r){ const t=r&&r.target; if(!t) return null;
+  if(t.type==='embassy') return 'emb:'+t.id;
+  if(t.type==='city') return 'site:'+t.id;
+  return t.npc?'rally:'+r.id:'castle:'+t.id; }
+function arrivalOrder(a,b){ return (a.arriveAt-b.arriveAt)||(a.departAt-b.departAt)||(a.id<b.id?-1:a.id>b.id?1:0); }
+function arrivalRallyDue(r,now){ return WORLD_RALLY_ENABLED&&r&&r.phase==='marching'&&WORLD_RALLY.phaseAt(r,now)==='arrived'; }
+/* every landed, unsettled entry on one target, in arrival order */
+function arrivalQueue(key,now){ const out=[];
+  if(key.startsWith('bot:')){ const [,uid,mid]=key.split(':'), u=DB.users[uid], m=u&&(u.worldCityMarches||[]).find(x=>x&&x.id===mid);
+    if(m&&!m.resolved&&+m.arriveAt<=now) out.push({key,kind:'castle',uid,id:m.id,arriveAt:+m.arriveAt,departAt:+m.depart||0});
+    return out; }
+  for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||!Array.isArray(u.worldCityMarches)) continue;
+    for(const m of u.worldCityMarches){ if(!m||m.resolved||!(+m.arriveAt<=now)||arrivalKeyOfMarch(u.id,m)!==key) continue;
+      out.push({key,kind:m.kind==='embattack'?'embattack':m.kind==='siege'?'siege':'castle',uid:u.id,id:m.id,arriveAt:+m.arriveAt,departAt:+m.depart||0}); } }
+  for(const r of Object.values(rallyTable())) if(arrivalRallyDue(r,now)&&arrivalKeyOfRally(r)===key)
+    out.push({key,kind:'rally',uid:r.starterId,id:r.id,arriveAt:+r.arriveAt,departAt:+r.departAt||0});
+  return out.sort(arrivalOrder); }
+function arrivalEntryOpen(e,now){
+  if(e.kind==='rally'){ const r=rallyTable()[e.id]; return arrivalRallyDue(r,now); }
+  const u=DB.users[e.uid], m=u&&(u.worldCityMarches||[]).find(x=>x&&x.id===e.id); return !!(m&&!m.resolved); }
+function arrivalHint(key,id,at){ if(key&&id) _arrivalHints.set(id,{key,at:+at||0}); }
+function arrivalHintMarch(uid,marchId){ const u=DB.users[uid], m=u&&(u.worldCityMarches||[]).find(x=>x&&x.id===marchId); const k=m&&arrivalKeyOfMarch(uid,m); if(k) arrivalHint(k,m.id,m.arriveAt); }
+function arrivalRescan(now){ _arrivalRescanAt=now;
+  for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||!Array.isArray(u.worldCityMarches)) continue;
+    for(const m of u.worldCityMarches){ const k=arrivalKeyOfMarch(u.id,m); if(k) arrivalHint(k,m.id,m.arriveAt); } }
+  for(const r of Object.values(rallyTable())) if(r&&r.phase==='marching') arrivalHint(arrivalKeyOfRally(r),r.id,r.arriveAt); }
+/* the durable work of one entry, run in its own save context (the tick's, never a player's request): a failed group save undoes the guild change too */
+async function arrivalWork(fn,mode){
+  const ctx={}; const out=await simRun(()=>_reqCtx.run(ctx,fn),mode);
+  if(ctx.waits?.size) try{ await Promise.all(ctx.waits); }catch(e){ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return {ok:false,storageFailed:true,error:'World save failed. Retry the same request.'}; }
+  return out; }
+function arrivalGuildUndo(undo){ if(!undo) return; const c=_reqCtx.getStore(); if(c) (c.undo||(c.undo=[])).push(undo); }
+async function arrivalRun(e){
+  const now=Date.now(), u=DB.users[e.uid];
+  if(e.kind==='rally'){
+    const live=u||((rallyTable()[e.id]||{}).lines||[]).map(l=>DB.users[l.uid]).find(Boolean); if(!live) return {ok:false,error:'Group Attack has no leader account.'};
+    return arrivalWork(()=>rallyDurable(live,null,(actor,table,other,at,extra)=>{ const r=table[e.id];
+      if(!r||!arrivalRallyDue(r,at)) return rallyErr('closed');
+      return rallyResolve(actor,r,other,at,extra); }),'live'); }
+  if(!u) return {ok:false,error:'No such account.'};
+  const key=u.id+':arrival:'+e.id;
+  if(e.kind==='castle'){ const m=(u.worldCityMarches||[]).find(x=>x&&x.id===e.id); if(!m) return {ok:false,error:'No registered city march.'};
+    const garrisonIds=m.botTeam?[]:worldGarrisonOwners(m.defId,now,u.id);
+    return arrivalWork(()=>worldSettlementDurable(u,key,m.botTeam?'':m.defId,(me,SDB)=>castleArrivalPlan(me,SDB,e.id,m.defId,garrisonIds),garrisonIds)); }
+  if(e.kind==='embattack'){ const m=(u.worldCityMarches||[]).find(x=>x&&x.id===e.id), tg=m&&DB.guilds&&DB.guilds[m.gid];
+    if(tg) embassyGarrisonPrune(tg,now);   /* guards settled (and lines that left dropped) before the fight */
+    const land=m?+m.arriveAt:now, guardIds=tg?[...new Set(GUILD_BLD.garrison(tg).filter(l=>+l.arriveAt<=land&&l.uid!==u.id).map(l=>l.uid))]:[];
+    return arrivalWork(()=>worldSettlementDurable(u,key,'',(me,SDB)=>embassyArrivalPlan(me,SDB,e.id),guardIds),'live'); }
+  if(e.kind==='siege') return arrivalWork(()=>siegeDurable(u,key,(me,sieges,other)=>{
+    const march=worldCityMarches(me,Date.now()).find(x=>x.id===e.id&&x.kind==='siege');
+    if(!march) return {ok:false,error:'No registered siege march.'};
+    if(march.resolved) return march.receipt;
+    return siegeArrivalPlan(me,sieges,other,march,Date.now()); }),'live');
+  return {ok:false,error:'Unknown arrival.'}; }
+/* a head that failed ARRIVAL_RETRY_CAP times for a reason other than busy/storage: settled with no fight, so the queue moves on */
+async function arrivalVoid(e,why){
+  if(e.kind==='rally'){ const r=rallyTable()[e.id], live=DB.users[e.uid]||(r?.lines||[]).map(l=>DB.users[l.uid]).find(Boolean); if(!live) return {ok:false};
+    return arrivalWork(()=>rallyDurable(live,null,(a,t,o,n)=>rallyRollbackRemainder(a,t,o,n,e.id,'battle-failed'))); }
+  const u=DB.users[e.uid]; if(!u) return {ok:false};
+  return arrivalWork(()=>worldMoveDurable(u,u.id+':arrival-void:'+e.id,me=>{ const now=Date.now(), m=worldCityMarches(me,now).find(x=>x.id===e.id); if(!m||m.resolved) return {ok:true};
+    const receipt={ok:true,won:false,failed:true,rounds:0,loot:{gold:0},siteId:m.siteId||undefined,siteName:m.siteName||undefined,guild:m.gname||undefined,note:'Your army could not fight there and came home with nothing.',why:String(why||'').slice(0,120)};
+    delete m.academy; delete m.snaps; m.resolved=true; m.resolvedAt=now; m.receipt=receipt; return {ok:true}; })); }
+/* settle a target's queue up to (and including) every entry that landed by `upTo` - one at a time, in order; serialized per target */
+function arrivalSettle(key,upTo=Infinity){
+  if(!key) return Promise.resolve();
+  const prev=_arrivalLines.get(key)||Promise.resolve();
+  const run=prev.catch(()=>{}).then(async()=>{ ARRIVAL_STATS.runs++;
+    for(let n=0;n<ARRIVAL_RUN_MAX;n++){ if(PG_BOOT_PENDING) return;
+      const now=Date.now(), q=arrivalQueue(key,now), e=q[0];
+      if(!e||e.arriveAt>upTo) return;
+      let out; try{ out=await arrivalRun(e); }catch(err){ out={ok:false,error:String(err&&err.message||err)}; if(err&&err.storageFailed) out.storageFailed=true; }
+      if(!arrivalEntryOpen(e,Date.now())){ _arrivalFailures.delete(e.id); _arrivalHints.delete(e.id); ARRIVAL_STATS.settled++; continue; }
+      if(out&&(out.storageFailed||out.busy)){ ARRIVAL_STATS.held++; arrivalHint(key,e.id,Date.now()+500); return; }   // the head holds the line - retried on a later tick
+      const n2=(_arrivalFailures.get(e.id)||0)+1; _arrivalFailures.set(e.id,n2);
+      console.error('Arrival retry:',key,e.kind,e.id,n2,out&&(out.error||out.code));
+      if(n2<ARRIVAL_RETRY_CAP){ arrivalHint(key,e.id,Date.now()+250); return; }
+      const v=await arrivalVoid(e,out&&(out.error||out.code)); _arrivalFailures.delete(e.id);
+      if(!v||!v.ok||arrivalEntryOpen(e,Date.now())){ arrivalHint(key,e.id,Date.now()+1000); return; }
+      ARRIVAL_STATS.voided++; console.error('Arrival settled with no fight after repeated failures:',key,e.kind,e.id); }
+    arrivalHint(key,'more:'+key,Date.now()+ARRIVAL_TICK_MS); });   // a long queue: the next tick carries on
+  const tail=run.finally(()=>{ if(_arrivalLines.get(key)===tail) _arrivalLines.delete(key); });
+  _arrivalLines.set(key,tail);
+  return tail; }
+function arrivalTick(){
+  if(PG_BOOT_PENDING||!DB||!DB.users) return;
+  const now=Date.now(); if(now-_arrivalRescanAt>=ARRIVAL_RESCAN_MS) arrivalRescan(now);
+  const keys=new Set(), later=[];
+  for(const [id,h] of _arrivalHints) if(h.at<=now){ _arrivalHints.delete(id); if(_arrivalLines.has(h.key)) later.push([h.key,id]); else keys.add(h.key); }
+  for(const [k,id] of later) arrivalHint(k,id,now+ARRIVAL_TICK_MS);   // that target is settling now: looked at again next tick (targets never wait for each other)
+  for(const k of keys) arrivalSettle(k).catch(e=>console.error('Arrival settle:',k,e.message)); }
+/* a resolve route: every earlier arrival on the march's target is settled first, then the march's own receipt is read */
+async function arrivalSettleMarch(me,marchId){
+  const m=(me.worldCityMarches||[]).find(x=>x&&x.id===marchId); if(!m||m.resolved||Date.now()<+m.arriveAt) return m||null;
+  await arrivalSettle(arrivalKeyOfMarch(me.id,m),+m.arriveAt);
+  return (me.worldCityMarches||[]).find(x=>x&&x.id===marchId)||null; }
+const ARRIVAL_PENDING=()=>({ok:false,storageFailed:true,busy:true,pending:true,retry:true,retryAfterMs:1500,error:'The battle servers are busy - your army attacks again in a moment.'});
+/* the shield and the daily cap are judged at the landing ms */
+function castleShieldedAt(u,t){ if(!u||u.isNpc) return false; const s=+u.shieldUntil||0; if(s>t&&!(+u.shieldFrom>t)) return true; return beginnerShieldUntil(u)>t; }
+function arrivalCapped(me,land){ if(nyDayKey(land)!==nyDayKey()) { pvpDayOf(me); return false; }   // landed on an earlier game day: it fit that day's cap when it set off
+  return pvpDayOf(me).n>=attackCap(me); }
+/* Phil 9 Dec: "When a line is defeated, its instantly sent back to the castle it belongs to." Every hero in the line is down: the march is home at
+   once (no walk), so its slot is free before the next arrival is planned. Lines that only lost the target (standing heroes) still walk home. */
+function lineDefeatedHome(u,march,at){
+  if(!u||!march||march.recall) return false;   // a stationed siege winner is resolved (its own fight); only a recall means it already left
+  Object.assign(march,{depart:at,arriveAt:at,homeAt:at,route:null,recall:{at,stationed:true,returnMs:0,why:'defeated'},resolved:true,resolvedAt:at});
+  march.recallReceipt={ok:true,recalled:true,marchId:march.id,heroIds:(march.heroIds||[]).slice(),depart:at,arriveAt:at,homeAt:at,route:null,why:'defeated'};   // a later Return reads this
+  if(march.kind==='garrison') march.recallReceipt.siteId=march.station||march.siteId||null;
+  return true; }
+function lineAllDown(u,keys,at){ const w=u&&witchState(u,at); return !!w&&(keys||[]).length>0&&keys.every(k=>WITCH.health(w.state,k)<=0); }
+/* the ally Defend squads at a castle whose every hero is down go home at once */
+function defendSquadsDefeatedHome(o,defId,at){ let n=0;
+  for(const m of (o&&o.worldCityMarches)||[]) if(m&&m.kind==='defend'&&!m.resolved&&m.defId===defId&&+m.arriveAt<=at&&lineAllDown(o,m.heroIds,at)&&lineDefeatedHome(o,m,at)) n++;
+  return n; }
+/* v1514: the Embassy's guild change lands in the SAME save as the fight (was: applied after the save - two quick attacks could both be planned against
+   the same guards and both take a credential). The planner leaves the plan in _arrivalGuildPlan; its durable wrapper applies it to the live guilds
+   right before the commit, saves 'guilds' with it, and puts it back if that save fails. */
+function embassyPlanApply(plan,at){
+  const g=DB.guilds&&DB.guilds[plan.gid]; if(!g||!g.buildings||!g.buildings.embassy) return null;
+  if(g.embHits&&typeof g.embHits==='object'&&!Array.isArray(g.embHits)&&g.embHits[plan.marchId]) return null;
+  const a=plan.res&&plan.agid&&plan.agid!==g.id&&DB.guilds[plan.agid]||null, snap=[g,a].filter(Boolean).map(x=>[x,JSON.stringify(x)]);
+  const undo=()=>{ for(const [x,s] of snap){ for(const k of Object.keys(x)) delete x[k]; Object.assign(x,JSON.parse(s)); } };
+  if(!g.embHits||typeof g.embHits!=='object'||Array.isArray(g.embHits)) g.embHits={};
+  GUILD_BLD.accrueAll(g,at);
+  const gone=new Set((plan.cleared||[]).map(c=>c.marchId));
+  if(gone.size) GUILD_BLD.setGarrisonOf(g,'embassy',GUILD_BLD.garrison(g).filter(l=>!gone.has(l.marchId)));
+  const r=plan.res?GUILD_BLD.embassyHit(g,a,plan.landed,at):null;
+  g.embHits[plan.marchId]={t:at,cleared:gone.size,...(r?{taken:r.taken,red:r.red,lost:r.lost}:{})};
+  const ks=Object.keys(g.embHits); if(ks.length>50) for(const k of ks.sort((x,y)=>g.embHits[x].t-g.embHits[y].t).slice(0,ks.length-50)) delete g.embHits[k];
+  if(r){ const nm=String(plan.attackerName||'Someone').slice(0,40), an=a?String(a.name||'').slice(0,40):'';
+    g.log=Array.isArray(g.log)?g.log:[];
+    g.log.push({sys:1,tx:nm+(an?' of '+an:'')+' broke through the Embassy: -'+r.taken+' Diplomatic Credential, '+r.red+' red damage.',t:at}); guildLogCap(g);
+    if(r.lost>0) g.log.push({sys:1,tx:'The Embassy fell to level '+r.level+'.',t:at});
+    guildLogCap(g);
+    if(a){ a.log=Array.isArray(a.log)?a.log:[]; a.log.push({sys:1,tx:nm+' broke through the Embassy of '+String(g.name||'').slice(0,40)+': +'+r.taken+' Diplomatic Credential.',t:at}); guildLogCap(a); } }
+  return undo; }
+/* v1514 (Phil 9 Dec, rule 2 + his World Map rule of the morning): an army that attacks a held city / capital fights EVERY arrived garrison line one by
+   one, newest garrison first, oldest last, carrying its wounds from fight to fight - the way the Embassy already worked. Every line's wounds stay on
+   it (its stationed squad and its owner's heroes). A line with every hero down is defeated: it leaves the site in this save and is home at once.
+   No standing line = the site's NPC guards (one fight, as before). Returns null when the guards could not be built. */
+function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
+  const h=sieges.sites[site.id]||null, out={won:false,aSnaps,fights:0,replay:null,defenders:'guards',fought:[],defeated:[]};
+  const lines=(h&&Array.isArray(h.garrison)?h.garrison:[]).map((l,i)=>({l,i})).filter(x=>x.l&&+x.l.arriveAt<=land&&Array.isArray(x.l.snaps)&&!cityPayExpired(x.l,now));
+  lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   // newest garrison first (Phil 9 Dec 10:4x)
+  const standing=l=>l.snaps.filter(s=>s&&s.key&&+s.hp>0), gone=new Set();
+  const defeat=l=>{ gone.add(l.marchId); out.defeated.push(l); const u=ownerOf(l.uid), m=u&&worldCityMarches(u,now).find(x=>x&&x.id===l.marchId);
+    if(m&&!m.recall){ if(+l.arriveAt<=now) cityPayAccrue(u,l,site,now); lineDefeatedHome(u,m,now); } };
+  const fight=(foe,seed)=>{ const alive=out.aSnaps.filter(s=>s.hp>0), f=host.auto(alive,foe,seed); let d;
+    try{ d=JSON.parse(f.digest); }catch(_){}
+    if(!d||!Array.isArray(d.u)||d.won!==f.won) throw Error('Incomplete siege battle result');
+    const aOut=rallyBattleOutcome(alive,d,'ally'), bOut=rallyBattleOutcome(foe,d,'enemy');
+    out.aSnaps=out.aSnaps.map(s=>{ const o=aOut.find(x=>x.key===s.key); return o?{...s,hp:o.hp,worldEntryHpCap:o.hp}:s; });
+    out.replay={seed,snaps:alive,foe,won:f.won,engine:host.buildVersion||null,durationSec:d.t}; out.fights++; return {won:f.won,bOut}; };
+  if(!lines.some(x=>standing(x.l).length)){
+    for(const x of lines) defeat(x.l);   // lines with no standing hero hold nothing
+    if(h&&gone.size) h.garrison=h.garrison.filter(l=>!gone.has(l.marchId));
+    const guards=host.mineGarrison(WORLD_SIEGE.guardNode(site));
+    if(!Array.isArray(guards)||guards.length!==5) return null;
+    out.won=fight(guards,seed0>>>0).won; return out; }
+  out.defenders='garrison'; out.won=true;
+  for(const x of lines){ const st=standing(x.l);
+    if(!st.length){ defeat(x.l); continue; }
+    if(!out.aSnaps.some(s=>s.hp>0)){ out.won=false; break; }
+    const u=ownerOf(x.l.uid), foe=(x.l.academy&&u?worldFightSnaps({academy:x.l.academy,snaps:st},u,host,now):st).map(s=>({...s}));
+    const r=fight(foe,(seed0+out.fights)>>>0);
+    x.l.snaps=x.l.snaps.map(s=>{ const o=r.bOut.find(b=>b.key===s.key); if(!o) return s;
+      const hp=o.hp>0?Math.max(1,Math.min(+s.hp||0,Math.floor(o.hp*(+s.maxHp||1)/Math.max(1,o.maxHp)))):0; return {...s,hp,worldEntryHpCap:hp}; });
+    if(u){ const w=witchState(u,now); if(w) WITCH.applyBattle(w.state,r.bOut,r.bOut.map(b=>b.key)); }
+    out.fought.push(x.l);
+    if(r.won) defeat(x.l); else { out.won=false; break; } }
+  if(h&&gone.size) h.garrison=h.garrison.filter(l=>!gone.has(l.marchId));
+  return out; }
 
 const cityPaySite=site=>WORLD_CITY_PAY_ENABLED?WORLD_CITY_PAY.rule(site,WORLD_SIEGE.isCapital(site)):null;
 function cityGuildBonus(guildId,sieges=siegeState()){
@@ -6415,6 +6933,73 @@ function siegeDefenders(h,now,sources,fought){ const out=[], seen=new Set();
     if(fought&&selected.length)fought.push({uid:l.uid,marchId:l.marchId,keys:selected});
     if(out.length>=5) break; }
   return out; }
+/* v1514 SIEGE RESOLVE ON THE SERVER (Phil 9 Dec - arrival order): the server fights a siege at its turn in the site's arrival queue, from the site as the
+   arrivals before it left it: every garrison line that had arrived by its landing ms, one by one, newest first (siegeLineChain), or the NPC guards when
+   no line stands. Was: the player's client fought a foe frozen when the march SET OFF and its report was the verdict - so a later arrival that called
+   first could take the city from an earlier one. The client now plays the replay of the fight the server ran. Protection and "already ours" are judged
+   at the landing ms: a site taken by an earlier arrival is not fought (the army comes home); a site our guild took first gets this line stationed.
+   Every other rule (guild only, capital level, the garrison cap, the old lines going home, city pay, the stationed line keeping its wounds) is as before. */
+function siegeArrivalPlan(me,sieges,other,march,now){
+  const w=witchState(me,now), led=ensureLedger(me);
+  if(!w) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
+  const site=WORLD_SIEGE.byId(march.siteId); if(!site) return {ok:false,error:'No such site.'};
+  const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
+  const land=+march.arriveAt||now, lineOwner=id=>String(id)===String(me.id)?me:other(id);
+  const holder=WORLD_SIEGE.holderOf(sieges,site.id), g=me.guildId&&DB.guilds?.[me.guildId];
+  let won=false, seized=false, note='', garrisoned=false, sentHome=0, chain=null, injuries=[], outcomes=null; const noteReasons=[];
+  const station=()=>{ const rec=sieges.sites[site.id], lines=Array.isArray(rec.garrison)?rec.garrison:[],pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now):null;
+    if(lines.length>=WORLD_SIEGE.garrisonCap(site)){ note=(note?note+' ':'')+'The garrison of '+site.name+' is full - your army marches home.'; noteReasons.push({kind:'garrison-full'}); return; }
+    const snaps=march.snaps.map(s=>{ const o=outcomes&&outcomes.find(x=>x.key===s.key); const hp=o?Math.max(o.hp>0?1:0,Math.min(s.maxHp,Math.floor(o.hp*s.maxHp/Math.max(1,o.maxHp)))):s.hp; return {...s,hp,worldEntryHpCap:hp}; }).filter(s=>s.hp>0);
+    if(!snaps.length) return;
+    rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:pay?now:march.arriveAt,since:now,...(pay?{cityPay:pay}:{})}]);
+    sieges.rev=(sieges.rev|0)+1; march.station=site.id;
+    if(pay){const back=Math.max(1,march.arriveAt-march.depart);march.depart=now-back;march.arriveAt=now;march.homeAt=pay.expiresAt+back;}
+    else march.homeAt=now+WORLD_DEFEND_STATION_MS;
+    garrisoned=true; };
+  if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); won=true; station(); }
+  else if(holder&&+holder.protectedUntil>land){
+    const minutes=Math.ceil((holder.protectedUntil-land)/60000), clock=WORLD_SIEGE.protectionClock(holder.protectedUntil-land);
+    note=site.name+' was taken by '+holder.name+' first - it is protected for '+(site.kind==='city'?clock.h+'h '+clock.m+'m':minutes+' more min')+'.';
+    noteReasons.push({kind:'protected',minutes,holder:holder.name}); }
+  else {
+    const aSnaps=worldFightSnaps(march,me,host,now,academyWallPct(me,now));
+    if(!aSnaps||!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+    chain=siegeLineChain(sieges,site,land,now,aSnaps,march.seed>>>0,host,lineOwner);
+    if(!chain) return {ok:false,error:'The site guards could not be resolved.'};
+    won=chain.won; outcomes=chain.aSnaps.map(s=>({key:s.key,hp:Math.max(0,s.hp|0),maxHp:s.maxHp}));
+    injuries=WITCH.applyBattle(w.state,outcomes,march.heroIds);
+    heroUsageNote(me,'siege',march.heroIds,won);   // v1427: World Map
+    const mailOwner=(l,held,beaten)=>{ const owner=lineOwner(l.uid); if(!owner||owner===me) return; owner.pvpMail=owner.pvpMail||[];
+      owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held,...(beaten?{beaten:true}:{}),t:now,marchId:l.marchId}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); };   // beaten: the line is home already (v1514)
+    const mailed=new Set(), mailOnce=(l,held,beaten)=>{ if(mailed.has(l.uid)) return; mailed.add(l.uid); mailOwner(l,held,beaten); };
+    if(won){
+      if(cityGuardLevelRefusal(me,site)){note='Capitals require a level 3 guild.';noteReasons.push({kind:'capital-level'});}
+      else if(!g){ note='Join a guild to take '+site.name+'.'; noteReasons.push({kind:'join-guild'}); }   // v1237: only a guild takes a site
+      else {
+        const h=WORLD_SIEGE.holderOf(sieges,site.id);
+        for(const l of chain.defeated){ sentHome++; mailOnce(l,false,true); }   // beaten lines first: their owner's mail says home already
+        /* lines that had not arrived when it landed: their side lost the site - they turn for home (the walk, as before) */
+        for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ const owner=lineOwner(l.uid); if(!owner) continue;
+          const m=worldCityMarches(owner,now).find(x=>x&&x.id===l.marchId); if(!m||m.recall) continue;
+          if(l.arriveAt<=now)cityPayAccrue(owner,l,site,now);
+          Object.assign(m,siegeLineHome(m,now,'displaced',owner)); sentHome++; mailOnce(l,false); }
+        sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:land,protectedUntil:land+WORLD_SIEGE.protectionMs(site),by:me.id,byName:me.name,marchId:march.id,garrison:[]};
+        cityChangeGuildBonuses(sieges,[holder?.type==='guild'?holder.id:null,me.guildId],lineOwner,now);
+        sieges.rev=(sieges.rev|0)+1; seized=true; station(); }
+    } else if(chain.defenders==='garrison'){   // v1237: the garrison held - its owners get a war mail line
+      if(cityPaySite(site))for(const l of chain.fought)cityPayDefense(lineOwner(l.uid));
+      for(const l of [...chain.fought,...chain.defeated]) mailOnce(l,true);
+      const h=WORLD_SIEGE.holderOf(sieges,site.id); for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])) mailOnce(l,true); }
+    if(chain.defeated.length||chain.fought.length) sieges.rev=(sieges.rev|0)+1;
+  }
+  march.resolved=true; march.resolvedAt=now;
+  const hr=sieges.sites[site.id], rp=chain&&chain.replay;
+  march.receipt={ok:true,won,seized,garrisoned,sentHome,note,noteReasons,siteId:site.id,siteName:site.name,holder:WORLD_SIEGE.holderOf(sieges,site.id),
+    lines:WORLD_SIEGE.garrisonCount(hr),cap:WORLD_SIEGE.garrisonCap(site),homeAt:march.homeAt,defenders:chain?chain.defenders:'none',injuries,
+    fights:chain?chain.fights:0,defeated:chain?chain.defeated.length:0,serverFought:true,
+    replay:rp?{seed:rp.seed,snaps:rp.snaps,foe:rp.foe,won:rp.won,engine:rp.engine}:null,witch:witchView(me,now)};
+  delete march.snaps; delete march.academy; delete march.foeAcademy; delete march.foeLines; delete march.foe;
+  return march.receipt; }
 function siegeFightEntry(march,me,owner,host,now){
   const entryPct=academyWallPct(me,now);
   const snaps=worldFightSnaps(march,me,host,now,entryPct);
@@ -10722,7 +11307,7 @@ async function api(req,res,url){
       const now=Date.now(); if((+me.shieldUntil||0)>now) return {ok:false,error:'A shield is already active.'};
       if((me.worldCityMarches||[]).some(m=>m&&!m.resolved&&(+m.homeAt||0)>now)) return {ok:false,error:'Your army is still out - a shield cannot go up while you are attacking.'};   /* v1085 (scan 6 #6): attack, then shield against the retaliation */
       if((me.shields|0)<1) return {ok:false,error:'You have no protection shields.'};
-      me.shields=(me.shields|0)-1; me.shieldUntil=now+SHIELD_MS+Math.round(WAR_SHRINE.pct(shrineOf(me),'peaceCdH',now)*3600000); ledTx(me,'shield:activate',{shields:-1});   /* v1509: War Shrine Peace Pact (+2 h) */
+      me.shields=(me.shields|0)-1; me.shieldFrom=now; me.shieldUntil=now+SHIELD_MS+Math.round(WAR_SHRINE.pct(shrineOf(me),'peaceCdH',now)*3600000); ledTx(me,'shield:activate',{shields:-1});   /* v1509: War Shrine Peace Pact (+2 h) */
       writeDB(); return {ok:true, shields:me.shields, shieldUntil:me.shieldUntil, ledger:ledgerView(me)};
     });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
@@ -12195,194 +12780,18 @@ async function api(req,res,url){
         writeDB(); return {ok:true, res:A.res, granted:grant, capLeft:null};
       }); return send(res, out.ok===false?400:200, out); }
     if(p==='/api/pvp/attack'&&rateLimited(req,'pvpatk:'+me.id,Math.round(20*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #8): each call deep-copies accounts before the march is checked */
-    if(p==='/api/pvp/attack'){ const garrisonIds=worldGarrisonOwners(String(b.defId||''),Date.now(),me.id);   /* v1097 (sweep #12) */
-      const out=await simRun(()=>worldSettlementDurable(me,me.id+':pvpatk:'+reqId,String(b.defId||''),(me,DB)=>{   // v1036: battle on a worker
-        const led=ensureLedger(me);acadCollect(ensureAcad(me));
-        const march=worldCityMarches(me).find(m=>m.id===String(b.marchId||''));
-        if(!march||march.kind==='defend'||march.kind==='siege'||march.kind==='garrison'||march.defId!==String(b.defId||'')) return {ok:false,error:'No registered city march.'};
-        if(march.resolved) return march.receipt;
-        if(Date.now()<march.arriveAt)
-          return {ok:false,error:'The army has not reached the city.',arriveAt:march.arriveAt};
-        if(march.botTeam){
-          const host=simHost(),ids=march.heroIds;
-          if(!host||!Array.isArray(march.botTeam)||!march.botTeam.length||!ids?.length)
-            return {ok:false,error:'The battle could not be resolved.'};
-          if(!march.snaps?.some(s=>s.hp>0))
-            return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
-          const seed=srvSeed('worldbot',me.id,march.id);
-          const fightSnaps=worldFightSnaps(march,me,host,Date.now());
-          const fight=host.auto(fightSnaps,march.botTeam,seed);
-          let digest;
-          try{digest=JSON.parse(fight.digest);}catch(e){return {ok:false,error:'The battle result was incomplete.'};}
-          if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won)
-            return {ok:false,error:'The battle result was incomplete.'};
-          const outcomes=fightSnaps.map(s=>{
-            const row=digest.u.find(u=>u[0]===s.key&&u[1]==='ally');
-            return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
-          });
-          const w=witchState(me,Date.now());
-          const injuries={attacker:WITCH.applyBattle(w.state,outcomes,ids),defender:[]};
-          const loot={gold:0,guildCoins:0};
-          if(fight.won){
-            const led=ensureLedger(me),dk=nyDayKey();
-            if(!led.earnDay||led.earnDay.k!==dk) led.earnDay={k:dk};
-            const guild=me.guildId&&DB.guilds?.[me.guildId];
-            const guildMul=guild?1+((guild.level||1)*0.04):1;
-            const rolled=200+(srvSeed('worldbot-loot',me.id,march.id)%400);
-            /* v1078 (scan 9 Oct #8): v1017 removed the dead 'march' EARN_RULES entries, but this loot still read them - every win on a bot
-               castle threw a TypeError, the march never resolved and the player never got the win. Same numbers as before v1017, held here
-               (not in EARN_RULES, so /api/tx/earn stays closed to 'march'). */
-            const WBL={gold:{max:1200,day:20000},guildCoins:{max:40,day:400}};
-            const gold=Math.min(WBL.gold.max,Math.round(rolled*guildMul));
-            const goldLeft=Math.max(0,WBL.gold.day-(led.earnDay['gold:march']|0));
-            const coinLeft=Math.max(0,WBL.guildCoins.day-(led.earnDay['guildCoins:march']|0));
-            loot.gold=Math.max(0,Math.min(gold,goldLeft,ECON_CAP.gold-led.gold));
-            loot.guildCoins=Math.max(0,Math.min(40,coinLeft,ECON_CAP.guildCoins-(led.guildCoins|0)));
-            if(loot.gold||loot.guildCoins){
-              if(loot.gold) creditGold(me,led,loot.gold,'world-bot-march');
-              led.guildCoins=(led.guildCoins|0)+loot.guildCoins;
-              led.earnDay['gold:march']=(led.earnDay['gold:march']|0)+loot.gold;
-              led.earnDay['guildCoins:march']=(led.earnDay['guildCoins:march']|0)+loot.guildCoins;
-            }
-          }
-          heroUsageNote(me,'citypvp',ids,fight.won);   // v1428: City PvP (bot castle)
-          const receipt={ok:true,won:fight.won,rounds:0,loot,injuries,
-            replay:{seed,snaps:fightSnaps,foe:march.botTeam,engine:host.buildVersion,durationSec:digest.t}};
-          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;
-          // ledTx flushes synchronously: include the settled receipt before its payout write.
-          if(loot.gold||loot.guildCoins)
-            ledTx(me,'world-bot-march',{gold:loot.gold,guildCoins:loot.guildCoins});
-          writeDB(); return receipt;
-        }
-        const d=DB.users[march.defId];
-        if(!d||d.id===me.id) return {ok:false,error:'No such city.'};
-        /* v1097 (sweep 9 Oct #11): a shield raised while the march travelled (or beginner peace) stops it ON ARRIVAL - shields were only checked at
-           the declaration and at the start. Settled like the capped receipt: no fight, no attack counted, no loot; both sides get a war mail line. */
-        if(castleShieldedUntil(d)>Date.now()){ const t=Date.now(), receipt={ok:true,won:false,shielded:true,rounds:0,loot:{gold:0},note:d.name+' raised a protection shield before your army arrived. It came home with nothing.'};
-          d.pvpMail=d.pvpMail||[]; d.pvpMail.push({id:uid(),kind:'shield-blocked',from:me.name,t,marchId:march.id}); if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
-          me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'attack-report',to:d.name,won:false,shielded:true,t,marchId:march.id,loot:{gold:0}}); if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
-          delete march.academy; march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
-        pvpDayOf(me);   /* v1092: keeps today's bought attacks (extra) */
-        /* v1016 (re-audit Guild #6): a march that arrives after today's 20 attacks are used is SETTLED with no fight and no loot - a refusal
-           (ok:false) is never committed, so it stayed open forever and counted against every later day's cap */
-        if(me.pvpDay.n>=attackCap(me)){ const receipt={ok:true,won:false,capped:true,rounds:0,loot:{gold:0},note:'No city attacks left today - your army came home.'};
-          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt; writeDB(); return receipt; }
-        const ids=march.heroIds;
-        if(!ids.length) return {ok:false,error:'Pick your squad.'};
-        for(const k of ids){ if(!ownsHeroK(led,k)) return {ok:false,error:'You have not unlocked '+heroDisplayName(k)+'.'}; }
-        const mySnaps=ids.map(k=>snapshotHeroFromServer(me,k)).filter(Boolean);
-        const defRoster=(Array.isArray(d.wall)&&d.wall.length?d.wall:(Array.isArray(d.team)?d.team:[])).filter(Boolean).slice(0,5);
-        if(!mySnaps.length) return {ok:false,error:'Bad squad.'};
-        const battleAt=Date.now(), myWitch=witchState(me,battleAt), defWitch=d.isNpc?null:witchState(d,battleAt);
-        const defLedger=d.isNpc?null:ensureLedger(d), defKeys=d.isNpc?[]:rosterKeys(defRoster);
-        const defenderCanFight=k=>!!ownsHeroK(defLedger,k)&&(!defWitch||WITCH.health(defWitch.state,k)>0);
-        const defOwned=defKeys.filter(defenderCanFight);
-        // Old accounts can have a nonempty monster placeholder wall without owning any
-        // of those heroes. Defend with their starters. An owned wall whose heroes are all
-        // at 0% HP must remain undefended under Phil's fallen-hero rule.
-        if(!d.isNpc && !defOwned.length && !defKeys.some(k=>ownsHeroK(defLedger,k)))
-          defOwned.push(...STARTER_HEROES.filter(defenderCanFight));
-        /* v1097 (sweep #12): guild allies' stationed Defend squads - the castle's own standing heroes first, then the allies fill to five */
-        const garrison=[];
-        if(!d.isNpc&&d.guildId){ const taken=new Set(defOwned);
-          for(const oid of garrisonIds){ const o=DB.users[oid]; if(!o||o.guildId!==d.guildId) continue;
-            const ow=witchState(o,battleAt), ol=ensureLedger(o);
-            for(const gm of (o.worldCityMarches||[]).filter(x=>defendStands(x,d.id,battleAt)))   /* v1513: stationed lines only */
-              for(const k of (gm.heroIds||[])){ if(defOwned.length+garrison.length>=5||taken.has(k)) continue;
-                if(!ownsHeroK(ol,k)||(ow&&WITCH.health(ow.state,k)<=0)) continue;
-                taken.add(k); garrison.push({o,k,w:ow}); } } }
-        const defSnaps=(d.isNpc?defRoster.map(function(e){ return snapshotNpcHero(e); }):defOwned
-          .map(function(k){ return snapshotHeroFromServer(d,k); }).concat(garrison.map(g=>snapshotHeroFromServer(g.o,g.k)))).filter(Boolean);
-        // v328: an unresolvable defence must FAIL CLOSED. This used to leave won=true when the
-        // wall produced no snapshots (empty roster via sanitizeRoster, or any future shape change),
-        // handing the attacker capped gold + guild coins + hero XP with no battle ever simulated.
-        // Returned before me.pvpDay.n++ so a phantom fight costs the attacker no daily attack.
-        if(!defSnaps.length && d.isNpc) return {ok:false,error:'That city has no defenders.'};
-        const carry=(snaps,w)=>snaps.map(s=>({hp:w?WITCH.combatHp(w.state,s.key,s.maxHp):s.maxHp,energy:0}));
-        const myCarry=carry(mySnaps,myWitch), defCarry=carry(defSnaps,defWitch);
-        if(!march.snaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
-        let won=false, rounds=0, log=[], injuries={attacker:[],defender:[]}, replay=null, shrineKills=null;
-        const seed=srvSeed('citypvp',me.id,reqId);
-        if(!defSnaps.length){
-          // Phil: a 0%-HP wall hero cannot fight. With no standing defenders the arriving
-          // attacker wins an undefended castle without fabricating combat or fresh wounds.
-          won=true;
-        }else if(!d.isNpc){
-          const host=simHost();
-          if(!host) return {ok:false,error:'City battle engine unavailable.'};
-          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})));
-          if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
-          let aSnaps,bSnaps;
-          try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }
-          catch(e){ return {ok:false,error:'City squads could not be resolved.'}; }
-          if(aSnaps.length!==ids.length||bSnaps.length!==defOwned.length+garrison.length)
-            return {ok:false,error:'City squads are incomplete.'};
-          const cap=(snaps,w)=>snaps.map(s=>{
-            const hp=w?WITCH.combatHp(w.state,s.key,s.maxHp):s.maxHp;
-            return {...s,hp,worldEntryHpCap:hp};
-          });
-          bSnaps=cap(bSnaps.slice(0,defOwned.length),defWitch).concat(bSnaps.slice(defOwned.length).map((s,i)=>cap([s],garrison[i].w)[0]));   /* v1097: an ally's hero enters at its owner's HP */
-          if(!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
-          aSnaps=shrineSpikes(d,aSnaps,battleAt);   /* v1509: War Shrine Spiked Walls */
-          const fight=host.auto(aSnaps,bSnaps,seed);
-          let digest;
-          try{ digest=JSON.parse(fight.digest); }catch(e){ return {ok:false,error:'City battle result was incomplete.'}; }
-          if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won)
-            return {ok:false,error:'City battle result was incomplete.'};
-          const outcomes=(snaps,side)=>snaps.map(s=>{
-            const row=digest.u.find(u=>u[0]===s.key&&u[1]===side);
-            return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp};
-          });
-          const aOut=outcomes(aSnaps,'ally'),bOut=outcomes(bSnaps,'enemy');
-          if(!fight.won) shrineCounter(d,aOut,battleAt);   /* v1509: War Shrine Counterstrike */
-          shrineKills={aOut,bOut,bOwners:defOwned.map(()=>d).concat(garrison.map(g=>g.o))};   /* v1509 War Shrine: who killed whom */
-          won=fight.won;
-          if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,aOut,ids);
-          if(defWitch) injuries.defender=WITCH.applyBattle(defWitch.state,bOut,defOwned);
-          for(const g of garrison) if(g.w) WITCH.applyBattle(g.w.state,bOut,[g.k]);   /* v1097: the allies' wounds stay with them */
-          replay={seed,snaps:aSnaps,foe:bSnaps,engine:host.buildVersion,durationSec:digest.t};
-        }else{
-          const r=SIM.resolveLineBattle(SIM.makeLine(mySnaps,myCarry,true),SIM.makeLine(defSnaps,defCarry,true),seed);
-          won=r.won; rounds=r.rounds; log=r.log.slice(0,200);
-          if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,r.aState,ids);
-        }
-        if(defSnaps.length){ heroUsageNote(me,'citypvp',ids,won); if(!d.isNpc) heroUsageNote(d,'citydef',defOwned,!won); }   // v1428: City PvP + the defending city (no defenders = no fight)
-        me.pvpDay.n++;
-        let loot=null,paidGold=0,paidCoins=0;
-        /* v1080 (scan 2 #2): a castle with NO standing defender (its wall fell in an earlier attack) is taken without a fight - and pays
-           nothing. Before, it paid full loot + hero XP every time, so after one real win a whole guild could farm the fallen castle risk-free
-           (20 attacks a day each). The win and the war mail are unchanged. */
-        if(won&&!defSnaps.length) loot={gold:0,guildCoins:0,undefended:true};
-        /* v1508 (Phil 7 Dec: "Attacking player castles should be only giving resources"): a won hit pays only the mineral plunder
-           below - no gold, no guild coins, no hero XP. */
-        if(won&&defSnaps.length) loot={gold:0,guildCoins:0};
-        /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
-        const hit={drop:0}; let wallFell=null;
-        if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
-        const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut),hit.loc):null;
-        if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
-        const wallPct=d.isNpc?null:Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(d).pct);   /* v1512: the wall the hit left, read before an instant relocation resets it to 100 */
-        const shrineTears=shrineKills?shrineSettle(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt):null;   /* v1509 War Shrine: Tears of Blood + Shrine Flame */
-        d.pvpMail=d.pvpMail||[];
-        /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
-           defender's wall, same seed) - the receipt that used to hold it lasts an hour now. Delivered by /api/pvp/reports + ack. */
-        const mailBattle=replay?{v:2,seed:replay.seed,mineSnap:replay.snaps,foe:replay.foe,won:!!won,oppName:me.name,attacker:me.name,defender:d.name,engine:replay.engine||null}:undefined;   /* v1391: the viewer compares the engine with its own */
-        d.pvpMail.push({id:uid(), from:me.name, won, t:Date.now(), verified:true, rounds, marchId:march.id, battle:mailBattle, ...(plunder?{plunder}:{}), wallPct, wallFell:!!wallFell, newLoc:wallFell?{x:wallFell.x,y:wallFell.y}:undefined});
-        if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
-        for(const o of new Set(garrison.map(g=>g.o))){ o.pvpMail=o.pvpMail||[]; o.pvpMail.push({id:uid(),kind:'defend-report',from:me.name,to:d.name,won,t:Date.now(),marchId:march.id}); if(o.pvpMail.length>PVP_MAIL_KEEP) o.pvpMail=o.pvpMail.slice(-PVP_MAIL_KEEP); }   /* v1097 */
-        me.pvpMail=me.pvpMail||[];
-        me.pvpMail.push({id:uid(), kind:'attack-report', to:d.name, won, t:Date.now(), marchId:march.id, loot,
-          battle:mailBattle?Object.assign({},mailBattle,{oppName:d.name}):undefined});
-        if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
-        DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
-        w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
-        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
-        delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // the settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
-        // A synchronous currency write must include the settled march and retry receipt.
-        if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});
-        if(paidCoins) ledTx(me,'city-pvp',{guildCoins:paidCoins});
-        writeDB(); return receipt;
-      },garrisonIds)); return send(res, out.storageFailed?503:out.ok===false?400:200, out); }
+    if(p==='/api/pvp/attack'){   /* v1514 ARRIVAL ORDER: the server settles every castle attack at its landing ms, in order (arrivalSettle); this call reads the receipt */
+      const marchId=String(b.marchId||''), m0=(me.worldCityMarches||[]).find(m=>m&&m.id===marchId);
+      if(!m0||m0.kind||m0.defId!==String(b.defId||'')) return send(res,400,{ok:false,error:'No registered city march.'});
+      if(!m0.resolved&&Date.now()<m0.arriveAt) return send(res,400,{ok:false,error:'The army has not reached the city.',arriveAt:m0.arriveAt});
+      const m1=await arrivalSettleMarch(me,marchId);
+      if(!(m1&&m1.resolved&&m1.receipt)) return send(res,503,ARRIVAL_PENDING());
+      /* the read goes through the staged world transaction as before (v930): it trims settled march history past MARCH_KEEP_MS and saves */
+      const c0={...ATTACK_COPY_STATS};
+      const out=worldSettlementDurable(me,me.id+':pvpatk:'+reqId,'',me=>{ const m=worldCityMarches(me).find(x=>x&&x.id===marchId);
+        return m&&m.resolved&&m.receipt?m.receipt:{ok:false,error:'No registered city march.'}; });
+      Object.assign(ATTACK_COPY_STATS,{accounts:c0.accounts,fieldsCopied:c0.fieldsCopied,bytesCopied:c0.bytesCopied,reads:(c0.reads|0)+1});   // a receipt read is not an attack copy (v1127 stats)
+      return send(res,out.storageFailed?503:200,out); }
   }
   /* v999 (World audit #6): RETIRED - any player could write a fake report (made-up result, 8 KB blob) into any player's mail and push
      real reports out; the only caller was the signed-out fallback. Verified fights write their own mail. */
@@ -12636,85 +13045,20 @@ async function api(req,res,url){
       marches.push(march); breakOwnShield(me);   /* the castle rule: attacking breaks your own shield and beginner peace */
       return {ok:true,marchId:march.id,gid:tg.id,guild:gname,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids};
     });
+    if(out&&out.ok&&out.marchId) arrivalHintMarch(me.id,out.marchId);   /* v1514: the server settles it at its landing ms */
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
   if(p==='/api/world/embassy/attack' && req.method==='POST'){
     if(!me) return send(res,401,{error:'auth'});
     const b=await body(req),rid=String(b.requestId||'').slice(0,48);
     if(!rid) return send(res,400,{ok:false,error:'requestId required'});
-    const m0=(me.worldCityMarches||[]).find(m=>m&&m.id===String(b.marchId||'')&&m.kind==='embattack');
-    const tg0=m0&&DB.guilds&&DB.guilds[m0.gid], now0=Date.now();
-    if(tg0) embassyGarrisonPrune(tg0,now0);   /* guards settled (and lines that left dropped) before the fight */
-    const guardIds=tg0?[...new Set(GUILD_BLD.garrison(tg0).filter(l=>+l.arriveAt<=now0&&l.uid!==me.id).map(l=>l.uid))]:[];
-    let hitPlan=null;
-    const out=await simRun(()=>worldSettlementDurable(me,me.id+':worldemb:hit:'+rid,'',(me,SDB)=>{
-      hitPlan=null;
-      const led=ensureLedger(me), now=Date.now();
-      const march=worldCityMarches(me,now).find(m=>m.id===String(b.marchId||'')&&m.kind==='embattack');
-      if(!march) return {ok:false,error:'No registered city march.'};
-      if(march.resolved) return march.receipt;
-      if(now<march.arriveAt) return {ok:false,error:'The army has not reached the Embassy.',arriveAt:march.arriveAt};
-      const tg=DB.guilds&&DB.guilds[march.gid], e=tg&&tg.buildings&&tg.buildings.embassy, gname=march.gname||'?';
-      const settle=receipt=>{ delete march.academy; delete march.snaps; march.resolved=true; march.resolvedAt=now; march.receipt=receipt;
-        me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'embassy-attack',to:gname,won:!!receipt.won,penetrated:!!receipt.penetrated,taken:receipt.taken|0,red:receipt.red|0,lost:receipt.lost|0,level:receipt.level|0,gone:!!receipt.gone,capped:!!receipt.capped,t:now,marchId:march.id,battle:receipt.battle});
-        if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP); return receipt; };
-      if(!tg||!e) return settle({ok:true,won:false,gone:true,guild:gname,note:'The Embassy was gone when your army arrived.'});   // moved away / guild disbanded: home with nothing, no attack counted
-      pvpDayOf(me);
-      if(me.pvpDay.n>=attackCap(me)) return settle({ok:true,won:false,capped:true,guild:gname,note:'No city attacks left today - your army came home.'});
-      const ids=march.heroIds, host=simHost(); if(!host) return {ok:false,error:'City battle engine unavailable.'};
-      const battleAt=now, myWitch=witchState(me,battleAt), at={x:e.x,y:e.y};
-      /* Phil 9 Dec 10:3x: "in order to drop an embassy you need to have cleared all garrisoned troops" - the army fights the arrived guard teams one
-         after another, newest garrison first, oldest last (each team its own fight, the army carrying its wounds on); it PENETRATES only when every team is beaten.
-         A beaten team (every hero down) is cleared - it goes home. No guard at all = the army walks in (an undefended castle is won without a fight). */
-      const lines=[];
-      for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=battleAt)||l.uid===me.id) continue;
-        const o=SDB.users[l.uid]; if(!o||o.guildId!==tg.id) continue;
-        const gm=(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'&&!x.resolved); if(!gm) continue;
-        const ow=witchState(o,battleAt), ol=ensureLedger(o);
-        const keys=[...new Set(gm.heroIds||[])].filter(k=>ownsHeroK(ol,k)&&!(ow&&WITCH.health(ow.state,k)<=0)).slice(0,5);
-        lines.push({l,o,w:ow,keys,i:lines.length}); }
-      lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   /* Phil 9 Dec 10:4x: "The attacking enemy always fights in order of who garrisoned most recently to oldest" */
-      let aSnaps; try{ aSnaps=worldFightSnaps(march,me,host,battleAt); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }
-      if(!aSnaps||!aSnaps.length) return {ok:false,error:'City squad is incomplete.'};
-      aSnaps=aSnaps.map(s=>{ const hp=myWitch?Math.min(s.hp,WITCH.combatHp(myWitch.state,s.key,s.maxHp)):s.hp; return {...s,hp,worldEntryHpCap:Math.min(s.worldEntryHpCap??hp,hp)}; });
-      if(!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
-      let won=true, replay=null, fights=0; const injuries={attacker:[],defender:[]}, cleared=[], fought=[];
-      for(const ln of lines){
-        if(!ln.keys.length){ cleared.push(ln.l); continue; }   // a team with no standing hero holds nothing
-        const alive=aSnaps.filter(s=>s.hp>0); if(!alive.length){ won=false; break; }
-        const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at}));
-        if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
-        let bSnaps; try{ bSnaps=host.snapFromSpecs(bSpecs); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }
-        if(bSnaps.length!==ln.keys.length) return {ok:false,error:'City squads are incomplete.'};
-        bSnaps=bSnaps.map(s=>{ const hp=ln.w?WITCH.combatHp(ln.w.state,s.key,s.maxHp):s.maxHp; return {...s,hp,worldEntryHpCap:hp}; });
-        const seed=srvSeed('embattack',me.id,march.id,String(fights)); fights++;
-        const fight=host.auto(alive,bSnaps,seed);
-        let digest; try{ digest=JSON.parse(fight.digest); }catch(err){ return {ok:false,error:'City battle result was incomplete.'}; }
-        if(!digest||!Array.isArray(digest.u)||digest.won!==fight.won) return {ok:false,error:'City battle result was incomplete.'};
-        const outcomes=(snaps,side)=>snaps.map(s=>{ const row=digest.u.find(u=>u[0]===s.key&&u[1]===side); return {key:s.key,hp:row?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp}; });
-        const aOut=outcomes(alive,'ally'), bOut=outcomes(bSnaps,'enemy');
-        if(ln.w) WITCH.applyBattle(ln.w.state,bOut,ln.keys);   /* the guards' wounds stay with them */
-        aSnaps=aSnaps.map(s=>{ const o=aOut.find(x=>x.key===s.key); return o?{...s,hp:o.hp,worldEntryHpCap:o.hp}:s; });   // the army carries its wounds to the next team
-        replay={seed,snaps:alive,foe:bSnaps,engine:host.buildVersion,durationSec:digest.t};
-        fought.push(ln);
-        if(fight.won) cleared.push(ln.l); else { won=false; break; } }
-      const landed=won?aSnaps.reduce((n,s)=>n+Math.max(0,s.hp|0),0):0;   // the HP that landed = what the army still has once every team is down
-      if(myWitch&&fights) injuries.attacker=WITCH.applyBattle(myWitch.state,aSnaps.map(s=>({key:s.key,hp:Math.max(0,s.hp|0),maxHp:s.maxHp})),ids);
-      if(fights) heroUsageNote(me,'citypvp',ids,won);
-      me.pvpDay.n++;
-      /* what the attack does - planned on copies here, applied to the guilds once the march is saved */
-      hitPlan={marchId:march.id,gid:tg.id,agid:null,landed,res:null,cleared:cleared.map(l=>({uid:l.uid,marchId:l.marchId}))};
-      if(won){ const dc=JSON.parse(JSON.stringify(tg)), ac=me.guildId&&DB.guilds[me.guildId]&&me.guildId!==tg.id?JSON.parse(JSON.stringify(DB.guilds[me.guildId])):null;
-        dc.embassyGarrison=[]; hitPlan.agid=ac?ac.id:null; hitPlan.res=GUILD_BLD.embassyHit(dc,ac,landed,now); }
-      const h=hitPlan.res;
-      const battle=replay?{v:2,seed:replay.seed,mineSnap:replay.snaps,foe:replay.foe,won,oppName:gname,attacker:me.name,defender:gname,engine:replay.engine||null}:undefined;
-      for(const o of new Set(fought.map(x=>x.o))){ o.pvpMail=o.pvpMail||[]; o.pvpMail.push({id:uid(),kind:'embassy-report',from:me.name,to:gname,won,taken:h?h.taken:0,red:h?h.red:0,lost:h?h.lost:0,level:h?h.level:0,t:now,marchId:march.id,battle:battle?Object.assign({},battle,{oppName:me.name}):undefined});
-        if(o.pvpMail.length>PVP_MAIL_KEEP) o.pvpMail=o.pvpMail.slice(-PVP_MAIL_KEEP); }
-      return settle({ok:true,won,penetrated:won,guild:gname,gid:tg.id,defenders:lines.length,fights,cleared:cleared.length,fought:fought.map(x=>String(x.l.name||'')),landedHp:landed,taken:h?h.taken:0,red:h?h.red:0,redTotal:h?h.redTotal:0,bar:h?h.bar:0,lost:h?h.lost:0,level:h?h.level:(e.level|0||1),
-        injuries,replay,battle,attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n),witch:witchView(me,now)});
-    },guardIds),'live');
-    if(out&&out.ok&&hitPlan&&hitPlan.marchId===String(b.marchId||'')&&(out.penetrated||(hitPlan.cleared||[]).length)) embassyHitApply(hitPlan,me);
-    return send(res,out.storageFailed?503:out.ok===false?400:200,out);
+    /* v1514 ARRIVAL ORDER: the server settles every Embassy attack at its landing ms, in order with every other arrival on that Embassy; this call reads the receipt */
+    const marchId=String(b.marchId||''), m0=(me.worldCityMarches||[]).find(m=>m&&m.id===marchId&&m.kind==='embattack');
+    if(!m0) return send(res,400,{ok:false,error:'No registered city march.'});
+    if(!m0.resolved&&Date.now()<m0.arriveAt) return send(res,400,{ok:false,error:'The army has not reached the Embassy.',arriveAt:m0.arriveAt});
+    const m1=await arrivalSettleMarch(me,marchId);
+    if(m1&&m1.resolved&&m1.receipt) return send(res,200,m1.receipt);
+    return send(res,503,ARRIVAL_PENDING());
   }
   if(p==='/api/world/city/defend' && req.method==='POST'){   /* v1097 (sweep 9 Oct #12) */
     if(!me) return send(res,401,{error:'auth'});
@@ -12820,7 +13164,7 @@ async function api(req,res,url){
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
       const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,shrineMarchMs(me,patronMarchMs(ensureLedger(me),distance*60000),'',now));   /* v1093: EDP march speed; v1509 War Shrine Vanguard */
       const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines */
-      const march={id:uid(),defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,
+      const march={id:uid(),rid,defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,   /* v1514: rid = the start request - the fight's seed */
         homeAt:now+travel+back,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d?d.worldLocation:bot,d?d.name:null,travel,0,timing?.pacing,back)};
       if(bot) march.botTeam=bot.team.map(h=>({key:h.key,level:h.level,rank:h.rank}));
@@ -12828,6 +13172,7 @@ async function api(req,res,url){
       return {ok:true,marchId:march.id,defId:targetId,depart:now,arriveAt:march.arriveAt,
         homeAt:march.homeAt,travel,heroIds:ids};
     });
+    if(out&&out.ok&&out.marchId) arrivalHintMarch(me.id,out.marchId);   /* v1514: the server settles it at its landing ms */
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
   /* v1235 CITY SIEGE (first slice; blueprint 04 "CITY SIEGE v1235"). Start: a march from your castle to the site's CENTRE (the realm
@@ -12846,7 +13191,13 @@ async function api(req,res,url){
     if(!me) return send(res,401,{error:'auth'});
     const b=await body(req), rid=String(b.requestId||'').slice(0,48);
     if(!rid) return send(res,400,{ok:false,error:'requestId required'});
-    let flag=null;
+    if(p==='/api/world/siege/prepare'||p==='/api/world/siege/resolve'){   /* v1514 ARRIVAL ORDER: the server fights every siege at its turn (siegeArrivalPlan); both calls read the receipt */
+      const marchId=String(b.marchId||''), m0=(me.worldCityMarches||[]).find(m=>m&&m.id===marchId&&m.kind==='siege');
+      if(!m0) return send(res,400,{ok:false,error:'No registered siege march.'});
+      if(!m0.resolved&&Date.now()<m0.arriveAt) return send(res,400,{ok:false,error:'The army has not reached '+m0.siteName+'.',arriveAt:m0.arriveAt});
+      const m1=await arrivalSettleMarch(me,marchId);
+      if(m1&&m1.resolved&&m1.receipt) return send(res,200,p==='/api/world/siege/prepare'?{ok:true,receipt:m1.receipt}:m1.receipt);
+      return send(res,503,ARRIVAL_PENDING()); }
     const out=await simRun(()=>siegeDurable(me,me.id+':worldsiege:'+p+':'+rid,(me,sieges,other)=>{
       const now=Date.now(), w=witchState(me,now), led=ensureLedger(me);
       if(!w) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
@@ -12918,92 +13269,9 @@ async function api(req,res,url){
         return {ok:true,marchId:march.id,siteId:site.id,siteName:site.name,target,distance:WORLD_SIEGE.distance(loc,site),
           depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,snaps,foe,seed,guardLevel:site.guardLevel,defenders:march.defenders};
       }
-      const march=marches.find(m=>m.id===String(b.marchId||'')&&m.kind==='siege');
-      if(!march) return {ok:false,error:'No registered siege march.'};
-      if(march.resolved) return p==='/api/world/siege/prepare'?{ok:true,receipt:march.receipt}:march.receipt;
-      if(now<march.arriveAt) return {ok:false,error:'The army has not reached '+march.siteName+'.',arriveAt:march.arriveAt};
-      const lineOwner=id=>String(id)===String(me.id)?me:other(id);
-      if(p==='/api/world/siege/prepare'){
-        if(!march.fightPreparedAt){
-          const host=simHost(); if(!host) return {ok:false,error:'Siege battle engine unavailable.'};
-          Object.assign(march,siegeFightEntry(march,me,lineOwner,host,now));
-          march.fightPreparedAt=now;
-          delete march.foeAcademy;
-        }
-        return {ok:true,snaps:march.snaps,foe:march.foe,seed:march.seed,engine:march.engine||null};
-      }
-      if(!march.fightPreparedAt){
-        const changed=(line,u)=>u&&academyMarchChanged(line.academy,u,academyWallPct(u,now),now);
-        if(changed(march,me)||(march.foeAcademy||[]).some(l=>changed(l,lineOwner(l.uid))))
-          return {ok:false,unverified:true,needsFightEntry:true,error:'Battle inputs changed - prepare the siege again.'};
-      }
-      const site=WORLD_SIEGE.byId(march.siteId); if(!site) return {ok:false,error:'No such site.'};
-      /* the verdict the player witnessed - the province's well-formedness rule */
-      const clientEnd=typeof b.digest==='string'?b.digest.slice(0,200000):''; let d=null;
-      try{ d=JSON.parse(clientEnd); }catch(e){}
-      if(!d||typeof d.won!=='boolean'||typeof b.won!=='boolean'||d.won!==b.won||!Number.isFinite(d.t)||d.t<0||!Array.isArray(d.u))
-        return {ok:false,unverified:true,error:'Battle result was incomplete - send the fight again.'};
-      const won=b.won;
-      // the replay is a check, never a verdict
-      const host=simHost(); let rep=null, why=null;
-      if(!host) why='replay-unavailable'; else try{ rep=host.auto(march.snaps,march.foe,march.seed>>>0); }catch(e){ if(typeof SIM_NEEDED!=='undefined'&&e===SIM_NEEDED) throw e; why='replay-error'; }
-      const serverEnd=rep?String(rep.digest||''):'', match=!!serverEnd&&sha256hex(serverEnd)===sha256hex(clientEnd);
-      const otherBuild=!match&&!why&&fightOtherBuild(march.engine,(typeof b.build==='string')?b.build:null);   // v1391: fought on another build - nothing is filed
-      if(otherBuild) OTHER_BUILD_STATS.unfiled++;
-      else if(!match){ why=why||'digest-mismatch';
-        led.battleIncidents=(led.battleIncidents||[]).concat([{t:now,stage:'siege-'+site.id,mode:'siege',why,source:'auto',playerTruth:true,
-          engine:march.engine||null,seed:march.seed>>>0,server:serverEnd?sha256hex(serverEnd):null,client:sha256hex(clientEnd),
-          serverWon:rep?!!rep.won:null,witnessedWon:won}]).slice(-20);
-        if(rep&&serverEnd) flag={signal:'siege-replay:'+march.id,detail:'Siege replay disagreement (desync diagnostic, not cheating) at '+site.name+': serverWon '+!!rep.won+', witnessedWon '+won+', seed '+(march.seed>>>0)+'.'}; }
-      heroUsageNote(me,'siege',march.heroIds,won);   // v1427: World Map; v1428: after the battle call - simRun runs this planner twice when it fetches the battle
-      // wounds from the fight the player saw (each hero at most its entry HP)
-      const outcomes=march.snaps.map(s=>{ const row=d.u.find(u=>Array.isArray(u)&&u[0]===s.key&&u[1]==='ally');
-        return {key:s.key,hp:row&&row[2]?Math.max(0,Math.min(s.worldEntryHpCap,+row[3]||0)):0,maxHp:s.maxHp}; });
-      const injuries=WITCH.applyBattle(w.state,outcomes,march.heroIds);
-      let seized=false, note='', garrisoned=false, sentHome=0; const noteReasons=[];
-      const holder=WORLD_SIEGE.holderOf(sieges,site.id), g=me.guildId&&DB.guilds?.[me.guildId];
-      // v1237: the line that stays - the squad as the fight left it (a hero the fight killed does not defend)
-      const station=()=>{ const rec=sieges.sites[site.id], lines=Array.isArray(rec.garrison)?rec.garrison:[],pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now):null;
-        if(lines.length>=WORLD_SIEGE.garrisonCap(site)){ note=(note?note+' ':'')+'The garrison of '+site.name+' is full - your army marches home.'; noteReasons.push({kind:'garrison-full'}); return; }
-        const snaps=march.snaps.map(s=>{ const o=outcomes.find(x=>x.key===s.key); const hp=o?o.hp:0; return {...s,hp,worldEntryHpCap:hp}; }).filter(s=>s.hp>0);
-        rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:pay?now:march.arriveAt,since:now,...(pay?{cityPay:pay}:{})}]);
-        sieges.rev=(sieges.rev|0)+1; march.station=site.id;
-        if(pay){const back=Math.max(1,march.arriveAt-march.depart);march.depart=now-back;march.arriveAt=now;march.homeAt=pay.expiresAt+back;}
-        else march.homeAt=now+WORLD_DEFEND_STATION_MS;
-        garrisoned=true; };
-      if(won){
-        if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); station(); }
-        else if(holder&&holder.protectedUntil>now){
-          const minutes=Math.ceil((holder.protectedUntil-now)/60000);
-          const clock=WORLD_SIEGE.protectionClock(holder.protectedUntil-now);
-          note=site.name+' was taken by '+holder.name+' first - it is protected for '+(site.kind==='city'?clock.h+'h '+clock.m+'m':minutes+' more min')+'.';
-          noteReasons.push({kind:'protected',minutes,holder:holder.name});
-        }
-        else if(cityGuardLevelRefusal(me,site)){note='Capitals require a level 3 guild.';noteReasons.push({kind:'capital-level'});}
-        else if(!g){ note='Join a guild to take '+site.name+'.'; noteReasons.push({kind:'join-guild'}); }   // v1237: only a guild takes a site (left the guild while marching)
-        else {
-          /* v1237: the old garrison goes home - each line's march (its owner's account, committed in this same save) turns for home */
-          for(const l of (holder&&Array.isArray(holder.garrison)?holder.garrison:[])){ const owner=l.uid===me.id?me:other(l.uid); if(!owner) continue;
-            const m=worldCityMarches(owner,now).find(x=>x&&x.id===l.marchId); if(!m||m.recall) continue;
-            if(l.arriveAt<=now)cityPayAccrue(owner,l,site,now);
-            Object.assign(m,siegeLineHome(m,now,'displaced',owner)); sentHome++;
-            if(owner!==me){ owner.pvpMail=owner.pvpMail||[]; owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held:false,t:now,marchId:m.id}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); } }
-          sieges.sites[site.id]={type:'guild',id:String(me.guildId),name:String(g.name||'Guild').slice(0,40),since:now,protectedUntil:now+WORLD_SIEGE.protectionMs(site),by:me.id,byName:me.name,marchId:march.id,garrison:[]};
-          cityChangeGuildBonuses(sieges,[holder?.type==='guild'?holder.id:null,me.guildId],lineOwner,now);
-          sieges.rev=(sieges.rev|0)+1; seized=true; station(); }
-      } else if(march.defenders==='garrison'&&holder&&Array.isArray(holder.garrison)){   // v1237: the garrison held - its owners get a war mail line
-        if(cityPaySite(site))for(const row of march.foeLines||[])cityPayDefense(lineOwner(row.uid));
-        for(const uidOf of new Set(holder.garrison.map(l=>l.uid))){ const owner=other(uidOf); if(!owner) continue;
-          owner.pvpMail=owner.pvpMail||[]; owner.pvpMail.push({id:uid(),kind:'garrison-report',from:me.name,to:site.name,held:true,t:now}); if(owner.pvpMail.length>PVP_MAIL_KEEP) owner.pvpMail=owner.pvpMail.slice(-PVP_MAIL_KEEP); } }
-      march.resolved=true; march.resolvedAt=now;
-      const hr=sieges.sites[site.id];
-      march.receipt={ok:true,won,seized,garrisoned,sentHome,note,noteReasons,siteId:site.id,siteName:site.name,holder:WORLD_SIEGE.holderOf(sieges,site.id),
-        lines:WORLD_SIEGE.garrisonCount(hr),cap:WORLD_SIEGE.garrisonCap(site),homeAt:march.homeAt,defenders:march.defenders||'guards',injuries,
-        digestMatch:match,replayIncident:!match&&!otherBuild,otherBuild,playerTruth:true,replay:{seed:march.seed>>>0,snaps:march.snaps,foe:march.foe,engine:march.engine||null},witch:witchView(me,now)};
-      delete march.snaps; delete march.academy; delete march.foeAcademy; delete march.foeLines;
-      return march.receipt;
+      return {ok:false,error:'No registered siege march.'};
     }),'live');
-    if(out&&out.ok&&flag) feedbackDesyncSignal(me,flag.signal,flag.detail,'battle integrity');   // v1455 lockdown: a desync diagnostic, not a cheat
+    if(out&&out.ok&&p==='/api/world/siege/start'&&out.marchId) arrivalHintMarch(me.id,out.marchId);   /* v1514: the server fights it at its landing ms */
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
   if(p==='/api/world/sieges' && req.method==='GET'){
@@ -14703,6 +14971,7 @@ else if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the po
    and the World Tree pieces, undone if it fails - not the synchronous whole-world saveDB it did every second (on the bench a 10-player
    world stalled the event loop up to ~470 ms a tick; a real world takes seconds). */
 setInterval(rallyTick,250).unref();
+setInterval(arrivalTick,ARRIVAL_TICK_MS).unref();   /* v1514: every landed World Map attack, settled in arrival order */
 setInterval(seasonRewardTick,2000).unref();
 setInterval(cityPayTick,5000).unref();
 setInterval(defendArrivalSweep,2000).unref();   /* v1513: castle defender lines are decided on arrival (10 max) */

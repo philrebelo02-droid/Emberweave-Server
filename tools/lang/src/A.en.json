@@ -1114,6 +1114,7 @@
 "march.attacked_at":"{a} attacked {b} at {t}.",
 "siege.garrison_held_body":"Your guild’s garrison held it.",
 "siege.garrison_broke_body":"The siege broke the garrison; your stationed heroes are marching home.",
+"siege.garrison_beaten_body":"The siege broke the garrison; your stationed heroes were sent home.",
 "march.defenders_fought":"Your defenders fought at {name}",
 "march.def_lost":"Your stationed heroes could not hold the wall. Wounds remain until healed at the {hut}.",
 "march.def_helped":"Your stationed heroes helped hold the wall. Wounds remain until healed at the {hut}.",

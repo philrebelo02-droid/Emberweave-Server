@@ -84,13 +84,13 @@ const H1=3600000;
   r=await req('/api/world/embassy/attack/start',Y,{gid:gA.id,...XY,heroIds:KEYS.slice(0,1),requestId:'lone'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-no-guild','a player in no guild cannot attack an Embassy (the credential goes to a guild)',r.data);
   r=await req('/api/world/embassy/attack/start',X,{gid:'nope',heroIds:['vael'],requestId:'gone'}); ok(r.data.ok!==true&&r.data.code==='emb-attack-gone','no such Embassy: refused',r.data);
   // 2a. walk-in: no guard at the Embassy
+  const before=await view(); /* v1514: the server settles it at landing on its own - read the guild before the march lands */
   r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,...XY,heroIds:['vael'],requestId:'a1'}); ok(r.data.ok&&r.data.guild==='Embassy Keep','an enemy guild member marches on the Embassy',r.data);
   const m1=r.data.marchId;
   { const w=await req('/api/world/state',X); ok(!(w.data.shieldUntil>Date.now()),'attacking an Embassy breaks the attacker\'s own shield (castle rule)',w.data.shieldUntil); }
   { const mk=await req('/api/world/marches',X); const row=(mk.data.marches||[]).find(x=>x.id===m1); ok(row&&row.embAttack&&row.siteName==='Embassy Keep'&&row.resultPending,'the march lists as an Embassy attack awaiting its result',row); }
   r=await req('/api/world/embassy/attack',X,{marchId:m1,requestId:'early'}); ok(r.data.ok!==true&&/not reached/.test(r.data.error||''),'not before it arrives',r.data);   // v1513: marches take 1.5 s in this test (was 0.3 s - a busy cluster node got there first)
   await sleep(1650);
-  const before=await view();
   r=await req('/api/world/embassy/attack',X,{marchId:m1,requestId:'r1'});
   ok(r.data.ok&&r.data.won&&r.data.penetrated&&r.data.defenders===0&&r.data.taken===1,'no guard: the army walks in - it broke through and took 1 credential',r.data);
   ok(r.data.landedHp>0&&r.data.red===Math.floor(r.data.landedHp/10),'red = 10 % of the HP that landed ('+r.data.landedHp+' HP -> '+r.data.red+')',r.data);
@@ -109,8 +109,9 @@ const H1=3600000;
   await sleep(120);
   r=await req('/api/world/embassy/garrison',Wk,{heroIds:['vael'],requestId:'gW'}); ok(r.data.ok,'then a weak team',r.data);
   await sleep(1650);
+  const b2=await view(); /* v1514: the server settles it at landing on its own - read the guild before the march lands */
   r=await req('/api/world/embassy/attack/start',X,{gid:gA.id,...XY,heroIds:['vael','sylthaine'],requestId:'a2'}); const m2=r.data.marchId; ok(r.data.ok,'a weak raider attacks the guarded Embassy',r.data);
-  await sleep(1650); const b2=await view();
+  await sleep(1650);
   r=await req('/api/world/embassy/attack',X,{marchId:m2,requestId:'r2'});
   ok(r.data.ok&&r.data.fought&&r.data.fought[0]==='EaWeakGrd','the newest guard team fights first (Phil 10:4x)',r.data.fought);
   ok(r.data.won===false&&!r.data.penetrated&&r.data.defenders===2&&r.data.taken===0&&r.data.red===0&&r.data.replay,'a guard team still stands: no break-through, nothing taken ('+r.data.fights+' fight(s), '+r.data.cleared+' team(s) cleared)',r.data);
@@ -125,8 +126,9 @@ const H1=3600000;
   { const mk=((await req('/api/world/marches',Wk)).data.marches||[]).find(x=>x.embassy&&x.phase==='stationed'); if(mk) await req('/api/world/city/recall',Wk,{marchId:mk.id,requestId:'rcW'}); }
   r=await req('/api/world/embassy/garrison',W2,{heroIds:['vael'],requestId:'gW2'}); ok(r.data.ok,'a weak team guards instead',r.data);
   await sleep(1650);
+  const b3=await view(); /* v1514: the server settles it at landing on its own - read the guild before the march lands */
   r=await req('/api/world/embassy/attack/start',Z,{gid:gA.id,...XY,heroIds:KEYS,requestId:'a3'}); const m3=r.data.marchId; ok(r.data.ok,'a strong raider attacks',r.data);
-  await sleep(1650); const b3=await view();
+  await sleep(1650);
   r=await req('/api/world/embassy/attack',Z,{marchId:m3,requestId:'r3'});
   ok(r.data.ok&&r.data.won&&r.data.penetrated&&r.data.defenders===1&&r.data.fights===1&&r.data.cleared===1&&r.data.taken===1&&r.data.red===Math.floor(r.data.landedHp/10)&&r.data.landedHp>0,'it beat every guard team: red = 10 % of the survivors\' HP',r.data);
   v=await view(); ok(v.credentials===b3.credentials-1&&v.embassy.red>=b3.embassy.red+r.data.red-5&&v.embassy.used===0,'credential gone, red added on top, the beaten team cleared',{v:v.embassy.red,b:b3.embassy.red,add:r.data.red,used:v.embassy.used});

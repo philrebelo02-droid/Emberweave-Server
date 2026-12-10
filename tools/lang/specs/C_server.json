@@ -633,7 +633,6 @@
   "err.resource_offer_changed": "Resource offer changed.",
   "err.research_changed_open_academy": "Research changed. Open the Academy again.",
   "err.capitals_require_a_level_3_guild": "Capitals require a level 3 guild.",
-  "err.battle_inputs_changed_prepare_siege": "Battle inputs changed - prepare the siege again.",
   "err.guild_mine_members_only": "Only members of that guild can mine there.",
   "err.guild_mine_not_open": "That guild mine is not open yet.",
   "err.war_shrine_locked": "The War Shrine opens at commander level 65.",

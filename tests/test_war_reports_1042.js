@@ -64,7 +64,7 @@ async function server() {
     const world = WS.readWorld(S.db), march = (world.users[atk.id].worldCityMarches || []).find(x => x.id === m.body.marchId);
     ok(march && march.resolved && march.receipt && march.receipt.won === a.body.won && JSON.stringify(march.receipt.replay) === JSON.stringify(a.body.replay),
       'the settled march keeps the exact reply (fight included) for 2 days, for a late retry');
-    ok(!!world.idem[atk.id + ':pvpatk:wm-attack'], 'the attack receipt is on disk (for the next hour)');
+    ok(!!world.idem[atk.id + ':arrival:' + m.body.marchId], 'the attack receipt is on disk (for the next hour) - v1514: the server settles the attack, keyed by the march');
 
     // 2) receipts last one hour - idem() with a controlled clock
     const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8');

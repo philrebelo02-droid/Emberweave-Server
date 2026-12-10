@@ -13,7 +13,7 @@ const ok=(c,m)=>{ if(process.env.AUD_SERVER&&!c){ missed.push(m); return; } asse
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const freePort=()=>new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
 async function start(){ child=spawn(process.execPath,[srvFile],{cwd:root,env:{...process.env,ALLOW_NEW_GUESTS:'1',DATABASE_URL:'',DB_STORE:'',PORT:String(port),DB_FILE:dbFile,NODE_ENV:'test',SIM_WORKERS:'0',
-    WORLD_WAR_TEST_MS:'100',WORLD_CITY_TEST_MS:'400',SERVER_SECRET:'wd1097',REG_PER_MIN:'1000',REG_ACCOUNTS_PER_IP:'1000'},stdio:'ignore',windowsHide:true});
+    WORLD_WAR_TEST_MS:'100',WORLD_CITY_TEST_MS:'2000',SERVER_SECRET:'wd1097',REG_PER_MIN:'1000',REG_ACCOUNTS_PER_IP:'1000'},stdio:'ignore',windowsHide:true});
   for(const _t0=Date.now();Date.now()-_t0<60000&&!(child&&child.exitCode!==null);){ try{ if((await fetch(base+'/health')).ok)return; }catch(_){} await delay(100);}   /* 11 Nov: a 60 s deadline, not an iteration count */ throw Error('no start'); }
 async function stop(){ if(!child)return; child.kill(); for(let i=0;i<400&&child.exitCode===null&&child.signalCode===null;i++){ if(i===200) try{ child.kill('SIGKILL'); }catch(_){} await delay(50); }   /* 11 Nov: until it has exited (the port is free) */ child=null; }
 async function call(route,data,who){ const r=await fetch(base+route,{method:data?'POST':'GET',headers:{'Content-Type':'application/json','x-token':who.tok,'x-forwarded-for':who.ip},body:data?JSON.stringify(data):undefined});
@@ -38,8 +38,9 @@ const reports=async who=>((await call('/api/pvp/reports',null,who)).data.reports
   const war=await call('/api/world/war/declare',{defId:B.id,requestId:'wd-war'},A); await until(war.data.readyAt);
   const m1=await call('/api/world/city/start',{defId:B.id,heroIds:keys,requestId:'wd-m1'},A);
   ok(m1.data.ok===true,'the march on B starts while B is unshielded ('+(m1.data.error||'ok')+')');
+  /* v1514: the shield is judged at the landing ms - the march takes 2 s here so the shield is surely up before it lands (was 0.4 s and a resolve-time check) */
   const sh=await call('/api/world/shield',{requestId:'wd-sh'},B);
-  ok(sh.data.ok===true,'B raises a shield while the army travels ('+(sh.data.error||'ok')+')');
+  ok(sh.data.ok===true&&sh.data.shieldUntil&&Date.now()<m1.data.arriveAt,'B raises a shield while the army travels ('+(sh.data.error||'ok')+')');
   await until(m1.data.arriveAt);
   const g0=(await call('/api/ledger',null,A)).data; const gold0=(g0.ledger||g0).gold;
   const a1=await call('/api/pvp/attack',{defId:B.id,marchId:m1.data.marchId,requestId:'wd-a1'},A);
@@ -78,7 +79,8 @@ const reports=async who=>((await call('/api/pvp/reports',null,who)).data.reports
   const rc=await reports(C);
   ok(rc.some(r=>r.kind==='defend-report'&&r.to&&r.marchId===m2.data.marchId),'C gets a war mail line about the fight');
   const rec=await call('/api/world/city/recall',{marchId:cd.data.marchId,requestId:'wd-rc'},C);
-  ok(rec.data.ok===true&&rec.data.homeAt>Date.now()&&rec.data.homeAt<Date.now()+60000,'C recalls the stationed squad; it makes the trip home ('+(rec.data.error||'ok')+')');
+  /* v1514 (Phil 9 Dec): a squad whose every hero fell in that fight is already home (why 'defeated', no walk); a standing squad makes the trip home */
+  ok(rec.data.ok===true&&(rec.data.why==='defeated'?rec.data.homeAt<=Date.now():rec.data.homeAt>Date.now()&&rec.data.homeAt<Date.now()+60000),'C recalls the stationed squad; it makes the trip home - or is home already if the fight beat it ('+(rec.data.error||rec.data.why||'ok')+')');
   const s3=await call('/api/world/scout',{defId:B.id,requestId:'wd-s3'},X);
   ok(s3.data.ok===true&&s3.data.allyDefenders===0,'after the recall no ally squad stands on B\'s wall');
   // static: the client sends them

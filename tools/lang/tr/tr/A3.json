@@ -313,6 +313,7 @@
 "march.attacked_at":"{a}, {t} saatinde {b} hedefine saldırdı.",
 "siege.garrison_held_body":"Loncanın garnizonu orayı tuttu.",
 "siege.garrison_broke_body":"Kuşatma garnizonu kırdı; konuşlu kahramanların eve dönüyor.",
+"siege.garrison_beaten_body":"Kuşatma garnizonu kırdı; konuşlu kahramanların eve gönderildi.",
 "march.defenders_fought":"Savunucuların {name} konumunda savaştı",
 "march.def_lost":"Konuşlu kahramanların suru tutamadı. Yaralar {hut} içinde iyileşene kadar sürer.",
 "march.def_helped":"Konuşlu kahramanların surun tutulmasına yardım etti. Yaralar {hut} içinde iyileşene kadar sürer.",

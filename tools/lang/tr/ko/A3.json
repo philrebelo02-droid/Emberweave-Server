@@ -314,6 +314,7 @@
 "march.attacked_at":"{a}이(가) {t}에 {b}을(를) 공격했습니다.",
 "siege.garrison_held_body":"길드 주둔군이 지켜냈습니다.",
 "siege.garrison_broke_body":"공성으로 주둔군이 무너졌습니다. 주둔 중인 영웅들이 귀환 중입니다.",
+"siege.garrison_beaten_body":"공성으로 주둔군이 무너졌습니다. 주둔 중이던 영웅들은 귀환했습니다.",
 "march.defenders_fought":"방어대가 {name}에서 싸웠습니다",
 "march.def_lost":"주둔 영웅들이 성벽을 지키지 못했습니다. 부상은 {hut}에서 치유할 때까지 남습니다.",
 "march.def_helped":"주둔 영웅들이 성벽 방어를 도왔습니다. 부상은 {hut}에서 치유할 때까지 남습니다.",

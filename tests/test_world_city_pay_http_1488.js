@@ -138,7 +138,9 @@ async function spin(fn){for(let i=0;i<36;i++){const result=await fn();if(result)
   world=JSON.parse(fs.readFileSync(db));
   assert.equal(world.users[a.id].led.txs.filter(x=>x.src==='city-garrison-hour').length,2);
   const defense=world.users[a.id].led.txs.filter(x=>x.src==='city-garrison-defense');
-  assert.deepEqual(defense.map(x=>x.d.guildCoins),[20,20]);
+  /* v1514: the attacker fights the lines one by one (newest first) - each line that FOUGHT is paid its 20; the one-hero attacker falls to the first */
+  assert.ok(done.fights>=1);
+  assert.deepEqual(defense.map(x=>x.d.guildCoins),Array(done.fights).fill(20));
   const h0=world.worldSieges.sites[site.id],l0=h0.garrison[0],when=Date.now()-1000;
   l0.cityPay.expiresAt=when;
   const m0=world.users[a.id].worldCityMarches.find(m=>m.id===l0.marchId);

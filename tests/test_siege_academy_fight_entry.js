@@ -18,10 +18,17 @@ const got=c.siegeFightEntry({snaps:[{key:'vael',hp:50}],academy:base,foe,foeAcad
 assert.equal(got.snaps[0].wall,70);assert.equal(got.foe[0].wall,20);
 assert.equal(got.academy.pct,70);assert.equal(got.academy.specs[0].wall,70);
 assert.equal(foe[0].wall,undefined);assert.equal(base.pct,100);
+/* v1514 ARRIVAL ORDER: the server fights a siege at its turn in the site's queue (siegeArrivalPlan: fight-time academy for the attacker - worldFightSnaps at
+   academyWallPct now - and for every garrison line it meets - siegeLineChain); prepare / resolve only read that result and the client plays its replay */
 const routes=read(server,"if((p==='/api/world/siege/start'","if(p==='/api/world/sieges'");
-assert.match(routes,/if\(!march\.fightPreparedAt\)\{[^]*Object\.assign\(march,siegeFightEntry\(/);
-assert.match(routes,/host\.auto\(march\.snaps,march\.foe,march\.seed>>>0\)/);
+assert.match(routes,/arrivalSettleMarch\(me,marchId\)/);
+assert.doesNotMatch(routes,/fightPreparedAt|siegeFightEntry\(/);
+const plan=read(server,'function siegeArrivalPlan(','function siegeFightEntry(');
+assert.match(plan,/worldFightSnaps\(march,me,host,now,academyWallPct\(me,now\)\)/);
+assert.match(plan,/siegeLineChain\(sieges,site,land,now,aSnaps,march\.seed>>>0,host,lineOwner\)/);
+const chain=read(server,'function siegeLineChain(','const cityPaySite=');
+assert.match(chain,/worldFightSnaps\(\{academy:x\.l\.academy,snaps:st\},u,host,now\)/);
 const client=read(html,"const owner={game:G,id:ACC.id,token:ACC.token};","const {error,errCode,errVars,errWhenMs}=r;");
-assert(client.indexOf('/api/world/siege/prepare')<client.indexOf('simFightResult('));
-assert.match(client,/simFightResult\(JSON\.parse\(JSON\.stringify\(entry\.snaps\)\),JSON\.parse\(JSON\.stringify\(entry\.foe\)\),entry\.seed/);
-console.log('Siege preparation uses each selected line owner and the same snapshots for client and replay');
+assert(!client.includes('/api/world/siege/prepare')&&!client.includes('simFightResult('),'the client no longer fights the siege itself');
+assert.match(client,/api\('\/api\/world\/siege\/resolve','POST',\{marchId:m\.serverCityId,requestId:m\.siegeRid\}\)/);
+console.log('Siege fight entry: line owners at fight-time academy; the server fights it, the client reads the result');
