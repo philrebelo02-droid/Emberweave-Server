@@ -37,6 +37,21 @@ Same first-tank fixture and same 36 seeds per set. These swaps are counterfactua
 
 Brannus received no new ranged Defense and only +252 starting HP (52,307 to 52,559). The backline reset recovered far more kills than reverting Brannus alone. Removing the new Mage protective flats alone only brought the independent count to 9/36 in the narrower gear trial, so that change cannot explain the collapse by itself. Keep existing earned mitigation and isolate the backline damage changes before tuning. Raw scratch evidence: brannus-reopen-results.jsonl and brannus-candidate-*.jsonl.
 
+## Max Brannus follow-up screen
+
+Vulmar's AP rose from 4,464 to 5,443 in the Max snapshot. Swapping only that AP field back recovered **20/36 development and 23/36 independent kills** at 14d. Swapping only Vulmar's HP, Armor/MR and Defense recovered **10/36 and 8/36**, the same death counts as 14d. This isolates the new damage pressure as the main contributor in this fixture. More fights end while Brannus is still alive because the attacking team dies earlier, even though Brannus himself gets little additional mitigation.
+
+| Max Mythical candidate | Development kills / 36 | Independent kills / 36 | Role in review |
+| --- | --- | --- | --- |
+| Live baseline | 14 | 24 | Comparator |
+| 14d | 10 | 8 | Fails independent death count |
+| 19a / 19b | 26 / 28 | 27 / 26 | New Mage AP capped, stronger Resonance reduction |
+| 19e / 19f | 27 / 27 | 29 / 28 | New Mage damage capped, late Resonance offense retained |
+| 20a | 26 | 25 | 19f plus smaller Level and Academy increases |
+| 20b | 23 | 20 | Larger Level and Academy increase; misses independent target |
+
+These are the original paired Max Brannus seed sets, not the full tank guard. No runtime candidate is promoted from a single row. The five-stage matched timings, other tanks, roster gains, and mode limits are being rerun. Separately, the older 15b and 15c share experiments cost 18 and 19 development Mythical tank deaths relative to 14d (459 and 458 versus 477).
+
 ## Verification
 
 This document does not approve the 14d balance or the unmerged Mythical patch. The original detailed gate and timing evidence is in hero-power-1514-candidate14d-validation.md.
