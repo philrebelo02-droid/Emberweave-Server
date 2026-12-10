@@ -5,7 +5,7 @@
 //   A) server rules with a controlled clock (the REPORTS block of server.js in a sandbox):
 //      served + acked; still there at 59 min, gone at 61 min; an un-acked report (offline defender) stays; the season notice goes
 //      at the ack as before; a settled march keeps its small receipt (no fight) once collected + an hour old; Skyfall fights stay
-//      until 4 h after the round's last fight (3 h 59 kept, 4 h 01 gone) with results, rewards and tournaments.history unchanged;
+//      until 4 h after the TOURNAMENT's last fight (earlier rounds watchable while it runs; 3 h 59 kept, 4 h 01 gone) with results, rewards and tournaments.history unchanged;
 //      Arena top picks and defence records untouched; Watch Tower entries over an hour go; the gain log keeps 200.
 //   B) the device (the page's own mail + report-store code in a sandbox, a small IndexedDB stand-in): each report tab keeps 100 rolling; the
 //      store merges and dedupes; the cloud save no longer carries the report tabs once the store holds them; the ack goes out only
@@ -47,6 +47,22 @@ function partA() {
   ok(/const RESOURCE_LOG_KEEP = 200;/.test(src), 'resource gain log keeps 200 (was 2000)');
   ok(/const GEM_LOG_KEEP = 400;/.test(src), 'gem log unchanged (400)');
   ok(/RESOURCE_LOG_KEEP/.test(src) && /u\.gainLog\.length>RESOURCE_LOG_KEEP/.test(src), 'the gain log is trimmed to its keep');
+  { // Coordinator 10 Dec: the 200 cut must never weaken the 60 s spike check - 300 small gains in one minute are all counted
+    const gs = src.indexOf('const SPIKE_GEMS ='), ge = src.indexOf("/* A player's diamond history", gs);
+    let clock = 1_800_000_000_000; class TD extends Date { static now() { return clock; } }
+    const sDB = { reports: [], feedback: [] }; let cid = 0;
+    const sctx = vm.createContext({ DB: sDB, worldPlanningDB: () => sDB, Date: TD, process: { env: {} }, console: { log() {} }, uid: () => 'c' + (++cid), writeDB() {}, nyDayKey: t => new Date(t || clock).toISOString().slice(0, 10) });
+    vm.runInContext(src.slice(gs, ge), sctx);
+    const su = { id: 'spk', name: 'Spk', led: { gold: 0 } };
+    for (let i = 0; i < 300; i++) { sctx.resourceGain(su, 'gold', 20000, 'quest'); clock += 150; }   // 6,000,000 gold in 45 s; the window is 5,000,000
+    const spike = sDB.feedback.filter(f => f.kind === 'cheat' && f.resource === 'gold' && f.scope === 'window');
+    ok(spike.length === 1 && spike[0].amount > 5000000, '300 small gold gains in 45 s still raise the 60 s spike case (the 200-entry log keeps the whole window): ' + (spike[0] && spike[0].amount));
+    ok(su.gainLog.length === 300, 'every gain inside the 60 s window stays in the log (' + su.gainLog.length + ')');
+    clock += 61000; sctx.resourceGain(su, 'gold', 1, 'quest');
+    ok(su.gainLog.length === 200, 'once the window has passed the log is back to 200 (' + su.gainLog.length + ')');
+    const su2 = { id: 'spk2', name: 'Spk2', led: { gold: 0 } }; sDB.feedback = [];
+    for (let i = 0; i < 300; i++) { sctx.resourceGain(su2, 'gold', 16000, 'quest'); clock += 150; }   // 4,800,000: under the window
+    ok(!sDB.feedback.some(f => f.resource === 'gold' && f.scope === 'window'), 'no case below the window limit (no false alarm from the longer log)'); }
   const T = 1_800_000_000_000;
   const mkUser = () => ({ id: 'u1', name: 'Defender', pvpMail: [], worldCityMarches: [], worldMineMarches: [],
     arenaDefenses: [{ id: 'ad1', t: T - 30 * 86400000, battle: { seed: 1, mineSnap: [{ key: 'vael' }], foe: [{ key: 'iver' }] } }] });
@@ -126,19 +142,27 @@ function partA() {
   const arenaTopBefore = clone(ctx.DB.arenaTop);
   const results = () => JSON.stringify(Object.values(tour.matches).map(m => [m.id, m.state, m.winnerGuildId, m.sides, m.eventLog, m.fightN]));
   const resBefore = results();
-  warClock = L + 3 * HOUR + 59 * MIN; ctx.reportsSweepAll(T + 3 * HOUR);
-  ok(tour.matches.m0.fights && tour.matches.m1.fights, 'Skyfall: 3 h 59 min after the round\'s last fight every fight is still watchable');
-  warClock = L + 4 * HOUR + MIN; writes = []; ctx.reportsSweepAll(T + 3 * HOUR);
-  ok(!tour.matches.m0.fights && !tour.matches.m1.fights && tour.matches.m0.fightsExpiredAt, 'Skyfall: 4 h 01 min after the round\'s last fight the replays are gone (both matches of the round)');
-  ok(tour.matches.m2.fights, 'Skyfall: a round still being fought keeps its fights');
-  ok(results() === resBefore, 'Skyfall results untouched: state, winner, sides, event log (summary counts), fight count');
+  // the tournament is still running (round 1 live): earlier rounds stay watchable however long ago they were fought
+  warClock = L + 10 * HOUR; ctx.reportsSweepAll(T + 3 * HOUR);
+  ok(tour.matches.m0.fights && tour.matches.m1.fights && tour.matches.m2.fights, 'Skyfall: while the tournament runs, round 1 fights stay watchable 10 h after that round ended');
+  // the final ends: the whole tournament's clock starts at its last fight
+  const LAST = L + 11 * HOUR;
+  tour.matches.m2.fights.push(fight(2, LAST)); tour.matches.m2.fightN = 2; tour.matches.m2.lastFightAt = LAST;
+  tour.matches.m2.state = 'finished'; tour.matches.m2.winnerGuildId = 'gA'; tour.state = 'finished'; tour.championGuildId = 'gA';
+  const resFinal = results();
+  warClock = LAST + 3 * HOUR + 59 * MIN; ctx.reportsSweepAll(T + 3 * HOUR);
+  ok(tour.matches.m0.fights && tour.matches.m1.fights && tour.matches.m2.fights, 'Skyfall: 3 h 59 min after the last fight of the tournament every fight of every round is still watchable');
+  warClock = LAST + 4 * HOUR + MIN; writes = []; ctx.reportsSweepAll(T + 3 * HOUR);
+  ok(!tour.matches.m0.fights && !tour.matches.m1.fights && !tour.matches.m2.fights && tour.matches.m0.fightsExpiredAt, 'Skyfall: 4 h 01 min after the last fight of the tournament the replays are gone (every round)');
+  ok(results() === resFinal && resFinal.indexOf('"m0","finished","gA"') > 0 && resBefore.indexOf('"m1","finished","gC"') > 0, 'Skyfall results untouched: state, winner, sides, event log (summary counts), fight count');
+  ok(tour.state === 'finished' && tour.championGuildId === 'gA', 'Skyfall: the champion stays');
   ok(JSON.stringify(ctx.DB.tournaments.history) === JSON.stringify(history), 'tournaments.history unchanged after the cleanup');
   ok(JSON.stringify(ctx.DB.arenaTop) === JSON.stringify(arenaTopBefore), 'Arena top picks untouched by the sweep');
   ok(writes.some(w => w.pieces && w.pieces.includes('tournaments')), 'the Skyfall cleanup is saved');
-  // a round with an unfinished match is not cut short by an early finisher
-  const t2 = { matches: { a: { roundIndex: 0, state: 'finished', fights: [fight(1, T)], lastFightAt: T }, b: { roundIndex: 0, state: 'live', fights: [fight(1, T)], lastFightAt: T } } };
-  ctx.warPruneFights(t2, null, T + 10 * HOUR);
-  ok(t2.matches.a.fights, 'Skyfall: a finished match waits for the whole round');
+  // every match finished but the tournament itself not finished (no champion yet): everything stays
+  const t2 = { state: 'bracket', matches: { a: { roundIndex: 0, state: 'finished', fights: [fight(1, T)], lastFightAt: T } } };
+  ctx.warPruneFights(t2, null, T + 30 * HOUR);
+  ok(t2.matches.a.fights, 'Skyfall: nothing goes before the tournament itself is finished');
   // Watch Tower
   ctx.DB.watch = { u1: { id: 'u1', t: T + 3 * HOUR - 61 * MIN, attacks: [] }, u2: { id: 'u2', t: T + 3 * HOUR - 5 * MIN, attacks: [] } };
   ctx.reportsSweepAll(T + 3 * HOUR);

@@ -4183,12 +4183,12 @@ function warSummaryOf(m){ const L=(m&&m.eventLog)||[], fell=L.filter(e=>e&&(e.e=
 const SKY_FIGHTS_MAX=Math.max(50,+(process.env.SKY_FIGHTS_MAX||900));
 function warHpIn(st){ return (st||[]).map(x=>({hp:Math.max(0,Math.round(+(x&&x.hp)||0)),energy:Math.max(0,Math.round(+(x&&x.energy)||0))})); }
 function warHpPct(state){ let hp=0,max=0; for(const x of (state||[])){ max+=Math.max(0,+x.maxHp||0); if(x.alive!==false) hp+=Math.max(0,+x.hp||0); } return Math.round(100*hp/Math.max(1,max)); }
-/* v1515: warPruneFights moved to the REPORTS block (Skyfall: 4 h after the round's last fight, Phil 10 Dec; was resultsUntil) */
+/* v1515: warPruneFights moved to the REPORTS block (Skyfall: 4 h after the tournament's last fight, Phil 10 Dec; was resultsUntil) */
 function warRecordFight(t,m,rec){ if(!m) return null;
   m.fights=m.fights||[]; m.fightN=(m.fightN|0)+1;
   const e=Object.assign({n:m.fightN, t:warNow()}, rec);
   if(m.fights.length<SKY_FIGHTS_MAX) m.fights.push(e);
-  m.lastFightAt=e.t;   // v1515: the Skyfall 4 h report clock runs from the round's last fight
+  m.lastFightAt=e.t;   // v1515: the Skyfall 4 h report clock runs from the tournament's last fight
   warPruneFights(t,m);
   return e; }
 function warDefIndex(m){ const ix=new Map();
@@ -4294,7 +4294,7 @@ const SPIKE_MS   = 60000;           // …inside one minute → report it
 const SEED_REPORT_GEMS = 20000;     // an account whose FIRST ledger is seeded above this is reported
 const REPORTS_KEEP = 500;
 const GEM_LOG_KEEP = 400;           // per-account gem-gain history the weekly audit reads
-const RESOURCE_LOG_KEEP = 200;   // v1515 (Phil 10 Dec): was 2000. Read only by the 60 s spike window below (the day alarm keeps its own total in gainDay)
+const RESOURCE_LOG_KEEP = 200;   // v1515 (Phil 10 Dec): was 2000. Read only by the 60 s spike window (the day alarm keeps its own total in gainDay); entries inside the window are never cut
 const RESOURCE_ALARMS = Object.freeze({
   gems: {window:2000, day:20000}, gold: {window:5000000, day:50000000},
   frags: {window:300, day:1500}, stamina: {window:300, day:1500},
@@ -4356,7 +4356,7 @@ const MAIL_TAB_KEEP=100;   // v1515: the same 100 for the War tab's march report
 const REPORT_SERVER_MS=3600000;
 /* Phil 10 Dec 13:4x: "Sky fall should essentially have fully watchable reports until basically 4 hours after the last fight finished" */
 const SKY_REPORT_MS=4*3600000;
-const REPORT_SWEEP_MS=Math.max(5000,+(process.env.REPORT_SWEEP_MS||300000));
+const REPORT_SWEEP_MS=Math.max(5000,+((typeof process!=="undefined"&&process.env.REPORT_SWEEP_MS)||300000));
 function pvpMailPrune(u,now){ if(!u||!Array.isArray(u.pvpMail)||!u.pvpMail.length) return false;
   const before=u.pvpMail.length;
   u.pvpMail=u.pvpMail.filter(r=>!(r&&r.ackAt&&now-(+r.t||+r.ackAt||0)>REPORT_SERVER_MS));
@@ -4395,19 +4395,21 @@ function reportsAck(u,ids,marchIds,now){ if(!u) return 0; let n=0;
     if(m&&m.resolved&&mSet.has(String(m.id))&&!m.reportAckAt){ m.reportAckAt=now; n++; }
   reportsSweepUser(u,now);
   return n; }
-/* Skyfall: a round's fights (Watch + the board's march list) stay until SKY_REPORT_MS after the LAST fight of that round - every
-   match of the round finished. Results are not here: standings, rewards, champions and DB.tournaments.history never read m.fights. */
-function warRoundLastFightAt(t,ri){ let last=0, any=false;
-  for(const m of Object.values((t&&t.matches)||{})){ if(!m||(m.roundIndex|0)!==ri) continue; any=true;
+/* Skyfall: every fight of the tournament (Watch + the board's march list, earlier rounds included) stays fully watchable until
+   SKY_REPORT_MS after the LAST fight of the whole tournament - the tournament finished, champion decided (Phil 10 Dec: "until
+   basically 4 hours after the last fight finished"; players rewatch earlier rounds while the event runs). Results are not here:
+   standings, rewards, champions and DB.tournaments.history never read m.fights. */
+function warTournamentLastFightAt(t){ if(!t||t.state!=='finished') return 0; let last=0;
+  for(const m of Object.values(t.matches||{})){ if(!m) continue;
     if(m.state!=='finished') return 0;
     const F=Array.isArray(m.fights)?m.fights:[];
     last=Math.max(last,+m.lastFightAt||0,F.length?(+F[F.length-1].t||0):0); }
-  return any?last:0; }
+  return last; }
 function warPruneFights(t,keep,now){ let ch=false; try{ now=now||warNow();
+    const last=warTournamentLastFightAt(t);
+    if(!last||now<last+SKY_REPORT_MS) return false;
     for(const id of Object.keys((t&&t.matches)||{})){ const m2=t.matches[id]; if(!m2||m2===keep||!m2.fights) continue;
-      if(m2.state!=='finished') continue;
-      const last=warRoundLastFightAt(t,m2.roundIndex|0);
-      if(last&&now>=last+SKY_REPORT_MS){ delete m2.fights; m2.fightsExpiredAt=now; ch=true; } } }catch(e){} return ch; }
+      delete m2.fights; m2.fightsExpiredAt=now; ch=true; } }catch(e){} return ch; }
 function watchPrune(now){ let ch=false; if(!DB.watch||typeof DB.watch!=='object') return false;
   for(const k of Object.keys(DB.watch)){ const w=DB.watch[k]; if(!w||now-(+w.t||0)>REPORT_SERVER_MS){ delete DB.watch[k]; typeof _dpk==='function'&&_dpk('watch',k); ch=true; } }
   return ch; }
@@ -4468,7 +4470,11 @@ function resourceGain(u, res, amount, reason, opts){
   const source=String(reason||'misc').slice(0,32);
   u.gainLog=Array.isArray(u.gainLog)?u.gainLog:[];
   u.gainLog.push({t:now,res,n:amount,r:source});
-  if(u.gainLog.length>RESOURCE_LOG_KEEP) u.gainLog=u.gainLog.slice(-RESOURCE_LOG_KEEP);
+  /* v1515 (Phil 10 Dec): the log keeps its newest RESOURCE_LOG_KEEP entries AND every entry still inside the 60 s spike window, so
+     200+ small gains in one minute are still all counted by the window below (the 200 cut never weakens the spike check). */
+  if(u.gainLog.length>RESOURCE_LOG_KEEP){ let cut=u.gainLog.length-RESOURCE_LOG_KEEP;
+    while(cut>0&&now-(+u.gainLog[cut-1].t||0)<=SPIKE_MS) cut--;
+    if(cut>0) u.gainLog=u.gainLog.slice(cut); }
   const dk=nyDayKey(now);
   u.gainDay=u.gainDay&&u.gainDay.k===dk?u.gainDay:{k:dk};
   /* v1420 (CHT-0011 false alarm, Phil 18 Nov "fix all of these"): a verified paid purchase ('purchase:<offer>' - only the server's
