@@ -189,7 +189,7 @@ async function partC() {
   try {
     await start();
     const people = [];
-    for (const name of ['RptAttacker', 'RptDefender']) { const r = await req('/api/register', null, { name, pass: 'Fixture123' }); assert.ok(r.token, JSON.stringify(r));
+    for (const name of ['RptAtk', 'RptDef']) { const r = await req('/api/register', null, { name, pass: 'Fixture123' }); assert.ok(r.token, JSON.stringify(r));
       const who = { id: r.profile.id, token: r.token }; await req('/api/ledger', who); people.push(who); }
     const [a, b] = people;
     const history = { '2026-W40': { weekKey: '2026-W40', championGuildId: 'gX', champion: { guildId: 'gX', name: 'Old Champs' }, rounds: [] } };

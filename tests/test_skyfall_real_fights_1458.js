@@ -23,7 +23,7 @@ ok((S.match(/warRecordFight\(t,m,\{/g)||[]).length===3,'server: the assault rout
 ok(/log:\(preReveal\|\|m\.state==='planning'\)\?\[\]:warFightLogView\(m,meGid,meId\)/.test(S),'server: warMatchView sends the real log');
 ok(/if\(p==='\/api\/guild-war\/fight'\)/.test(S),'server: /api/guild-war/fight serves Watch');
 ok(/const aIn=warHpIn\(attacker\.hpState\), dIn=warHpIn\(defender\.hpState\);\s*\/\*[^*]*\*\/\s*\r?\n\s*attacker\.hpState=mapBack/.test(S),'server: entry health is taken BEFORE the fight writes over it');
-ok(/log:\(m&&Array\.isArray\(m\.log\)\)\?m\.log\.slice\(\):\[\]/.test(H),'client: renderSkyfall builds the real board with the real log');
+ok(/log:\(m&&Array\.isArray\(m\.log\)&&m\.log\.length\)\?\(rptSkyLogPut\(m\.id,m\.log\),m\.log\.slice\(\)\):\(m&&m\.fightsExpiredAt\?rptSkyLogGet\(m\.id\):\[\]\)/.test(H),'client: renderSkyfall builds the real board with the real log (v1515: this device\'s copy once the server\'s is gone)');
 ok(/function skyWarData\(\)/.test(H)&&/r=skyWarData\(\); if\(!hub\|\|!r\) return;/.test(H),'client: the lane report reads the real war');
 ok(/r\.real \? await api\('\/api\/guild-war\/fight','POST',\{n\}\)/.test(H),'client: Watch fetches the stored real fight');
 ok(/skySimReplay\(r, \{real:true, stage, tok\}\)/.test(H),'client: the real war plays through the simulator lane player');
