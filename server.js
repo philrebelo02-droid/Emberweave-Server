@@ -4351,7 +4351,7 @@ const MAIL_TAB_KEEP=100;   // v1515: the same 100 for the War tab's march report
      Marches settled before this build (DB.reportsEpoch1515) were delivered the old way and keep the old 2-day rule.
      Scouts: the server holds no scout report - a scout result is the answer to the device's own request (1 h request receipt).
    - DB.watch (Watch Tower activity, shown only while < 10 min old): an entry over an hour old is let go.
-   Shared replays (📤 Share) carry the whole fight inside the chat message, so they never needed the server copy.
+   Shared replays (the Share button) carry the whole fight inside the chat message, so they never needed the server copy.
    Ember's feedback / cheat queue (DB.feedback, DB.reports) and the 1 h request receipts are not touched. */
 const REPORT_SERVER_MS=3600000;
 /* Phil 10 Dec 13:4x: "Sky fall should essentially have fully watchable reports until basically 4 hours after the last fight finished" */
