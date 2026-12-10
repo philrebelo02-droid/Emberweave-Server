@@ -20,7 +20,7 @@ function loadServer() {
   const log = console.log, err = console.error; console.log = () => {}; console.error = () => {};
   try {
     const wrap = vm.runInThisContext('(function(exports,require,module,__filename,__dirname,setInterval,setTimeout){' + src +
-      '\n;return {heroCardPower,heroGatePower,gearHeroFlats,gearTemperFlat,gearResonanceFlat,gearResonanceRank,gearTemperCost,gearTemperBar,ensureLedger,D_HERO_CUM,D_TROOP_CUM,getDB:()=>DB,' +
+      '\n;return {heroCardPower,heroGatePower,gearHeroFlats,gearItemGrowth,gearTemperFlat,gearResonanceFlat,gearResonanceRank,gearTemperCost,gearTemperBar,ensureLedger,D_HERO_CUM,D_TROOP_CUM,getDB:()=>DB,' +
       'GEARCAT,HERO_GEAR_LIST,TEMPLE,templeState,templeHeroInfo,TALENT_POWER,TALENTS,SIM,bbJournalEarned,BB_JOURNAL_TOTAL,journalPowerFlat,JOURNAL_POWER_FULL,SKILL_CARD_POWER,GLYPH_POWER_TOTAL,TECH_BASE_SRV};})', { filename: 'server.js' });
     const m = { exports: {} }; return wrap(m.exports, myReq, m, path.join(ROOT, 'server.js'), ROOT, noop, noop);
   } finally { console.log = log; console.error = err; }
@@ -36,16 +36,22 @@ const T=CAT.meta.temper, RS=CAT.meta.resonance;
  const armor=CAT.items.find(d=>d.slot==='Armor');
  const base=T.flat.perLevel.offence*T.flat.qualityStep[weapon.quality]*30;
  ck('new late Mage weapon AP is capped without changing the Marksman bonus',
-  near(S.gearTemperFlat(weapon,30,'vulmar').apow,base*0.05,1e-8)&&
-  near(S.gearTemperFlat(weapon,30,'meridian').atk,base,1e-8));
+  near(S.gearTemperFlat(weapon,30,'vulmar').apow-(S.gearItemGrowth(CAT.meta,weapon,30,0).apow||0),base*0.05,1e-8)&&
+  near(S.gearTemperFlat(weapon,30,'meridian').atk-(S.gearItemGrowth(CAT.meta,weapon,30,0).atk||0),base,1e-8));
  const protect=S.gearTemperFlat(armor,30,'vulmar');
  ck('Vulmar has no new Temper HP and only the revised protective Defense amount',
-  !protect.hp&&near(protect.defense,T.flat.qualityStep[armor.quality]*30*0.25,1e-8));
+  near(protect.hp||0,S.gearItemGrowth(CAT.meta,armor,30,0).hp||0,1e-8)&&
+  near(protect.defense-(S.gearItemGrowth(CAT.meta,armor,30,0).defense||0),T.flat.qualityStep[armor.quality]*30*0.25,1e-8));
 }
 
 ck('nine quality-specific Temper dust bases and +8% per level', T.dustGrowth===0.08 &&
  JSON.stringify(CAT.meta.qualities.map(q=>T.baseDust[q]))==='[77,201,309,541,850,1236,1777,2549,3553]');
-ck('old percentage gains removed from item and Resonance multipliers', T.passivePerTemper===0 && RS.perRank===0);
+ck('there are no percentage keys in the gear catalog', !('legacyRatings' in CAT.meta) && !('passivePerTemper' in T) && !('perRank' in RS));
+ck('the catalog grant is flat and independent of item magnitude in both lanes', CAT.items.every(d=>{
+ const stronger={...d,stats:Object.fromEntries(Object.entries(d.stats).map(([k,v])=>[k,v*10]))};
+ return [0,1].every(lane=>[1,10,30].every(n=>JSON.stringify(S.gearItemGrowth(CAT.meta,d,n,lane))===JSON.stringify(S.gearItemGrowth(CAT.meta,stronger,n,lane))&&
+  Object.entries(S.gearItemGrowth(CAT.meta,d,n,lane)).every(([k,v])=>near(v,n*S.gearItemGrowth(CAT.meta,d,1,lane)[k],1e-8))));
+}));
 ck('flat stats only on eligible slots', CAT.items.every(d=>Object.keys(S.gearTemperFlat(d,0,'konwu')).length===0 &&
  Object.keys(S.gearTemperFlat(d,30,'konwu')).length>0));
 ck('preexisting Glyph, Skill and Talent budgets are preserved',S.GLYPH_POWER_TOTAL===25000&&S.SKILL_CARD_POWER===20&&S.TALENT_POWER.UNIT===236);
@@ -74,10 +80,13 @@ function serverUser(key, st) {
 console.log('== 5. ONE POWER: page == server ==');
 const host = require(path.join(ROOT, 'server', 'sim-host.js')).load(path.join(ROOT, 'emberweave-heroes.html'));
 const R = c => vm.runInContext(c, host.ctx);
+ck('item previews show core and secondary flat numbers without a percentage',
+ R('gearFlatText({hp:22,crit:7,regen:3,offence:4})').includes('+7 '+R("gearStatText('crit')"))&&
+ !R('gearFlatText({hp:22,crit:7,regen:3,offence:4})').includes('%'));
 ck('Forge flat amounts include Defense on equipped and generic item rows',
   R('gearFlatText({defense:13})').includes(R("gearStatText('defense')")) &&
   R('gearFlatText({defense:13})').includes('+13') &&
-  R('gearFlatText({atk:5,defense:13},true)').includes('+13 '+R("gearStatText('defense')")));
+  R('gearFlatText({offence:5,defense:13})').includes('+13 '+R("gearStatText('defense')")));
 R('FORGE.cat=' + JSON.stringify({ version: 1, meta: CAT.meta, items: CAT.items }) + ';');
 function clientSet(key, st, u) {
   const K = JSON.stringify(key), items = {}, eq = {};
@@ -100,7 +109,7 @@ const PSTATES = {
 { const badG = [], badP = [], rows = [];
   for (const key of Object.keys(STUDY)) for (const name in PSTATES) { const st = PSTATES[name], u = serverUser(key, st); clientSet(key, st, u);
     if (u.gear) { const s = S.gearHeroFlats(u, key), c = JSON.parse(R('JSON.stringify(gearSockMul(' + JSON.stringify(key) + '))'));
-      for (const k of ['hp', 'atk', 'apow', 'armor', 'mr', 'crit', 'critRes', 'healPow', 'armorPen', 'magicPen']) if ((c[k] || 0) !== (s[k] || 0)) badG.push([key, name, k, c[k], s[k]]); }
+      for (const k of Object.keys(c)) { const sk=k==='regen'?'regenRating':k; if ((c[k]||0)!==(s[sk]||0)) badG.push([key,name,k,c[k],s[sk]]); } }
     const sp = S.heroCardPower(u, key), cp = R('heroPower(' + JSON.stringify(key) + ')'), sg = S.heroGatePower(u, key), cg = R('heroGatePower(' + JSON.stringify(key) + ')');
     rows.push(key + ' ' + name + ': ' + sp + (u.gear ? ' (Resonance ' + S.gearResonanceRank(u.gear).rank + ')' : ''));
     if (sp !== cp || sg !== cg) badP.push([key, name, 'card', cp, sp, 'gate', cg, sg]); }
@@ -114,7 +123,8 @@ const PSTATES = {
   for(const [stat,val] of Object.entries(byId[it.d].stats)){
 
    const k=stat==='regen'?'regenRating':stat;
-   want[k]=(want[k]||0)+val*(1+.025*it.temper)*(1+.01*rank);
+   const flat=S.gearItemGrowth(CAT.meta,byId[it.d],it.temper,0), rf=S.gearItemGrowth(CAT.meta,byId[it.d],rank,1);
+   want[k]=(want[k]||0)+val+(flat[stat]||0)+(rf[stat]||0);
   }
  }
  ck('earned item stats stay intact ('+key+')',
@@ -122,9 +132,11 @@ const PSTATES = {
  if(T.flat.offenceAfterTemper){
    const weapon=CAT.items.find(d=>d.slot==='Weapon');
    ck('new offensive flats start after the earned-item floor ('+key+')',
-      !(S.gearTemperFlat(weapon,T.flat.offenceAfterTemper,key).atk||
-        S.gearTemperFlat(weapon,T.flat.offenceAfterTemper,key).apow)&&
-      ((S.gearTemperFlat(weapon,30,key).atk||0)+(S.gearTemperFlat(weapon,30,key).apow||0))>0);
+      [T.flat.offenceAfterTemper,30].every((lv,i)=>{
+        const v=S.gearTemperFlat(weapon,lv,key), base=S.gearItemGrowth(CAT.meta,weapon,lv,0);
+        const extra=(v.atk||0)+(v.apow||0)-(base.atk||0)-(base.apow||0);
+        return i?extra>0:near(extra,0,1e-8);
+      }));
  }
 
  const L=48, state=S.templeState(u.led), TP=S.TEMPLE;

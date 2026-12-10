@@ -7757,7 +7757,8 @@ function gearTemperCost(def,t){ return Math.round(GEARCAT.meta.temper.baseDust[d
    (meta.temper.flat, meta.resonance.flatPerRank) so the page (gearSockMul, the Forge) reads the very same table. */
 function gearOffenceSplit(heroKey,x,o){ const dp=((SIM.HERO_BASE[heroKey]||{}).damageProfile)||'Attack';
   if(dp==='Magic'||(dp==='Healer'&&!GEARCAT?.meta?.temper?.flat?.healerDamageAsAttack)) o.apow=(o.apow||0)+x; else if(dp==='Hybrid'){ o.atk=(o.atk||0)+x/2; o.apow=(o.apow||0)+x/2; } else o.atk=(o.atk||0)+x; return o; }
-function gearTemperFlat(def,t,heroKey){ const F=GEARCAT&&GEARCAT.meta.temper.flat, o={}; t=t|0; if(!F||!def||t<=0) return o;
+function gearTemperFlat(def,t,heroKey){ const M=GEARCAT?.meta, F=M?.temper?.flat; t=t|0; if(!F||!def||t<=0) return {};
+  const o=gearItemGrowth(M,def,t,0);
   const q=(F.qualityStep[def.quality]||0)*t; if(!q) return o;
   const role=SIM.HERO_BASE[heroKey]?.role;
   for(const k of (F.slots[def.slot]||[])){ let v=(F.perLevel[k]||0)*q; if(k==='offence'){
@@ -7771,10 +7772,16 @@ function gearTemperFlat(def,t,heroKey){ const F=GEARCAT&&GEARCAT.meta.temper.fla
 function gearResonanceFlat(rank,heroKey){ const R=GEARCAT&&GEARCAT.meta.resonance.flatPerRank, o={}; rank=rank|0; if(!R||rank<=0) return o;
   for(const k of ['hp','offence','armor','mr']){ const after=R.offenceAfterRank||0; const effective=k==='offence'&&after>0?Math.max(0,rank-after)*10/Math.max(1,10-after):rank; const v=(R[k]||0)*effective; if(!v) continue; if(k==='offence') gearOffenceSplit(heroKey,v,o); else o[k]=(o[k]||0)+v; }
   return o; }
-// Preserve the earned legacy item values. The new flat layer adds progression without replacing those values.
-function gearRetainedRating(meta,k,base,t,rank){
-  const L=meta?.legacyRatings; if(!L||(!L.preserveCoreEarned&&['hp','atk','apow','armor','mr'].includes(k))) return 0;
-  return base*(L.temperPerLevel*t+L.resonancePerRank*rank+L.temperPerLevel*t*L.resonancePerRank*rank);
+// Fixed per-slot and quality grant. The base item stays unchanged.
+function gearItemGrowth(meta,d,level,lane){
+  const out={}, G=meta?.fixedItemGrowth; if(!G||!d||!level) return out;
+  const rows=G.byQualitySlot[d.quality]?.[d.slot], band=G.specialtyBand[d.id]; if(!rows) return out;
+  for(const [stat,lanes] of Object.entries(rows)){
+    if(!Object.prototype.hasOwnProperty.call(d.stats||{},stat)) continue;
+    const points=lanes[band?.[stat]||0]?.[lane]||0;
+    if(points) out[stat]=points*level;
+  }
+  return out;
 }
 /* v1054 (Phil 7 Oct 2026: "well temper should be item wide / not hero speciifc" - Vex and Carn wore the same Grey Skirmisher Axe at
    Temper 5 and 4): Temper belongs to the ITEM TYPE (catalog id), account-wide. g.tt[defId] = {temper, prog, dustSpent} is the one
@@ -7819,17 +7826,18 @@ function gearHeroFlats(u,heroKey){
     energy:0,regenRating:0,haste:0,atkSpd:0,moveSpd:0,range:0,lifesteal:0,eva:0,acc:0,block:0,dmgBonus:0,dmgRed:0,
     shieldStr:0,ctrlHit:0,ctrlRes:0,healPow:0,startEnergy:0,defense:0,power:0}; const g=u&&u.gear; if(!g||!GEARCAT) return out;
   const eq=g.equipped[heroKey]; if(!eq) return out;
-  const res=gearResonanceRank(g); const rmul=1+GEARCAT.meta.resonance.perRank*res.rank;
+  const res=gearResonanceRank(g);
   let nItems=0;
   for(const slot in eq){ const it=g.items[eq[slot]]; const def=it&&GEARCAT.byId[it.d]; if(!def) continue; nItems++;
     const tp=gearTT(g,it.d).temper||0;   /* v1054: the item type's Temper */
-    const tmul=(1+(GEARCAT.meta.temper.passivePerTemper||0)*tp)*rmul;
-    for(const st in def.stats){ const base=def.stats[st], v=base*tmul+gearRetainedRating(GEARCAT.meta,st,base,tp,res.rank);
-      if(st==='hp') out.hp+=v; else if(st==='atk') out.atk+=v; else if(st==='regen') out.regenRating+=v;   // client: gear regen is a REGEN RATE for every unit, not healer output
-      else if(out[st]!=null) out[st]+=v;
-      out.power += (st==='hp'? v/8 : v); }
-    const tf=gearTemperFlat(def,tp,heroKey);   /* v1511: Temper lands on stats that count, whatever the item's own lines are */
-    for(const st in tf){ out[st]+=tf[st]; out.power += (st==='hp'? tf[st]/8 : tf[st]); } }
+    for(const table of [def.stats,gearTemperFlat(def,tp,heroKey),gearItemGrowth(GEARCAT.meta,def,res.rank,1)]){
+      for(const [st,v] of Object.entries(table||{})){
+        const k=st==='regen'?'regenRating':st;
+        if(out[k]!=null) out[k]+=v;
+        out.power+=(st==='hp'?v/8:v);
+      }
+    }
+  }
   if(nItems){ const rf=gearResonanceFlat(res.rank,heroKey); for(const st in rf){ out[st]+=rf[st]; out.power += (st==='hp'? rf[st]/8 : rf[st]); } }   /* v1511: Resonance is flat, on every hero that wears gear */
   for(const k in out) out[k]=Math.round(out[k]);
   return out;
@@ -9638,16 +9646,15 @@ async function api(req,res,url){
           energy:0,regenRating:0,haste:0,atkSpd:0,moveSpd:0,range:0,lifesteal:0,eva:0,acc:0,block:0,
           dmgBonus:0,dmgRed:0,shieldStr:0,ctrlHit:0,ctrlRes:0,healPow:0,startEnergy:0,defense:0};
         if(!botGear||!GEARCAT) return out;
-        const tmul=1+((GEARCAT.meta.temper.passivePerTemper||0)*botTemper);
         const bySlot={};
         for(const d of (GEARCAT.byQuality[botGear]||[])) if(!bySlot[d.slot]) bySlot[d.slot]=d;
         for(const sl in bySlot){ const def=bySlot[sl];
-          for(const st in def.stats){ const base=def.stats[st], v=base*tmul+gearRetainedRating(GEARCAT.meta,st,base,botTemper,0);
+          for(const st in def.stats){ const v=def.stats[st];
             if(st==='regen') out.regenRating+=v; else if(st in out) out[st]+=v; } }
         out.__defs=Object.values(bySlot);   /* v1511: the flat Temper depends on the hero (offence = its damage stat) - added per hero in botHero */
         return out; })();
       const botGearFor=(key)=>{ const o=Object.assign({},botGearFlats); delete o.__defs;
-        for(const def of (botGearFlats.__defs||[])){ const tf=gearTemperFlat(def,botTemper,key); for(const st in tf) o[st]=(o[st]||0)+tf[st]; }
+        for(const def of (botGearFlats.__defs||[])){ const tf=gearTemperFlat(def,botTemper,key); for(const [st,v] of Object.entries(tf)){ const k=st==='regen'?'regenRating':st; o[k]=(o[k]||0)+v; } }
         return o; };
 
       /* The academy, through its own maths: a bot at research level N gets exactly what a player at
