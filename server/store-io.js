@@ -78,6 +78,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
   let lastStepAt = 0; const CKPT_STEP_GAP_MS = Math.max(0, +process.env.DB_CKPT_STEP_GAP_MS || 100);
   const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { lastStepAt = Date.now(); try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
   const LAZY_BATCH = 64;
+  let lastJobAt = 0, lastSeedAt = 0, seedTimer = null; const SEED_QUIET_MS = Math.max(0, +(process.env.DB_STORE_SEED_QUIET_MS || 50)), SEED_EVERY_MS = Math.max(10, +process.env.DB_STORE_SEED_EVERY_MS || 250);
   const kick = () => { if (!scheduled) { scheduled = true; setImmediate(pump); } };
   function pump() {
     scheduled = false; let did = false;
@@ -85,6 +86,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       /* v1490 GROUP COMMIT (server/store-journal.js syncNow): the journal-only saves already waiting are appended together and made
          durable by ONE fsync before any of them is answered (each used to pay its own fsync - 2-2.5 s queues on a busy shared SSD) */
       const recOnly = j => !!(ctx.engine && ctx.engine.deferSync && !j.drain && j.ops.length && j.ops.every(op => op.j === 'rec'));
+      lastJobAt = Date.now();
       const group = [queue.shift()];
       if (recOnly(group[0])) while (queue.length && group.length < 256 && recOnly(queue[0])) group.push(queue.shift());
       const multi = group.length > 1, res = [], t0 = Date.now();
@@ -109,7 +111,10 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       if (Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep();
     }
     if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
-    else if (ctx.engine && ctx.engine.seeding && !queue.length) { try { ctx.engine.seedStep(); } catch (e) {} kick(); }   // v1516: signatures of the players on disk, one base shard at a time, only while no save waits
+    else if (ctx.engine && ctx.engine.seeding && !queue.length) {   // v1516: signatures of the players on disk, one short slice (DB_STORE_SEED_STEP_MS) at a time:
+      const now = Date.now(), wait = Math.min(SEED_QUIET_MS - (now - lastJobAt), SEED_EVERY_MS - (now - lastSeedAt));   // once no save came for SEED_QUIET_MS, or at least every SEED_EVERY_MS under a steady stream
+      if (wait <= 0) { lastSeedAt = now; try { ctx.engine.seedStep(); } catch (e) {} kick(); }
+      else if (!seedTimer) { seedTimer = setTimeout(() => { seedTimer = null; kick(); }, wait + 1); if (seedTimer.unref) seedTimer.unref(); } }
     if (lazy.length) {   // idle: remove superseded files a batch at a time - a new job always goes first
       const batch = lazy.splice(0, lazy.length > 16 * LAZY_BATCH ? 4 * LAZY_BATCH : LAZY_BATCH);
       for (const f of batch) { try { fs.unlinkSync(f); } catch (e) {} }

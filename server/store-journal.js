@@ -104,7 +104,7 @@ function createEngine(o) {
      and appends only the patch, exactly the patch v1490 wrote. A player with no signature yet is written whole ({"w":...}), as after a
      boot before v1516; the engine also builds the signatures of every player on disk in the background after init (seed steps, one base
      shard at a time between saves) so a whole-world scan after a restart writes only what changed. */
-  const usig = new Map(), uh = new Map(), seedTexts = new Map(); let seedTodo = null;   // seedTexts: players a full save just wrote - their signature is built from this text in the background (or when they are next written)
+  const usig = new Map(), uh = new Map(), seedTexts = new Map(); let seedTodo = null, seedCur = null; const SEED_STEP_MS = Math.max(1, +process.env.DB_STORE_SEED_STEP_MS || 8);   // seedTexts: players a full save just wrote - their signature is built from this text in the background (or when they are next written)
   const md5 = s => crypto.createHash('md5').update(s).digest('base64');
   const P = n => path.join(dir, n);
   /* v1183 (world-load guard, kept in the journal layout): the manifest gets a hard-link copy in <DB_FILE>.m (`recover` reads it),
@@ -239,25 +239,37 @@ function createEngine(o) {
      journal patches not folded yet) get their signature and text md5, unless a save already wrote them. Runs only between saves. */
   function seedStep() {
     if (st.scan || st.fp) return false;   // a scan / full save in parts is open: its players' signatures are ahead of the disk - wait
-    if (seedTexts.size) { const t0 = Date.now(); for (const [id, t] of seedTexts) { seedTexts.delete(id); if (!usig.has(id)) { usig.set(id, D.diff(JSON.parse(t), null).sig); uh.set(id, md5(t)); stats.seeded++; } if (Date.now() - t0 >= 20) break; } stats.seedMs += Date.now() - t0; return true; }
-    if (!seedTodo || !seedTodo.length || !st.ready || st.broken) { seedTodo = null; return false; }
-    const t0 = Date.now(), s = seedTodo.shift();
+    if (seedTexts.size) { const t0 = Date.now(); for (const [id, t] of seedTexts) { seedTexts.delete(id); if (!usig.has(id)) { usig.set(id, D.diff(JSON.parse(t), null).sig); uh.set(id, md5(t)); stats.seeded++; } if (Date.now() - t0 >= SEED_STEP_MS) break; } stats.seedMs += Date.now() - t0; return true; }
+    if (!seedTodo || !seedTodo.length || !st.ready || st.broken) { seedTodo = null; seedCur = null; return false; }
+    /* v1516: one base shard is read once, then its players are seeded SEED_STEP_MS at a time (a save waits for at most one such slice).
+       The patches on top of the base are taken again whenever the journal, the base or a checkpoint moved since the last slice. */
+    const t0 = Date.now(), s = seedTodo[0];
     try {
-      const g = st.baseGens[s]; if (!(g > 0)) return true;
-      const base = JSON.parse(fs.readFileSync(P(s + '-' + g + '.json'), 'utf8')), users = base.users || {};
-      const lists = new Map(), add = (id, l) => { let a = lists.get(id); if (!a) lists.set(id, a = []); for (const x of l) a.push(x); };
-      if (st.ckpt) { const m = st.ckpt.byShard.get(s); if (m) for (const [id, l] of m.u) add(id, l); }   // a checkpoint not committed yet: the committed base is still the old one - its frozen patches first
-      for (const [id, l] of st.pend.u) if (shardOf(id) === s) { if (l.some(x => x === null || (x && x.startsWith('{"w":')))) lists.set(id, []); add(id, l); }
-      const ids = new Set([...Object.keys(users), ...lists.keys()]);
-      for (const id of ids) {
-        if (usig.has(id)) continue;
-        let u = Object.prototype.hasOwnProperty.call(users, id) ? users[id] : null;
-        const l = lists.get(id); if (l) u = applyPatches(u, l.map(x => x === null ? null : JSON.parse(x)));
-        if (u === null || u === undefined) continue;
-        const t = JSON.stringify(u); usig.set(id, D.diff(u, null).sig); uh.set(id, md5(t)); stats.seeded++;
+      const g = st.baseGens[s];
+      if (!(g > 0)) { seedTodo.shift(); seedCur = null; }
+      else {
+        if (!seedCur || seedCur.s !== s || seedCur.g !== g) seedCur = { s, g, users: JSON.parse(fs.readFileSync(P(s + '-' + g + '.json'), 'utf8')).users || {}, ids: null, i: 0, fp: null };
+        const fp = stats.appendBytes + ':' + st.gen, ck = st.ckpt || null;
+        if (seedCur.fp !== fp || seedCur.ck !== ck) {
+          const lists = new Map(), add = (id, l) => { let a = lists.get(id); if (!a) lists.set(id, a = []); for (const x of l) a.push(x); };
+          if (ck) { const m = ck.byShard.get(s); if (m) for (const [id, l] of m.u) add(id, l); }   // a checkpoint not committed yet: the committed base is still the old one - its frozen patches first
+          for (const [id, l] of st.pend.u) if (shardOf(id) === s) { if (l.some(x => x === null || (x && x.startsWith('{"w":')))) lists.set(id, []); add(id, l); }
+          seedCur.lists = lists; seedCur.fp = fp; seedCur.ck = ck;
+          if (!seedCur.ids) seedCur.ids = [...new Set([...Object.keys(seedCur.users), ...lists.keys()])];
+          else { const have = new Set(seedCur.ids); for (const id of lists.keys()) if (!have.has(id)) seedCur.ids.push(id); }
+        }
+        const { users, lists, ids } = seedCur;
+        while (seedCur.i < ids.length) {
+          const id = ids[seedCur.i++];
+          if (usig.has(id)) continue;
+          let u = Object.prototype.hasOwnProperty.call(users, id) ? users[id] : null;
+          const l = lists.get(id); if (l) u = applyPatches(u, l.map(x => x === null ? null : JSON.parse(x)));
+          if (u !== null && u !== undefined) { const t = JSON.stringify(u); usig.set(id, D.diff(u, null).sig); uh.set(id, md5(t)); stats.seeded++; }
+          if (Date.now() - t0 >= SEED_STEP_MS) break;
+        }
+        if (seedCur.i >= ids.length) { seedTodo.shift(); seedCur = null; stats.seedShards++; }
       }
-      stats.seedShards++;
-    } catch (e) { /* a base file gone under us (a checkpoint finished) - this shard's players are written whole when they first change */ }
+    } catch (e) { seedTodo.shift(); seedCur = null; }   // a base file gone under us (a checkpoint finished) - this shard's players are written whole when they first change
     stats.seedMs += Date.now() - t0;
     if (!seedTodo.length) seedTodo = null;
     return true;
@@ -269,7 +281,7 @@ function createEngine(o) {
     let texts = null;
     if (!shardStrs) { const fp = st.fp || { u: [], r: [] }; st.fp = null; texts = fp.texts || [];   // v1516: the base from the parts (fpart)
       shardStrs = Array.from({ length: SHARDS }, (_, s) => '{"users":{' + (fp.u[s] || []).join(',') + '},"idem":{' + (fp.r[s] || []).join(',') + '}}'); }
-    st.scan = null; usig.clear(); uh.clear(); seedTexts.clear(); seedTodo = null;   // v1516: what was written before is gone with the old base; signatures are seeded again once this commits
+    st.scan = null; usig.clear(); uh.clear(); seedTexts.clear(); seedTodo = null; seedCur = null;   // v1516: what was written before is gone with the old base; signatures are seeded again once this commits
     try {
       fs.mkdirSync(dir, { recursive: true });
       for (let s = 0; s < SHARDS; s++) { const n = s + '-' + g + '.json'; fs.writeFileSync(P(n), shardStrs[s]); written.push(n); }
