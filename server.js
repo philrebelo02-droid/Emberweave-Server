@@ -1534,7 +1534,7 @@ function allUsersByRank(){ return Object.values(DB.users).filter(u=>!testerTagge
                 answers an empty board with a reason.
    Player boards leave out NPC bots (except Arena, whose ladder is bots + players), banned accounts, accounts pending deletion and accounts
    that never built a ledger. Each board is built at most once a minute (BB_RANK_TTL), in slices that hand the event loop back every few ms. */
-const BB_RANK_TTL=60000, BB_RANK_TOP=100, BB_RANK_SLICE_MS=8;
+const BB_RANK_TTL=Math.max(1000,+process.env.BB_RANK_TTL_MS||60000), BB_RANK_TOP=100, BB_RANK_SLICE_MS=8;
 const BB_RANK_GUILD=new Set(['guildraid','skyfall','guilds']);
 const BB_RANK_BOARDS=['campaign','vault','arena','emberdraft','guildraid','skyfall','spire','bonus','power','guilds','journal'];
 /* the Journal tracks the server can check from its own records, with the client's BB_TRACKS thresholds (tests/test_hunt_bulletin_rankings.js
@@ -1630,12 +1630,19 @@ async function bbRankBuild(board){
   { BB_RANK_STATS.builds++; BB_RANK_STATS.lastMs=Date.now()-t0; BB_RANK_STATS.lastMaxSliceMs=mx; if(mx>BB_RANK_STATS.maxSliceMs) BB_RANK_STATS.maxSliceMs=mx; }
   return { t:Date.now(), ms:Date.now()-t0, rows, all };
 }
-async function bbRankGet(board){ const c=_bbRank[board];
-  if(c&&c.data&&Date.now()-c.data.t<BB_RANK_TTL) return c.data;
-  if(c&&c.building) return c.building;
-  const slot=_bbRank[board]||(_bbRank[board]={});
+/* v1524 (test3h-v1522, 11 Dec: the worst replies of every hour, 8-24 s, were all GET /api/rankings - the asker waited for the whole sliced
+   rebuild): a reader is answered at once from the last FINISHED list while a new one builds in the background (BB_RANK_STALE=0 = wait for
+   it, as v1522). Only a board's first build after a boot is waited for (there is no older list yet). The lists are shown,
+   never paid out from (the only reader is /api/rankings); the reply's builtAt says how old the list is. */
+const RANK_STALE=process.env.BB_RANK_STALE!=='0';
+BB_RANK_STATS.staleServed=0;
+function bbRankStart(board){ const slot=_bbRank[board]||(_bbRank[board]={}); if(slot.building) return slot.building;
   slot.building=bbRankBuild(board).then(d=>{ slot.data=d; slot.building=null; return d; },e=>{ slot.building=null; throw e; });
   return slot.building; }
+async function bbRankGet(board){ const c=_bbRank[board];
+  if(c&&c.data&&Date.now()-c.data.t<BB_RANK_TTL) return c.data;
+  if(RANK_STALE&&c&&c.data){ bbRankStart(board).catch(()=>{}); BB_RANK_STATS.staleServed++; return c.data; }   // the last finished list; a new one is on its way
+  return bbRankStart(board); }
 /* the caller's own place: their entry now (live), ranked against the cached board */
 function bbRankMe(board,data,me){
   if(board==='arena') return { rank:me.rank|0, value:serverTeamPower(me.team,me) };

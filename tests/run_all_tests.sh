@@ -267,6 +267,8 @@ note "test_timer_saves_1521.js (v1521: the City Wall grace timer settles castles
 node tests/test_timer_saves_1521.js || FAILED=1
 note "test_speed_1522.js (v1522: card power by stamp + castle rows rebuilt only on change - every cached row and card byte-identical to a fresh build after 1,000 random route changes, at shield/title/boost/wall time crossings and after a restart; off switches DB_POWER_STAMP=0 CITY_ROWS_DIRTY=0)"
 node tests/test_speed_1522.js || FAILED=1
+note "test_rank_stale_1524.js (v1524: a rankings reader past the minute is answered at once from the last finished list while the new one builds; BB_RANK_STALE=0 off)"
+node tests/test_rank_stale_1524.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
 node tests/test_group_commit_1490.js || FAILED=1
 note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io worker runs a checkpoint step at most every 100 ms - saves first; checkpoints still finish; slow steps in save-stats)"
