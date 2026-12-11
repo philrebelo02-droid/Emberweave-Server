@@ -311,6 +311,8 @@ note "test_internal_save_stats_1183.js (v1183: loopback-only save counters for t
 node tests/test_internal_save_stats_1183.js || FAILED=1
 note "test_march_retention_1038.js (v1038: settled city/mine marches are held 2 days, then let go - for every player; unfinished kept; v1037 control)"
 node tests/test_march_retention_1038.js || FAILED=1
+note "test_march_slim_1520.js (v1520: settled marches are small - a siege keeps its holder's own fields, not the live site + garrison; no Witches Hut copy (a resend gets the current one); no squad snapshots after a fight; old fat records slimmed on next use; march list + reports identical; 100 War reports kept; DB_MARCH_SLIM=0 control; World Tree anchor warning once)"
+node tests/test_march_slim_1520.js || FAILED=1
 note "test_sim_helper_1039.js (v1039: battle helpers - a backed-up pool shares battles with server/sim-helper.js; identical results, spot checks; wrong key / other engine / busy / dead helper fall back locally; no-helper control)"
 node tests/test_sim_helper_1039.js || FAILED=1
 note "test_major_war_1040.js (v1040: battle helper major-war mode - below-normal priority and more battles at once on World Tree day or unbroken strain; real server on/off World Tree day)"
