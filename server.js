@@ -428,10 +428,12 @@ function _failUnacked(e){
 let _saveFails=0, _recoveryT=null;
 function _saveRecovery(){ _pendingFull=true; if(_recoveryT) return; const ms=Math.min(30000,250*Math.pow(2,Math.min(7,_saveFails++)));   // a broken disk is retried with a full save, backing off to 30 s
   _recoveryT=setTimeout(()=>{ _recoveryT=null; writeDBFull(); },ms); if(_recoveryT.unref) _recoveryT.unref(); }
+let _saveFailInject=0;   // v1522 tests only (/api/dev/arrival-settle, SPEED_AUDIT=1): the next N group saves answer as failed
 function _runBatchAsync(b, all){
   const t0=Date.now(); let p;
   if(all){ p=_store.writeAsync(DB,null); _pendingFull=false; }
   else { for(const id of _pendingIds) b.ids.add(id); const sl=_takeSlice(); p=_store.writeAsync(DB,b.ids,sl?null:_piecesArg({all:b.piecesAll,set:b.pieces}),sl); _sliceDone(sl); }
+  if(_saveFailInject>0&&!all){ _saveFailInject--; p=p.then(()=>{ throw Object.assign(Error('injected save failure (test)'),{code:'EIO'}); }); }
   _pendingIds.clear(); _pendingCore=false; _clearPieces();
   const ms=Date.now()-t0; _lastSaveMs=ms; _lastSaveEnd=Date.now(); b.t0=t0; _inflight.push(b); _savesInFlight++;
   p.finally(()=>{ _savesInFlight--; }).catch(()=>{});
@@ -1372,7 +1374,7 @@ function backupDB(){ if(_DB_LOAD_FAILED) return;
    change is already on disk: server/backup-child.js reads the committed world from the store files and writes the same backup
    (temp + fsync + rename, rotation, pinned copy - now a hard link) at the lowest CPU priority. One at a time; if the child cannot run,
    the backup is made here as before. BACKUP_IN_PROCESS=1 = the old way. */
-let _backupChild=null;
+let _backupChild=null; const BACKUP_LAST=[];
 /* v1516 (10 Dec soak: 48 backups x ~195 MB = 9.4 GB on a 16 GB disk; the longest save batch, 15.5 s, ran during a backup): 24 kept
    (BACKUP_KEEP), the newest plain and the rest gzipped by the backup process (~a tenth each: ~0.2 + 23 x ~0.02 GB); the backup file is
    written paced with an fdatasync every few MB (server/backup-child.js); on Linux the process also runs at ionice best-effort 7
@@ -1385,7 +1387,8 @@ function backupChild(){ if(_backupChild){ console.error('backup: the previous ba
   const _args=['--max-old-space-size=2048',path.join(__dirname,'server','backup-child.js'),DB_FILE,String(Math.max(2,+process.env.BACKUP_KEEP||BACKUP_KEEP_DEFAULT))], _ion=_ioniceArgs();
   let ch; try{ ch=require('child_process').execFile(_ion?_ion[0]:process.execPath,_ion?_ion.slice(1).concat([process.execPath],_args):_args,{env,timeout:20*60000,maxBuffer:1<<20},(err,stdout)=>{ _backupChild=null;
       let r=null; try{ r=JSON.parse(String(stdout||'').trim().split(String.fromCharCode(10)).pop()); }catch(e){}
-      if(r&&r.ok){ console.log('backup '+r.name+' written by the backup process in '+r.ms+' ms ('+r.real+' real players'+(r.pinned?', pinned':'')+(r.compressed&&r.compressed.length?', gzipped: '+r.compressed.join(' '):'')+')'); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)'); }
+      if(r&&r.ok){ BACKUP_LAST.push({at:Date.now(),ms:r.ms,steps:r.steps||null,bytes:r.bytes|0}); if(BACKUP_LAST.length>6) BACKUP_LAST.shift();   /* v1522: each step's time (save-stats speed.backups) */
+        console.log('backup '+r.name+' written by the backup process in '+r.ms+' ms ('+r.real+' real players'+(r.pinned?', pinned':'')+(r.compressed&&r.compressed.length?', gzipped: '+r.compressed.join(' '):'')+')'+(r.steps?' steps '+JSON.stringify(r.steps):'')); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy+' (pinned backup keeps '+r.pinnedReal+' real players)'); }
       else console.error('backup failed (backup process, '+(Date.now()-t0)+' ms): '+((r&&r.error)||(err&&err.message)||'no answer')); }); }
   catch(e){ console.error('backup process could not start ('+e.message+') - backing up here'); _backupChild=null; try{ const r=_safety.backupWorld(DB, DB_FILE, { keep:Math.max(2,+process.env.BACKUP_KEEP||BACKUP_KEEP_DEFAULT) }); if(!r.pinned) console.error('backup '+r.name+': NOT pinned - '+r.pinWhy); }catch(e2){ console.error('backup failed:', e2.message); } return; }
   _backupChild=ch; try{ require('os').setPriority(ch.pid,19); }catch(e){} }
@@ -6811,7 +6814,34 @@ function rallyTick(){
    - A head that cannot be fought now (battle servers busy, a save failed) holds the queue: a later arrival never jumps it. A head that keeps failing
      for another reason is settled with no fight after ARRIVAL_RETRY_CAP tries (the army comes home with nothing), so one broken march cannot block a target. */
 const ARRIVAL_TICK_MS=Math.max(50,+(process.env.WORLD_ARRIVAL_TICK_MS||250)), ARRIVAL_RESCAN_MS=15000, ARRIVAL_RUN_MAX=24, ARRIVAL_RETRY_CAP=3;
-const _arrivalLines=new Map(), _arrivalHints=new Map(), _arrivalFailures=new Map(), ARRIVAL_STATS={settled:0,held:0,voided:0,runs:0};
+const _arrivalLines=new Map(), _arrivalHints=new Map(), _arrivalFailures=new Map(), ARRIVAL_STATS={settled:0,held:0,voided:0,runs:0,saveFailed:0,specFights:0,maxRunMs:0,maxEntryWaitMs:0};
+/* v1522 SIEGE RESULTS WITHOUT THE LINE (test 1e, 11 Dec 08:15: ~95 sieges landed on a site within a minute and their results waited up to 40.3 s -
+   each entry's battle was fetched from the helpers, then its save awaited, before the next entry was even planned; the whole line answered at once).
+   The ORDER and every outcome stay exactly as before (each entry planned on the site as the entries before it left it, in landing-ms order):
+   - PIPELINED (WORLD_ARRIVAL_PIPE=0 off): the next entry is planned on the previous one's in-memory result at once, as a player's request builds
+     on a batch not yet on disk; the entries share the group save. A failed save undoes every unsaved batch newest first (_failUnacked), so
+     those entries are open again and settle again later, in order - nothing is answered before it is on disk.
+   - ONE'S OWN RESULT (same switch): a player's resolve call answers as soon as its own entry is on disk, not when the whole run ends.
+   - FIGHTS FETCHED AHEAD (WORLD_ARRIVAL_SPEC=0 off): the next queued sieges' first fights, as the site stands now, are fetched from the helpers
+     in parallel. A fight is a pure function of its inputs (the memo key), so an entry whose inputs are still the same when its turn comes takes
+     the fetched result - byte for byte what it would have fought - and one whose inputs changed (the site moved on) fights its own as before. */
+const ARRIVAL_PIPE=process.env.WORLD_ARRIVAL_PIPE!=='0', ARRIVAL_SPEC=process.env.WORLD_ARRIVAL_SPEC!=='0', ARRIVAL_SPEC_AHEAD=Math.max(1,+(process.env.WORLD_ARRIVAL_SPEC_AHEAD||8));
+const _arrivalWait=new Map(), _arrivalSpecRev=new Map(), _arrivalUnsaved=new Set();   // + the entries settled in memory whose save has not landed yet
+   // entry id -> resolvers of the calls waiting for it; entry id -> the site rev its fight was fetched against
+function arrivalDone(id){ const w=_arrivalWait.get(id); if(!w) return; _arrivalWait.delete(id); for(const r of w) try{ r(); }catch(_){} }
+function arrivalSpeculate(q){
+  if(!ARRIVAL_SPEC||!q.length) return; const pool=simPool(); if(!pool||!pool.stats.ready) return;
+  const S=siegeState(), rev=S.rev|0, need=[], now=Date.now(); let n=0;
+  for(const e of q){ if(n>=ARRIVAL_SPEC_AHEAD) break; if(e.kind!=='siege') continue; n++;
+    if(_arrivalSpecRev.get(e.id)===rev) continue; _arrivalSpecRev.set(e.id,rev);
+    const u=DB.users[e.uid]; if(!u) continue;
+    try{ const draft=JSON.parse(JSON.stringify(u)), sieges=JSON.parse(JSON.stringify(S)), rel=new Map();
+      const other=id=>{ id=String(id||''); if(!id||id===u.id||!DB.users[id]) return null; if(!rel.has(id)) rel.set(id,JSON.parse(JSON.stringify(DB.users[id]))); return rel.get(id); };
+      const march=worldCityMarches(draft,now).find(x=>x&&x.id===e.id&&x.kind==='siege'); if(!march||march.resolved) continue;
+      const got=[]; _SIM_COLLECT=got; try{ siegeArrivalPlan(draft,sieges,other,march,now); }catch(_){} finally{ _SIM_COLLECT=null; }   // copies only; stops at its first fight
+      for(const x of got) need.push(x); }catch(_){} }
+  if(_arrivalSpecRev.size>5000) _arrivalSpecRev.clear();
+  if(need.length){ ARRIVAL_STATS.specFights+=need.length; simPrefetch(need,0,{mode:'live'}).catch(()=>{}); } }
 let _arrivalRescanAt=0, _arrivalGuildPlan=null;
 function arrivalKeyOfMarch(uid,m){
   if(!m||m.resolved) return null;
@@ -6847,32 +6877,35 @@ function arrivalRescan(now){ _arrivalRescanAt=now;
     for(const m of u.worldCityMarches){ const k=arrivalKeyOfMarch(u.id,m); if(k) arrivalHint(k,m.id,m.arriveAt); } }
   for(const r of Object.values(rallyTable())) if(r&&r.phase==='marching') arrivalHint(arrivalKeyOfRally(r),r.id,r.arriveAt); }
 /* the durable work of one entry, run in its own save context (the tick's, never a player's request): a failed group save undoes the guild change too */
-async function arrivalWork(fn,mode){
+async function arrivalWork(fn,mode,hold){
   const ctx={}; const out=await simRun(()=>_reqCtx.run(ctx,fn),mode);
+  if(hold&&ctx.waits?.size){   /* v1522 pipelined: the next arrival is planned on this one's in-memory result now (as a request builds on an unsaved batch); its save is awaited by the run */
+    hold.p=Promise.all(ctx.waits).then(r=>r.every(x=>x!==false),()=>{ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return false; });
+    return out; }
   if(ctx.waits?.size) try{ await Promise.all(ctx.waits); }catch(e){ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return {ok:false,storageFailed:true,error:'World save failed. Retry the same request.'}; }
   return out; }
 function arrivalGuildUndo(undo){ if(!undo) return; const c=_reqCtx.getStore(); if(c) (c.undo||(c.undo=[])).push(undo); }
-async function arrivalRun(e){
+async function arrivalRun(e,hold){
   const now=Date.now(), u=DB.users[e.uid];
   if(e.kind==='rally'){
     const live=u||((rallyTable()[e.id]||{}).lines||[]).map(l=>DB.users[l.uid]).find(Boolean); if(!live) return {ok:false,error:'Group Attack has no leader account.'};
     return arrivalWork(()=>rallyDurable(live,null,(actor,table,other,at,extra)=>{ const r=table[e.id];
       if(!r||!arrivalRallyDue(r,at)) return rallyErr('closed');
-      return rallyResolve(actor,r,other,at,extra); }),'live'); }
+      return rallyResolve(actor,r,other,at,extra); }),'live',hold); }
   if(!u) return {ok:false,error:'No such account.'};
   const key=u.id+':arrival:'+e.id;
   if(e.kind==='castle'){ const m=(u.worldCityMarches||[]).find(x=>x&&x.id===e.id); if(!m) return {ok:false,error:'No registered city march.'};
     const garrisonIds=m.botTeam?[]:worldGarrisonOwners(m.defId,now,u.id);
-    return arrivalWork(()=>worldSettlementDurable(u,key,m.botTeam?'':m.defId,(me,SDB)=>castleArrivalPlan(me,SDB,e.id,m.defId,garrisonIds),garrisonIds)); }
+    return arrivalWork(()=>worldSettlementDurable(u,key,m.botTeam?'':m.defId,(me,SDB)=>castleArrivalPlan(me,SDB,e.id,m.defId,garrisonIds),garrisonIds),undefined,hold); }
   if(e.kind==='embattack'){ const m=(u.worldCityMarches||[]).find(x=>x&&x.id===e.id), tg=m&&DB.guilds&&DB.guilds[m.gid];
     if(tg) embassyGarrisonPrune(tg,now);   /* guards settled (and lines that left dropped) before the fight */
     const land=m?+m.arriveAt:now, guardIds=tg?[...new Set(GUILD_BLD.garrison(tg).filter(l=>+l.arriveAt<=land&&l.uid!==u.id).map(l=>l.uid))]:[];
-    return arrivalWork(()=>worldSettlementDurable(u,key,'',(me,SDB)=>embassyArrivalPlan(me,SDB,e.id),guardIds),'live'); }
+    return arrivalWork(()=>worldSettlementDurable(u,key,'',(me,SDB)=>embassyArrivalPlan(me,SDB,e.id),guardIds),'live',hold); }
   if(e.kind==='siege') return arrivalWork(()=>siegeDurable(u,key,(me,sieges,other)=>{
     const march=worldCityMarches(me,Date.now()).find(x=>x.id===e.id&&x.kind==='siege');
     if(!march) return {ok:false,error:'No registered siege march.'};
     if(march.resolved) return marchReceiptOut(me,march.receipt);
-    return siegeArrivalPlan(me,sieges,other,march,Date.now()); }),'live');
+    return siegeArrivalPlan(me,sieges,other,march,Date.now()); }),'live',hold);
   return {ok:false,error:'Unknown arrival.'}; }
 /* a head that failed ARRIVAL_RETRY_CAP times for a reason other than busy/storage: settled with no fight, so the queue moves on */
 async function arrivalVoid(e,why){
@@ -6886,20 +6919,33 @@ async function arrivalVoid(e,why){
 function arrivalSettle(key,upTo=Infinity){
   if(!key) return Promise.resolve();
   const prev=_arrivalLines.get(key)||Promise.resolve();
-  const run=prev.catch(()=>{}).then(async()=>{ ARRIVAL_STATS.runs++;
+  const run=prev.catch(()=>{}).then(async()=>{ ARRIVAL_STATS.runs++; const t0=Date.now();
+    const saving=[];   // v1522 pipelined: settled in memory, save not yet awaited - [{e, hold, at}]
+    const saved=async()=>{ if(!saving.length) return; const batch=saving.splice(0);
+      const rs=await Promise.all(batch.map(x=>x.hold.p||Promise.resolve(true)));
+      rs.forEach((ok,i)=>{ const e=batch[i].e; _arrivalUnsaved.delete(e.id);
+        if(ok&&!arrivalEntryOpen(e,Date.now())){ const w=Date.now()-batch[i].at; if(w>ARRIVAL_STATS.maxEntryWaitMs) ARRIVAL_STATS.maxEntryWaitMs=w; arrivalDone(e.id); return; }
+        ARRIVAL_STATS.settled--; ARRIVAL_STATS.saveFailed++; arrivalHint(key,e.id,Date.now()+500); }); };   // its save failed: undone (open again) - settled again later, in order
+    try{
     for(let n=0;n<ARRIVAL_RUN_MAX;n++){ if(PG_BOOT_PENDING) return;
       const now=Date.now(), q=arrivalQueue(key,now), e=q[0];
       if(!e||e.arriveAt>upTo) return;
-      let out; try{ out=await arrivalRun(e); }catch(err){ out={ok:false,error:String(err&&err.message||err)}; if(err&&err.storageFailed) out.storageFailed=true; }
-      if(!arrivalEntryOpen(e,Date.now())){ _arrivalFailures.delete(e.id); _arrivalHints.delete(e.id); ARRIVAL_STATS.settled++; continue; }
+      if(ARRIVAL_SPEC) arrivalSpeculate(q.slice(1));
+      const hold=ARRIVAL_PIPE?{p:null}:null, at=Date.now();
+      let out; try{ out=await arrivalRun(e,hold); }catch(err){ out={ok:false,error:String(err&&err.message||err)}; if(err&&err.storageFailed) out.storageFailed=true; }
+      if(!arrivalEntryOpen(e,Date.now())){ _arrivalFailures.delete(e.id); _arrivalHints.delete(e.id); _arrivalSpecRev.delete(e.id); ARRIVAL_STATS.settled++;
+        if(hold){ saving.push({e,hold,at}); _arrivalUnsaved.add(e.id); if(saving.length>=ARRIVAL_RUN_MAX) await saved(); } else arrivalDone(e.id);
+        continue; }
+      await saved();   // the entries before it are on disk (or undone) before this one counts a failure
       if(out&&(out.storageFailed||out.busy)){ ARRIVAL_STATS.held++; arrivalHint(key,e.id,Date.now()+500); return; }   // the head holds the line - retried on a later tick
       const n2=(_arrivalFailures.get(e.id)||0)+1; _arrivalFailures.set(e.id,n2);
       console.error('Arrival retry:',key,e.kind,e.id,n2,out&&(out.error||out.code));
       if(n2<ARRIVAL_RETRY_CAP){ arrivalHint(key,e.id,Date.now()+250); return; }
       const v=await arrivalVoid(e,out&&(out.error||out.code)); _arrivalFailures.delete(e.id);
       if(!v||!v.ok||arrivalEntryOpen(e,Date.now())){ arrivalHint(key,e.id,Date.now()+1000); return; }
-      ARRIVAL_STATS.voided++; console.error('Arrival settled with no fight after repeated failures:',key,e.kind,e.id); }
-    arrivalHint(key,'more:'+key,Date.now()+ARRIVAL_TICK_MS); });   // a long queue: the next tick carries on
+      arrivalDone(e.id); ARRIVAL_STATS.voided++; console.error('Arrival settled with no fight after repeated failures:',key,e.kind,e.id); }
+    arrivalHint(key,'more:'+key,Date.now()+ARRIVAL_TICK_MS);   // a long queue: the next tick carries on
+    } finally { await saved(); const ms=Date.now()-t0; if(ms>ARRIVAL_STATS.maxRunMs) ARRIVAL_STATS.maxRunMs=ms; } });
   const tail=run.finally(()=>{ if(_arrivalLines.get(key)===tail) _arrivalLines.delete(key); });
   _arrivalLines.set(key,tail);
   return tail; }
@@ -6912,9 +6958,20 @@ function arrivalTick(){
   for(const k of keys) arrivalSettle(k).catch(e=>console.error('Arrival settle:',k,e.message)); }
 /* a resolve route: every earlier arrival on the march's target is settled first, then the march's own receipt is read */
 async function arrivalSettleMarch(me,marchId){
-  const m=(me.worldCityMarches||[]).find(x=>x&&x.id===marchId); if(!m||m.resolved||Date.now()<+m.arriveAt) return m||null;
-  await arrivalSettle(arrivalKeyOfMarch(me.id,m),+m.arriveAt);
-  return (me.worldCityMarches||[]).find(x=>x&&x.id===marchId)||null; }
+  const find=()=>(me.worldCityMarches||[]).find(x=>x&&x.id===marchId)||null;
+  let m=find(); if(!m||Date.now()<+m.arriveAt) return m;
+  if(m.resolved&&!_arrivalUnsaved.has(marchId)) return m;
+  const key=arrivalKeyOfMarch(me.id,m.resolved?{...m,resolved:false}:m);
+  /* v1522: the target is settling now - answer once this march's own entry is on disk (arrivalDone), not when the whole run ends; a result
+     settled in memory but not yet saved is never read */
+  if(ARRIVAL_PIPE&&key) for(let i=0;i<200;i++){ const line=_arrivalLines.get(key); if(!line) break;
+    let res; const p=new Promise(r=>{ res=r; }), w=_arrivalWait.get(marchId)||[]; w.push(res); _arrivalWait.set(marchId,w);
+    line.then(res,res); await p;
+    const l=_arrivalWait.get(marchId); if(l){ const j=l.indexOf(res); if(j>=0) l.splice(j,1); if(!l.length) _arrivalWait.delete(marchId); }
+    m=find(); if(!m) return null; if(m.resolved&&!_arrivalUnsaved.has(marchId)) return m; }
+  m=find(); if(!m||(m.resolved&&!_arrivalUnsaved.has(marchId))) return m;
+  await arrivalSettle(key,+m.arriveAt);
+  return find(); }
 const ARRIVAL_PENDING=()=>({ok:false,storageFailed:true,busy:true,pending:true,retry:true,retryAfterMs:1500,error:'The battle servers are busy - your army attacks again in a moment.'});
 /* the shield and the daily cap are judged at the landing ms */
 function castleShieldedAt(u,t){ if(!u||u.isNpc) return false; const s=+u.shieldUntil||0; if(s>t&&!(+u.shieldFrom>t)) return true; return beginnerShieldUntil(u)>t; }
@@ -9434,6 +9491,20 @@ async function api(req,res,url){
      synchronous call - expiry tests), then compares every cached row with a fresh build (fresh power) and every owned hero's cached card power
      (card and no-talents number) with heroCardPower. POST {plant:{id, shieldUntil, skyfallChampionUntil, wallDur, skyfallBoost}} sets those
      fields and saves the player by name first (as a route would). */
+  /* v1522 tests only: settle every landed World Map arrival now, with the clock held at `at` (so two servers started from the same world give
+     byte-comparable results), optionally failing the next `failSaves` group saves; answers the time it took and the arrival stats */
+  if(p==='/api/dev/arrival-settle'&&process.env.SPEED_AUDIT==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
+    const b=req.method==='POST'?await body(req):{}, realNow=Date.now, t0=realNow(), at=+b.at||0; let rounds=0, left=0;
+    if(at) Date.now=()=>at; _saveFailInject=Math.max(0,b.failSaves|0);
+    try{ for(;;){ rounds++; const now=Date.now(), keys=new Set();
+        for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||!Array.isArray(u.worldCityMarches)) continue;
+          for(const m of u.worldCityMarches){ if(!m||m.resolved||!(+m.arriveAt<=now)) continue; const k=arrivalKeyOfMarch(u.id,m); if(k) keys.add(k); } }
+        for(const r of Object.values(rallyTable())) if(arrivalRallyDue(r,now)){ const k=arrivalKeyOfRally(r); if(k) keys.add(k); }
+        left=keys.size; if(!keys.size||realNow()-t0>120000) break;
+        await Promise.all([...keys].map(k=>arrivalSettle(k).catch(()=>{})));
+        if(rounds>1) await new Promise(r=>setTimeout(r,300)); }   // a failed save: its recovery save runs, then the entries settle again
+    } finally { Date.now=realNow; _saveFailInject=0; }
+    return send(res,200,{ok:true,ms:realNow()-t0,rounds,left,stats:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC},ARRIVAL_STATS),sim:{memoHits:SIM_STATS.memoHits,prefetched:SIM_STATS.prefetched,collected:SIM_STATS.collected},saves:{batches:GROUP_SAVE_STATS.batches,failed:GROUP_SAVE_STATS.failed}}); }
   if(p==='/api/dev/speed-audit'&&process.env.SPEED_AUDIT==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const b=req.method==='POST'?await body(req):{}, at=+url.searchParams.get('at')||0;
     if(b.plant&&DB.users[String(b.plant.id)]){ const t=DB.users[String(b.plant.id)], P=b.plant;
@@ -9454,7 +9525,7 @@ async function api(req,res,url){
       return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
     finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -14975,7 +15046,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
