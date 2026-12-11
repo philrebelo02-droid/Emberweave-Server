@@ -135,6 +135,10 @@ function brokenTree(name, intact) {
     const seed = await seedWorld();
     mineDir = brokenTree('.ctl-this-tree', true);
     const mine = await runOn(mineDir, seed), ctl = await runOn(R.controlTree(), seed);
+    /* v1520 (march-slim): this tree keeps settled marches small (no squad snapshots, no Witches Hut copy, the holder's own fields) - the
+       control's accounts get the same record shapes (server/march-slim.js, as test_war_watch_1491), everything else is compared as before */
+    { const MSL = require('../server/march-slim.js'), K = new Set([undefined, '', 'castle', 'embattack', 'siege', 'mine']);
+      if (process.env.DB_MARCH_SLIM !== '0') for (const a of Object.values(ctl.accounts)) for (const L of [a && a.worldCityMarches, a && a.worldMineMarches]) if (Array.isArray(L)) for (const m of L) MSL.slimOld(m, K); }
     const diffs = compare(mine, ctl);
     R.ok(mine.replies.length === 16 && ctl.replies.length === 16, '16 attacks ran on both trees (8 pairs x 2 rounds)');
     R.ok(diffs.length === 0, 'every attack reply (result + replay: seed, snapshots, foe, duration in ticks, units) and every account after is identical to ' + R.CONTROL_SHA + ' (whole copies) - ' + (diffs.length ? 'DIFF: ' + diffs.join(', ') : '0 differences'));

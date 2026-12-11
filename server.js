@@ -5638,8 +5638,9 @@ function durableCommit(user,key,fn,opts={}){
     const now=Date.now(); let pruned=false;
     if(DB.idem&&receiptPrune(now)>0) pruned=true;   // v1490: each kind's own keep
     const _outside=!(typeof _reqCtx!=='undefined'&&_reqCtx.getStore()), _site=legacyTag||(typeof key==='string'&&key?key.split(':')[1]:'')||'?';
-    if(_outside) _outsideNote(_site, _timerBatch());
-    if(!_outside||_timerBatch()){   // v1036: adopt now, group save, undo exactly what was there if that save fails (v1521: a timer after boot too - it saved the whole world, waiting on the io worker)
+    const _tb=typeof _timerBatch==='function'&&_timerBatch();   // (a test runs this function alone, without the v1521 helpers)
+    if(_outside&&typeof _outsideNote==='function') _outsideNote(_site, _tb);
+    if(!_outside||_tb){   // v1036: adopt now, group save, undo exactly what was there if that save fails (v1521: a timer after boot too - it saved the whole world, waiting on the io worker)
       // v1037: _adoptUser only swaps top-level fields (old nested objects are never written), so a shallow copy undoes it exactly
       const prevUsers=[user.id,...related.map(o=>o.id)].map(id=>[id,DB.users[id]?Object.assign({},DB.users[id]):undefined]);
       const prevExtra=Object.keys(extra).map(k=>[k,Object.prototype.hasOwnProperty.call(DB,k),DB[k]]), prevIdem=DB.idem;
@@ -9431,11 +9432,15 @@ async function api(req,res,url){
       writeDB([t.id]); }
     const realNow=Date.now; if(at) Date.now=()=>at;
     try{ _cityBuiltAt=0; worldCityRowsRefresh(); const now=Date.now(); let rows=0, rowBad=0, pw=0, pwBad=0; const ex=[];
-      for(const [id,e] of _cityRows){ const u=DB.users[id]; if(!u) continue; rows++; _powerFresh=true; let s; try{ s=JSON.stringify(_cityRowBuild(u,now)); } finally{ _powerFresh=false; }
-        if(s!==e.s){ rowBad++; if(ex.length<5) ex.push({id,cached:e.s,fresh:s}); } }
-      for(const u of Object.values(DB.users)){ if(!u||u.isNpc||!u.led||!u.led.hero) continue; const pct=academyWallPct(u,now);
-        for(const k of bbOwnedKeys(u.led)) for(const nt of [false,true]){ const c=cardPower(u,k,false,nt?NO_TALENTS:undefined), f=heroCardPower(u,k,{noTalents:nt,wallPct:pct}); pw++;
-          if(c!==f){ pwBad++; if(ex.length<10) ex.push({id:u.id,key:k,nt,cached:c,fresh:f}); } } }
+      /* a regrowing wall moves the wall % (and so the power) between two reads a millisecond apart: such a pair is read again, both sides at one % */
+      const fresh=(u)=>{ _powerFresh=true; try{ return JSON.stringify(_cityRowBuild(u,Date.now())); } finally{ _powerFresh=false; } };
+      for(const [id,e] of _cityRows){ const u=DB.users[id]; if(!u) continue; rows++; let s=fresh(u);
+        if(s!==e.s&&e.row.burning&&!at){ _cityBuiltAt=0; worldCityRowsRefresh(); s=fresh(u); }
+        if(s!==_cityRows.get(id).s){ rowBad++; if(ex.length<5) ex.push({id,cached:_cityRows.get(id).s,fresh:s}); } }
+      for(const u of Object.values(DB.users)){ if(!u||u.isNpc||!u.led||!u.led.hero) continue;
+        for(const k of bbOwnedKeys(u.led)) for(const nt of [false,true]){ let c, f;
+          for(let i=0;i<3;i++){ const p1=academyWallPct(u,Date.now()); c=cardPower(u,k,false,nt?NO_TALENTS:undefined); f=heroCardPower(u,k,{noTalents:nt,wallPct:p1}); if(academyWallPct(u,Date.now())===p1) break; }
+          pw++; if(c!==f){ pwBad++; if(ex.length<10) ex.push({id:u.id,key:k,nt,cached:c,fresh:f}); } } }
       return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
     finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
