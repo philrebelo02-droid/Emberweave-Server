@@ -11040,7 +11040,7 @@ async function api(req,res,url){
     const out=worldMineDurable(me,me.id+':worldmine:recall:'+rid,(me)=>{ const now=Date.now(); worldMineMarches(me,now);
       const march=(me.worldMineMarches||[]).find(m=>m.id===String(b.marchId||''));
       if(!march) return {ok:false,error:'Unknown mine march.'};
-      if(march.resolved) return march.receipt||{ok:true,recalled:true};
+      if(march.resolved) return march.receipt?marchReceiptOut(me,march.receipt,now):{ok:true,recalled:true};
       { const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)), back=Math.max(1000,Math.min(travel,now-(+march.depart))); march.homeAt=now+back; }   // home after the trip back from where they are
       march.resolved=true; march.resolvedAt=now; march.recalled=true; delete march.snaps;
       march.receipt={ok:true,recalled:true,won:false,granted:0,marchId:march.id}; return march.receipt; });
