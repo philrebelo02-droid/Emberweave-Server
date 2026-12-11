@@ -61,12 +61,17 @@ const tap=async(pg,S,sel)=>{ if(S.touch) await pg.tap(sel); else await pg.click(
         const after=await pg.evaluate(()=>({rows:document.querySelectorAll('#wsFlPanel [data-wsfl]').length,tx:SL.txt('#wsFlPanel')}));
         await H.wait(600); const dv=JSON.parse(fs.readFileSync(file,'utf8')).users[id];
         C.ok(after.rows===n-1&&/flame was sent home/.test(after.tx)&&dv&&!dv.led.shrine.fl&&dv.led.shrine.guard>Date.now(),size+' Send back flame: the row goes, the owner has it back and protected on the server',{after,owner:dv&&dv.led.shrine});
-        await tap(pg,S,'#wsFlPanel [data-wsflclose]');
+        await tap(pg,S,'#wsMap [data-wsflclose]');   /* v1523: the x sits on the pop-up's frame */
         C.ok(await pg.evaluate(()=>!document.getElementById('wsFlPanel')),size+' the panel closes');
         // Flame Thief beside WAR DRUMS
         await tap(pg,S,'[data-wstab="utility"]');
-        const ut=await pg.evaluate(()=>{ const c=document.querySelector('#wsMap [data-ws="u_flamethief"]'), r=c&&c.closest('.wsRow'); return c?{tx:c.innerText.replace(/\s+/g,' '),row:[...r.querySelectorAll('[data-ws]')].map(x=>x.dataset.ws).join(),front:(c.scrollIntoView({block:'center'}),SL.front(c))}:null; });
-        C.ok(ut&&ut.row==='u_wardrums,u_flamethief'&&/Flame Thief/.test(ut.tx)&&/3\/5/.test(ut.tx)&&/Shrine Flame/.test(ut.tx)&&ut.front,size+' Utility: Flame Thief 3/5 sits beside WAR DRUMS',ut);
+        /* v1523: the tree is laid out as tiles - Flame Thief is on WAR DRUMS' row, to its right; its pop-up names the Shrine Flame */
+        const ut=await pg.evaluate(()=>{ const c=document.querySelector('#wsMap [data-ws="u_flamethief"]'), d=document.querySelector('#wsMap [data-ws="u_wardrums"]'); if(!c||!d) return null;
+          c.scrollIntoView({block:'center'}); const a=c.getBoundingClientRect(), b=d.getBoundingClientRect();
+          return {label:c.getAttribute('aria-label'),rank:c.innerText.replace(/\s+/g,''),sameRow:Math.abs((a.top+a.height/2)-(b.top+b.height/2))<b.height*0.2,right:a.left>b.right,front:SL.front(c)}; });
+        if(ut&&ut.front) await tap(pg,S,'#wsMap [data-ws="u_flamethief"]');
+        const ft=await pg.evaluate(()=>SL.txt('#wsMap .wsDet'));
+        C.ok(ut&&ut.sameRow&&ut.right&&/Flame Thief/.test(ut.label)&&ut.rank==='3/5'&&/Shrine Flame/.test(ft)&&ut.front,size+' Utility: Flame Thief 3/5 sits beside WAR DRUMS',{ut,ft});
         await H.wait(300); if(S===SIZES[0]) await png(pg,'flame-thief-utility.png');
         try{ await pg._ctx.close(); }catch(_){} pg=null; }
     } finally { if(pg) try{ await pg._ctx.close(); }catch(_){} await H.closeBrowser(); await s.stop(); } }
