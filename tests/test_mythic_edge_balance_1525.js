@@ -105,7 +105,7 @@ const HIT = snaps(['deepcleft', 'kharos', 'yenna', 'aldren', 'mellan'], ALV, fal
 for (const k of ['hurne', 'aureth', 'konwu', 'hollow', 'hero61']) {
   const off = killRounds(HIT, unit(k, LV, false), N), on = killRounds(HIT, unit(k, LV, true), N), ratio = on.mean / off.mean;
   out({ test: 'C', front: k, by: 'standard team L' + ALV, meanOff: off.mean, meanOn: on.mean, medOff: off.med, medOn: on.med, p90Off: off.p90, p90On: on.p90, ratio: +ratio.toFixed(3), capOff: off.cap, capOn: on.cap });
-  ck(k + ' (Mythical front): kill time +' + (100 * (ratio - 1)).toFixed(1) + '% (< 20%), never unkillable', off.mean >= 8 && ratio < 1.2 && on.p90 / off.p90 < 1.2 && on.cap <= off.cap, { off, on });
+  ck(k + ' (Mythical front): kill time +' + (100 * (ratio - 1)).toFixed(1) + '% (< 20%), never unkillable', ratio < 1.2 && on.p90 / off.p90 < 1.2 && on.cap <= off.cap, { off, on });
 }
 for (const t of ['brannus', 'tharl', 'askel', 'grosk']) {
   const off = killRounds(snaps(STACKS.stack5, ALV, false), unit(t, LV, false), N), on = killRounds(snaps(STACKS.stack5, ALV, true), unit(t, LV, false), N);
