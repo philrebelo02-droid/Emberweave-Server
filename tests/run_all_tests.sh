@@ -263,6 +263,8 @@ note "test_save_declared_1519.js (v1519: campaign start and every durable idem a
 node tests/test_save_declared_1519.js || FAILED=1
 note "test_store_memory_1519.js (v1519: under non-stop saves the io worker heap is back to the same low after every checkpoint and holds about the journal's bytes between them - not slices of whole player arrays; DB_STORE_DETACH=0 control holds far more)"
 node tests/test_store_memory_1519.js || FAILED=1
+note "test_timer_saves_1521.js (v1521: the City Wall grace timer settles castles through the group save - no whole-world save on the game thread, nothing waits on the io worker; on disk after a hard kill; DB_TIMER_BATCH=0 control saves the whole world each time)"
+node tests/test_timer_saves_1521.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
 node tests/test_group_commit_1490.js || FAILED=1
 note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io worker runs a checkpoint step at most every 100 ms - saves first; checkpoints still finish; slow steps in save-stats)"

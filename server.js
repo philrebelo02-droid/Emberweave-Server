@@ -382,6 +382,15 @@ function _joinBatch(undo, ids, pieces){   // v1037: ids = the players this actio
   // load saving holds at most about half the thread (the war load test saved back to back otherwise); idle, nothing waits.
   if(!_batchScheduled){ _batchScheduled=true; const gap=Math.max(0,_lastSaveEnd+_lastSaveMs-Date.now()); if(gap>0) setTimeout(_runBatch,gap); else setImmediate(_runBatch); }
   return _batchOpen; }
+/* v1521 TIMERS SAVE LIKE REQUESTS (test 1d, 11 Dec 03:05 ET: the City Wall grace timer called durableCommit outside a request - each
+   one saved the WHOLE world synchronously (every player stringified, the io worker waited on): 10.7 s of every 60 s, plus 5.7 s in
+   submitSync). After boot, a durable commit / writeDBNow outside a request joins the group save a request uses: only the players and
+   pieces it changed, nothing waits on the worker, a failed save undoes it. DB_TIMER_BATCH=0 = off (the old whole save).
+   save-stats outsideSaves: {site: [batched, whole]} - every save made outside a request since boot. */
+const TIMER_BATCH=process.env.DB_TIMER_BATCH!=='0';
+function _timerBatch(){ return TIMER_BATCH&&typeof _booted!=='undefined'&&_booted&&!PG_BOOT_PENDING; }
+const OUTSIDE_SAVES=new Map();
+function _outsideNote(site,batched){ const k=String(site||'?').slice(0,40); let r=OUTSIDE_SAVES.get(k); if(!r){ if(OUTSIDE_SAVES.size>=64) return; OUTSIDE_SAVES.set(k,r=[0,0]); } r[batched?0:1]++; }
 function _holdReply(batch, failMsg){ const c=_reqCtx.getStore(); if(!c) return;
   (c.waits=c.waits||new Set()).add(batch.promise); if(failMsg && !c.failMsg) c.failMsg=failMsg; }
 /* v1128 SAVES ON THE STORE IO WORKER (S1 copy run 12 Oct 2026: synchronous shard writes were 40-45% of the main thread and one
@@ -2645,7 +2654,9 @@ function writeDBNow(ids,pieces){   /* v1000 (Account audit #9): returns false wh
   if(_worldSettlementPlanning||_durableIdemActive)return true;
   if(PG_BOOT_PENDING){ _bootDirty=true; return true; }   // v327: boot restore window — see bootFinish()
   const named=_saveIdsFor(ids);   // v1124: the players this save is for (explicit, or the request's _saveScope); null = everything
-  if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: inside a request the reply waits for the group save
+  const _inReq=(typeof _reqCtx!=='undefined'&&_reqCtx.getStore());
+  if(!_inReq&&named) _outsideNote('writeDBNow',_timerBatch());
+  if(_inReq||(named&&_timerBatch())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: inside a request the reply waits for the group save (v1521: a timer naming its players joins it too - no wait on the io worker)
     _holdReply(_joinBatch(null, named||undefined, named?pieces:undefined), 'Save failed - try again.'); return true; }
   try{ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }
     if(named&&_store.split&&!_pendingFull){ const s=new Set(_pendingIds); for(const id of named) if(typeof id==='string'&&id) s.add(id); _notePieces(pieces); _store.write(DB,s,_piecesArg()); _pendingIds.clear(); _pendingCore=false; _clearPieces(); }   // v1124 (v1127: + its pieces)
@@ -2690,7 +2701,7 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
   if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; undo on failure
     _holdReply(_joinBatch(()=>{ console.error('Durable idem save failed - account rolled back'); rollback(); if(DB.idem) delete DB.idem[key]; }, [du.id, key.slice(0,Math.max(0,key.indexOf(':')))], _NOP()), 'Save failed. Retry the same request.');   // v1519: no shared piece (see _NOP)
     return resp; }
-  try{ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; } saveDB(DB); }
+  try{ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; } _outsideNote('idem:'+String(key).split(':')[1],false); saveDB(DB); }
   catch(e){ console.error('Durable idem save failed - account rolled back:', e.message); rollback(); delete DB.idem[key];
     return {ok:false,storageFailed:true,error:'Save failed. Retry the same request.'}; }
   try{ pgSave(); }catch(e){}
@@ -5594,7 +5605,9 @@ function durableCommit(user,key,fn,opts={}){
     const proto=receipts&&Object.getPrototypeOf(receipts), overlay=!!proto&&Object.getPrototypeOf(proto)!==null;   // any realm's Object.prototype has no prototype; the live table does
     const now=Date.now(); let pruned=false;
     if(DB.idem&&receiptPrune(now)>0) pruned=true;   // v1490: each kind's own keep
-    if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){   // v1036: adopt now, group save, undo exactly what was there if that save fails
+    const _outside=!(typeof _reqCtx!=='undefined'&&_reqCtx.getStore()), _site=legacyTag||(typeof key==='string'&&key?key.split(':')[1]:'')||'?';
+    if(_outside) _outsideNote(_site, _timerBatch());
+    if(!_outside||_timerBatch()){   // v1036: adopt now, group save, undo exactly what was there if that save fails (v1521: a timer after boot too - it saved the whole world, waiting on the io worker)
       // v1037: _adoptUser only swaps top-level fields (old nested objects are never written), so a shallow copy undoes it exactly
       const prevUsers=[user.id,...related.map(o=>o.id)].map(id=>[id,DB.users[id]?Object.assign({},DB.users[id]):undefined]);
       const prevExtra=Object.keys(extra).map(k=>[k,Object.prototype.hasOwnProperty.call(DB,k),DB[k]]), prevIdem=DB.idem;
@@ -9331,7 +9344,7 @@ async function api(req,res,url){
     const v=HERO_USAGE.view(heroUsageSources(),nyDayKey(),days,group);
     v.authority=!ACCOUNT_AUTHORITY; return send(res,200,Object.assign({ok:true},v)); }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -14852,7 +14865,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
