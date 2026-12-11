@@ -104,7 +104,8 @@ function createEngine(o) {
      and appends only the patch, exactly the patch v1490 wrote. A player with no signature yet is written whole ({"w":...}), as after a
      boot before v1516; the engine also builds the signatures of every player on disk in the background after init (seed steps, one base
      shard at a time between saves) so a whole-world scan after a restart writes only what changed. */
-  const usig = new Map(), uh = new Map(), seedTexts = new Map(); let seedTodo = null, seedCur = null; const SEED_STEP_MS = Math.max(1, +process.env.DB_STORE_SEED_STEP_MS || 8);   // seedTexts: players a full save just wrote - their signature is built from this text in the background (or when they are next written)
+  const usig = new Map(), uh = new Map(), seedTexts = new Map(); let seedTodo = null, seedCur = null; const DETACH = process.env.DB_STORE_DETACH !== '0';   // v1519 (appendLine)
+  const flatten = s => { if (s.length) s.charCodeAt(s.length >> 1); return JSON.parse(JSON.stringify(s)); };   // one flat copy of the line (no cons / sliced parts kept alive) const SEED_STEP_MS = Math.max(1, +process.env.DB_STORE_SEED_STEP_MS || 8);   // seedTexts: players a full save just wrote - their signature is built from this text in the background (or when they are next written)
   const md5 = s => crypto.createHash('md5').update(s).digest('base64');
   const P = n => path.join(dir, n);
   /* v1183 (world-load guard, kept in the journal layout): the manifest gets a hard-link copy in <DB_FILE>.m (`recover` reads it),
@@ -190,19 +191,26 @@ function createEngine(o) {
   }
   function appendLine(units, receipts, pieces, core) {
     if (!st.v2) { st.gen++; manifest(cur(), [], true); st.v2 = true; }   // v1490: the manifest says journal-v2 BEFORE the first line that may hold a shift - older code then refuses this world instead of misreading it
-    let json = '{"u":{', first = true;
-    for (const [id, s] of units) { json += (first ? '' : ',') + JSON.stringify(id) + ':' + (s === null ? 'null' : s); first = false; }
-    json += '}'; if (receipts && receipts.length) { json += ',"i":{'; first = true; for (const [k, s] of receipts) { json += (first ? '' : ',') + JSON.stringify(k) + ':' + (s === null ? 'null' : s); first = false; } json += '}'; }
-    /* pieces: [key, patch|null, whole] */ if (pieces && pieces.length) { json += ',"p":{'; first = true; for (const [k, s] of pieces) { json += (first ? '' : ',') + JSON.stringify(k) + ':' + (s === null ? 'null' : s); first = false; } json += '}'; }
-    if (core !== null && core !== undefined) json += ',"c":' + core;
+    /* v1519: the pending patches (kept until the next checkpoint) are pieces OF THIS LINE's text, not the strings the patches were made
+       of. Those could be slices of a much bigger text - an array shift's new entries are a slice of the whole array's JSON (V8 keeps the
+       parent string alive) - so the io worker held ~100x the journal's bytes between checkpoints (10 Dec World Tree test: the game's
+       memory climbed between folds). Now what is held is the line itself: exactly the journal's bytes. */
+    let json = '{"u":{', first = true; const at = [];
+    for (const [id, s] of units) { json += (first ? '' : ',') + JSON.stringify(id) + ':'; at.push(json.length); json += (s === null ? 'null' : s); first = false; }
+    const ri = []; json += '}'; if (receipts && receipts.length) { json += ',"i":{'; first = true; for (const [k, s] of receipts) { json += (first ? '' : ',') + JSON.stringify(k) + ':'; ri.push(json.length); json += (s === null ? 'null' : s); first = false; } json += '}'; }
+    const pi = []; /* pieces: [key, patch|null, whole] */ if (pieces && pieces.length) { json += ',"p":{'; first = true; for (const [k, s] of pieces) { json += (first ? '' : ',') + JSON.stringify(k) + ':'; pi.push(json.length); json += (s === null ? 'null' : s); first = false; } json += '}'; }
+    let ci = -1; if (core !== null && core !== undefined) { json += ',"c":'; ci = json.length; json += core; }
     json += '}';
+    if (DETACH) json = flatten(json);
+    const own = (s, a) => s === null || !DETACH ? s : json.slice(a, a + s.length);
     const line = frame(json);
-    try { fs.appendFileSync(P(st.cur), line); if (o.sync) { if (st.defer) st.unsynced = true; else SAFE.fsyncFile(P(st.cur)); } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any of them is answered)
+    try { fs.appendFileSync(P(st.cur), line); if (o.sync) { if (st.defer) st.unsynced = true; else SAFE.fsyncFile(P(st.cur)); } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any is answered)
     catch (e) { st.broken = true; throw e; }   // a torn line may be on disk: nothing is appended after it - the next save is full
     st.curBytes += line.length; stats.appends++; stats.appendBytes += line.length; stats.journalBytes = st.curBytes;
-    for (const [id, s, whole] of units) { const l = st.pend.u.get(id); if (!l || s === null || whole) st.pend.u.set(id, [s]); else l.push(s); }
-    if (receipts) for (const [k, s] of receipts) st.pend.i.set(k, s);
-    if (pieces) for (const [k, s, whole] of pieces) { const l = st.pend.p.get(k); if (!l || s === null || whole) st.pend.p.set(k, [s]); else l.push(s); }
+    units.forEach(([id, s0, whole], n) => { const s = own(s0, at[n]), l = st.pend.u.get(id); if (!l || s === null || whole) st.pend.u.set(id, [s]); else l.push(s); });
+    if (receipts) receipts.forEach(([k, s], n) => st.pend.i.set(k, own(s, ri[n])));
+    if (pieces) pieces.forEach(([k, s0, whole], n) => { const s = own(s0, pi[n]), l = st.pend.p.get(k); if (!l || s === null || whole) st.pend.p.set(k, [s]); else l.push(s); });
+    if (core !== null && core !== undefined) core = own(core, ci);
     if (core !== null && core !== undefined) st.pend.c = core;
     stats.pendingUnits = st.pend.u.size + st.pend.i.size;
     return line.length;

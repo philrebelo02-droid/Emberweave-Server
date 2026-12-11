@@ -63,6 +63,7 @@ function runJournal(op, ctx) {
   else if (op.j === 'spart') ctx.engine.scanPart(op.units, op.receipts);   // v1516: a whole-world scan, in parts (server/store-journal.js)
   else if (op.j === 'scommit') ctx.engine.scanCommit(op.pieces, op.core);
   else if (op.j === 'sabort') ctx.engine.scanAbort();
+  else if (op.j === 'gc') { if (typeof global.gc === 'function') global.gc(); }   // v1519: tests/benches measure the io worker's heap after a collection (node --expose-gc)
   else if (op.j === 'fstart') ctx.engine.fullStart();   // v1516: a full save, in parts
   else if (op.j === 'fpart') ctx.engine.fullPart(op.users, op.recs);
   if (ctx.sync) { if (ctx.engine.due()) ctx.engine.settle(); else ctx.engine.unlinkSome(1 << 30); }   // DB_STORE_IO=sync / tools: a due checkpoint runs to its end here
@@ -210,5 +211,6 @@ function create(opts) {
     flush() { submitSync([], null, true); },   // wait for every job and remove every superseded file (tests, exit)
     lose(why) { failAll(why || 'stopped by hand'); },   // as if the worker had died (tests): waiting jobs fail, later ones run on this thread
     close() { if (worker) { const w = worker; worker = null; stats.mode = 'sync'; w.terminate(); } },
+    heap() { return worker && typeof worker.getHeapStatistics === 'function' ? worker.getHeapStatistics() : Promise.resolve(null); },   // v1519: the io worker's own heap (not in the main thread's heapUsed)
   };
 }

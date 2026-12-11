@@ -261,6 +261,8 @@ var _pendingPieces=new Set(), _pendingPiecesAll=false;
    save-stats store.piecesAllBy = sampled code sites whose saves still compare every piece (the next ones to declare). */
 const _DECLARED=process.env.DB_STORE_DECLARED!=='0', _NOP=()=>_DECLARED?[]:undefined;
 const PIECES_ALL_BY=new Map(); let _piecesAllN=0;
+/* v1519: the store io worker's heap (not in process.memoryUsage().heapUsed - the 10 Dec World Tree test saw memory grow outside the main heap); refreshed every 30 s for save-stats store.ioHeapMB */
+let _IO_HEAP=null; { const t=setInterval(()=>{ try{ const io=typeof _store!=='undefined'&&_store.io&&_store.io(); if(io&&io.heap) io.heap().then(h=>{ if(h) _IO_HEAP={usedMB:Math.round(h.used_heap_size/1048576),totalMB:Math.round(h.total_heap_size/1048576),at:Date.now()}; },()=>{}); }catch(e){} },30000); if(t.unref) t.unref(); }
 const _PA_SAMPLE=Math.max(1,+process.env.DB_STORE_PIECES_ALL_SAMPLE||64);
 function _piecesAllSite(){ if(((++_piecesAllN)%_PA_SAMPLE)!==0) return;   // 1 in 64 (DB_STORE_PIECES_ALL_SAMPLE)
   const line=String(new Error().stack||'').split('\n').slice(2).find(l=>!/_notePieces|_joinBatch|writeDB|_piecesAllSite|_holdReply/.test(l))||'?';
@@ -9301,7 +9303,7 @@ async function api(req,res,url){
     const v=HERO_USAGE.view(heroUsageSources(),nyDayKey(),days,group);
     v.authority=!ACCOUNT_AUTHORITY; return send(res,200,Object.assign({ok:true},v)); }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -14821,7 +14823,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);

@@ -261,6 +261,8 @@ note "test_save_fast_1516.js (v1516: at 2,000 players a save stringifies only th
 node tests/test_save_fast_1516.js || FAILED=1
 note "test_save_declared_1519.js (v1519: campaign start and every durable idem action declare no shared piece - their saves stop stringifying the whole shared world; verifier finds nothing undeclared; rewards and receipts on disk after a hard kill; DB_STORE_DECLARED=0 compares every piece again)"
 node tests/test_save_declared_1519.js || FAILED=1
+note "test_store_memory_1519.js (v1519: under non-stop saves the io worker heap is back to the same low after every checkpoint and holds about the journal's bytes between them - not slices of whole player arrays; DB_STORE_DETACH=0 control holds far more)"
+node tests/test_store_memory_1519.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
 node tests/test_group_commit_1490.js || FAILED=1
 note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io worker runs a checkpoint step at most every 100 ms - saves first; checkpoints still finish; slow steps in save-stats)"
