@@ -96,7 +96,8 @@ function createEngine(o) {
   const st = { gen: 0, baseGens: null, pieces: {}, core: '{}', journals: [], cur: null, curBytes: 0, pend: emptyPend(),
     ckpt: null, lastCkptAt: Date.now(), ckptRetryAt: 0, lazy: [], broken: false, ready: false };
   const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, ckptSlow: [], journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0,
-    unitsWritten: 0, unitsSkipped: 0, sweepSkipped: 0, diffMs: 0, diffMaxMs: 0, wholeWrites: 0, fieldWrites: 0, seeded: 0, seedShards: 0, seedMs: 0, scans: 0, scanUnits: 0, scanSkippedFast: 0, emptySkipped: 0 };
+    unitsWritten: 0, unitsSkipped: 0, sweepSkipped: 0, diffMs: 0, diffMaxMs: 0, wholeWrites: 0, fieldWrites: 0, seeded: 0, seedShards: 0, seedMs: 0, scans: 0, scanUnits: 0, scanSkippedFast: 0, emptySkipped: 0,
+    lineMs: { build: 0, write: 0, sync: 0 }, jobSlow: [], jobMax: null, jobWaitMax: null };   // v1522: see store-io.js (job timing)
   /* v1516 SAVE DIFF IN THE IO WORKER (10 Dec 2026 soak, 2,000 players: preparing saves was ~31% of the main thread - each changed player was
      turned into text AND compared field by field on the main thread). The main thread now sends each changed player as ONE JSON text
      (JSON.stringify - the cheapest full snapshot there is, fixed at that moment); this engine compares it with the player as last written
@@ -205,6 +206,7 @@ function createEngine(o) {
        of. Those could be slices of a much bigger text - an array shift's new entries are a slice of the whole array's JSON (V8 keeps the
        parent string alive) - so the io worker held ~100x the journal's bytes between checkpoints (10 Dec World Tree test: the game's
        memory climbed between folds). Now what is held is the line itself: exactly the journal's bytes. */
+    const _tb = performance.now();   // v1522 job timing: build (the line text) / write (append) / sync (fsync), summed in stats.lineMs
     let json = '{"u":{', first = true; const at = [];
     for (const [id, s] of units) { json += (first ? '' : ',') + JSON.stringify(id) + ':'; at.push(json.length); json += (s === null ? 'null' : s); first = false; }
     const ri = []; json += '}'; if (receipts && receipts.length) { json += ',"i":{'; first = true; for (const [k, s] of receipts) { json += (first ? '' : ',') + JSON.stringify(k) + ':'; ri.push(json.length); json += (s === null ? 'null' : s); first = false; } json += '}'; }
@@ -213,8 +215,8 @@ function createEngine(o) {
     json += '}';
     if (DETACH) json = flatten(json);
     const own = (s, a) => s === null || !DETACH ? s : json.slice(a, a + s.length);
-    const line = frame(json);
-    try { fs.appendFileSync(P(st.cur), line); if (o.sync) { if (st.defer) st.unsynced = true; else SAFE.fsyncFile(P(st.cur)); } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any is answered)
+    const line = frame(json), LM = stats.lineMs, _tw = performance.now(); LM.build += _tw - _tb;
+    try { fs.appendFileSync(P(st.cur), line); const _ts = performance.now(); LM.write += _ts - _tw; if (o.sync) { if (st.defer) st.unsynced = true; else { SAFE.fsyncFile(P(st.cur)); LM.sync += performance.now() - _ts; } } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any is answered)
     catch (e) { st.broken = true; throw e; }   // a torn line may be on disk: nothing is appended after it - the next save is full
     st.curBytes += line.length; stats.appends++; stats.appendBytes += line.length; stats.journalBytes = st.curBytes;
     units.forEach(([id, s0, whole], n) => { const s = own(s0, at[n]), l = st.pend.u.get(id); if (!l || s === null || whole) st.pend.u.set(id, [s]); else l.push(s); });
@@ -431,7 +433,7 @@ function createEngine(o) {
      save paid its own - eight saves in the queue waited eight fsyncs, 2-2.5 s). The io worker appends the lines of every save already
      waiting (defer), then ONE fsync of the journal makes them all durable, and only then are any of them answered. */
   function deferSync(on) { st.defer = !!on; }
-  function syncNow() { if (!st.unsynced) return; try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
+  function syncNow() { if (!st.unsynced) return; const _ts = performance.now(); try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; stats.lineMs.sync += performance.now() - _ts; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
   return { memInfo, init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, scanPart, scanCommit, scanAbort, fullStart, fullPart, seedStep, get seeding() { return !!((seedTodo && seedTodo.length) || seedTexts.size) && !st.scan && !st.fp; }, get scanOpen() { return !!st.scan; },
     get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get waiting() { return !!(st.ckpt && st.ckpt.running); }, setOffload(fn) { offload = typeof fn === 'function' ? fn : null; }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
 }

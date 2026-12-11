@@ -1602,16 +1602,24 @@ function bbSkyfallTally(){ if(_bbSky&&Date.now()-_bbSky.t<1000) return _bbSky.v;
   if(c&&c.matches&&!(T.history||{})[c.weekKey]) for(const mid of Object.keys(c.matches)){ const m=c.matches[mid]; if(m&&m.winnerGuildId) add(m.winnerGuildId,'wins',1); }
   _bbSky={t:Date.now(),v}; return v; }
 const bbYield=()=>new Promise(r=>setImmediate(r));
+const RANK_SLICED=process.env.BB_RANK_SLICED!=='0';   // v1522: off = the v1521 slicing (every 64 players)
 async function bbRankBuild(board){
   const t0=Date.now(); let slice=Date.now(); const all=[];
   if(board==='arena'){ const us=allUsersByRank();
     for(let i=0;i<us.length&&all.length<BB_RANK_TOP;i++){ const u=us[i]; if(!u||u.delReq) continue;
       all.push({ id:u.id, name:u.name, s:-(u.rank|0), value:serverTeamPower(u.team,u), rank:u.rank|0, npc:!!u.isNpc }); }
   } else { const guild=BB_RANK_GUILD.has(board), src=guild?Object.values(DB.guilds||{}):Object.values(DB.users||{});
+    /* v1522 (test 1e siege profile 11 Dec 08:02: the power board froze the game 2.6-2.9 s every ~65 s - it yielded only after 64 players, and a
+       player's entry prices every hero they own): the time is checked after every player and, on the power board, after every hero card
+       (cards now mostly come from the stamp cache); the entry is the same number bbRankEntry gives. BB_RANK_SLICE_MS (8) per slice. */
+    const pw=board==='power'&&RANK_SLICED;
     for(let i=0;i<src.length;i++){ const x=src[i];
-      if(guild?bbRankGuildOk(x):bbRankPlayerOk(x)){ let e=null; try{ e=bbRankEntry(board,x); }catch(err){ e=null; }
+      if(guild?bbRankGuildOk(x):bbRankPlayerOk(x)){ let e=null;
+        if(pw){ try{ const ps=[]; for(const k of bbOwnedKeys(x.led)){ ps.push(bbCardPower(x,k)); if(Date.now()-slice>=BB_RANK_SLICE_MS){ await bbYield(); slice=Date.now(); } }
+            ps.sort((a,b)=>b-a); let p=0; for(const v of ps.slice(0,5)) p+=v; p=Math.round(p); e=p>0?{ s:p, value:p }:null; }catch(err){ e=null; } }
+        else { try{ e=bbRankEntry(board,x); }catch(err){ e=null; } }
         if(e){ e.id=x.id; e.name=String(x.name||''); all.push(e); } }
-      if((i&63)===63 && Date.now()-slice>=BB_RANK_SLICE_MS){ await bbYield(); slice=Date.now(); } }
+      if((RANK_SLICED||(i&63)===63) && Date.now()-slice>=BB_RANK_SLICE_MS){ await bbYield(); slice=Date.now(); } }
     all.sort((a,b)=>(b.s-a.s)||(a.name<b.name?-1:a.name>b.name?1:0)); }
   const rows=all.slice(0,BB_RANK_TOP).map((e,i)=>{ const o=Object.assign({},e); o.rank=board==='arena'?e.rank:i+1; delete o.s; delete o.id; return o; });
   return { t:Date.now(), ms:Date.now()-t0, rows, all };

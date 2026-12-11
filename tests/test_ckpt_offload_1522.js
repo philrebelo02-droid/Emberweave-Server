@@ -7,6 +7,7 @@
 //  (a) offload on: checkpoints finish under the stream, and no save waits a held job out: max wait well under 400 ms
 //  (b) control DB_CKPT_OFFLOAD=0 (v1521: every step on the io worker): saves wait the held steps out (max >= 400 ms)
 //  (c) the same world either way: both runs read back from disk equal the world in memory (same seeded stream), and equal each other
+//  (e) save-stats journal.jobMax / jobSlow: per group of io jobs - ops by kind, line build / append / fsync, diff, gc, queue wait
 //  (d) a shard and a piece built by the checkpoint thread's code = the bytes the io worker's own step writes (applyUnits / applyPiece)
 // No server: runs anywhere. Asserts, exits non-zero.
 const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), crypto = require('crypto');
@@ -38,7 +39,7 @@ if (process.argv[2] === 'child') {
     waits.sort((a, b) => a - b); const q = p => waits[Math.floor(p * (waits.length - 1))];
     if (S.close) S.close();
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-    process.stdout.write(JSON.stringify({ saves: waits.length, n, same, h, checkpoints: j.checkpoints, shards: j.ckptShards, aborted: j.ckptAborted, p50: q(.5), p99: q(.99), max: waits[waits.length - 1] }) + '\n');
+    process.stdout.write(JSON.stringify({ saves: waits.length, n, same, h, checkpoints: j.checkpoints, shards: j.ckptShards, aborted: j.ckptAborted, jobMax: j.jobMax, jobWaitMax: j.jobWaitMax, jobSlow: (j.jobSlow || []).length, p50: q(.5), p99: q(.99), max: waits[waits.length - 1] }) + '\n');
     process.exit(0);
   })().catch(e => { console.error(e); process.exit(1); });
 } else {
@@ -50,6 +51,7 @@ if (process.argv[2] === 'child') {
     console.log('  on : ' + JSON.stringify(on)); console.log('  off: ' + JSON.stringify(off));
     ok(on.checkpoints >= 2 && on.shards > 0 && on.max < 400, '(a) offload: ' + on.checkpoints + ' checkpoints (' + on.shards + ' shards, each held 400 ms) under ' + on.saves + ' saves; save wait p50 ' + on.p50 + ' / p99 ' + on.p99 + ' / max ' + on.max + ' ms (< 400)');
     ok(off.max >= 400, '(b) control DB_CKPT_OFFLOAD=0: saves wait the held steps out - p50 ' + off.p50 + ' / p99 ' + off.p99 + ' / max ' + off.max + ' ms');
+    ok(on.jobMax && typeof on.jobMax.ms === 'number' && on.jobMax.ops && off.jobWaitMax && off.jobWaitMax.wait >= 300, '(e) job timing in save-stats (journal.jobMax / jobSlow): slowest group on ' + JSON.stringify(on.jobMax) + '; off: a save queued ' + off.jobWaitMax.wait + ' ms behind the held steps');
     ok(on.same && off.same && on.n === off.n && on.h === off.h, '(c) both worlds on disk = the world in memory (' + on.n + ' changes incl. feedback piece patches), and equal each other (md5 ' + on.h.slice(0, 8) + ')');
     // (d) the checkpoint thread's code against the inline step's code, on the same inputs
     const J = require('../server/store-journal.js'), CK = require('../server/store-ckpt.js'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-ckd-'));
