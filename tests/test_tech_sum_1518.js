@@ -31,3 +31,10 @@ t=process.hrtime.bigint(); for(let i=0;i<20000;i++) for(const k in A.lv) T.techT
 console.log('  info 160k level-60 totals: old '+slow.toFixed(1)+' ms, new '+fast.toFixed(1)+' ms');
 ok(fast<slow,'the new total is faster than the old loop');
 console.log('test_tech_sum_1518: '+P+' passed');
+// v1518 part 2: no durable commit hands the whole receipt table to finish() (it walked every receipt on every Hut / Academy read)
+{ const calls=S.split('\n').filter(l=>/durableUserCommit\(/.test(l)&&!/^function durableUserCommit/.test(l));
+  ok(!calls.some(l=>/durableUserCommit\([^;]*,DB\.idem[,)]/.test(l)),'no durableUserCommit call passes DB.idem itself ('+calls.length+' calls)');
+  ok(!/\):DB\.idem;/.test(S),'a march save with no receipt key passes an empty overlay, not the table');
+  ok(/function idemOverlay\(\)\{ if\(!DB\.idem\) DB\.idem=\{\}; return Object\.create\(DB\.idem\); \}/.test(S),'idemOverlay is an empty overlay on the live table');
+  ok(/overlay=!!proto&&Object\.getPrototypeOf\(proto\)!==null/.test(S),'finish() still reads an object whose prototype is the live table as an overlay');
+  console.log('test_tech_sum_1518 (with receipts): '+P+' passed'); }
