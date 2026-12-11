@@ -5525,7 +5525,7 @@ function ledTx(u,src,delta,only){ const led=u.led; const id=uid();
   /* v1185 (S1 copy, 17 Oct: 18.7 FULL saves a minute at 500 players - every new account's first ledger was a whole-world save, a
      whole new base + syncfs in the journal layout): `only` = this transaction changed this player alone - the save names it (plus
      the request's own scope), never the whole world. Every other caller keeps the full save it had. */
-  led.rev++; if(only){ const sc=_saveIdsFor(null); writeDBNow(sc?sc.concat([u.id]):[u.id]); } else writeDBNow(); return id; }
+  led.rev++; if(only){ const sc=_saveIdsFor(null); writeDBNow(sc?sc.concat([u.id]):[u.id],only==='nop'?_NOP():undefined); } else writeDBNow(); return id; }   // v1519: only='nop' - and no shared piece either (see _NOP)
 function ledPlayerLevel(led){ return d_levelForXP(led.px||0, D_TROOP_CUM); }
 /* v928 (Claude): publish a committed draft INTO the live account object instead of swapping the object. A request of the
    same player (or the defender) that is still in flight holds the live object; a swap left it writing to an orphan, so its
@@ -12242,7 +12242,7 @@ async function api(req,res,url){
     prog.att={ id:uid(), node, mode, heroIds:ids,
       engine:(host&&host.buildVersion)||null, startedAt:Date.now(), reqId, stamPaid:cost };   // v1124: the stub that is saved
     _CAMP_REC.set(prog.att.id,{ id:prog.att.id, startedAt:prog.att.startedAt, teamSnapshot:snaps, specs, snaps:fightSnaps, seed, stream:null, clock:null });   // the recording, in memory
-    ledTx(me,mode+':start:'+st.id,{stamina:-cost});
+    ledTx(me,mode+':start:'+st.id,{stamina:-cost},'nop');
     writeDB([me.id],_NOP());   // v1519: the player only (the recording stays in memory)
     return send(res,200,{ ok:true, attemptId:prog.att.id, mode, stage:st, seed, snaps:fightSnaps,
       engine:prog.att.engine, stamina:{v:led.stam.v,max:ledStamMax(led)} }); }
