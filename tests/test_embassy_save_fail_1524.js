@@ -48,21 +48,26 @@ const edit=async(fn,admin)=>{ await sleep(400); await stop(); const w=JSON.parse
   const mid=r.data.marchId;
   await sleep(1800); await stop();   // landed; the tick is off - only the dev route settles it
   const W0=fs.readFileSync(db);
-  const run=async(env,failSaves)=>{ fs.writeFileSync(db,W0); for(const f of fs.readdirSync(temp)) if(f!=='world.json') fs.rmSync(path.join(temp,f),{recursive:true,force:true});
+  const run=async(env,failSaves,more)=>{ fs.writeFileSync(db,W0); for(const f of fs.readdirSync(temp)) if(f!=='world.json') fs.rmSync(path.join(temp,f),{recursive:true,force:true});
     ENV=Object.assign({DB_STORE:'split'},env); await start(admin.id);
-    const s=await req('/api/dev/arrival-settle',admin,{failSaves}); assert.equal(s.status,200,JSON.stringify(s.data));
+    const s=await req('/api/dev/arrival-settle',admin,Object.assign({failSaves},more||{})); assert.equal(s.status,200,JSON.stringify(s.data));
     await sleep(800); await stop();
     const w=WS.readWorld(db), m=(w.users[X.id].worldCityMarches||[]).find(x=>x&&x.id===mid);
     return {s:s.data,A:w.guilds[gA.id],B:w.guilds[gB.id],m}; };
   const base0=await run({},0);
   ok(base0.m&&base0.m.resolved&&base0.m.receipt&&base0.m.receipt.penetrated&&base0.A.credentials===9&&base0.B.credentials===1&&base0.A.buildings.embassy.red>0,
     'no failure: the attack broke through - 1 credential moved, red '+base0.A.buildings.embassy.red,{A:base0.A.credentials,B:base0.B.credentials,rc:base0.m&&base0.m.receipt});
-  for(const [label,env,n] of [['pipelined, 1 failed save',{},1],['WORLD_ARRIVAL_PIPE=0, 1 failed save',{WORLD_ARRIVAL_PIPE:'0'},1],['WORLD_ARRIVAL_PIPE=0, 3 failed saves',{WORLD_ARRIVAL_PIPE:'0'},3]]){
-    const x=await run(env,n);
-    ok(x.s.saves.failed>=1,label+': the save failed ('+x.s.saves.failed+'x) and the attack settled again',[x.s.saves,x.s.stats]);
+  for(const [label,env,n,more] of [['pipelined, 1 failed save',{},1],['WORLD_ARRIVAL_PIPE=0, 1 failed save',{WORLD_ARRIVAL_PIPE:'0'},1],['WORLD_ARRIVAL_PIPE=0, 3 failed saves in a row',{WORLD_ARRIVAL_PIPE:'0'},3,{failFull:1}]]){
+    const x=await run(env,n,more);
+    ok(x.s.saves.failed>=n,label+': the save failed ('+x.s.saves.failed+'x) and the attack settled again',[x.s.saves,x.s.stats]);
     ok(x.A.credentials===9&&x.B.credentials===1,label+': exactly 1 credential moved (the failed save\'s guild change was undone)',{A:x.A.credentials,B:x.B.credentials});
     ok(x.A.buildings.embassy.red===base0.A.buildings.embassy.red&&x.A.buildings.embassy.level===base0.A.buildings.embassy.level,label+': the same red on the bar as without a failure',{red:x.A.buildings.embassy.red,want:base0.A.buildings.embassy.red});
     ok(x.m&&x.m.resolved&&x.m.receipt&&!x.m.receipt.failed&&x.m.receipt.penetrated&&x.s.stats.voided===0,label+': the army fought (never sent home with no fight)',x.m&&x.m.receipt); }
+  // right after a failed save, before the attack is settled again (one round only): the guild is back as it was - the attack never happened
+  for(const [label,env] of [['pipelined',{}],['WORLD_ARRIVAL_PIPE=0',{WORLD_ARRIVAL_PIPE:'0'}]]){
+    const x=await run(env,1,{rounds:1});
+    ok(x.s.saves.failed>=1&&x.m&&!x.m.resolved,label+': 1 failed save, not settled again yet - the march is open again',{saves:x.s.saves,m:x.m&&x.m.resolved});
+    ok(x.A.credentials===10&&x.B.credentials===0&&!(x.A.embHits&&x.A.embHits[mid])&&!(x.A.buildings.embassy.red>0),label+': the guilds on disk are as before the attack (credentials 10 / 0, no red, no hit record) - the failed save\'s guild change was undone',{A:x.A.credentials,B:x.B.credentials,red:x.A.buildings.embassy.red,hit:!!(x.A.embHits&&x.A.embHits[mid])}); }
   console.log('\ntest_embassy_save_fail_1524.js: '+P+' checks passed, 0 failed');
   try{ fs.rmSync(temp,{recursive:true,force:true}); }catch(_){}
 })().catch(async e=>{ console.error('FAIL',e.message,log.slice(-1500)); try{ await stop(); }catch(_){} process.exit(1); });

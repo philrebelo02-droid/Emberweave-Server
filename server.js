@@ -444,12 +444,12 @@ function _failUnacked(e){
 let _saveFails=0, _recoveryT=null;
 function _saveRecovery(){ _pendingFull=true; if(_recoveryT) return; const ms=Math.min(30000,250*Math.pow(2,Math.min(7,_saveFails++)));   // a broken disk is retried with a full save, backing off to 30 s
   _recoveryT=setTimeout(()=>{ _recoveryT=null; writeDBFull(); },ms); if(_recoveryT.unref) _recoveryT.unref(); }
-let _saveFailInject=0;   // v1522 tests only (/api/dev/arrival-settle, SPEED_AUDIT=1): the next N group saves answer as failed
+let _saveFailInject=0, _saveFailFull=false;   // v1522 tests only (/api/dev/arrival-settle, SPEED_AUDIT=1): the next N group saves answer as failed
 function _runBatchAsync(b, all){
   const t0=Date.now(); let p; b.cutAt=t0; b.full=!!all; b.plan=_store.planKind||null; b.prevInFlight=_inflight.length;   // v1524 (reply-wait profile): a scan / full save in steps open now holds this save
   if(all){ p=_store.writeAsync(DB,null); _pendingFull=false; }
   else { for(const id of _pendingIds) b.ids.add(id); const sl=_takeSlice(); p=_store.writeAsync(DB,b.ids,sl?null:_piecesArg({all:b.piecesAll,set:b.pieces}),sl); _sliceDone(sl); }
-  if(_saveFailInject>0&&!all){ _saveFailInject--; p=p.then(()=>{ throw Object.assign(Error('injected save failure (test)'),{code:'EIO'}); }); }
+  if(_saveFailInject>0&&(!all||_saveFailFull)){ _saveFailInject--; p=p.then(()=>{ throw Object.assign(Error('injected save failure (test)'),{code:'EIO'}); }); }
   _pendingIds.clear(); _pendingCore=false; _clearPieces();
   const ms=Date.now()-t0; _lastSaveMs=ms; _lastSaveEnd=Date.now(); b.t0=t0; _inflight.push(b); _savesInFlight++;
   p.finally(()=>{ _savesInFlight--; }).catch(()=>{});
@@ -9537,15 +9537,15 @@ async function api(req,res,url){
   if(p==='/api/dev/arrival-settle'&&process.env.SPEED_AUDIT==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     { const w0=Date.now(); while(Date.now()-w0<60000&&!(simPool()&&simPool().stats.ready)) await new Promise(r=>setTimeout(r,100)); }   // the battle workers are up (a run that starts first fights on this thread - same results, nothing fetched ahead)
     const b=req.method==='POST'?await body(req):{}, realNow=Date.now, t0=realNow(), at=+b.at||0; let rounds=0, left=0;
-    if(at) Date.now=()=>at; _saveFailInject=Math.max(0,b.failSaves|0);
+    if(at) Date.now=()=>at; _saveFailInject=Math.max(0,b.failSaves|0); _saveFailFull=!!b.failFull; const maxRounds=Math.max(1,b.rounds|0||1e9);   // v1524 tests: failFull = full saves fail too; rounds = stop after that many
     try{ for(;;){ rounds++; const now=Date.now(), keys=new Set();
         for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||!Array.isArray(u.worldCityMarches)) continue;
           for(const m of u.worldCityMarches){ if(!m||m.resolved||!(+m.arriveAt<=now)) continue; const k=arrivalKeyOfMarch(u.id,m); if(k) keys.add(k); } }
         for(const r of Object.values(rallyTable())) if(arrivalRallyDue(r,now)){ const k=arrivalKeyOfRally(r); if(k) keys.add(k); }
-        left=keys.size; if(!keys.size||realNow()-t0>120000) break;
+        left=keys.size; if(!keys.size||realNow()-t0>120000||rounds>maxRounds) break;
         await Promise.all([...keys].map(k=>arrivalSettle(k).catch(()=>{})));
         if(rounds>1) await new Promise(r=>setTimeout(r,300)); }   // a failed save: its recovery save runs, then the entries settle again
-    } finally { Date.now=realNow; _saveFailInject=0; }
+    } finally { Date.now=realNow; _saveFailInject=0; _saveFailFull=false; }
     return send(res,200,{ok:true,ms:realNow()-t0,rounds,left,stats:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC},ARRIVAL_STATS),sim:{memoHits:SIM_STATS.memoHits,prefetched:SIM_STATS.prefetched,collected:SIM_STATS.collected},saves:{batches:GROUP_SAVE_STATS.batches,failed:GROUP_SAVE_STATS.failed}}); }
   if(p==='/api/dev/speed-audit'&&process.env.SPEED_AUDIT==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const b=req.method==='POST'?await body(req):{}, at=+url.searchParams.get('at')||0;
