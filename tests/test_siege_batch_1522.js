@@ -50,7 +50,8 @@ function nearSite(site,n){ const out=[], cells=[], [sx,sy]=[Math.round(site.cx),
   return out.length>=n?out:null; }
 const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
 // what a settle may change: every player (all their fields), the cities, the guilds, the receipts
-const snap=w=>({users:w.users,worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
+const snap=w=>({users:Object.fromEntries(Object.entries(w.users).filter(([id])=>id!==adminId)),   // the admin only calls the settle route (its sign-in time is real)
+  worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
 function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return null;
   if(a&&b&&typeof a==='object'&&typeof b==='object'){ for(const k of new Set([...Object.keys(a),...Object.keys(b)])){ const d=firstDiff(a[k],b[k],p+'.'+k); if(d) return d; } }
   return p+': '+JSON.stringify(a).slice(0,160)+' vs '+JSON.stringify(b).slice(0,160); }
