@@ -6912,11 +6912,20 @@ async function arrivalWork(fn,mode,hold){
   const ep=_saveFailEpoch, run=hold?()=>(_saveFailEpoch!==ep?{ok:false,storageFailed:true,busy:true,error:'An earlier save failed - settled again in order.'}:fn()):fn;
   const ctx={}; const out=await simRun(()=>_reqCtx.run(ctx,run),mode);
   if(hold&&ctx.waits?.size){   /* v1522 pipelined: the next arrival is planned on this one's in-memory result now (as a request builds on an unsaved batch); its save is awaited by the run */
-    hold.p=Promise.all(ctx.waits).then(r=>r.every(x=>x!==false),()=>{ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return false; });
+    const undo=()=>{ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} ctx.undo=null; return false; };
+    hold.p=Promise.all(ctx.waits).then(r=>r.every(x=>x!==false)||undo(),undo);
     return out; }
-  if(ctx.waits?.size) try{ await Promise.all(ctx.waits); }catch(e){ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return {ok:false,storageFailed:true,error:'World save failed. Retry the same request.'}; }
+  /* v1524: a group save answers false when it failed (it does not throw) - that is a storage failure too: the entry was undone and is
+     held, never counted toward ARRIVAL_RETRY_CAP (WORLD_ARRIVAL_PIPE=0 used to count it - three failed saves sent an army home with no fight) */
+  if(ctx.waits?.size){ let ok=false; try{ ok=(await Promise.all(ctx.waits)).every(x=>x!==false); }catch(e){ ok=false; }
+    if(!ok){ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return {ok:false,storageFailed:true,error:'World save failed. Retry the same request.'}; } }
   return out; }
-function arrivalGuildUndo(undo){ if(!undo) return; const c=_reqCtx.getStore(); if(c) (c.undo||(c.undo=[])).push(undo); }
+/* v1524: the Embassy's guild change goes on the undo list of the group save it joined - a failed save (which answers false, it does not
+   throw) undoes it with the players' changes, newest first, wherever the save was asked for (an arrival, or a player's own request).
+   No batch joined (a synchronous save): kept for arrivalWork, as before. */
+function arrivalGuildUndo(undo){ if(!undo) return; const c=_reqCtx.getStore(), b=_batchOpen;
+  if(b&&(!c||(c.waits&&c.waits.has(b.promise)))){ b.undos.push(undo); return; }
+  if(c) (c.undo||(c.undo=[])).push(undo); }
 async function arrivalRun(e,hold){
   const now=Date.now(), u=DB.users[e.uid];
   if(e.kind==='rally'){

@@ -889,6 +889,8 @@ note "test_arrival_order_1514.js (v1514 Phil 9 Dec: every World Map attack settl
 node tests/test_arrival_order_1514.js || FAILED=1
 note "test_siege_batch_1522.js (v1522 test 1e 08:15: a site's sieges planned back to back on one group save, the next first fights fetched ahead, each player answered once its own result is on disk - 24 sieges on two cities settled byte-identical to the old one-at-a-time way, also with a save failing in the middle; WORLD_ARRIVAL_PIPE=0 off; fetching ahead WORLD_ARRIVAL_SPEC=1, off by default)"
 node tests/test_siege_batch_1522.js || FAILED=1
+note "test_embassy_save_fail_1524.js (v1524: an Embassy attack whose save fails - its guild change is undone (exactly 1 credential moves, same red), pipelined and WORLD_ARRIVAL_PIPE=0; never sent home with no fight)"
+node tests/test_embassy_save_fail_1524.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1

@@ -122,6 +122,13 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   ok(bad.r.saves.failed>=1&&bad.r.stats.saveFailed>=1,'(c) a group save failed in the middle: '+bad.r.stats.saveFailed+' sieges undone and settled again',[bad.r.saves,bad.r.stats]);
   const D2=allDiffs(snap(old.w),snap(bad.w)); console.log('      differing fields, failed-save run vs old: '+(D2.length?D2.join(' | '):'none'));
   ok(D2.every(harness),'(c) after the failed save the world is still byte-identical to the old way',D2.filter(d=>!harness(d)));
+  // ---------- (e) v1524: the old way (WORLD_ARRIVAL_PIPE=0) with 3 saves failing in a row ----------
+  // a failed save is a storage failure: the siege is held and settled again - never counted toward the 3-try limit (that sent an army home with no fight)
+  const bad0=await settle({WORLD_ARRIVAL_PIPE:'0',WORLD_ARRIVAL_SPEC:'0'},{failSaves:3});
+  ok(bad0.r.saves.failed>=3&&bad0.r.stats.voided===0&&bad0.r.stats.held>=3,'(e) old way, 3 saves failed: '+bad0.r.stats.held+' held, '+bad0.r.stats.voided+' sent home with no fight',[bad0.r.saves,bad0.r.stats]);
+  ok(sm(bad0.w).every(m=>m&&m.resolved&&m.receipt&&!m.receipt.failed),'(e) every siege fought (no "came home with nothing" receipt)',sm(bad0.w).map(m=>m&&m.receipt&&m.receipt.note));
+  const D3=allDiffs(snap(old.w),snap(bad0.w)); console.log('      differing fields, old way with failed saves vs old: '+(D3.length?D3.join(' | '):'none'));
+  ok(D3.every(harness),'(e) the world is byte-identical to the old way without failures',D3.filter(d=>!harness(d)));
   // ---------- (d) players read their results while the line settles (clock running) ----------
   fs.writeFileSync(db,W0); for(const f of fs.readdirSync(temp)) if(f!=='world.json') fs.rmSync(path.join(temp,f),{recursive:true,force:true});
   ENV={DB_STORE:'split'}; await start(adminId);
