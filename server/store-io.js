@@ -112,14 +112,17 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
      (every step on this thread, as v1521). If that thread dies, the step in hand fails (the checkpoint is retried) and steps run here again. */
   if (process.env.DB_CKPT_OFFLOAD !== '0') ctx.onEngine = engine => {
     let helper = null, seq = 0; const waiting = new Map();
-    const lost = e => { helper = null; engine.setOffload(null); for (const cb of waiting.values()) { try { cb({ message: 'checkpoint thread lost: ' + (e && e.message), code: 'ECKPT' }); } catch (e2) {} } waiting.clear(); kick(); };
+    const lost = e => { helper = null; ctx.offloaded = false; engine.setOffload(null); for (const cb of waiting.values()) { try { cb({ message: 'checkpoint thread lost: ' + (e && e.message), code: 'ECKPT' }); } catch (e2) {} } waiting.clear(); kick(); };
     const start = () => { try { const w = new wt.Worker(path.join(__dirname, 'store-ckpt.js'), { workerData: { __storeCkpt: true } });
         w.on('message', m => { const cb = waiting.get(m.id); waiting.delete(m.id); if (cb) { try { cb(m.err, m); } catch (e) { console.error('world store checkpoint: ' + e.message); } } kick(); });
         w.on('error', lost); w.on('exit', c => { if (helper === w) lost(Error('exit ' + c)); }); if (w.unref) w.unref(); return w; } catch (e) { return null; } };
-    helper = start(); if (!helper) return;
+    helper = start(); if (!helper) return; ctx.offloaded = true;
     engine.setOffload((job, cb) => { if (!helper) throw Error('checkpoint thread lost'); const id = ++seq; waiting.set(id, cb); helper.postMessage({ id, job }); });
   };
   let lastStepAt = 0; const CKPT_STEP_GAP_MS = Math.max(0, +process.env.DB_CKPT_STEP_GAP_MS || 100);
+  /* v1522: with the checkpoint thread a step on this thread only hands a shard over (or commits), so it is not held back by the gap -
+     the gap paced steps that ran here, between saves (DB_CKPT_OFFLOAD=0 = paced as before) */
+  const gapOk = () => !!ctx.offloaded || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS;
   const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { lastStepAt = Date.now(); try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
   const LAZY_BATCH = 64;
   let lastJobAt = 0, lastSeedAt = 0, seedTimer = null; const SEED_QUIET_MS = Math.max(0, +(process.env.DB_STORE_SEED_QUIET_MS || 50)), SEED_EVERY_MS = Math.max(10, +process.env.DB_STORE_SEED_EVERY_MS || 250);
@@ -162,9 +165,9 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       /* v1490 SAVES FIRST (S1 copy soak 4 Dec 2026, 2,000 players, quiet disk: a step after every save halved this worker's save rate while
          a checkpoint ran - ~500 shard steps of ~20 ms - and campaign start/resolve waited 1.5-5 s every ~4 min). After saves, a step runs
          only if none ran in the last CKPT_STEP_GAP_MS (a checkpoint still ends while saves never stop); with no save waiting, it steps freely. */
-      if (Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep();
+      if (gapOk()) ckptStep();
     }
-    if (ctx.engine && ((ctx.engine.busy && !ctx.engine.waiting) || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }   // v1522: while the checkpoint thread works, its answer wakes this loop
+    if (ctx.engine && ((ctx.engine.busy && !ctx.engine.waiting) || ctx.engine.lazyCount)) { if (!did || gapOk()) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }   // v1522: while the checkpoint thread works, its answer wakes this loop
     else if (ctx.engine && ctx.engine.seeding && !queue.length && !ctx.engine.busy) {   // v1516: signatures of the players on disk, one short slice (DB_STORE_SEED_STEP_MS) at a time:
       const now = Date.now(), wait = Math.min(SEED_QUIET_MS - (now - lastJobAt), SEED_EVERY_MS - (now - lastSeedAt));   // once no save came for SEED_QUIET_MS, or at least every SEED_EVERY_MS under a steady stream
       if (wait <= 0) { lastSeedAt = now; try { ctx.engine.seedStep(); } catch (e) {} kick(); }
