@@ -2210,10 +2210,14 @@ function acadIncome(A,until){
 }
 /* 3 Oct 2026 release review (ChatGPT): a READ that pays Academy income (or settles the Hut) commits like a purchase - the work is done on a
    copy, saved with durableUserCommit, and only then adopted and answered; a refused save answers 503 and the live account is untouched. */
+/* v1518 (10 Dec 24 h test profile: 22% of the game thread): a commit handed the WHOLE receipt table made durableCommit's finish() walk
+   every receipt of every player on each Hut / Academy read. An empty overlay (prototype = the live table, no own keys) takes the
+   key-by-key path every other caller uses - same save, same pieces, no walk. */
+function idemOverlay(){ if(!DB.idem) DB.idem={}; return Object.create(DB.idem); }
 function durableReadCommit(u,tag,work){
   const draft=JSON.parse(JSON.stringify(u)), view=work(draft);
   if(JSON.stringify(draft)===JSON.stringify(u)) return {ok:true,view};   // nothing changed: nothing to save
-  const out=durableUserCommit(u,draft,DB.idem,tag);
+  const out=durableUserCommit(u,draft,idemOverlay(),tag);
   if(!out||!out.ok) return {ok:false,storageFailed:true,error:'That could not be saved. Please try again.'};
   Object.assign(u,draft); DB.users[u.id]=u;
   return {ok:true,view};
@@ -3320,7 +3324,7 @@ function seasonPayJob(key,job){
   const extra={skyfallSeason:{...current,jobs,done:{...current.done,[key]:Date.now()}}},guild=seasonGuildReward(g,job);
   if(guild)extra.guilds={...DB.guilds,[job.gid]:guild};
   const draft=drafts.get(anchor.id);drafts.delete(anchor.id);
-  return durableUserCommit(anchor,draft,DB.idem,'skyfall-season',[...drafts.values()],extra);
+  return durableUserCommit(anchor,draft,idemOverlay(),'skyfall-season',[...drafts.values()],extra);
 }
 function seasonArchiveFailure(key,job){
   const state=seasonRewardsState();
@@ -3329,7 +3333,7 @@ function seasonArchiveFailure(key,job){
   if(!anchor)return {ok:false,storageFailed:true};
   const jobs={...state.jobs};delete jobs[key];
   const failed={...state.failed,[key]:{job,heldAt:Date.now()}};
-  return durableUserCommit(anchor,JSON.parse(JSON.stringify(anchor)),DB.idem,'skyfall-season',[],{skyfallSeason:{...state,jobs,failed}});
+  return durableUserCommit(anchor,JSON.parse(JSON.stringify(anchor)),idemOverlay(),'skyfall-season',[],{skyfallSeason:{...state,jobs,failed}});
 }
 let _seasonRewardRunning=false;
 async function seasonRewardTick(){
@@ -5975,7 +5979,7 @@ function worldSettlementDurable(user,key,defId,fn,extraIds=[]){   /* v1097: extr
   // A fallback roll secret must be durable BEFORE a roll, even when the settlement save later fails.
   if(!process.env.SERVER_SECRET&&!DB.meta?.rollSecret){
     const meta={...(DB.meta||{}),rollSecret:crypto.randomBytes(32).toString('hex')};
-    const initialized=durableUserCommit(user,JSON.parse(JSON.stringify(user)),DB.idem,'world-city-settlement',[],{meta});
+    const initialized=durableUserCommit(user,JSON.parse(JSON.stringify(user)),idemOverlay(),'world-city-settlement',[],{meta});
     if(!initialized.ok)return initialized;
     staged.meta=JSON.parse(JSON.stringify(meta));
   }
@@ -6048,7 +6052,7 @@ function worldLocation(u){
   // A staged move or mine account is committed by its outer transaction, never here.
   if(DB.users[u.id]!==u||_durableIdemActive){guildInfirmarySettle(u);u.worldLocation=next;return next;}   /* v1017 (release review #8): inside an atomic section (durable idem, arena result) the section's own final save persists it - committing here saved the whole DB mid-route, a reward before its receipt */
   const draft=JSON.parse(JSON.stringify(u));guildInfirmarySettle(draft);draft.worldLocation=next;   /* v1513 */
-  const out=durableUserCommit(u,draft,DB.idem,'world-location');
+  const out=durableUserCommit(u,draft,idemOverlay(),'world-location');
   if(!out.ok){const error=Error(out.error);error.code='WORLD_STORAGE_FAILURE';throw error;}
   Object.assign(u,draft); // Existing callers retain their authenticated account reference.
   DB.users[u.id]=u;   // v924 (Claude): and the DB keeps THAT object - a later write in the same request must not land on an orphan
@@ -6208,7 +6212,7 @@ function rallyDurable(user,key,fn){
   }
   for(const [id,r] of Object.entries(table))
     if(r.endedAt&&Math.max(r.endedAt,r.homeAt||0)<now-MARCH_KEEP_MS&&!kept.get(r.guildId)?.includes(id)) delete table[id];
-  const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)}):DB.idem;
+  const receipts=key?Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)}):idemOverlay();   /* v1518: no key = an empty overlay, never the whole table */
   const guildUndo=guildPlan?embassyPlanApply(guildPlan,now):null;   /* v1514: an Embassy Group Attack changes the guilds in THIS save */
   if(guildUndo) extra.guilds=DB.guilds;
   let saved; try{ saved=durableUserCommit(user,actor,receipts,'world-rally',[...related.values()],extra); }catch(e){ if(guildUndo) guildUndo(); throw e; }
