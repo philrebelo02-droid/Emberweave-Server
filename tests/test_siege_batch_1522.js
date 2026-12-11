@@ -65,8 +65,8 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   const [S1,S2]=cities, sp1=nearSite(S1,2), sp2=nearSite(S2,2);
   const Hs=[]; for(let i=0;i<4;i++) Hs.push(await register('SbHold'+i));
   const A=[]; for(let i=0;i<24;i++) A.push(await register('SbAtk'+i));
-  const STRONG=new Set([5,13,17]);   // city 1 (attackers 0-11): one breaks the garrison at #5; city 2 (12-23): one takes it from the guards at #13 (#17 then finds it ours)
-  for(const u of Hs) await grant(u,['vael'],0);
+  const STRONG=new Set([5,23]);   // city 1 (attackers 0-11): strong garrison lines wear the weak ones down, #5 hits them hard; city 2 (12-23): wounded armies lose to the guards one after another, #23 (the last) takes it
+  for(const u of Hs) await grant(u,KEYS,900000);
   for(const [i,u] of A.entries()) await grant(u,STRONG.has(i)?KEYS:['vael'],STRONG.has(i)?900000:0);
   for(const u of [...Hs,...A]) await place(u);
   const gH=(await req('/api/guild/create',Hs[0],{name:'Siege Holders'})).data.guild, gA=(await req('/api/guild/create',A[0],{name:'Siege Callers'})).data.guild;
@@ -77,14 +77,15 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
     Hs.forEach((u,i)=>{ w.users[u.id].worldLocation=sp1[i%2]; });
     A.forEach((u,i)=>{ w.users[u.id].worldLocation=(i<12?sp1:sp2)[i%2]; });
     w.worldSieges={version:1,rev:1,sites:{[S1.id]:{type:'guild',id:gH.id,name:'Siege Holders',since:0,protectedUntil:0,by:Hs[0].id,byName:Hs[0].name,marchId:'seed',garrison:[]}}}; });
-  for(const [i,u] of Hs.entries()){ const g=await req('/api/world/siege/garrison',u,{siteId:S1.id,heroIds:['vael'],requestId:'gl'+i}); assert.ok(g.data.ok,JSON.stringify(g.data)); }
+  for(const [i,u] of Hs.entries()){ const g=await req('/api/world/siege/garrison',u,{siteId:S1.id,heroIds:KEYS,requestId:'gl'+i}); assert.ok(g.data.ok,JSON.stringify(g.data)); }
   const marches=[]; for(const [i,u] of A.entries()){ const s=await req('/api/world/siege/start',u,{siteId:(i<12?S1:S2).id,heroIds:STRONG.has(i)?KEYS:['vael'],requestId:'sg'+i}); assert.ok(s.data.ok,u.name+' '+JSON.stringify(s.data)); marches.push(s.data.marchId); }
   ok(marches.length===24,'24 sieges are on the road (12 per city)');
   let L1=0;
   await edit(w=>{ L1=Date.now()+3000;
     const h=w.worldSieges.sites[S1.id]; ok(h.garrison.length===4,'city 1 holds 4 garrison lines',h.garrison.length);
     h.garrison.forEach((l,i)=>{ l.arriveAt=L1-60000+i*10; l.since=L1-60000; const om=marchOf(w,{id:l.uid},l.marchId); if(om){ om.arriveAt=l.arriveAt; om.depart=L1-120000; } });
-    A.forEach((u,i)=>{ const m=marchOf(w,u,marches[i]); m.depart=L1-30000+i; m.arriveAt=L1+((i*37)%997); m.homeAt=m.arriveAt+600000; }); });
+    A.forEach((u,i)=>{ const m=marchOf(w,u,marches[i]); m.depart=L1-30000+i; m.arriveAt=L1+(i===23?999:((i*37)%997)); m.homeAt=m.arriveAt+600000;
+      if(i>=12&&!STRONG.has(i)) for(const s of m.snaps||[]){ s.hp=1; s.worldEntryHpCap=1; } }); });   // city 2's weak armies arrive wounded
   await sleep(500); await stop();
   const W0=fs.readFileSync(db), AT=L1+5000;
   const settle=async(env,body)=>{ fs.writeFileSync(db,W0); for(const f of fs.readdirSync(temp)) if(f!=='world.json') fs.rmSync(path.join(temp,f),{recursive:true,force:true});
@@ -100,7 +101,7 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   ok(om.every(m=>m&&m.resolved&&m.receipt&&m.receipt.ok),'old way: all 24 sieges settled',om.map(m=>m&&m.receipt&&m.receipt.note));
   const won=om.filter(m=>m.receipt.won).length, fought=om.reduce((n,m)=>n+(m.receipt.fights|0),0), stationed=om.filter(m=>m.receipt.garrisoned).length, seized=om.filter(m=>m.receipt.seized).length;
   console.log('      outcomes: '+won+' won, '+seized+' seized, '+stationed+' stationed, '+fought+' fights; old '+old.r.ms+' ms ('+old.r.saves.batches+' saves), new '+now.r.ms+' ms ('+now.r.saves.batches+' saves)');
-  ok(seized>=1&&won<24&&fought>=12,'the line mixes outcomes (a city taken, lost fights, armies stationed or turned away)',{won,seized,stationed,fought});
+  ok(seized>=1&&won<12&&fought>=16,'the line mixes outcomes (a city taken, lost fights, armies stationed or turned away)',{won,seized,stationed,fought});
   const d1=firstDiff(snap(old.w),snap(now.w));
   ok(!d1,'(a) every player, both cities, the guilds and every receipt are byte-identical to the old way',d1);
   // ---------- (b) back to back, fights fetched ahead ----------
