@@ -261,10 +261,11 @@ var _pendingPieces=new Set(), _pendingPiecesAll=false;
    save-stats store.piecesAllBy = sampled code sites whose saves still compare every piece (the next ones to declare). */
 const _DECLARED=process.env.DB_STORE_DECLARED!=='0', _NOP=()=>_DECLARED?[]:undefined;
 const PIECES_ALL_BY=new Map(); let _piecesAllN=0;
-function _piecesAllSite(){ if(((++_piecesAllN)&63)!==0) return;   // 1 in 64
+const _PA_SAMPLE=Math.max(1,+process.env.DB_STORE_PIECES_ALL_SAMPLE||64);
+function _piecesAllSite(){ if(((++_piecesAllN)%_PA_SAMPLE)!==0) return;   // 1 in 64 (DB_STORE_PIECES_ALL_SAMPLE)
   const line=String(new Error().stack||'').split('\n').slice(2).find(l=>!/_notePieces|_joinBatch|writeDB|_piecesAllSite|_holdReply/.test(l))||'?';
   const m=line.match(/\(([^)]*)\)/), k=(m?m[1]:line.trim()).replace(/^.*[\/]/,'').slice(0,80);
-  if(PIECES_ALL_BY.size<200||PIECES_ALL_BY.has(k)) PIECES_ALL_BY.set(k,(PIECES_ALL_BY.get(k)||0)+64); }
+  if(PIECES_ALL_BY.size<200||PIECES_ALL_BY.has(k)) PIECES_ALL_BY.set(k,(PIECES_ALL_BY.get(k)||0)+_PA_SAMPLE); }
 function _notePieces(pieces){ if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _pendingPieces.add(k); } else { _pendingPiecesAll=true; _piecesAllSite(); } }
 function _piecesArg(extra){ if(_pendingPiecesAll||(extra&&extra.all)) return null; const s=new Set(_pendingPieces); if(extra&&extra.set) for(const k of extra.set) s.add(k); return s; }
 function _clearPieces(){ if(typeof _pendingPieces!=='undefined'){ _pendingPieces.clear(); _pendingPiecesAll=false; } }

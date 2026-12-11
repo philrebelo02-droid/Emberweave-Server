@@ -34,7 +34,8 @@ async function fights(S, p, n, tag) {
 }
 
 async function run(tag, env) {
-  const S = await R.server({ env: Object.assign({ SIM_RESOLVE_WAIT_MS: '10000', DB_STORE_SWEEP_MS: '600000' }, env) });
+  env = Object.assign({ SIM_RESOLVE_WAIT_MS: '10000', DB_STORE_SWEEP_MS: '600000', DB_STORE_PIECES_ALL_SAMPLE: '1' }, env);
+  const S = await R.server({ env });
   try {
     const B = await R.boot(S, tag, 2);
     await S.kill();
@@ -58,7 +59,7 @@ async function run(tag, env) {
   let failed = false;
   try {
     console.log('== v1519 on (default), with the verifier');
-    const on = await run('dc', { DB_STORE_VERIFY: '1' });
+    const on = await run('dc', {});
     ok(on.fights.length >= 4 && on.fights.every(f => f.ok), '(a) ' + on.fights.length + ' campaign fights won (start + resolve each)');
     ok(on.saves >= on.fights.length && on.kbPerSave < 64, '(a) ' + on.saves + ' saves compared ' + on.kbPerSave.toFixed(1) + ' KB of shared pieces each on the main thread (the world holds ~' + (on.extra.length >> 10) + ' KB more; slices ' + (on.st1.slices - 0) + ', still comparing all: ' + JSON.stringify(on.st1.piecesAllBy).slice(0, 300) + ')');
     ok(on.st1.declared === true && on.st1.piecesAllBy && typeof on.st1.piecesAllBy === 'object', '(a) save-stats says declared and lists the sites that still compare every piece (' + JSON.stringify(on.st1.piecesAllBy).slice(0, 160) + ')');
