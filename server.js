@@ -391,8 +391,8 @@ const GROUP_SAVE_STATS = { batches:0, actions:0, failed:0, lastMs:0, maxMs:0, ma
    (handler), the wait for its batch to be cut (a save already with the io worker - batches go one at a time, SAVE_MAX_INFLIGHT), and the
    batch's own trip (cut -> on disk: a scan / full save in steps held it, or the io worker queue + its write + fsync). save-stats
    speed.replyWait: counts by the largest part (byCause), by route, and the last 12 slow ones. */
-const REPLY_WAIT={ over1s:0, byCause:{}, byRoute:{}, slow:[], maxMs:0 };
-function _replyWaitNote(c,tSend,bs){ try{ const now=Date.now(), total=c&&c.t0?now-c.t0:0; if(total<1000) return;
+const REPLY_WAIT={ over1s:0, byCause:{}, byRoute:{}, slow:[], maxMs:0 }, REPLY_WAIT_MIN_MS=process.env.REPLY_WAIT_MIN_MS===undefined?1000:Math.max(0,+process.env.REPLY_WAIT_MIN_MS||0);   // tests: 0 = every reply that waited
+function _replyWaitNote(c,tSend,bs){ try{ const now=Date.now(), total=c&&c.t0?now-c.t0:0; if(total<REPLY_WAIT_MIN_MS||!c||!c.t0) return;
   let b=null; if(bs) for(const x of bs) if(!b||(x.doneAt||now)>(b.doneAt||now)) b=x;   // the batch answered last
   const handler=tSend-c.t0, cut=b&&b.cutAt?Math.max(0,b.cutAt-Math.max(b.openAt||b.cutAt,tSend)):0, trip=b&&b.cutAt?Math.max(0,(b.doneAt||now)-Math.max(b.cutAt,tSend)):0;
   const parts={handler,queued:cut,trip}, top=Object.keys(parts).sort((x,y)=>parts[y]-parts[x])[0];
