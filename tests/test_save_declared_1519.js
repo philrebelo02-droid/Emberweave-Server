@@ -60,7 +60,7 @@ async function run(tag, env) {
     console.log('== v1519 on (default), with the verifier');
     const on = await run('dc', { DB_STORE_VERIFY: '1' });
     ok(on.fights.length >= 4 && on.fights.every(f => f.ok), '(a) ' + on.fights.length + ' campaign fights won (start + resolve each)');
-    ok(on.saves >= on.fights.length && on.kbPerSave < 64, '(a) ' + on.saves + ' saves compared ' + on.kbPerSave.toFixed(1) + ' KB of shared pieces each on the main thread (the world holds ~' + (on.extra.length >> 10) + ' KB more)');
+    ok(on.saves >= on.fights.length && on.kbPerSave < 64, '(a) ' + on.saves + ' saves compared ' + on.kbPerSave.toFixed(1) + ' KB of shared pieces each on the main thread (the world holds ~' + (on.extra.length >> 10) + ' KB more; slices ' + (on.st1.slices - 0) + ', still comparing all: ' + JSON.stringify(on.st1.piecesAllBy).slice(0, 300) + ')');
     ok(on.st1.declared === true && on.st1.piecesAllBy && typeof on.st1.piecesAllBy === 'object', '(a) save-stats says declared and lists the sites that still compare every piece (' + JSON.stringify(on.st1.piecesAllBy).slice(0, 160) + ')');
     ok(on.st1.undeclaredPieces === 0 && on.st1.pieceMissed === 0, '(b) DB_STORE_VERIFY=1: no shared piece changed without being declared or marked (verify ' + on.st1.undeclaredPieces + ' ' + (on.st1.undeclaredPieceNames || []).join(',') + ', audit ' + on.st1.pieceMissed + ')');
     const u = on.back.users[on.p.id];
