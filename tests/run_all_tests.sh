@@ -436,6 +436,10 @@ node tests/test_temple_bars_1098.js || FAILED=1
 note "test_academy_flat_1098.js (v1099 Academy is flat numbers: client = server tables, server unit = client unit for all 60 heroes at tracks 30 and 60, no % on the Academy screen, castle art follows the Academy level, /api/world/cities carries the owner academy level, controls)"
 node tests/test_academy_flat_1098.js || FAILED=1
 node tests/test_hero_power_balance_1514.js || FAILED=1
+note "test_mythic_edge_1525.js (v1525 Phil 9 Dec: hidden Mythical edge in each Mythical's own stat line - melee + support Armor / MR x1.10 and +5% Crit Resist, casters ignore 15% MR, marksmen 15% Armor; server = page, hero screen shows it, no text / comment / card power shows it)"
+node tests/test_mythic_edge_1525.js || FAILED=1
+note "test_mythic_edge_balance_1525.js (v1525 Phil 9 Dec: edge per Mythical added at equal card power > 0, a blind 5-Mythical stack does not beat a good synergy team, tank kill time +<20% and no more round-cap fights)"
+node tests/test_mythic_edge_balance_1525.js || FAILED=1
 note "test_academy_v2.js (Academy v2 11 Oct: tracks atk hp ap heal armor mr crit critres, crit/critres/heal 200 = 10% at 60, atk = ap, heal -> healPow + shieldStr server = client, crit resist subtracts from crit damage, Defense rating off crit chance, old def saves harmless, control on v1122)"
 node tests/test_academy_v2.js || FAILED=1
 note "test_defense_sources.js (Academy v2: Defense from glyphs 300 + equipment 300 + prayer 200 = 800 = 40% on a fully built tank, server = client, non-tank glyphs/gear unchanged, control on v1122)"

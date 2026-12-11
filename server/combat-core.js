@@ -175,8 +175,10 @@ function affHealMul(u, side, round, ctx){ let m=1; ctx=ctx||AFF_CTX;   /* ctx {a
 const CLASS_BASE_CRIT={Marksman:0.10, Assassin:0.10, Bruiser:0.03, Mage:0.02, Tank:0, Support:0};
 function buildUnit(key, base, mul, defScale, r, extra){
   r=r||{}; extra=extra||{};
-  const armor=(base.armor||0)*defScale + (r.armor||0)*CONV.defPtMul + (extra.armorRating||0);
-  const mr=(base.mr||0)*defScale + (r.mr||0)*CONV.defPtMul + (extra.mrRating||0);
+  /* v1525 Mythical edge (Phil 9 Dec, hidden): the hero line's armorPct / mrPct / critRes0 (sim.js HERO_BASE note). extra.noMythEdge = the card's unit (power never shows it). */
+  const mE=!extra.noMythEdge;
+  const armor=((base.armor||0)*defScale + (r.armor||0)*CONV.defPtMul + (extra.armorRating||0))*(mE?1+(+base.armorPct||0):1);
+  const mr=((base.mr||0)*defScale + (r.mr||0)*CONV.defPtMul + (extra.mrRating||0))*(mE?1+(+base.mrPct||0):1);
   const atkP=Math.round((base.dmg||0)*mul)+(r.atkFlat|0);
   // AP flats never create an ability line where none exists — a pure physical hero gains NOTHING from AP
   const atkM=Math.round(((base.apow||0)>0 ? Math.round(base.apow*mul)+(r.apowFlat|0) : 0)*(extra.apMul||1));   // Academy AP research scales spells only
@@ -190,10 +192,10 @@ function buildUnit(key, base, mul, defScale, r, extra){
     moveSpd:1+Math.min(CONV.mobilityCap,(r.moveSpd||0)*CONV.mobilityPerPt),
     rangeMul:1+Math.min(CONV.mobilityCap,(r.range||0)*CONV.mobilityPerPt),
     armor, mr,
-    armorPen:Math.max(0,r.armorPen|0), magicPen:Math.max(0,r.magicPen|0),
+    armorPen:Math.max(0,r.armorPen|0), magicPen:Math.max(0,r.magicPen|0), arIgnore:+base.arIgnore||0, mrIgnore:+base.mrIgnore||0,
     crit:Math.min(CONV.critCap,(r.crit||0)*CONV.critPerPt + (extra.critFrac||0) + (CLASS_BASE_CRIT[base.role]||0)),
     critDmg:0.6+(r.critDmg||0)*CONV.critDmgPerPt,
-    critRes:Math.min(CONV.critResCap,(r.critRes||0)*CONV.critResPerPt+(extra.critResFrac||0)),
+    critRes:Math.min(CONV.critResCap,(r.critRes||0)*CONV.critResPerPt+(extra.critResFrac||0)+(mE?(+base.critRes0||0):0)),
     defense:Math.min(CONV.defenseCap,(r.defense||0)*CONV.defensePerPt),   /* Academy v2 (11 Oct, Phil): DEFENSE rating - 20 points = 1%, cap 60%, takes that much off an attacker's crit CHANCE ("defense = crit% reduction"); sources: glyphs, equipment, prayer, future - none give it yet */
     energyReg:(r.energy||0)*CONV.energyPer100/100 + (extra.energyRegFlat||0),
     startEnergy:Math.max(0,Math.min(60,Math.round((r.startEnergy||0)*0.35))),
@@ -260,11 +262,11 @@ function applyDamage(rnd, log, round, side, src, tgt, raw, kind, opts){
   // TYPED mitigation: armor vs phys (blockable), MR vs magic — each countered only by its own pen
   const rk=(edge==='Support')?EDGE.armorIgnore:1;   /* v1372 Sundering grace: a Support's hit reads the Tank's Armor / MR at x0.5 (client _defMulRaw rk) */
   if(kind==='phys'){
-    { const m=1-defToDR(Math.max(0,(tgt.armor||0)*rk-(src.armorPen||0)), tgt.level); dmg*=m; red*=m; }
+    { const m=1-defToDR(Math.max(0,(tgt.armor||0)*rk*(1-(src.arIgnore||0))-(src.armorPen||0)), tgt.level); dmg*=m; red*=m; }
     const blockRoll=rnd();
     if((tgt.block||0)>0 && blockRoll<(tgt.block||0)){ dmg*=0.5; red*=0.5; if(log.length<600) log.push([round,side,tgt.key,'block',src.key,0,0,kind,0]); }
   } else if(kind==='magic'){
-    { const m=1-defToDR(Math.max(0,(tgt.mr||0)*rk-(src.magicPen||0)), tgt.level); dmg*=m; red*=m; }
+    { const m=1-defToDR(Math.max(0,(tgt.mr||0)*rk*(1-(src.mrIgnore||0))-(src.magicPen||0)), tgt.level); dmg*=m; red*=m; }
     rnd();   // parity roll so phys/magic consume identical stream length
   } else { rnd(); }
   if(edge==='Assassin' && tgt.shieldPool>0) tgt.shieldPool-=Math.min(tgt.shieldPool,Math.round(dmg));   /* v1372 Silence the healer: double damage to a shield - only a blow that lands */

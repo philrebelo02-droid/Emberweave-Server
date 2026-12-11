@@ -40,12 +40,12 @@ const HERO_BASE={
   veyr:{swing:1.8,hp:310,dmg:44,apow:34,role:'Assassin',stars:3,healer:false,atkSpeed:1.2},
   zahri:{swing:1.8,hp:320,dmg:44,apow:0,role:'Bruiser',stars:3,healer:false,atkSpeed:1.05},
 
-  konwu:{swing:1.9,hp:380,dmg:34,apow:0,role:'Bruiser',stars:3,healer:false,atkSpeed:1.15},
+  konwu:{swing:1.9,hp:380,dmg:34,apow:0,role:'Bruiser',stars:3,healer:false,atkSpeed:1.15,armorPct:0.10,mrPct:0.10,critRes0:0.05},
   grosk:{swing:2.6,hp:620,dmg:18,apow:0,role:'Tank',stars:3,healer:false,atkSpeed:0.85},
-  vulmar:{swing:2,hp:175,dmg:26,apow:30,role:'Mage',stars:3,healer:false,atkSpeed:0.85},   // v484: Vulmar gets Ability Power (casters scale off AP now)
+  vulmar:{swing:2,hp:175,dmg:26,apow:30,role:'Mage',stars:3,healer:false,atkSpeed:0.85,mrIgnore:0.15},   // v484: Vulmar gets Ability Power (casters scale off AP now)
   tick:{swing:2.2,hp:360,dmg:34,apow:0,role:'Bruiser',stars:1,healer:false,atkSpeed:1.1},
   sylthaine:{swing:2,hp:150,dmg:14,apow:32,role:'Mage',stars:1,healer:false,atkSpeed:0.85},
-  aureth:{swing:1.8,hp:460,dmg:24,apow:24,role:'Bruiser',stars:3,healer:false,atkSpeed:0.9},
+  aureth:{swing:1.8,hp:460,dmg:24,apow:24,role:'Bruiser',stars:3,healer:false,atkSpeed:0.9,armorPct:0.10,mrPct:0.10,critRes0:0.05},
   bloatus:{swing:2.4,hp:540,dmg:24,apow:28,role:'Tank',stars:3,healer:false,atkSpeed:0.9},
   vireo:{swing:2,hp:220,dmg:16,apow:30,role:'Support',stars:1,healer:true,atkSpeed:0.9},
   fritz:{swing:1.8,hp:320,dmg:22,apow:30,role:'Mage',stars:2,healer:false,atkSpeed:1,armor:60,mr:90},
@@ -53,7 +53,7 @@ const HERO_BASE={
   vael:{swing:2.3,hp:400,dmg:30,apow:0,role:'Bruiser',stars:1,healer:false,atkSpeed:0.95},
   oakmir:{swing:2,hp:230,dmg:16,apow:32,role:'Support',stars:3,healer:true,atkSpeed:0.85},
   rhukk:{swing:2.4,hp:430,dmg:26,apow:0,role:'Bruiser',stars:2,healer:false,atkSpeed:0.9},
-  hurne:{swing:2.5,hp:520,dmg:32,apow:0,role:'Bruiser',stars:3,healer:false,atkSpeed:0.9},
+  hurne:{swing:2.5,hp:520,dmg:32,apow:0,role:'Bruiser',stars:3,healer:false,atkSpeed:0.9,armorPct:0.10,mrPct:0.10,critRes0:0.05},
   meridian:{swing:2,hp:200,dmg:34,apow:0,role:'Marksman',stars:3,healer:false,atkSpeed:1},
   gruel:{swing:2.6,hp:560,dmg:26,apow:0,role:'Tank',stars:1,healer:false,atkSpeed:0.85},
   astra:{swing:2,hp:180,dmg:16,apow:34,role:'Mage',stars:2,healer:false,atkSpeed:0.85},
@@ -61,7 +61,7 @@ const HERO_BASE={
   korvux:{swing:2.3,hp:430,dmg:32,apow:0,role:'Bruiser',stars:2,healer:false,atkSpeed:0.95},
   maren:{swing:2.2,hp:300,dmg:16,apow:30,role:'Mage',stars:2,healer:false,atkSpeed:0.85},
   lumi:{swing:2,hp:210,dmg:14,apow:30,role:'Support',stars:2,healer:true,atkSpeed:0.9},
-  hollow:{swing:1.7,hp:360,dmg:36,apow:0,role:'Assassin',stars:3,healer:false,atkSpeed:1.2},
+  hollow:{swing:1.7,hp:360,dmg:36,apow:0,role:'Assassin',stars:3,healer:false,atkSpeed:1.2,armorPct:0.10,mrPct:0.10,critRes0:0.05},
   rivet:{swing:1.8,hp:380,dmg:30,apow:0,role:'Bruiser',stars:3,healer:false,atkSpeed:1},
   carn:{swing:2.4,hp:410,dmg:34,apow:0,role:'Bruiser',stars:1,healer:false,atkSpeed:1.05},
   vesper:{swing:2,hp:190,dmg:16,apow:32,role:'Mage',stars:2,healer:false,atkSpeed:0.85},
@@ -89,6 +89,12 @@ const PURPLE_FURY={quorrel:0.25, carn:0.25};
    Ability Power (client KITS[key].purple.apPct / apPerLv) -> atkM x (1 + pct + perLv x passive level 1..100); tests/test_vulmar_passive_1391.js checks it against the client KITS. */
 const PURPLE_AP={vulmar:{pct:0.05, perLv:0.0005}};
 function purpleApMul(key,lv){ const a=PURPLE_AP[key]; return a ? 1+a.pct+a.perLv*Math.max(1,Math.min(100,(lv|0)||1)) : 1; }
+/* v1525 MYTHICAL EDGE (Phil 9 Dec 2026, open orders 17NOV2026 ~783-797): HIDDEN, part of each Mythical's own base stat line - no badge, tooltip,
+   patch-note line or text anywhere ("It shouldn't say it anywhere. It's just naturally in their stats as they grow" / "It's part of mythicals base stats").
+   Melee + Support Mythicals: armorPct/mrPct 0.10 = their WHOLE Armor / Magic Resist x1.10 (base, growth, gear, glyphs, stars), critRes0 0.05 = +5% Crit Resist.
+   Caster Mythicals: mrIgnore 0.15 = their hits read the target's Magic Resist at x0.85; Marksman Mythicals: arIgnore 0.15 the same on Armor (none yet).
+   The percent ignore runs before flat pen (combat-core). Card power is priced WITHOUT the edge (heroCardPower noMythEdge) so the number never shows it.
+   Same fields on the page's HERO_TYPES lines and in hero61.js BASE (both served: no comments there). tests/test_mythic_edge_1525.js */
 const HERO61=require('../hero61.js');
 HERO_BASE.hero61=Object.assign({},HERO61.BASE);
 const HERO_PROFILES=require('../hero-profiles.js');
