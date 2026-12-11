@@ -50,7 +50,9 @@ function nearSite(site,n){ const out=[], cells=[], [sx,sy]=[Math.round(site.cx),
   return out.length>=n?out:null; }
 const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
 // what a settle may change: every player (all their fields), the cities, the guilds, the receipts
-const snap=w=>({users:w.users,worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
+// a mail line's id is random (uid()) on every run, whichever way - replaced by its place in the list; everything else is compared as it is
+const unRandom=users=>Object.fromEntries(Object.entries(users).map(([id,u])=>[id,Array.isArray(u&&u.pvpMail)?{...u,pvpMail:u.pvpMail.map((m,i)=>m&&typeof m==='object'?{...m,id:'mail#'+i}:m)}:u]));
+const snap=w=>({users:unRandom(w.users),worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
 // every differing path (up to 200); the only one allowed is the admin's lastSeen: the admin signs in to call the settle route BEFORE the
 // clock is held, so that one field carries the real time of each run - test-harness noise, no player's field
 function allDiffs(a,b,p='',out=[]){ if(out.length>=200||JSON.stringify(a)===JSON.stringify(b)) return out;
