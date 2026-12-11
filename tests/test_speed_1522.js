@@ -20,7 +20,7 @@ const R = require('./helpers/split-rig.cjs');
 const SIM = require('../server/sim.js');
 const ok = R.ok;
 const N = +process.env.SPEED_N || 8, CHANGES = +process.env.SPEED_CHANGES || 1000;
-const ENV = { SPEED_AUDIT: '1', WORLD_CITIES_REFRESH_MS: '0', CITY_ROWS_CANARY: '0', RL_MUL: '1000' };   // canary off: a stale row must show in the audit, not be healed
+const ENV = { SPEED_AUDIT: '1', WORLD_CITIES_REFRESH_MS: '0', CITY_ROWS_CANARY: '0', RL_MUL: '1000', MUT_PER_MIN: '100000' };   // canary off: a stale row must show in the audit, not be healed
 const HEROES = Object.keys(SIM.HERO_BASE).filter(k => /^[a-z][a-z0-9_]*$/.test(k));
 const ACAD = ['academy', 'atk', 'hp', 'ap', 'heal', 'armor', 'mr', 'crit', 'critres'];
 const ROSTER = [['cmdlevel', () => 20 + rnd(100)], ['herolevel', () => 1 + rnd(100)], ['stars', () => 1 + rnd(5)], ['gear'], ['temper', () => rnd(30)],
@@ -82,8 +82,11 @@ async function main() {
     await S.kill(); await S.start(B.adminId, ENV);
     const ad = await audit();
     ok(ad.rowBad === 0 && ad.pwBad === 0 && ad.speed.rowsSkipped === 0 && ad.speed.rowsBuilt === ad.rows, '(d) after a restart every row is built (' + ad.rows + ') - 0 differences');
-    const a2 = await audit(), a3 = await audit();
-    ok(a3.speed.rowsSkipped >= 2 * ad.rows - 2 && a3.rowBad === 0 && a3.pwBad === 0, '(e) nothing changed: the next two passes rebuilt ' + (a3.speed.rowsBuilt - ad.speed.rowsBuilt) + ' of ' + (2 * ad.rows) + ' rows; cards from the stamp cache ' + a3.speed.powerHit + ', computed ' + a3.speed.powerMiss);
+    // (e) walls planted above regrow (a burning wall rebuilds its row every pass): mend them, then two passes with nothing changed
+    const tw = Date.now(); for (const p of B.players) await audit(0, { id: p.id, wallDur: { pct: 100, t: tw } });
+    const a1 = await audit(), a2 = await audit(), a3 = await audit();
+    const rebuilt = (a3.speed.rowsBuilt - a1.speed.rowsBuilt), marks = a3.speed.marks - a1.speed.marks, epochs = a3.speed.epochs - a1.speed.epochs;
+    ok(rebuilt === 0 && a2.rowBad + a3.rowBad + a2.pwBad + a3.pwBad === 0 && a3.speed.powerHit > a1.speed.powerHit, '(e) nothing changed: the next two passes rebuilt ' + rebuilt + ' of ' + (2 * a1.rows) + ' rows (marks ' + marks + ', epochs ' + epochs + '); cards from the stamp cache ' + (a3.speed.powerHit - a1.speed.powerHit) + ', computed ' + (a3.speed.powerMiss - a1.speed.powerMiss));
     const st = await B.stat();
     ok(st.speed && st.speed.powerStamp === true && st.speed.cityRowsDirty === true && st.speed.marks > 0, '(e) save-stats speed: ' + JSON.stringify(Object.assign({}, st.speed, { canaryLast: undefined })));
   } finally { await S.kill(); }

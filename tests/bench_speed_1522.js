@@ -2,19 +2,19 @@
 // v1522 bench (not in run_all - a measurement): api() time before/after the card-power stamp + castle rows by change.
 // A real server, 6 signed-in players with a built-up roster (heroes unlocked, gear, glyphs, Temple, Academy, stars) cloned to
 // BENCH_USERS castles (default 2,000 - the test 1e world size). For BENCH_S seconds the 6 players poll the World Map (/api/world/cities,
-// every call a row pass: WORLD_CITIES_REFRESH_MS=0) and the arena list, one of them upgrades a skill each round (a real change that must
+// a row pass at most every 16 s - BENCH_REFRESH_MS, past the v1521 15 s card cache as live (20 s) is) and the arena list, one of them upgrades a skill each round (a real change that must
 // rebuild its row), and the power ranking is built once at the end. Reported: request time (median / p95 / max) per route, the row pass
 // (ms per pass, rows rebuilt), the card cache. Run twice: v1522 (default) and DB_POWER_STAMP=0 CITY_ROWS_DIRTY=0 (the v1521 code).
 // Starts servers: run on the cluster (cluster_suite --only bench_speed_1522).
 const R = require('./helpers/split-rig.cjs');
 const WS = require('../server/world-store.js');
 const LOC = require('../server/world-location.js');
-const USERS = +process.env.BENCH_USERS || 2000, SECS = +process.env.BENCH_S || 40;
+const USERS = +process.env.BENCH_USERS || 2000, SECS = +process.env.BENCH_S || 75, REFRESH = process.env.BENCH_REFRESH_MS || '16000';   // > the v1521 15 s card TTL, as live (20 s)
 const HEROES = ['vael', 'sylthaine', 'vireo', 'yenna', 'calypsa', 'sorrel', 'brannus', 'askel', 'tharl', 'kharos'];
 
 function q(a, p) { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; }
 async function run(tag, env) {
-  env = Object.assign({ WORLD_CITIES_REFRESH_MS: '0', RL_MUL: '100' }, env);
+  env = Object.assign({ WORLD_CITIES_REFRESH_MS: REFRESH, RL_MUL: '100', MUT_PER_MIN: '100000' }, env);
   const S = await R.server({ env });
   try {
     const B = await R.boot(S, tag, 6, { heroes: HEROES });
@@ -31,7 +31,11 @@ async function run(tag, env) {
       if (i % 7 === 0) u.wallDur = { pct: 60 + (i % 30), t: Date.now() };   // some walls still regrowing
       w.users[id] = u; }
     WS.writeWorld(S.db, w);
-    await S.start(B.adminId, env);
+    const tb = Date.now(); try { await S.start(B.adminId, env); } catch (e) {   // 2,000 accounts can take longer than the rig's 30 s to load
+      if (!S.child || S.child.exitCode !== null) throw e; let up = false;
+      for (let i = 0; i < 600 && !up; i++) { try { up = (await fetch(S.base + '/health')).ok; } catch (_) {} if (!up) await R.sleep(200); }
+      if (!up) throw e; }
+    console.log('  boot with ' + Object.keys(w.users).length + ' accounts: ' + ((Date.now() - tb) / 1000).toFixed(1) + ' s');
     const tiles = p => { const c = Math.max(0, Math.min(9, Math.floor(p.loc.x / 10))), r = Math.max(0, Math.min(9, Math.floor(p.loc.y / 10))); return c + '_' + r; };
     const T = { cities: [], arena: [], skill: [] }; let rid = 0;
     const timed = async (k, m, route, body, p) => { const t0 = performance.now(); const r = await S.req(m, route, body, p.token, p.ip); T[k].push(performance.now() - t0); return r; };
