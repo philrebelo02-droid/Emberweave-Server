@@ -50,8 +50,13 @@ function nearSite(site,n){ const out=[], cells=[], [sx,sy]=[Math.round(site.cx),
   return out.length>=n?out:null; }
 const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
 // what a settle may change: every player (all their fields), the cities, the guilds, the receipts
-const snap=w=>({users:Object.fromEntries(Object.entries(w.users).filter(([id])=>id!==adminId)),   // the admin only calls the settle route (its sign-in time is real)
-  worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
+const snap=w=>({users:w.users,worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
+// every differing path (up to 200); the only one allowed is the admin's lastSeen: the admin signs in to call the settle route BEFORE the
+// clock is held, so that one field carries the real time of each run - test-harness noise, no player's field
+function allDiffs(a,b,p='',out=[]){ if(out.length>=200||JSON.stringify(a)===JSON.stringify(b)) return out;
+  if(a&&b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)){ for(const k of new Set([...Object.keys(a),...Object.keys(b)])) allDiffs(a[k],b[k],p+'.'+k,out); return out; }
+  out.push(p+': '+JSON.stringify(a).slice(0,120)+' vs '+JSON.stringify(b).slice(0,120)); return out; }
+const harness=d=>d.startsWith('.users.'+adminId+'.lastSeen:');
 function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return null;
   if(a&&b&&typeof a==='object'&&typeof b==='object'){ for(const k of new Set([...Object.keys(a),...Object.keys(b)])){ const d=firstDiff(a[k],b[k],p+'.'+k); if(d) return d; } }
   return p+': '+JSON.stringify(a).slice(0,160)+' vs '+JSON.stringify(b).slice(0,160); }
@@ -103,8 +108,8 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   const won=om.filter(m=>m.receipt.won).length, fought=om.reduce((n,m)=>n+(m.receipt.fights|0),0), stationed=om.filter(m=>m.receipt.garrisoned).length, seized=om.filter(m=>m.receipt.seized).length;
   console.log('      outcomes: '+won+' won, '+seized+' seized, '+stationed+' stationed, '+fought+' fights; old '+old.r.ms+' ms ('+old.r.saves.batches+' saves), new '+now.r.ms+' ms ('+now.r.saves.batches+' saves)');
   ok(seized>=1&&won<12&&fought>=16,'the line mixes outcomes (a city taken, lost fights, armies stationed or turned away)',{won,seized,stationed,fought});
-  const d1=firstDiff(snap(old.w),snap(now.w));
-  ok(!d1,'(a) every player, both cities, the guilds and every receipt are byte-identical to the old way',d1);
+  const D1=allDiffs(snap(old.w),snap(now.w)); console.log('      differing fields, new vs old: '+(D1.length?D1.join(' | '):'none'));
+  ok(D1.every(harness),'(a) every player (the admin too, but for its sign-in time), both cities, the guilds and every receipt are byte-identical to the old way',D1.filter(d=>!harness(d)));
   // ---------- (b) back to back, fights fetched ahead ----------
   ok(now.r.stats.pipe&&now.r.stats.spec&&now.r.stats.settled===24,'(b) new way on: 24 settled',now.r.stats);
   ok(now.r.saves.batches<old.r.saves.batches,'(b) the sieges shared group saves: '+now.r.saves.batches+' vs '+old.r.saves.batches+' the old way',[now.r.saves,old.r.saves]);
@@ -113,8 +118,8 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   // ---------- (c) a save failing in the middle ----------
   const bad=await settle({},{failSaves:1});
   ok(bad.r.saves.failed>=1&&bad.r.stats.saveFailed>=1,'(c) a group save failed in the middle: '+bad.r.stats.saveFailed+' sieges undone and settled again',[bad.r.saves,bad.r.stats]);
-  const d2=firstDiff(snap(old.w),snap(bad.w));
-  ok(!d2,'(c) after the failed save the world is still byte-identical to the old way',d2);
+  const D2=allDiffs(snap(old.w),snap(bad.w)); console.log('      differing fields, failed-save run vs old: '+(D2.length?D2.join(' | '):'none'));
+  ok(D2.every(harness),'(c) after the failed save the world is still byte-identical to the old way',D2.filter(d=>!harness(d)));
   // ---------- (d) players read their results while the line settles (clock running) ----------
   fs.writeFileSync(db,W0); for(const f of fs.readdirSync(temp)) if(f!=='world.json') fs.rmSync(path.join(temp,f),{recursive:true,force:true});
   ENV={DB_STORE:'split'}; await start(adminId);
