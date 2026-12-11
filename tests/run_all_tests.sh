@@ -259,6 +259,8 @@ note "test_backup_child_1490.js (v1490: the hourly backup is written by a child 
 node tests/test_backup_child_1490.js || FAILED=1
 note "test_save_fast_1516.js (v1516: at 2,000 players a save stringifies only the players it names on the main thread, the io worker makes the patch; presence and pruned receipts stringify nobody; a save naming no players is a scan in <100 ms steps that writes only what changed; a full save runs in steps too; a player deleted before its first write since boot leaves the disk; saves asked during a scan land after it; backups paced, older ones gzipped with their mtime, recover reads .gz; control 6a4566862: the id-less save is one long step)"
 node tests/test_save_fast_1516.js || FAILED=1
+note "test_save_declared_1519.js (v1519: campaign start and every durable idem action declare no shared piece - their saves stop stringifying the whole shared world; verifier finds nothing undeclared; rewards and receipts on disk after a hard kill; DB_STORE_DECLARED=0 compares every piece again)"
+node tests/test_save_declared_1519.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
 node tests/test_group_commit_1490.js || FAILED=1
 note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io worker runs a checkpoint step at most every 100 ms - saves first; checkpoints still finish; slow steps in save-stats)"

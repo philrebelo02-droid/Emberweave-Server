@@ -252,7 +252,20 @@ var _pendingCore=false;   // a writeDB([...]) is waiting: even writeDB([]) - a c
    route never has to declare a piece to be saved correctly: declaring only skips the compare. DB_STORE_VERIFY=1 counts pieces
    changed outside a declared save (save-stats store.undeclaredPieces). */
 var _pendingPieces=new Set(), _pendingPiecesAll=false;
-function _notePieces(pieces){ if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _pendingPieces.add(k); } else _pendingPiecesAll=true; }
+/* v1519 NO SHARED PIECES (World Tree 24 h test, 2,000 players, 10 Dec: comparing every undeclared shared piece - ~1.6 MB stringified -
+   on each save was 12.7% of the game thread; nearly every save had one change that named no pieces). _NOP() = "this change touched
+   only its players (and flagged pieces, which mark themselves with _dp/_dpk)". Used where the code says so: every durable idem
+   action (its rollback restores only the account, the Vault climb and the flagged review stores - by that rule it changes nothing
+   else shared) and campaign start. DB_STORE_DECLARED=0: off (those saves compare every piece again, as v1516).
+   A wrong declaration is still caught: every sweep slice compares every undeclared piece, DB_STORE_VERIFY counts it.
+   save-stats store.piecesAllBy = sampled code sites whose saves still compare every piece (the next ones to declare). */
+const _DECLARED=process.env.DB_STORE_DECLARED!=='0', _NOP=()=>_DECLARED?[]:undefined;
+const PIECES_ALL_BY=new Map(); let _piecesAllN=0;
+function _piecesAllSite(){ if(((++_piecesAllN)&63)!==0) return;   // 1 in 64
+  const line=String(new Error().stack||'').split('\n').slice(2).find(l=>!/_notePieces|_joinBatch|writeDB|_piecesAllSite|_holdReply/.test(l))||'?';
+  const m=line.match(/\(([^)]*)\)/), k=(m?m[1]:line.trim()).replace(/^.*[\/]/,'').slice(0,80);
+  if(PIECES_ALL_BY.size<200||PIECES_ALL_BY.has(k)) PIECES_ALL_BY.set(k,(PIECES_ALL_BY.get(k)||0)+64); }
+function _notePieces(pieces){ if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _pendingPieces.add(k); } else { _pendingPiecesAll=true; _piecesAllSite(); } }
 function _piecesArg(extra){ if(_pendingPiecesAll||(extra&&extra.all)) return null; const s=new Set(_pendingPieces); if(extra&&extra.set) for(const k of extra.set) s.add(k); return s; }
 function _clearPieces(){ if(typeof _pendingPieces!=='undefined'){ _pendingPieces.clear(); _pendingPiecesAll=false; } }
 function _saveIdsFor(ids){ if(Array.isArray(ids)) return ids;
@@ -334,7 +347,7 @@ function _joinBatch(undo, ids, pieces){   // v1037: ids = the players this actio
   if(!_batchOpen){ let resolve; const promise=new Promise(r=>{ resolve=r; }); _batchOpen={ promise, resolve, undos:[], actions:0, all:false, ids:new Set(), pieces:new Set(), piecesAll:false }; }
   if(undo) _batchOpen.undos.push(undo);
   if(Array.isArray(ids)){ for(const id of ids) if(typeof id==='string'&&id) _batchOpen.ids.add(id); } else { _batchOpen.all=true; if(FULL_TRACE) _traceFull(); }
-  if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _batchOpen.pieces.add(k); } else _batchOpen.piecesAll=true;
+  if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _batchOpen.pieces.add(k); } else { _batchOpen.piecesAll=true; _piecesAllSite(); }
   _batchOpen.actions++;
   // SAVE GAP: after a save that took X ms the next one waits until X ms have passed, collecting every change meanwhile - under
   // load saving holds at most about half the thread (the war load test saved back to back otherwise); idle, nothing waits.
@@ -2646,7 +2659,7 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
   DB.idem[key]=receiptMake(key,now,resp); typeof _rkn==='function'&&_rkn(key);
   if(opts&&opts.retryFailed&&resp&&resp.ok===false){ delete DB.idem[key]; return resp; }
   if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; undo on failure
-    _holdReply(_joinBatch(()=>{ console.error('Durable idem save failed - account rolled back'); rollback(); if(DB.idem) delete DB.idem[key]; }, [du.id, key.slice(0,Math.max(0,key.indexOf(':')))]), 'Save failed. Retry the same request.');
+    _holdReply(_joinBatch(()=>{ console.error('Durable idem save failed - account rolled back'); rollback(); if(DB.idem) delete DB.idem[key]; }, [du.id, key.slice(0,Math.max(0,key.indexOf(':')))], _NOP()), 'Save failed. Retry the same request.');   // v1519: no shared piece (see _NOP)
     return resp; }
   try{ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; } saveDB(DB); }
   catch(e){ console.error('Durable idem save failed - account rolled back:', e.message); rollback(); delete DB.idem[key];
@@ -9287,7 +9300,7 @@ async function api(req,res,url){
     const v=HERO_USAGE.view(heroUsageSources(),nyDayKey(),days,group);
     v.authority=!ACCOUNT_AUTHORITY; return send(res,200,Object.assign({ok:true},v)); }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -12229,7 +12242,7 @@ async function api(req,res,url){
       engine:(host&&host.buildVersion)||null, startedAt:Date.now(), reqId, stamPaid:cost };   // v1124: the stub that is saved
     _CAMP_REC.set(prog.att.id,{ id:prog.att.id, startedAt:prog.att.startedAt, teamSnapshot:snaps, specs, snaps:fightSnaps, seed, stream:null, clock:null });   // the recording, in memory
     ledTx(me,mode+':start:'+st.id,{stamina:-cost});
-    writeDB([me.id]);
+    writeDB([me.id],_NOP());   // v1519: the player only (the recording stays in memory)
     return send(res,200,{ ok:true, attemptId:prog.att.id, mode, stage:st, seed, snaps:fightSnaps,
       engine:prog.att.engine, stamina:{v:led.stam.v,max:ledStamMax(led)} }); }
   if(p==='/api/campaign/resolve' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); _saveScope(me.id);   /* v1124: per-player save - this route changes only its own player (+ the shared world the manifest always writes) */
@@ -14807,7 +14820,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
