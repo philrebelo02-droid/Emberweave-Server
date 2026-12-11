@@ -25,18 +25,32 @@ const wt = require('worker_threads');
 const SAFE = require('./world-safety.js');   // v1183: durable saves (flushBatch / fsyncDir)
 /* v1519: this thread's heap, sent with every answer (save-stats store.io.workerHeap). v1521: + afterGc = the heap right after the last
    full collection (the real low point; 'used' also counts garbage not collected yet), and its lowest / highest since boot */
-const gcSeen = { last: null, min: null, max: null, n: 0 };
+const gcSeen = { last: null, min: null, max: null, n: 0, ms: 0, all: 0 };   // v1522: ms / all = time and count of every collection (any kind)
 if (!wt.isMainThread) { try { const { PerformanceObserver, constants } = require('perf_hooks');
-  new PerformanceObserver(list => { for (const e of list.getEntries()) { const k = e.detail ? e.detail.kind : e.kind; if (k !== constants.NODE_PERFORMANCE_GC_MAJOR) continue;
+  new PerformanceObserver(list => { for (const e of list.getEntries()) { const k = e.detail ? e.detail.kind : e.kind; gcSeen.ms += e.duration || 0; gcSeen.all++; if (k !== constants.NODE_PERFORMANCE_GC_MAJOR) continue;
     const u = require('v8').getHeapStatistics().used_heap_size; gcSeen.last = u; gcSeen.n++; if (gcSeen.min === null || u < gcSeen.min) gcSeen.min = u; if (gcSeen.max === null || u > gcSeen.max) gcSeen.max = u; } }).observe({ entryTypes: ['gc'] }); } catch (e) {} }
 const wheap = () => { try { const h = require('v8').getHeapStatistics(); return { used: h.used_heap_size, total: h.total_heap_size, afterGc: gcSeen.last, afterGcMin: gcSeen.min, afterGcMax: gcSeen.max, majorGcs: gcSeen.n }; } catch (e) { return null; } };
 
 /* one job: ops run in order; on failure every file the job created is removed */
+/* v1522 JOB TIMING (test 1e siege 08:02: one io job took ~7 s and every saving route waited; not a checkpoint step): each op's time by kind
+   (journal op j:<kind>, or the file op w / a / r / flush / u / ...) is added up in ctx.opMs - the pump turns it into a per-job breakdown */
+const opKind = op => op.j !== undefined ? 'j:' + op.j : op.w !== undefined ? 'w' : op.a !== undefined ? 'a' : op.r !== undefined ? 'r' : op.flush !== undefined ? 'flush' : op.fsyncDir !== undefined ? 'fsyncDir' : op.u !== undefined ? 'u' : op.sweep !== undefined ? 'sweep' : op.link !== undefined ? 'link' : 'mk';
 function runOps(ops, ctx) {
   const created = [];
   try {
     for (const op of ops) {
-      if (op.j !== undefined) { runJournal(op, ctx); continue; }   // v1128: the journal layout's engine (server/store-journal.js)
+      const _t = ctx && ctx.opMs ? performance.now() : 0;
+      try { runOp(op, ctx, created); } finally { if (_t) { const k = opKind(op); ctx.opMs[k] = (ctx.opMs[k] || 0) + (performance.now() - _t); } }
+    }
+    return null;
+  } catch (e) {
+    for (const f of created) { try { fs.unlinkSync(f); } catch (e2) {} }
+    return e;
+  }
+}
+function runOp(op, ctx, created) {
+    {
+      if (op.j !== undefined) { runJournal(op, ctx); return; }   // v1128: the journal layout's engine (server/store-journal.js)
       if (op.w !== undefined) { fs.writeFileSync(op.w, op.s); created.push(op.w); }
       else if (op.a !== undefined) fs.appendFileSync(op.a, op.s);
       else if (op.r !== undefined) { if (global.__ewStoreReplaced && global.__ewStoreReplaced()) { const e = Error('world store: this io worker was replaced - not committing'); e.code = 'EREPLACED'; throw e; }
@@ -54,16 +68,11 @@ function runOps(ops, ctx) {
         for (const f of files) if (rx.test(f) && !keep.has(f)) { try { fs.unlinkSync(path.join(op.sweep, f)); } catch (e) {} }
       }
     }
-    return null;
-  } catch (e) {
-    for (const f of created) { try { fs.unlinkSync(f); } catch (e2) {} }
-    return e;
-  }
 }
 
 /* journal ops: {j:'init', m, cfg} | {j:'rec', units, pieces, core} | {j:'full', shards, pieces, core}. ctx.engine is this thread's engine. */
 function runJournal(op, ctx) {
-  if (op.j === 'init') { ctx.engine = require('./store-journal.js').createEngine(Object.assign({}, op.cfg, { shardOf: id => require('./store-journal.js').shardOfN(id, op.cfg.shards) })); ctx.engine.init(op.m); return; }
+  if (op.j === 'init') { ctx.engine = require('./store-journal.js').createEngine(Object.assign({}, op.cfg, { shardOf: id => require('./store-journal.js').shardOfN(id, op.cfg.shards) })); ctx.engine.init(op.m); if (ctx.onEngine) ctx.onEngine(ctx.engine); return; }
   if (!ctx.engine) { const e = Error('world store: journal engine not started'); e.code = 'EJOURNAL'; throw e; }
   if (op.j === 'rec') ctx.engine.record(op.units, op.receipts, op.pieces, op.core);
   else if (op.j === 'full') ctx.engine.full(op.shards, op.pieces, op.core, op.sweep);
@@ -82,14 +91,53 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
   /* v1185: the main thread replaced this worker (no answer for 5 minutes, e.g. stuck in a flush on a hung disk) and carries on with a
      full save of its own: a world-file swap this worker had in hand must not land after it - checked right before every swap */
   global.__ewStoreReplaced = () => ctl.length > 2 && Atomics.load(ctl, 2) === 1;
-  const queue = []; let lazy = [], scheduled = false, poisonedUpTo = -1; const ctx = { engine: null, sync: false };
+  const queue = []; let lazy = [], scheduled = false, poisonedUpTo = -1; const ctx = { engine: null, sync: false, opMs: {} };
+  /* v1522 JOB TIMING: per group of jobs, where its time went - ops by kind (ctx.opMs), inside a journal append the line build / append /
+     fsync (engine stats.lineMs) and the save diff (diffMs), garbage collection on this thread (any kind), the time it queued here first.
+     A group of 200 ms or more (or queued 200 ms or more) is kept (journal.jobSlow, the last 8), the slowest ever (journal.jobMax) and the
+     longest queued (journal.jobWaitMax) - save-stats store.io.journal. */
+  const jtSnap = () => { const S = ctx.engine && ctx.engine.stats; return { op: Object.assign({}, ctx.opMs), line: S && S.lineMs ? Object.assign({}, S.lineMs) : null, diff: S ? S.diffMs || 0 : 0, gc: gcSeen.ms, gcN: gcSeen.all }; };
+  const r1 = x => Math.round(x * 10) / 10;
+  function jtNote(t0, a, group) { const S = ctx.engine && ctx.engine.stats; if (!S || !S.jobSlow) return; const ms = Date.now() - t0;
+    const wait = group[0].sentAt ? t0 - group[0].sentAt : 0;
+    if (ms < 200 && wait < 200 && S.jobMax && ms <= S.jobMax.ms && S.jobWaitMax && wait <= S.jobWaitMax.wait) return;
+    const b = jtSnap(), ops = {}; for (const k of Object.keys(b.op)) { const d = b.op[k] - (a.op[k] || 0); if (d >= 1) ops[k] = r1(d); }
+    const e = { at: t0, ms, group: group.length, wait: group[0].sentAt ? t0 - group[0].sentAt : null, recv: group[0].recvAt && group[0].sentAt ? group[0].recvAt - group[0].sentAt : null, ops, diff: r1(b.diff - a.diff), gc: r1(b.gc - a.gc), gcs: b.gcN - a.gcN,
+      units: group.reduce((n, j) => n + j.ops.reduce((m, op) => m + (op.units ? op.units.length : 0), 0), 0) };
+    if (b.line && a.line) { e.build = r1(b.line.build - a.line.build); e.write = r1(b.line.write - a.line.write); e.sync = r1(b.line.sync - a.line.sync); }
+    if (ms >= 200 || wait >= 200) { S.jobSlow.push(e); if (S.jobSlow.length > 8) S.jobSlow.shift(); }
+    if (!S.jobMax || ms > S.jobMax.ms) S.jobMax = e;
+    if (!S.jobWaitMax || wait > S.jobWaitMax.wait) S.jobWaitMax = e; }
+  /* v1522: checkpoint shards / pieces run on their own thread (server/store-ckpt.js) - a save never waits behind one. DB_CKPT_OFFLOAD=0 = off
+     (every step on this thread, as v1521). If that thread dies, the step in hand fails (the checkpoint is retried) and steps run here again. */
+  if (process.env.DB_CKPT_OFFLOAD !== '0') ctx.onEngine = engine => {
+    let helper = null, seq = 0; const waiting = new Map();
+    const lost = e => { helper = null; ctx.offloaded = false; engine.setOffload(null); for (const cb of waiting.values()) { try { cb({ message: 'checkpoint thread lost: ' + (e && e.message), code: 'ECKPT' }); } catch (e2) {} } waiting.clear(); kick(); };
+    const start = () => { try { const w = new wt.Worker(path.join(__dirname, 'store-ckpt.js'), { workerData: { __storeCkpt: true } });
+        w.on('message', m => { const cb = waiting.get(m.id); waiting.delete(m.id); if (cb) { try { cb(m.err, m); } catch (e) { console.error('world store checkpoint: ' + e.message); } } kick(); });
+        w.on('error', lost); w.on('exit', c => { if (helper === w) lost(Error('exit ' + c)); }); if (w.unref) w.unref(); return w; } catch (e) { return null; } };
+    helper = start(); if (!helper) return; ctx.offloaded = true;
+    engine.setOffload((job, cb) => { if (!helper) throw Error('checkpoint thread lost'); const id = ++seq; waiting.set(id, cb); helper.postMessage({ id, job }); });
+  };
   let lastStepAt = 0; const CKPT_STEP_GAP_MS = Math.max(0, +process.env.DB_CKPT_STEP_GAP_MS || 100);
+  /* v1522: with the checkpoint thread a step on this thread only hands a shard over (or commits), so it is not held back by the gap -
+     the gap paced steps that ran here, between saves (DB_CKPT_OFFLOAD=0 = paced as before) */
+  const gapOk = () => !!ctx.offloaded || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS;
   const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { lastStepAt = Date.now(); try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
   const LAZY_BATCH = 64;
   let lastJobAt = 0, lastSeedAt = 0, seedTimer = null; const SEED_QUIET_MS = Math.max(0, +(process.env.DB_STORE_SEED_QUIET_MS || 50)), SEED_EVERY_MS = Math.max(10, +process.env.DB_STORE_SEED_EVERY_MS || 250);
+  let drainHeldAt = 0; const DRAIN_HOLD_MS = 120000;
   const kick = () => { if (!scheduled) { scheduled = true; setImmediate(pump); } };
   function pump() {
     scheduled = false; let did = false;
+    /* v1522: flush() (tests, exit) answers only once a running checkpoint has committed and its superseded files are gone - a reader right
+       after flush() must never meet a checkpoint swapping the shards under it (an old manifest naming a base file just removed). The
+       checkpoint thread made this window wider; it was always there. Held at most DRAIN_HOLD_MS. */
+    if (queue.length && queue[0].drain && ctx.engine && !ctx.sync && ctx.engine.busy) {
+      if (!drainHeldAt) drainHeldAt = Date.now();
+      if (Date.now() - drainHeldAt < DRAIN_HOLD_MS) { ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); if (!ctx.engine.waiting) kick(); return; }
+    }
+    if (queue.length && queue[0].drain) { drainHeldAt = 0; if (ctx.engine && ctx.engine.unlinkSome) Atomics.add(ctl, 1, ctx.engine.unlinkSome(1 << 30)); }
     while (queue.length) { did = true;
       /* v1490 GROUP COMMIT (server/store-journal.js syncNow): the journal-only saves already waiting are appended together and made
          durable by ONE fsync before any of them is answered (each used to pay its own fsync - 2-2.5 s queues on a busy shared SSD) */
@@ -97,7 +145,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       lastJobAt = Date.now();
       const group = [queue.shift()];
       if (recOnly(group[0])) while (queue.length && group.length < 256 && recOnly(queue[0])) group.push(queue.shift());
-      const multi = group.length > 1, res = [], t0 = Date.now();
+      const multi = group.length > 1, res = [], t0 = Date.now(), jt0 = jtSnap();
       if (multi) ctx.engine.deferSync(true);
       try {
         for (const j of group) { let err = null;
@@ -107,6 +155,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       } finally { if (multi) ctx.engine.deferSync(false); }
       if (multi) { try { ctx.engine.syncNow(); } catch (e) {   // not durable: every save of the group fails (the store is broken - the next save is full)
         for (const r of res) { if (!r.err) r.err = { message: e.message, code: e.code || 'EIO' }; if (r.j.epoch > poisonedUpTo) poisonedUpTo = r.j.epoch; } } }
+      try { jtNote(t0, jt0, group); } catch (e) {}
       for (const { j, err } of res) {
         if (!err && j.lazy) for (const f of j.lazy) lazy.push(f);
         if (j.drain && lazy.length) { for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; }   // flush(): superseded files too
@@ -116,10 +165,10 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       /* v1490 SAVES FIRST (S1 copy soak 4 Dec 2026, 2,000 players, quiet disk: a step after every save halved this worker's save rate while
          a checkpoint ran - ~500 shard steps of ~20 ms - and campaign start/resolve waited 1.5-5 s every ~4 min). After saves, a step runs
          only if none ran in the last CKPT_STEP_GAP_MS (a checkpoint still ends while saves never stop); with no save waiting, it steps freely. */
-      if (Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep();
+      if (gapOk()) ckptStep();
     }
-    if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
-    else if (ctx.engine && ctx.engine.seeding && !queue.length) {   // v1516: signatures of the players on disk, one short slice (DB_STORE_SEED_STEP_MS) at a time:
+    if (ctx.engine && ((ctx.engine.busy && !ctx.engine.waiting) || ctx.engine.lazyCount)) { if (!did || gapOk()) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }   // v1522: while the checkpoint thread works, its answer wakes this loop
+    else if (ctx.engine && ctx.engine.seeding && !queue.length && !ctx.engine.busy) {   // v1516: signatures of the players on disk, one short slice (DB_STORE_SEED_STEP_MS) at a time:
       const now = Date.now(), wait = Math.min(SEED_QUIET_MS - (now - lastJobAt), SEED_EVERY_MS - (now - lastSeedAt));   // once no save came for SEED_QUIET_MS, or at least every SEED_EVERY_MS under a steady stream
       if (wait <= 0) { lastSeedAt = now; try { ctx.engine.seedStep(); } catch (e) {} kick(); }
       else if (!seedTimer) { seedTimer = setTimeout(() => { seedTimer = null; kick(); }, wait + 1); if (seedTimer.unref) seedTimer.unref(); } }
@@ -130,7 +179,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       kick();
     }
   }
-  port.on('message', m => { if (m && m.job) { queue.push(m.job); kick(); } });
+  port.on('message', m => { if (m && m.job) { m.job.recvAt = Date.now(); queue.push(m.job); kick(); } });
 } else {
   module.exports = { create, runOps };
 }
@@ -188,7 +237,7 @@ function create(opts) {
   function post(ops, lazy, rec, drain) {
     const s = ++seq; rec.epoch = epoch; waiting.set(s, rec); stats.jobs++;
     stats.inFlight = waiting.size; if (waiting.size > stats.maxInFlight) stats.maxInFlight = waiting.size;
-    port.postMessage({ job: { seq: s, epoch, ops, lazy: lazy || null, drain: !!drain } });
+    port.postMessage({ job: { seq: s, epoch, ops, lazy: lazy || null, drain: !!drain, sentAt: Date.now() } });
     return s;
   }
   // resolves when the job's last op is done; rejects with the job's (or an earlier job's) failure

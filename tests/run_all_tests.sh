@@ -265,10 +265,14 @@ note "test_store_memory_1519.js (v1519: under non-stop saves the io worker heap 
 node tests/test_store_memory_1519.js || FAILED=1
 note "test_timer_saves_1521.js (v1521: the City Wall grace timer settles castles through the group save - no whole-world save on the game thread, nothing waits on the io worker; on disk after a hard kill; DB_TIMER_BATCH=0 control saves the whole world each time)"
 node tests/test_timer_saves_1521.js || FAILED=1
+note "test_speed_1522.js (v1522: card power by stamp + castle rows rebuilt only on change - every cached row and card byte-identical to a fresh build after 1,000 random route changes, at shield/title/boost/wall time crossings and after a restart; off switches DB_POWER_STAMP=0 CITY_ROWS_DIRTY=0)"
+node tests/test_speed_1522.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
 node tests/test_group_commit_1490.js || FAILED=1
 note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io worker runs a checkpoint step at most every 100 ms - saves first; checkpoints still finish; slow steps in save-stats)"
 node tests/test_ckpt_saves_first_1490.js || FAILED=1
+note "test_ckpt_offload_1522.js (v1522: checkpoint shards and pieces run on their own thread - saves never wait behind a slow step (max < 400 ms against 400 ms steps; DB_CKPT_OFFLOAD=0 control waits); the same world on disk; the same file bytes as the io worker step)"
+node tests/test_ckpt_offload_1522.js || FAILED=1
 note "test_world_store_1037.js (v1037: per-player storage - partial saves, all-or-nothing commits, hard-kill survival, split <-> one-file conversion; one-file control)"
 node tests/test_world_store_1037.js || FAILED=1
 note "test_world_load_guard_1183.js (v1183: a world that will not load never becomes an empty world; durable saves; pinned backup; push guard; recover tool; live-code control fails)"

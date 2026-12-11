@@ -243,6 +243,7 @@ var _worldSettlementPlanning=null;
 function worldPlanningDB(){return _worldSettlementPlanning?.db||DB;}
 function saveDB(snapshot,suffix='.tmp'){
   // The sole local whole-snapshot writer. Callers own boot checks/error policy/PG.
+  if(typeof _allChanged==='function') _allChanged();   // v1522: a whole-world save - every player counts as changed
   if(typeof suffix!=='string'||!/^\.[a-z0-9.-]+\.tmp$/.test(suffix)&&suffix!=='.tmp')throw Error('Invalid DB temporary suffix');   // '.group.tmp' (v1036) matches
   if(typeof _DB_LOAD_FAILED!=='undefined'&&_DB_LOAD_FAILED) throw Error('the world did not load - refusing to save over it');   // v1183: belt and braces for the load guard
   try{ _saveDBWrite(snapshot,suffix); }catch(e){ _saveFailedRetry(); throw e; }   /* v1372 SAVE LOST: see _saveFailedRetry */
@@ -304,7 +305,7 @@ function _saveScope(...ids){ const c=(typeof _reqCtx!=='undefined')?_reqCtx.getS
 /* v1185 DB_STORE_TRACE_FULL=1: count who asks for a FULL save (an id-less writeDB() or an id-less group save - a whole new base in the journal layout, one syncfs) by the first caller outside the save code; /internal/save-stats fullCallers. Off by default (a stack per id-less call). */
 const FULL_TRACE=process.env.DB_STORE_TRACE_FULL==='1', FULL_CALLERS=Object.create(null);
 function _traceFull(){ const st=String(new Error().stack||'').split('\n').slice(3).map(s=>s.trim()).find(s=>!/writeDB|_traceFull|saveSoon|writeDBNow|_joinBatch|durableCommit|_holdReply|ledTx|creditGold|spendGems|creditGems|spendGold/.test(s))||'?'; const k=st.replace(/^at /,'').replace(/\(.*[\\/]/,'(').slice(0,120); FULL_CALLERS[k]=(FULL_CALLERS[k]|0)+1; }
-function writeDB(ids,pieces){ if(_worldSettlementPlanning||_durableIdemActive)return; if(PG_BOOT_PENDING){ _bootDirty=true; return; }   // v327: see bootFinish()
+function writeDB(ids,pieces){ if(typeof _speedMark==='function') _speedMark(ids,!!(_worldSettlementPlanning||_durableIdemActive)); if(_worldSettlementPlanning||_durableIdemActive)return; if(PG_BOOT_PENDING){ _bootDirty=true; return; }   // v327: see bootFinish()
   const named=_saveIdsFor(ids);
   if(named){ _pendingCore=true; for(const id of named) if(typeof id==='string'&&id) _pendingIds.add(id); _notePieces(pieces); } else { _pendingFull=true; if(FULL_TRACE) _traceFull(); }   /* v1127: pieces = the shared systems this change touched (none given = unknown, all compared) */
   if(saveTimer)return; saveTimer=setTimeout(_timerSave,200); }
@@ -370,12 +371,25 @@ function _sliceDone(sl){ if(!sl) return; _sliceNext=(_sliceNext+1)%STORE_SLICES;
    Outside a request (timers, boot) and in the unit tests that run spans of this file, the original synchronous code runs. */
 const { AsyncLocalStorage } = require('async_hooks');
 const _reqCtx = new AsyncLocalStorage();
+/* v1522 SPEED (test 1e profile 10 Dec 06:39: card/team power 9.2% + 7.5% of the busy thread, worldCityRowsRefresh 8.5% - every hero card and
+   every castle row of ~2,000 players recomputed again and again though almost nobody changed). A player's VERSION is bumped wherever a change
+   to that player reaches a save: writeDB / writeDBNow / a group save naming it, a durable commit adopting its draft (and undoing it), an idem
+   rollback. A save that names nobody (a whole-world save) bumps the EPOCH = every player changed. The card power cache and the castle rows
+   are reused only while the version, the epoch and the time inputs they read are unchanged - so they are always what a fresh build gives.
+   DB_POWER_STAMP=0 = the v1521 card cache (15 s TTL); CITY_ROWS_DIRTY=0 = every castle row rebuilt every pass. */
+const POWER_STAMP=process.env.DB_POWER_STAMP!=='0', CITY_ROWS_DIRTY=process.env.CITY_ROWS_DIRTY!=='0';
+const CITY_ROWS_CANARY=Math.max(0,Math.min(1000,process.env.CITY_ROWS_CANARY==null?8:(+process.env.CITY_ROWS_CANARY|0)));
+const _uVer=new Map(); let _uEpoch=0, _powerFresh=false;
+const SPEED_STATS={marks:0,epochs:0,powerHit:0,powerMiss:0,passes:0,passMs:0,maxPassMs:0,rowsBuilt:0,rowsSkipped:0,rowsChanged:0,canary:0,canaryMiss:0,canaryLast:null};
+function _userChanged(id){ if(typeof id!=='string'||!id) return; _uVer.set(id,(_uVer.get(id)|0)+1); SPEED_STATS.marks++; }
+function _allChanged(){ _uEpoch++; SPEED_STATS.epochs++; }
+function _speedMark(ids,planning){ const named=_saveIdsFor(ids); if(named){ for(const id of named) _userChanged(id); } else if(!planning) _allChanged(); }   // planning: an id-less save inside a durable window is a no-op - the commit marks
 let _batchOpen = null, _batchScheduled = false, _lastSaveEnd = 0, _lastSaveMs = 0;   // the save gap (below)
 const GROUP_SAVE_STATS = { batches:0, actions:0, failed:0, lastMs:0, maxMs:0, maxMainMs:0 };   /* v1128: lastMs/maxMs = cut to on disk; maxMainMs = the main-thread part */
 function _joinBatch(undo, ids, pieces){   // v1037: ids = the players this action changed (its receipts' owners too); none given = save everything (v1127: pieces = the shared systems it changed; none given = compare them all)
   if(!_batchOpen){ let resolve; const promise=new Promise(r=>{ resolve=r; }); _batchOpen={ promise, resolve, undos:[], actions:0, all:false, ids:new Set(), pieces:new Set(), piecesAll:false }; }
   if(undo) _batchOpen.undos.push(undo);
-  if(Array.isArray(ids)){ for(const id of ids) if(typeof id==='string'&&id) _batchOpen.ids.add(id); } else { _batchOpen.all=true; if(FULL_TRACE) _traceFull(); }
+  if(Array.isArray(ids)){ for(const id of ids) if(typeof id==='string'&&id){ _batchOpen.ids.add(id); _userChanged(id); } } else { _batchOpen.all=true; _allChanged(); if(FULL_TRACE) _traceFull(); }   // v1522: the change is marked
   if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _batchOpen.pieces.add(k); } else { _batchOpen.piecesAll=true; _piecesAllSite(); }
   _batchOpen.actions++;
   // SAVE GAP: after a save that took X ms the next one waits until X ms have passed, collecting every change meanwhile - under
@@ -1533,6 +1547,7 @@ function bbRankPlayerOk(u){ return !!(u && !u.isNpc && !u.delReq && !isBanned(u)
 function bbRankGuildOk(g){ return !!(g && g.id && (g.members||[]).length>0); }
 /* the same number as cardPower(), but a board build does not park every hero of every account in CARD_POWER_CACHE (it would never be pruned) */
 function bbCardPower(u,k){
+  if(POWER_STAMP) return cardPower(u,k);   // v1522: the same number (heroCardPower with the wall %), now kept per player by stamp
   const now=Date.now(), pct=academyWallPct(u,now), hit=CARD_POWER_CACHE.get(String(u.id)+'|'+k);
   if(hit&&hit.pct===pct&&(now-hit.t)<CARD_POWER_TTL_MS) return hit.v;
   try{ return heroCardPower(u,k,{wallPct:pct}); }catch(e){ return hit?.pct===pct?hit.v:0; }
@@ -1589,18 +1604,28 @@ function bbSkyfallTally(){ if(_bbSky&&Date.now()-_bbSky.t<1000) return _bbSky.v;
   if(c&&c.matches&&!(T.history||{})[c.weekKey]) for(const mid of Object.keys(c.matches)){ const m=c.matches[mid]; if(m&&m.winnerGuildId) add(m.winnerGuildId,'wins',1); }
   _bbSky={t:Date.now(),v}; return v; }
 const bbYield=()=>new Promise(r=>setImmediate(r));
+const RANK_SLICED=process.env.BB_RANK_SLICED!=='0', BB_RANK_STATS={builds:0,lastMs:0,maxSliceMs:0,lastMaxSliceMs:0};   // v1522: off = the v1521 slicing (every 64 players)
 async function bbRankBuild(board){
-  const t0=Date.now(); let slice=Date.now(); const all=[];
+  const t0=Date.now(); let slice=Date.now(), mx=0; const all=[];
   if(board==='arena'){ const us=allUsersByRank();
     for(let i=0;i<us.length&&all.length<BB_RANK_TOP;i++){ const u=us[i]; if(!u||u.delReq) continue;
       all.push({ id:u.id, name:u.name, s:-(u.rank|0), value:serverTeamPower(u.team,u), rank:u.rank|0, npc:!!u.isNpc }); }
   } else { const guild=BB_RANK_GUILD.has(board), src=guild?Object.values(DB.guilds||{}):Object.values(DB.users||{});
+    /* v1522 (test 1e siege profile 11 Dec 08:02: the power board froze the game 2.6-2.9 s every ~65 s - it yielded only after 64 players, and a
+       player's entry prices every hero they own): the time is checked after every player and, on the power board, after every hero card
+       (cards now mostly come from the stamp cache); the entry is the same number bbRankEntry gives. BB_RANK_SLICE_MS (8) per slice. */
+    const pw=board==='power'&&RANK_SLICED;
     for(let i=0;i<src.length;i++){ const x=src[i];
-      if(guild?bbRankGuildOk(x):bbRankPlayerOk(x)){ let e=null; try{ e=bbRankEntry(board,x); }catch(err){ e=null; }
+      if(guild?bbRankGuildOk(x):bbRankPlayerOk(x)){ let e=null;
+        if(pw){ try{ const ps=[]; for(const k of bbOwnedKeys(x.led)){ ps.push(bbCardPower(x,k)); if(Date.now()-slice>=BB_RANK_SLICE_MS){ mx=Math.max(mx,Date.now()-slice); await bbYield(); slice=Date.now(); } }
+            ps.sort((a,b)=>b-a); let p=0; for(const v of ps.slice(0,5)) p+=v; p=Math.round(p); e=p>0?{ s:p, value:p }:null; }catch(err){ e=null; } }
+        else { try{ e=bbRankEntry(board,x); }catch(err){ e=null; } }
         if(e){ e.id=x.id; e.name=String(x.name||''); all.push(e); } }
-      if((i&63)===63 && Date.now()-slice>=BB_RANK_SLICE_MS){ await bbYield(); slice=Date.now(); } }
+      if((RANK_SLICED||(i&63)===63) && Date.now()-slice>=BB_RANK_SLICE_MS){ mx=Math.max(mx,Date.now()-slice); await bbYield(); slice=Date.now(); } }
+    mx=Math.max(mx,Date.now()-slice);
     all.sort((a,b)=>(b.s-a.s)||(a.name<b.name?-1:a.name>b.name?1:0)); }
   const rows=all.slice(0,BB_RANK_TOP).map((e,i)=>{ const o=Object.assign({},e); o.rank=board==='arena'?e.rank:i+1; delete o.s; delete o.id; return o; });
+  { BB_RANK_STATS.builds++; BB_RANK_STATS.lastMs=Date.now()-t0; BB_RANK_STATS.lastMaxSliceMs=mx; if(mx>BB_RANK_STATS.maxSliceMs) BB_RANK_STATS.maxSliceMs=mx; }
   return { t:Date.now(), ms:Date.now()-t0, rows, all };
 }
 async function bbRankGet(board){ const c=_bbRank[board];
@@ -1665,7 +1690,21 @@ function sanitizeRoster(arr){
    enough that a leaderboard page is priced once rather than 2,500 times. */
 const CARD_POWER_CACHE = new Map();
 const CARD_POWER_TTL_MS = 15000;
-function cardPowerForget(uid){ const p=String(uid)+'|'; for(const k of CARD_POWER_CACHE.keys()) if(k.startsWith(p)) CARD_POWER_CACHE.delete(k); }
+function cardPowerForget(uid){ const p=String(uid)+'|'; for(const k of CARD_POWER_CACHE.keys()) if(k.startsWith(p)) CARD_POWER_CACHE.delete(k); _userChanged(String(uid)); _powerU.delete(String(uid)); }
+/* v1522 CARD POWER BY STAMP: uid -> {ver, ep, pct, sb, v:{key or key|nt: power}}. An entry is good while the player's version (_uVer), the
+   epoch, the wall % (academyWallPct - the Academy share follows the wall) and the active Skyfall Academy bonus are what it was built with -
+   the only inputs heroCardPower reads that change without a save. Not used (computed, not stored) for a draft or a stage (not the live
+   account), inside a durable planning window, or for the player making the current request. */
+const _powerU=new Map();
+function _cardPowerStamped(u,key,fresh,nt){
+  const now=Date.now(), pct=academyWallPct(u,now), sb=u.isNpc?0:academySkyfallBonus(u.led&&u.led.acad,now), ver=_uVer.get(u.id)|0, ck=nt?key+'|nt':key;
+  const live=DB.users[u.id]===u&&!_worldSettlementPlanning&&!_durableIdemActive;
+  let e=_powerU.get(u.id); const good=!!(e&&e.ver===ver&&e.ep===_uEpoch&&e.pct===pct&&e.sb===sb);
+  if(good&&live&&!fresh&&!_powerFresh){ const c=_reqCtx.getStore(); if(!(c&&c.uid===u.id)){ const v=e.v[ck]; if(v!==undefined){ SPEED_STATS.powerHit++; return v; } } }
+  SPEED_STATS.powerMiss++;
+  let v=0; try{ v=heroCardPower(u,key,{noTalents:nt,wallPct:pct}); }catch(err){ return (good&&e.v[ck]!==undefined)?e.v[ck]:0; }
+  if(live){ if(!good){ e={ver,ep:_uEpoch,pct,sb,v:Object.create(null)}; _powerU.set(u.id,e); } e.v[ck]=v; }
+  return v; }
 /* v813 - `fresh` is passed whenever the hero belongs to the player who is ASKING. Their own five
    heroes are five snapshots on a screen they are looking at, and they are the one person who will
    notice the number being 15 seconds old, because they just changed it. */
@@ -1673,6 +1712,7 @@ function cardPowerForget(uid){ const p=String(uid)+'|'; for(const k of CARD_POWE
 function cardPower(u, key, fresh, opt){
   if(!u||!key) return 0;
   const nt=!!(opt&&opt.noTalents);
+  if(POWER_STAMP) return _cardPowerStamped(u,key,fresh,nt);   // v1522
   const ck=String(u.id)+'|'+key+(nt?'|nt':''), hit=CARD_POWER_CACHE.get(ck), now=Date.now();
   const pct=academyWallPct(u,now);
   if(!fresh && hit && hit.pct===pct && (now-hit.t)<CARD_POWER_TTL_MS) return hit.v;
@@ -2653,6 +2693,7 @@ function vaultSweepNextCost(sw){ if(sw.freeUsesRemaining>0) return 0; const paid
    idem() result is now flushed to disk BEFORE the response is written. */
 var _durableIdemActive=false;   /* 3 Oct audit: set while a durable idem() action runs - its own final save is the only write */
 function writeDBNow(ids,pieces){   /* v1000 (Account audit #9): returns false when the disk write failed (callers that must not ack can check it) */   /* v1127: pieces as in writeDB */
+  if(typeof _speedMark==='function') _speedMark(ids,!!(_worldSettlementPlanning||_durableIdemActive));   // v1522
   if(_worldSettlementPlanning||_durableIdemActive)return true;
   if(PG_BOOT_PENDING){ _bootDirty=true; return true; }   // v327: boot restore window — see bootFinish()
   const named=_saveIdsFor(ids);   // v1124: the players this save is for (explicit, or the request's _saveScope); null = everything
@@ -2703,7 +2744,7 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
   if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; undo on failure
     _holdReply(_joinBatch(()=>{ console.error('Durable idem save failed - account rolled back'); rollback(); if(DB.idem) delete DB.idem[key]; }, [du.id, key.slice(0,Math.max(0,key.indexOf(':')))], _NOP()), 'Save failed. Retry the same request.');   // v1519: no shared piece (see _NOP)
     return resp; }
-  try{ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; } _outsideNote('idem:'+String(key).split(':')[1],false); saveDB(DB); }
+  try{ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; } typeof _userChanged==='function'&&_userChanged(du.id); _outsideNote('idem:'+String(key).split(':')[1],false); saveDB(DB); }
   catch(e){ console.error('Durable idem save failed - account rolled back:', e.message); rollback(); delete DB.idem[key];
     return {ok:false,storageFailed:true,error:'Save failed. Retry the same request.'}; }
   try{ pgSave(); }catch(e){}
@@ -5585,6 +5626,7 @@ function guildJoinCooldown(u,now){
 const wallGraceAccounts=new Set();
 function _adoptUser(id,draft){ const live=DB.users[id];
   if(draft?.wallGraceUntil) wallGraceAccounts.add(id); else if(live?.wallGraceUntil) wallGraceAccounts.delete(id);
+  if(typeof _userChanged==='function') _userChanged(id);   // v1522: a committed (or undone) draft changes this player
   if(!live||live===draft||typeof live!=='object'){ DB.users[id]=draft; return; }
   for(const k of Object.keys(live)) if(!Object.prototype.hasOwnProperty.call(draft,k)) delete live[k];
   Object.assign(live,draft); DB.users[id]=live; }
@@ -5608,8 +5650,9 @@ function durableCommit(user,key,fn,opts={}){
     const now=Date.now(); let pruned=false;
     if(DB.idem&&receiptPrune(now)>0) pruned=true;   // v1490: each kind's own keep
     const _outside=!(typeof _reqCtx!=='undefined'&&_reqCtx.getStore()), _site=legacyTag||(typeof key==='string'&&key?key.split(':')[1]:'')||'?';
-    if(_outside) _outsideNote(_site, _timerBatch());
-    if(!_outside||_timerBatch()){   // v1036: adopt now, group save, undo exactly what was there if that save fails (v1521: a timer after boot too - it saved the whole world, waiting on the io worker)
+    const _tb=typeof _timerBatch==='function'&&_timerBatch();   // (a test runs this function alone, without the v1521 helpers)
+    if(_outside&&typeof _outsideNote==='function') _outsideNote(_site, _tb);
+    if(!_outside||_tb){   // v1036: adopt now, group save, undo exactly what was there if that save fails (v1521: a timer after boot too - it saved the whole world, waiting on the io worker)
       // v1037: _adoptUser only swaps top-level fields (old nested objects are never written), so a shallow copy undoes it exactly
       const prevUsers=[user.id,...related.map(o=>o.id)].map(id=>[id,DB.users[id]?Object.assign({},DB.users[id]):undefined]);
       const prevExtra=Object.keys(extra).map(k=>[k,Object.prototype.hasOwnProperty.call(DB,k),DB[k]]), prevIdem=DB.idem;
@@ -8795,9 +8838,18 @@ function wmGuildBannerImgV(g){ const img=g&&g.banner&&g.banner.img; if(!img){ _g
   const v=crypto.createHash('sha1').update(String(img)).digest('hex').slice(0,10); _gbImgV.set(g.id,{img,v}); return v; }
 function wmGuildBannerRow(g){ const b=g&&g.banner; if(!b||typeof b!=='object') return null;
   const row={shape:b.shape|0,emblem:b.emblem|0,color:b.color|0}; const v=wmGuildBannerImgV(g); if(v) row.imgV=v; return row; }
-function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cityBuiltAt<WORLD_CITIES_REFRESH_MS) return; _cityBuiltAt=now;
-  const seen=new Set();
-  for(const u of Object.values(DB.users)){ if(!u||u.delReq||!WORLD_LOCATION.valid(u.worldLocation)) continue; seen.add(u.id);   /* v1232: a pending deletion is hidden */
+/* v1522 CITY ROWS BY CHANGE (Ember's CITY ROWS PLAN 10 DEC 2026; test 1e: 8.5% of the busy thread - every castle row of every player rebuilt every
+   20 s, almost all of it their team power). A row is rebuilt only when something it shows can have changed:
+   - the player changed (its version or the epoch moved - every save path marks, see _userChanged), or a field the row shows differs from
+     what it was built from (name, rank, guild, castle, shield, Skyfall title, level, Academy, wall, team/wall line, ledger object) - a
+     direct compare, so even a change no save named is caught;
+   - its guild's banner / Skyfall title changed (a per-guild fingerprint, worked out once per pass);
+   - a time it shows passes (due: shield end, Skyfall title ends, the Academy Skyfall boost start/end). A burning wall rebuilds every pass
+     (the wall % moves the team power and the burning flag);
+   - the clock went backwards, or CITY_ROWS_DIRTY=0 (every row every pass, as before).
+   A clean row keeps its string - the client sees exactly what a full rebuild gives. The canary (CITY_ROWS_CANARY rows a pass, default 8)
+   rebuilds clean rows with fresh power and counts any difference (save-stats speed.canaryMiss) - and keeps the fresh row. */
+function _cityRowBuild(u,now){
     const line=(Array.isArray(u.wall)&&u.wall.length?u.wall:(u.team||[]));
     const row={ id:u.id, name:u.name, rank:u.rank||null, level:ledPlayerLevel(ensureLedger(u)),
       ...(SKYFALL_SEASON_REWARDS_ENABLED?{skyfallGuildUntil:+DB.guilds?.[u.guildId]?.skyfallChampionUntil>now?+DB.guilds[u.guildId].skyfallChampionUntil:0,
@@ -8807,13 +8859,48 @@ function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cit
       ...(u.guildId&&DB.guilds?.[u.guildId]?{guildBanner:wmGuildBannerRow(DB.guilds[u.guildId])}:{}),   /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map"): the owner's guild banner, small fields only */
       shieldUntil:(+u.shieldUntil||0)>now?+u.shieldUntil:0,
       burning:(function(){ try{ return wallView(u).pct<100; }catch(e){ return false; } })() };   /* v1392 (Phil 16 Nov): a damaged wall burns on the map */
-    const s=JSON.stringify(row), old=_cityRows.get(u.id);
-    if(!old||old.s!==s){ const tile=cityTileOf(row.x,row.y);
+    return row; }
+function _cityGuildFp(g,now){ if(!g) return '-'; const b=g.banner;
+  return (b&&typeof b==='object'?(b.shape|0)+'.'+(b.emblem|0)+'.'+(b.color|0)+'.'+(b.img?wmGuildBannerImgV(g):''):'')+'|'+(+g.skyfallChampionUntil||0); }
+function _cityRowKey(u,gfp){ const led=u.led, L=u.worldLocation, A=led&&led.acad&&led.acad.lv, w=u.wallDur;
+  return { ver:_uVer.get(u.id)|0, ep:_uEpoch, gfp, name:u.name, rank:u.rank, guildId:u.guildId, region:L.region, x:L.x, y:L.y, shield:u.shieldUntil, sky:u.skyfallChampionUntil,
+    led, px:led&&led.px, acad:A?A.academy:undefined, wd:w, wpct:w&&w.pct, wt:w&&w.t, wg:u.wallGraceUntil, team:u.team, wall:u.wall, npc:u.isNpc }; }
+function _cityRowKeyEq(k,u,gfp){ const led=u.led, L=u.worldLocation, A=led&&led.acad&&led.acad.lv, w=u.wallDur;
+  return k.ver===(_uVer.get(u.id)|0)&&k.ep===_uEpoch&&k.gfp===gfp&&k.name===u.name&&k.rank===u.rank&&k.guildId===u.guildId&&k.region===L.region&&k.x===L.x&&k.y===L.y
+    &&k.shield===u.shieldUntil&&k.sky===u.skyfallChampionUntil&&k.led===led&&k.px===(led&&led.px)&&k.acad===(A?A.academy:undefined)&&k.wd===w&&k.wpct===(w&&w.pct)&&k.wt===(w&&w.t)
+    &&k.wg===u.wallGraceUntil&&k.team===u.team&&k.wall===u.wall&&k.npc===u.isNpc; }
+function _cityRowDue(u,row,now){ if(row.burning) return 0;   // the wall regenerates: power and the flag move every pass
+  let d=Infinity; const t=x=>{ x=+x||0; if(x>now&&x<d) d=x; };
+  t(u.shieldUntil); t(u.skyfallChampionUntil); const g=u.guildId&&DB.guilds&&DB.guilds[u.guildId]; if(g) t(g.skyfallChampionUntil);
+  const sb=u.led&&u.led.acad&&u.led.acad.skyfallBoost; if(sb&&typeof sb==='object'){ t(sb.at); t(sb.expiresAt); }
+  return d; }
+let _cityLastNow=0, _cityCanaryAt=0;
+function worldCityRowsRefresh(){ const now=Date.now(); if(_cityBuiltAt&&now-_cityBuiltAt<WORLD_CITIES_REFRESH_MS) return; _cityBuiltAt=now;
+  const t0=process.hrtime.bigint(), back=now<_cityLastNow; _cityLastNow=now;   // a clock stepped back: build every row (a due may lie ahead of it)
+  const seen=new Set(), gfps=new Map(), users=Object.values(DB.users), n=users.length;
+  const canary=new Set(); if(CITY_ROWS_DIRTY&&CITY_ROWS_CANARY&&n){ for(let i=0;i<Math.min(CITY_ROWS_CANARY,n);i++) canary.add((_cityCanaryAt+i)%n); _cityCanaryAt=(_cityCanaryAt+CITY_ROWS_CANARY)%n; }
+  for(let ui=0;ui<n;ui++){ const u=users[ui]; if(!u||u.delReq||!WORLD_LOCATION.valid(u.worldLocation)) continue; seen.add(u.id);   /* v1232: a pending deletion is hidden */
+    const old=_cityRows.get(u.id); let gfp='';
+    if(CITY_ROWS_DIRTY){ const g=u.guildId&&DB.guilds?DB.guilds[u.guildId]:null; if(g){ gfp=gfps.get(u.guildId); if(gfp===undefined){ gfp=_cityGuildFp(g,now); gfps.set(u.guildId,gfp); } } else gfp=u.guildId?'none':'';
+      if(old&&old.k&&!back&&now<old.due&&_cityRowKeyEq(old.k,u,gfp)){
+        if(!canary.has(ui)){ SPEED_STATS.rowsSkipped++; continue; }
+        SPEED_STATS.canary++; _powerFresh=true; let cs; try{ cs=JSON.stringify(_cityRowBuild(u,now)); } finally{ _powerFresh=false; }
+        if(cs===old.s){ SPEED_STATS.rowsSkipped++; continue; }
+        SPEED_STATS.canaryMiss++; const ro=JSON.parse(old.s), rn=JSON.parse(cs), f=Object.keys(rn).find(x=>JSON.stringify(ro[x])!==JSON.stringify(rn[x]))||'?';
+        if(!SPEED_STATS.canaryLast||now-SPEED_STATS.canaryLast.at>60000) console.error('City rows canary: castle '+u.id+' row was stale ('+f+') - rebuilt');
+        SPEED_STATS.canaryLast={id:u.id,field:f,at:now}; } }
+    const row=_cityRowBuild(u,now); SPEED_STATS.rowsBuilt++;
+    const s=JSON.stringify(row);
+    const k=CITY_ROWS_DIRTY?_cityRowKey(u,gfp):null, due=CITY_ROWS_DIRTY?_cityRowDue(u,row,now):0;
+    if(!old||old.s!==s){ const tile=cityTileOf(row.x,row.y); SPEED_STATS.rowsChanged++;
       if(!old||old.row.x!==row.x||old.row.y!==row.y||old.row.region!==row.region){ _regionVer[row.region]=(_regionVer[row.region]|0)+1; if(old&&old.row.region!==row.region) _regionVer[old.row.region]=(_regionVer[old.row.region]|0)+1; }
       _cityTileMove(u.id,old&&old.tile,tile);
-      _cityRows.set(u.id,{row,s,tile,rev:++_cityRev}); _cityGone.delete(u.id); _cityChanged(u.id); } }
+      _cityRows.set(u.id,{row,s,tile,rev:++_cityRev,k,due}); _cityGone.delete(u.id); _cityChanged(u.id); }
+    else { old.k=k; old.due=due; } }
   for(const id of [..._cityRows.keys()]) if(!seen.has(id)){ const e=_cityRows.get(id); _cityTileMove(id,e.tile,null); _regionVer[e.row.region]=(_regionVer[e.row.region]|0)+1;
-    _cityRows.delete(id); _cityGone.set(id,++_cityRev); _cityChanged(id); } }
+    _cityRows.delete(id); _cityGone.set(id,++_cityRev); _cityChanged(id); if(!DB.users[id]) _powerU.delete(id); }
+  if(_powerU.size>n+64) for(const id of [..._powerU.keys()]) if(!DB.users[id]) _powerU.delete(id);   // deleted accounts
+  const ms=Number(process.hrtime.bigint()-t0)/1e6; SPEED_STATS.passes++; SPEED_STATS.passMs+=ms; if(ms>SPEED_STATS.maxPassMs) SPEED_STATS.maxPassMs=ms; }
 function cityTilesParam(v){ const out=new Set(); for(const t of String(v||'').split(',').slice(0,100)) if(/^\d_\d$/.test(t)) out.add(t); return out; }
 /* v1127 ZOOM GATE (Phil 11 Oct 2026: "map shouldnt even render castles or mines until you are able to see the 3rd zoom in"). The
    client asks for castles only at the close picture level (a view at most a third of the map wide and high = 33.4 map units, plus
@@ -9374,7 +9461,7 @@ async function api(req,res,url){
     const tok=issueToken(r.u.id); writeDB();   // invalidate other sessions (done in acctResetVerify), sign this one in
     return send(res,200,{ ok:true, token:tok, profile:profileFor(r.u), deletionCancelled:r.delCancelled||undefined }); }
 
-  const me=authUser(req);
+  const me=authUser(req); if(me){ const _c=_reqCtx.getStore(); if(_c) _c.uid=me.id; }   // v1522: this player's own card power is never served from the cache
   if(me){ me.lastSeen=Date.now(); _touchPresence(me.id); }   // presence, for the dev "players online" view (v1490: also what makes an account a Server 1 player, frontPlayer); v1128: marked dirty - the sweep writes it (no clean player is stringified)
 
   /* 30 Aug (Phil) — A BAN LOCKS THE ACCOUNT OUT, IT DOES NOT TAKE ANYTHING FROM IT.
@@ -9402,8 +9489,31 @@ async function api(req,res,url){
     const days=Math.max(1,Math.min(HERO_USAGE.HU_KEEP,+url.searchParams.get('days')||7)), group=String(url.searchParams.get('mode')||'all').slice(0,12);
     const v=HERO_USAGE.view(heroUsageSources(),nyDayKey(),days,group);
     v.authority=!ACCOUNT_AUTHORITY; return send(res,200,Object.assign({ok:true},v)); }
+  /* v1522 SPEED AUDIT (tests only: SPEED_AUDIT=1 and a dev account). Runs a castle-row pass now (or at ?at=<ms>, the clock held there for this
+     synchronous call - expiry tests), then compares every cached row with a fresh build (fresh power) and every owned hero's cached card power
+     (card and no-talents number) with heroCardPower. POST {plant:{id, shieldUntil, skyfallChampionUntil, wallDur, skyfallBoost}} sets those
+     fields and saves the player by name first (as a route would). */
+  if(p==='/api/dev/speed-audit'&&process.env.SPEED_AUDIT==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
+    const b=req.method==='POST'?await body(req):{}, at=+url.searchParams.get('at')||0;
+    if(b.plant&&DB.users[String(b.plant.id)]){ const t=DB.users[String(b.plant.id)], P=b.plant;
+      for(const f of ['shieldUntil','skyfallChampionUntil','wallDur']) if(P[f]!==undefined) t[f]=P[f];
+      if(P.skyfallBoost!==undefined){ const A=ensureAcad(t); A.skyfallBoost=P.skyfallBoost; }
+      writeDB([t.id]); }
+    const realNow=Date.now; if(at) Date.now=()=>at;
+    try{ _cityBuiltAt=0; worldCityRowsRefresh(); const now=Date.now(); let rows=0, rowBad=0, pw=0, pwBad=0; const ex=[];
+      /* a regrowing wall moves the wall % (and so the power) between two reads a millisecond apart: such a pair is read again, both sides at one % */
+      const fresh=(u)=>{ _powerFresh=true; try{ return JSON.stringify(_cityRowBuild(u,Date.now())); } finally{ _powerFresh=false; } };
+      for(const [id,e] of _cityRows){ const u=DB.users[id]; if(!u) continue; rows++; let s=fresh(u);
+        if(s!==e.s&&e.row.burning&&!at){ _cityBuiltAt=0; worldCityRowsRefresh(); s=fresh(u); }
+        if(s!==_cityRows.get(id).s){ rowBad++; if(ex.length<5) ex.push({id,cached:_cityRows.get(id).s,fresh:s}); } }
+      for(const u of Object.values(DB.users)){ if(!u||u.isNpc||!u.led||!u.led.hero) continue;
+        for(const k of bbOwnedKeys(u.led)) for(const nt of [false,true]){ let c, f;
+          for(let i=0;i<3;i++){ const p1=academyWallPct(u,Date.now()); c=cardPower(u,k,false,nt?NO_TALENTS:undefined); f=heroCardPower(u,k,{noTalents:nt,wallPct:p1}); if(academyWallPct(u,Date.now())===p1) break; }
+          pw++; if(c!==f){ pwBad++; if(ex.length<10) ex.push({id:u.id,key:k,nt,cached:c,fresh:f}); } } }
+      return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
+    finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -14936,7 +15046,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
