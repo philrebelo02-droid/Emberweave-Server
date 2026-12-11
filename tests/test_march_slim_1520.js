@@ -119,8 +119,8 @@ async function run(slim) {
     await S.stop();
     // on disk
     const back = JSON.parse(fs.readFileSync(S.db, 'utf8')).users[p1.id].worldCityMarches, sg = back.find(m => m.id === 'sgfat1'), cf = back.find(m => m.id === 'cfat1');
-    const pend = back.filter(m => /^rep/.test(m.id) && !m.reportAckAt && m.receipt && !m.receipt.slim).length, rolled = back.filter(m => m.reportRolled).length, bytes = JSON.stringify(back).length;
-    ok(pend === 100 && rolled === 1, tag + ': the War tab still holds 100 uncollected reports; the 101st rolled the oldest (' + pend + ' + ' + rolled + ')');
+    const pend = back.filter(m => !m.reportAckAt && m.receipt && !m.receipt.slim).length, rolled = back.filter(m => m.reportRolled), bytes = JSON.stringify(back).length;   // 103 uncollected War reports planted (the siege, the castle, 101 more)
+    ok(pend === 100 && rolled.length === 3 && rolled.every(m => ['rep98', 'rep99', 'rep100'].includes(m.id)), tag + ': the War tab still holds 100 uncollected reports; the 3 oldest rolled out (' + pend + ' + ' + rolled.map(m => m.id).join(' ') + ')');
     if (slim) ok(sg && !sg.receipt.witch && sg.receipt.witchLive && !sg.receipt.holder.garrison && sg.receipt.holder.name === 'Ember Hold' && cf && cf.snaps === undefined && back.every(m => m.snaps === undefined) && bytes * 4 < fatBytes,
       tag + ': on disk the records are slim (' + fatBytes + ' -> ' + bytes + ' bytes for ' + back.length + ' marches)');
     else ok(sg && sg.receipt.witch && !sg.receipt.witchLive && sg.receipt.holder.garrison && cf && cf.snaps, tag + ': the records stay fat (the v1518 shapes: ' + bytes + ' bytes)');

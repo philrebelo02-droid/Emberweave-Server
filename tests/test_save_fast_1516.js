@@ -61,7 +61,7 @@ async function unitStore(WS) {
   // presence: 1,500 players touched - the sweep writes some whole within its budget and the rest as the lastSeen field only
   for (let i = 0; i < 1500; i++) { db.users['p' + (300 + i)].lastSeen = 5000 + i; S.touchPresence('p' + (300 + i), 'lastSeen'); }
   seen = 0; const t0 = Date.now(); await S.writeAsync(db, [], [], { slice: 3, of: 16 }); const presMs = S.stats.lastMs;   // slice 0 (which also walks every receipt) writes presence as fields only
-  let left = S.dirtyCount, guard = 0; while (left && guard++ < 20) { await S.writeAsync(db, [], [], { slice: 1, of: 16 }); left = S.dirtyCount; }
+  let left = S.dirtyCount, guard = 0; while (left && guard++ < 400) { await S.writeAsync(db, [], [], { slice: 1, of: 16 }); left = S.dirtyCount; }   // v1519: was 20 slices - on a busy cluster node the 25 ms budget left touched players for (b)'s scan to write
   const back2 = WS.readWorld(file);
   R.ok(Array.from({ length: 1500 }, (_, i) => back2.users['p' + (300 + i)].lastSeen === 5000 + i).every(Boolean) && presMs < 100 && seen < 1500 && S.stats.lightWrites > 0,
     '(a) 1,500 presence touches: on disk, the sweep step ' + presMs + ' ms (budget ' + (+process.env.DB_STORE_SWEEP_BUDGET_MS || 25) + ' ms; ' + seen + ' players written whole, ' + S.stats.lightWrites + ' as the lastSeen field only) in ' + (Date.now() - t0) + ' ms');
@@ -79,7 +79,7 @@ async function unitStore(WS) {
   const back3 = WS.readWorld(file);
   R.ok(S.stats.scans === steps0 + 1 && scanMax < 100 && turns > 2 && [11, 222, 1333].every(i => back3.users['p' + i].gold === 77777),
     '(b) a save naming no players is a scan in steps: longest main-thread step ' + scanMax + ' ms (< 100), the event loop turned ' + turns + ' times, done in ' + scanMs + ' ms; the 3 undeclared changes are on disk');
-  R.ok(written <= 5, '(b) ... and it wrote only the players that changed (' + written + ' written of ' + N + ' compared; ' + seen + ' stringified on the main thread over all steps)');
+  R.ok(written <= 5, '(b) ... and it wrote only the players that changed (dirty left before the scan: ' + left + '; ' + written + ' written of ' + N + ' compared; ' + seen + ' stringified on the main thread over all steps)');
 
   // (c) a mixed run
   S.stats.mainMaxMs = 0; let maxLag = 0, last = Date.now(), rk = 0; const lagT = setInterval(() => { const n = Date.now(); maxLag = Math.max(maxLag, n - last - 20); last = n; }, 20);

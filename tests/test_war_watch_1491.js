@@ -139,7 +139,7 @@ async function runOn(dir, seed) {
     ok(ad.length === 0, 'C. every account on disk after (ledger, Witch\'s Hut, marches, war mail) = v1490 (' + ad.length + ' different)');
     ok(digest(mine.watch) === digest(ctl.watch) && Object.keys(mine.watch).join() === Object.keys(ctl.watch).join(), 'C. the war watch on disk = v1490, same entries in the same order (' + Object.keys(mine.watch).length + ' entries)');
     const p0 = seed.B.players[0].id; ok(mine.watch[p0] && mine.watch[p0].attacks.length >= 2 && mine.watch[p0].attacks[0].target === 'old', 'C. an attacker\'s existing entry kept its old line and got the new ones');
-    ok(Object.keys(mine.watch).filter(k => k.startsWith('fa')).length === 1500, 'C. the 1,500 other entries are all still there');
+    ok(Object.keys(mine.watch).filter(k => /^fa\d{14}$/.test(k)).length === 1500, 'C. the 1,500 other entries are all still there');
     ok(mine.copy.watchEntries >= 1 && mine.copy.watchEntries <= fought, 'C. this tree copied ' + mine.copy.watchEntries + ' existing watch entr' + (mine.copy.watchEntries === 1 ? 'y' : 'ies') + ' for ' + fought + ' landings (only the attacker own entry; v1490 copied the whole ' + Math.round(JSON.stringify(ctl.watch).length / 1024) + ' KB watch each time)');
     ok(mine.copy.moves >= fought && mine.copy.shallow >= fought, 'C. march starts used the copy-on-first-touch view (' + mine.copy.moves + ') and war mail was copied as a list of the same reports (' + mine.copy.shallow + ')');
   } finally { if (ctlDir) R.removeControlTree(CONTROL); }
