@@ -927,7 +927,8 @@ function heroUsageSources(){ const out=[{server:String(SERVER_ID||'1'),days:HERO
   for(const [sv,r] of Object.entries(DB.satHeroUsage||{})) if(r&&r.t>=cut&&sv!==String(SERVER_ID||'1')) out.push({server:sv,days:r.days}); return out; }
 /* v1384 COMPENSATION (Phil 12 Nov: "where can i give server compensation?" -> "yes build it"). The dev panel's Live Ops sends rewards
    (gold, diamonds, stamina, Ember Roasts, XP potions, arena / guild coins, Forge Dust, shields) with a subject and a message to every player on
-   all servers or the chosen ones, with an expiry (14 days by default). Each player sees it in Mail with a Claim button and claims ONCE per
+   all servers or the chosen ones. v1523 (Phil 11 Dec: "Make compensation mails not expire"): new ones NEVER expire (until 0); a player's
+   CLAIMED ones leave their Mail 14 days after the send. Older sends that carry an until keep it. Each player sees it in Mail with a Claim button and claims ONCE per
    compensation (u.compClaims[id]); only accounts that existed when it was sent qualify. The grant goes into the server ledger (ledTx
    'compensation:<id>') under a requestId receipt, so a retry never pays twice.
    One list for the whole game: Server 1 holds DB.comps. Servers 2-5 pull it over the account link every minute
@@ -935,7 +936,7 @@ function heroUsageSources(){ const out=[{server:String(SERVER_ID||'1'),days:HERO
    players claimed each one, so the dev panel's claim count covers every server. A send made on Server 2-5 is made on Server 1. */
 const COMP_LIMITS=Object.freeze({ gold:10000000, gems:100000, stamina:1000, roasts:100, arenaCoins:100000, guildCoins:100000, dust:100000, shields:10,
   pot_minor:100, pot_greater:100, pot_major:100, pot_superior:100 });
-const COMP_KEEP=60, COMP_SAT={};   // Server 1: each satellite's last reported claim counts {claims:{id:n}, t}
+const COMP_KEEP=400, COMP_SAT={};   // Server 1: each satellite's last reported claim counts {claims:{id:n}, t}
 function compRewardsClean(r){ const o={}; for(const k in COMP_LIMITS){ const n=Math.floor(+((r||{})[k])||0); if(n>0) o[k]=Math.min(COMP_LIMITS[k],n); } return o; }
 function compServersClean(s){ if(s==='all'||s==null) return 'all'; const L=[...new Set((Array.isArray(s)?s:[]).map(x=>String(x|0)).filter(x=>/^[1-9]$/.test(x)))].sort(); return L.length?L:null; }
 function compForHere(c){ const s=String(SERVER_ID||'1'); return !!c && (c.servers==='all' || (Array.isArray(c.servers)&&c.servers.map(String).includes(s))); }
@@ -943,6 +944,7 @@ function compLive(c, now){ return !!c && compForHere(c) && (!c.until || c.until>
 function compEligible(c, u){ return !!u && !u.isNpc && (+u.created||0) <= (+c.t||0); }   // accounts that existed when it was sent
 function compView(u){ const now=Date.now(), cl=(u&&u.compClaims)||{}, out=[];
   for(const c of (Array.isArray(DB.comps)?DB.comps:[])){ if(!compLive(c,now)||!compEligible(c,u)) continue;
+    if(cl[c.id] && now-(+c.t||0)>14*86400000) continue;   // v1523: a claimed one leaves Mail 14 days after the send
     out.push({ id:c.id, t:c.t, subj:c.subj, text:c.text, rewards:c.rewards, until:c.until||0, claimed:!!cl[c.id] }); }
   return out.sort((a,b)=>b.t-a.t); }
 function compLocalClaims(){ const n={}; for(const u of Object.values(DB.users||{})){ const cl=u&&u.compClaims; if(cl) for(const id in cl) n[id]=(n[id]|0)+1; } return n; }
@@ -963,8 +965,8 @@ function compCreate(by, b){ const rewards=compRewardsClean(b.rewards); if(!Objec
   const servers=compServersClean(b.servers); if(!servers) return { status:400, error:'Pick the servers.' };
   const subj=String(b.subj||'').replace(/[<>]/g,'').trim().slice(0,60), text=String(b.text||'').replace(/[<>]/g,'').trim().slice(0,500);
   if(!subj) return { status:400, error:'Type a subject.' };
-  const days=Math.max(1,Math.min(60,parseInt(b.days,10)||14)), now=Date.now();
-  const c={ id:'CP-'+uid(), t:now, by:String(by||'').slice(0,40), subj, text, rewards, servers, until:now+days*86400000 };
+  const now=Date.now();   // v1523: no expiry (b.days is ignored)
+  const c={ id:'CP-'+uid(), t:now, by:String(by||'').slice(0,40), subj, text, rewards, servers, until:0 };
   DB.comps=(Array.isArray(DB.comps)?DB.comps:[]).concat([c]).slice(-COMP_KEEP); _dp('comps'); return { ok:true, comp:c }; }
 async function compSync(){ if(!ACCOUNT_AUTHORITY) return false; try{
   const r=await authorityCall('/api/internal/account/comps',{ server:SERVER_ID||String(process.env.SERVER_NAME||''), claims:compLocalClaims() });
@@ -9490,7 +9492,7 @@ async function api(req,res,url){
         c=r.body.comp; await compSync(); }
       else { const r=compCreate(me.name||me.id, b); if(!r.ok) return send(res,r.status||400,{error:r.error}); c=r.comp; }
       const eligible=Object.values(DB.users||{}).filter(u=>compForHere(c)&&compEligible(c,u)).length;
-      adminLog(me,'compensation:send',null,c.subj+' · '+compText(c)+' · servers '+(c.servers==='all'?'all':c.servers.join(','))+' · '+eligible+' players here · until '+new Date(c.until).toISOString().slice(0,10));
+      adminLog(me,'compensation:send',null,c.subj+' · '+compText(c)+' · servers '+(c.servers==='all'?'all':c.servers.join(','))+' · '+eligible+' players here · '+(c.until?'until '+new Date(c.until).toISOString().slice(0,10):'never expires'));
       writeDB(); return send(res,200,{ ok:true, comp:c, eligibleHere:eligible }); }
     if(p==='/api/admin/mail-all' && req.method==='GET'){ const cut=Date.now()-ADMIN_MAIL_DAYS*86400000;
       return send(res,200,{ ok:true, mails:(Array.isArray(DB.mailAll)?DB.mailAll:[]).filter(m=>m.t>=cut).slice().reverse(), days:ADMIN_MAIL_DAYS }); }

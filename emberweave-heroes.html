@@ -39697,19 +39697,18 @@ function devCompLoad(){ if(!DEV.on) return; api('/api/admin/compensation').then(
 function devCompRewardsText(r){ return DVP_COMP_R.filter(([k])=>(r||{})[k]>0).map(([k,l])=>(+r[k]).toLocaleString()+' '+l).join(' · '); }
 function devCompServersText(s){ return s==='all'||!s?'all servers':(s.length===SVR_LIST.length?'all servers':s.map(x=>'S'+x).join(', ')); }
 function devCompListHTML(){ const L=DVP.comps; if(!L) return `<div class="dvp-line dim">${t('common.loading')}</div>`; if(!L.length) return '<div class="dvp-line dim">No compensation sent yet.</div>';
-  return L.slice(0,20).map(c=>`<div class="dvp-srow"><b>${escapeHTML(c.subj)}</b><span class="dvp-sub">${(c.claims|0).toLocaleString()} claimed · ${c.live?'until '+new Date(c.until).toLocaleDateString():'expired'} · ${escapeHTML(devCompServersText(c.servers))}</span></div>`).join(''); }
+  return L.slice(0,20).map(c=>`<div class="dvp-srow"><b>${escapeHTML(c.subj)}</b><span class="dvp-sub">${(c.claims|0).toLocaleString()} claimed · ${c.live?(c.until?'until '+new Date(c.until).toLocaleDateString():'never expires'):'expired'} · ${escapeHTML(devCompServersText(c.servers))}</span></div>`).join(''); }
 function devCompForm(){ const f=DVP.compForm||(DVP.compForm={ subj:'', text:'', days:14, servers:'all', r:{} }); return f; }
 function devCompFormHTML(){ const f=devCompForm(), all=f.servers==='all';
   return `<div class="dvp-h2">Compensation</div><input id="dvpCompSubj" maxlength="60" placeholder="Subject" aria-label="Subject" value="${escAttr(f.subj)}">`+
     `<textarea id="dvpCompText" rows="2" maxlength="500" placeholder="Message" aria-label="Message">${escapeHTML(f.text)}</textarea>`+
     `<div class="dvp-cgrid">${DVP_COMP_R.map(([k,l])=>`<label class="dvp-crow"><span>${l}</span><input type="number" min="0" step="1" inputmode="numeric" data-comp="${k}" value="${f.r[k]||''}" placeholder="0" aria-label="${escAttr(l)}"></label>`).join('')}</div>`+
     `<div class="dvp-cserv"><label><input type="checkbox" data-csrv="all"${all?' checked':''}> All servers</label>${SVR_LIST.map(s=>`<label><input type="checkbox" data-csrv="${s.id}"${all||(Array.isArray(f.servers)&&f.servers.includes(String(s.id)))?' checked':''}${all?' disabled':''}> S${s.id}</label>`).join('')}</div>`+
-    `<label class="dvp-crow"><span>Expires after (days)</span><input type="number" min="1" max="60" step="1" id="dvpCompDays" value="${f.days}" aria-label="Expires after days"></label>`+
     `<div class="dvp-cprev" id="dvpCompPrev">${escapeHTML(devCompPreview())}</div>`+
     `<div class="dvp-acts"><button class="dvp-btn gold" data-dev="compsend">Send compensation</button></div>`; }
 function devCompPreview(){ const f=devCompForm(), rw=devCompRewardsText(f.r); if(!rw) return 'Pick at least one reward.';
   const sv=f.servers==='all'?'S1-S'+SVR_LIST.length:(f.servers.length?f.servers.map(x=>'S'+x).join(', '):'no server');
-  return 'Every player on '+sv+' gets: '+rw+' · expires in '+(f.days|0)+' day'+((f.days|0)===1?'':'s'); }
+  return 'Every player on '+sv+' gets: '+rw+' · never expires'; }
 function devCompRead(root){ const f=devCompForm(); if(!root) return f; const q=s=>root.querySelector(s);
   if(q('#dvpCompSubj')) f.subj=q('#dvpCompSubj').value; if(q('#dvpCompText')) f.text=q('#dvpCompText').value; if(q('#dvpCompDays')) f.days=Math.max(1,Math.min(60,parseInt(q('#dvpCompDays').value,10)||14));
   root.querySelectorAll('[data-comp]').forEach(i=>{ const n=Math.floor(+i.value||0); if(n>0) f.r[i.dataset.comp]=n; else delete f.r[i.dataset.comp]; });
