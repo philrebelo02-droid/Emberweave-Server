@@ -103,7 +103,7 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
 
   // ---------- (a) old way vs new way ----------
   const old=await settle({WORLD_ARRIVAL_PIPE:'0',WORLD_ARRIVAL_SPEC:'0'});
-  const now=await settle({});
+  const now=await settle({WORLD_ARRIVAL_SPEC:'1'});   // fetching ahead is off by default - proved exact here with it on
   const sm=w=>marches.map((id,i)=>marchOf(w,A[i],id));
   const om=sm(old.w);
   ok(om.every(m=>m&&m.resolved&&m.receipt&&m.receipt.ok),'old way: all 24 sieges settled',om.map(m=>m&&m.receipt&&m.receipt.note));
@@ -118,7 +118,7 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   const waitedOld=old.r.sim.collected, waitedNew=now.r.sim.collected-now.r.stats.specFights;   // fights a planner had to stop and fetch at its turn
   ok(now.r.stats.specFights>0&&waitedNew<waitedOld,'(b) fights were fetched ahead and used: '+now.r.stats.specFights+' fetched ahead; planners stopped to fetch '+waitedNew+' fights vs '+waitedOld+' the old way',[now.r.stats,now.r.sim,old.r.sim]);
   // ---------- (c) a save failing in the middle ----------
-  const bad=await settle({},{failSaves:1});
+  const bad=await settle({WORLD_ARRIVAL_SPEC:'1'},{failSaves:1});
   ok(bad.r.saves.failed>=1&&bad.r.stats.saveFailed>=1,'(c) a group save failed in the middle: '+bad.r.stats.saveFailed+' sieges undone and settled again',[bad.r.saves,bad.r.stats]);
   const D2=allDiffs(snap(old.w),snap(bad.w)); console.log('      differing fields, failed-save run vs old: '+(D2.length?D2.join(' | '):'none'));
   ok(D2.every(harness),'(c) after the failed save the world is still byte-identical to the old way',D2.filter(d=>!harness(d)));

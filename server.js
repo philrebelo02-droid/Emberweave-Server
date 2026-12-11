@@ -6823,10 +6823,11 @@ const _arrivalLines=new Map(), _arrivalHints=new Map(), _arrivalFailures=new Map
      on a batch not yet on disk; the entries share the group save. A failed save undoes every unsaved batch newest first (_failUnacked), so
      those entries are open again and settle again later, in order - nothing is answered before it is on disk.
    - ONE'S OWN RESULT (same switch): a player's resolve call answers as soon as its own entry is on disk, not when the whole run ends.
-   - FIGHTS FETCHED AHEAD (WORLD_ARRIVAL_SPEC=0 off): the next queued sieges' first fights, as the site stands now, are fetched from the helpers
+   - FIGHTS FETCHED AHEAD (WORLD_ARRIVAL_SPEC=1 on; OFF by default - on a garrisoned site most fetched fights miss, as each lost fight
+     wounds the line, and the misses load the battle helpers: test_siege_batch 2.9 s vs 1.1 s with 2 workers): the next queued sieges' first fights, as the site stands now, are fetched from the helpers
      in parallel. A fight is a pure function of its inputs (the memo key), so an entry whose inputs are still the same when its turn comes takes
      the fetched result - byte for byte what it would have fought - and one whose inputs changed (the site moved on) fights its own as before. */
-const ARRIVAL_PIPE=process.env.WORLD_ARRIVAL_PIPE!=='0', ARRIVAL_SPEC=process.env.WORLD_ARRIVAL_SPEC!=='0', ARRIVAL_SPEC_AHEAD=Math.max(1,+(process.env.WORLD_ARRIVAL_SPEC_AHEAD||8));
+const ARRIVAL_PIPE=process.env.WORLD_ARRIVAL_PIPE!=='0', ARRIVAL_SPEC=process.env.WORLD_ARRIVAL_SPEC==='1', ARRIVAL_SPEC_AHEAD=Math.max(1,+(process.env.WORLD_ARRIVAL_SPEC_AHEAD||8));
 const _arrivalWait=new Map(), _arrivalSpecRev=new Map(), _arrivalUnsaved=new Set();   // + the entries settled in memory whose save has not landed yet
    // entry id -> resolvers of the calls waiting for it; entry id -> the site rev its fight was fetched against
 function arrivalDone(id){ const w=_arrivalWait.get(id); if(!w) return; _arrivalWait.delete(id); for(const r of w) try{ r(); }catch(_){} }
