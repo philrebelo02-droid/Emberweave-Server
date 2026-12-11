@@ -54,7 +54,7 @@ async function run(tag, env) {
     console.log('== ' + tag + ' ' + JSON.stringify(env) + ' - ' + Object.keys(w.users).length + ' accounts, ' + round + ' rounds');
     console.log('  ' + line('cities') + '\n  ' + line('arena') + '\n  ' + line('skill'));
     console.log('  row pass: ' + passes + ' passes, ' + (passes ? ((st.passMs - (st0.passMs || 0)) / passes).toFixed(1) : '?') + ' ms per pass (max ' + (+st.maxPassMs || 0).toFixed(1) + '), rows rebuilt ' + ((st.rowsBuilt | 0) - (st0.rowsBuilt | 0)) + ', skipped ' + ((st.rowsSkipped | 0) - (st0.rowsSkipped | 0)) + ', changed ' + ((st.rowsChanged | 0) - (st0.rowsChanged | 0)));
-    console.log('  cards: from the stamp cache ' + ((st.powerHit | 0) - (st0.powerHit | 0)) + ', computed ' + ((st.powerMiss | 0) - (st0.powerMiss | 0)) + '; marks ' + st.marks + ', epochs ' + st.epochs + '; power ranking build ' + (rk.body && rk.body.buildMs) + ' ms');
+    console.log('  cards: from the stamp cache ' + ((st.powerHit | 0) - (st0.powerHit | 0)) + ', computed ' + ((st.powerMiss | 0) - (st0.powerMiss | 0)) + '; marks ' + st.marks + ', epochs ' + st.epochs + '; power ranking build ' + (rk.body && rk.body.buildMs) + ' ms' + (st.rank ? ', longest slice ' + st.rank.lastMaxSliceMs + ' ms' : ''));
     return { cities: q(T.cities, 0.5), pass: passes ? (st.passMs - (st0.passMs || 0)) / passes : 0 };
   } finally { await S.kill(); }
 }

@@ -1602,9 +1602,9 @@ function bbSkyfallTally(){ if(_bbSky&&Date.now()-_bbSky.t<1000) return _bbSky.v;
   if(c&&c.matches&&!(T.history||{})[c.weekKey]) for(const mid of Object.keys(c.matches)){ const m=c.matches[mid]; if(m&&m.winnerGuildId) add(m.winnerGuildId,'wins',1); }
   _bbSky={t:Date.now(),v}; return v; }
 const bbYield=()=>new Promise(r=>setImmediate(r));
-const RANK_SLICED=process.env.BB_RANK_SLICED!=='0';   // v1522: off = the v1521 slicing (every 64 players)
+const RANK_SLICED=process.env.BB_RANK_SLICED!=='0', BB_RANK_STATS={builds:0,lastMs:0,maxSliceMs:0,lastMaxSliceMs:0};   // v1522: off = the v1521 slicing (every 64 players)
 async function bbRankBuild(board){
-  const t0=Date.now(); let slice=Date.now(); const all=[];
+  const t0=Date.now(); let slice=Date.now(), mx=0; const all=[];
   if(board==='arena'){ const us=allUsersByRank();
     for(let i=0;i<us.length&&all.length<BB_RANK_TOP;i++){ const u=us[i]; if(!u||u.delReq) continue;
       all.push({ id:u.id, name:u.name, s:-(u.rank|0), value:serverTeamPower(u.team,u), rank:u.rank|0, npc:!!u.isNpc }); }
@@ -1615,13 +1615,15 @@ async function bbRankBuild(board){
     const pw=board==='power'&&RANK_SLICED;
     for(let i=0;i<src.length;i++){ const x=src[i];
       if(guild?bbRankGuildOk(x):bbRankPlayerOk(x)){ let e=null;
-        if(pw){ try{ const ps=[]; for(const k of bbOwnedKeys(x.led)){ ps.push(bbCardPower(x,k)); if(Date.now()-slice>=BB_RANK_SLICE_MS){ await bbYield(); slice=Date.now(); } }
+        if(pw){ try{ const ps=[]; for(const k of bbOwnedKeys(x.led)){ ps.push(bbCardPower(x,k)); if(Date.now()-slice>=BB_RANK_SLICE_MS){ mx=Math.max(mx,Date.now()-slice); await bbYield(); slice=Date.now(); } }
             ps.sort((a,b)=>b-a); let p=0; for(const v of ps.slice(0,5)) p+=v; p=Math.round(p); e=p>0?{ s:p, value:p }:null; }catch(err){ e=null; } }
         else { try{ e=bbRankEntry(board,x); }catch(err){ e=null; } }
         if(e){ e.id=x.id; e.name=String(x.name||''); all.push(e); } }
-      if((RANK_SLICED||(i&63)===63) && Date.now()-slice>=BB_RANK_SLICE_MS){ await bbYield(); slice=Date.now(); } }
+      if((RANK_SLICED||(i&63)===63) && Date.now()-slice>=BB_RANK_SLICE_MS){ mx=Math.max(mx,Date.now()-slice); await bbYield(); slice=Date.now(); } }
+    mx=Math.max(mx,Date.now()-slice);
     all.sort((a,b)=>(b.s-a.s)||(a.name<b.name?-1:a.name>b.name?1:0)); }
   const rows=all.slice(0,BB_RANK_TOP).map((e,i)=>{ const o=Object.assign({},e); o.rank=board==='arena'?e.rank:i+1; delete o.s; delete o.id; return o; });
+  { BB_RANK_STATS.builds++; BB_RANK_STATS.lastMs=Date.now()-t0; BB_RANK_STATS.lastMaxSliceMs=mx; if(mx>BB_RANK_STATS.maxSliceMs) BB_RANK_STATS.maxSliceMs=mx; }
   return { t:Date.now(), ms:Date.now()-t0, rows, all };
 }
 async function bbRankGet(board){ const c=_bbRank[board];
@@ -9452,7 +9454,7 @@ async function api(req,res,url){
       return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
     finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -14973,7 +14975,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
