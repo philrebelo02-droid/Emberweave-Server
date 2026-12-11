@@ -271,6 +271,8 @@ note "test_group_commit_1490.js (v1490: the io worker appends every waiting save
 node tests/test_group_commit_1490.js || FAILED=1
 note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io worker runs a checkpoint step at most every 100 ms - saves first; checkpoints still finish; slow steps in save-stats)"
 node tests/test_ckpt_saves_first_1490.js || FAILED=1
+note "test_ckpt_offload_1522.js (v1522: checkpoint shards and pieces run on their own thread - saves never wait behind a slow step (max < 400 ms against 400 ms steps; DB_CKPT_OFFLOAD=0 control waits); the same world on disk; the same file bytes as the io worker step)"
+node tests/test_ckpt_offload_1522.js || FAILED=1
 note "test_world_store_1037.js (v1037: per-player storage - partial saves, all-or-nothing commits, hard-kill survival, split <-> one-file conversion; one-file control)"
 node tests/test_world_store_1037.js || FAILED=1
 note "test_world_load_guard_1183.js (v1183: a world that will not load never becomes an empty world; durable saves; pinned backup; push guard; recover tool; live-code control fails)"

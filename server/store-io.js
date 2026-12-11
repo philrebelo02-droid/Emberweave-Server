@@ -63,7 +63,7 @@ function runOps(ops, ctx) {
 
 /* journal ops: {j:'init', m, cfg} | {j:'rec', units, pieces, core} | {j:'full', shards, pieces, core}. ctx.engine is this thread's engine. */
 function runJournal(op, ctx) {
-  if (op.j === 'init') { ctx.engine = require('./store-journal.js').createEngine(Object.assign({}, op.cfg, { shardOf: id => require('./store-journal.js').shardOfN(id, op.cfg.shards) })); ctx.engine.init(op.m); return; }
+  if (op.j === 'init') { ctx.engine = require('./store-journal.js').createEngine(Object.assign({}, op.cfg, { shardOf: id => require('./store-journal.js').shardOfN(id, op.cfg.shards) })); ctx.engine.init(op.m); if (ctx.onEngine) ctx.onEngine(ctx.engine); return; }
   if (!ctx.engine) { const e = Error('world store: journal engine not started'); e.code = 'EJOURNAL'; throw e; }
   if (op.j === 'rec') ctx.engine.record(op.units, op.receipts, op.pieces, op.core);
   else if (op.j === 'full') ctx.engine.full(op.shards, op.pieces, op.core, op.sweep);
@@ -83,6 +83,17 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
      full save of its own: a world-file swap this worker had in hand must not land after it - checked right before every swap */
   global.__ewStoreReplaced = () => ctl.length > 2 && Atomics.load(ctl, 2) === 1;
   const queue = []; let lazy = [], scheduled = false, poisonedUpTo = -1; const ctx = { engine: null, sync: false };
+  /* v1522: checkpoint shards / pieces run on their own thread (server/store-ckpt.js) - a save never waits behind one. DB_CKPT_OFFLOAD=0 = off
+     (every step on this thread, as v1521). If that thread dies, the step in hand fails (the checkpoint is retried) and steps run here again. */
+  if (process.env.DB_CKPT_OFFLOAD !== '0') ctx.onEngine = engine => {
+    let helper = null, seq = 0; const waiting = new Map();
+    const lost = e => { helper = null; engine.setOffload(null); for (const cb of waiting.values()) { try { cb({ message: 'checkpoint thread lost: ' + (e && e.message), code: 'ECKPT' }); } catch (e2) {} } waiting.clear(); kick(); };
+    const start = () => { try { const w = new wt.Worker(path.join(__dirname, 'store-ckpt.js'), { workerData: { __storeCkpt: true } });
+        w.on('message', m => { const cb = waiting.get(m.id); waiting.delete(m.id); if (cb) { try { cb(m.err, m); } catch (e) { console.error('world store checkpoint: ' + e.message); } } kick(); });
+        w.on('error', lost); w.on('exit', c => { if (helper === w) lost(Error('exit ' + c)); }); if (w.unref) w.unref(); return w; } catch (e) { return null; } };
+    helper = start(); if (!helper) return;
+    engine.setOffload((job, cb) => { if (!helper) throw Error('checkpoint thread lost'); const id = ++seq; waiting.set(id, cb); helper.postMessage({ id, job }); });
+  };
   let lastStepAt = 0; const CKPT_STEP_GAP_MS = Math.max(0, +process.env.DB_CKPT_STEP_GAP_MS || 100);
   const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { lastStepAt = Date.now(); try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
   const LAZY_BATCH = 64;
@@ -118,8 +129,8 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
          only if none ran in the last CKPT_STEP_GAP_MS (a checkpoint still ends while saves never stop); with no save waiting, it steps freely. */
       if (Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep();
     }
-    if (ctx.engine && (ctx.engine.busy || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }
-    else if (ctx.engine && ctx.engine.seeding && !queue.length) {   // v1516: signatures of the players on disk, one short slice (DB_STORE_SEED_STEP_MS) at a time:
+    if (ctx.engine && ((ctx.engine.busy && !ctx.engine.waiting) || ctx.engine.lazyCount)) { if (!did || Date.now() - lastStepAt >= CKPT_STEP_GAP_MS) ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); kick(); }   // v1522: while the checkpoint thread works, its answer wakes this loop
+    else if (ctx.engine && ctx.engine.seeding && !queue.length && !ctx.engine.busy) {   // v1516: signatures of the players on disk, one short slice (DB_STORE_SEED_STEP_MS) at a time:
       const now = Date.now(), wait = Math.min(SEED_QUIET_MS - (now - lastJobAt), SEED_EVERY_MS - (now - lastSeedAt));   // once no save came for SEED_QUIET_MS, or at least every SEED_EVERY_MS under a steady stream
       if (wait <= 0) { lastSeedAt = now; try { ctx.engine.seedStep(); } catch (e) {} kick(); }
       else if (!seedTimer) { seedTimer = setTimeout(() => { seedTimer = null; kick(); }, wait + 1); if (seedTimer.unref) seedTimer.unref(); } }
