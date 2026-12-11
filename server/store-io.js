@@ -23,6 +23,7 @@
 const fs = require('fs'), path = require('path');
 const wt = require('worker_threads');
 const SAFE = require('./world-safety.js');   // v1183: durable saves (flushBatch / fsyncDir)
+const wheap = () => { try { const h = require('v8').getHeapStatistics(); return { used: h.used_heap_size, total: h.total_heap_size }; } catch (e) { return null; } };   // v1519: this thread's heap, sent with every answer (save-stats store.io.workerHeap)
 
 /* one job: ops run in order; on failure every file the job created is removed */
 function runOps(ops, ctx) {
@@ -103,7 +104,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       for (const { j, err } of res) {
         if (!err && j.lazy) for (const f of j.lazy) lazy.push(f);
         if (j.drain && lazy.length) { for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; }   // flush(): superseded files too
-        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, journal: ctx.engine ? Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats) : undefined });
+        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, heap: wheap(), journal: ctx.engine ? Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats) : undefined });
         Atomics.store(ctl, 0, j.seq); Atomics.notify(ctl, 0);
       }
       /* v1490 SAVES FIRST (S1 copy soak 4 Dec 2026, 2,000 players, quiet disk: a step after every save halved this worker's save rate while
@@ -154,7 +155,7 @@ function create(opts) {
   }
   function handle(m) {
     const w = waiting.get(m.seq); if (!w) return; waiting.delete(m.seq);
-    stats.inFlight = waiting.size; timeIt(m.ms); stats.lazyQueued = m.lazy; stats.unlinked = Atomics.load(ctl, 1); if (m.journal) stats.journal = m.journal;
+    stats.inFlight = waiting.size; timeIt(m.ms); stats.lazyQueued = m.lazy; stats.unlinked = Atomics.load(ctl, 1); if (m.heap) stats.workerHeap = m.heap; if (m.journal) stats.journal = m.journal;
     if (m.group > 1) { stats.grouped = (stats.grouped || 0) + 1; if (m.group > (stats.maxGroup || 0)) stats.maxGroup = m.group; }   // v1490 group commit: saves answered by a shared fsync
     let e = null; if (m.err) { e = Error('world save: ' + m.err.message); e.code = m.err.code; }
     settle(w, e);
@@ -211,6 +212,6 @@ function create(opts) {
     flush() { submitSync([], null, true); },   // wait for every job and remove every superseded file (tests, exit)
     lose(why) { failAll(why || 'stopped by hand'); },   // as if the worker had died (tests): waiting jobs fail, later ones run on this thread
     close() { if (worker) { const w = worker; worker = null; stats.mode = 'sync'; w.terminate(); } },
-    heap() { return worker && typeof worker.getHeapStatistics === 'function' ? worker.getHeapStatistics() : Promise.resolve(null); },   // v1519: the io worker's own heap (not in the main thread's heapUsed)
+    heap() { return worker && typeof worker.getHeapStatistics === 'function' ? worker.getHeapStatistics() : Promise.resolve(stats.workerHeap ? { used_heap_size: stats.workerHeap.used, total_heap_size: stats.workerHeap.total } : null); },   // Node 20 (no Worker.getHeapStatistics): the heap the worker sent with its last answer   // v1519: the io worker's own heap (not in the main thread's heapUsed)
   };
 }
