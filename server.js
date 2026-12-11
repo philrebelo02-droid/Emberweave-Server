@@ -9494,6 +9494,7 @@ async function api(req,res,url){
   /* v1522 tests only: settle every landed World Map arrival now, with the clock held at `at` (so two servers started from the same world give
      byte-comparable results), optionally failing the next `failSaves` group saves; answers the time it took and the arrival stats */
   if(p==='/api/dev/arrival-settle'&&process.env.SPEED_AUDIT==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
+    { const w0=Date.now(); while(Date.now()-w0<60000&&!(simPool()&&simPool().stats.ready)) await new Promise(r=>setTimeout(r,100)); }   // the battle workers are up (a run that starts first fights on this thread - same results, nothing fetched ahead)
     const b=req.method==='POST'?await body(req):{}, realNow=Date.now, t0=realNow(), at=+b.at||0; let rounds=0, left=0;
     if(at) Date.now=()=>at; _saveFailInject=Math.max(0,b.failSaves|0);
     try{ for(;;){ rounds++; const now=Date.now(), keys=new Set();
