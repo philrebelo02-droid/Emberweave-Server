@@ -34,7 +34,7 @@ for (const lv of [1, 50, 100]) {
       { a: [on.armor, off.armor], m: [on.mr, off.mr], c: [on.critRes, off.critRes] });
   }
   const v = SIM.heroCombatStats('vulmar', { level: lv }), v0 = SIM.heroCombatStats('vulmar', { level: lv, extra: OFF });
-  ck('vulmar L' + lv + ': ignores 15% Magic Resist, his own defences unchanged', v.mrIgnore === 0.15 && v.arIgnore === 0 && v.armor === v0.armor && v.mr === v0.mr && v.critRes === v0.critRes);
+  ck('vulmar L' + lv + ': ignores 15% Magic Resist (none with the edge off), his own defences unchanged', v.mrIgnore === 0.15 && v0.mrIgnore === 0 && v.arIgnore === 0 && v.armor === v0.armor && v.mr === v0.mr && v.critRes === v0.critRes);
   for (const k of PLAIN) { const a = SIM.heroCombatStats(k, { level: lv }), b = SIM.heroCombatStats(k, { level: lv, extra: OFF });
     if (lv === 50) ck(k + ' (not Mythical) is untouched', JSON.stringify(a) === JSON.stringify(b) && !a.mrIgnore && !a.arIgnore); }
 }

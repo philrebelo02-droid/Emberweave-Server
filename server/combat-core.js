@@ -192,7 +192,7 @@ function buildUnit(key, base, mul, defScale, r, extra){
     moveSpd:1+Math.min(CONV.mobilityCap,(r.moveSpd||0)*CONV.mobilityPerPt),
     rangeMul:1+Math.min(CONV.mobilityCap,(r.range||0)*CONV.mobilityPerPt),
     armor, mr,
-    armorPen:Math.max(0,r.armorPen|0), magicPen:Math.max(0,r.magicPen|0), arIgnore:+base.arIgnore||0, mrIgnore:+base.mrIgnore||0,
+    armorPen:Math.max(0,r.armorPen|0), magicPen:Math.max(0,r.magicPen|0), arIgnore:mE?(+base.arIgnore||0):0, mrIgnore:mE?(+base.mrIgnore||0):0,
     crit:Math.min(CONV.critCap,(r.crit||0)*CONV.critPerPt + (extra.critFrac||0) + (CLASS_BASE_CRIT[base.role]||0)),
     critDmg:0.6+(r.critDmg||0)*CONV.critDmgPerPt,
     critRes:Math.min(CONV.critResCap,(r.critRes||0)*CONV.critResPerPt+(extra.critResFrac||0)+(mE?(+base.critRes0||0):0)),
