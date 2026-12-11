@@ -20,7 +20,7 @@ const R = require('./helpers/split-rig.cjs');
 const SIM = require('../server/sim.js');
 const ok = R.ok;
 const N = +process.env.SPEED_N || 8, CHANGES = +process.env.SPEED_CHANGES || 1000;
-const ENV = { SPEED_AUDIT: '1', WORLD_CITIES_REFRESH_MS: '0', CITY_ROWS_CANARY: '0' };   // canary off: a stale row must show in the audit, not be healed
+const ENV = { SPEED_AUDIT: '1', WORLD_CITIES_REFRESH_MS: '0', CITY_ROWS_CANARY: '0', RL_MUL: '1000' };   // canary off: a stale row must show in the audit, not be healed
 const HEROES = Object.keys(SIM.HERO_BASE).filter(k => /^[a-z][a-z0-9_]*$/.test(k));
 const ACAD = ['academy', 'atk', 'hp', 'ap', 'heal', 'armor', 'mr', 'crit', 'critres'];
 const ROSTER = [['cmdlevel', () => 20 + rnd(100)], ['herolevel', () => 1 + rnd(100)], ['stars', () => 1 + rnd(5)], ['gear'], ['temper', () => rnd(30)],
