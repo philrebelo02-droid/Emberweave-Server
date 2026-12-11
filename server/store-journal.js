@@ -169,7 +169,11 @@ function createEngine(o) {
         out.push([id, r.patch, false]); stats.unitsWritten++; continue;
       }
       if (k === 'F') {
-        const prev = usig.get(id), parts = [];
+        let prev = usig.get(id); const parts = [];
+        /* v1519: a player still waiting in seedTexts (the text the last full save wrote) gets its signature from it first - the field
+           write used to drop that text, so the player stayed without a signature and the next scan wrote it whole (cluster 10 Dec:
+           26-239 players after 1,500 presence touches on a busy node) */
+        if (!prev && seedTexts.has(id)) { prev = D.diff(JSON.parse(seedTexts.get(id)), null).sig; usig.set(id, prev); stats.seeded++; }
         for (const f of Object.keys(s)) { if (typeof s[f] !== 'string') continue; parts.push(JSON.stringify(f) + ':' + s[f]); if (prev) prev.set(f, { k: 'v', s: D.sig(s[f]) }); }
         uh.delete(id); seedTexts.delete(id); if (!parts.length) continue;   // no signature (not built yet): the next text of this player is written whole
         out.push([id, '{"f":{' + parts.join(',') + '}}', false]); stats.fieldWrites++; continue;
