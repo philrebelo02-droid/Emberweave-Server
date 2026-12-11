@@ -123,9 +123,18 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
   const ckptStep = () => { if (ctx.engine && ctx.engine.busy) { lastStepAt = Date.now(); try { ctx.engine.step(); } catch (e) { console.error('world store checkpoint: ' + e.message); } } };
   const LAZY_BATCH = 64;
   let lastJobAt = 0, lastSeedAt = 0, seedTimer = null; const SEED_QUIET_MS = Math.max(0, +(process.env.DB_STORE_SEED_QUIET_MS || 50)), SEED_EVERY_MS = Math.max(10, +process.env.DB_STORE_SEED_EVERY_MS || 250);
+  let drainHeldAt = 0; const DRAIN_HOLD_MS = 120000;
   const kick = () => { if (!scheduled) { scheduled = true; setImmediate(pump); } };
   function pump() {
     scheduled = false; let did = false;
+    /* v1522: flush() (tests, exit) answers only once a running checkpoint has committed and its superseded files are gone - a reader right
+       after flush() must never meet a checkpoint swapping the shards under it (an old manifest naming a base file just removed). The
+       checkpoint thread made this window wider; it was always there. Held at most DRAIN_HOLD_MS. */
+    if (queue.length && queue[0].drain && ctx.engine && !ctx.sync && ctx.engine.busy) {
+      if (!drainHeldAt) drainHeldAt = Date.now();
+      if (Date.now() - drainHeldAt < DRAIN_HOLD_MS) { ckptStep(); Atomics.add(ctl, 1, ctx.engine.unlinkSome(32)); if (!ctx.engine.waiting) kick(); return; }
+    }
+    if (queue.length && queue[0].drain) { drainHeldAt = 0; if (ctx.engine && ctx.engine.unlinkSome) Atomics.add(ctl, 1, ctx.engine.unlinkSome(1 << 30)); }
     while (queue.length) { did = true;
       /* v1490 GROUP COMMIT (server/store-journal.js syncNow): the journal-only saves already waiting are appended together and made
          durable by ONE fsync before any of them is answered (each used to pay its own fsync - 2-2.5 s queues on a busy shared SSD) */
