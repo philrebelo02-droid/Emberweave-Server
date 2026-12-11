@@ -71,7 +71,9 @@ async function unitStore(WS) {
 
   // (b) a scan: steps under 100 ms, the loop turns, only the changed players written
   for (const i of [11, 222, 1333]) db.users['p' + i].gold = 77777;   // undeclared changes - only a scan finds them
-  await R.sleep(1500);   // the io worker has built every signature by now (seed steps)
+  await R.sleep(1500);   // the io worker builds every signature in the background (seed steps)
+  /* v1519: ... and on a slow node that can take longer than 1.5 s (cluster 10 Dec: 239 players not seeded yet were written whole) - wait for it */
+  for (let i = 0; i < 100; i++) { S.flush(); const j = (S.stats.io && S.stats.io.journal) || {}; if (j.seedLeft === 0 && i > 0) break; await R.sleep(300); }
   S.stats.mainMaxMs = 0; const steps0 = S.stats.scans, u0 = S.stats.unitsWritten; let turns = 0, stop = false; (async () => { while (!stop) { turns++; await tick(); } })();
   seen = 0; const ts = Date.now(); await S.writeAsync(db, null); stop = true; const scanMs = Date.now() - ts, scanMax = S.stats.mainMaxMs, written = S.stats.unitsWritten - u0;
   const back3 = WS.readWorld(file);

@@ -145,7 +145,7 @@ function createEngine(o) {
     if (st.journals.length > 1) startCheckpoint(st.journals.slice(0, -1));   // a checkpoint a restart cut short: finish it
     st.ready = true; stats.pendingUnits = st.pend.u.size;
     usig.clear(); uh.clear(); seedTexts.clear(); st.scan = null; st.fp = null;
-    seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s) => s).filter(s => st.baseGens[s] > 0);   // v1516: build every player's signature in the background
+    seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s) => s).filter(s => st.baseGens[s] > 0); stats.seedLeft = seedTodo ? seedTodo.length : 0;   // v1516: build every player's signature in the background
   }
 
   /* v1516: the units of a save as journal patches. A unit is [id, payload, kind, sweep]:
@@ -280,6 +280,7 @@ function createEngine(o) {
     } catch (e) { seedTodo.shift(); seedCur = null; }   // a base file gone under us (a checkpoint finished) - this shard's players are written whole when they first change
     stats.seedMs += Date.now() - t0;
     if (!seedTodo.length) seedTodo = null;
+    stats.seedLeft = seedTodo ? seedTodo.length : 0;   // v1519: base shards still to seed (tests wait for 0 instead of a fixed sleep)
     return true;
   }
 
@@ -307,7 +308,7 @@ function createEngine(o) {
       st.gen = g; st.baseGens = m.baseGens; st.pieces = pieces; st.core = core; st.journals = [j]; st.cur = j; st.curBytes = 0;
       st.pend = emptyPend(); st.broken = false; st.ready = true; st.lastCkptAt = Date.now(); st.v2 = true;
       if (texts) for (const [id, t] of texts) seedTexts.set(id, t);   // v1516: what this base holds - signatures built in the background (seedStep) or when the player is next written
-      else seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s2) => s2);   // a base written whole by a tool: seeded from disk in the background
+      else { seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s2) => s2); stats.seedLeft = seedTodo ? seedTodo.length : 0; }   // a base written whole by a tool: seeded from disk in the background
       stats.fulls++; stats.journalBytes = 0; stats.pendingUnits = 0; stats.lazy = st.lazy.length;
       return bytes;
     } catch (e) { for (const n of written) { try { fs.unlinkSync(P(n)); } catch (e2) {} } throw e; }
