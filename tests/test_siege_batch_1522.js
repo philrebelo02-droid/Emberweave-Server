@@ -88,7 +88,8 @@ function firstDiff(a,b,p=''){ if(JSON.stringify(a)===JSON.stringify(b)) return n
   await sleep(500); await stop();
   const W0=fs.readFileSync(db), AT=L1+5000;
   const settle=async(env,body)=>{ fs.writeFileSync(db,W0); for(const f of fs.readdirSync(temp)) if(f!=='world.json') fs.rmSync(path.join(temp,f),{recursive:true,force:true});
-    ENV=Object.assign({DB_STORE:'split'},env); await start(adminId);   // the game's store: journal + io worker (the world above is a one-file copy - it boots into it) const r=await req('/api/dev/arrival-settle',admin,Object.assign({at:AT},body||{})); assert.equal(r.status,200,JSON.stringify(r.data));
+    ENV=Object.assign({DB_STORE:'split'},env); await start(adminId);   // the game's store: journal + io worker (the world above is a one-file copy - it boots into it)
+    const r=await req('/api/dev/arrival-settle',admin,Object.assign({at:AT},body||{})); assert.equal(r.status,200,JSON.stringify(r.data));
     await sleep(800); await stop(); return {r:r.data,w:WS.readWorld(db)}; };
 
   // ---------- (a) old way vs new way ----------
