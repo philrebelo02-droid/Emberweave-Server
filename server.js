@@ -417,8 +417,9 @@ function _holdReply(batch, failMsg){ const c=_reqCtx.getStore(); if(!c) return;
 const SAVE_MAX_INFLIGHT=Math.max(1,Math.min(16,+process.env.DB_STORE_INFLIGHT||1));   // bench 12 Oct: 1 beat 2 (worst stall 360 vs 521 ms) - the open batch coalesces while the disk works
 let _inflight=[], _savesInFlight=0;   // batches whose save is with the io worker, oldest first; world saves (batch or debounced) not yet on disk - check-backlog appends do not count (v1128 fix: a batch waiting on an append was never woken)
 function _kickBatch(){ if(_batchOpen&&!_batchScheduled){ _batchScheduled=true; setImmediate(_runBatch); } }
+let _saveFailEpoch=0;   // v1522: bumped whenever a failed save undid changes - a pipelined arrival planned across it is not committed (arrivalWork)
 function _failUnacked(e){
-  const victims=[]; if(_batchOpen){ victims.push(_batchOpen); _batchOpen=null; }
+  _saveFailEpoch++; const victims=[]; if(_batchOpen){ victims.push(_batchOpen); _batchOpen=null; }
   for(let i=_inflight.length-1;i>=0;i--) victims.push(_inflight[i]); _inflight=[];
   let n=0; for(const v of victims){ if(v.settled) continue; v.settled=true; n+=v.actions;
     for(const u of v.undos.slice().reverse()){ try{ u(); }catch(e2){ console.error('group save undo failed:', e2.message); } }
@@ -455,7 +456,7 @@ function _runBatch(){
   const t0=Date.now(), all=b.all||_pendingFull||!_store.split;   // v1037: a partial save only when every change named its players
   try{ if(all) saveDB(DB,'.group.tmp'); else { for(const id of _pendingIds) b.ids.add(id); const sl=_takeSlice(); _store.write(DB,b.ids,sl?null:_piecesArg({all:b.piecesAll,set:b.pieces}),sl); _pendingIds.clear(); _pendingCore=false; _clearPieces(); _sliceDone(sl); } }   // v1124: a debounced writeDB(ids) waiting is written by this save too (v1127: and its pieces)
   catch(e){
-    for(const u of b.undos.slice().reverse()){ try{ u(); }catch(e2){ console.error('group save undo failed:', e2.message); } }
+    _saveFailEpoch++; for(const u of b.undos.slice().reverse()){ try{ u(); }catch(e2){ console.error('group save undo failed:', e2.message); } }
     GROUP_SAVE_STATS.failed++; console.error('group save failed - '+b.actions+' change(s), '+b.undos.length+' undone:', e.message);
     _saveFailedRetry();   // v1372: this save cancelled the debounced timer - acked writeDB() changes still need a save
     return b.resolve(false); }
@@ -6878,7 +6879,10 @@ function arrivalRescan(now){ _arrivalRescanAt=now;
   for(const r of Object.values(rallyTable())) if(r&&r.phase==='marching') arrivalHint(arrivalKeyOfRally(r),r.id,r.arriveAt); }
 /* the durable work of one entry, run in its own save context (the tick's, never a player's request): a failed group save undoes the guild change too */
 async function arrivalWork(fn,mode,hold){
-  const ctx={}; const out=await simRun(()=>_reqCtx.run(ctx,fn),mode);
+  /* v1522 pipelined: a save that fails while this entry waits for its battle undoes the entries before it - this one is then NOT committed
+     on that state (it answers busy and the target settles again from its first open entry, in order) */
+  const ep=_saveFailEpoch, run=hold?()=>(_saveFailEpoch!==ep?{ok:false,storageFailed:true,busy:true,error:'An earlier save failed - settled again in order.'}:fn()):fn;
+  const ctx={}; const out=await simRun(()=>_reqCtx.run(ctx,run),mode);
   if(hold&&ctx.waits?.size){   /* v1522 pipelined: the next arrival is planned on this one's in-memory result now (as a request builds on an unsaved batch); its save is awaited by the run */
     hold.p=Promise.all(ctx.waits).then(r=>r.every(x=>x!==false),()=>{ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} return false; });
     return out; }
