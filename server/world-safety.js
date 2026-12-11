@@ -52,7 +52,7 @@ async function compressOldBackups(bdir, plain, opts) {
       const pace = new Transform({ transform(chunk, enc, cb) { rd += chunk.length; const wait = mbps > 0 ? Math.round(rd / (mbps * CH) * 1000) - (Date.now() - t0) : 0; setTimeout(() => cb(null, chunk), Math.max(0, wait)); } });
       await pipeline(fs.createReadStream(src, { highWaterMark: CH }), pace, zlib.createGzip({ level: 6 }), fs.createWriteStream(tmp));
       const fd = fs.openSync(tmp, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-      readBackupCheck(tmp, st.size);
+      const tc = Date.now(); await readBackupCheckStream(tmp, st.size); if (opts.timing) opts.timing.checkMs = (opts.timing.checkMs || 0) + Date.now() - tc;
       fs.renameSync(tmp, dst); fs.utimesSync(dst, st.atime, st.mtime); fsyncDir(bdir);
       fs.unlinkSync(src); fsyncDir(bdir);   // the pinned copy is a hard link of its own name: its bytes stay
       out.push(x.f);
@@ -61,6 +61,12 @@ async function compressOldBackups(bdir, plain, opts) {
   return out;
 }
 // the .gz must give back the plain file's length before the plain file goes (a truncated / bad gzip throws here)
+/* v1522 (test 1e: the game stalled 6.4 s as an hourly backup ended - this check was its last step): the .gz is unzipped as a stream and only its
+   length counted - it used to read the whole file and unzip ~195 MB into one buffer at once, a memory spike on the game's container */
+function readBackupCheckStream(gzFile, size) {
+  return new Promise((res, rej) => { let n = 0; const z = zlib.createGunzip(), r = fs.createReadStream(gzFile, { highWaterMark: 1 << 20 });
+    r.on('error', rej); z.on('error', rej); z.on('data', c => { n += c.length; });
+    z.on('end', () => n === size ? res(n) : rej(Error('gzip check: ' + n + ' bytes, expected ' + size))); r.pipe(z); }); }
 function readBackupCheck(gzFile, size) { let n = 0; const z = zlib.gunzipSync(fs.readFileSync(gzFile)); n = z.length; if (n !== size) throw Error('gzip check: ' + n + ' bytes, expected ' + size); }
 
 /* ---------------------------------------------------------------- durable writes */
