@@ -5,6 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), cp = require('child_process'), Module = require('module');
 const ROOT = path.join(__dirname, '..');
+process.on('uncaughtException', e => { console.log('  FAIL crashed: ' + (e && e.stack || e)); console.log('test_mythic_edge_1525.js: crashed'); process.exit(1); });
 let PASS = 0, FAIL = 0;
 const ck = (n, c, x) => { if (c) { PASS++; console.log('  ok   ' + n); } else { FAIL++; console.log('  FAIL ' + n + (x !== undefined ? ' - ' + JSON.stringify(x) : '')); } };
 const near = (a, b, tol) => Math.abs(a - b) <= (tol == null ? 1e-9 : tol);
@@ -100,17 +101,25 @@ for (const k of TOUGH) for (const team of ['ally', 'enemy']) {
 
 console.log('== 4. HIDDEN: no text, no comment, no card power ==');
 { const BASE = 'e54faf51c';
-  let changed = []; try { changed = cp.execSync('git diff --name-only ' + BASE + ' --', { cwd: ROOT, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean); } catch (e) { changed = ['git failed']; }
-  const allowed = new Set(['emberweave-heroes.html', 'hero61.js', 'server.js', 'server/sim.js', 'server/combat-core.js', 'tests/test_mythic_edge_1525.js', 'tests/test_mythic_edge_balance_1525.js', 'tests/run_all_tests.sh']);
-  ck('only the stat / engine files and the tests change (no lang pack, patch note or blueprint text)', changed.length > 0 && changed.every(f => allowed.has(f)), changed);
+  const baseOf = f => { try { return cp.execSync('git show ' + BASE + ':' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 }).replace(/\r\n/g, '\n'); } catch (e) { return null; } };
+  const nowOf = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return null; } };
+  /* lines added / removed vs the base commit (multiset), read straight from git show - no git diff needed on the test host */
+  const delta = f => { const o = baseOf(f), n = nowOf(f), cnt = new Map(); if (o == null || n == null) return null;
+    for (const l of o.split('\n')) cnt.set(l, (cnt.get(l) || 0) + 1);
+    const add = []; for (const l of n.split('\n')) { const c = cnt.get(l) || 0; if (c > 0) cnt.set(l, c - 1); else add.push(l); }
+    const del = []; for (const [l, c] of cnt) for (let i = 0; i < c; i++) del.push(l); return { add, del }; };
+  const textFiles = ['patchnotes.json'].concat(fs.readdirSync(path.join(ROOT, 'lang')).filter(n => n.endsWith('.json')).map(n => 'lang/' + n));
+  const moved = textFiles.filter(f => { const o = baseOf(f), n = nowOf(f); return o == null || o !== n; });
+  ck('no patch note and no language pack changes (' + textFiles.length + ' files read from ' + BASE + ')', textFiles.length > 30 && moved.length === 0, moved);
   for (const f of ['emberweave-heroes.html', 'hero61.js']) {   // served to players: view-source must show nothing
-    let d = ''; try { d = cp.execSync('git diff -U0 ' + BASE + ' -- ' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch (e) {}
-    const add = d.split(/\r?\n/).filter(l => l.startsWith('+') && !l.startsWith('+++')), del = d.split(/\r?\n/).filter(l => l.startsWith('-') && !l.startsWith('---'));
+    const d = delta(f); if (!d) { ck(f + ': readable at ' + BASE, false); continue; }
+    const { add, del } = d;
+    ck(f + ': a handful of changed lines only', add.length > 0 && add.length <= 12, add.length);
     const comments = ls => new Set(ls.flatMap(l => (l.match(/\/\*[\s\S]*?\*\/|\/\/[^'"]*$/g) || [])));
     const strings = ls => new Set(ls.flatMap(l => (l.match(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g) || [])));
     const cAdd = comments(add), cDel = comments(del), sAdd = strings(add), sDel = strings(del);
     ck(f + ': no new comment', [...cAdd].every(c => cDel.has(c)), [...cAdd].filter(c => !cDel.has(c)));
-    ck(f + ': no new text string', [...sAdd].every(s => sDel.has(s) || /^["'](armorPct|mrPct|critRes0|arIgnore|mrIgnore)["']$/.test(s)), [...sAdd].filter(s => !sDel.has(s)));
+    ck(f + ': no new text string', [...sAdd].every(s => sDel.has(s)), [...sAdd].filter(s => !sDel.has(s)));
     ck(f + ': no new mention of "myth" / "hidden" / "edge"', ['myth', 'hidden', 'edge'].every(w => add.join('\n').split(new RegExp(w, 'i')).length === del.join('\n').split(new RegExp(w, 'i')).length));
   }
   const langDir = path.join(ROOT, 'lang'); const packs = fs.readdirSync(langDir).filter(n => n.endsWith('.json'));
