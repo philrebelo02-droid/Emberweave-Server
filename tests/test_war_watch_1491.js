@@ -129,6 +129,10 @@ async function runOn(dir, seed) {
     ok(mine.replies.length === 16 && fought >= 8, 'C. 16 attacks ran (' + fought + ' fought, the rest a fallen squad on both trees)');
     const rd = mine.replies.map((r, i) => digest(r) === digest(ctl.replies[i]) ? null : i).filter(x => x !== null);
     ok(rd.length === 0, 'C. every attack reply (result, loot, injuries, replay) = v1490 (' + (rd.length ? 'DIFF ' + rd.join(',') : '0 different') + ')');
+    /* v1520 (march-slim): this tree keeps settled marches small (no squad snapshots, no Witches Hut copy, the holder's own fields) - the
+       control's accounts get the same record shapes (server/march-slim.js), everything else is compared as before */
+    { const MSL = require('../server/march-slim.js'), K = new Set([undefined, '', 'castle', 'embattack', 'siege', 'mine']);
+      if (process.env.DB_MARCH_SLIM !== '0') for (const a of Object.values(ctl.accounts)) for (const L of [a && a.worldCityMarches, a && a.worldMineMarches]) if (Array.isArray(L)) for (const m of L) MSL.slimOld(m, K); }
     const ad = Object.keys(mine.accounts).filter(id => digest(mine.accounts[id]) !== digest(ctl.accounts[id]));
     const where = (x, y, p) => { if (JSON.stringify(x) === JSON.stringify(y)) return null; if (x && y && typeof x === 'object' && typeof y === 'object') { for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) { const r = where(x[k], y[k], p + '.' + k); if (r) return r; } } return p + ': ' + String(JSON.stringify(x)).slice(0, 160) + ' vs ' + String(JSON.stringify(y)).slice(0, 160); };
     if (ad.length) console.log('  first difference: ' + where(norm(mine.accounts[ad[0]]), norm(ctl.accounts[ad[0]]), 'account'));

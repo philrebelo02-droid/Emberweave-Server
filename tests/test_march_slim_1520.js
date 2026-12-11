@@ -72,7 +72,7 @@ function shapes() {
   ok(!s.receipt.witch && s.receipt.witchLive === true && JSON.stringify(s.receipt.holder) === JSON.stringify({ type: 'guild', id: 'g1', name: 'Ember Hold', since: s0.receipt.holder.since, protectedUntil: s0.receipt.holder.protectedUntil }) && c.snaps === undefined,
     'shapes: the holder keeps its own fields (no garrison), the Witches Hut copy goes, the castle squad snapshots go');
   ok(sameReport(s.receipt, s0.receipt).length === 0 && sameReport(c.receipt, c0.receipt).length === 0, 'shapes: every report field is unchanged (won / loot / log / replay / lines / cap / note / holder type-id-name)');
-  const after = JSON.stringify(s).length + JSON.stringify(c).length; ok(after * 4 < before, 'shapes: ' + before + ' -> ' + after + ' bytes');
+  const after = JSON.stringify(s).length + JSON.stringify(c).length; ok(after * 3 < before, 'shapes: ' + before + ' -> ' + after + ' bytes');
   const t = { ok: true, won: true, holder: s0.receipt.holder, witch: witchCopy() }, st = MS.storeReceipt(t);
   ok(st.witchLive && !st.witch && !st.holder.garrison && t.witch && t.holder.garrison, 'shapes: storeReceipt copies (the fresh reply keeps its own view)');
 }

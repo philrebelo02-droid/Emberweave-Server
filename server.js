@@ -45,6 +45,32 @@ const SKYFALL_SEASON_REWARDS_ENABLED=process.env.SKYFALL_SEASON_REWARDS_ENABLED=
 const WORLD_CITY_PAY=require('./server/world-city-pay.js');
 const WORLD_CITY_PAY_ENABLED=process.env.WORLD_CITY_PAY_ENABLED==='1';
 const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasis / World Tree sieges (shared with the client) */
+/* ==== v1520 SLIM SETTLED MARCHES (begin) ====
+   10 Dec World Tree test (CT 210): settled marches averaged 11.8 KB and every save of a player re-wrote them all. A siege receipt held
+   holder = WORLD_SIEGE.holderOf() - the LIVE site record by reference (its whole garrison, other players' squads and academies: ~56 KB,
+   changing whenever the site changed) - plus a Witches Hut copy (witchView, ~7 KB); a castle march kept its squad snapshots (march.snaps,
+   ~4 KB) after the fight. Now: the holder is kept as its own small fields (type / id / name ... - all the report reads), the stored receipt
+   drops the Witches Hut copy (witchLive: a late retry is answered with the CURRENT Witches Hut view - marchReceiptOut), every settled march
+   drops its snaps, and an old fat record is slimmed the next time its list is used (marchListTrim). The report a player sees - the
+   first reply and every late retry - is unchanged: won / loot / replay / log / holder name and type / lines / cap stay (replay and log
+   still go an hour after the device collected the report - REPORTS block). DB_MARCH_SLIM=0 = off (the v1518 shapes). */
+const MARCH_SLIM=process.env.DB_MARCH_SLIM!=='0';
+const MARCH_SLIM_REC=require('./server/march-slim.js');
+const marchHolderLite=MARCH_SLIM_REC.holderLite;
+function marchStoreReceipt(rc){ return MARCH_SLIM?MARCH_SLIM_REC.storeReceipt(rc):rc; }
+/* a stored receipt sent again (a late retry): the Witches Hut view is the current one */
+function marchReceiptOut(u,rc,now=Date.now()){ if(!rc||typeof rc!=='object'||!rc.witchLive) return rc; const o=Object.assign({},rc); delete o.witchLive; if(u) o.witch=witchView(u,now); return o; }
+function marchSlimOld(m){ return MARCH_SLIM&&MARCH_SLIM_REC.slimOld(m,MARCH_REPORT_KINDS); }
+/* save-stats marches: settled marches held, and their bytes (sampled at most once a minute) */
+let _marchStats=null;
+function marchStats(now=Date.now()){ if(_marchStats&&now-_marchStats.at<60000) return _marchStats;
+  let settled=0,open=0,bytes=0,maxB=0,players=0; const t0=Date.now();
+  for(const u of Object.values(DB.users||{})){ if(!u) continue; let any=false;
+    for(const L of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(L)) for(const m of L){ if(!m) continue; if(!m.resolved){ open++; continue; }
+      const b=JSON.stringify(m).length; settled++; bytes+=b; if(b>maxB) maxB=b; any=true; }
+    if(any) players++; }
+  return (_marchStats={at:now,slim:MARCH_SLIM,settled,open,players,bytes,avgB:settled?Math.round(bytes/settled):0,maxB,ms:Date.now()-t0}); }
+/* ==== v1520 SLIM SETTLED MARCHES (end) ==== */
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
@@ -4396,35 +4422,9 @@ const MARCH_REPORT_KINDS=new Set([undefined,'','castle','embattack','siege','min
 /* a settled march whose report this player's device has not collected yet (settled under v1515) */
 function marchReportPending(m,mine){ return !!(m&&m.resolved&&!m.reportAckAt&&m.receipt&&typeof m.receipt==='object'&&!m.receipt.slim&&!m.receipt.recalled
   &&(mine||MARCH_REPORT_KINDS.has(m.kind))&&(+m.resolvedAt||0)>=(+DB.reportsEpoch1515||Infinity)); }
-/* ==== v1520 SLIM SETTLED MARCHES (begin) ====
-   10 Dec World Tree test (CT 210): settled marches averaged 11.8 KB and every save of a player re-wrote them all. A siege receipt held
-   holder = WORLD_SIEGE.holderOf() - the LIVE site record by reference (its whole garrison, other players' squads and academies: ~56 KB,
-   changing whenever the site changed) - plus a Witches Hut copy (witchView, ~7 KB); a castle march kept its squad snapshots (march.snaps,
-   ~4 KB) after the fight. Now: the holder is kept as its own small fields (type / id / name ... - all the report reads), the stored receipt
-   drops the Witches Hut copy (witchLive: a late retry is answered with the CURRENT Witches Hut view - marchReceiptOut), every settled march
-   drops its snaps, and an old fat record is slimmed the next time its list is used (marchListTrim). The report a player sees - the
-   first reply and every late retry - is unchanged: won / loot / replay / log / holder name and type / lines / cap stay (replay and log
-   still go an hour after the device collected the report - REPORTS block). DB_MARCH_SLIM=0 = off (the v1518 shapes). */
-const MARCH_SLIM=process.env.DB_MARCH_SLIM!=='0';
-const MARCH_SLIM_REC=require('./server/march-slim.js');
-const marchHolderLite=MARCH_SLIM_REC.holderLite;
-function marchStoreReceipt(rc){ return MARCH_SLIM?MARCH_SLIM_REC.storeReceipt(rc):rc; }
-/* a stored receipt sent again (a late retry): the Witches Hut view is the current one */
-function marchReceiptOut(u,rc,now=Date.now()){ if(!rc||typeof rc!=='object'||!rc.witchLive) return rc; const o=Object.assign({},rc); delete o.witchLive; if(u) o.witch=witchView(u,now); return o; }
-function marchSlimOld(m){ return MARCH_SLIM&&MARCH_SLIM_REC.slimOld(m,MARCH_REPORT_KINDS); }
-/* save-stats marches: settled marches held, and their bytes (sampled at most once a minute) */
-let _marchStats=null;
-function marchStats(now=Date.now()){ if(_marchStats&&now-_marchStats.at<60000) return _marchStats;
-  let settled=0,open=0,bytes=0,maxB=0,players=0; const t0=Date.now();
-  for(const u of Object.values(DB.users||{})){ if(!u) continue; let any=false;
-    for(const L of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(L)) for(const m of L){ if(!m) continue; if(!m.resolved){ open++; continue; }
-      const b=JSON.stringify(m).length; settled++; bytes+=b; if(b>maxB) maxB=b; any=true; }
-    if(any) players++; }
-  return (_marchStats={at:now,slim:MARCH_SLIM,settled,open,players,bytes,avgB:settled?Math.round(bytes/settled):0,maxB,ms:Date.now()-t0}); }
-/* ==== v1520 SLIM SETTLED MARCHES (end) ==== */
 /* The settled-march list trim (was: every settled march older than MARCH_KEEP_MS dropped). Uncollected reports roll at MAIL_TAB_KEEP. */
 function marchListTrim(list,now,mine){ const keepAfter=now-MARCH_KEEP_MS;
-  if(MARCH_SLIM) for(const m of list) marchSlimOld(m);   /* v1520: an old fat settled march is slimmed when its list is next used */
+  if(typeof marchSlimOld==='function'&&MARCH_SLIM) for(const m of list) marchSlimOld(m);   /* v1520: an old fat settled march is slimmed when its list is next used (typeof: tests run this block alone) */
   const pend=list.filter(m=>marchReportPending(m,mine));
   if(pend.length>MAIL_TAB_KEEP){ pend.sort((a,b)=>(+b.resolvedAt||0)-(+a.resolvedAt||0));
     for(const m of pend.slice(MAIL_TAB_KEEP)){ m.receipt=marchReceiptLite(m.receipt); m.reportRolled=true; } }   // the 101st report rolls the oldest out
