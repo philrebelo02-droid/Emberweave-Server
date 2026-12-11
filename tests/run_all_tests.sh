@@ -273,6 +273,8 @@ note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io work
 node tests/test_ckpt_saves_first_1490.js || FAILED=1
 note "test_ckpt_offload_1522.js (v1522: checkpoint shards and pieces run on their own thread - saves never wait behind a slow step (max < 400 ms against 400 ms steps; DB_CKPT_OFFLOAD=0 control waits); the same world on disk; the same file bytes as the io worker step)"
 node tests/test_ckpt_offload_1522.js || FAILED=1
+note "test_group_budget_1522.js (v1522 Ember SAVE WORKER 7S: a save group stops taking saves after DB_GROUP_BUDGET_MS of work - smaller groups, shorter answer waits, the same world on disk; manifest flush / rename and full-save write timings in save-stats)"
+node tests/test_group_budget_1522.js || FAILED=1
 note "test_world_store_1037.js (v1037: per-player storage - partial saves, all-or-nothing commits, hard-kill survival, split <-> one-file conversion; one-file control)"
 node tests/test_world_store_1037.js || FAILED=1
 note "test_world_load_guard_1183.js (v1183: a world that will not load never becomes an empty world; durable saves; pinned backup; push guard; recover tool; live-code control fails)"
@@ -885,6 +887,8 @@ note "test_mine_commit_fail_1513.js (v1513: a mine resolve whose save fails puts
 node tests/test_mine_commit_fail_1513.js || FAILED=1
 note "test_arrival_order_1514.js (v1514 Phil 9 Dec: every World Map attack settled by the server in landing-ms order; a Group Attack fights every garrison line first; a defeated line is home at once)"
 node tests/test_arrival_order_1514.js || FAILED=1
+note "test_siege_batch_1522.js (v1522 test 1e 08:15: a site's sieges planned back to back on one group save, the next first fights fetched ahead, each player answered once its own result is on disk - 24 sieges on two cities settled byte-identical to the old one-at-a-time way, also with a save failing in the middle; WORLD_ARRIVAL_PIPE=0 off; fetching ahead WORLD_ARRIVAL_SPEC=1, off by default)"
+node tests/test_siege_batch_1522.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1

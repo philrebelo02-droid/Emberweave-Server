@@ -97,7 +97,8 @@ function createEngine(o) {
     ckpt: null, lastCkptAt: Date.now(), ckptRetryAt: 0, lazy: [], broken: false, ready: false };
   const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, ckptSlow: [], journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0,
     unitsWritten: 0, unitsSkipped: 0, sweepSkipped: 0, diffMs: 0, diffMaxMs: 0, wholeWrites: 0, fieldWrites: 0, seeded: 0, seedShards: 0, seedMs: 0, scans: 0, scanUnits: 0, scanSkippedFast: 0, emptySkipped: 0,
-    lineMs: { build: 0, write: 0, sync: 0 }, jobSlow: [], jobMax: null, jobWaitMax: null };   // v1522: see store-io.js (job timing)
+    lineMs: { build: 0, write: 0, sync: 0 }, jobSlow: [], jobMax: null, jobWaitMax: null,
+    man: { n: 0, syncMs: 0, maxSyncMs: 0, lastKind: null, renameMs: 0, maxRenameMs: 0, heavy: 0 }, fullWrite: { n: 0, ms: 0, maxMs: 0, files: 0 } };   // v1522 (Ember's SAVE WORKER 7S T4/T5): manifest flush kind + time, rename; a full save's file writes   // v1522: see store-io.js (job timing)
   /* v1516 SAVE DIFF IN THE IO WORKER (10 Dec 2026 soak, 2,000 players: preparing saves was ~31% of the main thread - each changed player was
      turned into text AND compared field by field on the main thread). The main thread now sends each changed player as ONE JSON text
      (JSON.stringify - the cheapest full snapshot there is, fixed at that moment); this engine compares it with the player as last written
@@ -128,9 +129,10 @@ function createEngine(o) {
     try {
       if (o.sync) { const t0 = Date.now(), fl = (files || []).map(P).concat([tmp]), dl = linked ? [dir, o.mdir, parent] : [dir, parent];
         if (light) { for (const f of fl) SAFE.fsyncFile(f); for (const d of dl) SAFE.fsyncDir(d); } else SAFE.flushBatch(fl, dl, dir);
-        stats.lastSyncMs = Date.now() - t0; }
+        stats.lastSyncMs = Date.now() - t0; const M = stats.man; M.n++; M.syncMs += stats.lastSyncMs; if (stats.lastSyncMs > M.maxSyncMs) M.maxSyncMs = stats.lastSyncMs; M.lastKind = light ? 'light' : 'batch'; if (!light) M.heavy++; }
       if (global.__ewStoreReplaced && global.__ewStoreReplaced()) { const e = Error('world store: this io worker was replaced - not committing'); e.code = 'EREPLACED'; throw e; }   // v1185
-      fs.renameSync(tmp, file);
+      if (!o.sync) { stats.man.n++; stats.man.lastKind = 'off'; }
+      const _tr = Date.now(); fs.renameSync(tmp, file); { const M = stats.man, ms = Date.now() - _tr; M.renameMs += ms; if (ms > M.maxRenameMs) M.maxRenameMs = ms; }
     } catch (e) { if (linked) { try { fs.unlinkSync(path.join(o.mdir, copy)); } catch (e2) {} } throw e; }
     if (o.sync) SAFE.fsyncDir(parent);
     if (st.manCopy && st.manCopy !== copy && o.mdir) st.lazy.push(path.join(o.mdir, st.manCopy));   // the previous copy, once this one committed
@@ -304,10 +306,11 @@ function createEngine(o) {
       shardStrs = Array.from({ length: SHARDS }, (_, s) => '{"users":{' + (fp.u[s] || []).join(',') + '},"idem":{' + (fp.r[s] || []).join(',') + '}}'); }
     st.scan = null; usig.clear(); uh.clear(); seedTexts.clear(); seedTodo = null; seedCur = null;   // v1516: what was written before is gone with the old base; signatures are seeded again once this commits
     try {
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true }); const _tf = Date.now();
       for (let s = 0; s < SHARDS; s++) { const n = s + '-' + g + '.json'; fs.writeFileSync(P(n), shardStrs[s]); written.push(n); }
       const pieces = {}; for (const [k, s] of pieceStrs) { const n = 'p-' + k + '-' + g + '.json'; fs.writeFileSync(P(n), s); written.push(n); pieces[k] = n; }
       const j = 'j-' + g + '.log'; fs.writeFileSync(P(j), ''); written.push(j);
+      { const F = stats.fullWrite, ms = Date.now() - _tf; F.n++; F.ms += ms; F.files += written.length; if (ms > F.maxMs) F.maxMs = ms; }
       const m = { gen: g, baseGens: new Array(SHARDS).fill(g), pieces, core, journals: [j] };
       const bytes = manifest(m, written);
       // committed: everything the old manifest named (and a checkpoint in progress) goes

@@ -127,6 +127,11 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
   const LAZY_BATCH = 64;
   let lastJobAt = 0, lastSeedAt = 0, seedTimer = null; const SEED_QUIET_MS = Math.max(0, +(process.env.DB_STORE_SEED_QUIET_MS || 50)), SEED_EVERY_MS = Math.max(10, +process.env.DB_STORE_SEED_EVERY_MS || 250);
   let drainHeldAt = 0; const DRAIN_HOLD_MS = 120000;
+  /* v1522 (Ember's SAVE WORKER 7S, 11 Dec: io.maxMs was one pump iteration - up to 256 queued saves + their one fsync, every reply held to the
+     end): a group stops taking more saves once DB_GROUP_BUDGET_MS (100 ms) of work is done; the rest stay first in the queue and go in the
+     next group, so replies flow out in smaller groups (each group still makes its saves durable with one fsync before answering).
+     0 = no budget (v1521). drainMs: a flush()'s unlinks. */
+  const GROUP_BUDGET_MS = Math.max(0, process.env.DB_GROUP_BUDGET_MS === undefined ? 100 : +process.env.DB_GROUP_BUDGET_MS || 0), GSTATS = { cut: 0, maxCutLeft: 0, drainMs: 0, maxDrainMs: 0 };
   const kick = () => { if (!scheduled) { scheduled = true; setImmediate(pump); } };
   function pump() {
     scheduled = false; let did = false;
@@ -145,21 +150,23 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       lastJobAt = Date.now();
       const group = [queue.shift()];
       if (recOnly(group[0])) while (queue.length && group.length < 256 && recOnly(queue[0])) group.push(queue.shift());
-      const multi = group.length > 1, res = [], t0 = Date.now(), jt0 = jtSnap();
+      let multi = group.length > 1; const res = [], t0 = Date.now(), jt0 = jtSnap();
       if (multi) ctx.engine.deferSync(true);
       try {
-        for (const j of group) { let err = null;
+        for (let gi = 0; gi < group.length; gi++) { const j = group[gi]; let err = null;
           if (j.epoch <= poisonedUpTo) err = { message: 'an earlier save failed', code: 'SAVE_POISONED' };
           else { const e = runOps(j.ops, ctx); if (e) { err = { message: e.message, code: e.code || 'EIO' }; poisonedUpTo = j.epoch; } }
-          res.push({ j, err }); }
+          res.push({ j, err });
+          if (GROUP_BUDGET_MS && gi < group.length - 1 && Date.now() - t0 >= GROUP_BUDGET_MS) {   // the budget is spent: the rest go next, in order
+            const left = group.splice(gi + 1); queue.unshift(...left); GSTATS.cut++; if (left.length > GSTATS.maxCutLeft) GSTATS.maxCutLeft = left.length; break; } }
       } finally { if (multi) ctx.engine.deferSync(false); }
       if (multi) { try { ctx.engine.syncNow(); } catch (e) {   // not durable: every save of the group fails (the store is broken - the next save is full)
         for (const r of res) { if (!r.err) r.err = { message: e.message, code: e.code || 'EIO' }; if (r.j.epoch > poisonedUpTo) poisonedUpTo = r.j.epoch; } } }
       try { jtNote(t0, jt0, group); } catch (e) {}
       for (const { j, err } of res) {
         if (!err && j.lazy) for (const f of j.lazy) lazy.push(f);
-        if (j.drain && lazy.length) { for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; }   // flush(): superseded files too
-        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, heap: wheap(), journal: ctx.engine ? (ctx.engine.memInfo && ctx.engine.memInfo(), Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats)) : undefined });
+        if (j.drain && lazy.length) { const td = Date.now(); for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; const dm = Date.now() - td; GSTATS.drainMs += dm; if (dm > GSTATS.maxDrainMs) GSTATS.maxDrainMs = dm; }   // flush(): superseded files too
+        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, heap: wheap(), journal: ctx.engine ? (ctx.engine.memInfo && ctx.engine.memInfo(), Object.assign({ gen: ctx.engine.gen, groups: GSTATS, groupBudgetMs: GROUP_BUDGET_MS }, ctx.engine.stats)) : undefined });
         Atomics.store(ctl, 0, j.seq); Atomics.notify(ctl, 0);
       }
       /* v1490 SAVES FIRST (S1 copy soak 4 Dec 2026, 2,000 players, quiet disk: a step after every save halved this worker's save rate while
