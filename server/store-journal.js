@@ -105,6 +105,7 @@ function createEngine(o) {
      boot before v1516; the engine also builds the signatures of every player on disk in the background after init (seed steps, one base
      shard at a time between saves) so a whole-world scan after a restart writes only what changed. */
   const usig = new Map(), uh = new Map(), seedTexts = new Map(); let seedTodo = null, seedCur = null; const DETACH = process.env.DB_STORE_DETACH !== '0';   // v1519 (appendLine)
+  const SEED_TEXT_MAX = Math.max(0, +(process.env.DB_STORE_SEED_TEXT_MB === undefined ? 64 : process.env.DB_STORE_SEED_TEXT_MB)) * 1048576;   // v1521 (full): 0 = keep every text (v1516)
   const flatten = s => { if (s.length) s.charCodeAt(s.length >> 1); return JSON.parse(JSON.stringify(s)); };   // one flat copy of the line (no cons / sliced parts kept alive) const SEED_STEP_MS = Math.max(1, +process.env.DB_STORE_SEED_STEP_MS || 8);   // seedTexts: players a full save just wrote - their signature is built from this text in the background (or when they are next written)
   const md5 = s => crypto.createHash('md5').update(s).digest('base64');
   const P = n => path.join(dir, n);
@@ -311,6 +312,7 @@ function createEngine(o) {
         for (const f of files) if ((/^\d+-\d+\.json$/.test(f) || /^p-[A-Za-z0-9_$]{1,64}-\d+\.json$/.test(f) || J_FILE.test(f)) && !keep.has(f)) st.lazy.push(P(f)); }
       st.gen = g; st.baseGens = m.baseGens; st.pieces = pieces; st.core = core; st.journals = [j]; st.cur = j; st.curBytes = 0;
       st.pend = emptyPend(); st.broken = false; st.ready = true; st.lastCkptAt = Date.now(); st.v2 = true;
+      if (texts && SEED_TEXT_MAX > 0) { let b = 0; for (const [, t] of texts) b += t.length; if (b > SEED_TEXT_MAX) { stats.seedTextsDropped = (stats.seedTextsDropped | 0) + 1; texts = null; } }   // v1521: past DB_STORE_SEED_TEXT_MB the texts are not kept - the players are seeded from disk instead
       if (texts) for (const [id, t] of texts) seedTexts.set(id, t);   // v1516: what this base holds - signatures built in the background (seedStep) or when the player is next written
       else { seedTodo = o.seed === false ? null : Array.from({ length: SHARDS }, (_, s2) => s2); stats.seedLeft = seedTodo ? seedTodo.length : 0; }   // a base written whole by a tool: seeded from disk in the background
       stats.fulls++; stats.journalBytes = 0; stats.pendingUnits = 0; stats.lazy = st.lazy.length;
@@ -320,6 +322,16 @@ function createEngine(o) {
 
   /* ---- checkpoints ---- */
   function due() { return st.ready && !st.broken && !st.ckpt && Date.now() >= st.ckptRetryAt && st.pend.u.size + st.pend.i.size + st.pend.p.size + (st.pend.c !== null ? 1 : 0) > 0 && (st.curBytes >= CKPT_BYTES || Date.now() - st.lastCkptAt >= CKPT_MS || st.journals.length > 1); }
+  /* v1521 WHAT THIS THREAD HOLDS (test 1d, 11 Dec: the io worker's heap read 1.1 GB): sizes of what it keeps between saves, for
+     save-stats store.io.journal.mem (at most every 5 s): pending patches (until the next checkpoint), the checkpoint's frozen ones,
+     the full save's texts still waiting to seed (seedTexts), signatures, an open scan. MB = characters / 2^20 (strings). */
+  let memAt = 0;
+  function memInfo(force) { const now = Date.now(); if (!force && now - memAt < 5000) return stats.mem; memAt = now;
+    const len = l => { let n = 0; if (l) for (const x of l) if (typeof x === 'string') n += x.length; return n; };
+    const pendOf = p => { let n = 0, c = 0; if (!p) return [0, 0]; for (const l of p.u.values()) { n += len(l); c++; } for (const l of p.p.values()) n += len(l); for (const x of p.i.values()) if (typeof x === 'string') n += x.length; if (typeof p.c === 'string') n += p.c.length; return [n, c]; };
+    const [pb, pu] = pendOf(st.pend), [fb] = st.ckpt ? pendOf(st.ckpt.frozen) : [0]; let sb = 0; for (const t of seedTexts.values()) sb += t.length;
+    const M = n => Math.round(n / 1048576 * 10) / 10;
+    return (stats.mem = { pendMB: M(pb), pendUnits: pu, frozenMB: M(fb), seedTexts: seedTexts.size, seedTextMB: M(sb), sigs: usig.size, scanUnits: st.scan ? st.scan.units.length : 0, at: now }); }
   function rotate() {   // a new empty journal after the current one: appends go there; the old ones are folded into a new base
     const g = st.gen + 1, j = 'j-' + g + '.log';
     fs.writeFileSync(P(j), '');
@@ -392,7 +404,7 @@ function createEngine(o) {
      waiting (defer), then ONE fsync of the journal makes them all durable, and only then are any of them answered. */
   function deferSync(on) { st.defer = !!on; }
   function syncNow() { if (!st.unsynced) return; try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
-  return { init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, scanPart, scanCommit, scanAbort, fullStart, fullPart, seedStep, get seeding() { return !!((seedTodo && seedTodo.length) || seedTexts.size) && !st.scan && !st.fp; }, get scanOpen() { return !!st.scan; },
+  return { memInfo, init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, scanPart, scanCommit, scanAbort, fullStart, fullPart, seedStep, get seeding() { return !!((seedTodo && seedTodo.length) || seedTexts.size) && !st.scan && !st.fp; }, get scanOpen() { return !!st.scan; },
     get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
 }
 

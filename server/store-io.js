@@ -23,7 +23,13 @@
 const fs = require('fs'), path = require('path');
 const wt = require('worker_threads');
 const SAFE = require('./world-safety.js');   // v1183: durable saves (flushBatch / fsyncDir)
-const wheap = () => { try { const h = require('v8').getHeapStatistics(); return { used: h.used_heap_size, total: h.total_heap_size }; } catch (e) { return null; } };   // v1519: this thread's heap, sent with every answer (save-stats store.io.workerHeap)
+/* v1519: this thread's heap, sent with every answer (save-stats store.io.workerHeap). v1521: + afterGc = the heap right after the last
+   full collection (the real low point; 'used' also counts garbage not collected yet), and its lowest / highest since boot */
+const gcSeen = { last: null, min: null, max: null, n: 0 };
+if (!wt.isMainThread) { try { const { PerformanceObserver, constants } = require('perf_hooks');
+  new PerformanceObserver(list => { for (const e of list.getEntries()) { const k = e.detail ? e.detail.kind : e.kind; if (k !== constants.NODE_PERFORMANCE_GC_MAJOR) continue;
+    const u = require('v8').getHeapStatistics().used_heap_size; gcSeen.last = u; gcSeen.n++; if (gcSeen.min === null || u < gcSeen.min) gcSeen.min = u; if (gcSeen.max === null || u > gcSeen.max) gcSeen.max = u; } }).observe({ entryTypes: ['gc'] }); } catch (e) {} }
+const wheap = () => { try { const h = require('v8').getHeapStatistics(); return { used: h.used_heap_size, total: h.total_heap_size, afterGc: gcSeen.last, afterGcMin: gcSeen.min, afterGcMax: gcSeen.max, majorGcs: gcSeen.n }; } catch (e) { return null; } };
 
 /* one job: ops run in order; on failure every file the job created is removed */
 function runOps(ops, ctx) {
@@ -104,7 +110,7 @@ if (!wt.isMainThread && wt.workerData && wt.workerData.__storeIo) {
       for (const { j, err } of res) {
         if (!err && j.lazy) for (const f of j.lazy) lazy.push(f);
         if (j.drain && lazy.length) { for (const f of lazy) { try { fs.unlinkSync(f); } catch (e) {} } Atomics.add(ctl, 1, lazy.length); lazy = []; }   // flush(): superseded files too
-        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, heap: wheap(), journal: ctx.engine ? Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats) : undefined });
+        port.postMessage({ seq: j.seq, err, ms: Date.now() - t0, lazy: lazy.length, group: group.length, heap: wheap(), journal: ctx.engine ? (ctx.engine.memInfo && ctx.engine.memInfo(), Object.assign({ gen: ctx.engine.gen }, ctx.engine.stats)) : undefined });
         Atomics.store(ctl, 0, j.seq); Atomics.notify(ctl, 0);
       }
       /* v1490 SAVES FIRST (S1 copy soak 4 Dec 2026, 2,000 players, quiet disk: a step after every save halved this worker's save rate while
