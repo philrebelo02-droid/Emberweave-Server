@@ -24,6 +24,8 @@ const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const CONTROL = process.env.GARRISON_CONTROL || '48495b02';
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok  ' + m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* v1520 (march-slim): a late read of a settled march's report carries the CURRENT Witches Hut view (its time fields move) - the report itself must be identical */
+const rep = b => JSON.stringify(Object.assign({}, b, { witch: undefined }));
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const FAR = 1e12;   // a stationed line's homeAt is ~100 years out
 
@@ -131,7 +133,7 @@ async function run(clientChecks) {
     const sb = await sieges(b1);
     ok(sb.sites[site.id].lines === 1 && !sb.sites[site.id].garrison, 'another guild sees the count, not the lines');
     const w1b = await S.req('POST', '/api/world/siege/resolve', { marchId: s1.body.marchId, requestId: 'a1r2', won: false, digest: '{}' }, a1.token, a1.ip);
-    ok(JSON.stringify(w1b.body) === JSON.stringify(w1.body) && (await sieges(a1)).sites[site.id].lines === 1, 'idempotent: a retried result is the same receipt, the count stays 1');
+    ok(rep(w1b.body) === rep(w1.body) && (await sieges(a1)).sites[site.id].lines === 1, 'idempotent: a retried result is the same receipt, the count stays 1');
 
     // Defense: guild members add lines up to 8
     const add = async (p, keys, rid) => S.req('POST', '/api/world/siege/garrison', { siteId: site.id, heroIds: keys, requestId: rid }, p.token, p.ip);

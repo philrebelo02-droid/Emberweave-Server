@@ -24,6 +24,8 @@ const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const CONTROL = process.env.SIEGE_CONTROL || 'f817e438';
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok  ' + m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* v1520 (march-slim): a late read of a settled march's report carries the CURRENT Witches Hut view (its time fields move) - the report itself must be identical */
+const rep = b => JSON.stringify(Object.assign({}, b, { witch: undefined }));
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function server(dir) {
@@ -131,10 +133,10 @@ async function serverChecks() {
     const build = host.buildVersion;   // v1391: the page sends its BUILD_ID; this is the current build's fight
     const win = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r1', won: true, digest: claimDigest, build }, p1.token, p1.ip);
     ok(win.body.ok === true && win.body.won === true && win.body.seized === true && win.body.holder && win.body.holder.name === 'Ember Hold' && win.body.holder.type === 'guild' && win.body.garrisoned === true, 'the reported win seizes ' + site.name + ' for the guild and the line stays (v1237)');
-    ok(JSON.stringify(win.body) === JSON.stringify(bad.body), 'v1514: every resolve call reads the one server result');
+    ok(rep(win.body) === rep(bad.body), 'v1514: every resolve call reads the one server result');
     const w2 = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r1', won: true, digest: claimDigest, build }, p1.token, p1.ip);
     const w3 = await S.req('POST', '/api/world/siege/resolve', { marchId: r.body.marchId, requestId: 'r2', won: false, digest: JSON.stringify({ ...dig, won: false }), build }, p1.token, p1.ip);
-    ok(JSON.stringify(w2.body) === JSON.stringify(win.body) && w3.body.won === true && w3.body.seized === true, 'idempotent: the same or a new request id gets the same receipt (cannot flip or pay twice)');
+    ok(rep(w2.body) === rep(win.body) && w3.body.won === true && w3.body.seized === true, 'idempotent: the same or a new request id gets the same receipt (cannot flip or pay twice)');
     // a LOSS changes nothing: p2 on an unheld oasis-free city - use the same rule on another site p2 can reach
     const pick2 = pickSite(p2.loc.region, site.id); assert.ok(pick2, 'a site for player two');
     await relocate(S, p2, pick2.at19.pos, 'b19');

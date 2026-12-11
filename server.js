@@ -45,6 +45,32 @@ const SKYFALL_SEASON_REWARDS_ENABLED=process.env.SKYFALL_SEASON_REWARDS_ENABLED=
 const WORLD_CITY_PAY=require('./server/world-city-pay.js');
 const WORLD_CITY_PAY_ENABLED=process.env.WORLD_CITY_PAY_ENABLED==='1';
 const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasis / World Tree sieges (shared with the client) */
+/* ==== v1520 SLIM SETTLED MARCHES (begin) ====
+   10 Dec World Tree test (CT 210): settled marches averaged 11.8 KB and every save of a player re-wrote them all. A siege receipt held
+   holder = WORLD_SIEGE.holderOf() - the LIVE site record by reference (its whole garrison, other players' squads and academies: ~56 KB,
+   changing whenever the site changed) - plus a Witches Hut copy (witchView, ~7 KB); a castle march kept its squad snapshots (march.snaps,
+   ~4 KB) after the fight. Now: the holder is kept as its own small fields (type / id / name ... - all the report reads), the stored receipt
+   drops the Witches Hut copy (witchLive: a late retry is answered with the CURRENT Witches Hut view - marchReceiptOut), every settled march
+   drops its snaps, and an old fat record is slimmed the next time its list is used (marchListTrim). The report a player sees - the
+   first reply and every late retry - is unchanged: won / loot / replay / log / holder name and type / lines / cap stay (replay and log
+   still go an hour after the device collected the report - REPORTS block). DB_MARCH_SLIM=0 = off (the v1518 shapes). */
+const MARCH_SLIM=process.env.DB_MARCH_SLIM!=='0';
+const MARCH_SLIM_REC=require('./server/march-slim.js');
+const marchHolderLite=MARCH_SLIM_REC.holderLite;
+function marchStoreReceipt(rc){ return MARCH_SLIM?MARCH_SLIM_REC.storeReceipt(rc):rc; }
+/* a stored receipt sent again (a late retry): the Witches Hut view is the current one */
+function marchReceiptOut(u,rc,now=Date.now()){ if(!rc||typeof rc!=='object'||!rc.witchLive) return rc; const o=Object.assign({},rc); delete o.witchLive; if(u) o.witch=witchView(u,now); return o; }
+function marchSlimOld(m){ return MARCH_SLIM&&MARCH_SLIM_REC.slimOld(m,MARCH_REPORT_KINDS); }
+/* save-stats marches: settled marches held, and their bytes (sampled at most once a minute) */
+let _marchStats=null;
+function marchStats(now=Date.now()){ if(_marchStats&&now-_marchStats.at<60000) return _marchStats;
+  let settled=0,open=0,bytes=0,maxB=0,players=0; const t0=Date.now();
+  for(const u of Object.values(DB.users||{})){ if(!u) continue; let any=false;
+    for(const L of [u.worldCityMarches,u.worldMineMarches]) if(Array.isArray(L)) for(const m of L){ if(!m) continue; if(!m.resolved){ open++; continue; }
+      const b=JSON.stringify(m).length; settled++; bytes+=b; if(b>maxB) maxB=b; any=true; }
+    if(any) players++; }
+  return (_marchStats={at:now,slim:MARCH_SLIM,settled,open,players,bytes,avgB:settled?Math.round(bytes/settled):0,maxB,ms:Date.now()-t0}); }
+/* ==== v1520 SLIM SETTLED MARCHES (end) ==== */
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
@@ -4428,6 +4454,7 @@ function marchReportPending(m,mine){ return !!(m&&m.resolved&&!m.reportAckAt&&m.
   &&(mine||MARCH_REPORT_KINDS.has(m.kind))&&(+m.resolvedAt||0)>=(+DB.reportsEpoch1515||Infinity)); }
 /* The settled-march list trim (was: every settled march older than MARCH_KEEP_MS dropped). Uncollected reports roll at MAIL_TAB_KEEP. */
 function marchListTrim(list,now,mine){ const keepAfter=now-MARCH_KEEP_MS;
+  if(typeof marchSlimOld==='function'&&MARCH_SLIM) for(const m of list) marchSlimOld(m);   /* v1520: an old fat settled march is slimmed when its list is next used (typeof: tests run this block alone) */
   const pend=list.filter(m=>marchReportPending(m,mine));
   if(pend.length>MAIL_TAB_KEEP){ pend.sort((a,b)=>(+b.resolvedAt||0)-(+a.resolvedAt||0));
     for(const m of pend.slice(MAIL_TAB_KEEP)){ m.receipt=marchReceiptLite(m.receipt); m.reportRolled=true; } }   // the 101st report rolls the oldest out
@@ -5724,7 +5751,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
         const led=ensureLedger(me);acadCollect(ensureAcad(me));
         const march=worldCityMarches(me).find(m=>m.id===marchId);
         if(!march||march.kind==='defend'||march.kind==='siege'||march.kind==='garrison'||march.defId!==defId) return {ok:false,error:'No registered city march.'};
-        if(march.resolved) return march.receipt;
+        if(march.resolved) return marchReceiptOut(me,march.receipt);
         if(Date.now()<march.arriveAt)
           return {ok:false,error:'The army has not reached the city.',arriveAt:march.arriveAt};
         if(march.botTeam){
@@ -5772,7 +5799,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
           heroUsageNote(me,'citypvp',ids,fight.won);   // v1428: City PvP (bot castle)
           const receipt={ok:true,won:fight.won,rounds:0,loot,injuries,
             replay:{seed,snaps:fightSnaps,foe:march.botTeam,engine:host.buildVersion,durationSec:digest.t}};
-          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;
+          delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   /* v1520: no snaps on a settled march */
           // ledTx flushes synchronously: include the settled receipt before its payout write.
           if(loot.gold||loot.guildCoins)
             ledTx(me,'world-bot-march',{gold:loot.gold,guildCoins:loot.guildCoins});
@@ -5786,12 +5813,12 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
           const t=Date.now(), receipt={ok:true,won:false,shielded:true,rounds:0,loot:{gold:0},note:d.name+' raised a protection shield before your army arrived. It came home with nothing.'};
           d.pvpMail=d.pvpMail||[]; d.pvpMail.push({id:uid(),kind:'shield-blocked',from:me.name,t,marchId:march.id}); if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
           me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'attack-report',to:d.name,won:false,shielded:true,t,marchId:march.id,loot:{gold:0}}); if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
-          delete march.academy; march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
+          delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
         pvpDayOf(me);   /* v1092: keeps today's bought attacks (extra) */
         /* v1016 (re-audit Guild #6): a march that arrives after today's 20 attacks are used is SETTLED with no fight and no loot - a refusal
            (ok:false) is never committed, so it stayed open forever and counted against every later day's cap */
         if(arrivalCapped(me,+march.arriveAt)){ const receipt={ok:true,won:false,capped:true,rounds:0,loot:{gold:0},note:'No city attacks left today - your army came home.'};
-          delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt; writeDB(); return receipt; }
+          delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt; writeDB(); return receipt; }
         const ids=march.heroIds;
         if(!ids.length) return {ok:false,error:'Pick your squad.'};
         for(const k of ids){ if(!ownsHeroK(led,k)) return {ok:false,error:'You have not unlocked '+heroDisplayName(k)+'.'}; }
@@ -5903,7 +5930,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds){
         DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
         w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
         const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell};
-        delete march.academy; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // the settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
+        delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // v1520: no snaps kept. The settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
         // A synchronous currency write must include the settled march and retry receipt.
         if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});
         if(paidCoins) ledTx(me,'city-pvp',{guildCoins:paidCoins});
@@ -5914,10 +5941,10 @@ function embassyArrivalPlan(me,SDB,marchId){
       const led=ensureLedger(me), now=Date.now();
       const march=worldCityMarches(me,now).find(m=>m.id===marchId&&m.kind==='embattack');
       if(!march) return {ok:false,error:'No registered city march.'};
-      if(march.resolved) return march.receipt;
+      if(march.resolved) return marchReceiptOut(me,march.receipt,now);
       if(now<march.arriveAt) return {ok:false,error:'The army has not reached the Embassy.',arriveAt:march.arriveAt};
       const tg=DB.guilds&&DB.guilds[march.gid], e=tg&&tg.buildings&&tg.buildings.embassy, gname=march.gname||'?';
-      const settle=receipt=>{ delete march.academy; delete march.snaps; march.resolved=true; march.resolvedAt=now; march.receipt=receipt;
+      const settle=receipt=>{ delete march.academy; delete march.snaps; march.resolved=true; march.resolvedAt=now; march.receipt=marchStoreReceipt(receipt);   /* v1520 */
         me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'embassy-attack',to:gname,won:!!receipt.won,penetrated:!!receipt.penetrated,taken:receipt.taken|0,red:receipt.red|0,lost:receipt.lost|0,level:receipt.level|0,gone:!!receipt.gone,capped:!!receipt.capped,t:now,marchId:march.id,battle:receipt.battle});
         if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP); return receipt; };
       if(!tg||!e) return settle({ok:true,won:false,gone:true,guild:gname,note:'The Embassy was gone when your army arrived.'});   // moved away / guild disbanded: home with nothing, no attack counted
@@ -6788,7 +6815,7 @@ async function arrivalRun(e){
   if(e.kind==='siege') return arrivalWork(()=>siegeDurable(u,key,(me,sieges,other)=>{
     const march=worldCityMarches(me,Date.now()).find(x=>x.id===e.id&&x.kind==='siege');
     if(!march) return {ok:false,error:'No registered siege march.'};
-    if(march.resolved) return march.receipt;
+    if(march.resolved) return marchReceiptOut(me,march.receipt);
     return siegeArrivalPlan(me,sieges,other,march,Date.now()); }),'live');
   return {ok:false,error:'Unknown arrival.'}; }
 /* a head that failed ARRIVAL_RETRY_CAP times for a reason other than busy/storage: settled with no fight, so the queue moves on */
@@ -7148,12 +7175,13 @@ function siegeArrivalPlan(me,sieges,other,march,now){
   }
   march.resolved=true; march.resolvedAt=now;
   const hr=sieges.sites[site.id], rp=chain&&chain.replay;
-  march.receipt={ok:true,won,seized,garrisoned,sentHome,note,noteReasons,siteId:site.id,siteName:site.name,holder:WORLD_SIEGE.holderOf(sieges,site.id),
+  const _rc={ok:true,won,seized,garrisoned,sentHome,note,noteReasons,siteId:site.id,siteName:site.name,holder:MARCH_SLIM?marchHolderLite(WORLD_SIEGE.holderOf(sieges,site.id)):WORLD_SIEGE.holderOf(sieges,site.id),   /* v1520: the holder's own fields, not the live site */
     lines:WORLD_SIEGE.garrisonCount(hr),cap:WORLD_SIEGE.garrisonCap(site),homeAt:march.homeAt,defenders:chain?chain.defenders:'none',injuries,
     fights:chain?chain.fights:0,defeated:chain?chain.defeated.length:0,serverFought:true,
     replay:rp?{seed:rp.seed,snaps:rp.snaps,foe:rp.foe,won:rp.won,engine:rp.engine}:null,witch:witchView(me,now)};
+  march.receipt=marchStoreReceipt(_rc);   /* v1520: stored without the Witches Hut copy */
   delete march.snaps; delete march.academy; delete march.foeAcademy; delete march.foeLines; delete march.foe;
-  return march.receipt; }
+  return MARCH_SLIM?_rc:march.receipt; }
 function siegeFightEntry(march,me,owner,host,now){
   const entryPct=academyWallPct(me,now);
   const snaps=worldFightSnaps(march,me,host,now,entryPct);
@@ -9303,7 +9331,7 @@ async function api(req,res,url){
     const v=HERO_USAGE.view(heroUsageSources(),nyDayKey(),days,group);
     v.authority=!ACCOUNT_AUTHORITY; return send(res,200,Object.assign({ok:true},v)); }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -11081,7 +11109,7 @@ async function api(req,res,url){
       }
       const march=me.worldMineMarches.find(m=>m.id===String(b.marchId||''));
       if(!march) return {ok:false,error:'Unknown mine march.'};
-      if(march.resolved) return march.receipt;
+      if(march.resolved) return marchReceiptOut(me,march.receipt,now);
       if(now<march.arriveAt) return {ok:false,error:'The miners have not reached the guardians.',arriveAt:march.arriveAt};
       const host=simHost();
       if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
@@ -11139,8 +11167,9 @@ async function api(req,res,url){
       march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
+      const _rc=march.receipt; march.receipt=marchStoreReceipt(_rc);   /* v1520: stored without the Witches Hut copy */
       delete march.snaps; delete march.academy;
-      return march.receipt;
+      return _rc;
     }));
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
@@ -12980,7 +13009,7 @@ async function api(req,res,url){
       /* the read goes through the staged world transaction as before (v930): it trims settled march history past MARCH_KEEP_MS and saves */
       const c0={...ATTACK_COPY_STATS};
       const out=worldSettlementDurable(me,me.id+':pvpatk:'+reqId,'',me=>{ const m=worldCityMarches(me).find(x=>x&&x.id===marchId);
-        return m&&m.resolved&&m.receipt?m.receipt:{ok:false,error:'No registered city march.'}; });
+        return m&&m.resolved&&m.receipt?marchReceiptOut(me,m.receipt):{ok:false,error:'No registered city march.'}; });
       Object.assign(ATTACK_COPY_STATS,{accounts:c0.accounts,fieldsCopied:c0.fieldsCopied,bytesCopied:c0.bytesCopied,reads:(c0.reads|0)+1});   // a receipt read is not an attack copy (v1127 stats)
       return send(res,out.storageFailed?503:200,out); }
   }
@@ -13253,7 +13282,7 @@ async function api(req,res,url){
     if(!m0) return send(res,400,{ok:false,error:'No registered city march.'});
     if(!m0.resolved&&Date.now()<m0.arriveAt) return send(res,400,{ok:false,error:'The army has not reached the Embassy.',arriveAt:m0.arriveAt});
     const m1=await arrivalSettleMarch(me,marchId);
-    if(m1&&m1.resolved&&m1.receipt) return send(res,200,m1.receipt);
+    if(m1&&m1.resolved&&m1.receipt) return send(res,200,marchReceiptOut(me,m1.receipt));   /* v1520 */
     return send(res,503,ARRIVAL_PENDING());
   }
   if(p==='/api/world/city/defend' && req.method==='POST'){   /* v1097 (sweep 9 Oct #12) */
@@ -13392,7 +13421,7 @@ async function api(req,res,url){
       if(!m0) return send(res,400,{ok:false,error:'No registered siege march.'});
       if(!m0.resolved&&Date.now()<m0.arriveAt) return send(res,400,{ok:false,error:'The army has not reached '+m0.siteName+'.',arriveAt:m0.arriveAt});
       const m1=await arrivalSettleMarch(me,marchId);
-      if(m1&&m1.resolved&&m1.receipt) return send(res,200,p==='/api/world/siege/prepare'?{ok:true,receipt:m1.receipt}:m1.receipt);
+      if(m1&&m1.resolved&&m1.receipt){ const _r=marchReceiptOut(me,m1.receipt); return send(res,200,p==='/api/world/siege/prepare'?{ok:true,receipt:_r}:_r); }   /* v1520 */
       return send(res,503,ARRIVAL_PENDING()); }
     const out=await simRun(()=>siegeDurable(me,me.id+':worldsiege:'+p+':'+rid,(me,sieges,other)=>{
       const now=Date.now(), w=witchState(me,now), led=ensureLedger(me);
@@ -14823,7 +14852,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
