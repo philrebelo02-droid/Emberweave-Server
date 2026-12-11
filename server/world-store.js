@@ -154,6 +154,7 @@ function create(file, opts) {
   /* v1516 knobs: opts.scan (the server: DB_STORE_SCAN=0 = off) - a save that names no players is a whole-world scan in steps, not a
      full save; DB_STORE_STEP_MS - the main-thread budget of one step of a scan / full save; DB_STORE_SWEEP_BUDGET_MS - of the
      dirty players one sweep slice writes (the rest wait for the next slice); DB_STORE_SEED=0 - no background signatures after boot. */
+  const FIELD_SAMPLE = Math.max(0, process.env.DB_STORE_FIELD_SAMPLE === undefined ? 32 : +process.env.DB_STORE_FIELD_SAMPLE || 0);   // v1524 (fieldSample)
   const SCAN = opts.scan === true, STEP_MS = Math.max(5, +process.env.DB_STORE_STEP_MS || 40), SWEEP_BUDGET_MS = Math.max(5, +process.env.DB_STORE_SWEEP_BUDGET_MS || 25), SEED = process.env.DB_STORE_SEED !== '0';   // v1128: the journal layout (the server turns it on; DB_STORE_JOURNAL=0 = the v1127 pieces layout)
   const configured = () => JOURNAL ? 'journal' : (st.pieces ? 'pieces' : 'split-v1');
   /* v1128: opts.io = 'worker' (the file work of every save on the store io worker thread) or 'sync' (default: on this thread) */
@@ -376,9 +377,17 @@ function create(file, opts) {
     covered.add(id);
     if (!own(users, id)) { if (st.known.has(id)) { units.push([id, null]); st.known.delete(id); if (st.vhash) st.vhash.delete(id); } return 0; }
     const t = JSON.stringify(users[id]); units.push([id, t, 'T', sweep]); st.known.add(id); st.light.delete(id);
+    if (FIELD_SAMPLE && (st.fieldN = (st.fieldN | 0) + 1) % FIELD_SAMPLE === 0) fieldSample(users[id], t.length);
     if (st.vhash) st.vhash.set(id, md5(vclean(users[id])));
     return t.length;
   }
+  /* v1524 MEASUREMENT (save prep on the game thread - test3h siege profile: unitOf 12.9 %, pieceLines 3.1 %): every DB_STORE_FIELD_SAMPLE-th
+     player written (32; 0 = off) adds the size of each of its top-level fields (and of led's fields) to save-stats store.prep.fields - which
+     parts of a player each save re-serializes. Costs one more stringify of the sampled player only. */
+  function fieldSample(u, total) { const P = st.stats.prep || (st.stats.prep = {}), F = P.fields || (P.fields = {}); P.sampled = (P.sampled | 0) + 1; P.sampledBytes = (P.sampledBytes || 0) + total;
+    const add = (k, v) => { let n = 0; try { const j = JSON.stringify(v); n = j === undefined ? 0 : j.length; } catch (e) {} if (n >= 64) F[k] = (F[k] || 0) + n; };
+    for (const k of Object.keys(u)) { if (k === 'led' && u.led && typeof u.led === 'object') { for (const k2 of Object.keys(u.led)) add('led.' + k2, u.led[k2]); } else add(k, u[k]); }
+    const keys = Object.keys(F); if (keys.length > 80) { keys.sort((a, b) => F[a] - F[b]); for (const k of keys.slice(0, keys.length - 60)) delete F[k]; } }
   // the receipt lines of the players in rcand (new receipts once, gone ones as null) - v1128 rules, v1134 index
   function receiptLines(db, rcand, slice) {
     const users = db.users || {}, idem = db.idem || {}, out = [];
@@ -422,7 +431,8 @@ function create(file, opts) {
         if (was !== v) { if (was === null && DIFF.diff({ v: cp.val(audit) }, st.psig.get(audit)).patch === null) st.plast.set(audit, v);   // after key patches: unchanged
           else { noteMissed(audit); considered.add(audit); } } }
     }
-    for (const k of considered) { const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length; if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
+    for (const k of considered) { const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length;
+      if (v !== undefined && v.length >= 4096) { const P = S.prep || (S.prep = {}), K = P.pieceKeys || (P.pieceKeys = {}); if (K[k] || Object.keys(K).length < 40) { const r = K[k] || (K[k] = [0, 0, 0]); r[0]++; r[1] += v.length; if (st.plast.get(k) === v) r[2]++; } }   // v1524 measurement: [looked, bytes, unchanged] if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
       const prev = st.psig.get(k), r = DIFF.diff({ v: cp.val(k) }, prev);
       st.plast.set(k, v); st.psig.set(k, r.sig); st.pflag.delete(k); if (r.patch === null) continue;
       pieces.push([k, r.patch, !prev]); }
@@ -442,6 +452,7 @@ function create(file, opts) {
     const declared = new Set(); for (const id of userIds) if (typeof id === 'string' && id) declared.add(id);
     const units = [], covered = new Set(); let bytes = 0;
     for (const id of declared) { st.dirty.delete(id); bytes += unitOf(users, id, false, units, covered); }
+    const tU = Date.now(), declaredBytes = bytes;   // v1524 measurement (store.prep)
     const tb = t0;   // the sweep budget counts from the start of this save (its named players too): dirty players, then presence
     if (slice && slice.of > 0) { S.slices++;
       for (const id of st.dirty) { if (Date.now() - tb >= SWEEP_BUDGET_MS) { S.sweepDeferred++; break; } st.dirty.delete(id); if (covered.has(id)) continue; bytes += unitOf(users, id, true, units, covered); S.sweepLooked++; } }
@@ -457,7 +468,12 @@ function create(file, opts) {
     const rcand = new Set(covered); for (const id of st.rdirty) rcand.add(id); st.rdirty.clear();
     const { receipts, coreIdem } = receiptLines(db, rcand, slice);
     markOwned(db, covered); markOwned(db, lightIds);
+    const tP = Date.now(), lb0 = S.pieceBytesLooked;
     const pl = pieceLines(db, coreIdem, dirtyPieces, slice, false);
+    { const P = S.prep || (S.prep = {}), tE = Date.now(); P.saves = (P.saves | 0) + 1; P.declaredMs = (P.declaredMs || 0) + (tU - t0); P.sweepMs = (P.sweepMs || 0) + (tP - tU);   // v1524 measurement: where each save's prep goes
+      P.pieceMs = (P.pieceMs || 0) + (tE - tP); P.declaredPlayers = (P.declaredPlayers | 0) + declared.size; P.declaredBytes = (P.declaredBytes || 0) + declaredBytes;
+      P.pieceBytes = (P.pieceBytes || 0) + (S.pieceBytesLooked - lb0); P.undeclaredPieces = (P.undeclaredPieces | 0) + (dirtyPieces ? 0 : 1);
+      const ms = tE - t0; if (ms > (P.maxMs | 0)) { P.maxMs = ms; P.maxAt = { players: declared.size, bytes, declaredMs: tU - t0, pieceMs: tE - tP, pieces: pl.considered ? pl.considered.size : 0 }; } }
     if (units.length || receipts.length || pl.pieces.length || pl.core !== null) ops.push({ j: 'rec', units, receipts, pieces: pl.pieces, core: pl.core });
     S.partial++; S.lastShards = 0; S.receiptsWritten += receipts.length; S.piecesWritten += pl.pieces.length; S.lastPieces = pl.pieces.map(p => p[0]); S.unitsSent = (S.unitsSent | 0) + units.length; S.textBytes = (S.textBytes | 0) + bytes;
     if (st.verify) verifyUnits(db, covered, pl.cp, pl.considered);
