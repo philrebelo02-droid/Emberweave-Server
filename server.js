@@ -5992,7 +5992,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
         if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
         DB.watch=DB.watch||{}; const w=DB.watch[me.id]||{id:me.id,name:me.name,guildId:me.guildId||null,attacks:[],defends:[],scouts:[]};
         w.attacks=(w.attacks||[]).slice(-19); w.attacks.push({t:Date.now(),target:d.name,won,verified:true}); w.t=Date.now(); w.guildId=me.guildId||null; DB.watch[me.id]=w; _dpk('watch',me.id);
-        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell, ...(flameHit?{flame:{stolen:flameHit.stolen,returned:flameHit.returned}}:{})};
+        const receipt={ok:true, won, rounds, loot, log, injuries, replay, ...(shrineTears?{tears:shrineTears.atk,shrineDimmed:shrineTears.dimmed}:{}), attacksLeft:Math.max(0,attackCap(me)-me.pvpDay.n), allyDefenders:garrison.length, wallPct, wallFell:!!wallFell, ...(flameHit&&(flameHit.stolen||flameHit.returned.length)?{flame:{stolen:flameHit.stolen,returned:flameHit.returned}}:{})};
         delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=Date.now(); march.receipt=receipt;   // v1520: no snaps kept. The settled march replays this exact reply to a late retry (2 days) - tests/witches-hut-api pins it
         // A synchronous currency write must include the settled march and retry receipt.
         if(paidGold) ledTx(me,'city-pvp',{gold:paidGold});

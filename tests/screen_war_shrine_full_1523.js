@@ -49,7 +49,7 @@ const tap=async(pg,S,sel)=>{ if(S.touch) await pg.tap(sel); else await pg.click(
         out.covered=ctl.filter(e=>e&&!SL.front(e)).map(e=>e.className+' <- '+SL.whoAt(e));
         out.wide=o.scrollWidth>o.clientWidth+1||document.documentElement.scrollWidth>innerWidth+1;
         out.plates=[...o.querySelectorAll('.wsPlateTx')].map(t=>{ const lh=parseFloat(getComputedStyle(t).lineHeight)||parseFloat(getComputedStyle(t).fontSize)*1.3;
-          return {tx:t.innerText, fs:parseFloat(getComputedStyle(t).fontSize), fits:t.scrollWidth<=t.clientWidth+1, oneLine:t.getBoundingClientRect().height<=lh*1.5+1}; });
+          return {tx:t.innerText, fs:parseFloat(getComputedStyle(t).fontSize), fits:t.scrollWidth<=t.clientWidth+1, oneLine:t.offsetHeight<=lh*1.5+1}; });
         const tr=q('.wsTree'), tb=tr.getBoundingClientRect();
         const inTree=[...o.querySelectorAll('[data-ws]')].filter(c=>{ const r=c.getBoundingClientRect(); return r.top>=tb.top&&r.bottom<=tb.bottom&&r.left>=tb.left&&r.right<=tb.right; });
         out.tiles=inTree.length; out.tileCovered=inTree.filter(c=>!SL.front(c)).map(c=>c.dataset.ws+' <- '+SL.whoAt(c));
