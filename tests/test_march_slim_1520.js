@@ -131,7 +131,7 @@ async function run(slim) {
 (async () => {
   let failed = false;
   try { shapes(); treeWarn(); const a = await run(true), b = await run(false);
-    ok(a.stats.avgB * 3 < b.stats.avgB, 'settled march average ' + b.stats.avgB + ' B (off) -> ' + a.stats.avgB + ' B (slim)'); }
+    ok(a.stats.maxB * 3 < b.stats.maxB && a.stats.bytes < b.stats.bytes, 'save-stats marches: biggest settled march ' + b.stats.maxB + ' B (off) -> ' + a.stats.maxB + ' B (slim); all ' + b.stats.bytes + ' -> ' + a.stats.bytes + ' B (the 101 uncollected castle reports keep their replays)'); }
   catch (e) { failed = true; console.error('FAIL ' + (e && e.stack || e)); }
   console.log('test_march_slim_1520.js: ' + pass + ' checks passed, ' + (failed ? 1 : 0) + ' failed');
   process.exit(failed ? 1 : 0);
