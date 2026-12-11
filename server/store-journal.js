@@ -98,7 +98,8 @@ function createEngine(o) {
   const stats = { appends: 0, appendBytes: 0, fulls: 0, rotations: 0, checkpoints: 0, ckptShards: 0, ckptMs: 0, ckptMaxStepMs: 0, ckptAborted: 0, ckptSlow: [], journalBytes: 0, pendingUnits: 0, lazy: 0, truncated: 0,
     unitsWritten: 0, unitsSkipped: 0, sweepSkipped: 0, diffMs: 0, diffMaxMs: 0, wholeWrites: 0, fieldWrites: 0, seeded: 0, seedShards: 0, seedMs: 0, scans: 0, scanUnits: 0, scanSkippedFast: 0, emptySkipped: 0,
     lineMs: { build: 0, write: 0, sync: 0 }, jobSlow: [], jobMax: null, jobWaitMax: null,
-    man: { n: 0, syncMs: 0, maxSyncMs: 0, lastKind: null, renameMs: 0, maxRenameMs: 0, heavy: 0 }, fullWrite: { n: 0, ms: 0, maxMs: 0, files: 0 } };   // v1522 (Ember's SAVE WORKER 7S T4/T5): manifest flush kind + time, rename; a full save's file writes   // v1522: see store-io.js (job timing)
+    man: { n: 0, syncMs: 0, maxSyncMs: 0, lastKind: null, renameMs: 0, maxRenameMs: 0, heavy: 0 }, fullWrite: { n: 0, ms: 0, maxMs: 0, files: 0 },
+    ckptWall: { n: 0, lastMs: 0, maxMs: 0, lastWorkMs: 0, lastJobs: 0, lastJournalMB: 0, ahead: 0 }, journalPeakBytes: 0 };   // v1524   // v1522 (Ember's SAVE WORKER 7S T4/T5): manifest flush kind + time, rename; a full save's file writes   // v1522: see store-io.js (job timing)
   /* v1516 SAVE DIFF IN THE IO WORKER (10 Dec 2026 soak, 2,000 players: preparing saves was ~31% of the main thread - each changed player was
      turned into text AND compared field by field on the main thread). The main thread now sends each changed player as ONE JSON text
      (JSON.stringify - the cheapest full snapshot there is, fixed at that moment); this engine compares it with the player as last written
@@ -116,6 +117,12 @@ function createEngine(o) {
      another thread (server/store-ckpt.js - the same applyUnits / applyPiece, the same file bytes) while this thread keeps answering saves;
      the commit (manifest) stays here. Without it (DB_CKPT_OFFLOAD=0, sync mode, tools) every step runs here as before. */
   let offload = null; const CKPT_TEST_MS = Math.max(0, +process.env.DB_CKPT_TEST_MS || 0);
+  /* v1524 (test3h-v1522, 11 Dec: the save log grew to ~527 MB and the io worker's memory with it - a checkpoint handed its ~500 shards to
+     the checkpoint thread ONE at a time, and the next was handed over only when the io worker next stepped (after its save group and that
+     group's fsync), so the thread sat idle between shards and a checkpoint's wall time ran far past its ~15 s of work; meanwhile the
+     current journal and its pending patches kept growing): up to DB_CKPT_AHEAD (4) shards / pieces wait at the checkpoint thread, so it
+     goes straight on to the next. 1 = one at a time (v1522). Memory: at most that many shards' patches copied over at once. */
+  const CKPT_AHEAD = Math.max(1, Math.min(16, +process.env.DB_CKPT_AHEAD || 4));
   /* v1183 (world-load guard, kept in the journal layout): the manifest gets a hard-link copy in <DB_FILE>.m (`recover` reads it),
      every file it names that this step wrote is flushed with it - ONE syncfs, not an fsync per file - BEFORE the swap, and the swap
      itself is flushed (its directory). o.sync false = DB_FSYNC=0 (dev timing runs only). */
@@ -220,7 +227,7 @@ function createEngine(o) {
     const line = frame(json), LM = stats.lineMs, _tw = performance.now(); LM.build += _tw - _tb;
     try { fs.appendFileSync(P(st.cur), line); const _ts = performance.now(); LM.write += _ts - _tw; if (o.sync) { if (st.defer) st.unsynced = true; else { SAFE.fsyncFile(P(st.cur)); LM.sync += performance.now() - _ts; } } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any is answered)
     catch (e) { st.broken = true; throw e; }   // a torn line may be on disk: nothing is appended after it - the next save is full
-    st.curBytes += line.length; stats.appends++; stats.appendBytes += line.length; stats.journalBytes = st.curBytes;
+    st.curBytes += line.length; stats.appends++; stats.appendBytes += line.length; stats.journalBytes = st.curBytes; if (st.curBytes > stats.journalPeakBytes) stats.journalPeakBytes = st.curBytes;
     units.forEach(([id, s0, whole], n) => { const s = own(s0, at[n]), l = st.pend.u.get(id); if (!l || s === null || whole) st.pend.u.set(id, [s]); else l.push(s); });
     if (receipts) receipts.forEach(([k, s], n) => st.pend.i.set(k, own(s, ri[n])));
     if (pieces) pieces.forEach(([k, s0, whole], n) => { const s = own(s0, pi[n]), l = st.pend.p.get(k); if (!l || s === null || whole) st.pend.p.set(k, [s]); else l.push(s); });
@@ -347,7 +354,7 @@ function createEngine(o) {
     fs.writeFileSync(P(j), '');
     try { manifest({ gen: g, baseGens: st.baseGens, pieces: st.pieces, core: st.core, journals: st.journals.concat(j) }, [j], true); }   // v1490: one empty file - no whole-filesystem flush
     catch (e) { try { fs.unlinkSync(P(j)); } catch (e2) {} throw e; }
-    const old = st.journals.slice();
+    const old = st.journals.slice(); st.rotBytes = st.curBytes;   // v1524: the journal this checkpoint folds (save-stats ckptWall.lastJournalMB)
     st.gen = g; st.journals = st.journals.concat(j); st.cur = j; st.curBytes = 0; stats.rotations++;
     const frozen = st.pend; st.pend = emptyPend();
     startCheckpoint(old, frozen);
@@ -363,7 +370,7 @@ function createEngine(o) {
     for (const [k, s] of frozen.i) { const o = ownerOf(k); if (o !== null) slot(shardOf(o)).i.set(k, s); }
     const g = ++st.gen;
     st.ckpt = { g, old: oldJournals, frozen, todo: [...byShard.keys()].sort((a, b) => a - b), byShard, written: [], baseGens: st.baseGens.slice(), t0: Date.now(), ms: 0,
-      ptodo: [...frozen.p.keys()], pieces: Object.assign({}, st.pieces), pgone: [], running: 0 };
+      ptodo: [...frozen.p.keys()], pieces: Object.assign({}, st.pieces), pgone: [], running: 0, jobs: 0, oldBytes: st.rotBytes || 0 };
   }
   // one step of the checkpoint (one shard, or the commit); returns true while there is more to do
   function step() {
@@ -373,22 +380,23 @@ function createEngine(o) {
     const c = st.ckpt, t0 = Date.now(), kind = c.todo.length ? 'shard' : 'commit';
     try {
       if (offload && (c.todo.length || c.ptodo.length || c.running)) {   // v1522: the work runs on the checkpoint thread - saves go on meanwhile
-        if (c.running) return true;   // one piece of work at a time (memory stays one shard); its end wakes the io worker
+        while (c.running < CKPT_AHEAD && (c.todo.length || c.ptodo.length)) {   // v1524: up to CKPT_AHEAD in hand at the thread; each end wakes the io worker
         if (c.todo.length) { const s = c.todo.shift(), m = c.byShard.get(s), baseName = s + '-' + st.baseGens[s] + '.json', n = s + '-' + c.g + '.json';
-          c.running++;
+          c.running++; c.jobs++;
           offload({ k: 'shard', base: P(baseName), out: P(n), users: [...m.u], receipts: [...m.i], fsync: !!o.sync }, (err, r) => {
             c.running--; if (st.ckpt !== c) { st.lazy.push(P(n)); return; }   // the checkpoint was dropped (a full save) while this ran
             if (err) return ckptAbort(c, err);
             c.written.push(n); c.baseGens[s] = c.g; stats.ckptShards++; ckptTime(c, 'shard', r.ms, r.at); });
-          return true; }
+          continue; }
         const k = c.ptodo.shift(), l = c.frozen.p.get(k), n = 'p-' + k + '-' + c.g + '.json';
-        c.running++;
+        c.running++; c.jobs++;
         offload({ k: 'piece', base: st.pieces[k] ? P(st.pieces[k]) : null, out: P(n), list: l, fsync: !!o.sync }, (err, r) => {
           c.running--; if (st.ckpt !== c) { if (r && !r.gone) st.lazy.push(P(n)); return; }
           if (err) return ckptAbort(c, err);
           if (st.pieces[k]) c.pgone.push(st.pieces[k]);
           if (r.gone) delete c.pieces[k]; else { c.written.push(n); c.pieces[k] = n; }
           ckptTime(c, 'piece', r.ms, r.at); });
+        }
         return true;
       }
       if (c.todo.length) {
@@ -412,6 +420,8 @@ function createEngine(o) {
         for (const f of gone) st.lazy.push(P(f)); for (const f of c.old) st.lazy.push(P(f));
         st.gen = mg; st.baseGens = c.baseGens; st.pieces = pieces; st.core = core; st.journals = journals; st.ckpt = null; st.lastCkptAt = Date.now();
         stats.checkpoints++; stats.lazy = st.lazy.length;
+        { const W = stats.ckptWall, wall = Date.now() - c.t0; W.n++; W.lastMs = wall; W.lastWorkMs = Math.round(c.ms); W.lastJobs = c.jobs | 0; W.lastJournalMB = Math.round(c.oldBytes / 104857.6) / 10;
+          if (wall > W.maxMs) W.maxMs = wall; W.ahead = offload ? CKPT_AHEAD : 0; }   // v1524: a checkpoint's wall time against its work (save-stats)
       }
     } catch (e) { ckptAbort(c, e); return false; }
     stats.ckptActive = !!st.ckpt;
@@ -438,7 +448,7 @@ function createEngine(o) {
   function deferSync(on) { st.defer = !!on; }
   function syncNow() { if (!st.unsynced) return; const _ts = performance.now(); try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; stats.lineMs.sync += performance.now() - _ts; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
   return { memInfo, init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, scanPart, scanCommit, scanAbort, fullStart, fullPart, seedStep, get seeding() { return !!((seedTodo && seedTodo.length) || seedTexts.size) && !st.scan && !st.fp; }, get scanOpen() { return !!st.scan; },
-    get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get waiting() { return !!(st.ckpt && st.ckpt.running); }, setOffload(fn) { offload = typeof fn === 'function' ? fn : null; }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
+    get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get waiting() { const c = st.ckpt; return !!(c && c.running && (c.running >= CKPT_AHEAD || !(c.todo.length || c.ptodo.length))); }, setOffload(fn) { offload = typeof fn === 'function' ? fn : null; }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
 }
 
 module.exports = { createEngine, shardOfN, parseJournal, foldJournals, applyUnits, applyPatches, applyPiece, lineHash, frame, J_FILE };

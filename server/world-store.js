@@ -541,7 +541,9 @@ function create(file, opts) {
       if (ops.length) { const jp = io().submit(ops, null).catch(e => { st.broken = true; throw e; }); jp.catch(() => {}); jobs.push(jp); }   // handled at the plan's end
       if (plan.done) plan.finish();
     };
-    st.plan = plan;
+    st.plan = plan; plan.t0 = Date.now();   // v1524: how long each kind of plan holds the saves behind it (save-stats plans)
+    { const fin = plan.finish; plan.finish = () => { const P = st.stats.plans || (st.stats.plans = {}), r = P[plan.kind] || (P[plan.kind] = { n: 0, lastMs: 0, maxMs: 0, ms: 0, players: 0 }), ms = Date.now() - plan.t0;
+        r.n++; r.lastMs = ms; r.ms += ms; if (ms > r.maxMs) r.maxMs = ms; r.players = plan.ids ? plan.ids.length : 0; fin(); }; }
     const tick = () => { if (st.plan !== plan || plan.done) return; plan.step(STEP_MS); if (!plan.done) setImmediate(tick); };
     tick();
     return p;
@@ -596,7 +598,8 @@ function create(file, opts) {
      (and every save submitted after it before the failure was seen fails too). With DB_STORE_IO=sync it is the synchronous save. */
   function writeAsync(db, userIds, dirtyPieces, slice) {
     if (JOURNAL) {
-      if (st.plan) return new Promise((res, rej) => st.waiting.push(() => writeAsync(db, userIds, dirtyPieces, slice).then(res, rej)));
+      if (st.plan) { const w0 = Date.now(), PW = st.stats.planWaits || (st.stats.planWaits = { n: 0, ms: 0, maxMs: 0 }); PW.n++;   // v1524: saves held while a scan / full save in steps is open (save-stats)
+        return new Promise((res, rej) => st.waiting.push(() => { const w = Date.now() - w0; PW.ms += w; if (w > PW.maxMs) PW.maxMs = w; writeAsync(db, userIds, dirtyPieces, slice).then(res, rej); })); }
       if (!userIds && scannable()) return scanAsync(db);   // v1516: a save that names no players: a scan in steps (not a full save)
       if (!userIds || st.layout !== 'journal' || st.broken || st.forceFull) return runPlan(newFull(db));   // v1516: a full save in steps
     }
@@ -660,6 +663,7 @@ function create(file, opts) {
     noteReceipt(k) { if (!st.split || typeof k !== 'string' || !k) return; const o = ownerOf(k);   // v1134: a request receipt was written (RECEIPT INDEX)
       if (o === null) { st.rcore.add(k); return; } let s = st.rnew.get(o); if (!s) { s = new Set(); st.rnew.set(o, s); } if (s.size < 10000) s.add(k); else st.rscan = true; },   // v1128: a change no save declared (presence, a pruned receipt) - the next sweep writes it
     get dirtyCount() { return st.dirty.size + st.light.size + st.rdirty.size; },
+    get planKind() { return st.plan ? st.plan.kind : null; },   // v1524
     get broken() { return st.broken; }, get ioAsync() { return io().async; }, get ioPending() { return io().pending; },
     stats: st.stats, load, write, writeAsync, flush: () => io().flush(), io, sweepOrphans, shardOf, ownerOf, dir };
 }

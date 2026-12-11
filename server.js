@@ -385,9 +385,24 @@ function _userChanged(id){ if(typeof id!=='string'||!id) return; _uVer.set(id,(_
 function _allChanged(){ _uEpoch++; SPEED_STATS.epochs++; }
 function _speedMark(ids,planning){ const named=_saveIdsFor(ids); if(named){ for(const id of named) _userChanged(id); } else if(!planning) _allChanged(); }   // planning: an id-less save inside a durable window is a no-op - the commit marks
 let _batchOpen = null, _batchScheduled = false, _lastSaveEnd = 0, _lastSaveMs = 0;   // the save gap (below)
-const GROUP_SAVE_STATS = { batches:0, actions:0, failed:0, lastMs:0, maxMs:0, maxMainMs:0 };   /* v1128: lastMs/maxMs = cut to on disk; maxMainMs = the main-thread part */
+const GROUP_SAVE_STATS = { batches:0, actions:0, failed:0, lastMs:0, maxMs:0, maxMainMs:0 };
+/* v1524 REPLY-WAIT PROFILE (test3h-v1522 hour 11: campaign start / result waited up to 9.2 / 9.4 s - both answer only once their group save is
+   on disk). Every reply that waited for a save and took over 1 s in all is split into: the route's own work before the reply was ready
+   (handler), the wait for its batch to be cut (a save already with the io worker - batches go one at a time, SAVE_MAX_INFLIGHT), and the
+   batch's own trip (cut -> on disk: a scan / full save in steps held it, or the io worker queue + its write + fsync). save-stats
+   speed.replyWait: counts by the largest part (byCause), by route, and the last 12 slow ones. */
+const REPLY_WAIT={ over1s:0, byCause:{}, byRoute:{}, slow:[], maxMs:0 };
+function _replyWaitNote(c,tSend,bs){ try{ const now=Date.now(), total=c&&c.t0?now-c.t0:0; if(total<1000) return;
+  let b=null; if(bs) for(const x of bs) if(!b||(x.doneAt||now)>(b.doneAt||now)) b=x;   // the batch answered last
+  const handler=tSend-c.t0, cut=b&&b.cutAt?Math.max(0,b.cutAt-Math.max(b.openAt||b.cutAt,tSend)):0, trip=b&&b.cutAt?Math.max(0,(b.doneAt||now)-Math.max(b.cutAt,tSend)):0;
+  const parts={handler,queued:cut,trip}, top=Object.keys(parts).sort((x,y)=>parts[y]-parts[x])[0];
+  const cause=top==='trip'?(b&&b.plan?'trip:held by '+b.plan:(b&&b.full?'trip:full save':'trip:io')):top;
+  REPLY_WAIT.over1s++; REPLY_WAIT.byCause[cause]=(REPLY_WAIT.byCause[cause]|0)+1; if(total>REPLY_WAIT.maxMs) REPLY_WAIT.maxMs=total;
+  const route=String(c.p||'?').slice(0,40); if(REPLY_WAIT.byRoute[route]!==undefined||Object.keys(REPLY_WAIT.byRoute).length<40) REPLY_WAIT.byRoute[route]=(REPLY_WAIT.byRoute[route]|0)+1;
+  REPLY_WAIT.slow.push({at:now,route,total,handler,queued:cut,trip,cause,batch:b?{ids:b.n|0,actions:b.actions|0,mainMs:b.mainMs|0,full:!!b.full,plan:b.plan||null,aheadInFlight:b.prevInFlight|0}:null});
+  if(REPLY_WAIT.slow.length>12) REPLY_WAIT.slow.shift(); }catch(e){} }   /* v1128: lastMs/maxMs = cut to on disk; maxMainMs = the main-thread part */
 function _joinBatch(undo, ids, pieces){   // v1037: ids = the players this action changed (its receipts' owners too); none given = save everything (v1127: pieces = the shared systems it changed; none given = compare them all)
-  if(!_batchOpen){ let resolve; const promise=new Promise(r=>{ resolve=r; }); _batchOpen={ promise, resolve, undos:[], actions:0, all:false, ids:new Set(), pieces:new Set(), piecesAll:false }; }
+  if(!_batchOpen){ let resolve; const promise=new Promise(r=>{ resolve=r; }); _batchOpen={ promise, resolve, undos:[], actions:0, all:false, ids:new Set(), pieces:new Set(), piecesAll:false, openAt:Date.now() }; }
   if(undo) _batchOpen.undos.push(undo);
   if(Array.isArray(ids)){ for(const id of ids) if(typeof id==='string'&&id){ _batchOpen.ids.add(id); _userChanged(id); } } else { _batchOpen.all=true; _allChanged(); if(FULL_TRACE) _traceFull(); }   // v1522: the change is marked
   if(Array.isArray(pieces)||pieces instanceof Set){ for(const k of pieces) if(typeof k==='string'&&k) _batchOpen.pieces.add(k); } else { _batchOpen.piecesAll=true; _piecesAllSite(); }
@@ -406,7 +421,7 @@ function _timerBatch(){ return TIMER_BATCH&&typeof _booted!=='undefined'&&_boote
 const OUTSIDE_SAVES=new Map();
 function _outsideNote(site,batched){ const k=String(site||'?').slice(0,40); let r=OUTSIDE_SAVES.get(k); if(!r){ if(OUTSIDE_SAVES.size>=64) return; OUTSIDE_SAVES.set(k,r=[0,0]); } r[batched?0:1]++; }
 function _holdReply(batch, failMsg){ const c=_reqCtx.getStore(); if(!c) return;
-  (c.waits=c.waits||new Set()).add(batch.promise); if(failMsg && !c.failMsg) c.failMsg=failMsg; }
+  (c.waits=c.waits||new Set()).add(batch.promise); (c.batches=c.batches||new Set()).add(batch);   /* v1524: which batch (reply-wait profile) */ if(failMsg && !c.failMsg) c.failMsg=failMsg; }
 /* v1128 SAVES ON THE STORE IO WORKER (S1 copy run 12 Oct 2026: synchronous shard writes were 40-45% of the main thread and one
    save on a busy disk froze the server 7.5-8.1 s). The batch is still cut and stringified here, at once - what it saves is fixed at
    that moment - but the file writes, the manifest rename and the unlinks run on the io worker; the batch's replies wait for the
@@ -431,14 +446,15 @@ function _saveRecovery(){ _pendingFull=true; if(_recoveryT) return; const ms=Mat
   _recoveryT=setTimeout(()=>{ _recoveryT=null; writeDBFull(); },ms); if(_recoveryT.unref) _recoveryT.unref(); }
 let _saveFailInject=0;   // v1522 tests only (/api/dev/arrival-settle, SPEED_AUDIT=1): the next N group saves answer as failed
 function _runBatchAsync(b, all){
-  const t0=Date.now(); let p;
+  const t0=Date.now(); let p; b.cutAt=t0; b.full=!!all; b.plan=_store.planKind||null; b.prevInFlight=_inflight.length;   // v1524 (reply-wait profile): a scan / full save in steps open now holds this save
   if(all){ p=_store.writeAsync(DB,null); _pendingFull=false; }
   else { for(const id of _pendingIds) b.ids.add(id); const sl=_takeSlice(); p=_store.writeAsync(DB,b.ids,sl?null:_piecesArg({all:b.piecesAll,set:b.pieces}),sl); _sliceDone(sl); }
   if(_saveFailInject>0&&!all){ _saveFailInject--; p=p.then(()=>{ throw Object.assign(Error('injected save failure (test)'),{code:'EIO'}); }); }
   _pendingIds.clear(); _pendingCore=false; _clearPieces();
   const ms=Date.now()-t0; _lastSaveMs=ms; _lastSaveEnd=Date.now(); b.t0=t0; _inflight.push(b); _savesInFlight++;
   p.finally(()=>{ _savesInFlight--; }).catch(()=>{});
-  p.then(()=>{ if(b.settled) return; b.settled=true; const i=_inflight.indexOf(b); if(i>=0) _inflight.splice(i,1);
+  b.mainMs=ms; b.n=b.ids.size;
+  p.then(()=>{ b.doneAt=Date.now(); if(b.settled) return; b.settled=true; const i=_inflight.indexOf(b); if(i>=0) _inflight.splice(i,1);
       const total=Date.now()-b.t0; GROUP_SAVE_STATS.batches++; GROUP_SAVE_STATS.actions+=b.actions; GROUP_SAVE_STATS.lastMs=total; if(total>GROUP_SAVE_STATS.maxMs) GROUP_SAVE_STATS.maxMs=total;
       if(ms>GROUP_SAVE_STATS.maxMainMs) GROUP_SAVE_STATS.maxMainMs=ms;
       _saveFails=0; b.resolve(true); try{ pgSave(); }catch(e){} },
@@ -687,8 +703,8 @@ function _sendNow(res, code, obj){ obj=errorCodes.attach(obj);   // v1271 LANGUA
 function send(res, code, obj){   // v1036: a reply whose request joined a group save waits for that save (503 if it failed)
   const c=(typeof _reqCtx!=='undefined')?_reqCtx.getStore():null;
   if(c) c.saveIds=null;   // v1124: a declared save scope ends with the reply - later timers/continuations save in full
-  if(c && c.waits && c.waits.size){ const ws=[...c.waits]; c.waits.clear();
-    Promise.all(ws).then(r=>{ if(r.every(Boolean)) _sendNow(res,code,obj);
+  if(c && c.waits && c.waits.size){ const ws=[...c.waits]; c.waits.clear(); const tSend=Date.now(), bs=c.batches; c.batches=null;
+    Promise.all(ws).then(r=>{ _replyWaitNote(c,tSend,bs); if(r.every(Boolean)) _sendNow(res,code,obj);
       else _sendNow(res,503,{ok:false,storageFailed:true,error:c.failMsg||'Save failed. Retry the same request.'}); }); return; }
   _sendNow(res,code,obj); }
 // Request bodies are byte-capped (audit: body() used to accumulate d+=c with no limit → trivial memory DoS).
@@ -1376,6 +1392,10 @@ function backupDB(){ if(_DB_LOAD_FAILED) return;
    (temp + fsync + rename, rotation, pinned copy - now a hard link) at the lowest CPU priority. One at a time; if the child cannot run,
    the backup is made here as before. BACKUP_IN_PROCESS=1 = the old way. */
 let _backupChild=null; const BACKUP_LAST=[];
+/* v1524: the checkpoint at a glance (save-stats speed.ckpt): the last / longest checkpoint's wall time against its work, the save log now and at
+   its peak (MB), whether one is running, and what the io worker holds (pending / frozen patches) */
+function _ckptBrief(){ try{ const io=_store.stats&&_store.stats.io, j=io&&io.journal; if(!j) return null; const M=b=>Math.round((b||0)/104857.6)/10;
+  return { wall:j.ckptWall||null, journalMB:M(j.journalBytes), peakMB:M(j.journalPeakBytes), active:!!j.ckptActive, mem:j.mem||null }; }catch(e){ return null; } }
 /* v1516 (10 Dec soak: 48 backups x ~195 MB = 9.4 GB on a 16 GB disk; the longest save batch, 15.5 s, ran during a backup): 24 kept
    (BACKUP_KEEP), the newest plain and the rest gzipped by the backup process (~a tenth each: ~0.2 + 23 x ~0.02 GB); the backup file is
    written paced with an fdatasync every few MB (server/backup-child.js); on Linux the process also runs at ionice best-effort 7
@@ -9538,7 +9558,7 @@ async function api(req,res,url){
       return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
     finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -15042,7 +15062,7 @@ const server=http.createServer((req,res)=>{
     return send(res,503,{ok:false,busy:true,retry:true,storageFailed:true,retryAfterMs:ms,error:'The server is busy - try again in a moment.'}); }
   if(p.startsWith('/api/')) SHED_STATS.passed++;
   if(p.startsWith('/api/')) res.setHeader('Cache-Control','no-store');   /* v1490: no API answer is ever stored by Cloudflare or the phone (a route may still set its own no-store) */
-  if(p.startsWith('/api/')) return _reqCtx.run({}, ()=>api(req,res,url)).catch(err=>{
+  if(p.startsWith('/api/')) return _reqCtx.run({t0:Date.now(),p}, ()=>api(req,res,url)).catch(err=>{
     if(res.headersSent) return;
     if(err && err.code==='WORLD_STORAGE_FAILURE')return send(res,503,{ok:false,storageFailed:true,error:err.message});
     if(err && err.code==='BODY_TOO_LARGE'){ send(res,413,{error:'Request too large.'}); try{req.destroy();}catch(_){} return; }
@@ -15059,7 +15079,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);

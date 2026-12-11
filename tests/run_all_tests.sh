@@ -275,6 +275,8 @@ note "test_ckpt_saves_first_1490.js (v1490: while saves keep coming, the io work
 node tests/test_ckpt_saves_first_1490.js || FAILED=1
 note "test_ckpt_offload_1522.js (v1522: checkpoint shards and pieces run on their own thread - saves never wait behind a slow step (max < 400 ms against 400 ms steps; DB_CKPT_OFFLOAD=0 control waits); the same world on disk; the same file bytes as the io worker step)"
 node tests/test_ckpt_offload_1522.js || FAILED=1
+note "test_ckpt_ahead_1524.js (v1524: checkpoint shards handed to the checkpoint thread up to 4 ahead - a checkpoint takes about its work, not 1.7x; the save log peaks lower; same world; DB_CKPT_AHEAD=1 off)"
+node tests/test_ckpt_ahead_1524.js || FAILED=1
 note "test_group_budget_1522.js (v1522 Ember SAVE WORKER 7S: a save group stops taking saves after DB_GROUP_BUDGET_MS of work - smaller groups, shorter answer waits, the same world on disk; manifest flush / rename and full-save write timings in save-stats)"
 node tests/test_group_budget_1522.js || FAILED=1
 note "test_world_store_1037.js (v1037: per-player storage - partial saves, all-or-nothing commits, hard-kill survival, split <-> one-file conversion; one-file control)"
