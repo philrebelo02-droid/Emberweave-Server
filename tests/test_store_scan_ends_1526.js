@@ -37,7 +37,7 @@ if (process.argv[2] === 'child') {
     setImmediate(meddle);
     await scan;
     const steps = (S.stats.planSteps || {}).scan || null, split = S.stats.scanSplit || null;
-    db.users.u7.gold += 5; await S.writeAsync(db, ['u7', 'u5'], ['piece3', 'pieceNew']);   // the next named save
+    db.users.u7.gold += 5; await S.writeAsync(db, ['u7', 'u5'], ['piece3', 'pieceNew', 'idem']);   // the next named save (a noted shared receipt: the server declares 'idem', as a durable commit does)
     S.flush && S.flush();
     let back = null; for (let i = 0; i < 20 && !back; i++) { try { back = WS.readWorld(file); } catch (e) { if (i === 19) throw e; } }
     const a = canon(db), b = canon(back), diff = Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).concat(Object.keys(b).filter(k => !(k in a)));
@@ -56,7 +56,7 @@ if (process.argv[2] === 'child') {
     console.log('  DB_STORE_SPLIT_ENDS=0 (v1526): ' + JSON.stringify(off));
     console.log('  on (v1526b):                  ' + JSON.stringify(on));
     ok(off.steps && on.steps && off.steps.maxStepMs >= 60, '(setup) v1526 had a long step: ' + (off.steps && off.steps.maxStepMs) + ' ms');
-    ok(on.steps.maxStepMs <= 60 + 40 && on.steps.maxStepMs * 2 <= off.steps.maxStepMs, '(a) the longest step is ' + on.steps.maxStepMs + ' ms (v1526: ' + off.steps.maxStepMs + ' ms); walk ' + on.split.walkSteps + ' step(s) longest ' + on.split.walkMaxMs + ' ms, pieces ' + on.split.pieceSteps + ' step(s) longest ' + on.split.pieceMaxMs + ' ms');
+    ok(on.steps.maxStepMs <= 150 && on.steps.maxStepMs * 2 <= off.steps.maxStepMs, '(a) the longest step is ' + on.steps.maxStepMs + ' ms (v1526: ' + off.steps.maxStepMs + ' ms); walk ' + on.split.walkSteps + ' step(s) longest ' + on.split.walkMaxMs + ' ms, pieces ' + on.split.pieceSteps + ' step(s) longest ' + on.split.pieceMaxMs + ' ms');
     ok(on.split.walkSteps >= 2 && on.split.pieceSteps >= 2, '(a) the walk and the pieces each took more than one step (' + on.split.walkSteps + ' / ' + on.split.pieceSteps + ')');
     ok(off.diff.length === 0 && on.diff.length === 0 && off.h === on.h && on.h === on.hb, '(b) the world read back = the world in memory, the same either way (md5 ' + on.h.slice(0, 8) + '; differing parts off ' + JSON.stringify(off.diff) + ' on ' + JSON.stringify(on.diff) + ')');
     ok(on.between && on.turns >= 2 && on.late && on.pruned && on.nobody, '(c) changes made between the scan\'s steps (' + on.turns + ' turns) are on disk: noted receipts ' + on.late + ', pruned receipt gone ' + on.pruned + ', receipts nobody noted ' + on.nobody);

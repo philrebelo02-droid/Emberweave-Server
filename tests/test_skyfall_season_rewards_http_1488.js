@@ -68,7 +68,7 @@ async function comparePower(actor,host,boost){
 (async()=>{
   await start();
   const a=await register('SkyWinner',11),b=await register('SkyMate',12),
-    f=await register('SkyFinalist',13),n=await register('SkyReserve',14);
+    f=await register('SkyFinal',13),n=await register('SkyReserve',14);
   for(const p of [a,b,f,n])await req('/api/ledger',p);
   await stop();
   let world=JSON.parse(fs.readFileSync(db)),now=Date.now();
