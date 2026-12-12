@@ -20,7 +20,7 @@ const PARKED=[];   /* v1510: none left - the 15 that waited now use World Map ef
   ok(PARKED.every(k=>!wired.has(k)),'parked effects are not claimed as wired');
   const fight=new Set(['pierce','lifesteal','block','dodge','ccRes','haste','aspd','critDmg','startEnergy','energyRegen','dmgTaken','ability','enemyCrit',
     'hp','atk','ap','armor','mr','crit','atkAp','armorMr','atkApPct','hpPct','atkPct']);
-  const inMod=['trickleAdd','trickleDays','trickleMulPct','breach'];   // read inside war-shrine.js itself
+  const inMod=['trickleAdd','trickleDays','trickleMulPct','breach','flameSteal'];   /* v1513: Flame Thief is read by flameChance */   // read inside war-shrine.js itself
   for(const k of wired){ const bare=k.includes(':')?k.split(':')[1]:k; if(fight.has(bare)||k.includes(':')||inMod.includes(k)) continue;
     ok(new RegExp("'"+k+"'").test(srv),'server.js reads '+k); }
 }

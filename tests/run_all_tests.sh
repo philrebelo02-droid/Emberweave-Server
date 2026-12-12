@@ -844,6 +844,8 @@ node tests/test_war_shrine_1509.js || FAILED=1
 node tests/test_shrine_world_1509.js || FAILED=1
 node tests/test_shrine_fight_1509.js || FAILED=1
 node tests/test_war_shrine_final_1510.js || FAILED=1
+note "test_shrine_flame_steal_1513.js (v1513 Phil 9 Dec: Shrine Flame stealing - 5 % a wall-damaging hit, Flame Thief to 30 %, hold 10, all Shrine bonuses off while stolen, holder Tears an hour, 5-day return + 24 h, send back, wall damage frees all, protection table, Group Attack leader)"
+node tests/test_shrine_flame_steal_1513.js || FAILED=1
 node tests/test_guild_buildings_1510.js || FAILED=1
 node tests/test_embassy_garrison_1510.js || FAILED=1
 node tests/test_embassy_attack_1513.js || FAILED=1
@@ -877,6 +879,10 @@ note "screen_glyphs_maxed_1510.js (v1510, needs playwright: a fully ascended her
 node tests/screen_glyphs_maxed_1510.js || FAILED=1
 note "screen_war_shrine_1510.js (v1510, needs playwright: town War Shrine plate -> War Shrine screen, Farming / War / Utility tabs, buy one level)"
 node tests/screen_war_shrine_1510.js || FAILED=1
+note "screen_shrine_flame_1513.js (v1513, needs playwright: Shrine Flame button -> flame panel holding 3 flames, Send back flame, stolen view with the holder in red, Flame Thief beside WAR DRUMS)"
+node tests/screen_shrine_flame_1513.js || FAILED=1
+note "screen_war_shrine_full_1523.js (v1523, needs playwright: the War Shrine full screen - art loads, everything on screen at 9 window sizes, one-line plates, tiles tap, Upgrade + Shrine Flame pop-ups; PNG of the War tab 1920x1080 + 844x390)"
+node tests/screen_war_shrine_full_1523.js || FAILED=1
 note "test_cred_mine_fx_1513.js (v1513: credential guild mines sparkle - strip config, cred flag reaches the map, inline scripts parse)"
 node tests/test_cred_mine_fx_1513.js || FAILED=1
 note "screen_cred_mine_fx_1513.js (v1513, needs playwright: a credential guild mine animates on the World Map, a normal one does not; card icon; desktop + phone)"

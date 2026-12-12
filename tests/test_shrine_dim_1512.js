@@ -24,7 +24,8 @@ const ctx=vm.createContext({guildInfirmarySettle(){},   /* v1513: wallRelocate s
   nyDayKey:t=>new Date(t||NOW).toISOString().slice(0,10), uid:()=>'id'+(++n), PVP_MAIL_KEEP:20, DB:{guilds:{}},
   WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:(r)=>({region:r,x:40+(++n),y:40})}, worldBlockedKeys:()=>new Set(),
   pvpDayOf:()=>({n:0}), cityPlunder:()=>null, plunderCarry:()=>0, witchState:()=>null, worldCityMarches:()=>[],
-  simHost:()=>host, rallyActor:()=>true, rallyErr:c=>({ok:false,code:c}), rallyAttackSnaps:line=>line.snaps,
+  simHost:()=>host, srvSeed:()=>9999,   /* v1513: the Shrine Flame steal roll (99.99: never steals here - test_shrine_flame_steal_1513.js covers it) */
+   rallyActor:()=>true, rallyErr:c=>({ok:false,code:c}), rallyAttackSnaps:line=>line.snaps,
   rallyMail(u,rec){ if(u){ u.pvpMail=[...(u.pvpMail||[]),{id:'m'+(++n),...rec}]; } },
 });
 vm.runInContext(slice('const WALL_DUR=','const PATRON_COSTS='),ctx);

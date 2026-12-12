@@ -23,7 +23,7 @@ const ctx=vm.createContext({
   ECON_CAP:{tears:1e7}, ACADEMY_ECON:{RESOURCES:KEYS}, ensureAcad:u=>u.acad, acadCollect(){}, guildResPct:()=>0,
   nyDayKey:t=>new Date(t||NOW).toISOString().slice(0,10), uid:()=>'id'+(++n), PVP_MAIL_KEEP:20,
   WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:r=>({region:r,x:900+(++n),y:900})}, worldBlockedKeys:()=>new Set(),
-  pvpDayOf:()=>({n:0}), witchState:()=>null, worldCityMarches:()=>[], simHost:()=>host, rallyActor:()=>true, rallyErr:c=>({ok:false,code:c}),
+  pvpDayOf:()=>({n:0}), witchState:()=>null, worldCityMarches:()=>[], simHost:()=>host, srvSeed:()=>9999, /* v1513: Shrine Flame steal roll - never steals here */ rallyActor:()=>true, rallyErr:c=>({ok:false,code:c}),
   rallyAttackSnaps:line=>line.snaps, rallyMail(u,rec){ if(u) u.pvpMail=[...(u.pvpMail||[]),{id:'m'+(++n),...rec}]; },
 });
 vm.runInContext(slice('/* v1510 Storehouse: 3 % a level','/* Bloodbanner (Phil'),ctx);

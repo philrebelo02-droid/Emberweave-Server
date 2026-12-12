@@ -28,9 +28,9 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
 // 1. the rules module (pure) - v5c (Phil 8 Dec "This is better"): hub-and-lane trees, every upgrade different, 3 trees x 24 rows,
 //    big hubs in the middle (row 12) and at the very end (row 24); bottom of one tree ~ a year of Tears.
 { ok(JSON.stringify(W.PATHS)==='["farming","war","utility"]','three trees: Farming, War, Utility');
-  ok(W.NODES.length===162&&new Set(W.NODES.map(n=>n.name)).size===162,'162 upgrades, every one with its own name');
+  ok(W.NODES.length===163&&new Set(W.NODES.map(n=>n.name)).size===163,'163 upgrades (v1513: + Flame Thief), every one with its own name');
   for(const p of W.PATHS){ const ns=W.NODES.filter(n=>n.path===p), hubs=ns.filter(n=>n.hub);
-    ok(Math.max(...ns.map(n=>n.row))===24&&ns.every(n=>n.col>=0&&n.col<=2)&&ns.length===54,p+': 24 rows, 3 columns, 54 upgrades');
+    ok(Math.max(...ns.map(n=>n.row))===24&&ns.every(n=>n.col>=0&&n.col<=2)&&ns.length===(p==='utility'?55:54),p+': 24 rows, 3 columns, '+(p==='utility'?'55 upgrades (v1513: Flame Thief beside WAR DRUMS)':'54 upgrades'));
     ok(hubs.length===9&&hubs.every(n=>n.col===1&&n.ranks===1)&&ns.filter(n=>!n.hub).every(n=>n.ranks===5),p+': 9 hubs (1 level), lane upgrades have 5 levels');
     ok(hubs.filter(n=>n.big).map(n=>n.row).join()==='12,24',p+': one BIG hub in the middle (row 12) and one at the very end (row 24)');
     let bottom=0; for(const n of ns) bottom+=W.nextCost(n)*(n.hub?1:2);
@@ -62,7 +62,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   { const s=W.fresh(); s.r.f_pickbreaker=5; s.r.w_veteranscars=1;
     ok(W.fightAdd(s,'Mage','mine').atk===100&&W.fightAdd(s,'Mage','pvp').atk===0,'Pickbreaker counts in mine fights only');
     ok(W.fightAdd(s,'Mage','pvp').dmgTaken===5&&W.fightAdd(s,'Mage','mine').dmgTaken===0,'Veteran Scars counts against players only'); }
-  ok(W.NODES.filter(n=>n.wired).length===162,'v1510: '+W.NODES.filter(n=>n.wired).length+' of 162 upgrades use effects the game already runs');
+  ok(W.NODES.filter(n=>n.wired).length===163,'v1510: '+W.NODES.filter(n=>n.wired).length+' of 163 upgrades use effects the game already runs');
   ok(W.tearsForHp(10000,70,70)===500&&W.tearsForHp(10000,70,60)===250&&W.tearsForHp(10000,70,75)===750&&W.tearsForHp(10000,70,40)===0,'Tears by level: same 100%, 10 below 50%, 5 above 150%, 20+ below nothing');
   ok(/tearsForHp\(fallen\(k\.bOut\),la,ld\)/.test(fs.readFileSync(path.join(root,'server.js'),'utf8')),'castle fights pass both commander levels into the Tears');
   ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');

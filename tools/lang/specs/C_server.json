@@ -668,6 +668,7 @@
   "err.not_enough_credentials": "Not enough Diplomatic Credentials yet.",
   "err.shrine_no_such": "No such Shrine upgrade.",
   "err.shrine_max_rank": "Already at max rank.",
+  "err.flame_not_held": "You do not hold that flame.",
   "err.not_enough_tears": "Not enough Tears of Blood.",
   "err.pick_a_contribution": "Pick a contribution.",
   "err.contributions_changed": "These contributions changed - pick again.",
