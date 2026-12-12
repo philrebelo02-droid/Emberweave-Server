@@ -110,7 +110,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       const s2 = await F.req('GET', '/api/dev/save-stats', null, dev.token);
       step(mode + ': marches done'); R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
       R.deep = s2.store.deep || null; R.view = s2.speed && s2.speed.skyfall;
-      R.pieceMissed = s2.store.pieceMissed | 0;
+      R.pieceMissed = s2.store.pieceMissed | 0; R.replies = s2.speed && s2.speed.replies;
       const before = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
       await sleep(800); await F.stop(); await F.start(dev.profile.id);
       const after = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
@@ -118,7 +118,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
       await F.stop();
       console.log('MEASURED ' + mode + ': ' + JSON.stringify({ mondayStallMs: R.monday, lockStallMs: R.lock, marchesLanded: R.landed, journalBytesPerMarch: R.journalPerMarch,
-        marchReplyMaxMs: R.marchReplyMax, stallDuringMarchesMs: R.marchStall, skyLock: R.skyLock, deep: R.deep, view: R.view && R.view.view, layout: R.layout, pieceMissed: R.pieceMissed }));
+        marchReplyMaxMs: R.marchReplyMax, stallDuringMarchesMs: R.marchStall, skyLock: R.skyLock, deep: R.deep, view: R.view && R.view.view, layout: R.layout, pieceMissed: R.pieceMissed, replies: R.replies }));
     }
     const A = out.OFF, B = out.ON;
     ok(A.planningOrLive === 'live' && B.planningOrLive === 'live', 'both runs reached the live round');
