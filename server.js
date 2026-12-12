@@ -15673,7 +15673,13 @@ function bootFinish(){ if(_booted) return;
      saw no calendar until then: Server 5 sat with no World Tree schedule until 7 Dec (function audit). An already-saved
      calendar is never moved (snapshot keeps it and only warns). */
   try{ const wtAt=process.env.WORLD_TREE_FIRST_EVENT_AT; if(wtAt&&!DB.worldTreeCalendar){ const c=WORLD_TREE_CALENDAR.snapshot(DB,{firstEventAt:Date.parse(wtAt),save:writeDBNow}); console.log('World Tree calendar saved at boot: first event '+new Date(c.firstEventAt).toISOString()); } }catch(e){ console.error('World Tree calendar at boot:',e.message); }
-  server.listen(PORT,()=>{ setTimeout(()=>{ try{ edgePrewarm(); }catch(e){} },1500);   /* v1491 */ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
+  /* v1526c LISTEN BACKLOG (load copy, R16->QF and QF->SF opens 12 Dec: ~16 s stalls with the game thread idle and no reply over 1.3 s on the
+     server's own timer - the kernel's accept queue for :8080 overflowed (ListenOverflows / ListenDrops 13.5 M since boot, tcp_abort_on_overflow=0),
+     so a new connection's handshake was dropped and the client resent it after 1+2+4+8 s). server.listen(PORT) took Node's default backlog,
+     511, while the copy allows somaxconn 4096: a burst of new connections while the game thread is busy for even half a second overflows 511.
+     The queue is now LISTEN_BACKLOG (default 4096; the kernel caps it at net.core.somaxconn). LISTEN_BACKLOG=0 = listen(PORT) as before (511). */
+  const LISTEN_BACKLOG=Math.max(0,+(process.env.LISTEN_BACKLOG==null?4096:process.env.LISTEN_BACKLOG)||0);
+  server.listen(...(LISTEN_BACKLOG?[{port:+PORT,backlog:LISTEN_BACKLOG}]:[PORT]),()=>{ setTimeout(()=>{ try{ edgePrewarm(); }catch(e){} },1500);   /* v1491 */ setImmediate(()=>{ try{ simPool(); }catch(e){} try{ frontDecider(); }catch(e){ console.error('new-player placement off:', e.message); } });   // v1130: the placement polls from boot, so its first answer has every server's count   // v1036: battle workers load at boot, ready before the first fight
     console.log('Emberweave cloud server on http://localhost:'+PORT); console.log('   Seeded '+Object.keys(DB.users).filter(id=>DB.users[id].isNpc).length+' NPC cities · live PvP '+(WSS?'ON':'off')+'. Open the URL to play / install the app.'); });
 }
 /* v1490 LAUNCH RESET (Phil 4 Dec 2026: "First when the server opens all accounts that isnt a dev gets wiped to zero egp and level 1,
