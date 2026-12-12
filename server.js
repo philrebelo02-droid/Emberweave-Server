@@ -14572,7 +14572,7 @@ async function api(req,res,url){
           for(const sl in eq){ const it=gearItemOf(gg,eq[sl]); if(it){ const tt=gearTT(gg,it.d); items[eq[sl]]=Object.assign({},it,{temper:tt.temper,prog:tt.prog}); } }
           const tt={}; for(const iid in items){ const d=items[iid].d; if(gg.tt&&gg.tt[d]) tt[d]=gg.tt[d]; }
           gear={enabled:true, revision:0, dust:0, fragments:{}, subs:{}, items, equipped:{[k]:eq}, active:(gg.active&&gg.active[k])?{[k]:gg.active[k]}:{}, temperByType:tt, resonance:gearResonanceRank(gg)}; } }catch(e){ gear={enabled:false}; }
-      let glyphs={enabled:false}; try{ const gl=u.glyphs; if(GLYPHS&&gl&&glyphsEnabledFor(u)){ const one=(gl.boards&&gl.boards[k])?{[k]:gl.boards[k]}:{};
+      let glyphs={enabled:false}; try{ const gl=u.glyphs||{boards:{}}; if(GLYPHS&&glyphsEnabledFor(u)){ const one=(gl.boards&&gl.boards[k])?{[k]:gl.boards[k]}:{[k]:{slots:[null,null,null,null,null,null],ascensionIndex:0,ascended:{},personalPathVersion:1}};   /* none built yet = six empty sockets */
           glyphs={enabled:true, revision:0, fragments:{}, ladder:GLYPH_LADDER, catalogVersion:GLYPHS.version, boards:glyphBoardsView(Object.assign({},gl,{boards:one})), migratedAt:gl.migratedAt||0, flowMigratedAt:gl.flow2At||0}; } }catch(e){ glyphs={enabled:false}; }
       let journal={earned:0,total:0}; try{ journal={earned:bbJournalEarned(u)|0,total:BB_JOURNAL_TOTAL|0}; }catch(e){}
       const tl=TALENTS_ON&&led.talents&&led.talents[k]&&led.talents[k].r?{[k]:{r:Object.assign({},led.talents[k].r)}}:{};
