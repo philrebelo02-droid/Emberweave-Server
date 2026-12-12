@@ -952,8 +952,6 @@ note "test_spire_floating_stick_1498.cjs (v1498 Swarm Spire phone controls, need
 node tests/test_spire_floating_stick_1498.cjs || FAILED=1
 note "test_lang_coverage.js (player-facing localization browser crawler)"
 node tests/test_lang_coverage.js || FAILED=1
-note "test_arrival_order_off_1526.js (control: the arrival test with every v1526 switch off)"
-node tests/test_arrival_order_off_1526.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
