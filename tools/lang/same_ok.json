@@ -194,7 +194,9 @@
   "swarm.pause",
   "talent.tier_pts",
   "rally.minutes",
-  "skyreward.champion"
+  "skyreward.champion",
+  "duel.tab",
+  "duel.fight"
  ],
  "de": [
   "arena.league_bronze",
@@ -480,7 +482,10 @@
   "hud.zoom",
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
-  "patch.update"
+  "patch.update",
+  "duel.tab",
+  "duel.fight",
+  "seen.w_one"
  ],
  "ru": [
   "arena.npc",
@@ -680,7 +685,9 @@
   "hud.zoom",
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
-  "bb.track_veteran_short"
+  "bb.track_veteran_short",
+  "duel.tab",
+  "duel.fight"
  ],
  "hi": [
   "arena.npc",

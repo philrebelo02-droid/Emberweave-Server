@@ -560,6 +560,8 @@ note "test_gold_wish_1142.js (v1142 Gold wish glyph fragments follow the player 
 node tests/test_gold_wish_1142.js || FAILED=1
 note "test_gold_wish_no_diamonds_1525.js (v1525 Phil 11 Dec: the Gold Pool pays no diamonds, hero fragments 19.8%, other odds unchanged; no Gold Pool text in 16 languages mentions diamonds)"
 node tests/test_gold_wish_no_diamonds_1525.js || FAILED=1
+note "test_guild_duel_1527.js (v1527 Phil 12 Dec: Guild Duel - same guild only, duel line save, N duels change nothing for either side, last 5 reports own only, verdict = engine, same squads as the Arena, view-only hero routes, last-online buckets, replies < 1 s, 16 languages)"
+node tests/test_guild_duel_1527.js || FAILED=1
 note "test_memory_budget_1140.js (v1140 MEMORY BUDGET - the Aw-Snap hotfix: battle sheet files <= 2048 px / 4 MB outside the frozen pre-v1140 ratchet list (control: a 2100 px sheet fails); phone loader uploads every sheet within 2048 px per side (figure floor 160 px, hard 4096), desktop k = 1; heaviest possible 5v5 <= 2048 MB GPU (static + a real 5-fight phone rig), decoded bitmaps <= 400 MB, heaviest-sound 5v5 <= 48 MB decoded; after EVERY fight the hub holds no battle sheet, no bitmap, no hero sound (only the 12 weapon sounds), no growth over 5 fights; CONTROL: BASE v1139 breaks the budget and keeps its bitmaps)"
 node tests/test_memory_budget_1140.js || FAILED=1
 note "test_carn_anim_eight.js (v1142 Carn eight - idle/walk/attack/CRIT (his first)/hit/green Reckless Blow/blue Vein Burst/ult Crimson Reap from the Phil PASS clean H3 exports: new ?v=1142 sheets within 2048 px / 4 MB, frame-0 pose anchors, flip:false, passive untouched; timing data = BASE (clipDur 2.0, relFrac 0.5), kit/FX identical; control: swings, forced crit, green/blue/ult casts (cast tick, landing ticks, hold, every unit 6 s) and whole fights (Carn both sides) on BASE land on the same ticks - at crit 0, and at his real crit = BASE + the v532 crit-clip rule; contact cells re-derived from the engine (attack/crit 30 at attack speed x1-x1.25, green 18, blue 30, ult 37); Crimson Reap sound on the landing; controls: moved timing diverges, a longer green changes the hold, the rule control differs, a broken grid fails)"
@@ -901,6 +903,8 @@ note "screen_shrine_flame_1513.js (v1513, needs playwright: Shrine Flame button 
 node tests/screen_shrine_flame_1513.js || FAILED=1
 note "screen_war_shrine_full_1523.js (v1523, needs playwright: the War Shrine full screen - art loads, everything on screen at 9 window sizes, one-line plates, tiles tap, Upgrade + Shrine Flame pop-ups; PNG of the War tab 1920x1080 + 844x390)"
 node tests/screen_war_shrine_full_1523.js || FAILED=1
+note "screen_guild_duel_1527.js (v1527, needs playwright: guild tab row fits with Duel at the far right, roster last online, Duel list / line pop-out / view-only hero panel / your duel line + builder / a duel + reports; phone + full screen + German)"
+node tests/screen_guild_duel_1527.js || FAILED=1
 note "test_cred_mine_fx_1513.js (v1513: credential guild mines sparkle - strip config, cred flag reaches the map, inline scripts parse)"
 node tests/test_cred_mine_fx_1513.js || FAILED=1
 note "screen_cred_mine_fx_1513.js (v1513, needs playwright: a credential guild mine animates on the World Map, a normal one does not; card icon; desktop + phone)"

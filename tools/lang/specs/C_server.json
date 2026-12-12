@@ -685,7 +685,12 @@
   "err.contributing_costs": "Contributing costs {n} {res}.",
   "err.shrine_unlock_first": "Unlock {name} first.",
   "err.shrine_hub_raise": "Raise all three upgrades above to level {n} first.",
-  "err.shrine_raise_first": "Raise {name} to level {n} first."
+  "err.shrine_raise_first": "Raise {name} to level {n} first.",
+  "err.duel_not_guildmate": "That player is not in your guild.",
+  "err.duel_no_line": "That player has no duel line yet.",
+  "err.duel_self": "You cannot duel yourself.",
+  "err.duel_hero_not_in_line": "That hero is not in their duel line.",
+  "err.duel_fight_gone": "That duel is gone."
  },
  "edits": []
 }

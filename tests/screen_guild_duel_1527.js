@@ -1,0 +1,158 @@
+'use strict';
+/* v1527 GUILD DUEL + roster last online + a guild tab row that fits (Phil 12 Dec 2026). In the real page on a temp server, phone 844x390
+   (touch) and full screen 1920x1080, plus German on the phone (long words):
+   - the tab row: Duel is the far right tab; the row never runs off the screen (it scrolls, with the arrow + fade on the side that has more),
+     the open tab is always in view, every tab's words fit;
+   - the roster: a last-online label right of the member type (Now / 1 hour / 1 week ...), inside the row;
+   - the Duel tab: every other member with their duel-line power (no line = "No duel line yet"); a name opens their whole line with the Duel
+     button on its right; your own duel line at the bottom with Set / Edit;
+   - a hero of their line opens the REAL hero panel, view only: their hero, no edit control shown, taps on controls stopped, nothing saved;
+     closing it puts your own state back;
+   - Set duel line: the squad screen (no battle button), a pick is saved on the server;
+   - Duel: pick attackers, the fight runs and ends with the friendly result (no rewards); Reports lists it.
+   Shots (SHOT64 lines): tabs, roster, list, line popped out, view-only hero, your line, line builder, fight result, reports, German. */
+const fs=require('fs');
+const H=require('./helpers/screens-lockdown.js');
+const TEST='screen_guild_duel_1527.js', C=H.checker(TEST), shot=H.shooter(TEST);
+const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
+const GID='g-screens-1527-duel', NOW=Date.now(), HOUR=3600000;
+const MATES=[['Ashwyn',['vael','aureth','sylthaine','vireo','brannus'],NOW-60000],['Brightmoor',['aureth','vireo'],NOW-3*HOUR],
+             ['Cindrel',null,NOW-26*HOUR],['Dunhallow-Longname',['sylthaine'],NOW-9*24*HOUR]];
+const press=(pg,S,sel)=>S.touch?pg.tap(sel,{timeout:10000}):pg.click(sel,{timeout:10000});
+async function openGuild(pg,S,tab){ await H.openBuilding(pg,'guild',S.touch);
+  await pg.waitForFunction(()=>state==='guild'&&document.querySelector('#guildBody .gTabStrip'),null,{timeout:30000}).catch(()=>{});
+  await H.wait(800); await H.prep(pg);
+  if(tab){ await pg.evaluate(t=>{ const b=document.querySelector('#guildBody [data-gt="'+t+'"]'); if(b) b.scrollIntoView({inline:'center',block:'nearest'}); },tab);
+    await press(pg,S,'#guildBody [data-gt="'+tab+'"]').catch(async()=>{ await pg.evaluate(t=>document.querySelector('#guildBody [data-gt="'+t+'"]').click(),tab); });
+    await H.wait(1200); } }
+const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .gTabWrap'), s=w&&w.querySelector('.gTabStrip'), v=SL.V(); if(!s) return null;
+  const tabs=[...s.querySelectorAll('.gTab')], on=s.querySelector('.gTab.on'), r=SL.R(s), ro=on&&SL.R(on), last=tabs[tabs.length-1];
+  const lbl=tabs.map(t=>{ const l=t.querySelector('.gLbl')||t; return l.scrollWidth>l.clientWidth+1?(t.dataset.gt+':'+l.scrollWidth+'>'+l.clientWidth):null; }).filter(Boolean);
+  return {n:tabs.length,last:last&&last.dataset.gt,over:s.scrollWidth>s.clientWidth+1,sw:s.scrollWidth,cw:s.clientWidth,inScreen:r.x>=-1&&r.r<=v.width+1,
+    onIn:!!ro&&ro.x>=r.x-1&&ro.r<=r.r+1,canL:w.classList.contains('canL'),canR:w.classList.contains('canR'),edgeR:SL.vis(w.querySelector('.gTabEdge.r')),edgeL:SL.vis(w.querySelector('.gTabEdge.l')),lbl,
+    pageX:document.scrollingElement.scrollWidth<=document.scrollingElement.clientWidth+1}; });
+
+(async()=>{
+  const {file}=H.seedDB(HEROES,u=>{ u.led.gold=100000; });
+  { const db=JSON.parse(fs.readFileSync(file,'utf8')), me=db.users[H.UID], mem=[H.UID];
+    MATES.forEach(([nm,line,seen],i)=>{ const id='screens-1527-m'+i, u=JSON.parse(JSON.stringify(me)); Object.assign(u,{id,name:nm,created:NOW-5000,guildId:GID,lastSeen:seen});
+      if(line) u.duelLine=line; else delete u.duelLine; db.users[id]=u; db.byName[nm.toLowerCase()]=id; mem.push(id); });
+    me.guildId=GID; me.duelLine=['vael','aureth','sylthaine'];
+    db.guilds={[GID]:{id:GID,name:'Emberguard',tag:'EMB',leader:H.UID,members:mem,level:5,xp:0,created:NOW-86400000,banner:{shape:1,emblem:2,color:3},
+      ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{[mem[1]]:'officer'},log:[]}};
+    fs.writeFileSync(file,JSON.stringify(db)); }
+  const s=await H.server(file); let pg=null;
+  try{
+    for(const [k,lang] of [['phone','en'],['full','en'],['phone','de']]){ const S=H.SIZES[k], tag=S.tag+(lang!=='en'?' '+lang:''), nm=k+(lang!=='en'?'-'+lang:'');
+      pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,lang,dpr:k==='phone'?2:1}); await H.prep(pg);
+      /* ---- roster (chat tab): last online right of the member type ---- */
+      await openGuild(pg,S,'chat');
+      const ro=await pg.evaluate(()=>[...document.querySelectorAll('#gRoster .gmem')].map(r=>{ const sp=r.querySelector('.gSeen'), rr=SL.R(r), sr=sp&&SL.R(sp), rk=r.querySelector('.gr-rk')||r.children[2];
+        return {name:SL.txt(r.querySelector('.mn')),seen:sp?SL.txt(sp):null,inRow:!!sr&&sr.x>=rr.x-1&&sr.r<=rr.r+1,right:!!sr&&!!rk&&sr.x>=SL.R(rk).r-1}; }));
+      C.ok(ro.length===5&&ro.every(r=>r.seen&&r.inRow&&r.right),tag+': every roster row shows last online right of the member type, inside the row',ro.map(r=>r.name+'='+r.seen));
+      if(lang==='en'){ const by=n=>(ro.find(r=>r.name===n)||{}).seen;
+        C.ok(by('Screen Check')==='Now'&&by('Ashwyn')==='Now'&&by('Brightmoor')==='3 hours'&&by('Cindrel')==='1 day'&&by('Dunhallow-Longname')==='1 week',tag+': Now / 3 hours / 1 day / 1 week',ro.map(r=>r.seen)); }
+      await shot(pg,nm+'-roster-last-online');
+      /* ---- the tab row ---- */
+      let tr=await tabRow(pg);
+      C.ok(tr&&tr.last==='duel',tag+': Duel is the far right tab',tr&&tr.last);
+      C.ok(tr&&tr.inScreen&&tr.pageX,tag+': the tab row stays inside the screen (it scrolls, the page never does)',tr);
+      C.ok(tr&&(!tr.over||(tr.canR&&tr.edgeR)),tag+': more tabs to the right = the arrow + fade shows on the right',tr&&{over:tr.over,canR:tr.canR,edgeR:tr.edgeR});
+      C.ok(tr&&!tr.lbl.length,tag+': every tab\'s words fit',tr&&tr.lbl);
+      await shot(pg,nm+'-tab-row-start',{clip:await pg.evaluate(()=>{ const r=document.querySelector('#guildBody .gTabWrap').getBoundingClientRect(); return {x:0,y:Math.max(0,r.top-40),width:innerWidth,height:Math.min(innerHeight-Math.max(0,r.top-40),r.height+120)}; })});
+      /* ---- Duel tab ---- */
+      await openGuild(pg,S,'duel');
+      tr=await tabRow(pg);
+      C.ok(tr&&tr.onIn,tag+': the open Duel tab is scrolled into view',tr);
+      C.ok(tr&&(!tr.over||(tr.canL&&tr.edgeL)),tag+': scrolled = the arrow + fade shows on the left',tr&&{over:tr.over,canL:tr.canL});
+      await pg.waitForFunction(()=>document.querySelectorAll('#gTabBody .gdlRow').length>=4,null,{timeout:20000}).catch(()=>{});
+      const li=await pg.evaluate(()=>{ const rows=[...document.querySelectorAll('#gTabBody .gdlRow')]; return rows.map(r=>({n:SL.txt(r.querySelector('.gdlNm')),p:SL.txt(r.querySelector('.gdlPow')),none:r.querySelector('.gdlPow').classList.contains('none'),fit:r.scrollWidth<=r.clientWidth+1})); });
+      C.ok(li.length===4,tag+': every other member is listed',li.map(x=>x.n));
+      C.ok(li.length&&li[0].n==='Ashwyn'&&!li[0].none&&/\d/.test(li[0].p),tag+': a member\'s duel-line power next to the name (strongest first)',li[0]);
+      C.ok(li.some(x=>x.n==='Cindrel'&&x.none),tag+': a member without a line shows "no duel line yet"',li.find(x=>x.n==='Cindrel'));
+      C.ok(li.every(x=>x.fit),tag+': every row fits its words');
+      const art=await H.imgsUnder(pg,'#gTabBody'); C.ok(art.n>0&&!art.bad.length,tag+': every icon loads',art);
+      await shot(pg,nm+'-duel-list');
+      // pop out a line
+      await press(pg,S,'#gTabBody .gdlRow[data-dm="screens-1527-m0"]'); await pg.waitForFunction(()=>document.querySelectorAll('#gTabBody .gdlPop .gdlHero').length>=5,null,{timeout:15000}).catch(()=>{});
+      const po=await pg.evaluate(()=>{ const p=document.querySelector('#gTabBody .gdlPop'); if(!p) return null; const hs=[...p.querySelectorAll('.gdlHero')], f=p.querySelector('.gdlFight');
+        if(f) f.scrollIntoView({block:'nearest'}); const fr=f&&SL.R(f), lh=hs.length&&SL.R(hs[hs.length-1]);
+        return {heroes:hs.length,fight:!!f&&SL.vis(f)&&SL.inView(f),right:!!fr&&!!lh&&(fr.x>=lh.r-1||innerWidth<=520),front:!!f&&SL.front(f),txt:f?SL.txt(f):'',fit:!!f&&f.scrollWidth<=f.clientWidth+1}; });
+      C.ok(po&&po.heroes===5,tag+': the member\'s whole line pops out (5 heroes)',po);
+      C.ok(po&&po.fight&&po.right&&po.front&&po.fit,tag+': the Duel button sits on the right of the line, in view, tappable, words fit',po);
+      await shot(pg,nm+'-duel-line-popped');
+      /* ---- view-only hero panel ---- */
+      const mine0=await pg.evaluate(()=>({u:Object.keys(G.unlocked||{}).sort().join(),x:JSON.stringify(G.heroXP),save:localStorage.getItem('emberweave_save_v08')}));
+      await press(pg,S,'#gTabBody .gdlPop .gdlHero[data-dh="aureth"]');
+      await pg.waitForFunction(()=>HVO.on&&document.querySelector('#heroDetail.hvo #heroDetailBody .hd-wrap'),null,{timeout:20000}).catch(()=>{});
+      await H.wait(1200);
+      const hv=await pg.evaluate(()=>{ const hd=document.getElementById('heroDetail'), vis=s=>[...hd.querySelectorAll(s)].filter(SL.vis).length;
+        return {on:HVO.on,key:detailHero,bar:SL.txt(hd.querySelector('.hvoBar')),back:vis('.backbtn'),nav:vis('.hero-nav'),potions:vis('[data-xp-potion]'),btns:[...hd.querySelectorAll('.hd-tabcontent .btn')].filter(SL.vis).map(b=>b.id||SL.txt(b)).slice(0,6),
+          tabs:vis('.hd-tab'),owned:Object.keys(G.unlocked).join()}; });
+      C.ok(hv.on&&hv.key==='aureth'&&hv.owned==='aureth',tag+': the hero panel opens on their hero',hv);
+      C.ok(/Ashwyn/.test(hv.bar),tag+': a "view only" banner names the owner',hv.bar);
+      C.ok(hv.back===0&&hv.nav===0&&hv.potions===0&&hv.btns.length===0,tag+': no edit control is shown (back, hero arrows, potions, upgrade buttons)',hv);
+      C.ok(hv.tabs>=3,tag+': every tab of the panel is there to look at',hv.tabs);
+      await shot(pg,nm+'-view-only-hero');
+      // walk the tabs; a control fired from code is stopped; nothing saved
+      const walk=await pg.evaluate(async()=>{ const out=[]; for(const t of [...document.querySelectorAll('#heroDetail .hd-tab')]){ t.click(); await new Promise(r=>setTimeout(r,700)); out.push((t.dataset.tab||SL.txt(t)).slice(0,14)+':'+(HVO.on?'on':'off')); }
+        const b=document.createElement('button'); b.className='btn'; let ran=false; b.onclick=()=>{ ran=true; }; document.querySelector('#heroDetailBody').appendChild(b); b.click(); b.remove();
+        return {out,stopped:!ran,on:HVO.on}; });
+      C.ok(walk.on&&walk.stopped,tag+': tabs open, any control tapped in the view-only panel is stopped',walk);
+      await H.wait(500);
+      const tl=await pg.evaluate(()=>{ const t=[...document.querySelectorAll('#heroDetail .hd-tab')].find(x=>x.dataset.tab==='talents'); if(t){ t.click(); } return !!t; });
+      if(tl){ await H.wait(900); await shot(pg,nm+'-view-only-talents'); const tb=await pg.evaluate(()=>({learn:SL.vis('#tlLearn'),reset:SL.vis('#tlReset')})); C.ok(!tb.learn&&!tb.reset,tag+': no Learn / Reset in their talents',tb); }
+      const gt=await pg.evaluate(()=>{ const t=[...document.querySelectorAll('#heroDetail .hd-tab')].find(x=>x.dataset.tab==='equip'); if(t) t.click(); return !!t; });
+      if(gt){ await H.wait(1200); await shot(pg,nm+'-view-only-gear'); }
+      await pg.evaluate(()=>closePopout()); await H.wait(700);
+      const mine1=await pg.evaluate(()=>({u:Object.keys(G.unlocked||{}).sort().join(),x:JSON.stringify(G.heroXP),save:localStorage.getItem('emberweave_save_v08'),on:HVO.on,hvo:document.getElementById('heroDetail').classList.contains('hvo')}));
+      C.ok(!mine1.on&&!mine1.hvo&&mine1.u===mine0.u&&mine1.x===mine0.x,tag+': closing puts your own heroes back',{u:mine1.u});
+      C.ok(mine1.save===mine0.save,tag+': nothing was saved while it was open');
+      /* ---- your duel line at the bottom + the builder ---- */
+      await pg.evaluate(()=>{ const m=document.querySelector('#gTabBody .gdlMine'); if(m) m.scrollIntoView({block:'end'}); }); await H.wait(500);
+      const ml=await pg.evaluate(()=>{ const m=document.querySelector('#gTabBody .gdlMine'), l=document.querySelector('#gTabBody .gdlMembers'), b=document.getElementById('gdlSet');
+        return {below:!!m&&!!l&&SL.R(m).y>=SL.R(l).b-1,heroes:m?m.querySelectorAll('.gdlHero[data-dh]').length:0,empty:m?m.querySelectorAll('.gdlSlotEmpty').length:0,set:!!b&&SL.vis(b)&&SL.inView(b)&&SL.front(b),txt:b?SL.txt(b):''}; });
+      C.ok(ml.below&&ml.heroes===3&&ml.empty===2,tag+': your duel line sits at the bottom (3 heroes + 2 open slots)',ml);
+      C.ok(ml.set,tag+': its Set / Edit button is in view and tappable',ml.txt);
+      await shot(pg,nm+'-your-duel-line');
+      if(lang==='en'){
+        await press(pg,S,'#gdlSet'); await pg.waitForFunction(()=>state==='menu'&&teamCtx==='duelDef',null,{timeout:15000}).catch(()=>{}); await H.wait(1200);
+        const mb=await pg.evaluate(()=>({ctx:teamCtx,title:SL.txt('#menuTitle'),start:SL.vis('#startBtn'),picked:pruneSquadArr(squadFor('duelDef')).join()}));
+        C.ok(mb.ctx==='duelDef'&&mb.title==='SET DUEL LINE'&&!mb.start,tag+': Set opens the squad screen as a defence line (no battle button)',mb);
+        await shot(pg,nm+'-duel-line-builder');
+        await pg.evaluate(()=>{ const sq=squadFor('duelDef'); if(!sq.includes('vireo')) sq.push('vireo'); duelLineSaveSoon(); }); await H.wait(1500);
+        const disk=s.disk(); C.ok(JSON.stringify(disk.duelLine)==='["vael","aureth","sylthaine","vireo"]',tag+': a pick is saved on the server',disk.duelLine);
+        await pg.evaluate(()=>document.getElementById('menuBack').click()); await pg.waitForFunction(()=>state==='guild'&&guildTab==='duel',null,{timeout:15000}).catch(()=>{}); await H.wait(1500);
+        const back=await pg.evaluate(()=>document.querySelectorAll('#gTabBody .gdlMine .gdlHero[data-dh]').length); C.ok(back===4,tag+': back on the Duel tab with the new line',back);
+        /* ---- a duel ---- */
+        await pg.evaluate(()=>duelToggle('screens-1527-m1')); await pg.waitForFunction(()=>document.querySelector('#gTabBody .gdlPop .gdlFight'),null,{timeout:15000}).catch(()=>{});
+        await pg.evaluate(()=>document.querySelector('#gTabBody .gdlPop .gdlFight').scrollIntoView({block:'nearest'}));
+        await press(pg,S,'#gTabBody .gdlPop .gdlFight'); await pg.waitForFunction(()=>state==='menu'&&teamCtx==='duelAtk',null,{timeout:15000}).catch(()=>{}); await H.wait(1000);
+        const ma=await pg.evaluate(()=>({ctx:teamCtx,title:SL.txt('#menuTitle'),sub:SL.txt('#menuSub'),start:SL.vis('#startBtn'),n:pruneSquadArr(squadFor('duelAtk')).length}));
+        C.ok(ma.ctx==='duelAtk'&&ma.start&&ma.n>0&&/Brightmoor/.test(ma.sub),tag+': Duel opens the attacker pick against that member',ma);
+        const g0=await pg.evaluate(()=>JSON.stringify(G.team));
+        await pg.evaluate(()=>document.getElementById('startBtn').click());
+        await pg.waitForFunction(()=>state==='battle'&&CUR&&CUR.duel,null,{timeout:30000}).catch(()=>{});
+        const bt=await pg.evaluate(()=>({state,duel:!!(CUR&&CUR.duel),mode:CUR&&CUR.mode,opp:CUR&&CUR.oppName}));
+        C.ok(bt.state==='battle'&&bt.duel&&bt.opp==='Brightmoor',tag+': the duel fight runs',bt);
+        await H.wait(2500); await pg.evaluate(()=>document.getElementById('skipBtn').click());
+        await pg.waitForFunction(()=>state==='result',null,{timeout:90000}).catch(()=>{}); await H.wait(1500);
+        const rs=await pg.evaluate(()=>({state,reward:SL.txt('#resultReward'),hint:SL.txt('#resultHint')}));
+        C.ok(rs.state==='result'&&/Friendly duel/.test(rs.reward)&&/Brightmoor/.test(rs.reward),tag+': the result names the friendly duel',rs);
+        C.ok(/no reward/i.test(rs.hint),tag+': and says nothing is won or lost',rs.hint);
+        C.ok(await pg.evaluate(()=>JSON.stringify(G.team))===g0,tag+': your saved squad is unchanged');
+        await shot(pg,nm+'-duel-result');
+        await pg.evaluate(()=>{ const b=document.getElementById('resultBtn'); if(b) b.click(); }); await pg.waitForFunction(()=>state==='guild'&&guildTab==='duel',null,{timeout:20000}).catch(()=>{}); await H.wait(1500);
+        C.ok(await pg.evaluate(()=>state==='guild'&&guildTab==='duel'),tag+': Continue goes back to the Duel tab');
+        /* ---- reports ---- */
+        await H.wait(1500); await press(pg,S,'#gdlRep'); await pg.waitForFunction(()=>document.querySelector('#arRecPop.on .arcRow'),null,{timeout:15000}).catch(()=>{}); await H.wait(800);
+        const rp=await pg.evaluate(()=>{ const rows=[...document.querySelectorAll('#arRecPop .arcRow')]; return {n:rows.length,title:SL.txt('#arRecPop .arcTitle'),txt:rows[0]?SL.txt(rows[0]):'',watch:!!document.querySelector('#arRecPop [data-drep]'),teams:rows[0]?rows[0].querySelectorAll('.arcHero').length:0}; });
+        C.ok(rp.n===1&&/Brightmoor/.test(rp.txt)&&rp.watch&&rp.teams>=3,tag+': Reports lists the duel with both lines and Watch',rp);
+        await shot(pg,nm+'-duel-reports');
+        await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); });
+        const disk2=s.disk(); C.ok(Array.isArray(disk2.duelReports)&&disk2.duelReports.length===1&&typeof disk2.duelReports[0].won==='boolean',tag+': the report is saved with its result',disk2.duelReports&&disk2.duelReports.map(x=>x.won));
+      }
+      C.ok(!pg._errs.length,tag+': no page error',pg._errs.slice(0,3));
+      await pg._ctx.close(); pg=null; }
+  }catch(e){ C.ok(false,'crash: '+(e&&e.stack||e)); }
+  finally{ try{ if(pg) await pg._ctx.close(); }catch(_){} await H.closeBrowser(); await s.stop(); C.done(); } })();

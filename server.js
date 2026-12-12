@@ -334,6 +334,7 @@ function _traceFull(){ const st=String(new Error().stack||'').split('\n').slice(
    change only their player and now say so (pieces []). A shared change they made anyway is still written: unflagged pieces by the next
    sweep slice, flagged ones by the audit (and counted in save-stats store.pieceMissed). SAVE_NAMED=0 = unnamed as v1524. */
 const SAVE_NAMED=process.env.SAVE_NAMED!=='0';
+const GUILD_DUEL=require('./server/guild-duel.js');   /* v1527 Guild Duel + roster last-online (pure rules) */
 /* v1526b ID-LESS SAVES NAMED (Skyfall freeze hunt, 12 Dec): every writeDB()/writeDBNow() with no players named is a whole-world scan
    (the game thread walks every player + receipt + piece, and every other save waits behind it). The helpers that change one player
    (resourceGain, feedbackCheatSignal, feedbackDesyncSignal) or none (devReport, feedbackSweep) name it; shared pieces are still all
@@ -9112,6 +9113,21 @@ function arenaDefenceKeys(opp){ const opLed=ensureLedger(opp);   /* v1213: their
    player and what the client's engine builds an enemy from (setupMarchTeams -> makeUnit for a non-snapshot entry). */
 function arenaNpcLine(opp){ return (Array.isArray(opp.team)?opp.team:[]).map(e=>(e&&typeof e==='object')?e:{key:e}).filter(e=>e&&SIM.HERO_BASE[String(e.key||'')]).slice(0,5)
   .map(e=>({ key:String(e.key), level:Math.max(1,Math.min(200,(e.level|0)||1)), rank:Math.max(0,Math.min(5,(e.rank|0)||0)) })); }
+/* v1527 GUILD DUEL: both squads exactly as /api/arena/start builds them (campaignHeroSpec -> sim-host snapFromSpecs, the defender with no
+   options = the same Academy / wall / Temple / gear / glyph / talent spec as an Arena or castle defence), JSON round trip as the Arena does.
+   null = a squad could not be built. Nothing is written. */
+function duelSnaps(host,me,myKeys,opp,foeKeys){
+  const a=myKeys.map(k=>campaignHeroSpec(me,k)), f=foeKeys.map(k=>campaignHeroSpec(opp,k));
+  if(!a.length||a.some(x=>!x)||!f.length||f.some(x=>!x)) return null;
+  const mySnaps=JSON.parse(JSON.stringify(host.snapFromSpecs(a))), foeSnaps=JSON.parse(JSON.stringify(host.snapFromSpecs(f)));
+  return (Array.isArray(mySnaps)&&mySnaps.length&&Array.isArray(foeSnaps)&&foeSnaps.length)?{mySnaps,foeSnaps}:null; }
+/* v1527: a duel report's result is the server engine's replay of the fixed fight (host.auto, the Arena verdict) - fought on a battle worker,
+   never on the game thread. Until it lands (or with no workers) the report carries the result the player's page watched (same engine, same
+   seed). The verdict changes only the report (named save of that player). */
+function duelVerdictLater(uidv,rid,a,f,seed){ try{ const args=[a,f,seed>>>0], k=_simKey('auto',args);
+  simPrefetch([{m:'auto',args,k}]).then(()=>{ if(!_SIM_MEMO.has(k)) return; const host=simHost(); if(!host) return; let r=null; try{ r=host.auto(a,f,seed>>>0); }catch(e){ return; }
+    const u=DB.users[uidv], rep=u&&Array.isArray(u.duelReports)?u.duelReports.find(x=>x&&x.id===rid):null; if(!rep) return;
+    const w=!!(r&&r.won); rep.by='server'; if(rep.won!==w){ rep.won=w; writeDB([uidv],SAVE_NAMED?[]:undefined); } }).catch(()=>{}); }catch(e){} }
 function arenaPendView(me,pd){ return { ok:true, fightId:pd.id, oppId:pd.oppId, seed:pd.seed>>>0, mySnaps:pd.mySnaps, foeSnaps:pd.foeSnaps, engine:pd.engine||null,
   expiresAt:pd.exp, arena:arenaAttView(ensureLedger(me)) }; }
 /* The defender's watchable report is written by the ATTACKER's client: accept it only when every hero in it belongs to the real squads
@@ -14535,6 +14551,35 @@ async function api(req,res,url){
       }
       return {ok:true, banner:out};
     }
+    /* v1527 GUILD DUEL helpers. A member's duel line = their saved u.duelLine, only heroes they still own (no line = nobody can duel them). */
+    const duelKeysOf=u=>{ if(!u||u.isNpc||!u.led||!Array.isArray(u.duelLine)) return []; const LL=u.led; return GUILD_DUEL.lineKeys(u.duelLine,k=>ownsHeroK(LL,k)); };
+    const duelCard=(u,k)=>{ const led=u.led, h=(led.hero&&led.hero[k])||{}, base=SIM.HERO_BASE[k]||{stars:1}; let power=0; try{ power=cardPower(u,k)|0; }catch(e){}
+      return {key:k, level:ledHeroLevel(led,k)||1, stars:Math.max(base.stars||1,Math.min(5,h.stars|0)), power}; };
+    const duelLineView=u=>{ const heroes=duelKeysOf(u).map(k=>duelCard(u,k)); return {id:u.id, name:u.name, power:heroes.reduce((s,x)=>s+x.power,0), heroes}; };
+    /* the same guild, right now: a member who left or was removed is refused (403) */
+    const duelMate=(g,id)=>{ const u=(typeof id==='string'&&id)?DB.users[id]:null;
+      if(!u||!g||u.guildId!==g.id||!(g.members||[]).includes(id)) return {error:'That player is not in your guild.',status:403}; return {u}; };
+    function duelListView(g){
+      const members=(g.members||[]).filter(id=>id!==me.id).map(id=>{ const u=DB.users[id]; if(!u) return null; const keys=duelKeysOf(u); let power=0;
+          for(const k of keys){ try{ power+=cardPower(u,k)|0; }catch(e){} }
+          return {id, name:u.name, online:isOnline(id), leader:id===g.leader, n:keys.length, power}; }).filter(Boolean)
+        .sort((a,b)=>(b.n?1:0)-(a.n?1:0) || b.power-a.power || String(a.name).localeCompare(String(b.name)));
+      return {members, mine:duelLineView(me)}; }
+    /* one hero of a member's duel line, everything the hero panel reads - and nothing else of their account (no wallet, no bag, no other hero) */
+    function duelHeroView(u,k){ const led=u.led, now=Date.now(), h=(led.hero&&led.hero[k])||{};
+      let temple=null; try{ const ts=templeClientState(led); temple=Object.assign({},ts,{heroes:(ts.heroes&&ts.heroes[k])?{[k]:ts.heroes[k]}:{}}); delete temple._pending; }catch(e){}
+      let gear={enabled:false}; try{ const gg=u.gear; if(gg&&GEARCAT){ const eq=Object.assign({},(gg.equipped||{})[k]||{}), items={};
+          for(const sl in eq){ const it=gearItemOf(gg,eq[sl]); if(it){ const tt=gearTT(gg,it.d); items[eq[sl]]=Object.assign({},it,{temper:tt.temper,prog:tt.prog}); } }
+          const tt={}; for(const iid in items){ const d=items[iid].d; if(gg.tt&&gg.tt[d]) tt[d]=gg.tt[d]; }
+          gear={enabled:true, revision:0, dust:0, fragments:{}, subs:{}, items, equipped:{[k]:eq}, active:(gg.active&&gg.active[k])?{[k]:gg.active[k]}:{}, temperByType:tt, resonance:gearResonanceRank(gg)}; } }catch(e){ gear={enabled:false}; }
+      let glyphs={enabled:false}; try{ const gl=u.glyphs; if(GLYPHS&&gl&&glyphsEnabledFor(u)){ const one=(gl.boards&&gl.boards[k])?{[k]:gl.boards[k]}:{};
+          glyphs={enabled:true, revision:0, fragments:{}, ladder:GLYPH_LADDER, catalogVersion:GLYPHS.version, boards:glyphBoardsView(Object.assign({},gl,{boards:one})), migratedAt:gl.migratedAt||0, flowMigratedAt:gl.flow2At||0}; } }catch(e){ glyphs={enabled:false}; }
+      let journal={earned:0,total:0}; try{ journal={earned:bbJournalEarned(u)|0,total:BB_JOURNAL_TOTAL|0}; }catch(e){}
+      const tl=TALENTS_ON&&led.talents&&led.talents[k]&&led.talents[k].r?{[k]:{r:Object.assign({},led.talents[k].r)}}:{};
+      return { key:k, owner:{id:u.id,name:u.name}, px:led.px|0, hero:{[k]:{xp:h.xp|0,stars:h.stars|0,pips:h.pips|0,ref:h.ref|0}},
+        skill:{[k]:((led.skill||{})[k]||[1,1,1,1]).slice(0,4)}, talentsOn:!!TALENTS_ON, talents:tl, temple,
+        tech:Object.assign({},(led.acad&&led.acad.lv)||{}), skyBonus:academySkyfallBonus(led.acad,now)|0, wallPct:academyWallPct(u,now), journal,
+        power:cardPower(u,k)|0, gear, glyphs }; }
     function guildView(g){
       guildRanksEnsure(g);   /* v1372: an old guild is seeded with Officer + Member on first read */
       /* v750 (Phil: "Ranking should be your guild members ranked by power") - the roster carries
@@ -14547,7 +14592,8 @@ async function api(req,res,url){
         try{ lines=(u&&!u.isNpc)?buildRegisteredLines(u,{countOnly:true}):0; }catch(e){}   /* v1517: count only, no pricing */
         /* v1372: the member's guild rank, and whether THIS viewer may remove them (the server's answer, never the client's) */
         const gr=id===g.leader?null:guildRankOf(g,id);
-        return {id,name:nameOf(id),rank:rankOf(id),online:isOnline(id),leader:id===g.leader,power,lines,
+        return {id,name:nameOf(id),rank:rankOf(id),online:isOnline(id),seenH:GUILD_DUEL.seenHours(u&&u.lastSeen,Date.now()),leader:id===g.leader,power,lines,   /* v1527: last online, whole hours (0 = now) */
+         
           rankId:gr?gr.id:'leader', rankName:gr?gr.name:'Leader', rankPos:guildRankPos(g,id), kickable:guildCanKick(g,me.id,id)}; })
         .sort((a,b)=>(b.leader?1:0)-(a.leader?1:0) || a.rankPos-b.rankPos || (b.online?1:0)-(a.online?1:0) || a.rank-b.rank);
       const youLeader = g.leader===me.id;
@@ -14743,8 +14789,55 @@ async function api(req,res,url){
     if(p==='/api/guild/war'){ // AUDIT C9: the legacy power-comparison Guild War is RETIRED — Skyfall
       // (five floating citadels, /api/guild-war/*) is the only competitive Guild War. Raid stays co-op.
       return send(res,200,{ retired:true, note:'Guild War has moved to the Skyfall Tournament.' }); }
+    /* v1527 GUILD DUEL reads. Duel reports are the asking player's own (token), guild or not; the rest need the same guild as the member. */
+    if(p==='/api/guild/duel/list'||p==='/api/guild/duel/line'||p==='/api/guild/duel/hero'||p==='/api/guild/duel/reports'){
+      if(rateLimited(req,'gduelRead:'+me.id,Math.round(90*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+      if(p==='/api/guild/duel/reports') return send(res,200,{ok:true, max:GUILD_DUEL.REPORTS_MAX, reports:(Array.isArray(me.duelReports)?me.duelReports:[]).slice(0,GUILD_DUEL.REPORTS_MAX)});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      if(p==='/api/guild/duel/list') return send(res,200,{ok:true, ...duelListView(g)});
+      const tid=String(url.searchParams.get('id')||'').slice(0,64), t=tid===me.id?{u:me}:duelMate(g,tid); if(t.error) return send(res,t.status||400,{error:t.error});
+      if(p==='/api/guild/duel/line') return send(res,200,{ok:true, member:duelLineView(t.u)});
+      const key=String(url.searchParams.get('hero')||'').slice(0,40);
+      if(!duelKeysOf(t.u).includes(key)) return send(res,400,{error:'That hero is not in their duel line.'});
+      return send(res,200,{ok:true, view:duelHeroView(t.u,key)}); }
     if(req.method!=='POST') return send(res,404,{error:'not found'});
     const b=await body(req);
+
+    /* v1527 GUILD DUEL writes. set = the player's own duel line (named save of that player only). fight = a friendly duel against a guild
+       member's duel line: both squads built by the server (duelSnaps, = the Arena), a server seed, the page plays exactly that fight. Nothing
+       changes for either player - no reward, cost, stamina, attempt, rank, quest, hero usage, defence report or mail - except the attacker's
+       own last 5 duel reports (Phil 12 Dec: "The player can see his last 5 reports"). The defender sees nothing. */
+    if(p==='/api/guild/duel/set'){
+      if(rateLimited(req,'gduelSet:'+me.id,Math.round(60*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+      if(!myGuild()) return send(res,400,{error:'You are not in a guild.'});
+      const LL=ensureLedger(me), keys=GUILD_DUEL.lineKeys(b.heroes,k=>ownsHeroK(LL,k)), was=me.duelLine;
+      if(keys.length) me.duelLine=keys; else delete me.duelLine;
+      if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false){ if(was) me.duelLine=was; else delete me.duelLine; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); }
+      return send(res,200,{ok:true, mine:duelLineView(me)}); }
+    if(p==='/api/guild/duel/fight'){
+      if(rateLimited(req,'gduelFight:'+me.id,Math.round(30*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+      const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
+      const tid=String(b.id||'').slice(0,64); if(tid===me.id) return send(res,400,{error:'You cannot duel yourself.'});
+      const t=duelMate(g,tid); if(t.error) return send(res,t.status||400,{error:t.error});
+      const foeKeys=duelKeysOf(t.u); if(!foeKeys.length) return send(res,400,{error:'That player has no duel line yet.'});
+      const myKeys=arenaAttackKeys(me,b); if(!myKeys.length) return send(res,400,{ok:false,error:'Pick your squad.'});
+      const host=simHost(); if(!host) return send(res,503,{ok:false,error:'The battle could not be resolved.'});
+      let sn=null; try{ sn=duelSnaps(host,me,myKeys,t.u,foeKeys); }catch(e){ console.error('guild duel: the squads could not be built:',e&&e.message); sn=null; }
+      if(!sn) return send(res,400,{ok:false,error:'The battle could not be resolved.'});
+      const seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0, now=Date.now();
+      const rep={id:uid(), t:now, oppId:t.u.id, oppName:String(t.u.name||'').slice(0,24), seed, mineSnap:sn.mySnaps, foe:sn.foeSnaps, won:null, engine:host.buildVersion||null};
+      const old=Array.isArray(me.duelReports)?me.duelReports:[];
+      me.duelReports=[rep].concat(old.filter(x=>x&&typeof x==='object')).slice(0,GUILD_DUEL.REPORTS_MAX);
+      if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false){ me.duelReports=old; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); }
+      duelVerdictLater(me.id,rep.id,sn.mySnaps,sn.foeSnaps,seed);
+      return send(res,200,{ok:true, fightId:rep.id, seed, mySnaps:sn.mySnaps, foeSnaps:sn.foeSnaps, engine:rep.engine, opp:{id:t.u.id,name:t.u.name}}); }
+    /* the page's watched result fills a report the server's replay has not reached yet; it never overrides the server's verdict */
+    if(p==='/api/guild/duel/result'){
+      if(rateLimited(req,'gduelSet:'+me.id,Math.round(60*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+      const rep=(Array.isArray(me.duelReports)?me.duelReports:[]).find(x=>x&&x.id===String(b.fightId||''));
+      if(!rep) return send(res,400,{ok:false,error:'That duel is gone.'});
+      if(rep.won==null){ rep.won=!!b.won; rep.by='page'; if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false){ rep.won=null; delete rep.by; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); } }
+      return send(res,200,{ok:true, won:!!rep.won}); }
 
     if(p==='/api/guild/create'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */
       if(rateLimited(req,'gcreate',10,60000)) return send(res,429,{error:'Slow down and try again in a moment.'});
