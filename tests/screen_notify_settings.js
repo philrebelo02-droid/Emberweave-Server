@@ -102,7 +102,9 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
         C.ok(tt&&tt.kind===kind&&tt.front&&tt.inView&&(!want||tt.tx===want),tag+': '+key+' toast shows'+(want?' "'+want+'"':'')+' in front',tt);
         if(kind==='attack'&&S.shot!=='full') await png(pg,'toast-attack-'+S.shot+'.png');
         if(key==='raid') await png(pg,'toast-raid-'+S.shot+'.png');
-        await tap(pg,S,'#ewNotify .ewn-card'); await H.wait(1000);
+        await tap(pg,S,'#ewNotify .ewn-card');
+        const trace=[]; for(let i=0;i<8;i++){ await H.wait(250); trace.push(await pg.evaluate(()=>state+(typeof guildTab!=='undefined'?'/'+guildTab:''))); }
+        if(!(await pg.evaluate(check))) console.log('  (state after the '+key+' tap, every 250 ms: '+trace.join(' > ')+')');
         C.ok(await pg.evaluate(check),tag+': tapping the '+key+' toast goes there',await pg.evaluate(()=>({state,guildTab:typeof guildTab!=='undefined'?guildTab:null,mailTab:typeof mailTab!=='undefined'?mailTab:null,chatTab:typeof chatTab!=='undefined'?chatTab:null})));
       }
       C.ok(pg._errs.length===0,tag+': no page errors',pg._errs.slice(0,3));
