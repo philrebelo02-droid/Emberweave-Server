@@ -960,6 +960,12 @@ note "test_server_table_1527.js (v1527 Servers table: Low/Medium/High/Full at 99
 node tests/test_server_table_1527.js || FAILED=1
 note "screen_server_table_1527.js (v1527 Servers table, needs playwright: 4 titles in Phil's order over their columns, 5 rows, colours, names, who can be tapped, phone/desktop/full screen + German/Russian; LIVE with the popup open: a server goes Offline and back, counts cross the lines, the open server moves; SHOTPNG shots)"
 node tests/screen_server_table_1527.js || FAILED=1
+note "TEMP test_lang_step1.js"
+node tests/test_lang_step1.js || FAILED=1
+note "TEMP test_lang_step2.js"
+node tests/test_lang_step2.js || FAILED=1
+note "TEMP test_lang_server_errors.js"
+node tests/test_lang_server_errors.js || FAILED=1
 note "test_lang_coverage.js (player-facing localization browser crawler)"
 node tests/test_lang_coverage.js || FAILED=1
 rm -f probe-db-*.json
