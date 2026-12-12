@@ -732,7 +732,7 @@ function replyStats(){ const out=[...REPLY_STATS].sort((a,b)=>b[1].ms-a[1].ms).s
   return { since:REPLY_STATS_AT, fastZip:REPLY_FAST_ZIP?REPLY_FAST_ZIP_B:0, top:out }; }
 function _sendNow(res, code, obj){ const _t0=process.hrtime.bigint(); try{ return _sendNow0(res,code,obj); } finally { const ms=Number(process.hrtime.bigint()-_t0)/1e6; _replyNote(res,res&&res._bodyLen|0,ms); } }
 function _sendNow0(res, code, obj){ obj=errorCodes.attach(obj);   // v1271 LANGUAGES step 2: {error} gains {errCode, errVars} for the client's translation (error stays English; own field names - 'code' is a real field in handoff/room/invite replies)
-  const b=(SKY_VIEW_RAW&&res&&res._p&&res._p.startsWith('/api/guild-war/'))?sendJson(obj):JSON.stringify(obj), h=corsHeaders();   // v1525c: Skyfall replies splice cached board / fight text
+  const b=(SKY_VIEW_RAW_ON&&res&&res._p&&res._p.startsWith('/api/guild-war/'))?sendJson(obj):JSON.stringify(obj), h=corsHeaders();   // v1525c: Skyfall replies splice cached board / fight text
   /* v1141 (Phil 15 Oct, item 7 "smaller code download"): an API reply over 2 KB (the ledger, rankings, world views) goes out
      compressed when the client accepts it - brotli at quality 4 (fast; a 200 KB ledger costs ~2 ms) or gzip. res._ae is the request's
      Accept-Encoding, set by the request handler (a global would race between interleaved requests, like _corsReqOrigin does). */
@@ -4209,7 +4209,8 @@ const SKY_SAVE_STATS={ view:{ on:SKY_VIEW_CACHE, sideHit:0, sideBuild:0, logHit:
    rows now also keep their JSON TEXT: a reply carries them as SkyRaw parts and _sendNow splices the text in (sendJson) instead of
    stringifying them again. Only the viewer's own rows / towers (you:true) are serialised per reply. Byte-for-byte the same reply.
    SKY_VIEW_RAW=0 = stringified whole every time (v1525b); SKY_VIEW_CACHE=0 turns the cache and this off. */
-const SKY_VIEW_RAW=SKY_VIEW_CACHE&&process.env.SKY_VIEW_RAW!=='0';
+const SKY_VIEW_RAW_ON=SKY_VIEW_CACHE&&process.env.SKY_VIEW_RAW!=='0';
+let SKY_VIEW_RAW=SKY_VIEW_RAW_ON;   // per view build: off for a test's ?skyNoRaw=1 request (warMatchView sets it)
 class SkyRaw{ constructor(t){ this.t=t; } }
 function _skyRawRows(e,a,b){ if(a>=b) return null; const s=e.joined.slice(e.off[a],e.off[b]-1); return new SkyRaw(s); }   // rows a..b-1, comma-joined
 function _skyLogText(e){ if(!e.off){ e.off=[0]; e.joined=''; }
@@ -4540,7 +4541,7 @@ function warFightCapture(m,n,meGid,meId){ const f=((m&&m.fights)||[]).find(x=>x&
       a:{ name:warDefName(A), you:mine(f.am), power:warDefPower(A), snaps:A.lineSnapshot, hp:f.ah },
       d:{ name:warDefName(D), you:mine(f.dm), power:warDefPower(D), snaps:D.lineSnapshot, hp:f.dh } },
     won:!!f.won, rounds:f.rounds|0 }; }
-function warMatchView(t,m,meGid,meId){
+function warMatchView(t,m,meGid,meId){ { const c=_reqCtx.getStore(); SKY_VIEW_RAW=SKY_VIEW_RAW_ON&&!(c&&c.noRaw); }
   const preReveal=m.state==='planning' && warNow()<(m.revealAt||0);   // AUDIT: opponent hidden until the round's planning opens (v728: Tue+ 02:00 ET)
   const v={ id:m.id, round:WAR_ROUND_NAMES[m.roundIndex], state:m.state,
     revealAt:m.revealAt||0, preReveal, lockedAt:m.lockedAt||0,
@@ -15301,7 +15302,7 @@ const server=http.createServer((req,res)=>{
     return send(res,503,{ok:false,busy:true,retry:true,storageFailed:true,retryAfterMs:ms,error:'The server is busy - try again in a moment.'}); }
   if(p.startsWith('/api/')) SHED_STATS.passed++;
   if(p.startsWith('/api/')) res.setHeader('Cache-Control','no-store');   /* v1490: no API answer is ever stored by Cloudflare or the phone (a route may still set its own no-store) */
-  if(p.startsWith('/api/')) return _reqCtx.run({t0:Date.now(),p}, ()=>api(req,res,url)).catch(err=>{
+  if(p.startsWith('/api/')) return _reqCtx.run({t0:Date.now(),p,noRaw:process.env.NODE_ENV==='test'&&url.searchParams.get('skyNoRaw')==='1'}, ()=>api(req,res,url))   /* v1525c noRaw: tests compare the spliced Skyfall reply with a plain one */.catch(err=>{
     if(res.headersSent) return;
     if(err && err.code==='WORLD_STORAGE_FAILURE')return send(res,503,{ok:false,storageFailed:true,error:err.message});
     if(err && err.code==='BODY_TOO_LARGE'){ send(res,413,{error:'Request too large.'}); try{req.destroy();}catch(_){} return; }
