@@ -202,8 +202,8 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
           await pg.waitForFunction(()=>state==='battle'&&CUR&&CUR.mode==='replay',null,{timeout:30000}).catch(()=>{});
           const wb=await pg.evaluate(()=>({state,def:!!(CUR&&CUR.duelDef),opp:CUR&&CUR.oppName}));
           C.ok(wb.state==='battle'&&wb.def&&wb.opp==='Ashwyn',tag+': Watch plays the duel against your line',wb);
-          await H.wait(2000); await pg.evaluate(()=>{ const b=document.getElementById('skipBtn'); if(b) b.click(); });
-          await pg.waitForFunction(()=>state==='result',null,{timeout:90000}).catch(()=>{}); await H.wait(1500);
+          await H.wait(2000); await pg.evaluate(()=>{ try{ gameSpeed=8; }catch(e){} });   /* a replay has no Skip (like every replay) - play it fast */
+          await pg.waitForFunction(()=>state==='result'&&/dueled/.test(SL.txt('#resultReward')),null,{timeout:150000}).catch(()=>{}); await H.wait(1500);
           await pg.evaluate(()=>{ const g=document.querySelector('#ddPop .ddGo'); if(g) g.click(); }); await H.wait(800);
           const wr=await pg.evaluate(()=>({reward:SL.txt('#resultReward'),win:document.getElementById('resultTitle').classList.contains('win')}));
           C.ok(/Ashwyn dueled you/.test(wr.reward)&&(def&&typeof def.won==='boolean'?wr.win===def.won:true),tag+': the replay ends with your result as the defender',{wr,won:def&&def.won});

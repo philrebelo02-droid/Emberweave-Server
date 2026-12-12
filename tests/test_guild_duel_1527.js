@@ -152,7 +152,7 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   ok(!JSON.stringify(user('B').mail||[]).includes('DuelA')&&!(user('B').mailbox||[]).length,'no mail to the defender');
   r=await call('D','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.length===0,'another guild cannot read them (reports are always your own)');
   r=await call('B','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.every(x=>x.side==='def'),'a guild mate cannot read them either (always your own record)');
-  r=await call('C','/api/guild/duel/reports'); ok(r.status===200&&r.data.reports.length===0&&r.data.unseen===0,'a member who was not dueled has an empty record and no dot');
+  r=await call('D','/api/guild/duel/reports'); ok(r.status===200&&r.data.reports.length===0&&r.data.unseen===0,'a player who was not dueled has an empty record and no dot');
   // ---- 5. the verdict = the game's engine on that fight; the page never overrides it ----
   const host=require(path.join(root,'server/sim-host.js')).load(path.join(root,'emberweave-heroes.html'));
   const served=await waitDisk(()=>(user('A').duelReports||[]).every(x=>x.by==='server'&&typeof x.won==='boolean'),60000);
