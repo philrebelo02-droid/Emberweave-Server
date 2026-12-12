@@ -4178,7 +4178,7 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
       if(due.length){ const key='lock:'+t.id+':'+ri, pre=warLockJobStart(key, t, [].concat(...due.map(m=>Object.keys(m.sides||{}))), ()=>warAdvance(t), due.map(m=>m.id));
         if(pre){ _warLinesPre=pre; try{ return warAdvance(t); } finally{ _warLinesPre=null; } } }   // built within the first step: locked in this call, as before
       for(const mid of round.matchIds){ const m=t.matches[mid];
-        if(m.state==='planning' && now>=m.planningEndsAt && !due.length){ warLockMatch(t,m); changed=true; }
+        if(m.state==='planning' && now>=m.planningEndsAt && !due.length){ if(!_warLinesPre){ SKY_LOCK_STATS.syncLocks++; SKY_LOCK_STATS.syncWhy={ at:Date.now(), warp:_warLockSync, slice:SKY_LOCK_SLICE, current:!!DB.tournaments&&DB.tournaments.current===t, serving:_warServing(), busy:warLockBusy('lock:'+t.id+':'+ri) }; } warLockMatch(t,m); changed=true; }   /* v1526c: syncWhy - why a lock ran unsliced (save-stats skyLock) */
         if(m.state==='live' && now>=m.endsAt){ warTiebreak(t,m); changed=true; } }
       const allDone=round.matchIds.every(mid=>t.matches[mid].state==='finished');
       if(allDone){
