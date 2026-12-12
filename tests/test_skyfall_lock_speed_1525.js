@@ -88,8 +88,11 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
     ok(true, 'world built: ' + GUILDS + ' guilds x ' + MEMBERS + ' members, ' + HEROES_OWNED + ' heroes each (' + Math.round(fs.statSync(F0.db).size / 1048576) + ' MB)');
 
     /* ---- 2. the same world, OFF and ON ---- */
-    for (const mode of ['OFF', 'ON']) {
-      const env = mode === 'OFF' ? { SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' } : {};
+    /* v1526: LOAD-1525 / LOAD = the game thread kept busy SKY_TEST_BUSY_MS in every turn of the event loop (a crowded server: the 2,000-player
+       run measured ~0.6 s turns), locks only - the fixed 12 ms slices of v1525 (SKY_LOCK_TARGET_MS=0) against the slices sized to the turn */
+    const BUSY = String(+(process.env.SKY_TEST_BUSY_MS || 600));
+    for (const mode of ['OFF', 'ON', 'LOAD-1525', 'LOAD']) {
+      const env = mode === 'OFF' ? { SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' } : mode === 'LOAD-1525' ? { SKY_TEST_BUSY_MS: BUSY, SKY_LOCK_TARGET_MS: '0' } : mode === 'LOAD' ? { SKY_TEST_BUSY_MS: BUSY } : {};
       const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
@@ -106,6 +109,8 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       const lock = await stallDuring(F, async () => {
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
       R.lock = lock.max; step(mode + ': 18:00 lock done, longest stall ' + lock.max + ' ms');
+      if (mode.startsWith('LOAD')) { await sleep(1500); const sl = (await F.req('GET', '/api/dev/save-stats', null, dev.token)).speed.skyLock; R.skyLock = sl;
+        console.log('MEASURED ' + mode + ' (busy ' + BUSY + ' ms a turn): ' + JSON.stringify(sl && sl.last)); await F.stop(); continue; }
       await sleep(4000);   // the lock's own save (a scan in steps) finishes
       const s1 = await F.req('GET', '/api/dev/save-stats', null, dev.token); R.skyLock = s1.speed && s1.speed.skyLock;
       const m0 = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
@@ -158,6 +163,10 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
     ok(B.rawSame === true, 'ON: the spliced board reply is byte for byte the plain one, for both members (' + B.viewBytes1 + ' bytes; ' + B.bytesPerFight + ' bytes per fight)');
     console.log('MEASURED poll: ' + A.pollMs + ' ms OFF -> ' + B.pollMs + ' ms ON a board poll (server: build + JSON + compress)');
     ok(A.reloadSame && B.reloadSame, 'the war reloads exactly after a restart, OFF and ON');
+    { const L0 = (out['LOAD-1525'].skyLock || {}).last || {}, L1 = (out.LOAD.skyLock || {}).last || {}, on = (B.skyLock || {}).last || {};
+      ok(on.matches === 8 && on.matchesLive === 8 && L1.matches === 8 && L1.matchesLive === 8, 'all 8 matches of the round go live in the one commit (ON ' + on.matchesLive + '/' + on.matches + ', spread ' + on.lockedSpreadMs + ' ms; LOAD ' + L1.matchesLive + '/' + L1.matches + ', spread ' + L1.lockedSpreadMs + ' ms)');
+      ok(L1.wallMs > 0 && L1.wallMs < 5000 && L1.wallMs * 2 < L0.wallMs, 'under load (a ' + BUSY + ' ms turn) the 18:00 lock lands in ' + L1.wallMs + ' ms (' + L1.slices + ' slices, longest ' + L1.maxSliceMs + ' ms) - v1525 slices took ' + L0.wallMs + ' ms (' + L0.slices + ' slices)');
+      ok(L1.maxSliceMs <= 130 && on.maxSliceMs <= 40, 'no long freeze from the lock: longest slice ' + L1.maxSliceMs + ' ms under load, ' + on.maxSliceMs + ' ms quiet'); }
     console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
   } finally { for (const f of LIVE) { try { await f.stop(); } catch (_) {} } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
 })().catch(e => { console.error('FAIL', e && e.stack || e); process.exitCode = 1; });

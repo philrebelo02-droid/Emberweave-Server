@@ -4045,6 +4045,21 @@ function warLockMatch(t,m){ // 6 PM: snapshot every line into its citadel; unass
    reads the guild's members then, as before). Nothing is saved until the commit; a restart mid-job starts it again.
    SKY_LOCK_SLICE=0 = the synchronous locks of v1524. save-stats skyLock: last / max job (members, slices, wall ms, longest slice, commit ms). */
 const SKY_LOCK_SLICE=process.env.SKY_LOCK_SLICE!=='0', SKY_LOCK_SLICE_MS=Math.max(2,+process.env.SKY_LOCK_SLICE_MS||12);
+/* v1526 LOCK ON TIME UNDER LOAD (2,000-player run on 3dfd68837: the 18:00 lock took ~22 s to put the 8 matches live). A 12 ms slice
+   waits a whole turn of the event loop before the next one, and with 2,000 players a turn is ~0.6 s: 37 slices = 22 s. Now each
+   slice measures the wait since the last one and sizes itself so the rest of the members are built within SKY_LOCK_TARGET_MS of the
+   lock's start (default 3 s): slice >= work left x wait / (time left - work left), between SKY_LOCK_SLICE_MS and SKY_LOCK_SLICE_MAX_MS
+   (default 100 ms - short next to a 0.6 s turn). A quiet server has no wait, so its slices stay 12 ms, as in v1525.
+   SKY_LOCK_TARGET_MS=0 = the fixed 12 ms slices of v1525. */
+const SKY_LOCK_TARGET_MS=Math.max(0,+(process.env.SKY_LOCK_TARGET_MS==null?3000:process.env.SKY_LOCK_TARGET_MS)||0), SKY_LOCK_SLICE_MAX_MS=Math.max(SKY_LOCK_SLICE_MS,+process.env.SKY_LOCK_SLICE_MAX_MS||100);
+function _warSliceBudget(job, t0){
+  if(!SKY_LOCK_TARGET_MS || !job.slices || !job.pos) return SKY_LOCK_SLICE_MS;
+  const left=(job.ids.length-job.pos)*(job.workMs/job.pos), wait=job.waitAvg||0, timeLeft=SKY_LOCK_TARGET_MS-(t0-job.startedAt);
+  const want=timeLeft>left ? left*wait/(timeLeft-left) : SKY_LOCK_SLICE_MAX_MS;
+  return Math.max(SKY_LOCK_SLICE_MS, Math.min(SKY_LOCK_SLICE_MAX_MS, Math.ceil(want))); }
+/* test only (NODE_ENV=test): SKY_TEST_BUSY_MS keeps the game thread busy that many ms in every turn of the event loop - the turn length
+   of a crowded server, so a test can time the lock as 2,000 players would see it */
+if(process.env.NODE_ENV==='test' && +process.env.SKY_TEST_BUSY_MS>0){ const b=+process.env.SKY_TEST_BUSY_MS; const spin=()=>{ const e=Date.now()+b; while(Date.now()<e){} setTimeout(spin,0); }; setTimeout(spin,0); }
 /* only a serving server slices (players are waiting on it); a probe / tool that loads server.js without the listener locks at once, as before */
 function _warServing(){ try{ return typeof server!=='undefined' && !!server.listening; }catch(e){ return false; } }
 let _warLinesPre=null, _warLockSync=false;   // _warLockSync: the dev warp locks synchronously
@@ -4052,22 +4067,25 @@ const _warLockJobs=new Map();   // key ('reg:'+t.id or m.id) -> job
 const SKY_LOCK_STATS={ jobs:0, commits:0, aborted:0, syncLocks:0, last:null, maxSliceMs:0, maxCommitMs:0, maxSyncMs:0 };
 function warLockBusy(key){ return _warLockJobs.has(key); }
 /* the members to build: every non-NPC member of each guild (the guild's member list now - the commit reads it again) */
-function warLockJobStart(key, t, gids, commit){
+function warLockJobStart(key, t, gids, commit, matchIds){
   if(_warLockJobs.has(key)) return;
   const ids=[]; for(const gid of gids){ const g=(DB.guilds||{})[gid]; if(!g) continue; for(const id of (g.members||[])){ const u=DB.users[id]; if(u&&!u.isNpc) ids.push(id); } }
-  const job={ key, t, ids, pos:0, pre:new Map(), startedAt:Date.now(), slices:0, maxSliceMs:0, workMs:0, commit, db:DB };
-  _warLockJobs.set(key,job); SKY_LOCK_STATS.jobs++;
+  const job={ key, t, ids, pos:0, pre:new Map(), startedAt:Date.now(), slices:0, maxSliceMs:0, workMs:0, commit, db:DB, lastEnd:0, waitAvg:0, waitMax:0, matchIds:null };
+  job.matchIds=matchIds||null; _warLockJobs.set(key,job); SKY_LOCK_STATS.jobs++;
   let inline=true;   // the first step runs in the caller: a small war (every member built inside one step) locks at once, as before - no job
   const step=()=>{
     if(_warLockJobs.get(key)!==job) return;
     if(job.db!==DB||!DB.tournaments||DB.tournaments.current!==t){ _warLockJobs.delete(key); SKY_LOCK_STATS.aborted++; return; }   // the world was reloaded / the week turned: the next warAdvance starts afresh
     const t0=Date.now();
+    if(job.lastEnd){ const w=t0-job.lastEnd; job.waitAvg=job.waitAvg?job.waitAvg*0.5+w*0.5:w; if(w>job.waitMax) job.waitMax=w; }   // v1526: the turn of the event loop between slices
+    const budget=_warSliceBudget(job,t0);
     try{
       while(job.pos<job.ids.length){ const id=job.ids[job.pos++], u=DB.users[id];
         if(u&&!u.isNpc){ let ls=null; try{ ls=buildRegisteredLines(u); }catch(e){ ls=null; } if(ls) job.pre.set(id,ls); }   // a member that throws is built again at the commit (as the synchronous lock would have)
-        if(Date.now()-t0>=SKY_LOCK_SLICE_MS) break; }
+        if(Date.now()-t0>=budget) break; }
     }catch(e){ console.error('Skyfall lock job:',e&&e.message); }
     const ms=Date.now()-t0; job.slices++; job.workMs+=ms; if(ms>job.maxSliceMs) job.maxSliceMs=ms; if(ms>SKY_LOCK_STATS.maxSliceMs) SKY_LOCK_STATS.maxSliceMs=ms;
+    job.lastEnd=Date.now();
     if(job.pos<job.ids.length){ setImmediate(step); return; }
     if(inline){ _warLockJobs.delete(key); SKY_LOCK_STATS.inline=(SKY_LOCK_STATS.inline|0)+1; return job.pre; }
     const tc=Date.now(); _warLinesPre=job.pre;
@@ -4075,7 +4093,11 @@ function warLockJobStart(key, t, gids, commit){
     catch(e){ console.error('Skyfall lock commit:',e&&e.message); SKY_LOCK_STATS.aborted++; }
     finally{ _warLinesPre=null; }
     const cms=Date.now()-tc; if(cms>SKY_LOCK_STATS.maxCommitMs) SKY_LOCK_STATS.maxCommitMs=cms;
-    SKY_LOCK_STATS.last={ key, members:job.ids.length, slices:job.slices, workMs:job.workMs, wallMs:Date.now()-job.startedAt, maxSliceMs:job.maxSliceMs, commitMs:cms, at:Date.now() };
+    /* v1526: the matches this job locked and how many of them are live after the one commit (all of them flip together) */
+    const ms0=(job.matchIds||[]).map(id=>t.matches&&t.matches[id]).filter(Boolean), live=ms0.filter(m=>m.state!=='planning').length, lk=ms0.map(m=>+m.lockedAt||0).filter(Boolean);
+    SKY_LOCK_STATS.last={ key, members:job.ids.length, slices:job.slices, workMs:job.workMs, wallMs:Date.now()-job.startedAt, maxSliceMs:job.maxSliceMs, commitMs:cms, at:Date.now(),
+      waitAvgMs:Math.round(job.waitAvg), waitMaxMs:job.waitMax, matches:ms0.length, matchesLive:live, lockedSpreadMs:lk.length?Math.max(...lk)-Math.min(...lk):0 };
+    if(!SKY_LOCK_STATS.maxWallMs||SKY_LOCK_STATS.last.wallMs>SKY_LOCK_STATS.maxWallMs) SKY_LOCK_STATS.maxWallMs=SKY_LOCK_STATS.last.wallMs;
   };
   const r=step(); inline=false; return r||null;
 }
@@ -4147,7 +4169,7 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
     if(round){
       /* v1525: the round's 18:00 lock as a sliced job - both sides of every match due now; the commit runs this loop again with the lines built */
       const due=sliced?round.matchIds.map(mid=>t.matches[mid]).filter(m=>m&&m.state==='planning'&&now>=m.planningEndsAt):[];
-      if(due.length){ const key='lock:'+t.id+':'+ri, pre=warLockJobStart(key, t, [].concat(...due.map(m=>Object.keys(m.sides||{}))), ()=>warAdvance(t));
+      if(due.length){ const key='lock:'+t.id+':'+ri, pre=warLockJobStart(key, t, [].concat(...due.map(m=>Object.keys(m.sides||{}))), ()=>warAdvance(t), due.map(m=>m.id));
         if(pre){ _warLinesPre=pre; try{ return warAdvance(t); } finally{ _warLinesPre=null; } } }   // built within the first step: locked in this call, as before
       for(const mid of round.matchIds){ const m=t.matches[mid];
         if(m.state==='planning' && now>=m.planningEndsAt && !due.length){ warLockMatch(t,m); changed=true; }
