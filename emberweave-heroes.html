@@ -3529,8 +3529,9 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 #guild .gTabEdge.l{left:0;justify-content:flex-start;background:linear-gradient(90deg,#091422 45%,rgba(9,20,34,0))}
 #guild .gTabEdge.r{right:0;justify-content:flex-end;background:linear-gradient(270deg,#091422 45%,rgba(9,20,34,0))}
 #guild .gTabWrap.canL .gTabEdge.l,#guild .gTabWrap.canR .gTabEdge.r{display:flex}
-.gmem .mn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gmem>span:not(.dot):not(.gSeen):not(.mn){flex:none;white-space:nowrap}   /* v1527: a long name gives way (...); the member type and last online never clip */
-.gmem .gSeen{margin-left:auto;flex:none;padding-left:6px;font-size:9.5px;color:#8b98a9;white-space:nowrap}
+.gmem .mn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* v1527: only a very long name gives way (...) */
+.gmem .gmemR{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;padding-left:6px;white-space:nowrap}   /* the member type, last online under it */
+.gmem .gSeen{font-size:9.5px;color:#8b98a9;white-space:nowrap}
 .gmem .gSeenNow{color:#57d977;font-weight:700}
 #guild .gdl{display:flex;flex-direction:column;gap:10px}
 #guild .gdl .gcol{display:flex;flex-direction:column;min-height:0}
@@ -35652,7 +35653,7 @@ function renderGuildChat(el,g){
   chat.querySelectorAll('[data-gcbat]').forEach(bb=>bb.onclick=()=>{ const meta=_gChatBattles[+bb.dataset.gcbat]; if(meta){ _replayReturn=()=>{ show('guild'); renderGuild(); }; watchBattle(meta); } });
   let rhtml='';
   g.members.forEach(m=>{ const you=m.id===ACC.id; const clickable=((g.youLeader&&!you)||!!m.kickable||(DEV.on&&!you));   /* v1372; v1376: an admin taps any member for the tester button */
-    rhtml+=`<div class="gmem"${clickable?` data-mem="${m.id}" data-mn="${escapeHTML(m.name)}" style="cursor:pointer"`:''}><span class="dot ${m.online?'on':'off'}"></span><span class="mn ${m.online?'':'off-txt'}" style="${m.online?('color:'+(m.leader?'#ffd45e':'#cfe0f5')):''}">${escapeHTML(m.name)}</span><span style="color:#6f7d90;font-size:10px">${m.leader?' &#128081; '+t('guild.leader'):(' <span class="gr-rk">'+escapeHTML(grMemberRankLabel(m))+'</span>'+(you?' '+t('guild.you_tag'):''))}</span>${guildSeenHTML(m)}</div>`; });
+    rhtml+=`<div class="gmem"${clickable?` data-mem="${m.id}" data-mn="${escapeHTML(m.name)}" style="cursor:pointer"`:''}><span class="dot ${m.online?'on':'off'}"></span><span class="mn ${m.online?'':'off-txt'}" style="${m.online?('color:'+(m.leader?'#ffd45e':'#cfe0f5')):''}">${escapeHTML(m.name)}</span><span class="gmemR"><span style="color:#6f7d90;font-size:10px">${m.leader?' &#128081; '+t('guild.leader'):(' <span class="gr-rk">'+escapeHTML(grMemberRankLabel(m))+'</span>'+(you?' '+t('guild.you_tag'):''))}</span>${guildSeenHTML(m)}</span></div>`; });   /* v1527: member type over last online, right of the name */
   const rEl=el.querySelector('#gRoster'); rEl.innerHTML=rhtml;
   /* 30 Aug: the roster lives inside #gRoster (overflow-y:auto, calc(var(--ew-game-height,100vh) * 0.26) on phones), so a plain onclick
      here is swallowed as a scroll by mobile Chrome and the leader can never promote or kick anyone.

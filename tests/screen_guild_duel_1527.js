@@ -49,8 +49,9 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
       /* ---- roster (chat tab): last online right of the member type ---- */
       await openGuild(pg,S,'chat');
       const ro=await pg.evaluate(()=>[...document.querySelectorAll('#gRoster .gmem')].map(r=>{ const sp=r.querySelector('.gSeen'), rr=SL.R(r), sr=sp&&SL.R(sp), rk=r.querySelector('.gr-rk')||r.children[2];
-        return {name:SL.txt(r.querySelector('.mn')),seen:sp?SL.txt(sp):null,inRow:!!sr&&sr.x>=rr.x-1&&sr.r<=rr.r+1,right:!!sr&&!!rk&&sr.x>=SL.R(rk).r-1,whole:!!sp&&sp.scrollWidth<=sp.clientWidth+1&&(!r.parentElement||sr.r<=SL.R(r.parentElement).r+1)}; }));
-      C.ok(ro.length===5&&ro.every(r=>r.seen&&r.inRow&&r.right&&r.whole),tag+': every roster row shows last online right of the member type, whole, inside the row',ro);
+        return {name:SL.txt(r.querySelector('.mn')),seen:sp?SL.txt(sp):null,inRow:!!sr&&sr.x>=rr.x-1&&sr.r<=rr.r+1,right:!!sr&&!!rk&&sr.r>=SL.R(r.querySelector('.mn')).r&&sr.y>=SL.R(rk).y-1,nameW:(()=>{ const n=r.querySelector('.mn'); return n.scrollWidth<=n.clientWidth+1; })(),whole:!!sp&&sp.scrollWidth<=sp.clientWidth+1&&(!r.parentElement||sr.r<=SL.R(r.parentElement).r+1)}; }));
+      C.ok(ro.length===5&&ro.every(r=>r.seen&&r.inRow&&r.right&&r.whole),tag+': every roster row shows last online with the member type, right of the name, whole, inside the row',ro);
+      C.ok(ro.filter(r=>r.name!=='Dunhallow-Longname').every(r=>r.nameW),tag+': ordinary names show in full',ro.map(r=>r.name+':'+r.nameW));
       if(lang==='en'){ const by=n=>(ro.find(r=>r.name===n)||{}).seen;
         C.ok(by('Screen Check')==='Now'&&by('Ashwyn')==='Now'&&by('Brightmoor')==='3 hours'&&by('Cindrel')==='1 day'&&by('Dunhallow-Longname')==='1 week',tag+': Now / 3 hours / 1 day / 1 week',ro.map(r=>r.seen)); }
       await shot(pg,nm+'-roster-last-online');
