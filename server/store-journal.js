@@ -128,7 +128,7 @@ function createEngine(o) {
      itself is flushed (its directory). o.sync false = DB_FSYNC=0 (dev timing runs only). */
   function manifest(m, files, light) {   // v1490 light: every file in `files` is already on the disk (or empty) - fsync these + the manifest, no whole-filesystem flush
     const tmp = file + '.store.tmp', parent = path.dirname(file), copy = 'manifest-' + m.gen + '.json';
-    const s = '{"__store":"split-v1","layout":"journal-v2","gen":' + m.gen + ',"count":' + SHARDS + ',"shards":null,"baseGens":' + JSON.stringify(m.baseGens) +
+    const s = '{"__store":"split-v1","layout":"journal-v' + (st.v3 ? 3 : 2) + '","gen":' + m.gen + ',"count":' + SHARDS + ',"shards":null,"baseGens":' + JSON.stringify(m.baseGens) +
       ',"pieces":' + JSON.stringify(m.pieces) + ',"core":' + m.core + ',"journals":' + JSON.stringify(m.journals) + '}';
     fs.writeFileSync(tmp, s);
     let linked = false;
@@ -150,7 +150,7 @@ function createEngine(o) {
 
   // the state on disk (from the main thread's load) - also cuts a torn last line off before anything is appended after it
   function init(m) {
-    st.gen = m.gen; st.manCopy = 'manifest-' + m.gen + '.json'; st.baseGens = m.baseGens.slice(); st.pieces = Object.assign({}, m.pieces); st.core = m.core; st.journals = m.journals.slice();
+    st.gen = m.gen; st.v3 = !!m.v3; st.manCopy = 'manifest-' + m.gen + '.json'; st.baseGens = m.baseGens.slice(); st.pieces = Object.assign({}, m.pieces); st.core = m.core; st.journals = m.journals.slice();
     st.cur = st.journals[st.journals.length - 1] || null; st.pend = emptyPend(); st.ckpt = null; st.broken = false;
     if (st.journals.length) {
       const f = foldJournals(dir, st.journals);
@@ -210,7 +210,10 @@ function createEngine(o) {
     return appendLine(units, receipts, pieces, core);
   }
   function appendLine(units, receipts, pieces, core) {
-    if (!st.v2) { st.gen++; manifest(cur(), [], true); st.v2 = true; }   // v1490: the manifest says journal-v2 BEFORE the first line that may hold a shift - older code then refuses this world instead of misreading it
+    if (!st.v2) { st.gen++; manifest(cur(), [], true); st.v2 = true; }
+    /* v1525: a line with a deep piece patch ("D", server/store-diff.js DEEP PIECES) is journal-v3 - the manifest says so BEFORE that line
+       (v1524 and older then refuse the world instead of skipping the patch). It stays v3. Rollback: DB_STORE_JOURNAL=0 restart (as v1490). */
+    if (!st.v3 && pieces && pieces.some(p => typeof p[1] === 'string' && p[1].startsWith('{"D":'))) { st.v3 = true; st.gen++; manifest(cur(), [], true); }   // v1490: the manifest says journal-v2 BEFORE the first line that may hold a shift - older code then refuses this world instead of misreading it
     /* v1519: the pending patches (kept until the next checkpoint) are pieces OF THIS LINE's text, not the strings the patches were made
        of. Those could be slices of a much bigger text - an array shift's new entries are a slice of the whole array's JSON (V8 keeps the
        parent string alive) - so the io worker held ~100x the journal's bytes between checkpoints (10 Dec World Tree test: the game's

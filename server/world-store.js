@@ -68,7 +68,7 @@ const PIECE_KEY = /^[A-Za-z0-9_$]{1,64}$/, PIECE_FILE = /^p-([A-Za-z0-9_$]{1,64}
 const STORE_FILE_RX = '^(\\d+-\\d+|p-[A-Za-z0-9_$]{1,64}-\\d+)\\.json$';   // v1128: every shard and piece file name (the sweep after a failed save)
 const SAFE = require('./world-safety.js');   // v1183 world-load guard: durable writes, the .m manifest copies, recover
 const STORE_IO = require('./store-io.js'), J = require('./store-journal.js'), DIFF = require('./store-diff.js'), crypto = require('crypto');
-const JLAYOUT = 'journal-v2', JLAYOUTS = new Set(['journal-v1', 'journal-v2']);   // v1128: base shards + an append-only per-player journal (server/store-journal.js). v1490: written as journal-v2 (lines may hold the rolling-log shift "q", server/store-diff.js); v1 is still read
+const JLAYOUT = 'journal-v2', JLAYOUTS = new Set(['journal-v1', 'journal-v2', 'journal-v3']);   // v1525: journal-v3 = lines may hold a deep piece patch "D" (server/store-diff.js DEEP PIECES) - v1524 and older refuse it   // v1128: base shards + an append-only per-player journal (server/store-journal.js). v1490: written as journal-v2 (lines may hold the rolling-log shift "q", server/store-diff.js); v1 is still read
 /* v1134 PIECE DIRTY FLAGS (S1 copy run 12 Oct 2026 on 6bfeb24d: almost every save named no pieces, so prepareJournal stringified all
    ~20 shared pieces - ~3 MB: tokens 0.87, feedback 0.85, watch 0.72 MB, ipAccounts, byName, reports - only to find 19.8 of 20
    unchanged: 30-58 ms a save, a third of the main thread). The big pieces below are FLAGGED: a save looks at a flagged piece only
@@ -107,6 +107,12 @@ function create(file, opts) {
   Object.assign(st.stats, { sweepDeferred: 0, lightWrites: 0, scans: 0, scanPlayers: 0, stepsOver100: 0, unitsSent: 0, textBytes: 0 });
   Object.assign(st.stats, { piecesLooked: 0, pieceBytesLooked: 0, pieceAudits: 0, pieceMissed: 0, pieceMissedNames: [], piecesMarked: 0 });   // v1134
   const FLAGGED = new Set(Array.isArray(opts.flagged) ? opts.flagged : FLAGGED_PIECES);
+  /* v1525 DEEP PIECES (server/store-diff.js): opts.deep = {pieceKey: {rec: [[path...]], stamp(pathArr, node), frozen: [key]}} - journal
+     layout only; such a piece is compared node by node and a save writes only what changed (a "D" patch). An audit walk (no shortcuts)
+     runs in every scan and on sweep slice 0. save-stats store.deep: walks, nodes walked / skipped, bytes written, audit misses. */
+  const DEEP = new Map(); for (const [k, sp] of Object.entries(opts.deep || {})) if (PIECE_KEY.test(k) && sp && Array.isArray(sp.rec)) DEEP.set(k, Object.assign({}, sp, { frozen: new Set(sp.frozen || []) }));
+  const deepOf = k => (opts.journal === true && st.split && st.pieces) ? DEEP.get(k) : undefined;
+  const pieceSigText = (k, val) => { const sp = deepOf(k); if (sp) { const r = DIFF.deepSeed(val, sp); return { sig: r.sig, text: r.text }; } const text = JSON.stringify(val); return { sig: DIFF.diff({ v: val }, null).sig, text }; };
   st.pdirty = new Set(); st.psub = new Map(); let auditNext = 0;
   /* v1134 RECEIPT INDEX (S1 copy run 14 Oct 2026: with the piece compare gone, receiptsOf - every save walking EVERY request receipt
      of the world (~100k after two minutes at 2,500 players, an hour of them on a real server) to find the few of the saved players -
@@ -139,6 +145,7 @@ function create(file, opts) {
      false = not possible here (no key signature yet, not a plain object, or marked whole meanwhile) - the caller compares it whole.
      The piece's signature moves forward key by key; its last-written text becomes unknown (null) - an audit then diffs instead. */
   function subPatch(k, val, keys) {
+    if (deepOf(k)) return false;   // v1525: a deep piece is compared node by node (pieceLines) - never a key patch
     const ps = st.psig.get(k), e = ps && ps.get('v');
     if (!e || e.k !== 'o' || !DIFF.plain(val) || keys.has(null)) return false;
     const sets = [], dels = [];
@@ -226,7 +233,7 @@ function create(file, opts) {
       st.jfiles = (raw.journals || []).slice(); st.stats.journalLines = f.lines; st.stats.journalTorn = f.tornAt ? 1 : 0;
     }
     st.jstate = { gen: raw.gen | 0, baseGens: count === SHARDS && shardNames ? Array.from({ length: SHARDS }, (_, s) => shardNames[s] ? +String(shardNames[s]).split('-')[1].split('.')[0] : 0) : [],
-      pieces: pieced ? Object.assign({}, raw.pieces || {}) : {}, core: JSON.stringify(raw.core || {}), journals: jl ? (raw.journals || []).slice() : [] };
+      pieces: pieced ? Object.assign({}, raw.pieces || {}) : {}, core: JSON.stringify(raw.core || {}), journals: jl ? (raw.journals || []).slice() : [], v3: raw.layout === 'journal-v3' };
     st.jinitSent = false;
     if (JOURNAL && jl && st.names) seedUnits(db, st.verify);
     if (!st.names) { st.pnames = null; st.plast = new Map(); }   // re-sharded on the next save: every piece is written too
@@ -431,8 +438,19 @@ function create(file, opts) {
         if (was !== v) { if (was === null && DIFF.diff({ v: cp.val(audit) }, st.psig.get(audit)).patch === null) st.plast.set(audit, v);   // after key patches: unchanged
           else { noteMissed(audit); considered.add(audit); } } }
     }
-    for (const k of considered) { const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length;
-      if (v !== undefined && v.length >= 4096) { const P = S.prep || (S.prep = {}), K = P.pieceKeys || (P.pieceKeys = {}); if (K[k] || Object.keys(K).length < 40) { const r = K[k] || (K[k] = [0, 0, 0]); r[0]++; r[1] += v.length; if (st.plast.get(k) === v) r[2]++; } }   // v1524 measurement: [looked, bytes, unchanged] if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
+    for (const k of considered) { const sp = deepOf(k);
+      if (sp) { const val = cp.val(k), prev = st.psig.get(k), DS = S.deep || (S.deep = { saves: 0, audits: 0, walked: 0, skipped: 0, frozenHits: 0, missed: 0, bytes: 0, maxBytes: 0, whole: 0, ms: 0, maxMs: 0 }), t0 = Date.now(); S.piecesLooked++;
+        const audit = !!(all || (slice && slice.of > 0 && slice.slice === 0));
+        if (prev && prev.deep) { const r = DIFF.deepDiff(val, prev, sp, { audit }); DS.saves++; if (audit) DS.audits++;
+          DS.walked += r.stats.walked; DS.skipped += r.stats.skipped; DS.frozenHits += r.stats.frozenHits;
+          if (r.stats.missed) { DS.missed += r.stats.missed; noteMissed(k + ' (deep: ' + r.stats.missed + ' change(s) inside a node the stamp skipped)'); }
+          st.plast.set(k, null); st.pflag.delete(k);
+          if (r.patch !== null) { pieces.push([k, r.patch, false]); DS.bytes += r.patch.length; if (r.patch.length > DS.maxBytes) DS.maxBytes = r.patch.length; DS.last = r.patch.length; } else { S.piecesSkipped++; DS.last = 0; } }
+        else { const w = pieceSigText(k, val); st.psig.set(k, w.sig); st.plast.set(k, null); st.pflag.delete(k); const patch = '{"w":{"v":' + w.text + '}}'; pieces.push([k, patch, !prev]); DS.whole++; DS.bytes += patch.length; DS.last = patch.length; }
+        const ms = Date.now() - t0; DS.ms += ms; if (ms > DS.maxMs) DS.maxMs = ms; continue; }
+      const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length;
+      if (v !== undefined && v.length >= 4096) { const P = S.prep || (S.prep = {}), K = P.pieceKeys || (P.pieceKeys = {}); if (K[k] || Object.keys(K).length < 40) { const r = K[k] || (K[k] = [0, 0, 0]); r[0]++; r[1] += v.length; if (st.plast.get(k) === v) r[2]++; } }   // v1524 measurement: [looked, bytes, unchanged]
+      if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }   // v1525 fix: this skip had slid into the comment above (3954d40ff) - every unchanged piece was diffed again
       const prev = st.psig.get(k), r = DIFF.diff({ v: cp.val(k) }, prev);
       st.plast.set(k, v); st.psig.set(k, r.sig); st.pflag.delete(k); if (r.patch === null) continue;
       pieces.push([k, r.patch, !prev]); }
@@ -534,7 +552,7 @@ function create(file, opts) {
       const coreIdem = {}; for (const k of Object.keys(idem)) { const o = ownerOf(k); if (!(o !== null && own(users, o) && st.known.has(o))) coreIdem[k] = idem[k]; }   // a receipt of no player written here is a shared one
       const cp = coreParts(db, coreIdem), pieces = [];
       st.plast = new Map(); st.psig = new Map();
-      for (const k of cp.keys) { const v = JSON.stringify(cp.val(k)); pieces.push([k, v]); st.plast.set(k, v); st.psig.set(k, DIFF.diff({ v: cp.val(k) }, null).sig); plan.bytes += v.length; }
+      for (const k of cp.keys) { const w = pieceSigText(k, cp.val(k)), v = w.text; pieces.push([k, v]); st.plast.set(k, deepOf(k) ? null : v); st.psig.set(k, w.sig); plan.bytes += v.length; }   // v1525: a deep piece's signature node by node (one walk, the same text)
       const core = JSON.stringify(cp.inline); st.jcore = core;
       ops.push({ j: 'full', shards: null, pieces, core, sweep: plan.broken });   // after a failure (or a lost io worker) the files no manifest names go too
       st.layout = 'journal'; st.broken = false; st.pdirty.clear(); st.psub.clear(); S.dirtyNow = st.dirty.size; S.full++; S.lastFullAt = Date.now(); S.shardsWritten += SHARDS; S.bytes.shards += plan.bytes; S.lastShards = SHARDS; S.lastPieces = pieces.map(p => p[0]);
@@ -582,7 +600,7 @@ function create(file, opts) {
     if (bad.length) { st.stats.undeclared += bad.length; st.stats.undeclaredIds = st.stats.undeclaredIds.concat(bad).slice(-20);
       console.error('world store verify: ' + bad.length + ' player(s) changed outside their save: ' + bad.slice(0, 5).join(', ')); }
     const badP = [];
-    for (const k of cp.keys) { if (considered.has(k) || st.pflag.has(k) || !st.plast.has(k)) continue; const was = st.plast.get(k);
+    for (const k of cp.keys) { if (considered.has(k) || st.pflag.has(k) || !st.plast.has(k) || deepOf(k)) continue; const was = st.plast.get(k);
       const changed = was === null ? DIFF.diff({ v: cp.val(k) }, st.psig.get(k)).patch !== null : JSON.stringify(cp.val(k)) !== was;   // v1134: after key patches the signature is the record
       if (changed) { badP.push(k); st.pflag.add(k); } }
     if (badP.length) { st.stats.undeclaredPieces += badP.length; st.stats.undeclaredPieceNames = st.stats.undeclaredPieceNames.concat(badP).slice(-20);
@@ -595,7 +613,7 @@ function create(file, opts) {
     const users = db.users || {}, { by, coreIdem } = receiptsOf(db, null); st.rk = new Map(); st.dirty = new Set(); st.light = new Map(); st.rdirty = new Set(); st.known = new Set(); if (st.verify) st.vhash = new Map();
     for (const id of Object.keys(users)) { st.known.add(id); if (st.vhash) st.vhash.set(id, md5(vclean(users[id]))); const k = by.get(id); if (k) st.rk.set(id, new Set(k)); }   // v1516: the player signatures live in the journal engine (seeded there in the background)
     const cp = coreParts(db, coreIdem); st.jcore = JSON.stringify(cp.inline);
-    st.plast = new Map(); st.psig = new Map(); for (const k of cp.keys) { st.plast.set(k, JSON.stringify(cp.val(k))); st.psig.set(k, DIFF.diff({ v: cp.val(k) }, null).sig); }
+    st.plast = new Map(); st.psig = new Map(); for (const k of cp.keys) { const w = pieceSigText(k, cp.val(k)); st.plast.set(k, deepOf(k) ? null : w.text); st.psig.set(k, w.sig); }
   }
 
   // a save that is on disk when it returns (throws if it did not commit)

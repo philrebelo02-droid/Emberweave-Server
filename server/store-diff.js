@@ -136,7 +136,99 @@ function apply(u, p) {
       if (z.d > 0) arr.splice(0, z.d); if (Array.isArray(z.t)) for (const e of z.t) arr.push(e); } }
   if (p.a) for (const k of Object.keys(p.a)) { let t = u[k]; if (!Array.isArray(t)) { t = []; put(u, k, t); } const q = p.a[k];
     t.length = q.n; if (q.s) for (const i of Object.keys(q.s)) t[+i] = q.s[i]; }
+  if (p.D) applyDeep(u, p.D);
   return u;
 }
 
-module.exports = { diff, apply, BIG, SMALL, HEAD, sig, J, plain, shiftOf };   // v1134: sig / J / plain for the world store's per-key piece patches
+/* v1525 DEEP PIECES (Skyfall load test 11 Dec 2026, 16 guilds x 65 members: the whole tournament - every member's line snapshots, twice
+   over (entrants and towers), tens of MB - is ONE shared piece. diff() looks two levels down, so every save that touched it stringified
+   it twice (pieceLines + J below), hashed it, and wrote ALL of DB.tournaments.current into the journal: ~0.4 s of game thread per save
+   and MBs per march). A deep piece is compared node by node down a SPEC of the paths that are containers (the world store's opts.deep,
+   given by the server); everything else is a leaf. A save writes only the leaves / nodes that changed, as path operations:
+      {"D":{"x":[path, ...],              keys gone (an object's key deleted)
+            "n":[[path, length], ...],    arrays cut to a length
+            "s":[[path, value], ...]}}    a value set at a path (a new / reshaped node is written whole here)
+   applied in that order to {"v": piece}; every path starts "v" and names only nodes that exist (a new node is always written whole).
+   Two shortcuts keep a save cheap (spec.stamp / spec.frozen), both re-checked by an AUDIT walk (opts.audit - the world store runs one on
+   a sweep slice 0, ~every 30 s, and in every scan) that takes neither:
+     - stamp(pathArr, node): a node whose stamp and object are the same as last time is not walked (a Skyfall match: its version, fights,
+       log length...);
+     - frozen keys: a leaf under such a key whose OBJECT is the same as last time is not stringified (the line snapshots - never changed
+       in place, only replaced).
+   A difference the audit finds inside a skipped node is written there and counted (missed). Lines holding "D" are journal-v3. */
+const PSEP = '\u0001';
+function trieOf(spec) {
+  if (spec._trie) return spec._trie;
+  const root = { rec: true, kids: new Map() };
+  for (const pat of spec.rec || []) { let n = root; for (const k of pat) { let c = n.kids.get(k); if (!c) n.kids.set(k, c = { rec: false, kids: new Map() }); n = c; } n.rec = true; }
+  Object.defineProperty(spec, '_trie', { value: root, enumerable: false }); return root;
+}
+const kidOf = (n, k) => n ? (n.kids.get(k) || n.kids.get('*') || null) : null;
+const isNode = v => Array.isArray(v) || plain(v);
+// a new node: its text (exactly JSON.stringify of it) and the signature entries of its subtree
+function seedNode(v, p, pa, tn, spec, map, frozen) {
+  if (tn && tn.rec && isNode(v)) {
+    if (Array.isArray(v)) { const parts = new Array(v.length);
+      for (let i = 0; i < v.length; i++) { pa.push(i); const s = seedNode(v[i], p + PSEP + i, pa, kidOf(tn, String(i)), spec, map, false); pa.pop(); parts[i] = s === undefined ? 'null' : s; }
+      const st = spec.stamp ? spec.stamp(pa, v) : null; map.set(p, { t: 'a', n: v.length, ref: v, stamp: st }); return '[' + parts.join(',') + ']'; }
+    const keys = new Set(), parts = [];
+    for (const k of Object.keys(v)) { pa.push(k); const s = seedNode(v[k], p + PSEP + k, pa, kidOf(tn, k), spec, map, !!(spec.frozen && spec.frozen.has(k))); pa.pop();
+      if (s === undefined) continue; keys.add(k); parts.push(JSON.stringify(k) + ':' + s); }
+    const st = spec.stamp ? spec.stamp(pa, v) : null; map.set(p, { t: 'o', keys, ref: v, stamp: st }); return '{' + parts.join(',') + '}';
+  }
+  const s = J(v); if (s === undefined) return undefined;
+  map.set(p, { s: sig(s), ref: frozen && v && typeof v === 'object' ? v : undefined }); return s;
+}
+function dropNode(map, p) { const e = map.get(p); if (!e) return; map.delete(p);
+  if (e.t === 'o') for (const k of e.keys) dropNode(map, p + PSEP + k); else if (e.t === 'a') for (let i = 0; i < e.n; i++) dropNode(map, p + PSEP + i); }
+/* returns the signature of a deep piece written whole (sig.map: path -> entry) and its text */
+function deepSeed(value, spec) { const map = new Map(); const text = seedNode(value, 'v', ['v'], kidOf(trieOf(spec), 'v'), spec, map, false); return { sig: { deep: true, map }, text }; }
+/* the patch from the piece as last written (prev, moved forward in place) to `value`; null = nothing changed */
+function deepDiff(value, prev, spec, opts) {
+  const audit = !!(opts && opts.audit), map = prev.map, out = { x: [], n: [], s: [] }, stats = { walked: 0, skipped: 0, missed: 0, frozenHits: 0 };
+  const setWhole = (v, p, pa, tn, fz, inSkip) => { dropNode(map, p); const s = seedNode(v, p, pa, tn, spec, map, fz); if (s === undefined) return false; out.s.push('[' + JSON.stringify(pa) + ',' + s + ']'); if (inSkip) stats.missed++; return true; };
+  function walk(v, p, pa, tn, fz, inSkip) {   // false = v is not in JSON (undefined) - the caller deletes the key
+    const e = map.get(p);
+    if (tn && tn.rec && isNode(v)) {
+      const isA = Array.isArray(v);
+      if (!e || e.t !== (isA ? 'a' : 'o')) return setWhole(v, p, pa, tn, false, inSkip);
+      const st = spec.stamp ? spec.stamp(pa, v) : null;
+      let skip = st !== null && st !== undefined && e.ref === v && e.stamp === st;
+      if (skip && !audit) { stats.skipped++; return true; }
+      stats.walked++; const inner = inSkip || skip;
+      if (isA) {
+        for (let i = 0; i < v.length; i++) { pa.push(i); const ok = walk(v[i], p + PSEP + i, pa, kidOf(tn, String(i)), false, inner); if (!ok) setWhole(null, p + PSEP + i, pa, null, false, inner); pa.pop(); }   // undefined in an array is null in JSON
+        if (e.n > v.length) { for (let i = v.length; i < e.n; i++) dropNode(map, p + PSEP + i); out.n.push('[' + JSON.stringify(pa) + ',' + v.length + ']'); if (inner) stats.missed++; }
+        e.n = v.length;
+      } else {
+        const now = new Set();
+        for (const k of Object.keys(v)) { pa.push(k); const ok = walk(v[k], p + PSEP + k, pa, kidOf(tn, k), !!(spec.frozen && spec.frozen.has(k)), inner); pa.pop(); if (ok) now.add(k); }
+        for (const k of e.keys) if (!now.has(k)) { dropNode(map, p + PSEP + k); pa.push(k); out.x.push(JSON.stringify(pa)); pa.pop(); if (inner) stats.missed++; }
+        e.keys = now;
+      }
+      e.ref = v; e.stamp = st; return true;
+    }
+    if (e && e.t) { if (v === undefined || J(v) === undefined) { dropNode(map, p); return false; } return setWhole(v, p, pa, tn, fz, inSkip); }   // was a node, now a leaf
+    if (fz && e && e.ref !== undefined && e.ref === v && !audit) { stats.frozenHits++; return true; }
+    const s = J(v); if (s === undefined) { map.delete(p); return false; }
+    const g = sig(s);
+    if (!e || e.s !== g) { map.set(p, { s: g, ref: fz && v && typeof v === 'object' ? v : undefined }); out.s.push('[' + JSON.stringify(pa) + ',' + s + ']'); if (inSkip || (fz && e && e.ref === v)) stats.missed++; }
+    else if (fz && v && typeof v === 'object') e.ref = v;
+    return true;
+  }
+  const ok = walk(value, 'v', ['v'], kidOf(trieOf(spec), 'v'), false, false);
+  if (!ok) return { patch: null, gone: true, stats };
+  if (!out.x.length && !out.n.length && !out.s.length) return { patch: null, stats };
+  let p = '{"D":{';
+  const parts = []; if (out.x.length) parts.push('"x":[' + out.x.join(',') + ']'); if (out.n.length) parts.push('"n":[' + out.n.join(',') + ']'); if (out.s.length) parts.push('"s":[' + out.s.join(',') + ']');
+  return { patch: p + parts.join(',') + '}}', stats };
+}
+function applyDeep(u, d) {
+  const at = path => { let o = u; for (let i = 0; i < path.length - 1; i++) { o = o == null ? undefined : o[path[i]]; if (!o || typeof o !== 'object') { const e = Error('world store: a deep piece patch names a path that is not there (' + path.slice(0, i + 1).join('.') + ')'); e.code = 'SHARD_MISSING'; throw e; } } return o; };
+  if (d.x) for (const path of d.x) { const o = at(path); delete o[path[path.length - 1]]; }
+  if (d.n) for (const [path, n] of d.n) { const o = at(path), a = o[path[path.length - 1]]; if (Array.isArray(a)) a.length = n; }
+  if (d.s) for (const [path, v] of d.s) { const o = at(path), k = path[path.length - 1]; if (Array.isArray(o)) o[+k] = v; else put(o, k, v); }
+  return u;
+}
+
+module.exports = { diff, apply, BIG, SMALL, HEAD, sig, J, plain, shiftOf, deepSeed, deepDiff, applyDeep };   // v1134: sig / J / plain for the world store's per-key piece patches; v1525: deep pieces
