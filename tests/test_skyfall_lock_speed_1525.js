@@ -51,6 +51,9 @@ async function stallDuring(f, fn) {
 }
 /* v1526c: the kernel's accept-queue overflows (Linux, /proc/net/netstat TcpExt ListenOverflows) - a dropped handshake is resent after 1+2+4+8 s */
 function listenOverflows() { try { const L = fs.readFileSync('/proc/net/netstat', 'utf8').split('\n').filter(l => l.startsWith('TcpExt:')); const k = L[0].split(/\s+/), v = L[1].split(/\s+/); return +v[k.indexOf('ListenOverflows')]; } catch (_) { return null; } }
+/* every kernel TCP counter (Linux /proc/net/netstat + /proc/net/snmp), to see what changed while a request was held */
+function tcpCounters() { const o = {}; for (const fn of ['/proc/net/netstat', '/proc/net/snmp']) { try { const L = fs.readFileSync(fn, 'utf8').split('\n'); for (let i = 0; i + 1 < L.length; i += 2) { const k = L[i].split(/\s+/), v = L[i + 1].split(/\s+/); if (!/^(TcpExt|Tcp|IpExt|Ip):$/.test(k[0])) continue; for (let j = 1; j < k.length; j++) o[k[0] + k[j]] = +v[j]; } } catch (_) {} } return o; }
+const tcpDelta = (a, b) => { const d = {}; for (const k of Object.keys(b)) if (/^(TcpExt|Tcp|IpExt|Ip):/.test(k) && !/CurrEstab|InOctets|OutOctets|InPkts|OutPkts|InReceives|InDelivers|OutRequests|InSegs|OutSegs|NoECTPkts|TCPHPHits|TCPPureAcks|TCPHPAcks|DelayedACKs|TCPRcvCoalesce|TCPOrigDataSent|TCPAutoCorking|TCPDelivered|TCPAckCompressed|TCPBacklogCoalesce/.test(k) && b[k] - (a[k] | 0)) d[k] = b[k] - (a[k] | 0); return d; };
 async function waitFor(what, fn, ms) { for (const t0 = Date.now(); Date.now() - t0 < ms;) { const v = await fn(); if (v) return v; await sleep(300); } throw Error('timed out waiting for ' + what); }
 const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({ name: s.name, missed: [s.missedMembers, s.missedLines],
   towers: s.citadels.map(c => c.defenders.map(d => [d.name, d.line, d.power, d.hpPct, d.alive, d.heroes.join(',')].join('/')).sort()) })).sort((a, b) => a.name < b.name ? -1 : 1);
@@ -144,7 +147,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.monday = mon.max; step(mode + ': Monday lock done, longest stall ' + mon.max + ' ms');
       const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
       await sleep(3000);   // the bracket's own save settles
-      { let wres = null; const ov0 = listenOverflows(), tw = Date.now(), b0 = F.busy | 0, wst = await stallDuring(F, async () => { wres = await warp(first.schedule.lockAt - 2000); }), w = wres; R.lockWarp = { stallMs: wst.max, pings: wst.n, ms: Date.now() - tw, busyRetries: (F.busy | 0) - b0, state: w && w.state, error: w && w.error, lateMs: w && w.now ? w.now - first.schedule.lockAt : null, listenOverflows: ov0 == null ? null : listenOverflows() - ov0 };
+      { let wres = null; const tc0 = tcpCounters(), ov0 = listenOverflows(), tw = Date.now(), b0 = F.busy | 0, wst = await stallDuring(F, async () => { wres = await warp(first.schedule.lockAt - 2000); }), w = wres; R.lockWarp = { stallMs: wst.max, pings: wst.n, ms: Date.now() - tw, busyRetries: (F.busy | 0) - b0, state: w && w.state, error: w && w.error, lateMs: w && w.now ? w.now - first.schedule.lockAt : null, listenOverflows: ov0 == null ? null : listenOverflows() - ov0, tcp: tcpDelta(tc0, tcpCounters()) };
         { const rw = ((await F.req('GET', '/api/dev/save-stats', null, dev.token)).speed || {}).replyWait || {}; R.lockWarp.server = (rw.slow || []).filter(x => /debug-warp/.test(x.route)).slice(-1)[0] || 'no slow entry (the server saw it under 1 s)'; }
         console.log('  .. ' + mode + ' 18:00 warp: ' + JSON.stringify(R.lockWarp)); }
       const lock = await stallDuring(F, async () => {
