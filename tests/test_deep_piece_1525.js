@@ -77,7 +77,11 @@ function world() {
   ok(deep && deep.saves >= 60 && deep.missed === 0, 'the store saved the tournament as a deep piece (' + deep.saves + ' saves, ' + deep.audits + ' audits, missed ' + deep.missed + ', ' + deep.bytes + ' bytes in all, largest ' + deep.maxBytes + ')');
   ok(deep.maxBytes < 2000, 'each save wrote a small patch (largest ' + deep.maxBytes + ' bytes; the piece is ' + JSON.stringify(db.tournaments).length + ')');
   const man = JSON.parse(fs.readFileSync(file, 'utf8')); ok(man.layout === 'journal-v3', 'the manifest says journal-v3 once a deep patch is in the journal');
-  const back = mk().load(); ok(JSON.stringify(back.tournaments) === JSON.stringify(db.tournaments) && JSON.stringify(back.users) === JSON.stringify(db.users), 'the world reloads exactly (tournaments and players)');
+  const back = mk().load();
+  const firstDiff = (a, b, p) => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return p + ': ' + String(JSON.stringify(a)).slice(0, 160) + ' != ' + String(JSON.stringify(b)).slice(0, 160);
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = firstDiff(a[k], b[k], p + '.' + k); if (d) return d; } return p + ': key order'; };
+  { const d = firstDiff(back.tournaments, db.tournaments, 'tournaments') || firstDiff(back.users, db.users, 'users'); if (d) console.log('  DIFF ' + d + ' | journal files: ' + fs.readdirSync(file + '.d').join(',')); }
+  ok(JSON.stringify(back.tournaments) === JSON.stringify(db.tournaments) && JSON.stringify(back.users) === JSON.stringify(db.users), 'the world reloads exactly (tournaments and players)');
   const off = WS.create(file, { split: true, journal: true }).load(); ok(JSON.stringify(off.tournaments) === JSON.stringify(db.tournaments), 'a store with deep pieces OFF (SKY_DEEP_SAVE=0) reads the same world');
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
 }
