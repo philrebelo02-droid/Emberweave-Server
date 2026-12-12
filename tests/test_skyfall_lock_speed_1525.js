@@ -99,15 +99,15 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       /* the round's bell: warp to 2 s before it, wait until the match is finished, then until a whole-world scan it started is done;
          the longest game-thread stall, the scans it started, how long saves waited behind a scan (planWaits) and the scan's steps */
       const bell = async (F, warp) => {
-        const sv = async () => (await F.req('GET', '/api/dev/save-stats', null, dev.token)).store || {};
+        const sv = async () => { const r = await F.req('GET', '/api/dev/save-stats', null, dev.token); return Object.assign({}, r.store || {}, { fullCallers: r.fullCallers || {} }); };
         const mb = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match, s0 = await sv(), n0 = ((s0.plans || {}).scan || {}).n | 0, w0 = s0.planWaits || { n: 0, ms: 0, maxMs: 0 };
         await warp(mb.endsAt - 2000); const t0 = Date.now();
         const st = await stallDuring(F, async () => { await waitFor('the bell', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'finished'; }, 600000); });
         const tLive = Date.now() - t0; let s1 = await sv();
         for (let i = 0; i < (env.SKY_BELL_NAMED === '0' ? 120 : 6); i++) { await sleep(1000); s1 = await sv(); if ((((s1.plans || {}).scan || {}).n | 0) > n0) break; }
-        const w1 = s1.planWaits || { n: 0, ms: 0, maxMs: 0 };
-        return { stallMs: st.max, finishedAfterMs: tLive, scans: ((((s1.plans || {}).scan || {}).n) | 0) - n0, scanMs: ((s1.plans || {}).scan || {}).lastMs | 0, savesHeld: w1.n - w0.n, heldMaxMs: w1.maxMs, scanSteps: (s1.planSteps || {}).scan || null }; };
-      const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
+        const w1 = s1.planWaits || { n: 0, ms: 0, maxMs: 0 }, fc = {}; for (const k of Object.keys(s1.fullCallers)) { const d = (s1.fullCallers[k] | 0) - ((s0.fullCallers || {})[k] | 0); if (d) fc[k] = d; }
+        return { stallMs: st.max, finishedAfterMs: tLive, scans: ((((s1.plans || {}).scan || {}).n) | 0) - n0, scanMs: ((s1.plans || {}).scan || {}).lastMs | 0, savesHeld: w1.n - w0.n, heldMaxMs: w1.maxMs, scanSteps: (s1.planSteps || {}).scan || null, wholeSaves: fc }; };
+      const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split', DB_STORE_TRACE_FULL: '1' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
       const S0 = await F.req('GET', '/api/guild-war/status', null, real[0].token), T = S0.tournament; if (!T) throw Error('status without a tournament: ' + JSON.stringify(S0).slice(0, 300));
