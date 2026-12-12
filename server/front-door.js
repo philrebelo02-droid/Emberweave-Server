@@ -25,9 +25,11 @@
    v1526d FULL MEANS FULL (launch drill plan, 12 Dec: in a sign-up rush of ~30/s Server 1 took ~1,800 more players during the minute
    it had to HOLD the cap, and every player placed there while still typing a name signed up there too - up to ~3,800 on a 2,000 cap).
    FRONT_FAST_OPEN (default on): a server counts as FULL the moment its FILL reaches the cap - no minute's hold. FILL = players online
-   now + the new players this decider PLACED on it in the last FRONT_PLACE_MS (default 120 s) that have not signed up yet (placed minus
-   the server's own account growth over the same window, never below 0). A placement counts once per address (FRONT_PLACE_PER_KEY a
-   window, default 3), so one device asking again and again opens nothing. The open mark still only moves forward, so nothing flaps;
+   now + the new players this decider PLACED on it in the last FRONT_PLACE_MS (default 120 s) that have not signed up yet. On the
+   deciding server itself a new player's sign-up takes back the placement made for the same address (noteSignup); for a peer it is
+   the placements minus that server's own account growth over the window (a closed server has no sign-ups of its own to mix in).
+   A placement counts once per address (FRONT_PLACE_PER_KEY a window, default 3), so one device asking again and again opens nothing;
+   one placed and never signed up counts until the window passes (the server fills a little under, never over). The open mark still only moves forward, so nothing flaps;
    the minute's hold is kept only for FRONT_FAST_OPEN=0 (= v1490). A player already on a full server always gets in (only CLOSED
    servers refuse a new player, as before); a new player placed on Server 1 before it filled who signs up after still lands there -
    that is the margin (tests/test_front_fill_1526.js measures it for a 30/s rush). */
@@ -60,13 +62,15 @@ function known(st, now, staleMs) {
 /* v1526d: how many players a server holds for the open rule - FILL when the decider has it (FRONT_FAST_OPEN), else the HELD count */
 function fullCount(st) { return typeof st.fill === 'number' && Number.isFinite(st.fill) ? st.fill : st.held; }
 function fillOf(st, placed) { const on = typeof st.online === 'number' ? st.online : st.held; return Math.max(0, on) + Math.max(0, (placed | 0) - Math.max(0, +st.grown || 0)); }
-/* v1526d: new players placed on a server in the last windowMs, each address counted at most perKey times a window */
-function placeCounter(windowMs, perKey) {
-  windowMs = num(windowMs, 120000); perKey = num(perKey, 3); const xs = [], byKey = new Map();
+/* v1526d: new players placed on a server in the last windowMs, each address counted at most perKey times a window. consume(t, key) = that
+   address signed up: its oldest open placement is done (still counted for holdMs after, until the online count has caught it). */
+function placeCounter(windowMs, perKey, holdMs) {
+  windowMs = num(windowMs, 120000); perKey = num(perKey, 3); holdMs = Math.max(0, +holdMs || 0); const xs = [], byKey = new Map();
   function trim(t) { while (xs.length && xs[0].t <= t - windowMs) { const x = xs.shift(); if (x.k) { const n = (byKey.get(x.k) || 1) - 1; if (n > 0) byKey.set(x.k, n); else byKey.delete(x.k); } } }
   function note(t, key) { trim(t); const k = key ? String(key) : ''; if (k) { const n = byKey.get(k) || 0; if (n >= perKey) return false; byKey.set(k, n + 1); } xs.push({ t, k }); return true; }
-  function count(t) { trim(t); return xs.length; }
-  return { note, count, windowMs, perKey };
+  function count(t) { trim(t); let n = 0; for (const x of xs) if (!x.done || t - x.done < holdMs) n++; return n; }
+  function consume(t, key) { trim(t); const k = key ? String(key) : ''; if (!k) return false; for (const x of xs) if (x.k === k && !x.done) { x.done = t; return true; } return false; }
+  return { note, count, consume, windowMs, perKey };
 }
 /* v1526d: a server's own account growth over the last windowMs (samples (t, accounts) in; grown(t) = now minus the count in force at
    the window's start, or the oldest sample while the server has not watched a whole window) */
@@ -122,6 +126,7 @@ function createDecider(opts) {
   const fetchImpl = opts.fetch || globalThis.fetch, now = opts.now || Date.now;
   const saveOpen = opts.saveOpen || (() => {});
   const fast = opts.fast === true, placed = new Map(), placeMs = num(opts.placeMs, 120000), placePerKey = num(opts.placePerKey, 3);   // v1526d FRONT_FAST_OPEN
+  const countMs = num(opts.countMs, 1000);
   function placedOn(id) { const c = placed.get(String(id)); return c ? c.count(now()) : 0; }
   let saved = null; try { saved = opts.loadOpen ? opts.loadOpen() : null; } catch (e) { saved = null; }
   if (indexOf(list, saved) < 0) saved = list.length ? list[0].id : null;
@@ -141,7 +146,8 @@ function createDecider(opts) {
       else statuses.set(s.id, { ok: false, gotAt: now() });
     } catch (e) { statuses.set(s.id, { ok: false, gotAt: now() }); }
     finally { clearTimeout(t); } }
-  function withFill() { if (!fast) return; for (const [id, st] of statuses) if (st && st.ok === true) st.fill = fillOf(st, placedOn(id)); }
+  function withFill() { if (!fast) return; for (const [id, st] of statuses) if (st && st.ok === true)
+    st.fill = id === selfId ? fillOf({ online: st.online, held: st.held }, placedOn(id)) : fillOf(st, placedOn(id)); }
   function advance() { readSelf(); withFill();
     const oi = openIndex(list, statuses, saved, now(), staleMs);
     if (oi >= 0 && list[oi].id !== saved) { const from = saved; saved = list[oi].id; readSelf(); withFill();
@@ -153,13 +159,15 @@ function createDecider(opts) {
   function decide() { advance(); return pick(list, statuses, saved, now(), staleMs); }
   /* v1526d: a new player was just placed on server id (key = its address) - it counts toward that server's fill at once */
   function notePlaced(id, key) { if (!fast || id === null || id === undefined) return false; const k = String(id);
-    let c = placed.get(k); if (!c) placed.set(k, c = placeCounter(placeMs, placePerKey)); const ok = c.note(now(), key); if (ok) advance(); return ok; }
+    let c = placed.get(k); if (!c) placed.set(k, c = placeCounter(placeMs, placePerKey, 2 * countMs)); const ok = c.note(now(), key); if (ok) advance(); return ok; }
+  /* v1526d: a new player (key = its address) just signed up on this server - the placement made for it is taken back */
+  function noteSignup(key) { if (!fast) return false; const c = placed.get(selfId); return c ? c.consume(now(), key) : false; }
   /* has this server opened to new players (it is the open server or one before it)? */
   function opened(id) { advance(); const i = indexOf(list, id); return i >= 0 && i <= indexOf(list, saved); }
   function openId() { advance(); return saved; }
   function start() { if (timer || !list.length) return ready; ready = poll(); timer = setInterval(poll, pollMs); if (timer.unref) timer.unref(); return ready; }
   function stop() { if (timer) clearInterval(timer); timer = null; }
-  return { list, statuses, poll, decide, opened, openId, start, stop, staleMs, pollMs, notePlaced, placedOn, fast, placeMs, get ready() { return ready || Promise.resolve(); } };
+  return { list, statuses, poll, decide, opened, openId, start, stop, staleMs, pollMs, notePlaced, noteSignup, placedOn, fast, placeMs, get ready() { return ready || Promise.resolve(); } };
 }
 
 module.exports = { parseServers, defaultServers, known, openIndex, pick, createDecider, holdTracker, placeCounter, growthTracker, fillOf, fullCount,

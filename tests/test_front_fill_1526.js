@@ -34,13 +34,13 @@ async function rush(o) {
   }
   const fetchFor = async url => { const id = url.match(/sim:\/\/(\d)/)[1], c = S[id].count();
     return { ok: true, json: async () => ({ ok: true, id, online: c.online, held: c.held, accounts: c.accounts, grown: c.grown, ageMs: t - c.at, open: D[id].openId() }) }; };
-  for (const id of ids) D[id] = FD.createDecider({ servers: list, selfId: id, fast: !!o.fast, placeMs: 120000, placePerKey: 3, now, staleMs: 10000,
+  for (const id of ids) D[id] = FD.createDecider({ servers: list, selfId: id, fast: !!o.fast, placeMs: 120000, placePerKey: 3, countMs: COUNT_MS, now, staleMs: 10000,
     selfCount: () => { const c = S[id].count(); return { online: c.online, held: c.held, accounts: c.accounts, grown: c.grown, ageMs: t - c.at }; },
     fetch: fetchFor, loadOpen: () => null, saveOpen: () => {} });
   for (const id of ids) await D[id].poll();
   const due = []; let refused = 0, placedN = 0, abandoned = 0, signed = 0, firstOn2 = null; const placedOn = { 1: 0, 2: 0, 3: 0 };
-  const signUp = async id => {   // newPlayerRefusal: a server not opened yet polls once more, then refuses
-    const d = D[id]; if (!d.opened(id)) { await d.poll(); if (!d.opened(id)) { refused++; return; } }
+  const signUp = async (id, key) => {   // newPlayerRefusal: a server not opened yet polls once more, then refuses; a pass takes back its placement
+    const d = D[id]; if (!d.opened(id)) { await d.poll(); if (!d.opened(id)) { refused++; return; } } d.noteSignup(key);
     S[id].online++; S[id].accounts++; signed++; if (id === '2' && firstOn2 === null) firstOn2 = t; };
   const end = t + SECS * 1000 + 100000;
   for (let i = 0, nextPoll = t + POLL; t < end; t += TICK) {
@@ -49,10 +49,10 @@ async function rush(o) {
       if (o.direct) { await signUp(D['1'].openId()); continue; }   // straight to the open server as Server 1 names it, no placement asked
       const r = D['1'].decide(); if (r.server === null) continue; D['1'].notePlaced(r.server, 'ip' + i); placedN++; placedOn[r.server]++;
       if (rnd() < (o.abandon || 0)) { abandoned++; continue; }
-      due.push({ at: t + 5000 + Math.floor(rnd() * 85000), id: r.server });
+      due.push({ at: t + 5000 + Math.floor(rnd() * 85000), id: r.server, key: 'ip' + i });
     }
     due.sort((a, b) => a.at - b.at);
-    while (due.length && due[0].at <= t) await signUp(due.shift().id);
+    while (due.length && due[0].at <= t) { const x = due.shift(); await signUp(x.id, x.key); }
     for (const id of ids) if (S[id].openedAt === null && D['1'].opened(id) && id !== '1') { S[id].openedAt = t; S[id].onlineAtOpen = S[String(+id - 1)].online; }
     if (t >= nextPoll) { for (const id of ids) await D[id].poll(); nextPoll += POLL; }
   }
@@ -105,7 +105,7 @@ async function partB(ctx) {
   for (let i = 0; i < 3; i++) await J(A.p1, '/api/front/assign');
   let s = await A.st(); ok(s.fast === true && s.placed === 1 && s.open === '1' && s.fill === 1, 'ON: one address asks for a placement 3 times - counted once (placed ' + s.placed + ', fill ' + s.fill + '), still Server 1');
   const v1 = await A.reg('fill1526a', 'dev-a'); ok(!!v1.j.token, 'ON: that player signs up on Server 1');
-  await delay(400); s = await A.st(); ok(s.online === 1 && s.grown === 1 && s.fill === 1 && s.open === '1', 'ON: not counted twice - online 1, placed 1, grown 1, fill ' + s.fill + ' (cap 2), still Server 1');
+  await delay(800); s = await A.st(); ok(s.online === 1 && s.placed === 0 && s.fill === 1 && s.open === '1', 'ON: not counted twice - its sign-up took back its placement: online 1, placed ' + s.placed + ', fill ' + s.fill + ' (cap 2), still Server 1');
   const t0 = Date.now(), v2 = await A.reg('fill1526b', 'dev-b'); ok(!!v2.j.token, 'ON: a 2nd player signs up (reaching the cap)');
   for (s = await A.st(); s.open !== '2' && Date.now() - t0 < 3000; s = await A.st()) await delay(50);
   const openMs = Date.now() - t0; ok(s.open === '2', 'ON: Server 2 opens at once - ' + openMs + ' ms after the sign-up that filled Server 1 (the hold is 4 s)');
@@ -113,7 +113,7 @@ async function partB(ctx) {
   const back = await post(A.p1, '/api/login', { name: 'fill1526a', pass: 'password1526' }); ok(back.status === 200 && !!back.j.token, 'ON: its own player signs back in on full Server 1');
   await stopped(A.c);
   const B = await server(ctx, true);
-  await post(B.p1, '/api/register', { name: 'fill1526d', pass: 'password1526', deviceId: 'dev-d' }); await delay(400);
+  await post(B.p1, '/api/register', { name: 'fill1526d', pass: 'password1526', deviceId: 'dev-d' }); await delay(400);   // signed up with no placement (from the server list)
   await J(B.p1, '/api/front/assign', { headers: { 'x-forwarded-for': '10.9.9.9' } });
   s = await B.st(); ok(s.open === '2' && s.online === 1, 'ON: 1 online + 1 placed and not yet signed up = the cap - Server 2 open (fill ' + s.fill + ')');
   await stopped(B.c);

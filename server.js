@@ -5191,7 +5191,7 @@ function frontDecider(){
     && (SERVER_ID==='1' ? !ACCOUNT_AUTHORITY : String(ACCOUNT_AUTHORITY).replace(/\/+$/,'')===FD.DEFAULT_URLS[1])) list=FD.defaultServers(process.env.FRONT_CAP);
   if(!list || !list.length){ _frontDecider=null; return null; }
   _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontCount(); return {online:c.online, held:c.held, accounts:c.accounts, grown:c.grown, ageMs:Date.now()-c.at}; },
-    fast:FRONT_FAST, placeMs:FRONT_PLACE_MS, placePerKey:FRONT_PLACE_PER_KEY,
+    fast:FRONT_FAST, placeMs:FRONT_PLACE_MS, placePerKey:FRONT_PLACE_PER_KEY, countMs:FRONT_COUNT_MS,
     loadOpen:()=>(DB && DB.frontOpen && DB.frontOpen.open) || null,
     saveOpen:(id,from)=>{ const fo=DB.frontOpen=DB.frontOpen||{}; fo.open=String(id); fo.at=Date.now();
       fo.log=(Array.isArray(fo.log)?fo.log:[]).concat([{ open:String(id), from:from==null?null:String(from), at:fo.at, here:frontCount().held, accounts:frontCount().accounts }]).slice(-20);
@@ -5207,9 +5207,10 @@ function frontDecider(){
 async function newPlayerRefusal(gid){
   const d=frontDecider(); if(!d || !SERVER_ID) return null;
   if(gid && DB.byGid && DB.byGid[gid] && DB.users[DB.byGid[gid]]) return null;
-  if(d.opened(SERVER_ID)) return null;
+  const _signed=()=>{ if(FRONT_FAST){ const c=_reqCtx.getStore(); if(c&&c.req) d.noteSignup(clientIP(c.req)); } return null; };   // v1526d: its placement is taken back (it is online now)
+  if(d.opened(SERVER_ID)) return _signed();
   try{ await Promise.race([d.poll(), new Promise(r=>setTimeout(r,2500))]); }catch(e){}
-  if(d.opened(SERVER_ID)) return null;
+  if(d.opened(SERVER_ID)) return _signed();
   const open=+d.openId()||1;
   return { error:'Server '+(+SERVER_ID)+' is not open yet - new players start on Server '+open+'.', serverClosed:true, openServer:open }; }
 /* v1105 (10 Oct 2026, Phil: "Have to restart sims"): the calendar's event window ran on S2 and S4 with the World Tree still switched
@@ -15375,7 +15376,7 @@ const server=http.createServer(HTTP_OPTS,(req,res)=>{
     return send(res,503,{ok:false,busy:true,retry:true,storageFailed:true,retryAfterMs:ms,error:'The server is busy - try again in a moment.'}); }
   if(p.startsWith('/api/')) SHED_STATS.passed++;
   if(p.startsWith('/api/')) res.setHeader('Cache-Control','no-store');   /* v1490: no API answer is ever stored by Cloudflare or the phone (a route may still set its own no-store) */
-  if(p.startsWith('/api/')) return _reqCtx.run({t0:Date.now(),p,noRaw:process.env.NODE_ENV==='test'&&url.searchParams.get('skyNoRaw')==='1'}, ()=>api(req,res,url))   /* v1525c noRaw: tests compare the spliced Skyfall reply with a plain one */.catch(err=>{
+  if(p.startsWith('/api/')) return _reqCtx.run({t0:Date.now(),p,req,noRaw:process.env.NODE_ENV==='test'&&url.searchParams.get('skyNoRaw')==='1'}, ()=>api(req,res,url))   /* v1525c noRaw: tests compare the spliced Skyfall reply with a plain one */.catch(err=>{
     if(res.headersSent) return;
     if(err && err.code==='WORLD_STORAGE_FAILURE')return send(res,503,{ok:false,storageFailed:true,error:err.message});
     if(err && err.code==='BODY_TOO_LARGE'){ send(res,413,{error:'Request too large.'}); try{req.destroy();}catch(_){} return; }
