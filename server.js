@@ -4033,6 +4033,7 @@ function warLockJobStart(key, t, gids, commit){
   const ids=[]; for(const gid of gids){ const g=(DB.guilds||{})[gid]; if(!g) continue; for(const id of (g.members||[])){ const u=DB.users[id]; if(u&&!u.isNpc) ids.push(id); } }
   const job={ key, t, ids, pos:0, pre:new Map(), startedAt:Date.now(), slices:0, maxSliceMs:0, workMs:0, commit, db:DB };
   _warLockJobs.set(key,job); SKY_LOCK_STATS.jobs++;
+  let inline=true;   // the first step runs in the caller: a small war (every member built inside one step) locks at once, as before - no job
   const step=()=>{
     if(_warLockJobs.get(key)!==job) return;
     if(job.db!==DB||!DB.tournaments||DB.tournaments.current!==t){ _warLockJobs.delete(key); SKY_LOCK_STATS.aborted++; return; }   // the world was reloaded / the week turned: the next warAdvance starts afresh
@@ -4044,6 +4045,7 @@ function warLockJobStart(key, t, gids, commit){
     }catch(e){ console.error('Skyfall lock job:',e&&e.message); }
     const ms=Date.now()-t0; job.slices++; job.workMs+=ms; if(ms>job.maxSliceMs) job.maxSliceMs=ms; if(ms>SKY_LOCK_STATS.maxSliceMs) SKY_LOCK_STATS.maxSliceMs=ms;
     if(job.pos<job.ids.length){ setImmediate(step); return; }
+    if(inline){ _warLockJobs.delete(key); SKY_LOCK_STATS.inline=(SKY_LOCK_STATS.inline|0)+1; return job.pre; }
     const tc=Date.now(); _warLinesPre=job.pre;
     try{ _warLockJobs.delete(key); job.commit(); SKY_LOCK_STATS.commits++; }
     catch(e){ console.error('Skyfall lock commit:',e&&e.message); SKY_LOCK_STATS.aborted++; }
@@ -4051,7 +4053,7 @@ function warLockJobStart(key, t, gids, commit){
     const cms=Date.now()-tc; if(cms>SKY_LOCK_STATS.maxCommitMs) SKY_LOCK_STATS.maxCommitMs=cms;
     SKY_LOCK_STATS.last={ key, members:job.ids.length, slices:job.slices, workMs:job.workMs, wallMs:Date.now()-job.startedAt, maxSliceMs:job.maxSliceMs, commitMs:cms, at:Date.now() };
   };
-  setImmediate(step);
+  const r=step(); inline=false; return r||null;
 }
 function warSurvivorHpPct(side){ let hp=0,max=0;
   for(const c of side.citadels) for(const d of c.defenders){ for(let i=0;i<d.lineSnapshot.length;i++){ max+=d.lineSnapshot[i].maxHp; if(d.alive) hp+=Math.max(0,d.hpState[i].hp); } }
@@ -4080,8 +4082,9 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
   const sliced=SKY_LOCK_SLICE && !_warLinesPre && !!DB.tournaments && DB.tournaments.current===t;
   if(sliced && t.state==='registration' && now>=t.registrationLocksAt){
     const key='reg:'+t.id;
-    warLockJobStart(key, t, (t.entrants||[]).map(e=>e.guildId), ()=>{ if(t.state==='registration') warAdvance(t); });
-    return t; }
+    const pre=warLockJobStart(key, t, (t.entrants||[]).map(e=>e.guildId), ()=>{ if(t.state==='registration') warAdvance(t); });
+    if(!pre) return t;
+    _warLinesPre=pre; try{ return warAdvance(t); } finally{ _warLinesPre=null; } }   // built within the first step: the lock lands in this call, as before
   const _ts=Date.now();
   if(t.state==='registration' && now>=t.registrationLocksAt){
     if(SKYFALL_SEASON_REWARDS_ENABLED)t.seasonRewardEligible=true;
@@ -4118,7 +4121,8 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
     if(round){
       /* v1525: the round's 18:00 lock as a sliced job - both sides of every match due now; the commit runs this loop again with the lines built */
       const due=sliced?round.matchIds.map(mid=>t.matches[mid]).filter(m=>m&&m.state==='planning'&&now>=m.planningEndsAt):[];
-      if(due.length){ const key='lock:'+t.id+':'+ri; warLockJobStart(key, t, [].concat(...due.map(m=>Object.keys(m.sides||{}))), ()=>warAdvance(t)); }
+      if(due.length){ const key='lock:'+t.id+':'+ri, pre=warLockJobStart(key, t, [].concat(...due.map(m=>Object.keys(m.sides||{}))), ()=>warAdvance(t));
+        if(pre){ _warLinesPre=pre; try{ return warAdvance(t); } finally{ _warLinesPre=null; } } }   // built within the first step: locked in this call, as before
       for(const mid of round.matchIds){ const m=t.matches[mid];
         if(m.state==='planning' && now>=m.planningEndsAt && !due.length){ warLockMatch(t,m); changed=true; }
         if(m.state==='live' && now>=m.endsAt){ warTiebreak(t,m); changed=true; } }

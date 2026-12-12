@@ -14,6 +14,8 @@ const root = path.join(__dirname, '..');
 const GUILDS = +(process.env.SKY_TEST_GUILDS || 16), MEMBERS = +(process.env.SKY_TEST_MEMBERS || 65), HEROES_OWNED = 25, MARCHES = 12;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok   ' + m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const T0 = Date.now(), step = m => console.log('  .. ' + ((Date.now() - T0) / 1000).toFixed(1) + ' s  ' + m);
+setTimeout(() => { console.log('FAIL watchdog: still running after 40 min (the last step above is where it stood)'); process.exit(1); }, 40 * 60000).unref();
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const n = s.address().port; await new Promise(r => s.close(r)); return n; }
 
 function fixture(dir, extraEnv) {
@@ -48,7 +50,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
   const out = { };
   try {
     /* ---- 1. the world: two real accounts per side of the first match, the rest cloned ---- */
-    const F0 = fixture(path.join(tmp, 'build')); fs.mkdirSync(F0.dir);
+    const F0 = fixture(path.join(tmp, 'build')); fs.mkdirSync(F0.dir); step('building the world');
     await F0.start('');
     const dev = await F0.req('POST', '/api/register', { name: 'skyDev25', pass: 'password1' });
     await F0.stop(); await F0.start(dev.profile.id);
@@ -72,23 +74,24 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
           db.users[id] = u; db.byName[u.name.toLowerCase()] = id; g.members.push(id); if (!g.leader) g.leader = id; } }
       t.entrants = gids.map((gid, i) => ({ guildId: gid, registeredAt: 1000 + i }));
       fs.writeFileSync(F0.db, JSON.stringify(db)); }
+    step('world written; starting the OFF / ON runs');
     ok(true, 'world built: ' + GUILDS + ' guilds x ' + MEMBERS + ' members, ' + HEROES_OWNED + ' heroes each (' + Math.round(fs.statSync(F0.db).size / 1048576) + ' MB)');
 
     /* ---- 2. the same world, OFF and ON ---- */
     for (const mode of ['OFF', 'ON']) {
       const env = mode === 'OFF' ? { SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' } : {};
       const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
-      await F.start(dev.profile.id); const R = out[mode] = {};
+      step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
       const T = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament;
       const mon = await stallDuring(F, async () => { await warp(T.registrationLocksAt + 60000);
         await waitFor('the Monday lock', async () => (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.state === 'bracket', 600000); });
-      R.monday = mon.max;
+      R.monday = mon.max; step(mode + ': Monday lock done, longest stall ' + mon.max + ' ms');
       const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
       await sleep(3000);   // the bracket's own save settles
       const lock = await stallDuring(F, async () => { await warp(first.schedule.lockAt + 60000);
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
-      R.lock = lock.max;
+      R.lock = lock.max; step(mode + ': 18:00 lock done, longest stall ' + lock.max + ' ms');
       await sleep(4000);   // the lock's own save (a scan in steps) finishes
       const s1 = await F.req('GET', '/api/dev/save-stats', null, dev.token); R.skyLock = s1.speed && s1.speed.skyLock;
       const m0 = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
@@ -102,7 +105,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
           replyMax = Math.max(replyMax, Date.now() - t0); if (a && a.ok) landed++; await sleep(150); } });
       await sleep(1500);
       const s2 = await F.req('GET', '/api/dev/save-stats', null, dev.token);
-      R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
+      step(mode + ': marches done'); R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
       R.deep = s2.store.deep || null; R.view = s2.speed && s2.speed.skyfall;
       R.pieceMissed = s2.store.pieceMissed | 0;
       const before = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;

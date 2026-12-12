@@ -80,8 +80,8 @@ function world() {
   const back = mk().load();
   const firstDiff = (a, b, p) => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return p + ': ' + String(JSON.stringify(a)).slice(0, 160) + ' != ' + String(JSON.stringify(b)).slice(0, 160);
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = firstDiff(a[k], b[k], p + '.' + k); if (d) return d; } return p + ': key order'; };
-  { const d = firstDiff(back.tournaments, db.tournaments, 'tournaments') || firstDiff(back.users, db.users, 'users'); if (d) console.log('  DIFF ' + d + ' | journal files: ' + fs.readdirSync(file + '.d').join(',')); }
-  ok(JSON.stringify(back.tournaments) === JSON.stringify(db.tournaments) && JSON.stringify(back.users) === JSON.stringify(db.users), 'the world reloads exactly (tournaments and players)');
+  { const d = firstDiff(back.tournaments, db.tournaments, 'tournaments') || Object.keys(db.users).map(id => firstDiff(back.users[id], db.users[id], 'users.' + id)).find(Boolean); if (d) console.log('  DIFF ' + d + ' | journal files: ' + fs.readdirSync(file + '.d').join(',')); }
+  ok(JSON.stringify(back.tournaments) === JSON.stringify(db.tournaments) && Object.keys(db.users).every(id => JSON.stringify(back.users[id]) === JSON.stringify(db.users[id])) && Object.keys(back.users).length === Object.keys(db.users).length, 'the world reloads exactly (tournaments byte for byte; every player - the store keeps players in shard order)');
   const off = WS.create(file, { split: true, journal: true }).load(); ok(JSON.stringify(off.tournaments) === JSON.stringify(db.tournaments), 'a store with deep pieces OFF (SKY_DEEP_SAVE=0) reads the same world');
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
 }
