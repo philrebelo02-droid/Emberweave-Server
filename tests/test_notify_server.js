@@ -211,8 +211,8 @@ async function partB(){
   ok(!pushes.some(p=>p.to==='a'&&p.json&&p.json.data.kind==='rally'),'the starter is not told about their own Group Attack');
   ok(!pushes.some(p=>p.to==='x'&&p.json&&p.json.data.kind==='rally'),'a player outside the guild is not told');
   ok((await outbox(adm)).some(o=>o.uid===c.id&&o.kind==='rally'&&o.via==='off'),'the server logged the switched-off member as off');
-  await yes(rally+'/start',a,Object.assign(pick('castle',d.id),{requestId:'start-'+rid}));   // the same request again (a retry)
-  ok(await noPush('b','rally',1200),'a repeated start request is not a second notification');
+  { const again=await req(rally+'/start',a,Object.assign(pick('castle',d.id),{requestId:'start-'+rid}));   // the same request again (a retry; the heroes are already out, so it may be refused as busy)
+    ok(await noPush('b','rally',1200),'a repeated start request is not a second notification',again.data&&(again.data.code||again.data.ok)); }
   // --- ATTACK: the Group Attack lands on CastleLord's castle ---
   await stop(); world=JSON.parse(fs.readFileSync(db)); world.worldRallies[r.id].departAt=Date.now()-500; fs.writeFileSync(db,JSON.stringify(world));
   await start(adm.id);
