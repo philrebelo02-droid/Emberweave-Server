@@ -30,6 +30,7 @@ async function openNotifyTab(pg,S){
 async function toastNow(pg){ await pg.waitForFunction(()=>{ const e=document.querySelector('#ewNotify.show .ewn-card'); return !!e; },null,{timeout:12000}).catch(()=>{}); await H.wait(450);
   return pg.evaluate(()=>{ const c=document.querySelector('#ewNotify.show .ewn-card'); if(!c) return null; const r=c.getBoundingClientRect();
     return {tx:SL.txt(c.querySelector('.ewn-tx'))||SL.txt(c).replace(/\s*›$/,''),kind:c.dataset.kind,front:SL.front(c),inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,top:Math.round(r.top),h:Math.round(r.height),w:Math.round(r.width),cut:c.querySelector('.ewn-tx').scrollWidth>c.querySelector('.ewn-tx').clientWidth+1}; }); }
+const diskWait=async(s,pred)=>{ for(let i=0;i<25;i++){ const n=s.disk().notify||{}; if(pred(n)) return n; await H.wait(200); } return s.disk().notify||{}; };
 const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'); if(e) e.classList.remove('show'); });
 (async()=>{
   const K=WP.generateVapidKeys();
@@ -59,12 +60,13 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
       // tap "attack" off -> saved on the account
       await pg.evaluate(()=>document.querySelector('#settings-pane-notify [data-ntf="attack"]').scrollIntoView({block:'center'}));
       await tap(pg,S,'#settings-pane-notify [data-ntf="attack"]'); await H.wait(700);
-      const saved=s.disk().notify||{};
+      const saved=await diskWait(s,n=>n.attack===false);
       C.ok(saved.attack===false&&saved.rank!==false,tag+': tapping a switch saves it on the account (server disk: attack off, rank still on)',saved);
       // master off greys the rest
       await pg.evaluate(()=>document.querySelector('#settings-pane-notify [data-ntf="on"]').scrollIntoView({block:'center'}));
       await tap(pg,S,'#settings-pane-notify [data-ntf="on"]'); await H.wait(700);
       const grey=await pg.evaluate(()=>[...document.querySelectorAll('#settings-pane-notify [data-ntf]')].filter(cb=>cb.dataset.ntf!=='on').every(cb=>cb.disabled));
+      await diskWait(s,n=>n.on===false);
       C.ok(grey&&s.disk().notify.on===false,tag+': master switch off - saved, and the 5 switches grey out',{grey,on:s.disk().notify.on});
       if(S.shot==='phone') await png(pg,'settings-notifications-master-off-phone.png');
       // the attack switch is off: the attack toast must not show (master back on first)
@@ -75,8 +77,11 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
         C.ok(!shown||shown.kind!=='attack',tag+': attacks switched off - the attack toast does not show',shown); }
       await openNotifyTab(pg,S);
       await pg.evaluate(()=>document.querySelector('#settings-pane-notify [data-ntf="attack"]').scrollIntoView({block:'center'}));
+      await pg.waitForFunction(()=>{ const c=document.querySelector('#settings-pane-notify [data-ntf="attack"]'); return c&&!c.checked&&!c.disabled; },null,{timeout:8000}).catch(()=>{});
+      await H.wait(400);
       await tap(pg,S,'#settings-pane-notify [data-ntf="attack"]'); await H.wait(700);
-      C.ok(s.disk().notify.attack===true,tag+': switched back on (saved)');
+      { const ui=await pg.evaluate(()=>{ const c=document.querySelector('#settings-pane-notify [data-ntf="attack"]'); return c?{on:c.checked,dis:c.disabled}:null; });
+        const n=await diskWait(s,x=>x.attack===true); C.ok(n.attack===true,tag+': switched back on (saved)',{disk:n,ui}); }
       await pg.evaluate(()=>{ show('home'); }); await H.wait(800); await H.prep(pg);
       // ---- the real server line: the daily reset over the game's socket ----
       await pg.waitForFunction(()=>CHATNET.ws&&CHATNET.ws.readyState===1,null,{timeout:20000}).catch(()=>{});
