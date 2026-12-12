@@ -163,6 +163,11 @@ function create(file, opts) {
      dirty players one sweep slice writes (the rest wait for the next slice); DB_STORE_SEED=0 - no background signatures after boot. */
   const FIELD_SAMPLE = Math.max(0, process.env.DB_STORE_FIELD_SAMPLE === undefined ? 32 : +process.env.DB_STORE_FIELD_SAMPLE || 0);   // v1524 (fieldSample)
   const PLAN_TARGET_MS = Math.max(0, +(process.env.DB_STORE_PLAN_TARGET_MS == null ? 3000 : process.env.DB_STORE_PLAN_TARGET_MS) || 0), STEP_MAX_MS = Math.max(5, +process.env.DB_STORE_STEP_MAX_MS || 150);   // v1526 (see the plan tick)
+  /* v1526f STEP CAP (launch drill run C, S1 CPU profile 14:29-14:31: the scan's steps ran 40-57 ms each and back to back - 36% of the game
+     thread, every reply waiting behind a step). Every step of a scan / full save in steps is cut at DB_STORE_STEP_CAP_MS (25 ms; checked
+     after each player, so one player over at most) whatever the plan tick asks for; the event loop answers between steps (setImmediate).
+     A scan takes more turns; a save naming its players passes it (v1526c). DB_STORE_STEP_CAP_MS=0 = v1526e (40-150 ms steps). */
+  const STEP_CAP_MS = process.env.DB_STORE_STEP_CAP_MS === '0' ? 0 : Math.max(2, +process.env.DB_STORE_STEP_CAP_MS || 25);
   /* v1526c NAMED SAVES PASS AN OPEN SCAN (load copy 12 Dec, QF and SF opens: replies held ~15 s with the game thread idle - every save that
      named its players waited in st.waiting while a whole-world scan was open, and the server cut no new batch while the scan was in flight).
      A save that names its players (no sweep slice) now goes to the io worker at once, once the scan's receipt walk is done (a named save
@@ -653,7 +658,7 @@ function create(file, opts) {
       return Math.max(STEP_MS, Math.min(STEP_MAX_MS, Math.ceil(want))); };
     const tick = () => { if (st.plan !== plan || plan.done) return; const t0 = Date.now();
       if (lastEnd) { const w = t0 - lastEnd; waitAvg = waitAvg ? waitAvg * 0.5 + w * 0.5 : w; }
-      plan.step(budget(t0)); const ms = Date.now() - t0; work += ms; steps++; if (ms > maxStep) maxStep = ms; lastEnd = Date.now();
+      plan.step(STEP_CAP_MS ? Math.min(STEP_CAP_MS, budget(t0)) : budget(t0)); const ms = Date.now() - t0; work += ms; steps++; if (ms > maxStep) maxStep = ms; lastEnd = Date.now();
       if (plan.done) { const PS = st.stats.planSteps || (st.stats.planSteps = {}); PS[plan.kind] = { steps, workMs: work, wallMs: Date.now() - plan.t0, maxStepMs: maxStep, waitAvgMs: Math.round(waitAvg), players: plan.ids ? plan.ids.length : 0 }; }
       else if (plan.held) setTimeout(tick, 20); else setImmediate(tick); };
     tick();

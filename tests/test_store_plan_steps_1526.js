@@ -39,7 +39,7 @@ if (process.argv[2] === 'child') {
   })().catch(e => { console.error(e); process.exit(1); });
 } else {
   const run = (busy, target) => { const r = cp.spawnSync(process.execPath, [__filename, 'child'], { encoding: 'utf8', timeout: 400000,
-    env: Object.assign({}, process.env, { PLS_BUSY: String(busy), DB_STORE_PLAN_TARGET_MS: String(target), SAVE_NAMED_BYPASS: '0' }) });
+    env: Object.assign({}, process.env, { PLS_BUSY: String(busy), DB_STORE_PLAN_TARGET_MS: String(target), SAVE_NAMED_BYPASS: '0', DB_STORE_STEP_CAP_MS: '0' }) });
     if (r.status !== 0) throw Error('child failed: ' + (r.stderr || '').slice(-800)); return JSON.parse(r.stdout.trim().split('\n').pop()); };
   try {
     const old = run(600, 0), now = run(600, 1500), quiet = run(0, 1500);

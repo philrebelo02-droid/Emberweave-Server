@@ -550,6 +550,12 @@ note "test_camp_resolve_wait_1526.js (v1526e CAMP_RESOLVE_WAIT_MS: 100 first cam
 node tests/test_camp_resolve_wait_1526.js || FAILED=1
 note "test_helper_phase_hash_1526.js (v1526f: helper_phase.sh keeps sign-in hashing - PC 2 hash 8, node helpers hash 2 each, in the configs launch step 3 writes; print mode, no ssh; PC2_HASH=0 NODE_HASH=0 = the old configs)"
 node tests/test_helper_phase_hash_1526.js || FAILED=1
+note "test_scan_step_cap_1526.js (v1526f: every step of a save scan is cut at DB_STORE_STEP_CAP_MS 25 ms under a busy loop - a named save still lands under 1 s, the same world; DB_STORE_STEP_CAP_MS=0 = 40-150 ms steps)"
+node tests/test_scan_step_cap_1526.js || FAILED=1
+note "test_routes_scoped_1526.js (v1526f: pool/wish, signin/claim, skill/upgrade, comp/claim name their player - no whole-world save from them, changes on disk after a restart; SAVE_ROUTES_SCOPED=0 control)"
+node tests/test_routes_scoped_1526.js || FAILED=1
+note "test_signup_after_1526.js (v1526f: a placed sign-up stays counted while it waits in the hash line, taken back once its account exists - FRONT_SIGNUP_AFTER=0 control; a taken name is refused before the hash - REG_NAME_FIRST=0 control)"
+node tests/test_signup_after_1526.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"

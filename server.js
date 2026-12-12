@@ -348,6 +348,11 @@ const SAVE_NAMED=process.env.SAVE_NAMED!=='0';
    (resourceGain, feedbackCheatSignal, feedbackDesyncSignal) or none (devReport, feedbackSweep) name it; shared pieces are still all
    compared (no pieces named). The player routes are already named by their durable commits. SAVE_ROUTES_NAMED=0 = v1526 (whole saves). */
 const SAVE_ROUTES_NAMED=process.env.SAVE_ROUTES_NAMED!=='0';
+/* v1526f HOT ROUTES SCOPED (launch drill run C: 3,941 whole-world scans in 80 min on S1 - the scan walked ~9,000 players each time, 36% of
+   the game thread). pool/wish, signin/claim, skill/upgrade and comp/claim change only their own player (+ shared pieces, still all compared)
+   and now name it like campaign/start and /api/save do (_saveScope): a save inside them that names nobody (a plain receipt's writeDBNow(),
+   ledTx, writeDB()) saves this player instead of asking for a scan. SAVE_ROUTES_SCOPED=0 = v1526e. */
+const SAVE_ROUTES_SCOPED=process.env.SAVE_ROUTES_SCOPED!=='0';
 const SKY_BELL_NAMED=process.env.SKY_BELL_NAMED!=='0';   // v1526: Skyfall bells / new rounds / a new week save the tournaments piece only (see warAdvance)
 function writeDB(ids,pieces){ if(typeof _speedMark==='function') _speedMark(ids,!!(_worldSettlementPlanning||_durableIdemActive)); if(_worldSettlementPlanning||_durableIdemActive)return; if(PG_BOOT_PENDING){ _bootDirty=true; return; }   // v327: see bootFinish()
   const named=_saveIdsFor(ids);
@@ -860,6 +865,7 @@ const ADMIN_IDS = new Set((process.env.ADMIN_IDS||'').split(',').map(s=>s.trim()
 // v232 (audit P0-6): the anti-abuse register caps are env-tunable so the clean-checkout test
 // runner can create its fixture accounts without weakening production (defaults unchanged).
 const REG_PER_MIN=Math.max(1,parseInt(process.env.REG_PER_MIN||'6',10));
+const REG_NAME_FIRST=process.env.REG_NAME_FIRST!=='0';   // v1526f: a taken name is refused before the password hash (see /api/register)
 const REG_ACCOUNTS_PER_IP=Math.max(1,parseInt(process.env.REG_ACCOUNTS_PER_IP||'6',10));
 const ALLOW_NEW_GUESTS=process.env.ALLOW_NEW_GUESTS==='1';   /* v1144: new guest accounts only on local test / sim servers (see /api/guest) */
 const GLYPH_RL_PER_MIN=Math.max(1,parseInt(process.env.GLYPH_RL_PER_MIN||'60',10));
@@ -5213,10 +5219,18 @@ function frontDecider(){
 /* v1490: a server that has NOT opened yet (after the open one) starts no new player. Returns the refusal body, or null. gid = the
    game-wide account about to get a player here (null = a brand-new sign-up). An account that already has a player here always passes.
    Before refusing it polls once more, so a server that opened a moment ago is never refused on an old count. */
+/* v1526f SIGN-UP COUNTED UNTIL ITS ACCOUNT EXISTS (launch drill run A: S1 ended at 2,529 on a 2,000 cap). /api/register asked
+   newPlayerRefusal before the password hash, and passing it took the player's placement back ("it is online now") - then the player
+   waited 20-29 s in the hash line, counted neither as placed nor as online, and more players were sent to S1. A sign-up now takes its
+   placement back only when its account is made (_signupNoted); a sign-up that fails keeps it (the player is still coming).
+   FRONT_SIGNUP_AFTER=0 = v1526e. */
+const FRONT_SIGNUP_AFTER=process.env.FRONT_SIGNUP_AFTER!=='0';
+function _signupNoted(){ const c=(typeof _reqCtx!=='undefined')?_reqCtx.getStore():null; if(c&&c.signupNote){ const f=c.signupNote; c.signupNote=null; try{ f(); }catch(e){} } }
 async function newPlayerRefusal(gid){
   const d=frontDecider(); if(!d || !SERVER_ID) return null;
   if(gid && DB.byGid && DB.byGid[gid] && DB.users[DB.byGid[gid]]) return null;
-  const _signed=()=>{ if(FRONT_FAST){ const c=_reqCtx.getStore(); if(c&&c.req) d.noteSignup(clientIP(c.req)); } return null; };   // v1526d: its placement is taken back (it is online now)
+  const _signed=()=>{ if(FRONT_FAST){ const c=_reqCtx.getStore(); if(c&&c.req){ const ip=clientIP(c.req);
+    if(FRONT_SIGNUP_AFTER&&c.signupLater) c.signupNote=()=>d.noteSignup(ip); else d.noteSignup(ip); } } return null; };   // v1526d: its placement is taken back (it is online now) - v1526f: a sign-up takes it back once its account exists (_signupNoted)
   if(d.opened(SERVER_ID)) return _signed();
   try{ await Promise.race([d.poll(), new Promise(r=>setTimeout(r,2500))]); }catch(e){}
   if(d.opened(SERVER_ID)) return _signed();
@@ -9463,6 +9477,10 @@ async function api(req,res,url){
     if(String(b.pass).length<8) return send(res,400,{error:'Password must be at least 8 characters.'});
     /* v1184 SIGN-UP GATE: the password is hashed first, on the thread pool and on THIS server (Servers 2-5 send Server 1 the finished
        hash), so the caps, the name check and the account below still run in one synchronous step after the last await here. */
+    /* v1526f NAME FIRST (launch drill run A: 597 bots looped on 409 'name taken', each after a whole password hash): on the account server
+       a taken name is refused before the hash. The same check runs again after it (two sign-ups of one name at once). REG_NAME_FIRST=0 = v1526e. */
+    if(REG_NAME_FIRST&&!ACCOUNT_AUTHORITY){ const _g=authUser(req); if(nameTaken(name,_g&&_g.guest?_g.id:undefined)) return send(res,409,{error:'That Profile name is already taken'}); }
+    { const _c=_reqCtx.getStore(); if(_c) _c.signupLater=true; }   // v1526f: the placement is taken back when the account exists (_signupNoted)
     { const _gu=authUser(req); if(!(_gu&&_gu.guest)){ const _no=await newPlayerRefusal(null); if(_no) return send(res,403,_no); } }   /* v1490: a server not open yet takes no new sign-up (a guest here upgrades in place) */
     const cred=await makeCredAsync(b.pass);
     // v328 — caps run BEFORE the guest-upgrade branch. The live client always registers as a signed-in guest,
@@ -9501,7 +9519,7 @@ async function api(req,res,url){
       }
       if(deviceId){ DB.devices[deviceId]=(DB.devices[deviceId]||0)+1; _dpk('devices',deviceId); }
       DB.ipAccounts[ip]=(Array.isArray(DB.ipAccounts[ip])?DB.ipAccounts[ip]:[]).concat([Date.now()]).slice(-50); _dpk('ipAccounts',ip);
-      dropTokens(u.id); const tok=issueToken(u.id); saveSoon([u.id].concat(touched));
+      _signupNoted(); dropTokens(u.id); const tok=issueToken(u.id); saveSoon([u.id].concat(touched));   // v1526f: the account exists - its placement goes
       return send(res,200,{ token:tok, profile:profileFor(u) });
     }
     // GUEST UPGRADE: if a guest is signed in, convert THAT account in place — keep its id, roster and
@@ -9530,7 +9548,7 @@ async function api(req,res,url){
     // AUDIT (critical): registering a name NEVER grants a role — admin only via stored role/env.
     u.login=name; DB.users[id]=u; DB.byName[name.toLowerCase()]=id; nameIdxPut(u); loginIdxPut(u); _dpk('byName',name.toLowerCase()); if(deviceId){ DB.devices[deviceId]=(DB.devices[deviceId]||0)+1; _dpk('devices',deviceId); }
     DB.ipAccounts[ip]=(Array.isArray(DB.ipAccounts[ip])?DB.ipAccounts[ip]:[]).concat([Date.now()]).slice(-50); _dpk('ipAccounts',ip);
-    const tok=issueToken(id); saveSoon([id]);
+    _signupNoted(); const tok=issueToken(id); saveSoon([id]);   // v1526f: the account exists - its placement goes
     return send(res,200,{ token:tok, profile:profileFor(u) }); }
 
   // GUEST SESSION: a player who isn't signed in still gets a real server-backed account so their
@@ -11752,7 +11770,7 @@ async function api(req,res,url){
     // v251 (audit): the AUDITABLE roll history — every wish this account made, server-recorded
     const pool=poolState(me);
     return send(res,200,{ history:(pool.history||[]).slice(-60).reverse(), pity:{at:WISH_GEM_PITY,count:pool.pity} }); }
-  if(p==='/api/pool/wish' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+  if(p==='/api/pool/wish' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);   /* v1526f */
     if(rateLimited(req,'poolwish:'+me.id,60,60000)) return send(res,429,{error:'Slow down.'});   /* v994 (audit #18) */
     /* 28 Aug: the wish quest counter used to be incremented HERE — before the pool was validated,
        before the cost was checked, and OUTSIDE the idempotency wrapper. So a refused wish ("Not
@@ -12031,7 +12049,7 @@ async function api(req,res,url){
      server clock: the day is New York time shifted by 9 h (the 09:00 reset), the month's claimed days live on the ledger (led.signin,
      seeded once from the save), the reward is the same ladder - Saturdays pay 5 (15 on the month's last Saturday) fragments of the
      monthly hero, other days cycle 300 gold / 60 stamina / 20 diamonds / 400 gold / 600 gold / 30 diamonds by day of month. */
-  if(p==='/api/signin/claim' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+  if(p==='/api/signin/claim' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);   /* v1526f */
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':signin:'+(ensureLedger(me).migratedAt||0)+':'+reqId,   /* v1011: epoch in the key (N9) */
       (me)=>{ const led=ensureLedger(me);
@@ -12437,7 +12455,7 @@ async function api(req,res,url){
   /* 28 Aug — skill upgrades are server-owned. They used to be a local write that the next ledger
      sync overwrote, so the gold was spent and the level came back. The server now holds led.skill,
      charges the same curve the client shows, and returns the ledger. */
-  if(p==='/api/skill/upgrade' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+  if(p==='/api/skill/upgrade' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);   /* v1526f */
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=idem(me.id+':skillup:'+reqId,()=>{
       const led=ensureLedger(me);
@@ -12490,7 +12508,7 @@ async function api(req,res,url){
     return send(res, out&&out.ok?200:400, out); }
   /* v1384 COMPENSATION: a player claims one compensation - once per compensation and player, under a requestId receipt (a retry answers the
      same, never pays twice); the server checks it is live on this server, the account existed when it was sent and not claimed yet */
-  if(p==='/api/comp/claim' && req.method==='POST'){ if(!me) return send(res,401,{error:'auth'});
+  if(p==='/api/comp/claim' && req.method==='POST'){ if(!me) return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);   /* v1526f */
     if(rateLimited(req,'compclaim:'+me.id,30,60000)) return send(res,429,{error:'Slow down.'});
     const b=await body(req), reqId=String(b.requestId||'').slice(0,64); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=idem(me.id+':comp:'+reqId,()=>{ const c=(Array.isArray(DB.comps)?DB.comps:[]).find(x=>x&&x.id===String(b.id||''));

@@ -97,7 +97,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
        run measured ~0.6 s turns), locks only - the fixed 12 ms slices of v1525 (SKY_LOCK_TARGET_MS=0) against the slices sized to the turn */
     const BUSY = String(+(process.env.SKY_TEST_BUSY_MS || 600));
     for (const mode of ['OFF', 'ON', 'LOAD-1525', 'LOAD']) {
-      const v1525 = { SKY_BELL_NAMED: '0', DB_STORE_PLAN_TARGET_MS: '0' };
+      const v1525 = { SKY_BELL_NAMED: '0', DB_STORE_PLAN_TARGET_MS: '0', DB_STORE_STEP_CAP_MS: '0' };
       const env = mode === 'OFF' ? Object.assign({ SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' }, v1525) : mode === 'LOAD-1525' ? Object.assign({ SKY_TEST_BUSY_MS: BUSY, SKY_LOCK_TARGET_MS: '0' }, v1525)
         : mode === 'LOAD' ? { SKY_TEST_BUSY_MS: BUSY } : {};
       /* the round's bell: warp to 2 s before it, wait until the match is finished, then until a whole-world scan it started is done;

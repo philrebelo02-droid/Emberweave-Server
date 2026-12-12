@@ -49,7 +49,7 @@ if (process.argv[2] === 'child') {
   })().catch(e => { console.error(e); process.exit(1); });
 } else {
   const run = split => { const r = cp.spawnSync(process.execPath, [__filename, 'child'], { encoding: 'utf8', timeout: 400000,
-    env: Object.assign({}, process.env, { DB_STORE_SPLIT_ENDS: split ? '1' : '0', DB_STORE_PLAN_TARGET_MS: '3000' }) });
+    env: Object.assign({}, process.env, { DB_STORE_SPLIT_ENDS: split ? '1' : '0', DB_STORE_PLAN_TARGET_MS: '3000', DB_STORE_STEP_CAP_MS: '0' }) });
     if (r.status !== 0) throw Error('child failed: ' + (r.stderr || '').slice(-800)); return JSON.parse(r.stdout.trim().split('\n').pop()); };
   try {
     const off = run(false), on = run(true);
