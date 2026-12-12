@@ -1,7 +1,7 @@
 // v1526f SIGN-UP FIXES (server.js /api/register, newPlayerRefusal).
 // A. FRONT_SIGNUP_AFTER - launch drill run A: S1 ended at 2,529 on a 2,000 cap. A sign-up took its placement back BEFORE the password hash,
 //    then waited 20-29 s in the hash line counted nowhere (not placed, not online), so more players were sent to S1. Now the placement is
-//    taken back when the account exists. A real Server 1 (cap 50, one hash at a time): one placed player signs up behind 12 others in the
+//    taken back when the account exists. A real Server 1 (cap 50, one hash at a time): one placed player signs up behind 40 others in the
 //    hash line -
 //    ON: it stays counted as placed the whole time it waits, and is taken back once its account exists;
 //    CONTROL FRONT_SIGNUP_AFTER=0 (v1526e): it drops out of the count while it waits.
@@ -34,7 +34,7 @@ async function partA(label, extra) {
   const S = await server(extra);
   await S.J('/api/front/assign', { headers: { 'x-forwarded-for': '10.7.7.7' } });
   let s = await S.st(); assert.ok(s.placed === 1, 'setup: one placement (' + JSON.stringify(s) + ')');
-  const line = Array.from({ length: 12 }, (_, i) => S.reg('sua' + label + 'q' + i, '10.8.0.' + (i + 1)));   // 12 sign-ups ahead in the hash line
+  const line = Array.from({ length: 40 }, (_, i) => S.reg('sua' + label + 'q' + i, '10.8.0.' + (i + 1)));   // 40 sign-ups ahead in the hash line (longer than the 2 x FRONT_COUNT_MS = 500 ms hold, so the control shows the drop)
   await delay(30); let done = false; const t0 = Date.now(); const mine = S.reg('sua' + label + 'me', '10.7.7.7').then(r => { done = true; return r; });
   const seen = []; await delay(150);
   while (!done) { const x = await S.st(); if (!done) seen.push(x.placed); await delay(25); }
@@ -53,7 +53,7 @@ async function partB(label, extra) {
   try {
     const on = await partA('on', {}), off = await partA('off', { FRONT_SIGNUP_AFTER: '0' });
     console.log('MEASURED A on:  ' + JSON.stringify(on)); console.log('MEASURED A off: ' + JSON.stringify(off));
-    ok(on.ok && off.ok && on.seen >= 3 && off.seen >= 3, 'the placed player signed up behind 12 others in both runs (waited ' + on.waited + ' / ' + off.waited + ' ms, ' + on.seen + ' / ' + off.seen + ' looks)');
+    ok(on.ok && off.ok && on.seen >= 3 && off.seen >= 3, 'the placed player signed up behind 40 others in both runs (waited ' + on.waited + ' / ' + off.waited + ' ms, ' + on.seen + ' / ' + off.seen + ' looks)');
     ok(on.minPlaced === 1, 'ON: counted as placed the whole time it waited in the hash line (placed ' + on.minPlaced + '-' + on.maxPlaced + ')');
     ok(on.after === 0, 'ON: taken back once its account exists (placed ' + on.after + ' after)');
     ok(off.minPlaced === 0, 'CONTROL FRONT_SIGNUP_AFTER=0 (v1526e): it dropped out of the count while waiting (placed ' + off.minPlaced + '-' + off.maxPlaced + ')');
