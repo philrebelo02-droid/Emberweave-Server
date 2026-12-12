@@ -403,6 +403,8 @@ note "test_store_plan_steps_1526.js (v1526: a whole-world scan on a busy event l
 node tests/test_store_plan_steps_1526.js || FAILED=1
 note "test_store_scan_ends_1526.js (v1526b: a scan's receipt walk and its shared pieces go in turn-sized steps; changes between steps are kept; DB_STORE_SPLIT_ENDS=0 = v1526)"
 node tests/test_store_scan_ends_1526.js || FAILED=1
+note "test_save_routes_named_1526.js (v1526b: routes that change only the signed-in player save that player, not the whole world; SAVE_ROUTES_NAMED=0 = v1526)"
+node tests/test_save_routes_named_1526.js || FAILED=1
 note "test_http_timeouts_1526.js (v1526: a call that never finishes its headers is closed within the headers timeout; HTTP_TIMEOUTS=0 = Node defaults)"
 node tests/test_http_timeouts_1526.js || FAILED=1
 note "test_skyfall_season_rewards_1488.js (season rewards queue + pay; v1526 the queue saves the named skyfallSeason piece)"
