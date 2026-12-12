@@ -101,12 +101,20 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.board = boardKey(m0);
       R.planningOrLive = m0.state;
       /* marches: the two real members of match 1 take turns; each reply waits for its save */
+      const rawLen = async () => { const r = await fetch(F.base + '/api/guild-war/match', { headers: { 'x-token': real[0].token, 'accept-encoding': 'identity' } }); return (await r.text()).length; };
+      const len0 = await rawLen();
       const j0 = s1.store.bytes.journal; let landed = 0, replyMax = 0;
       const marchStall = await stallDuring(F, async () => {
         for (let i = 0; i < MARCHES; i++) { const who = real[i % 2], t0 = Date.now();
           const a = await F.req('POST', '/api/guild-war/assault', { fromLane: 0, requestId: 'sky25-' + mode + '-' + i }, who.token);
           replyMax = Math.max(replyMax, Date.now() - t0); if (a && a.ok) landed++; await sleep(150); } });
       await sleep(1500);
+      R.viewBytes0 = len0; R.viewBytes1 = await rawLen(); R.bytesPerFight = Math.round((R.viewBytes1 - len0) / Math.max(1, landed));
+      /* the reply cost a member's poll pays: 40 polls of the board (compressed as a browser asks), server-side ms from speed.replies */
+      const r0 = await F.req('GET', '/api/dev/save-stats', null, dev.token), m0r = ((r0.speed && r0.speed.replies && r0.speed.replies.top) || []).find(x => x.route === '/api/guild-war/match') || { n: 0, ms: 0 };
+      for (let i = 0; i < 40; i++) await fetch(F.base + '/api/guild-war/match', { headers: { 'x-token': real[i % 2].token, 'accept-encoding': 'br, gzip' } }).then(r => r.arrayBuffer());
+      const r1 = await F.req('GET', '/api/dev/save-stats', null, dev.token), m1r = ((r1.speed && r1.speed.replies && r1.speed.replies.top) || []).find(x => x.route === '/api/guild-war/match') || { n: 0, ms: 0 };
+      R.pollMs = +((m1r.ms - m0r.ms) / Math.max(1, m1r.n - m0r.n)).toFixed(2);
       const s2 = await F.req('GET', '/api/dev/save-stats', null, dev.token);
       step(mode + ': marches done'); R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
       R.deep = s2.store.deep || null; R.view = s2.speed && s2.speed.skyfall;
@@ -118,7 +126,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
       await F.stop();
       console.log('MEASURED ' + mode + ': ' + JSON.stringify({ mondayStallMs: R.monday, lockStallMs: R.lock, marchesLanded: R.landed, journalBytesPerMarch: R.journalPerMarch,
-        marchReplyMaxMs: R.marchReplyMax, stallDuringMarchesMs: R.marchStall, skyLock: R.skyLock, deep: R.deep, view: R.view && R.view.view, layout: R.layout, pieceMissed: R.pieceMissed, replies: R.replies }));
+        marchReplyMaxMs: R.marchReplyMax, stallDuringMarchesMs: R.marchStall, skyLock: R.skyLock, deep: R.deep, view: R.view && R.view.view, layout: R.layout, pieceMissed: R.pieceMissed, viewBytes: [R.viewBytes0, R.viewBytes1], bytesPerFight: R.bytesPerFight, pollMs: R.pollMs, replies: R.replies }));
     }
     const A = out.OFF, B = out.ON;
     ok(A.planningOrLive === 'live' && B.planningOrLive === 'live', 'both runs reached the live round');
@@ -129,6 +137,8 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
     ok(B.journalPerMarch * 10 < A.journalPerMarch, 'save log per march: ' + A.journalPerMarch + ' bytes OFF -> ' + B.journalPerMarch + ' bytes ON');
     ok(B.deep && B.deep.missed === 0 && B.pieceMissed === 0, 'ON: no change was missed by a shortcut (deep audit missed ' + (B.deep && B.deep.missed) + ')');
     ok(A.layout === 'journal-v2' && B.layout === 'journal-v3', 'the world file says journal-v2 OFF and journal-v3 ON (' + A.layout + ' / ' + B.layout + ')');
+    ok(A.viewBytes1 === B.viewBytes1, 'the board reply is the same size OFF and ON (' + A.viewBytes1 + ' / ' + B.viewBytes1 + ' bytes; ' + B.bytesPerFight + ' bytes per fight)');
+    console.log('MEASURED poll: ' + A.pollMs + ' ms OFF -> ' + B.pollMs + ' ms ON a board poll (server: build + JSON + compress)');
     ok(A.reloadSame && B.reloadSame, 'the war reloads exactly after a restart, OFF and ON');
     console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
   } finally { for (const f of LIVE) { try { await f.stop(); } catch (_) {} } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }

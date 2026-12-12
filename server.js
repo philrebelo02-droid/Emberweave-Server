@@ -732,7 +732,7 @@ function replyStats(){ const out=[...REPLY_STATS].sort((a,b)=>b[1].ms-a[1].ms).s
   return { since:REPLY_STATS_AT, fastZip:REPLY_FAST_ZIP?REPLY_FAST_ZIP_B:0, top:out }; }
 function _sendNow(res, code, obj){ const _t0=process.hrtime.bigint(); try{ return _sendNow0(res,code,obj); } finally { const ms=Number(process.hrtime.bigint()-_t0)/1e6; _replyNote(res,res&&res._bodyLen|0,ms); } }
 function _sendNow0(res, code, obj){ obj=errorCodes.attach(obj);   // v1271 LANGUAGES step 2: {error} gains {errCode, errVars} for the client's translation (error stays English; own field names - 'code' is a real field in handoff/room/invite replies)
-  const b=JSON.stringify(obj), h=corsHeaders();
+  const b=(SKY_VIEW_RAW&&res&&res._p&&res._p.startsWith('/api/guild-war/'))?sendJson(obj):JSON.stringify(obj), h=corsHeaders();   // v1525c: Skyfall replies splice cached board / fight text
   /* v1141 (Phil 15 Oct, item 7 "smaller code download"): an API reply over 2 KB (the ledger, rankings, world views) goes out
      compressed when the client accepts it - brotli at quality 4 (fast; a 200 KB ledger costs ~2 ms) or gzip. res._ae is the request's
      Accept-Encoding, set by the request handler (a global would race between interleaved requests, like _corsReqOrigin does). */
@@ -4204,6 +4204,22 @@ function warLiveLines(uid, fresh){
 const SKY_VIEW_CACHE=process.env.SKY_VIEW_CACHE!=='0';
 const _skyViewCache=new Map(); let _skyViewEpoch=0;
 const SKY_SAVE_STATS={ view:{ on:SKY_VIEW_CACHE, sideHit:0, sideBuild:0, logHit:0, logAdd:0, logBuild:0, entries:0 } };
+/* v1525c SKYFALL VIEW TEXT (load test 3f244f10d, R16 live 50 min: replies got slower as the round went on - every member's poll and
+   every march reply re-serialised both boards (650 defenders with heroes) and the whole, growing fight list). The cached board and fight
+   rows now also keep their JSON TEXT: a reply carries them as SkyRaw parts and _sendNow splices the text in (sendJson) instead of
+   stringifying them again. Only the viewer's own rows / towers (you:true) are serialised per reply. Byte-for-byte the same reply.
+   SKY_VIEW_RAW=0 = stringified whole every time (v1525b); SKY_VIEW_CACHE=0 turns the cache and this off. */
+const SKY_VIEW_RAW=SKY_VIEW_CACHE&&process.env.SKY_VIEW_RAW!=='0';
+class SkyRaw{ constructor(t){ this.t=t; } }
+function _skyRawRows(e,a,b){ if(a>=b) return null; const s=e.joined.slice(e.off[a],e.off[b]-1); return new SkyRaw(s); }   // rows a..b-1, comma-joined
+function _skyLogText(e){ if(!e.off){ e.off=[0]; e.joined=''; }
+  for(let i=e.off.length-1;i<e.rows.length;i++){ const t=JSON.stringify(e.rows[i]); e.joined+=(i?',':'')+t; e.off.push(e.joined.length+1); }   // off[i] = start of row i; off[n] = end + 1
+}
+function sendJson(obj){   /* JSON.stringify, with every SkyRaw part replaced by its text (an array element may be several comma-joined values) */
+  const parts=[], tag='~SKYRAW'+Math.random().toString(36).slice(2)+'#';
+  const s=JSON.stringify(obj,(k,v)=>(v instanceof SkyRaw)?(tag+(parts.push(v.t)-1)+'~'):v);
+  if(!parts.length) return s;
+  return s.replace(new RegExp('"'+tag+'([0-9]+)~"','g'),(_,n)=>parts[+n]); }   // the tag is letters, digits, ~ and # - nothing to escape
 function _skyViewGet(k){ const e=_skyViewCache.get(k); return e&&e.epoch===_skyViewEpoch?e:null; }
 function _skyViewPut(k,e){ e.epoch=_skyViewEpoch; if(_skyViewCache.size>256&&!_skyViewCache.has(k)) _skyViewCache.clear(); _skyViewCache.set(k,e); SKY_SAVE_STATS.view.entries=_skyViewCache.size; }
 function warSideView(m,gid,full,meId){
@@ -4212,8 +4228,9 @@ function warSideView(m,gid,full,meId){
   let e=_skyViewGet(k);
   if(!e||e.m!==m||e.version!==m.version||e.banner!==banner){ e={ m, version:m.version, banner, v:warSideViewBuild(m,gid,full,undefined) }; _skyViewPut(k,e); SKY_SAVE_STATS.view.sideBuild++; }
   else SKY_SAVE_STATS.view.sideHit++;
-  const base=e.v; if(meId==null) return Object.assign({},base);
-  const me=String(meId); let citadels=base.citadels;
+  const base=e.v, raw=ci=>SKY_VIEW_RAW?new SkyRaw(e.ct?(e.ct[ci]||(e.ct[ci]=JSON.stringify(base.citadels[ci]))):((e.ct=[])[ci]=JSON.stringify(base.citadels[ci]))):base.citadels[ci];
+  if(meId==null) return SKY_VIEW_RAW?Object.assign({},base,{citadels:base.citadels.map((c,ci)=>raw(ci))}):Object.assign({},base);
+  const me=String(meId); let citadels=SKY_VIEW_RAW?base.citadels.map((c,ci)=>raw(ci)):base.citadels;
   base.citadels.forEach((c,ci)=>{ if(!c.defenders.some(d=>String(d.memberId)===me)) return;
     if(citadels===base.citadels) citadels=base.citadels.slice();
     citadels[ci]=Object.assign({},c,{defenders:c.defenders.map(d=>String(d.memberId)===me?Object.assign({},d,{you:true}):d)}); });
@@ -4494,9 +4511,12 @@ function warFightLogView(m,meGid,meId){ const F=(m&&m.fights)||[]; if(!F.length)
   if(!e||e.m!==m||e.F!==F||e.rows.length>F.length){ e={ m, F, rows:warFightLogBuild(m,meGid,null,F,0) }; _skyViewPut(k,e); SKY_SAVE_STATS.view.logBuild++; }
   else if(e.rows.length<F.length){ for(const r of warFightLogBuild(m,meGid,null,F,e.rows.length)) e.rows.push(r); SKY_SAVE_STATS.view.logAdd++; }
   else SKY_SAVE_STATS.view.logHit++;
+  const mine=f=>meId!=null&&(String(f.am)===String(meId)||(!f.captured&&String(f.dm)===String(meId)));
+  if(SKY_VIEW_RAW){ _skyLogText(e); const out=[]; let a=0;
+    for(let i=0;i<e.rows.length;i++){ if(!mine(F[i])) continue; const r=_skyRawRows(e,a,i); if(r) out.push(r); out.push(Object.assign({},e.rows[i],{you:true})); a=i+1; }
+    const r=_skyRawRows(e,a,e.rows.length); if(r) out.push(r); return out; }
   if(meId==null) return e.rows.slice();
-  const me=String(meId);
-  return e.rows.map((o,i)=>{ const f=F[i]; return (String(f.am)===me||(!f.captured&&String(f.dm)===me))?Object.assign({},o,{you:true}):o; }); }
+  return e.rows.map((o,i)=>mine(F[i])?Object.assign({},o,{you:true}):o); }
 function warFightLogBuild(m,meGid,meId,F,from){
   const ix=warDefIndex(m), gids=Object.keys(m.sides||{});
   const team=d=>((d&&d.lineSnapshot)||[]).slice(0,5).map(h=>({k:h.key,l:h.level|0,s:h.stars|0}));
