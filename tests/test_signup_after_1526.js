@@ -44,9 +44,9 @@ async function partA(label, extra) {
 }
 async function partB(label, extra) {
   const S = await server(extra);
-  const first = await S.reg('suaTaken' + label, '10.9.0.1'); assert.ok(first.status === 200, 'setup: the name is made');
+  const first = await S.reg('tkn' + label, '10.9.0.1'); assert.ok(first.status === 200, 'setup: the name is made (' + first.status + ' ' + JSON.stringify(first.j) + ')');   // names are 10 letters at most (v1510)
   const line = Array.from({ length: 12 }, (_, i) => S.reg('sua' + label + 'b' + i, '10.9.1.' + (i + 1)));
-  await delay(30); const dup = await S.reg('suaTaken' + label, '10.9.0.2'); await Promise.all(line); await S.stop();
+  await delay(30); const dup = await S.reg('tkn' + label, '10.9.0.2'); await Promise.all(line); await S.stop();
   return { status: dup.status, ms: dup.ms };
 }
 (async () => {
