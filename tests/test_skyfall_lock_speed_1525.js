@@ -87,12 +87,16 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
       const S0 = await F.req('GET', '/api/guild-war/status', null, real[0].token), T = S0.tournament; if (!T) throw Error('status without a tournament: ' + JSON.stringify(S0).slice(0, 300));
-      const mon = await stallDuring(F, async () => { await warp(T.registrationLocksAt + 60000);
+      /* the dev warp locks synchronously (v1525) - so warp to 2 s BEFORE each lock and let the clock reach it: the lock then runs the
+         way a player meets it (the next request / the 2 s tick), sliced when SKY_LOCK_SLICE is on */
+      await warp(T.registrationLocksAt - 2000);
+      const mon = await stallDuring(F, async () => {
         await waitFor('the Monday lock', async () => (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.state === 'bracket', 600000); });
       R.monday = mon.max; step(mode + ': Monday lock done, longest stall ' + mon.max + ' ms');
       const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
       await sleep(3000);   // the bracket's own save settles
-      const lock = await stallDuring(F, async () => { await warp(first.schedule.lockAt + 60000);
+      await warp(first.schedule.lockAt - 2000);
+      const lock = await stallDuring(F, async () => {
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
       R.lock = lock.max; step(mode + ': 18:00 lock done, longest stall ' + lock.max + ' ms');
       await sleep(4000);   // the lock's own save (a scan in steps) finishes
@@ -126,6 +130,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       await sleep(800); await F.stop(); await F.start(dev.profile.id);
       const after = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
       R.reloadSame = JSON.stringify(before) === JSON.stringify(after);
+      if (!R.reloadSame) { const a = JSON.stringify(before), b = JSON.stringify(after); let i = 0; while (i < a.length && a[i] === b[i]) i++; console.log('  .. ' + mode + ' RELOAD DIFF at ' + i + ': ' + a.slice(Math.max(0, i - 120), i + 80) + ' || ' + b.slice(Math.max(0, i - 120), i + 80)); }
       R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
       await F.stop();
       console.log('MEASURED ' + mode + ': ' + JSON.stringify({ mondayStallMs: R.monday, lockStallMs: R.lock, marchesLanded: R.landed, journalBytesPerMarch: R.journalPerMarch,
