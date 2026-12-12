@@ -891,6 +891,10 @@ note "test_siege_batch_1522.js (v1522 test 1e 08:15: a site's sieges planned bac
 node tests/test_siege_batch_1522.js || FAILED=1
 note "test_embassy_save_fail_1524.js (v1524: an Embassy attack whose save fails - its guild change is undone (exactly 1 credential moves, same red), pipelined and WORLD_ARRIVAL_PIPE=0; never sent home with no fight)"
 node tests/test_embassy_save_fail_1524.js || FAILED=1
+note "test_deep_piece_1525.js (v1525: the Skyfall tournament saved node by node - patches rebuild the piece exactly, a quiet match is not walked, the audit counts what a shortcut hid, journal-v3, reload equal; SKY_DEEP_SAVE=0 off)"
+node tests/test_deep_piece_1525.js || FAILED=1
+note "test_skyfall_lock_speed_1525.js (v1525: a 16 x 65 Skyfall run OFF (v1524) and ON from the same world - the Monday and 18:00 locks never stall the game thread 1 s, same boards, save bytes per march, reload exact; SKY_LOCK_SLICE=0 / SKY_DEEP_SAVE=0 / SKY_VIEW_CACHE=0 off)"
+node tests/test_skyfall_lock_speed_1525.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1

@@ -1,0 +1,129 @@
+'use strict';
+/* v1525 SKYFALL AT SCALE (Skyfall load test 11 Dec 2026, build bf4d5eb96, 16 guilds x 65 members: the 18:00 lock froze the game - every
+   route timed out - and in the live round saving the tournament took ~0.4 s of game thread per save and wrote the whole war each march).
+   A 16 x 65 Skyfall on a fixture server (journal store), run twice from the SAME world:
+     OFF = SKY_LOCK_SLICE=0 SKY_DEEP_SAVE=0 SKY_VIEW_CACHE=0 (v1524 behaviour), ON = the defaults.
+   Each run: the Monday lock, then the 18:00 lock, while a pinger hits /health every 20 ms (the longest wait = the longest game-thread
+   stall); then MARCHES real marches; the save log bytes per march (save-stats store.bytes.journal) and the deep piece bytes are read.
+   Checks: ON's longest stall at each lock is well under OFF's and under 1 s; ON writes far fewer bytes per march; ON's boards after the
+   lock are the SAME as OFF's (every tower's lines, power and health, the no-shows); ON's tournament reloads exactly after a restart.
+   Prints the measured numbers (MEASURED lines) for the notes. */
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
+const { spawn } = require('node:child_process');
+const root = path.join(__dirname, '..');
+const GUILDS = +(process.env.SKY_TEST_GUILDS || 16), MEMBERS = +(process.env.SKY_TEST_MEMBERS || 65), HEROES_OWNED = 25, MARCHES = 12;
+let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok   ' + m); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const n = s.address().port; await new Promise(r => s.close(r)); return n; }
+
+function fixture(dir, extraEnv) {
+  const f = { dir, db: path.join(dir, 'db.json'), child: null, base: null, log: '' };
+  f.req = async (method, route, data, token) => { const r = await fetch(f.base + route, { method, headers: { ...(token ? { 'x-token': token } : {}), ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined }); return r.json(); };
+  f.start = async (adminId, env) => { const n = await freePort(); f.base = 'http://127.0.0.1:' + n;
+    f.child = spawn(process.execPath, ['--max-old-space-size=6144', 'server.js'], { cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PORT: String(n), DB_FILE: f.db, ADMIN_IDS: adminId || '', NODE_ENV: 'test',
+      REG_PER_MIN: '1000', REG_ACCOUNTS_PER_IP: '1000', DATABASE_URL: '', ...(extraEnv || {}), ...(env || {}) } });
+    f.child.stderr.on('data', d => { f.log = (f.log + d).slice(-4000); });
+    for (const t0 = Date.now(); Date.now() - t0 < 180000;) { if (f.child.exitCode !== null) throw Error('fixture server exited: ' + f.log);
+      try { if ((await fetch(f.base + '/health')).ok) return; } catch (_) {} await sleep(150); }
+    throw Error('fixture server not ready: ' + f.log); };
+  f.stop = async () => { if (!f.child) return; const c = f.child; f.child = null; const gone = () => c.exitCode !== null || c.signalCode !== null;
+    const ex = new Promise(r => { if (gone()) r(); else c.once('exit', r); }); c.kill(); await Promise.race([ex, sleep(60000)]); if (!gone()) { try { c.kill('SIGKILL'); } catch (_) {} await ex; } };
+  return f;
+}
+/* the longest gap the game thread leaves a /health ping waiting, while fn runs */
+async function stallDuring(f, fn) {
+  let stop = false, max = 0, n = 0;
+  const pinger = (async () => { while (!stop) { const t0 = Date.now(); try { await fetch(f.base + '/health'); } catch (_) {} const ms = Date.now() - t0; if (ms > max) max = ms; n++; await sleep(20); } })();
+  try { await fn(); } finally { stop = true; await pinger; }
+  return { max, n };
+}
+async function waitFor(what, fn, ms) { for (const t0 = Date.now(); Date.now() - t0 < ms;) { const v = await fn(); if (v) return v; await sleep(300); } throw Error('timed out waiting for ' + what); }
+const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({ name: s.name, missed: [s.missedMembers, s.missedLines],
+  towers: s.citadels.map(c => c.defenders.map(d => [d.name, d.line, d.power, d.hpPct, d.alive, d.heroes.join(',')].join('/')).sort()) })).sort((a, b) => a.name < b.name ? -1 : 1);
+  return JSON.stringify(sides); };
+
+(async () => {
+  const HEROES = Object.keys(require(path.join(root, 'server', 'sim.js')).HERO_BASE).slice(0, HEROES_OWNED);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-sky1525-'));
+  const out = { };
+  try {
+    /* ---- 1. the world: two real accounts per side of the first match, the rest cloned ---- */
+    const F0 = fixture(path.join(tmp, 'build')); fs.mkdirSync(F0.dir);
+    await F0.start('');
+    const dev = await F0.req('POST', '/api/register', { name: 'skyDev25', pass: 'password1' });
+    await F0.stop(); await F0.start(dev.profile.id);
+    const real = [];
+    for (let i = 0; i < 2; i++) { const u = await F0.req('POST', '/api/register', { name: 'skyReal25' + i, pass: 'password1' }); assert.ok(u.token, JSON.stringify(u));
+      const g = await F0.req('POST', '/api/admin/led-grant', { userId: u.profile.id, unlock: HEROES, heroKeys: HEROES, heroXp: 300000, px: 900000 }, dev.token); assert.equal(g.ok, true, JSON.stringify(g));
+      const gu = await F0.req('POST', '/api/guild/create', { name: 'Sky Real ' + i }, u.token); assert.ok(gu.guild && gu.guild.id, JSON.stringify(gu));
+      real.push({ id: u.profile.id, token: u.token, gid: gu.guild.id }); }
+    const st0 = await F0.req('GET', '/api/guild-war/status', null, real[0].token), now = Date.now();
+    let opening = st0.tournament.registrationOpensAt; if (now >= st0.tournament.registrationLocksAt) opening = st0.tournament.nextRegistrationOpensAt || opening + 14 * 86400000;
+    assert.equal((await F0.req('POST', '/api/guild-war/debug-warp', { offsetMs: Math.max(now, opening + 60000) - Date.now() }, dev.token)).state, 'registration');
+    for (const r of real) assert.equal((await F0.req('POST', '/api/guild-war/place', { lane: 0 }, r.token)).ok, true);
+    await sleep(600); await F0.stop();
+    { const db = JSON.parse(fs.readFileSync(F0.db, 'utf8')), proto = db.users[real[0].id], t = db.tournaments.current;
+      const gids = real.map(r => r.gid);
+      for (let g = 2; g < GUILDS; g++) { const id = 'skyg' + g; db.guilds[id] = Object.assign(JSON.parse(JSON.stringify(db.guilds[real[0].gid])), { id, name: 'Sky G' + g, leader: null, members: [] }); gids.push(id); }
+      let k = 0;
+      for (const gid of gids) { const g = db.guilds[gid];
+        while (g.members.length < MEMBERS) { const id = 'skyc' + (k++), u = JSON.parse(JSON.stringify(proto)); u.id = id; u.name = 'Sc' + k; u.login = 'sc' + k; delete u.gid; delete u.email;
+          u.guildId = gid; u.skyLane = (k * 7) % 5; if (k % 13 === 0) delete u.skyLane;   // a few never pick a tower: no-shows
+          db.users[id] = u; db.byName[u.name.toLowerCase()] = id; g.members.push(id); if (!g.leader) g.leader = id; } }
+      t.entrants = gids.map((gid, i) => ({ guildId: gid, registeredAt: 1000 + i }));
+      fs.writeFileSync(F0.db, JSON.stringify(db)); }
+    ok(true, 'world built: ' + GUILDS + ' guilds x ' + MEMBERS + ' members, ' + HEROES_OWNED + ' heroes each (' + Math.round(fs.statSync(F0.db).size / 1048576) + ' MB)');
+
+    /* ---- 2. the same world, OFF and ON ---- */
+    for (const mode of ['OFF', 'ON']) {
+      const env = mode === 'OFF' ? { SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' } : {};
+      const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
+      await F.start(dev.profile.id); const R = out[mode] = {};
+      const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
+      const T = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament;
+      const mon = await stallDuring(F, async () => { await warp(T.registrationLocksAt + 60000);
+        await waitFor('the Monday lock', async () => (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.state === 'bracket', 600000); });
+      R.monday = mon.max;
+      const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
+      await sleep(3000);   // the bracket's own save settles
+      const lock = await stallDuring(F, async () => { await warp(first.schedule.lockAt + 60000);
+        await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
+      R.lock = lock.max;
+      await sleep(4000);   // the lock's own save (a scan in steps) finishes
+      const s1 = await F.req('GET', '/api/dev/save-stats', null, dev.token); R.skyLock = s1.speed && s1.speed.skyLock;
+      const m0 = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
+      R.board = boardKey(m0);
+      R.planningOrLive = m0.state;
+      /* marches: the two real members of match 1 take turns; each reply waits for its save */
+      const j0 = s1.store.bytes.journal; let landed = 0, replyMax = 0;
+      const marchStall = await stallDuring(F, async () => {
+        for (let i = 0; i < MARCHES; i++) { const who = real[i % 2], t0 = Date.now();
+          const a = await F.req('POST', '/api/guild-war/assault', { fromLane: 0, requestId: 'sky25-' + mode + '-' + i }, who.token);
+          replyMax = Math.max(replyMax, Date.now() - t0); if (a && a.ok) landed++; await sleep(150); } });
+      await sleep(1500);
+      const s2 = await F.req('GET', '/api/dev/save-stats', null, dev.token);
+      R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
+      R.deep = s2.store.deep || null; R.view = s2.speed && s2.speed.skyfall;
+      R.pieceMissed = s2.store.pieceMissed | 0;
+      const before = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
+      await sleep(800); await F.stop(); await F.start(dev.profile.id);
+      const after = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
+      R.reloadSame = JSON.stringify(before) === JSON.stringify(after);
+      R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
+      await F.stop();
+      console.log('MEASURED ' + mode + ': ' + JSON.stringify({ mondayStallMs: R.monday, lockStallMs: R.lock, marchesLanded: R.landed, journalBytesPerMarch: R.journalPerMarch,
+        marchReplyMaxMs: R.marchReplyMax, stallDuringMarchesMs: R.marchStall, skyLock: R.skyLock, deep: R.deep, view: R.view && R.view.view, layout: R.layout, pieceMissed: R.pieceMissed }));
+    }
+    const A = out.OFF, B = out.ON;
+    ok(A.planningOrLive === 'live' && B.planningOrLive === 'live', 'both runs reached the live round');
+    ok(A.board === B.board, 'the boards after the 18:00 lock are the same OFF and ON (every tower\'s lines, power, health, heroes, the no-shows)');
+    ok(B.lock < 1000 && B.lock < A.lock, '18:00 lock: longest game-thread stall ' + A.lock + ' ms OFF -> ' + B.lock + ' ms ON');
+    ok(B.monday < 1000 && B.monday <= A.monday, 'Monday lock: longest stall ' + A.monday + ' ms OFF -> ' + B.monday + ' ms ON');
+    ok(A.landed === MARCHES && B.landed === MARCHES, 'every march landed in both runs (' + A.landed + ' / ' + B.landed + ')');
+    ok(B.journalPerMarch * 10 < A.journalPerMarch, 'save log per march: ' + A.journalPerMarch + ' bytes OFF -> ' + B.journalPerMarch + ' bytes ON');
+    ok(B.deep && B.deep.missed === 0 && B.pieceMissed === 0, 'ON: no change was missed by a shortcut (deep audit missed ' + (B.deep && B.deep.missed) + ')');
+    ok(A.layout === 'journal-v2' && B.layout === 'journal-v3', 'the world file says journal-v2 OFF and journal-v3 ON (' + A.layout + ' / ' + B.layout + ')');
+    ok(A.reloadSame && B.reloadSame, 'the war reloads exactly after a restart, OFF and ON');
+    console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
+  } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
+})().catch(e => { console.error('FAIL', e && e.stack || e); process.exitCode = 1; });

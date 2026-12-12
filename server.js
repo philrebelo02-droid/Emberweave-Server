@@ -157,7 +157,30 @@ function pgSave(){ if(PG_BOOT_PENDING) return;   // v327: never UPSERT the pre-r
     .finally(()=>{ _pgWriting=false; if(_pgDirty){ _pgDirty=false; pgSave(); } }); }
 /* v1037 PER-PLAYER STORAGE (server/world-store.js). DB_STORE=split: the world file is a manifest + 512 player shard files and a
    save writes only the shards whose players changed; without it the one-file world is read and written exactly as before. */
+/* v1525 SKYFALL SAVED NODE BY NODE (Skyfall load test 11 Dec 2026, 16 guilds x 65 members, live round: preparing saves was 31.6% of the game
+   thread - pieceLines 28%, its compare (store-diff J) 11.4% - because DB.tournaments, every member's line snapshots twice over (the
+   entrants and the towers), is ONE shared piece: every save that did not name its pieces stringified it twice and hashed it, ~0.4 s, and
+   wrote all of DB.tournaments.current into the save log). It is now a DEEP piece (server/store-diff.js DEEP PIECES): compared down to
+   each match / side / tower / defender / entrant line, each fight and log row; a match whose version, fight count, log length, receipts and
+   state are what they were last save is not walked at all, and a line snapshot that is the same object is not stringified (they are
+   never changed in place). One march writes the rows it changed - the two lines, the tower, the fight, the receipt - not the war.
+   The audit walk (every scan, and sweep slice 0, ~every 30 s) takes no shortcut; a change it finds where a shortcut looked is written and
+   counted (save-stats store.deep.missed / store.pieceMissed). Journal lines with a deep patch are journal-v3: v1524 and older refuse such a
+   world - ROLLBACK = SKY_DEEP_SAVE=0 or DB_STORE_JOURNAL=0, restart once on this build, then deploy the older one. SKY_DEEP_SAVE=0 = off. */
+const SKY_DEEP_SAVE=process.env.SKY_DEEP_SAVE!=='0';
+const SKY_DEEP_SPEC=(()=>{ const M=['v','current','matches','*'], S=M.concat(['sides','*']), C=S.concat(['citadels','*']), E=['v','current','entrants','*'];
+  const rec=[['v'],['v','current'],['v','history'],['v','current','rewards'],['v','current','entrants'],E,E.concat(['lines']),E.concat(['lines','*']),
+    ['v','current','matches'],M,M.concat(['sides']),S,S.concat(['citadels']),C,C.concat(['defenders']),C.concat(['defenders','*']),S.concat(['unplaced']),
+    M.concat(['fights']),M.concat(['eventLog']),M.concat(['receipts']),M.concat(['assaults'])];
+  /* a match is not walked while these are unchanged (every change to a match bumps its version - the rest is a second guard) */
+  const mStamp=m=>[m.version|0,m.state,m.fightN|0,Array.isArray(m.fights)?m.fights.length:-1,Array.isArray(m.eventLog)?m.eventLog.length:-1,
+    m.receipts?Object.keys(m.receipts).length:0,m.fightsExpiredAt||0,m.lastFightAt||0,m.winnerGuildId||'',m.lockedAt||0,m.seasonEndedAt||0].join('|');
+  const stamp=(pa,v)=>{ if(pa.length===4&&pa[2]==='matches'&&pa[1]==='current') return mStamp(v);
+    if(pa.length===3&&pa[2]==='entrants'){ const t=DB&&DB.tournaments&&DB.tournaments.current; return (t&&t.entrants===v)?'e'+(t.version|0)+'|'+v.length:null; }
+    return null; };
+  return { rec, stamp, frozen:['lineSnapshot','heroes'] }; })();
 const _store=require('./server/world-store.js').create(DB_FILE,{split:process.env.DB_STORE==='split',verify:process.env.DB_STORE_VERIFY==='1',flagged:process.env.DB_STORE_PIECE_COMPARE==='1'?[]:undefined,pieces:process.env.DB_STORE_PIECES!=='0',journal:process.env.DB_STORE_PIECES!=='0'&&process.env.DB_STORE_JOURNAL!=='0', scan:process.env.DB_STORE_SCAN!=='0',   /* v1516: a save that names no players is a whole-world scan in small steps that writes only what changed (DB_STORE_SCAN=0 = the full save of v1515) */
+  deep:SKY_DEEP_SAVE?{tournaments:SKY_DEEP_SPEC}:undefined,   /* v1525 (below): the Skyfall tournament saved node by node - SKY_DEEP_SAVE=0 = one piece compared whole (v1524) */
   io:(process.env.DB_STORE==='split'&&process.env.DB_STORE_IO!=='sync')?'worker':'sync', onFailure:e=>console.error('world save failed: '+e.message+' - every save not yet on disk is answered as failed; the next save rewrites the world')});   /* v1128: the save file work on the store io worker (DB_STORE_IO=sync = on this thread, as v1127) */   /* v1127: the shared world in per-system pieces (DB_STORE_PIECES=0 = the v1037 split-v1 layout, for a rollback) */
 const _safety=require('./server/world-safety.js');   // v1183: world-load guard, durable writes, pinned backup, push guard
 const STORE_SWEEP_MS=Math.max(1000,+process.env.DB_STORE_SWEEP_MS||30000);   // partial saves: a full save at least this often
@@ -4142,7 +4165,30 @@ function warLiveLines(uid, fresh){
   WAR_LINES_CACHE.set(k,{t:now,v,boost});
   return v;
 }
-function warSideView(m,gid,full,meId){ const s=m.sides[gid]; if(!s) return null;
+/* v1525 SKYFALL VIEW CACHE (Skyfall load test 11 Dec 2026: building the match view was 6.5% of the game thread - every status poll and every
+   march reply rebuilt both sides' towers (650 defenders a match) and the whole fight list (warDefIndex + every row) - and sending it 15.6%).
+   Once a match is past planning both are pure functions of the match: a side is reused while the match's version (and the guild banner) is
+   unchanged, the fight rows are kept per match and viewing guild and only NEW fights are added. The viewer's own rows are copied with
+   you:true. Same objects, same fields in the same order as before - only not rebuilt. Account deletion (which renames rows) clears it.
+   SKY_VIEW_CACHE=0 = rebuilt on every call (v1524). save-stats speed.skyfall.view: hits / builds. */
+const SKY_VIEW_CACHE=process.env.SKY_VIEW_CACHE!=='0';
+const _skyViewCache=new Map(); let _skyViewEpoch=0;
+const SKY_SAVE_STATS={ view:{ on:SKY_VIEW_CACHE, sideHit:0, sideBuild:0, logHit:0, logAdd:0, logBuild:0, entries:0 } };
+function _skyViewGet(k){ const e=_skyViewCache.get(k); return e&&e.epoch===_skyViewEpoch?e:null; }
+function _skyViewPut(k,e){ e.epoch=_skyViewEpoch; if(_skyViewCache.size>256&&!_skyViewCache.has(k)) _skyViewCache.clear(); _skyViewCache.set(k,e); SKY_SAVE_STATS.view.entries=_skyViewCache.size; }
+function warSideView(m,gid,full,meId){
+  if(!SKY_VIEW_CACHE||!m||m.state==='planning'||!m.sides||!m.sides[gid]) return warSideViewBuild(m,gid,full,meId);
+  const banner=(((DB.guilds||{})[gid]||{}).banner)||null, k='s|'+m.id+'|'+gid;
+  let e=_skyViewGet(k);
+  if(!e||e.m!==m||e.version!==m.version||e.banner!==banner){ e={ m, version:m.version, banner, v:warSideViewBuild(m,gid,full,undefined) }; _skyViewPut(k,e); SKY_SAVE_STATS.view.sideBuild++; }
+  else SKY_SAVE_STATS.view.sideHit++;
+  const base=e.v; if(meId==null) return Object.assign({},base);
+  const me=String(meId); let citadels=base.citadels;
+  base.citadels.forEach((c,ci)=>{ if(!c.defenders.some(d=>String(d.memberId)===me)) return;
+    if(citadels===base.citadels) citadels=base.citadels.slice();
+    citadels[ci]=Object.assign({},c,{defenders:c.defenders.map(d=>String(d.memberId)===me?Object.assign({},d,{you:true}):d)}); });
+  return Object.assign({},base,{citadels}); }
+function warSideViewBuild(m,gid,full,meId){ const s=m.sides[gid]; if(!s) return null;
   /* v803c - live only while the round is in PLANNING. After the lock `lineSnapshot` is what
      fights, and a board still re-reading the player would be showing a line that is not in the
      battle. Live until the lock, frozen after it - the boundary the war itself uses. */
@@ -4285,7 +4331,7 @@ function _anonWalk(o,tid,oldName,depth){ if(!o||typeof o!=='object'||depth>14) r
     if(hasId&&typeof v==='string'&&v===oldName&&/name|who|from|by|target|opp/i.test(k)&&!/guild/i.test(k)) o[k]=DELETED_NAME;
     else if(v&&typeof v==='object') _anonWalk(v,tid,oldName,depth+1); } }
 function deleteAccountData(u){
-  if(!u||!u.id) return false; const tid=u.id, oldName=String(u.name||''), now=Date.now();
+  if(!u||!u.id) return false; if(typeof _skyViewEpoch!=='undefined') _skyViewEpoch++;   /* v1525: cached Skyfall rows may carry this player's name */ const tid=u.id, oldName=String(u.name||''), now=Date.now();
   _cityBuiltAt=0;   /* v1127: the map's castle rows are rebuilt on the next view request - a deleted account's castle (name) leaves the map at once, not up to WORLD_CITIES_REFRESH_MS later (the whole-map list that read DB.users live is gone) */
   { const gg=u.guildId&&(DB.guilds||{})[u.guildId];   // v1012 (moved from /api/admin/delete)
     if(gg){ warPoolForget(gg.id); gg.members=(gg.members||[]).filter(x=>x!==tid);
@@ -4413,10 +4459,19 @@ function warDefIndex(m){ const ix=new Map();
 function warDefName(d){ return d?(d.name||nameOfUser(d.memberId)):'?'; }
 /* The board's log, in the SIMULATOR's shape field for field (the client was built on it): side 'A' is the viewer's guild. */
 function warFightLogView(m,meGid,meId){ const F=(m&&m.fights)||[]; if(!F.length) return [];
+  if(!SKY_VIEW_CACHE) return warFightLogBuild(m,meGid,meId,F,0);
+  const k='l|'+m.id+'|'+meGid; let e=_skyViewGet(k);
+  if(!e||e.m!==m||e.F!==F||e.rows.length>F.length){ e={ m, F, rows:warFightLogBuild(m,meGid,null,F,0) }; _skyViewPut(k,e); SKY_SAVE_STATS.view.logBuild++; }
+  else if(e.rows.length<F.length){ for(const r of warFightLogBuild(m,meGid,null,F,e.rows.length)) e.rows.push(r); SKY_SAVE_STATS.view.logAdd++; }
+  else SKY_SAVE_STATS.view.logHit++;
+  if(meId==null) return e.rows.slice();
+  const me=String(meId);
+  return e.rows.map((o,i)=>{ const f=F[i]; return (String(f.am)===me||(!f.captured&&String(f.dm)===me))?Object.assign({},o,{you:true}):o; }); }
+function warFightLogBuild(m,meGid,meId,F,from){
   const ix=warDefIndex(m), gids=Object.keys(m.sides||{});
   const team=d=>((d&&d.lineSnapshot)||[]).slice(0,5).map(h=>({k:h.key,l:h.level|0,s:h.stars|0}));
   const mine=id=>meId!=null&&String(id)===String(meId);
-  return F.map(f=>{ const dg=gids.find(g=>g!==f.ag), A=ix.get(f.ag+'|'+f.am+'|'+(f.al|0)), D=f.captured?null:ix.get(dg+'|'+f.dm+'|'+(f.dl|0));
+  return (from?F.slice(from):F).map(f=>{ const dg=gids.find(g=>g!==f.ag), A=ix.get(f.ag+'|'+f.am+'|'+(f.al|0)), D=f.captured?null:ix.get(dg+'|'+f.dm+'|'+(f.dl|0));
     const lane=f.lane|0, o={ n:f.n, t:f.t, real:true, side:(f.ag===meGid)?'A':'B', lane, laneName:(WAR_LANES[lane]||{}).name||('Lane '+(lane+1)),
       a:warDefName(A), aPower:warDefPower(A), you:mine(f.am)||(!f.captured&&mine(f.dm)) };
     if(f.captured){ o.captured=true; return o; }
