@@ -465,6 +465,11 @@ function _holdReply(batch, failMsg){ const c=_reqCtx.getStore(); if(!c) return;
    batch not yet on disk as failed - the open one too - and undoes them newest first: no acknowledged action ever depended on a
    change that was lost. The store then rewrites the whole world on its next save. */
 const SAVE_MAX_INFLIGHT=Math.max(1,Math.min(16,+process.env.DB_STORE_INFLIGHT||1));   // bench 12 Oct: 1 beat 2 (worst stall 360 vs 521 ms) - the open batch coalesces while the disk works
+/* v1526c SAVE_NAMED_BYPASS (see server/world-store.js NAMED SAVES PASS AN OPEN SCAN): while a whole-world scan is with the io worker, a batch
+   whose every change named its players is cut anyway - one more save in flight, for named batches only (no sweep slice rides on it) - so its
+   replies wait for their own line, not for the scan. SAVE_NAMED_BYPASS=0 = such a batch waits for the scan (v1526b). */
+const SAVE_NAMED_BYPASS=process.env.SAVE_NAMED_BYPASS!=='0';
+let _namedInFlight=0;
 let _inflight=[], _savesInFlight=0;   // batches whose save is with the io worker, oldest first; world saves (batch or debounced) not yet on disk - check-backlog appends do not count (v1128 fix: a batch waiting on an append was never woken)
 function _kickBatch(){ if(_batchOpen&&!_batchScheduled){ _batchScheduled=true; setImmediate(_runBatch); } }
 let _saveFailEpoch=0;   // v1522: bumped whenever a failed save undid changes - a pipelined arrival planned across it is not committed (arrivalWork)
@@ -483,7 +488,8 @@ let _saveFailInject=0, _saveFailFull=false;   // v1522 tests only (/api/dev/arri
 function _runBatchAsync(b, all){
   const t0=Date.now(); let p; b.cutAt=t0; b.full=!!all; b.plan=_store.planKind||null; b.prevInFlight=_inflight.length;   // v1524 (reply-wait profile): a scan / full save in steps open now holds this save
   if(all){ p=_store.writeAsync(DB,null); _pendingFull=false; }
-  else { for(const id of _pendingIds) b.ids.add(id); const sl=_takeSlice(); p=_store.writeAsync(DB,b.ids,sl?null:_piecesArg({all:b.piecesAll,set:b.pieces}),sl); _sliceDone(sl); }
+  else { for(const id of _pendingIds) b.ids.add(id); const sl=b.bypass?null:_takeSlice(); p=_store.writeAsync(DB,b.ids,sl?null:_piecesArg({all:b.piecesAll,set:b.pieces}),sl); _sliceDone(sl);
+    if(b.bypass){ _namedInFlight++; GROUP_SAVE_STATS.namedPastScan=(GROUP_SAVE_STATS.namedPastScan|0)+1; p.finally(()=>{ _namedInFlight--; }).catch(()=>{}); } }
   if(_saveFailInject>0&&(!all||_saveFailFull)){ _saveFailInject--; p=p.then(()=>{ throw Object.assign(Error('injected save failure (test)'),{code:'EIO'}); }); }
   _pendingIds.clear(); _pendingCore=false; _clearPieces();
   const ms=Date.now()-t0; _lastSaveMs=ms; _lastSaveEnd=Date.now(); b.t0=t0; _inflight.push(b); _savesInFlight++;
@@ -500,7 +506,7 @@ function _runBatch(){
   _batchScheduled=false;
   const b=_batchOpen; if(!b) return;
   const async=_store.split&&_store.ioAsync;
-  if(async&&_savesInFlight>=SAVE_MAX_INFLIGHT) return;   // v1128: a save is with the io worker - this batch keeps collecting; that save's end runs it
+  if(async&&_savesInFlight>=SAVE_MAX_INFLIGHT){ if(!(SAVE_NAMED_BYPASS&&!b.all&&!_pendingFull&&_namedInFlight<SAVE_MAX_INFLIGHT&&_store.namedCanPass)) return; b.bypass=true; }   // v1128: a save is with the io worker - this batch keeps collecting; that save's end runs it (v1526c: a named batch passes an open scan)
   _batchOpen=null;
   if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // this save covers any debounced change too
   if(async) return _runBatchAsync(b, b.all||_pendingFull);

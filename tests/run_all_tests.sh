@@ -921,6 +921,10 @@ note "test_skyfall_lock_speed_1525.js (v1525: a 16 x 65 Skyfall run OFF (v1524) 
 node tests/test_skyfall_lock_speed_1525.js || FAILED=1
 note "test_listen_backlog_1526.js (v1526c: the accept queue is LISTEN_BACKLOG 4096 (capped by somaxconn), not 511 - 900 new connections while the game thread is busy wait for no 1 s handshake resend; LISTEN_BACKLOG=0 off)"
 node tests/test_listen_backlog_1526.js || FAILED=1
+note "test_named_past_scan_1526.js (v1526c: a save naming its players lands in under 1 s while a whole-world scan is held open 20 s; on disk before the scan commits; the world read back equals memory; SAVE_NAMED_BYPASS=0 off)"
+node tests/test_named_past_scan_1526.js || FAILED=1
+note "test_named_past_scan_http_1526.js (v1526c: through the server - a named route replies in under 1 s while a 20 s scan is open; SAVE_NAMED_BYPASS=0 waits)"
+node tests/test_named_past_scan_http_1526.js || FAILED=1
 note "test_skyfall_lane_carry_1525.js (v1525: a tower picked before sign-up is refused; a pick carried on the member from an earlier tournament, or made in the sign-up window, stands at the 18:00 lock through two restarts; ON = OFF)"
 node tests/test_skyfall_lane_carry_1525.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1

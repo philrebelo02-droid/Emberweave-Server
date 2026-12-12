@@ -202,9 +202,18 @@ function createEngine(o) {
   }
 
   /* one save: the players / receipts / pieces / core it changed. The line is built and hashed here (off the main thread). */
-  function record(units, receipts, pieces, core) {
+  function record(units, receipts, pieces, core, during) {
     if (!st.ready || st.broken || !st.cur) { const e = Error('world store: the journal is not open (a full save must come first)'); e.code = 'EJOURNAL'; throw e; }
-    if (st.scan) { const e = Error('world store: a scan is open - nothing may be appended before it commits'); e.code = 'EJOURNAL'; throw e; }
+    if (st.scan && !during) { const e = Error('world store: a scan is open - nothing may be appended before it commits'); e.code = 'EJOURNAL'; throw e; }
+    /* v1526c (SAVE_NAMED_BYPASS, server/world-store.js): a save that named its players, while a scan is open. The scan's lines of the same
+       players and receipts, and the scan's patches of the same pieces (during.pre, from the main thread), leave the scan and are written in
+       a line just BEFORE this one: each player's / piece's patches stay in the order they were made (the scan's, then this save's - its
+       signatures already include the scan's), and the scan's commit carries nothing older than this line. */
+    if (st.scan && during) { const ids = new Set(units.map(u => u[0])), rks = new Set((receipts || []).map(r => r[0])), sc = st.scan;
+      const preU = sc.units.filter(l => ids.has(l[0])), preR = sc.receipts.filter(r => rks.has(r[0])), preP = during.pre || [];
+      if (preU.length) sc.units = sc.units.filter(l => !ids.has(l[0])); if (preR.length) sc.receipts = sc.receipts.filter(r => !rks.has(r[0]));
+      stats.duringScan = (stats.duringScan | 0) + 1;
+      if (preU.length || preR.length || preP.length) { stats.duringScanPre = (stats.duringScanPre | 0) + 1; appendLine(preU, preR, preP, null); } }
     units = unitLines(units);
     if (!units.length && !(receipts && receipts.length) && !(pieces && pieces.length) && (core === null || core === undefined)) { stats.emptySkipped++; return 0; }   // v1516: nothing changed - no line, no fsync
     return appendLine(units, receipts, pieces, core);

@@ -74,7 +74,7 @@ function runOp(op, ctx, created) {
 function runJournal(op, ctx) {
   if (op.j === 'init') { ctx.engine = require('./store-journal.js').createEngine(Object.assign({}, op.cfg, { shardOf: id => require('./store-journal.js').shardOfN(id, op.cfg.shards) })); ctx.engine.init(op.m); if (ctx.onEngine) ctx.onEngine(ctx.engine); return; }
   if (!ctx.engine) { const e = Error('world store: journal engine not started'); e.code = 'EJOURNAL'; throw e; }
-  if (op.j === 'rec') ctx.engine.record(op.units, op.receipts, op.pieces, op.core);
+  if (op.j === 'rec') ctx.engine.record(op.units, op.receipts, op.pieces, op.core, op.during ? { pre: op.pre || [] } : null);   // v1526c: during = a named save past an open scan
   else if (op.j === 'full') ctx.engine.full(op.shards, op.pieces, op.core, op.sweep);
   else if (op.j === 'spart') ctx.engine.scanPart(op.units, op.receipts);   // v1516: a whole-world scan, in parts (server/store-journal.js)
   else if (op.j === 'scommit') ctx.engine.scanCommit(op.pieces, op.core);

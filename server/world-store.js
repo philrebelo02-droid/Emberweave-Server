@@ -163,6 +163,16 @@ function create(file, opts) {
      dirty players one sweep slice writes (the rest wait for the next slice); DB_STORE_SEED=0 - no background signatures after boot. */
   const FIELD_SAMPLE = Math.max(0, process.env.DB_STORE_FIELD_SAMPLE === undefined ? 32 : +process.env.DB_STORE_FIELD_SAMPLE || 0);   // v1524 (fieldSample)
   const PLAN_TARGET_MS = Math.max(0, +(process.env.DB_STORE_PLAN_TARGET_MS == null ? 3000 : process.env.DB_STORE_PLAN_TARGET_MS) || 0), STEP_MAX_MS = Math.max(5, +process.env.DB_STORE_STEP_MAX_MS || 150);   // v1526 (see the plan tick)
+  /* v1526c NAMED SAVES PASS AN OPEN SCAN (load copy 12 Dec, QF and SF opens: replies held ~15 s with the game thread idle - every save that
+     named its players waited in st.waiting while a whole-world scan was open, and the server cut no new batch while the scan was in flight).
+     A save that names its players (no sweep slice) now goes to the io worker at once, once the scan's receipt walk is done (a named save
+     during the walk would walk the receipts again). The scan's commit must not land an older state over it: the io worker moves the scan's
+     lines of the same players and receipts into a line written just BEFORE the named one, and this thread moves the scan's patches of the
+     pieces the named save also writes there too - every patch still applies on top of the one before it, in journal order. A full save in
+     steps (after a failure / a layout change) still holds every save. SAVE_NAMED_BYPASS=0 = held as v1526b. save-stats store.namedDuringScan. */
+  const NAMED_BYPASS = process.env.SAVE_NAMED_BYPASS !== '0';
+  /* tests only: DB_STORE_SCAN_HOLD_MS keeps a scan open that long after its players (and its first shared piece) are cut - a slow scan */
+  const SCAN_HOLD_MS = Math.max(0, +process.env.DB_STORE_SCAN_HOLD_MS || 0);
   const SPLIT_ENDS = process.env.DB_STORE_SPLIT_ENDS !== '0';   // v1526b: a scan's receipt walk and its shared pieces in turn-sized steps too (see scanStep)
   const SCAN = opts.scan === true, STEP_MS = Math.max(5, +process.env.DB_STORE_STEP_MS || 40), SWEEP_BUDGET_MS = Math.max(5, +process.env.DB_STORE_SWEEP_BUDGET_MS || 25), SEED = process.env.DB_STORE_SEED !== '0';   // v1128: the journal layout (the server turns it on; DB_STORE_JOURNAL=0 = the v1127 pieces layout)
   const configured = () => JOURNAL ? 'journal' : (st.pieces ? 'pieces' : 'split-v1');
@@ -567,7 +577,8 @@ function create(file, opts) {
     }
     else if (plan.pos >= plan.ids.length && (!n || !over())) {   // v1526b: the pieces, a budget at a time (a step that cut players goes on only if it has time left)
       const P = plan.pk || (plan.pk = { list: [...coreParts(db, coreIdem).keys], i: 0, pieces: [] }), tp = Date.now();
-      while (P.i < P.list.length) { const k = P.list[P.i++]; const pl = pieceLines(db, coreIdem, null, null, true, { keys: [k], last: false }); for (const x of pl.pieces) P.pieces.push(x); if (over()) break; }
+      while (P.i < P.list.length) { if (SCAN_HOLD_MS && P.i >= 1 && Date.now() - plan.t0 < SCAN_HOLD_MS) { plan.held = true; S.scanHeld = { pieces: P.pieces.map(p => p[0]), players: plan.ids.length }; break; } plan.held = false;
+        const k = P.list[P.i++]; const pl = pieceLines(db, coreIdem, null, null, true, { keys: [k], last: false }); for (const x of pl.pieces) P.pieces.push(x); if (over()) break; }
       if (P.i >= P.list.length) {
         for (const [id] of st.light) if (!own(users, id)) st.light.delete(id);
         const seen = new Set(P.list), rest = [...coreParts(db, coreIdem).keys].filter(k => !seen.has(k));   // pieces that came since the list was taken
@@ -644,7 +655,7 @@ function create(file, opts) {
       if (lastEnd) { const w = t0 - lastEnd; waitAvg = waitAvg ? waitAvg * 0.5 + w * 0.5 : w; }
       plan.step(budget(t0)); const ms = Date.now() - t0; work += ms; steps++; if (ms > maxStep) maxStep = ms; lastEnd = Date.now();
       if (plan.done) { const PS = st.stats.planSteps || (st.stats.planSteps = {}); PS[plan.kind] = { steps, workMs: work, wallMs: Date.now() - plan.t0, maxStepMs: maxStep, waitAvgMs: Math.round(waitAvg), players: plan.ids ? plan.ids.length : 0 }; }
-      else setImmediate(tick); };
+      else if (plan.held) setTimeout(tick, 20); else setImmediate(tick); };
     tick();
     return p;
   }
@@ -693,11 +704,23 @@ function create(file, opts) {
   }
   /* v1516: saves asked for while a plan (a scan / a full save in steps) is open wait here and are prepared, in order, the moment its
      last part is with the io worker - they see the world as it is then (newer, never older), and their promise is their own commit */
+  function namedCanPass() { const pl = st.plan; return NAMED_BYPASS && !!pl && pl.kind === 'scan' && !pl.first && !st.rwalk && !st.rscan && st.layout === 'journal' && !st.broken && !st.forceFull; }
+  function namedDuringScan(db, userIds, dirtyPieces) {
+    const plan = st.plan, t0 = Date.now(); let j; try { j = prepareJournal(db, userIds, dirtyPieces, null); } catch (e) { return Promise.reject(e); }
+    const N = st.stats.namedDuringScan || (st.stats.namedDuringScan = { n: 0, piecesMoved: 0, maxMs: 0 }); N.n++;
+    const P = plan.pk;
+    for (const op of j.ops) { if (op.j !== 'rec') continue; op.during = true; op.pre = [];
+      if (P && P.pieces.length && op.pieces && op.pieces.length) { const ks = new Set(op.pieces.map(p => p[0])), keep = [];
+        for (const x of P.pieces) (ks.has(x[0]) ? op.pre : keep).push(x); P.pieces = keep; N.piecesMoved += op.pre.length; } }
+    const ms = Date.now() - t0; if (ms > N.maxMs) N.maxMs = ms;
+    return io().submit(j.ops, j.lazy).catch(e => { st.broken = true; throw e; });
+  }
   function runWaiting() { if (st.plan) return; const w = st.waiting; st.waiting = []; for (const f of w) f(); }
   /* v1128: a save whose files the io worker writes - resolves once its manifest is renamed into place, rejects if it did not commit
      (and every save submitted after it before the failure was seen fails too). With DB_STORE_IO=sync it is the synchronous save. */
   function writeAsync(db, userIds, dirtyPieces, slice) {
     if (JOURNAL) {
+      if (st.plan && userIds && typeof userIds === 'object' && !(slice && slice.of > 0) && namedCanPass()) return namedDuringScan(db, userIds, dirtyPieces);
       if (st.plan) { const w0 = Date.now(), PW = st.stats.planWaits || (st.stats.planWaits = { n: 0, ms: 0, maxMs: 0 }); PW.n++;   // v1524: saves held while a scan / full save in steps is open (save-stats)
         return new Promise((res, rej) => st.waiting.push(() => { const w = Date.now() - w0; PW.ms += w; if (w > PW.maxMs) PW.maxMs = w; writeAsync(db, userIds, dirtyPieces, slice).then(res, rej); })); }
       if (!userIds && scannable()) return scanAsync(db);   // v1516: a save that names no players: a scan in steps (not a full save)
@@ -752,6 +775,7 @@ function create(file, opts) {
     // v1516: a receipt of this player was pruned - the next save writes its receipts (not the player). Not the journal: a touch.
     touchReceipts(id) { if (!(st.split && typeof id === 'string' && id)) return; if (JOURNAL) st.rdirty.add(id); else st.dirty.add(id); },
     get planOpen() { return !!st.plan; },
+    get namedCanPass() { return namedCanPass(); },   // v1526c: a save naming its players would go to the io worker now, past the open scan
     /* v1516: the next save is a FULL save (a new base), whatever it names. A scan writes a request receipt once, when it is new (as every
        partial save does) - a change made INSIDE existing receipts (the boot's small-receipts migration) or a world replaced wholesale
        (a restore) needs the full save: server.js calls this at boot when the boot changed the world (_bootDirty). */
