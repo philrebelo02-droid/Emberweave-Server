@@ -895,6 +895,8 @@ note "test_deep_piece_1525.js (v1525: the Skyfall tournament saved node by node 
 node tests/test_deep_piece_1525.js || FAILED=1
 note "test_skyfall_lock_speed_1525.js (v1525: a 16 x 65 Skyfall run OFF (v1524) and ON from the same world - the Monday and 18:00 locks never stall the game thread 1 s, same boards, save bytes per march, reload exact; SKY_LOCK_SLICE=0 / SKY_DEEP_SAVE=0 / SKY_VIEW_CACHE=0 off)"
 node tests/test_skyfall_lock_speed_1525.js || FAILED=1
+note "test_skyfall_lane_carry_1525.js (v1525: a tower picked before sign-up is refused; a pick carried on the member from an earlier tournament, or made in the sign-up window, stands at the 18:00 lock through two restarts; ON = OFF)"
+node tests/test_skyfall_lane_carry_1525.js || FAILED=1
 node tests/test_city_plunder_math.js || FAILED=1
 node tests/test_city_plunder_http.js || FAILED=1
 node tests/test_quest_dot_count_1509.js || FAILED=1
