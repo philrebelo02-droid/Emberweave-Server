@@ -172,8 +172,11 @@ async function campaignPair(S, p, node, rid) {
     await sleep(200); await quiet(B.stat);
     const f1 = await B.stat(), fch = changedShards(fm0, manifest(S.db)), two = [...new Set([WS.shardOf(B.p1.id), WS.shardOf(B.p2.id)])].sort((x, y) => x - y);
     ok([gc, gr, ga, gch, wl].every(x => x.status === 200), '(f) guild create/request/approve/chat and a Skyfall line change answered (' + [gc, gr, ga, gch, wl].map(x => x.status).join('/') + ')');
-    ok(f1.full === f0.full && f1.partial > f0.partial && JSON.stringify(fch) === JSON.stringify(two),
-      '(f) they made ' + (f1.partial - f0.partial) + ' partial and ' + (f1.full - f0.full) + ' full saves; only the two players\' shards changed (' + fch.join(',') + ')');
+    /* v1526: the Skyfall week's creation (guild-war/status above) saves the tournaments piece only, no longer a full save - the admin's
+       presence (each save-stats poll by quiet()) now reaches disk with the presence sweep inside this window: its shard is allowed too */
+    const allowedSh = new Set([...two, WS.shardOf(B.adminId)]);
+    ok(f1.full === f0.full && f1.partial > f0.partial && two.every(x => fch.includes(x)) && fch.every(x => allowedSh.has(x)),
+      '(f) they made ' + (f1.partial - f0.partial) + ' partial and ' + (f1.full - f0.full) + ' full saves; only the two players\' shards changed (' + fch.join(',') + '; the two ' + two.join(',') + ', the admin ' + WS.shardOf(B.adminId) + ')');
     ok(f1.undeclared === 0, '(f) verifier: no other player changed (' + JSON.stringify(f1.undeclaredIds) + ')');
     await S.kill();
     const w2 = WS.readWorld(S.db), gid = gc.body.guild && gc.body.guild.id;

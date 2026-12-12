@@ -51,7 +51,7 @@ function partA() {
     const gs = src.indexOf('const SPIKE_GEMS ='), ge = src.indexOf("/* A player's diamond history", gs);
     let clock = 1_800_000_000_000; class TD extends Date { static now() { return clock; } }
     const sDB = { reports: [], feedback: [] }; let cid = 0;
-    const sctx = vm.createContext({ DB: sDB, worldPlanningDB: () => sDB, Date: TD, process: { env: {} }, console: { log() {} }, uid: () => 'c' + (++cid), writeDB() {}, nyDayKey: t => new Date(t || clock).toISOString().slice(0, 10) });
+    const sctx = vm.createContext({ DB: sDB, worldPlanningDB: () => sDB, Date: TD, process: { env: {} }, console: { log() {} }, uid: () => 'c' + (++cid), writeDB() {}, SAVE_ROUTES_NAMED: true, nyDayKey: t => new Date(t || clock).toISOString().slice(0, 10) });
     vm.runInContext(src.slice(gs, ge), sctx);
     const su = { id: 'spk', name: 'Spk', led: { gold: 0 } };
     for (let i = 0; i < 300; i++) { sctx.resourceGain(su, 'gold', 20000, 'quest'); clock += 150; }   // 6,000,000 gold in 45 s; the window is 5,000,000
