@@ -105,10 +105,15 @@ const FIELD=[[11,90.2],[11,79.8],[11,74],[11,85.5],[10.2,83.5],[11,82.8],[11,88]
   const png='data:image/png;base64,'+Buffer.from([0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A,0,0,0,13,0x49,0x48,0x44,0x52,0,0,0,1,0,0,0,1,8,2,0,0,0]).toString('base64');
   r=await call('/api/guild/banner',{banner:{shape:5,emblem:6,color:4,ox:6,oy:4,img:png}},L.token); await delay(300);
   ok(r.status===200&&ban().img&&!('ox' in ban())&&!('oy' in ban()),'a picture banner has no emblem, so no move is stored',Object.assign({},ban(),{img:!!ban().img}));
-  r=await call('/api/guild/banner',{banner:{shape:5,emblem:6,color:4,ox:-4,oy:2}},L.token); await delay(300);
-  r=await call('/api/world/cities',null,L.token);
-  const cityRows=JSON.stringify(r.data).match(/"guildBanner":\{[^}]*\}/g)||[];
-  ok(r.status===200&&cityRows.some(x=>/"shape":5,"emblem":6,"color":4,"ox":-4,"oy":2/.test(x)),'the World Map castle row carries the move',cityRows.slice(0,3));
+  /* the World Map castle row (built from the guild's stored banner) and the row fingerprint that rebuilds rows when a banner changes:
+     the server's own functions, lifted out of server.js (the row only reaches /api/world/cities for castles in view; the screen test
+     shows a moved guild's castle labels drawing the move end to end) */
+  { const grab=name=>{ const a=srv.indexOf('function '+name+'('); assert(a>=0,name); let d=0,k=srv.indexOf('{',a); for(;k<srv.length;k++){ if(srv[k]==='{') d++; else if(srv[k]==='}'&&--d===0) break; } return srv.slice(a,k+1); };
+    const f=new Function('crypto','_gbImgV',grab('wmGuildBannerImgV')+'\n'+grab('wmGuildBannerRow')+'\n'+grab('_cityGuildFp')+'\nreturn {wmGuildBannerRow,_cityGuildFp};')(require('crypto'),new Map());
+    const row=f.wmGuildBannerRow({id:'g',banner:{shape:5,emblem:6,color:4,img:null,ox:-4,oy:2}}), row0=f.wmGuildBannerRow({id:'g',banner:{shape:5,emblem:6,color:4,img:null}});
+    ok(JSON.stringify(row)==='{"shape":5,"emblem":6,"color":4,"ox":-4,"oy":2}'&&JSON.stringify(row0)==='{"shape":5,"emblem":6,"color":4}','the World Map castle row carries a move, and nothing when centred',{row,row0});
+    const fp=b=>f._cityGuildFp({id:'g',banner:b},0);
+    ok(fp({shape:5,emblem:6,color:4})!==fp({shape:5,emblem:6,color:4,oy:2})&&fp({shape:5,emblem:6,color:4,ox:2})!==fp({shape:5,emblem:6,color:4,oy:2}),'moving the emblem changes the castle-row fingerprint, so every castle of that guild is rebuilt'); }
   console.log('\nPASS '+pass+' checks');
 }catch(e){ console.error(e&&e.stack||e); process.exitCode=1; }
 finally{ await stop(); try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(_){} } })();
