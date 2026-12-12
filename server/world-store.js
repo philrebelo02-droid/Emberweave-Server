@@ -163,6 +163,7 @@ function create(file, opts) {
      dirty players one sweep slice writes (the rest wait for the next slice); DB_STORE_SEED=0 - no background signatures after boot. */
   const FIELD_SAMPLE = Math.max(0, process.env.DB_STORE_FIELD_SAMPLE === undefined ? 32 : +process.env.DB_STORE_FIELD_SAMPLE || 0);   // v1524 (fieldSample)
   const PLAN_TARGET_MS = Math.max(0, +(process.env.DB_STORE_PLAN_TARGET_MS == null ? 3000 : process.env.DB_STORE_PLAN_TARGET_MS) || 0), STEP_MAX_MS = Math.max(5, +process.env.DB_STORE_STEP_MAX_MS || 150);   // v1526 (see the plan tick)
+  const SPLIT_ENDS = process.env.DB_STORE_SPLIT_ENDS !== '0';   // v1526b: a scan's receipt walk and its shared pieces in turn-sized steps too (see scanStep)
   const SCAN = opts.scan === true, STEP_MS = Math.max(5, +process.env.DB_STORE_STEP_MS || 40), SWEEP_BUDGET_MS = Math.max(5, +process.env.DB_STORE_SWEEP_BUDGET_MS || 25), SEED = process.env.DB_STORE_SEED !== '0';   // v1128: the journal layout (the server turns it on; DB_STORE_JOURNAL=0 = the v1127 pieces layout)
   const configured = () => JOURNAL ? 'journal' : (st.pieces ? 'pieces' : 'split-v1');
   /* v1128: opts.io = 'worker' (the file work of every save on the store io worker thread) or 'sync' (default: on this thread) */
@@ -347,13 +348,27 @@ function create(file, opts) {
     }
     return { by, coreIdem };
   }
+  /* v1526b: the receipt walk a scan did in steps (scanStep), checked against the world as it is now: a receipt gone since is dropped,
+     an owner that left (or joined) moves its receipts to (or from) the shared ones, values are read now */
+  function walkResult(db, W) {
+    const users = db.users || {}, idem = db.idem || {}, by = new Map(), coreIdem = {};
+    for (const [o, ks] of W.by) { const live = ks.filter(k => own(idem, k)); if (!live.length) continue; if (own(users, o)) by.set(o, live); else for (const k of live) coreIdem[k] = idem[k]; }
+    for (const k of Object.keys(W.core)) { if (!own(idem, k)) continue; const o = ownerOf(k); if (o !== null && own(users, o)) { const a = by.get(o); if (a) a.push(k); else by.set(o, [k]); } else coreIdem[k] = idem[k]; }
+    return { by, coreIdem };
+  }
   // v1134: the receipts of the players in `cand` without walking the whole table (see RECEIPT INDEX); null = walk it (receiptsOf)
   function receiptsIndexed(db, cand, slice) {
     const users = db.users || {}, idem = db.idem || {}, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     if (st.rscan || db.idem !== st.idemRef || (slice && slice.of > 0 && slice.slice === 0)) {
-      const all = receiptsOf(db, null), by = new Map(); st.rcore = new Set(Object.keys(all.coreIdem)); st.idemRef = db.idem; st.rscan = false; st.rnew = new Map();
+      const W = st.rwalk; st.rwalk = null;
+      const all = (W && W.done && W.idem === db.idem) ? walkResult(db, W) : receiptsOf(db, null), noted = W ? st.rnew : null, rc0 = W ? st.rcore : null, by = new Map();
+      st.rcore = new Set(Object.keys(all.coreIdem)); st.idemRef = db.idem; st.rscan = !!(W && W.overflow); st.rnew = new Map();
+      if (rc0) for (const k of rc0) if (own(idem, k) && !st.rcore.has(k)) { const o = ownerOf(k); if (o === null || !own(users, o)) { st.rcore.add(k); all.coreIdem[k] = idem[k]; } }   // v1526b: shared receipts noted while the walk was in steps
       for (const [o, ks] of all.by) { if (cand.has(o)) { by.set(o, ks); continue; } const had = st.rk.get(o), nw = ks.filter(k => !(had && had.has(k)));   // a receipt nobody noted waits for its player's next save
         if (nw.length) st.rnew.set(o, new Set(nw)); }
+      if (noted) for (const [o, set] of noted) {   // v1526b: receipts noted while the walk was in steps (made after its key list was taken)
+        if (cand.has(o) && own(users, o)) { const ks = by.get(o) || []; for (const k of set) if (own(idem, k) && !ks.includes(k)) ks.push(k); if (ks.length) by.set(o, ks); continue; }
+        let s = st.rnew.get(o); if (!s) st.rnew.set(o, s = new Set()); for (const k of set) s.add(k); }
       const r = { by, coreIdem: all.coreIdem };
       st.stats.receiptScans = (st.stats.receiptScans | 0) + 1; return r; }
     for (const [o, set] of st.rnew) if (!own(users, o)) { for (const k of set) st.rcore.add(k); st.rnew.delete(o); }   // an owner that is no player: a shared receipt
@@ -419,11 +434,13 @@ function create(file, opts) {
     for (const id of ids) { if (m.size >= 4096) { st.pdirty.add('dungeonProgress'); return; } m.add(id); }
   }
   /* the shared pieces of a partial save (v1127 / v1134 rules - unchanged in v1516); all = every piece compared (scans) */
-  function pieceLines(db, coreIdem, dirtyPieces, slice, all) {
+  function pieceLines(db, coreIdem, dirtyPieces, slice, all, part) {   // v1526b part = { keys, last }: a scan's pieces in steps - only these keys; the gone pieces and the core on the last part
     const S = st.stats, cp = coreParts(db, coreIdem), pieces = [], declaredP = dirtyPieces ? new Set(dirtyPieces) : null;
     const written = k => st.plast.has(k);
     let considered;
-    if (all) { considered = new Set(cp.keys); st.pdirty.clear(); st.psub.clear(); }
+    if (all && part) { considered = new Set(); for (const k of part.keys) if (cp.keys.has(k)) { considered.add(k); st.pdirty.delete(k); st.psub.delete(k); }
+      if (part.last) { for (const k of [...st.pdirty]) if (!cp.keys.has(k)) st.pdirty.delete(k); for (const k of [...st.psub.keys()]) if (!cp.keys.has(k)) st.psub.delete(k); } }
+    else if (all) { considered = new Set(cp.keys); st.pdirty.clear(); st.psub.clear(); }
     else {
       const look = lookAt(cp.keys, declaredP, written, true); considered = look.out;
       for (const [k, keys] of look.subs) {   // v1134: an object piece marked by key: a patch of those keys only (tokens on a sign-in, watch on an attack)
@@ -458,6 +475,7 @@ function create(file, opts) {
       const prev = st.psig.get(k), r = DIFF.diff({ v: cp.val(k) }, prev);
       st.plast.set(k, v); st.psig.set(k, r.sig); st.pflag.delete(k); if (r.patch === null) continue;
       pieces.push([k, r.patch, !prev]); }
+    if (part && !part.last) return { pieces, core: null, cp, considered };
     for (const k of [...st.plast.keys()]) if (!cp.keys.has(k)) { pieces.push([k, null, true]); st.plast.delete(k); st.psig.delete(k); }
     const coreStr = JSON.stringify(cp.inline), core = coreStr !== st.jcore ? coreStr : null; if (core !== null) st.jcore = coreStr;
     return { pieces, core, cp, considered };
@@ -516,18 +534,47 @@ function create(file, opts) {
   function scanStep(db, plan, budget) {
     const t0 = Date.now(), S = st.stats, users = db.users || {}, ops = [];
     let early = null;
+    const over = () => budget && Date.now() - t0 >= budget, SS = S.scanSplit || (S.scanSplit = { walkSteps: 0, pieceSteps: 0, walkMaxMs: 0, pieceMaxMs: 0 });
     if (plan.first) { if (!st.jinitSent) ops.push({ mk: dir }); const init = jinitOp(); if (init) ops.push(init); S.scans = (S.scans | 0) + 1;
-      const pre = new Set(st.rdirty); st.rdirty.clear(); early = receiptLines(db, pre, null).receipts; }   // the whole receipt walk first (st.rscan): later steps take each player's receipts from the index
+      const pre = new Set(st.rdirty); st.rdirty.clear(); plan.first = false;
+      if (!SPLIT_ENDS) early = receiptLines(db, pre, null).receipts;   // the whole receipt walk first (st.rscan): later steps take each player's receipts from the index
+      else { plan.pre = pre; st.rnew = new Map(); st.rwalk = plan.walk = { keys: Object.keys(db.idem || {}), i: 0, by: new Map(), core: Object.create(null), idem: db.idem, done: false, overflow: false }; } }
+    /* v1526b SCAN ENDS IN STEPS (DB_STORE_SPLIT_ENDS=0 = off, v1526): the receipt walk (every request receipt of the world) and the
+       last step (every shared piece + the tournaments, then the core) were one step each whatever the budget. The walk now goes a
+       budget of receipt keys at a time (its key list taken at the scan's start; receipts noted after it are kept, see receiptsIndexed),
+       then the players, then the pieces a budget at a time (each piece's line cut when its turn comes; the gone pieces and the core with
+       the last). Every part still goes in the one scan line (scommit): nothing of it is on disk before the whole scan is. */
+    if (plan.walk && !plan.walk.done) { const W = plan.walk, idem = db.idem || {}, tw = Date.now();
+      if (W.idem !== db.idem) { W.keys = Object.keys(idem); W.i = 0; W.by = new Map(); W.core = Object.create(null); W.idem = db.idem; }   // the table was replaced: walk the new one
+      while (W.i < W.keys.length) { const k = W.keys[W.i++]; if (!own(idem, k)) continue; const o = ownerOf(k);
+        if (o !== null && own(users, o)) { const a = W.by.get(o); if (a) a.push(k); else W.by.set(o, [k]); } else W.core[k] = 1;
+        if ((W.i & 255) === 0 && over()) break; }
+      SS.walkSteps++; const wm = Date.now() - tw; if (wm > SS.walkMaxMs) SS.walkMaxMs = wm;
+      if (W.i < W.keys.length) { stepTime(Date.now() - t0); return ops; }
+      W.done = true; if (st.rwalk !== W) st.rscan = true;   // something else walked meanwhile: walk again (receiptsOf)
+      early = receiptLines(db, plan.pre, null).receipts; plan.pre = null;
+      if (over()) { if (early.length) ops.push({ j: 'spart', units: [], receipts: early }); S.receiptsWritten += early.length; stepTime(Date.now() - t0); return ops; } }
     const units = [], covered = new Set(); let n = 0;
     while (plan.pos < plan.ids.length) { const id = plan.ids[plan.pos++]; st.dirty.delete(id); unitOf(users, id, false, units, covered); n++; if (budget && Date.now() - t0 >= budget) break; }
     const { receipts, coreIdem } = receiptLines(db, covered, null); if (early) for (const r of early) receipts.push(r);
-    plan.first = false; S.scanPlayers = (S.scanPlayers | 0) + n;
+    S.scanPlayers = (S.scanPlayers | 0) + n;
     if (units.length || receipts.length) ops.push({ j: 'spart', units, receipts });
-    if (plan.pos >= plan.ids.length) {   // the last step: every shared piece and the core, then the one line
+    if (plan.pos >= plan.ids.length && !SPLIT_ENDS) {   // the last step: every shared piece and the core, then the one line
       for (const [id] of st.light) if (!own(users, id) || covered.has(id)) st.light.delete(id);
       const pl = pieceLines(db, coreIdem, null, null, true);
       ops.push({ j: 'scommit', pieces: pl.pieces, core: pl.core }); plan.done = true;
       S.dirtyNow = st.dirty.size; S.piecesWritten += pl.pieces.length; S.lastPieces = pl.pieces.map(p => p[0]);
+    }
+    else if (plan.pos >= plan.ids.length && (!n || !over())) {   // v1526b: the pieces, a budget at a time (a step that cut players goes on only if it has time left)
+      const P = plan.pk || (plan.pk = { list: [...coreParts(db, coreIdem).keys], i: 0, pieces: [] }), tp = Date.now();
+      while (P.i < P.list.length) { const k = P.list[P.i++]; const pl = pieceLines(db, coreIdem, null, null, true, { keys: [k], last: false }); for (const x of pl.pieces) P.pieces.push(x); if (over()) break; }
+      if (P.i >= P.list.length) {
+        for (const [id] of st.light) if (!own(users, id)) st.light.delete(id);
+        const seen = new Set(P.list), rest = [...coreParts(db, coreIdem).keys].filter(k => !seen.has(k));   // pieces that came since the list was taken
+        const pl = pieceLines(db, coreIdem, null, null, true, { keys: rest, last: true }); for (const x of pl.pieces) P.pieces.push(x);
+        ops.push({ j: 'scommit', pieces: P.pieces, core: pl.core }); plan.done = true;
+        S.dirtyNow = st.dirty.size; S.piecesWritten += P.pieces.length; S.lastPieces = P.pieces.map(p => p[0]); }
+      SS.pieceSteps++; const pm = Date.now() - tp; if (pm > SS.pieceMaxMs) SS.pieceMaxMs = pm;
     }
     S.receiptsWritten += receipts.length;
     stepTime(Date.now() - t0);
@@ -714,7 +761,7 @@ function create(file, opts) {
       let m = st.psub.get(k); if (!m) { m = new Set(); st.psub.set(k, m); } if (m.size < 4096) m.add(typeof sub === 'string' ? sub : null); else st.pdirty.add(k); },
     get flagged() { return [...FLAGGED]; },
     noteReceipt(k) { if (!st.split || typeof k !== 'string' || !k) return; const o = ownerOf(k);   // v1134: a request receipt was written (RECEIPT INDEX)
-      if (o === null) { st.rcore.add(k); return; } let s = st.rnew.get(o); if (!s) { s = new Set(); st.rnew.set(o, s); } if (s.size < 10000) s.add(k); else st.rscan = true; },   // v1128: a change no save declared (presence, a pruned receipt) - the next sweep writes it
+      if (o === null) { st.rcore.add(k); return; } let s = st.rnew.get(o); if (!s) { s = new Set(); st.rnew.set(o, s); } if (s.size < 10000) s.add(k); else { st.rscan = true; if (st.rwalk) st.rwalk.overflow = true; } },   // v1128: a change no save declared (presence, a pruned receipt) - the next sweep writes it
     get dirtyCount() { return st.dirty.size + st.light.size + st.rdirty.size; },
     get planKind() { return st.plan ? st.plan.kind : null; },   // v1524
     get broken() { return st.broken; }, get ioAsync() { return io().async; }, get ioPending() { return io().pending; },
