@@ -49,6 +49,8 @@ async function stallDuring(f, fn) {
   try { await fn(); } finally { stop = true; await pinger; }
   return { max, n };
 }
+/* v1526c: the kernel's accept-queue overflows (Linux, /proc/net/netstat TcpExt ListenOverflows) - a dropped handshake is resent after 1+2+4+8 s */
+function listenOverflows() { try { const L = fs.readFileSync('/proc/net/netstat', 'utf8').split('\n').filter(l => l.startsWith('TcpExt:')); const k = L[0].split(/\s+/), v = L[1].split(/\s+/); return +v[k.indexOf('ListenOverflows')]; } catch (_) { return null; } }
 async function waitFor(what, fn, ms) { for (const t0 = Date.now(); Date.now() - t0 < ms;) { const v = await fn(); if (v) return v; await sleep(300); } throw Error('timed out waiting for ' + what); }
 const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({ name: s.name, missed: [s.missedMembers, s.missedLines],
   towers: s.citadels.map(c => c.defenders.map(d => [d.name, d.line, d.power, d.hpPct, d.alive, d.heroes.join(',')].join('/')).sort()) })).sort((a, b) => a.name < b.name ? -1 : 1);
@@ -120,7 +122,16 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
           for (let i = 0; i < 6; i++) { const t0 = Date.now(); await F.req('GET', '/api/guild-war/status', null, real[i % 2].token); views.push(Date.now() - t0); } });
         await sleep(1500); const s1 = await sv(), fc = {};
         for (const k of Object.keys(s1.fullCallers || {})) { const d = (s1.fullCallers[k] | 0) - (((s0.fullCallers || {})[k]) | 0); if (d) fc[k] = d; }
-        return { stallMs: st.max, rounds, viewMs: views, openPassMs: (((s1.speed || {}).skyLock || {}).maxSyncMs | 0) > (((s0.speed || {}).skyLock || {}).maxSyncMs | 0) ? (((s1.speed || {}).skyLock || {}).maxSyncMs | 0) : 'at most ' + (((s0.speed || {}).skyLock || {}).maxSyncMs | 0), scans: (((((s1.store || {}).plans || {}).scan || {}).n) | 0) - n0, wholeSaves: fc }; };
+        /* v1526c (load agent, 12 Dec: 16 s stalls ~6-8 s after QF and SF planning opened, not CPU - replies waiting on disk writes): what the
+           round-open save writes and how long the disk took - journal bytes, the tournament piece's patch, io jobs, checkpoints */
+        const io0 = (s0.store || {}).io || {}, io1 = (s1.store || {}).io || {}, j0 = io0.journal || {}, j1 = io1.journal || {}, d0 = (s0.store || {}).deep || {}, d1 = (s1.store || {}).deep || {};
+        const disk = { journalBytes: ((((s1.store || {}).bytes || {}).journal) | 0) - ((((s0.store || {}).bytes || {}).journal) | 0), deepBytes: (d1.bytes | 0) - (d0.bytes | 0), deepSaves: (d1.saves | 0) - (d0.saves | 0), deepLast: d1.last, deepWhole: (d1.whole | 0) - (d0.whole | 0),
+          ioJobs: (io1.jobs | 0) - (io0.jobs | 0), ioMaxMs: io1.maxMs, ioLastMs: io1.lastMs, appendBytes: (j1.appendBytes | 0) - (j0.appendBytes | 0), checkpoints: (j1.checkpoints | 0) - (j0.checkpoints | 0), ckptWall: j1.ckptWall || null,
+          syncMs: j1.lineMs && j0.lineMs ? Math.round(j1.lineMs.sync - j0.lineMs.sync) : null, writeMs: j1.lineMs && j0.lineMs ? Math.round(j1.lineMs.write - j0.lineMs.write) : null, jobMax: j1.jobMax || null, pieceBytes: null };
+        try { const d = F.db + '.d', ls = fs.readdirSync(d); disk.pieceBytes = Math.max(0, ...ls.filter(x => /^p-tournaments-/.test(x)).map(x => fs.statSync(path.join(d, x)).size));
+          disk.journalFileBytes = Math.max(0, ...ls.filter(x => /^j-\d+\.log$/.test(x)).map(x => fs.statSync(path.join(d, x)).size)); } catch (_) {}
+        console.log('  .. QF open disk: ' + JSON.stringify(disk));
+        return { disk, stallMs: st.max, rounds, viewMs: views, openPassMs: (((s1.speed || {}).skyLock || {}).maxSyncMs | 0) > (((s0.speed || {}).skyLock || {}).maxSyncMs | 0) ? (((s1.speed || {}).skyLock || {}).maxSyncMs | 0) : 'at most ' + (((s0.speed || {}).skyLock || {}).maxSyncMs | 0), scans: (((((s1.store || {}).plans || {}).scan || {}).n) | 0) - n0, wholeSaves: fc }; };
       const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split', DB_STORE_TRACE_FULL: '1' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
@@ -133,7 +144,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.monday = mon.max; step(mode + ': Monday lock done, longest stall ' + mon.max + ' ms');
       const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
       await sleep(3000);   // the bracket's own save settles
-      { const tw = Date.now(), b0 = F.busy | 0, w = await warp(first.schedule.lockAt - 2000); R.lockWarp = { ms: Date.now() - tw, busyRetries: (F.busy | 0) - b0, state: w && w.state, error: w && w.error, lateMs: w && w.now ? w.now - first.schedule.lockAt : null };
+      { const ov0 = listenOverflows(), tw = Date.now(), b0 = F.busy | 0, w = await warp(first.schedule.lockAt - 2000); R.lockWarp = { ms: Date.now() - tw, busyRetries: (F.busy | 0) - b0, state: w && w.state, error: w && w.error, lateMs: w && w.now ? w.now - first.schedule.lockAt : null, listenOverflows: ov0 == null ? null : listenOverflows() - ov0 };
         console.log('  .. ' + mode + ' 18:00 warp: ' + JSON.stringify(R.lockWarp)); }
       const lock = await stallDuring(F, async () => {
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
