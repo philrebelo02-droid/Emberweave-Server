@@ -4,7 +4,8 @@
 // 40 ms step waited a whole turn of a crowded event loop. Now each step grows to finish the scan within DB_STORE_PLAN_TARGET_MS (3 s).
 // The store in worker mode (no server), 30,000 players, the event loop kept busy 600 ms a turn (the live run's turn), the target 1.5 s here - child processes:
 //  (a) the scan is done much sooner than with fixed 40 ms steps (DB_STORE_PLAN_TARGET_MS=0 = v1525)
-//  (b) a save asked for during the scan waits that much less
+//  (b) a save asked for during the scan waits that much less (SAVE_NAMED_BYPASS=0 here: this measures the scan's steps, not the v1526c
+//      bypass - test_named_past_scan_1526 covers that)
 //  (c) no step is long (at most DB_STORE_STEP_MAX_MS + one player)
 //  (d) a quiet loop keeps 40 ms steps
 //  (e) the same world on disk either way
@@ -38,7 +39,7 @@ if (process.argv[2] === 'child') {
   })().catch(e => { console.error(e); process.exit(1); });
 } else {
   const run = (busy, target) => { const r = cp.spawnSync(process.execPath, [__filename, 'child'], { encoding: 'utf8', timeout: 400000,
-    env: Object.assign({}, process.env, { PLS_BUSY: String(busy), DB_STORE_PLAN_TARGET_MS: String(target) }) });
+    env: Object.assign({}, process.env, { PLS_BUSY: String(busy), DB_STORE_PLAN_TARGET_MS: String(target), SAVE_NAMED_BYPASS: '0' }) });
     if (r.status !== 0) throw Error('child failed: ' + (r.stderr || '').slice(-800)); return JSON.parse(r.stdout.trim().split('\n').pop()); };
   try {
     const old = run(600, 0), now = run(600, 1500), quiet = run(0, 1500);

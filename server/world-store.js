@@ -577,7 +577,7 @@ function create(file, opts) {
     }
     else if (plan.pos >= plan.ids.length && (!n || !over())) {   // v1526b: the pieces, a budget at a time (a step that cut players goes on only if it has time left)
       const P = plan.pk || (plan.pk = { list: [...coreParts(db, coreIdem).keys], i: 0, pieces: [] }), tp = Date.now();
-      while (P.i < P.list.length) { if (SCAN_HOLD_MS && P.i >= 1 && Date.now() - plan.t0 < SCAN_HOLD_MS) { plan.held = true; S.scanHeld = { pieces: P.pieces.map(p => p[0]), players: plan.ids.length }; break; } plan.held = false;
+      while (P.i < P.list.length) { if (SCAN_HOLD_MS && (P.pieces.length || P.i >= P.list.length - 1) && Date.now() - plan.t0 < SCAN_HOLD_MS) { plan.held = true; S.scanHeld = { n: S.scans | 0, pieces: P.pieces.map(p => p[0]), players: plan.ids.length }; break; } if (plan.held) { plan.held = false; S.scanHeld = null; }
         const k = P.list[P.i++]; const pl = pieceLines(db, coreIdem, null, null, true, { keys: [k], last: false }); for (const x of pl.pieces) P.pieces.push(x); if (over()) break; }
       if (P.i >= P.list.length) {
         for (const [id] of st.light) if (!own(users, id)) st.light.delete(id);
@@ -704,7 +704,9 @@ function create(file, opts) {
   }
   /* v1516: saves asked for while a plan (a scan / a full save in steps) is open wait here and are prepared, in order, the moment its
      last part is with the io worker - they see the world as it is then (newer, never older), and their promise is their own commit */
-  function namedCanPass() { const pl = st.plan; return NAMED_BYPASS && !!pl && pl.kind === 'scan' && !pl.first && !st.rwalk && !st.rscan && st.layout === 'journal' && !st.broken && !st.forceFull; }
+  function namedCanPass() { return !namedWhy(); }
+  function namedWhy() { const pl = st.plan; return !NAMED_BYPASS ? 'off' : !pl ? 'noPlan' : pl.kind !== 'scan' ? 'kind:' + pl.kind : pl.first ? 'first' : st.rwalk ? 'walk' : st.rscan ? 'rscan'
+      : st.layout !== 'journal' ? 'layout:' + st.layout : st.broken ? 'broken' : st.forceFull ? 'forceFull' : ''; }   // '' = a named save may pass (save-stats namedHeld)
   function namedDuringScan(db, userIds, dirtyPieces) {
     const plan = st.plan, t0 = Date.now(); let j; try { j = prepareJournal(db, userIds, dirtyPieces, null); } catch (e) { return Promise.reject(e); }
     const N = st.stats.namedDuringScan || (st.stats.namedDuringScan = { n: 0, piecesMoved: 0, maxMs: 0 }); N.n++;
@@ -775,7 +777,7 @@ function create(file, opts) {
     // v1516: a receipt of this player was pruned - the next save writes its receipts (not the player). Not the journal: a touch.
     touchReceipts(id) { if (!(st.split && typeof id === 'string' && id)) return; if (JOURNAL) st.rdirty.add(id); else st.dirty.add(id); },
     get planOpen() { return !!st.plan; },
-    get namedCanPass() { return namedCanPass(); },   // v1526c: a save naming its players would go to the io worker now, past the open scan
+    get namedCanPass() { return namedCanPass(); }, get namedWhy() { return namedWhy(); },   // v1526c: a save naming its players would go to the io worker now, past the open scan
     /* v1516: the next save is a FULL save (a new base), whatever it names. A scan writes a request receipt once, when it is new (as every
        partial save does) - a change made INSIDE existing receipts (the boot's small-receipts migration) or a world replaced wholesale
        (a restore) needs the full save: server.js calls this at boot when the boot changed the world (_bootDirty). */
