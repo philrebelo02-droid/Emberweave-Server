@@ -14,14 +14,17 @@ const root = path.join(__dirname, '..');
 const GUILDS = +(process.env.SKY_TEST_GUILDS || 16), MEMBERS = +(process.env.SKY_TEST_MEMBERS || 65), HEROES_OWNED = 25, MARCHES = 12;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok   ' + m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const T0 = Date.now(), step = m => console.log('  .. ' + ((Date.now() - T0) / 1000).toFixed(1) + ' s  ' + m);
+const LIVE = new Set(), T0 = Date.now(), step = m => console.log('  .. ' + ((Date.now() - T0) / 1000).toFixed(1) + ' s  ' + m);
 setTimeout(() => { console.log('FAIL watchdog: still running after 40 min (the last step above is where it stood)'); process.exit(1); }, 40 * 60000).unref();
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const n = s.address().port; await new Promise(r => s.close(r)); return n; }
 
 function fixture(dir, extraEnv) {
   const f = { dir, db: path.join(dir, 'db.json'), child: null, base: null, log: '' };
-  f.req = async (method, route, data, token) => { const r = await fetch(f.base + route, { method, headers: { ...(token ? { 'x-token': token } : {}), ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined }); return r.json(); };
-  f.start = async (adminId, env) => { const n = await freePort(); f.base = 'http://127.0.0.1:' + n;
+  f.req = async (method, route, data, token) => { for (let i = 0; ; i++) {   // a busy answer (503) is asked again, as the client does (same body, same requestId)
+    const r = await fetch(f.base + route, { method, headers: { ...(token ? { 'x-token': token } : {}), ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined });
+    const j = await r.json().catch(() => ({ error: 'no JSON (' + r.status + ')' })); if (r.status !== 503 || i >= 300) { if (r.status >= 500) console.log('  .. ' + method + ' ' + route + ' -> ' + r.status + ' ' + JSON.stringify(j).slice(0, 200)); return j; }
+    f.busy = (f.busy | 0) + 1; await sleep(Math.min(2000, (j && j.retryAfterMs) || 500)); } };
+  f.start = async (adminId, env) => { LIVE.add(f); const n = await freePort(); f.base = 'http://127.0.0.1:' + n;
     f.child = spawn(process.execPath, ['--max-old-space-size=6144', 'server.js'], { cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PORT: String(n), DB_FILE: f.db, ADMIN_IDS: adminId || '', NODE_ENV: 'test',
       REG_PER_MIN: '1000', REG_ACCOUNTS_PER_IP: '1000', DATABASE_URL: '', ...(extraEnv || {}), ...(env || {}) } });
     f.child.stderr.on('data', d => { f.log = (f.log + d).slice(-4000); });
@@ -46,7 +49,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
 
 (async () => {
   const HEROES = Object.keys(require(path.join(root, 'server', 'sim.js')).HERO_BASE).slice(0, HEROES_OWNED);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-sky1525-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-sky1525-')), live = [];
   const out = { };
   try {
     /* ---- 1. the world: two real accounts per side of the first match, the rest cloned ---- */
@@ -83,7 +86,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
-      const T = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament;
+      const S0 = await F.req('GET', '/api/guild-war/status', null, real[0].token), T = S0.tournament; if (!T) throw Error('status without a tournament: ' + JSON.stringify(S0).slice(0, 300));
       const mon = await stallDuring(F, async () => { await warp(T.registrationLocksAt + 60000);
         await waitFor('the Monday lock', async () => (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.state === 'bracket', 600000); });
       R.monday = mon.max; step(mode + ': Monday lock done, longest stall ' + mon.max + ' ms');
@@ -128,5 +131,5 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
     ok(A.layout === 'journal-v2' && B.layout === 'journal-v3', 'the world file says journal-v2 OFF and journal-v3 ON (' + A.layout + ' / ' + B.layout + ')');
     ok(A.reloadSame && B.reloadSame, 'the war reloads exactly after a restart, OFF and ON');
     console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
-  } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
+  } finally { for (const f of LIVE) { try { await f.stop(); } catch (_) {} } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
 })().catch(e => { console.error('FAIL', e && e.stack || e); process.exitCode = 1; });
