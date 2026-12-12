@@ -133,7 +133,8 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.monday = mon.max; step(mode + ': Monday lock done, longest stall ' + mon.max + ' ms');
       const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
       await sleep(3000);   // the bracket's own save settles
-      await warp(first.schedule.lockAt - 2000);
+      { const tw = Date.now(), b0 = F.busy | 0, w = await warp(first.schedule.lockAt - 2000); R.lockWarp = { ms: Date.now() - tw, busyRetries: (F.busy | 0) - b0, state: w && w.state, error: w && w.error, lateMs: w && w.now ? w.now - first.schedule.lockAt : null };
+        console.log('  .. ' + mode + ' 18:00 warp: ' + JSON.stringify(R.lockWarp)); }
       const lock = await stallDuring(F, async () => {
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
       R.lock = lock.max; step(mode + ': 18:00 lock done, longest stall ' + lock.max + ' ms');
