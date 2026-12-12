@@ -15326,7 +15326,14 @@ function _shedNow(req,p){ const sp=SHED_STATS.p; if(!(sp>0)||SHED_EXEMPT.test(p)
   const get=req.method==='GET'||req.method==='HEAD', q=get?sp:Math.max(0,sp*2-1);   // actions only in the upper half of the band
   if(!(q>0)||Math.random()>=q) return false;
   SHED_STATS.shed++; if(get) SHED_STATS.shedGet++; else SHED_STATS.shedPost++; return true; }
-const server=http.createServer((req,res)=>{
+/* v1526 DEAD CALLS FREED FAST (2,000-player run, 11 Dec: the load tool gives up at 30 s, yet the server held ~90 s 'waits' - sockets whose
+   request headers were never finished, ended only by Node's 60 s headersTimeout, checked every 30 s). headers within 20 s, the whole
+   request (headers + body, not the reply) within 60 s, checked every 5 s: a dead call frees its socket in ~25 s, not ~90. A held reply
+   (a save wait) is not affected. HTTP_TIMEOUTS=0 = Node's defaults (v1525); HTTP_HEADERS_TIMEOUT_MS / HTTP_REQUEST_TIMEOUT_MS / HTTP_CHECK_MS. */
+const HTTP_TIMEOUTS=process.env.HTTP_TIMEOUTS!=='0';
+const HTTP_OPTS=(()=>{ if(!HTTP_TIMEOUTS) return {}; const h=Math.max(1000,+process.env.HTTP_HEADERS_TIMEOUT_MS||20000), r=Math.max(h,+process.env.HTTP_REQUEST_TIMEOUT_MS||60000);
+  return { headersTimeout:h, requestTimeout:r, connectionsCheckingInterval:Math.max(100,+process.env.HTTP_CHECK_MS||5000) }; })();
+const server=http.createServer(HTTP_OPTS,(req,res)=>{
   // AUDIT (26 Aug, medium): baseline security headers on every response. CSP is limited to
   // frame-ancestors — the single-file game needs inline scripts, so a script-src policy would
   // require a full nonce refactor (deferred with the Phase-1 items).

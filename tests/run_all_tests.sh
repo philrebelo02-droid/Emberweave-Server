@@ -401,6 +401,14 @@ note "test_login_limit_1526.js (v1526: only failed sign-ins count toward the 15-
 node tests/test_login_limit_1526.js || FAILED=1
 note "test_store_plan_steps_1526.js (v1526: a whole-world scan on a busy event loop sizes its steps to the turn - done much sooner, saves behind it wait less, no long step, quiet = small steps, same world; DB_STORE_PLAN_TARGET_MS=0 control)"
 node tests/test_store_plan_steps_1526.js || FAILED=1
+note "test_http_timeouts_1526.js (v1526: a call that never finishes its headers is closed within the headers timeout; HTTP_TIMEOUTS=0 = Node defaults)"
+node tests/test_http_timeouts_1526.js || FAILED=1
+note "test_skyfall_season_rewards_1488.js (season rewards queue + pay; v1526 the queue saves the named skyfallSeason piece)"
+node tests/test_skyfall_season_rewards_1488.js || FAILED=1
+note "test_skyfall_season_rewards_http_1488.js (season rewards over HTTP)"
+node tests/test_skyfall_season_rewards_http_1488.js || FAILED=1
+note "test_skyfall_season_rewards_client_1488.js (season rewards client view)"
+node tests/test_skyfall_season_rewards_client_1488.js || FAILED=1
 note "test_abuse_1084.js (v1084 scan 5 batch B: one replay per attempt in flight, pvp attack limit, report day cap)"
 node tests/test_abuse_1084.js || FAILED=1
 note "test_daykeys_1086.js (v1086 scan 7: the Temple module default day, the Vault rotation and reset time follow the 09:00 ET game day)"
