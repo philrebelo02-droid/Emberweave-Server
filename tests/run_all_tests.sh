@@ -889,6 +889,10 @@ note "screen_guild_banner_art_1514.js (v1514, needs playwright: painted guild ba
 node tests/screen_guild_banner_art_1514.js || FAILED=1
 note "screen_banner_map_shots_1514.js (v1514, needs playwright: shots for Phil - small painted guild banners on the World Map, phone DPR 3 + labels crop, full screen DPR 1, contact sheet 20 colours x 10 shapes at DPR 1/2/3; checks every banner finished drawing)"
 node tests/screen_banner_map_shots_1514.js || FAILED=1
+note "test_banner_centre_1527.js (v1527 Phil 12 Dec: banner emblems centred by default, guilds can move them - move table, centred placement table, POST /api/guild/banner save/round/clamp/refuse, picture drops the move, World Map row carries it)"
+node tests/test_banner_centre_1527.js || FAILED=1
+note "screen_banner_centre_1527.js (v1527, needs playwright: all 400 shape x emblem centred + on the cloth at 128 px and map size, largest moves on the cloth, vector spot, contrast rim, map labels centred vs moved, editor Move emblem pad - arrows/limit/Centre/drag/save, before|after proof shots)"
+node tests/screen_banner_centre_1527.js || FAILED=1
 note "test_embassy_group_attack_1513.js (v1513 Phil 12:3x: enemy Embassy = Attack + Group Attack on the World Map only; Group Attack resolves with the Embassy rules)"
 node tests/test_embassy_group_attack_1513.js || FAILED=1
 note "test_defend_cap_1513.js (v1513 Phil 9 Dec ~15:05: 10 defender lines per guild mate's castle, the 11th to arrive is turned away)"
