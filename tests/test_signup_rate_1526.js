@@ -13,18 +13,20 @@ const root = path.join(__dirname, '..');
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok  ' + m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pct = (a, q) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
+let hasTaskset = false; try { require('child_process').execFileSync('taskset', ['-p', String(process.pid)], { stdio: 'ignore' }); hasTaskset = true; } catch (_) {}
 const CORES = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
 const slotsOn = Math.max(2, Math.min(8, CORES - 1)), slotsOff = Math.max(2, Math.min(4, CORES >> 1));
 const L = 'abdefghk';   // letters only (no look-alike digits): name i
 const nm = (p, i) => { let s = ''; for (let k = 0; k < 4; k++) { s = L[i % 8] + s; i = Math.floor(i / 8); } return p + s; };
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const n = s.address().port; await new Promise(r => s.close(r)); return n; }
 
-async function run(mode, rate, secs) {
+async function run(mode, rate, secs, cpus, rates) {
   const port = await freePort(), base = 'http://127.0.0.1:' + port, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-sur-'));
   const env = { ...process.env, PORT: String(port), DB_FILE: path.join(dir, 'db.json'), DB_STORE: 'split', NODE_ENV: 'test', SIM_WORKERS: '0', DATABASE_URL: '',
     REG_PER_MIN: '100000', REG_ACCOUNTS_PER_IP: '100000', RL_MUL: '1000', HASH_WIDE: mode === 'ON' ? '1' : '0' };
   delete env.UV_THREADPOOL_SIZE; delete env.HASH_CONCURRENCY;
-  const child = spawn(process.execPath, ['server.js'], { cwd: root, env, stdio: 'ignore', windowsHide: true });
+  const pin = cpus && process.platform === 'linux' && hasTaskset;   // the server pinned to cpus CPUs (os.availableParallelism follows the pin)
+  const child = pin ? spawn('taskset', ['-c', '0-' + (cpus - 1), process.execPath, 'server.js'], { cwd: root, env, stdio: 'ignore' }) : spawn(process.execPath, ['server.js'], { cwd: root, env, stdio: 'ignore', windowsHide: true });
   try {
     for (let i = 0; i < 600; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(100); }
     await sleep(500);
@@ -34,6 +36,14 @@ async function run(mode, rate, secs) {
       return { ms: Date.now() - t0, st }; };
     let stop = false; const pings = [];
     const pinging = (async () => { while (!stop) { const t0 = Date.now(); try { await fetch(base + '/health'); } catch (_) {} pings.push(Date.now() - t0); await sleep(100); } })();
+    if (rates) {   // the stepped measurement: the highest steady rate with every sign-up under 1 s
+      const steps = []; let best = 0, k = 0;
+      for (const r of rates) { const g = 1000 / r, n = Math.round(r * secs), t1 = Date.now(), ps = [];
+        for (let i = 0; i < n; i++) { const w = t1 + i * g - Date.now(); if (w > 0) await sleep(w); ps.push(reg(k++, 'Sr')); }
+        const got = await Promise.all(ps), m = got.map(x => x.ms), okAll = got.every(x => x.st === 200), mx = Math.max(...m);
+        steps.push({ rate: r, max: mx, p95: pct(m, 0.95), over1s: m.filter(x => x >= 1000).length, ok: okAll }); if (okAll && mx < 1000) best = r; else break; await sleep(1500); }
+      stop = true; await pinging; return { mode, cpus: pin ? cpus : null, best, steps };
+    }
     const all = [];
     const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => reg(i, 'Sb')));   // 30 at the same moment
     all.push(...burst);
@@ -63,6 +73,11 @@ async function run(mode, rate, secs) {
     if (slotsOff < slotsOn) ok(off.max > on.max, 'CONTROL HASH_WIDE=0 (' + slotsOff + ' slots vs ' + slotsOn + '): the same load waits longer - max ' + off.max + ' ms vs ' + on.max + ' ms (' + off.over1s + ' over 1 s)');
     else console.log('  (control skipped: ' + CORES + ' cores give both modes ' + slotsOn + ' slots)');
     if (rate < 40) console.log('  NOTE: this machine (' + CORES + ' cores, ' + hashMs + ' ms a hash) holds about ' + capOn + '/s - ran at ' + rate + '/s; live Server 1 (8 cores) gets 7 slots');
+    if (hasTaskset && CORES >= 8) {   // how many sign-ups a second stay under 1 s on 4 and 8 CPUs (the drill copy has 4, live Server 1 has 8)
+      const R = [20, 30, 40, 50, 60, 80, 100], out = {};
+      for (const c of [4, 8]) for (const m of ['ON', 'OFF']) { const x = await run(m, 0, 5, c, R); out[m + c] = x; console.log('MEASURED ramp ' + m + ' ' + c + ' CPUs: best ' + x.best + '/s under 1 s ' + JSON.stringify(x.steps)); }
+      ok(out.ON4.best >= out.OFF4.best && out.ON8.best >= out.OFF8.best, 'ON holds at least as many sign-ups a second under 1 s as v1491: 4 CPUs ' + out.ON4.best + ' vs ' + out.OFF4.best + '/s, 8 CPUs ' + out.ON8.best + ' vs ' + out.OFF8.best + '/s (this machine hashes in ' + hashMs + ' ms; the i7-9700 ~70, S1 ~117)');
+    } else console.log('  (ramp skipped: needs Linux taskset and 8+ CPUs)');
     console.log('PASS test_signup_rate_1526 (' + pass + ' checks)');
   } catch (e) { console.error('FAIL', e && e.stack || e); process.exitCode = 1; }
 })();
