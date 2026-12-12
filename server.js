@@ -4531,6 +4531,43 @@ const _chatRecent=[];
 const CHAT_REPORT_REASONS={racism:'Racism',harassment:'Sexual harassment',other:'Other'};
 function chatBlocked(viewerId, senderId){ if(!viewerId||!senderId) return false; const v=DB.users[viewerId]; const bl=v&&v.led&&v.led.blocked;
   return Array.isArray(bl)&&bl.indexOf(senderId)>=0; }
+/* vNEXT NOTIFICATIONS (Phil 12 Dec 2026, server/notify.js): who is in the game (a signed-in socket whose page is on screen - the page
+   says {t:'vis',v:0} when it goes to the background), the in-game toast over that socket, the phone text in the player's language,
+   and whispers kept for a player who is away (they get them when they come back; memory only, 24 h, 20 a player). NOTIFY=0 = all off. */
+const _wsByUid=new Map();
+function _wsIndex(ws,uidNew){ const old=ws._nIdx||null; if(old===uidNew) return; if(old){ const s=_wsByUid.get(old); if(s){ s.delete(ws); if(!s.size) _wsByUid.delete(old); } }
+  ws._nIdx=uidNew||null; if(uidNew){ let s=_wsByUid.get(uidNew); if(!s) _wsByUid.set(uidNew,s=new Set()); s.add(ws); } }
+function notifyInApp(uid){ const s=_wsByUid.get(uid); if(!s) return false; for(const c of s) if(c.readyState===1&&c._vis!==false) return true; return false; }
+function notifyOnline(uid){ const s=_wsByUid.get(uid); if(!s) return false; for(const c of s) if(c.readyState===1) return true; return false; }
+const _notifyLang={};
+function notifyLangText(code,key,vars){ let d=_notifyLang[code];
+  if(d===undefined){ try{ d=JSON.parse(fs.readFileSync(path.join(__dirname,'lang',(/^[A-Za-z-]{2,8}$/.test(code)?code:'en')+'.json'),'utf8')); }catch(e){ d=null; } _notifyLang[code]=d; }
+  let s=(d&&typeof d[key]==='string'&&d[key])||(code!=='en'?notifyLangText('en',key,null):key);
+  if(vars) s=String(s).replace(/\{(\w+)\}/g,(m,k)=>Object.prototype.hasOwnProperty.call(vars,k)?String(vars[k]):m);
+  return s; }
+const NOTIFY=require('./server/notify.js').create({
+  getUser:id=>(id&&Object.prototype.hasOwnProperty.call(DB.users||{},id))?DB.users[id]:null,
+  inApp:notifyInApp,
+  sendWs:(uid,obj)=>{ const s=_wsByUid.get(uid); if(!s) return; const j=JSON.stringify(obj); for(const c of s) if(c.readyState===1){ try{ c.send(j); }catch(e){} } },
+  langText:notifyLangText,
+  save:id=>{ try{ writeDB([id]); }catch(e){} } });
+const _whisperHold=new Map(), WHISPER_HOLD_MS=24*3600000, WHISPER_HOLD_MAX=20;
+function whisperHoldPut(uid,row){ const now=Date.now(); const a=(_whisperHold.get(uid)||[]).filter(x=>now-x.t<WHISPER_HOLD_MS); a.push(row); if(a.length>WHISPER_HOLD_MAX) a.splice(0,a.length-WHISPER_HOLD_MAX); _whisperHold.set(uid,a);
+  if(_whisperHold.size>5000){ for(const [k,v] of _whisperHold) if(!v.length||now-v[v.length-1].t>=WHISPER_HOLD_MS) _whisperHold.delete(k); } }
+function whisperHoldTake(uid){ const a=_whisperHold.get(uid); if(!a) return []; _whisperHold.delete(uid); const now=Date.now(); return a.filter(x=>now-x.t<WHISPER_HOLD_MS&&!chatBlocked(uid,x.sid)); }
+/* a defender's castle was hit: announced only if the war-mail line it wrote is still there a moment later (a rolled-back save is never announced) */
+function notifyCastleHit(defId,fromName,mailId){ if(!defId) return; NOTIFY.event(defId,'attack',{name:String(fromName||'').slice(0,24)},
+  ()=>{ const d=DB.users[defId]; return !!(d&&Array.isArray(d.pvpMail)&&(!mailId||d.pvpMail.some(m=>m&&m.id===mailId))); }); }
+/* the daily reset goes to every player with the game open or a phone subscribed (once per game day; the day is held in memory - a server
+   that was down across 09:00 ET skips that day's line rather than risk sending it twice) */
+let _notifyDay=null;
+function notifyNewDayCandidates(){ const out=new Set(_wsByUid.keys()); for(const u of Object.values(DB.users||{})) if(u&&!u.isNpc&&Array.isArray(u.pushSubs)&&u.pushSubs.length) out.add(u.id); return [...out]; }
+/* a guild member started a Group Attack (rally): every other member hears it once (a repeated request is not a second rally) */
+const _rallyNotified=new Set();
+function notifyRallyStart(starter,rallyId){ if(!starter||!rallyId||_rallyNotified.has(rallyId)) return; if(_rallyNotified.size>5000) _rallyNotified.clear(); _rallyNotified.add(rallyId);
+  const g=starter.guildId&&DB.guilds&&Object.prototype.hasOwnProperty.call(DB.guilds,starter.guildId)?DB.guilds[starter.guildId]:null; if(!g) return;
+  for(const id of (Array.isArray(g.members)?g.members:[])) if(id!==starter.id) NOTIFY.event(id,'rally',{name:String(starter.name||'').slice(0,24)},
+    ()=>{ const r=(DB.worldRallies||{})[rallyId]; return !!(r&&r.phase==='assembling'&&Date.now()<r.departAt); }); }
 /* chatFindMsg also returns up to 10 surrounding lines of the same conversation (5 before, the rest after), for the moderation queue */
 function _chatContext(list, i, map){ const lo=Math.max(0,i-5), hi=Math.min(list.length,lo+11); const from=Math.max(0,Math.min(lo,hi-11));
   return list.slice(from,hi).filter((x,k)=>from+k!==i).slice(0,10).map(map); }
@@ -6151,7 +6188,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
            the declaration and at the start. Settled like the capped receipt: no fight, no attack counted, no loot; both sides get a war mail line. */
         if(castleShieldedAt(d,+march.arriveAt)){   /* v1514: judged at the landing ms */
           const t=Date.now(), receipt={ok:true,won:false,shielded:true,rounds:0,loot:{gold:0},note:d.name+' raised a protection shield before your army arrived. It came home with nothing.'};
-          d.pvpMail=d.pvpMail||[]; d.pvpMail.push({id:uid(),kind:'shield-blocked',from:me.name,t,marchId:march.id}); if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
+          d.pvpMail=d.pvpMail||[]; const _nMid=uid(); d.pvpMail.push({id:_nMid,kind:'shield-blocked',from:me.name,t,marchId:march.id}); notifyCastleHit(d.id,me.name,_nMid);   /* vNEXT notifications */ if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
           me.pvpMail=me.pvpMail||[]; me.pvpMail.push({id:uid(),kind:'attack-report',to:d.name,won:false,shielded:true,t,marchId:march.id,loot:{gold:0}}); if(me.pvpMail.length>PVP_MAIL_KEEP) me.pvpMail=me.pvpMail.slice(-PVP_MAIL_KEEP);
           delete march.academy; if(MARCH_SLIM) delete march.snaps; march.resolved=true; march.resolvedAt=t; march.receipt=receipt; writeDB(); return receipt; }
         pvpDayOf(me);   /* v1092: keeps today's bought attacks (extra) */
@@ -6261,7 +6298,8 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
         /* v1042: both players' war mail gets the report WITH the fight (the replay the server fought: attacker's squad vs the
            defender's wall, same seed) - the receipt that used to hold it lasts an hour now. Delivered by /api/pvp/reports + ack. */
         const mailBattle=replay?{v:2,seed:replay.seed,mineSnap:replay.snaps,foe:replay.foe,won:!!won,oppName:me.name,attacker:me.name,defender:d.name,engine:replay.engine||null}:undefined;   /* v1391: the viewer compares the engine with its own */
-        d.pvpMail.push({id:uid(), from:me.name, won, t:Date.now(), verified:true, rounds, marchId:march.id, battle:mailBattle, ...(plunder?{plunder}:{}), wallPct, wallFell:!!wallFell, newLoc:wallFell?{x:wallFell.x,y:wallFell.y}:undefined});
+        const _nMid=uid(); if(!d.isNpc) notifyCastleHit(d.id,me.name,_nMid);   /* vNEXT notifications: the defender hears about it (announced only once this mail line is saved) */
+        d.pvpMail.push({id:_nMid, from:me.name, won, t:Date.now(), verified:true, rounds, marchId:march.id, battle:mailBattle, ...(plunder?{plunder}:{}), wallPct, wallFell:!!wallFell, newLoc:wallFell?{x:wallFell.x,y:wallFell.y}:undefined});
         if(d.pvpMail.length>PVP_MAIL_KEEP) d.pvpMail=d.pvpMail.slice(-PVP_MAIL_KEEP);
         for(const o of new Set(garrison.map(g=>g.o))){ o.pvpMail=o.pvpMail||[]; o.pvpMail.push({id:uid(),kind:'defend-report',from:me.name,to:d.name,won,t:Date.now(),marchId:march.id}); if(o.pvpMail.length>PVP_MAIL_KEEP) o.pvpMail=o.pvpMail.slice(-PVP_MAIL_KEEP); }   /* v1097 */
         me.pvpMail=me.pvpMail||[];
@@ -6783,7 +6821,7 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
     if(plunder) loot.plunder=plunder;
     const wallPct=Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(real,at).pct);   /* v1512: read before an instant relocation resets the wall to 100 */
     if(out){ out.wallPct=wallPct; out.drop=hit.drop; }   /* v1513: the Shrine Flame reads the drop */
-    rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct,wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined});
+    { const _nMid=rallyMail(real,{from:actor.name,won:true,t:at,verified:true,marchId:r.id,...(plunder?{plunder}:{}),wallPct,wallFell:!!fell,newLoc:fell?{x:fell.x,y:fell.y}:undefined}); if(!real.isNpc) notifyCastleHit(real.id,actor.name,_nMid); }   /* vNEXT notifications: a Group Attack on a castle */
   }
   return loot;
 }
@@ -6988,7 +7026,7 @@ function rallyResolve(actor,r,other,at,extra){
       if(owner&&id!==def.d?.id&&!def.site)rallyMail(owner,{kind:'defend-report',from:actor.name,to:r.target.name,won:chain.won,t:at,marchId:r.id});
     }
   }
-  if(def?.d&&!chain.won)rallyMail(def.d,{from:actor.name,won:false,t:at,verified:true,marchId:r.id});
+  if(def?.d&&!chain.won){ const _nMid=rallyMail(def.d,{from:actor.name,won:false,t:at,verified:true,marchId:r.id}); if(!def.d.isNpc) notifyCastleHit(def.d.id,actor.name,_nMid); }   /* vNEXT notifications */
   if(def?.site){
     const sieges=JSON.parse(JSON.stringify(siegeState())), h=sieges.sites[def.site.id];
     if(winner){
@@ -9103,7 +9141,7 @@ function applyResult(me, opp, won){
     // A BOT that would be bumped BEYOND rank 5000 disappears entirely — the slot it would have taken
     // (your old rank, in the 5001-10000 zone) opens up as the next new player's starting rank.
     if(opp.isNpc && before>BOT_COUNT){ delete DB.users[opp.id]; }
-    else { opp.rank=before; }   // otherwise a normal position swap: bot stays in the top 5000, or a real player trades places with you
+    else { opp.rank=before; if(!opp.isNpc&&before>taken){ const _oid=opp.id; NOTIFY.event(_oid,'rank',{rank:before,from:taken},()=>{ const o2=DB.users[_oid]; return !!(o2&&(o2.rank|0)>taken); }); } }   /* vNEXT notifications: announced only if the drop was saved */   // otherwise a normal position swap: bot stays in the top 5000, or a real player trades places with you
   }
   // win vs someone at/below you, or any loss: no rank change.
   me.rank=Math.max(1,me.rank);
@@ -10212,6 +10250,28 @@ async function api(req,res,url){
   if(p==='/api/chat/blocks' && req.method==='GET'){ if(!me) return send(res,401,{error:'auth'});
     const bl=(me.led&&Array.isArray(me.led.blocked))?me.led.blocked:[];
     return send(res,200,{ok:true,blocked:bl.filter(id=>DB.users[id]).map(id=>({id,name:DB.users[id].name}))}); }
+  /* vNEXT NOTIFICATIONS (Phil 12 Dec 2026): the player's own switches and phone subscriptions - only ever the signed-in account's own
+     (no id is read from the request: nobody can read or change another player's). NOTIFY=0 = {on:false}, nothing is sent. */
+  if(p==='/api/notify' && req.method==='GET'){ if(!me) return send(res,401,{error:'auth'});
+    return send(res,200,{ok:true,on:NOTIFY.enabled(),prefs:NOTIFY.prefsOf(me),vapidKey:NOTIFY.enabled()?NOTIFY.vapidPublic():null,devices:Array.isArray(me.pushSubs)?me.pushSubs.length:0}); }
+  if((p==='/api/notify/prefs'||p==='/api/notify/subscribe'||p==='/api/notify/unsubscribe') && req.method==='POST'){ if(!me) return send(res,401,{error:'auth'});
+    if(rateLimited(req,'notify:'+me.id,40,60000)) return send(res,429,{error:'Slow down.'});
+    const b=await body(req); const prevN=me.notify, prevS=me.pushSubs, touched=[me.id], undo=[];
+    if(p==='/api/notify/prefs'){ me.notify=NOTIFY.prefsClean(NOTIFY.prefsOf(me),b&&b.prefs); }
+    else if(p==='/api/notify/subscribe'){
+      if(!NOTIFY.enabled()||!NOTIFY.vapidPublic()) return send(res,200,{ok:false,code:'push_off'});
+      const sub=NOTIFY.subClean(b&&b.sub,b&&b.lang); if(!sub) return send(res,400,{ok:false,code:'bad_sub'});
+      const list=(Array.isArray(me.pushSubs)?me.pushSubs:[]).filter(x=>x&&x.endpoint!==sub.endpoint); list.push(sub); while(list.length>NOTIFY.MAX_SUBS) list.shift(); me.pushSubs=list;
+      /* one phone, one account: the same phone signed in to another account on this server stops getting that account's notifications */
+      for(const u of Object.values(DB.users)){ if(u===me||!Array.isArray(u.pushSubs)||!u.pushSubs.some(x=>x&&x.endpoint===sub.endpoint)) continue;
+        undo.push([u,u.pushSubs]); u.pushSubs=u.pushSubs.filter(x=>x&&x.endpoint!==sub.endpoint); touched.push(u.id); } }
+    else { const ep=String((b&&b.endpoint)||''); if(Array.isArray(me.pushSubs)) me.pushSubs=me.pushSubs.filter(x=>x&&x.endpoint!==ep); }
+    if(writeDBNow(touched)===false){ me.notify=prevN; me.pushSubs=prevS; for(const [u,v] of undo) u.pushSubs=v; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); }
+    return send(res,200,{ok:true,on:NOTIFY.enabled(),prefs:NOTIFY.prefsOf(me),devices:Array.isArray(me.pushSubs)?me.pushSubs.length:0}); }
+  /* test servers only (NOTIFY_TEST=1): what was sent, and a forced daily reset */
+  if(p==='/api/notify/debug' && process.env.NOTIFY_TEST==='1'){ if(!me) return send(res,401,{error:'auth'});
+    if(req.method==='POST'){ const b=await body(req); if(b&&b.action==='newday'){ const n=NOTIFY.newDayTick('test-'+Date.now(),'test-prev',k=>{ _notifyDay=k; },notifyNewDayCandidates); return send(res,200,{ok:true,n}); } }
+    return send(res,200,{ok:true,stats:NOTIFY.stats,outbox:NOTIFY.outbox}); }
   if((p==='/api/chat/block'||p==='/api/chat/unblock') && req.method==='POST'){ if(!me) return send(res,401,{error:'auth'});
     if(rateLimited(req,'chatblock',30,60000)) return send(res,429,{error:'Slow down.'});
     const b=await body(req); let tid=null;
@@ -13625,6 +13685,7 @@ async function api(req,res,url){
       (op==='start'?typeof b.targetId!=='string'||b.targetId.length>100:
         typeof b.rallyId!=='string'||b.rallyId.length>48)) return send(res,400,rallyErr('request'));
     const out=rallyAction(me,op,b);
+    if(op==='start'&&out&&out.ok&&out.rally) notifyRallyStart(me,out.rally.id);   /* vNEXT notifications */
     return send(res,out.storageFailed?503:out.ok?200:400,out);
   }
   if(p==='/api/world/marches' && req.method==='GET'){
@@ -15609,6 +15670,8 @@ const CHAT_KEEP=100, CHAT_AGE_MS=6*3600000;   /* v1127 (Phil 11 Oct 2026: "chat 
         if(WS_AUTH_REQUIRED && ws._room){ const r=rooms[ws._room];
           if(r){ const peer=(r.host===ws)?r.guest:r.host; if(peer) wsend(peer,{t:'peerleft'}); delete rooms[ws._room]; }
           ws._room=null; ws._role=null; } }
+      _wsIndex(ws,ws._uid);   /* vNEXT notifications: which sockets are this player's */
+      if(m.t==='vis'){ ws._vis=!(m.v===0||m.v===false); return; }   /* vNEXT notifications: the page went to the background (0) / is back on screen (1) */
       /* ================= v274 — LIVE ACTION RECEIPTS (hardening directive §3) =================
          A transcript posted after the battle proves nothing: a modified client can watch the fight,
          then compose the perfect legal log. So each action is sent AS IT HAPPENS and the server
@@ -15635,6 +15698,7 @@ const CHAT_KEEP=100, CHAT_AGE_MS=6*3600000;   /* v1127 (Phil 11 Oct 2026: "chat 
       else if(m.t==='msg'){ if(wsNeedAuth(ws)) return;   // RE-AUDIT round 3: the room relay was the one branch that skipped auth — a revoked token could keep relaying
         const r=rooms[ws._room]; if(!r)return; r.t=Date.now(); wsend(ws._role==='host'?r.guest:r.host,{t:'peer',data:m.data}); }
       else if(m.t==='chatjoin'){ if(wsNeedAuth(ws)) return; _setChatName(ws, ws._acctName || clip(m.name,16)||'Player');
+        if(ws._uid&&_whisperHold.has(ws._uid)){ for(const x of whisperHoldTake(ws._uid)) wsend(ws,{t:'whispermsg',from:x.from,txt:x.txt,mid:x.mid,held:true}); }   /* vNEXT notifications: whispers sent while you were away */
         /* v1083 (scan 5 #2): the history (up to ~1.6 MB with replay chips) at most once per 30 s per socket and 10 s per account */
         { const now=Date.now(), ak=ws._uid||('ip:'+(ws._ipKey||''));
           if((ws._chatJoinAt&&now-ws._chatJoinAt<30000)||(_chatJoinAcct[ak]&&now-_chatJoinAcct[ak]<10000)){   /* v1085 (scan 6 #7): a reload / second tab still sees recent chat */
@@ -15666,9 +15730,14 @@ const CHAT_KEEP=100, CHAT_AGE_MS=6*3600000;   /* v1127 (Phil 11 Oct 2026: "chat 
         if(!targets&&toU&&DB.users[toU]&&DB.users[toU].name) targets=_chatByName.get(DB.users[toU].name);
         if(!targets){ const lo=to.toLowerCase(); for(const [k,v] of _chatByName) if(String(k).toLowerCase()===lo){ targets=v; break; } }
         let sent=0; if(targets){ let j=null; for(const c of targets){ if(c!==ws && c.readyState===1 && !chatBlocked(c._uid,ws._uid)){ try{ _chatFlushOne(c); c.send(j||(j=JSON.stringify({t:'whispermsg',from:fromName,txt,mid:wmid}))); sent++; }catch(e){} } } }   /* v1128: the sockets of that chat name, not every socket */
+        /* vNEXT notifications: a whisper to a player who is not looking at the game - their phone says who (never the words). Away with
+           phone notifications on = the line is kept for their return and the sender is told so ('held'). A block is never revealed. */
+        if(toU&&toU!==ws._uid&&!chatBlocked(toU,ws._uid)){
+          if(sent&&!notifyInApp(toU)) NOTIFY.event(toU,'whisper',{name:fromName});
+          else if(!sent&&!notifyOnline(toU)&&NOTIFY.wouldPush(toU,'whisper')){ whisperHoldPut(toU,{from:fromName,txt,mid:wmid,sid:ws._uid||null,t:Date.now()}); NOTIFY.event(toU,'whisper',{name:fromName}); wsend(ws,{t:'whisperfail',to,reason:'held'}); return; } }
         if(!sent) wsend(ws,{t:'whisperfail',to,reason:(toU||targets)?'offline':'noplayer'}); }
     }catch(e){ console.error('ws frame refused (handler error): '+(e&&e.message)); } });
-    ws.on('close', ()=>{ _setChatName(ws,null); _chatOut.delete(ws); const r=rooms[ws._room]; if(!r)return; wsend(ws._role==='host'?r.guest:r.host,{t:'peerleft'}); delete rooms[ws._room]; });
+    ws.on('close', ()=>{ _setChatName(ws,null); _chatOut.delete(ws); _wsIndex(ws,null); const r=rooms[ws._room]; if(!r)return; wsend(ws._role==='host'?r.guest:r.host,{t:'peerleft'}); delete rooms[ws._room]; });
     ws.on('error', ()=>{});
   });
   // expire idle PvP rooms (audit: rooms were only cleaned on socket close, so a half-open room could linger)
@@ -15708,6 +15777,7 @@ function bootFinish(){ if(_booted) return;
       if(now>=u.wallGraceUntil) commitWallGrace(u,now);
     }
   },5000).unref();
+  { _notifyDay=nyDayKey(); const _nd=setInterval(()=>{ try{ NOTIFY.newDayTick(nyDayKey(),_notifyDay,k=>{ _notifyDay=k; },notifyNewDayCandidates); }catch(e){ console.error('notify newday: '+(e&&e.message)); } },30000); if(_nd.unref) _nd.unref(); }   /* vNEXT notifications: the 09:00 ET daily reset (the boot only records the day) */
   migrateHeroIdsAll();   /* v926: rewrite old hero ids to in-game-name keys in every stored ledger/profile (once, stamped led.idv=2) */
   migrateGearToHeroLists();   /* v1336 */
   nameIdxRebuild();   /* v1184: the look-alike name index, built from the loaded world */
