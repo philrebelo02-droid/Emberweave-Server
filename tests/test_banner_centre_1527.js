@@ -83,7 +83,7 @@ const FIELD=[[11,90.2],[11,79.8],[11,74],[11,85.5],[10.2,83.5],[11,82.8],[11,88]
     fs.writeFileSync(dbFile,JSON.stringify(db)); }
   await start();
   const ban=()=>disk().guilds.gc1.banner;
-  let r=await call('/api/guild',null,L.token);
+  let r=await call('/api/guild/mine',null,L.token);
   ok(r.status===200&&r.data.guild&&r.data.guild.banner&&r.data.guild.banner.ox===undefined&&r.data.guild.banner.oy===undefined,'an existing guild banner has no move = drawn centred',r.data.guild&&r.data.guild.banner);
   r=await call('/api/guild/banner',{banner:{shape:12,emblem:11,color:17}},L.token); await delay(300);
   ok(r.status===200&&!('ox' in ban())&&!('oy' in ban()),'saving with no move stores no move',ban());
