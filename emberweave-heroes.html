@@ -19862,7 +19862,7 @@ function endBattle(won){
        /api/campaign/resolve is the authority and answers a moment later. Only the offline /
        no-attempt path (nothing server-side can disagree with it) still writes optimistically. */
     if(won && CUR.mode==='campaign' && !CUR.attemptId && (CUR.portal||'normal')==='normal'){ if(!G.stageStars)G.stageStars={}; if(resultStars>(G.stageStars[CUR.node]||0)) G.stageStars[CUR.node]=resultStars; } }
-  if(CUR.mode==='replay'){ const _duel=!!CUR.duel, rw=_duel?!!won:CUR.replayWon;   // re-enactment of a recorded fight — no rewards, back to mail
+  if(CUR.mode==='replay'){ const _duel=!!CUR.duel, rw=_duel?!!won:(CUR.duelDef&&CUR.replayWon==null)?!won:CUR.replayWon;   // re-enactment of a recorded fight — no rewards, back to mail
     if(_duel) duelResultPost(CUR.fightId,!!won);   /* v1527 Guild Duel: the server's fixed fight (seed + both squads) played here; the result is that fight */
     resultLater(()=>{ document.getElementById('resultTitle').textContent=rw?ewT('result.battle_won'):ewT('result.battle_lost'); document.getElementById('resultTitle').className='result-big '+(rw?'win':'lose');
       document.getElementById('resultReward').innerHTML=(CUR.duelDef?ewT('duel.rep_def',{name:'<b>'+escapeHTML(CUR.oppName||'')+'</b>'}):_duel?ewT('duel.result_vs',{name:'<b>'+escapeHTML(CUR.oppName||'')+'</b>'}):ewT('result.reenact_vs',{name:'<b>'+escapeHTML(CUR.oppName||ewT('result.the_enemy'))+'</b>'}))
@@ -35571,7 +35571,7 @@ function duelReportsPaint(list,failed,max){
   ov.querySelectorAll('[data-drep]').forEach(btn=>btn.onclick=()=>{ const r=list[+btn.dataset.drep]; if(!r) return; ov.remove();
     _replayReturn=()=>{ guildTab='duel'; show('guild'); duelReportsOpen(); };
     const def=r.side==='def'; watchBattle({v:2,seed:r.seed,mineSnap:r.mineSnap,foe:r.foe,won:def?!r.won:!!r.won,oppName:r.oppName,t:r.t,engine:r.engine});
-    if(def&&CUR&&CUR.mode==='replay'){ CUR.duelDef=true; CUR.replayWon=!!r.won; } }); }
+    if(def&&CUR&&CUR.mode==='replay'){ CUR.duelDef=true; CUR.replayWon=(r.won==null)?null:!!r.won; }   /* no verdict yet: the fight just played decides */ }); }
 /* a guild member's hero, VIEW ONLY: the real hero panel drawn from THEIR hero (the server's /api/guild/duel/hero answer - one hero, nothing
    else of their account). While it is open G, the Forge state and the glyph state are theirs; nothing saves (saveG, the cloud save, ledger
    adoption and the Forge / glyph reloads all wait), every control that changes something is hidden, and any tap on one is stopped before it
