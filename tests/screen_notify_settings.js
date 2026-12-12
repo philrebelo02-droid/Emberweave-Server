@@ -93,14 +93,17 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
         ['attack','attack',{name:'Ashwyn'},{},E.attack,()=>state==='mail'&&mailTab==='war'],
         ['rank','rank',{rank:37},{},null,()=>state==='arena'],
         ['whisper','whisper',{name:'Ashwyn'},{name:'Ashwyn'},null,()=>chatTab==='w:Ashwyn'],
+        ['rally','rally',{},{},null,()=>state==='world'],
+        ['rally','raid',{boss:'Gravemaw'},{sub:'raid'},null,()=>state==='guild'&&typeof guildTab!=='undefined'&&guildTab==='raid'],
       ]){
         await pg.evaluate(()=>{ show('home'); }); await H.wait(600); await hideToast(pg);
         await pg.evaluate(m=>onChatNet(m),{t:'notify',kind,key,vars,data});
         const tt=await toastNow(pg);
-        C.ok(tt&&tt.kind===kind&&tt.front&&tt.inView&&(!want||tt.tx===want),tag+': '+kind+' toast shows'+(want?' "'+want+'"':'')+' in front',tt);
+        C.ok(tt&&tt.kind===kind&&tt.front&&tt.inView&&(!want||tt.tx===want),tag+': '+key+' toast shows'+(want?' "'+want+'"':'')+' in front',tt);
         if(kind==='attack'&&S.shot!=='full') await png(pg,'toast-attack-'+S.shot+'.png');
+        if(key==='raid') await png(pg,'toast-raid-'+S.shot+'.png');
         await tap(pg,S,'#ewNotify .ewn-card'); await H.wait(1000);
-        C.ok(await pg.evaluate(check),tag+': tapping the '+kind+' toast goes there',await pg.evaluate(()=>({state,mailTab:typeof mailTab!=='undefined'?mailTab:null,chatTab:typeof chatTab!=='undefined'?chatTab:null})));
+        C.ok(await pg.evaluate(check),tag+': tapping the '+key+' toast goes there',await pg.evaluate(()=>({state,guildTab:typeof guildTab!=='undefined'?guildTab:null,mailTab:typeof mailTab!=='undefined'?mailTab:null,chatTab:typeof chatTab!=='undefined'?chatTab:null})));
       }
       C.ok(pg._errs.length===0,tag+': no page errors',pg._errs.slice(0,3));
       try{ await pg._ctx.close(); }catch(_){} pg=null;

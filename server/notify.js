@@ -78,7 +78,8 @@ function create(o){
     if(kind==='rank'){ const u=o.getUser(uid); const r=u?(u.rank|0):0; if(!r) return false;
       if(summary&&!(r>(st.sentRank|0))) return false;   // climbed back (or no worse than last told): nothing to say
       st.sentRank=r; return deliver(uid,kind,'rank',{rank:r},{}); }
-    if(kind==='rally') return deliver(uid,kind,'rally',{},{});
+    /* the 'rally' switch covers both readings of Phil's "monster rally": a Group Attack start, and the guild Raid boss opened for the day */
+    if(kind==='rally'){ if(ev&&ev.boss) return deliver(uid,kind,'raid',{boss:String(ev.boss).slice(0,40)},{sub:'raid'}); return deliver(uid,kind,'rally',{},{}); }
     if(kind==='whisper'){ if(summary&&st.names.size!==1) return deliver(uid,kind,'whisper_many',{n:st.total},{},{noWs:true});
       const nm=summary?[...st.names][0]:ev.name; return deliver(uid,kind,'whisper',{name:nm},{name:nm},{noWs:true}); }
     return deliver(uid,kind,kind,{},{}); }

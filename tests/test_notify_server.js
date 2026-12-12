@@ -213,6 +213,16 @@ async function partB(){
   ok((await outbox(adm)).some(o=>o.uid===c.id&&o.kind==='rally'&&o.via==='off'),'the server logged the switched-off member as off');
   { const again=await req(rally+'/start',a,Object.assign(pick('castle',d.id),{requestId:'start-'+rid}));   // the same request again (a retry; the heroes are already out, so it may be refused as busy)
     ok(await noPush('b','rally',1200),'a repeated start request is not a second notification',again.data&&(again.data.code||again.data.ok)); }
+  // --- RAID: the other reading of "monster rally" - the guild Raid boss (Guild Hall > Raid), same switch ---
+  { const st=await req('/api/guild/raid/start',b,{requestId:'raid-b-1',heroIds:keys});
+    ok(st.data&&st.data.ok&&st.data.boss&&st.data.boss.name,'(RallyMate opens the day fight on the guild Raid boss)',st.data&&(st.data.error||st.data.boss));
+    const boss=st.data.boss.name;
+    const p=await pushFor('a','rally'); ok(p&&p.vapidOk&&p.json.body==='Your guild started a raid on '+boss&&p.json.data.sub==='raid','RAID ON: the other members phones get "Your guild started a raid on '+boss+'" (taps to Guild Hall > Raid)',p&&p.json);
+    ok(await noPush('c','rally',800),'RAID OFF: the member who turned Group Attacks off gets nothing (same switch)');
+    ok(!pushes.some(x=>x.to==='b'&&x.json&&/raid on/.test(x.json.body)),'the member who opened it is not told');
+    const st2=await req('/api/guild/raid/start',a,{requestId:'raid-a-1',heroIds:keys});
+    ok(st2.data&&st2.data.ok,'(RallyLead fights the boss too)',st2.data&&st2.data.error);
+    ok(await noPush('b','rally',1500),'a second member fight the same day is not announced again (once per guild per raid day)'); }
   // --- ATTACK: the Group Attack lands on CastleLord's castle ---
   await stop(); world=JSON.parse(fs.readFileSync(db)); world.worldRallies[r.id].departAt=Date.now()-500; fs.writeFileSync(db,JSON.stringify(world));
   await start(adm.id);

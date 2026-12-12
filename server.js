@@ -4568,6 +4568,19 @@ function notifyRallyStart(starter,rallyId){ if(!starter||!rallyId||_rallyNotifie
   const g=starter.guildId&&DB.guilds&&Object.prototype.hasOwnProperty.call(DB.guilds,starter.guildId)?DB.guilds[starter.guildId]:null; if(!g) return;
   for(const id of (Array.isArray(g.members)?g.members:[])) if(id!==starter.id) NOTIFY.event(id,'rally',{name:String(starter.name||'').slice(0,24)},
     ()=>{ const r=(DB.worldRallies||{})[rallyId]; return !!(r&&r.phase==='assembling'&&Date.now()<r.departAt); }); }
+/* vNEXT NOTIFICATIONS - the other reading of Phil's "guild started a monster rally": the guild Raid boss (Guild Hall > Raid).
+   Every member fights the boss on their own (3 attempts a day), so "started" = the FIRST attempt of the raid day on this boss -
+   once per guild per raid day per tier - to every other member, behind the same 'rally' switch. Counted from the saved attempts
+   (g.raid.used, reset each raid day), so a restart never repeats it; the spent attempt must still be saved when the line goes out. */
+const _raidNotified=new Set();
+function notifyRaidStart(starter,guildId,bossName,attemptId){ try{
+  const g=DB.guilds&&Object.prototype.hasOwnProperty.call(DB.guilds,guildId)?DB.guilds[guildId]:null; if(!g||!g.raid||!starter) return;
+  const r=g.raid, used=Object.values(r.used||{}).reduce((a,n)=>a+(n|0),0); if(used!==1) return;
+  const key=g.id+'|'+r.day+'|'+r.level; if(_raidNotified.has(key)) return; if(_raidNotified.size>5000) _raidNotified.clear(); _raidNotified.add(key);
+  const sid=starter.id;
+  for(const id of (Array.isArray(g.members)?g.members:[])) if(id!==sid) NOTIFY.event(id,'rally',{boss:String(bossName||'').slice(0,40)},
+    ()=>{ const gg=DB.guilds&&DB.guilds[guildId]; return !!(gg&&gg.raid&&gg.raid.day===r.day&&((gg.raid.used||{})[sid]|0)>=1); });
+  }catch(e){ console.error('notifyRaidStart: '+(e&&e.message)); } }
 /* chatFindMsg also returns up to 10 surrounding lines of the same conversation (5 before, the rest after), for the moderation queue */
 function _chatContext(list, i, map){ const lo=Math.max(0,i-5), hi=Math.min(list.length,lo+11); const from=Math.max(0,Math.min(lo,hi-11));
   return list.slice(from,hi).filter((x,k)=>from+k!==i).slice(0,10).map(map); }
@@ -15162,6 +15175,7 @@ async function api(req,res,url){
           boss:{key:bb.key, name:bb.name, tier:rr.level, hp:rr.hp, max:rr.max, lvl:bossLvl, def:bossHide(rr.level), dmgMul:bossDmgMul(rr.level), ...raidBossMuls(bb.key,rr.level)}, raid:raidView(gg) };   /* v1445: max = his full health, so the fight's bar opens where the last fight left it */
       },{fields:['guilds']});
       if(out&&out.none) return send(res,200,{ none:true, raid:out.raid });
+      if(out&&out.ok&&out.boss) notifyRaidStart(me,g.id,out.boss.name,out.attemptId);   /* vNEXT notifications: the first fight of the day on this boss */
       return send(res, out&&out.storageFailed?503:((out&&out.ok)?200:400), out); }
     if(p==='/api/guild/raid/resolve' && req.method==='POST'){ if(!g) return send(res,400,{error:'You are not in a guild.'});
       const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});

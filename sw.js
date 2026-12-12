@@ -179,11 +179,12 @@ self.addEventListener('notificationclick', (e) => {
   const data = e.notification.data || {};
   const kind = /^[a-z]{1,16}$/.test(String(data.kind || '')) ? data.kind : '';
   const name = String(data.name || '').slice(0, 24);
-  const url = '/play' + (kind ? ('?notify=' + kind + (name ? '&nname=' + encodeURIComponent(name) : '')) : '');
+  const sub = /^[a-z]{1,16}$/.test(String(data.sub || '')) ? data.sub : '';
+  const url = '/play' + (kind ? ('?notify=' + kind + (name ? '&nname=' + encodeURIComponent(name) : '') + (sub ? '&nsub=' + sub : '')) : '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) {
       if (new URL(c.url).origin !== location.origin) continue;
-      try { c.postMessage({ ewNotify: { kind, name } }); } catch (_) {}
+      try { c.postMessage({ ewNotify: { kind, name, sub } }); } catch (_) {}
       if ('focus' in c) return c.focus();
     }
     return self.clients.openWindow ? self.clients.openWindow(url) : null;
