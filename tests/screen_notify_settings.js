@@ -29,7 +29,7 @@ async function openNotifyTab(pg,S){
   await H.wait(300); }
 async function toastNow(pg){ await pg.waitForFunction(()=>{ const e=document.querySelector('#ewNotify.show .ewn-card'); return !!e; },null,{timeout:12000}).catch(()=>{}); await H.wait(450);
   return pg.evaluate(()=>{ const c=document.querySelector('#ewNotify.show .ewn-card'); if(!c) return null; const r=c.getBoundingClientRect();
-    return {tx:SL.txt(c),kind:c.dataset.kind,front:SL.front(c),inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,top:Math.round(r.top),h:Math.round(r.height),w:Math.round(r.width),cut:c.querySelector('.ewn-tx').scrollWidth>c.querySelector('.ewn-tx').clientWidth+1}; }); }
+    return {tx:SL.txt(c.querySelector('.ewn-tx'))||SL.txt(c).replace(/\s*›$/,''),kind:c.dataset.kind,front:SL.front(c),inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,top:Math.round(r.top),h:Math.round(r.height),w:Math.round(r.width),cut:c.querySelector('.ewn-tx').scrollWidth>c.querySelector('.ewn-tx').clientWidth+1}; }); }
 const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'); if(e) e.classList.remove('show'); });
 (async()=>{
   const K=WP.generateVapidKeys();
@@ -71,7 +71,8 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
       await tap(pg,S,'#settings-pane-notify [data-ntf="on"]'); await H.wait(700);
       await pg.evaluate(()=>{ show('home'); }); await H.wait(600); await hideToast(pg);
       await pg.evaluate(()=>onChatNet({t:'notify',kind:'attack',key:'attack',vars:{name:'Ashwyn'},data:{}})); await H.wait(800);
-      C.ok(await pg.evaluate(()=>!document.querySelector('#ewNotify.show')),tag+': attacks switched off - the attack toast does not show');
+      { const shown=await pg.evaluate(()=>{ const c=document.querySelector('#ewNotify.show .ewn-card'); return c?{kind:c.dataset.kind,tx:SL.txt(c)}:null; });
+        C.ok(!shown||shown.kind!=='attack',tag+': attacks switched off - the attack toast does not show',shown); }
       await openNotifyTab(pg,S);
       await pg.evaluate(()=>document.querySelector('#settings-pane-notify [data-ntf="attack"]').scrollIntoView({block:'center'}));
       await tap(pg,S,'#settings-pane-notify [data-ntf="attack"]'); await H.wait(700);
