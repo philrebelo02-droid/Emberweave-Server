@@ -440,7 +440,9 @@ function create(file, opts) {
     }
     for (const k of considered) { const sp = deepOf(k);
       if (sp) { const val = cp.val(k), prev = st.psig.get(k), DS = S.deep || (S.deep = { saves: 0, audits: 0, walked: 0, skipped: 0, frozenHits: 0, missed: 0, bytes: 0, maxBytes: 0, whole: 0, ms: 0, maxMs: 0 }), t0 = Date.now(); S.piecesLooked++;
-        const audit = !!(all || (slice && slice.of > 0 && slice.slice === 0));
+        /* audit 1 (every scan, sweep slice 0): stamps not trusted; every 8th also re-reads the line snapshots (audit 2) - re-reading all of
+           them is most of the piece, too much for one step of every scan */
+        const audit = (all || (slice && slice.of > 0 && slice.slice === 0)) ? ((((S.deep && S.deep.audits) | 0) % 8 === 0) ? 2 : 1) : 0;
         if (prev && prev.deep) { const r = DIFF.deepDiff(val, prev, sp, { audit }); DS.saves++; if (audit) DS.audits++;
           DS.walked += r.stats.walked; DS.skipped += r.stats.skipped; DS.frozenHits += r.stats.frozenHits;
           if (r.stats.missed) { DS.missed += r.stats.missed; noteMissed(k + ' (deep: ' + r.stats.missed + ' change(s) inside a node the stamp skipped)'); }

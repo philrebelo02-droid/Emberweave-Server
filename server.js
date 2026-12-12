@@ -328,6 +328,12 @@ function _saveScope(...ids){ const c=(typeof _reqCtx!=='undefined')?_reqCtx.getS
 /* v1185 DB_STORE_TRACE_FULL=1: count who asks for a FULL save (an id-less writeDB() or an id-less group save - a whole new base in the journal layout, one syncfs) by the first caller outside the save code; /internal/save-stats fullCallers. Off by default (a stack per id-less call). */
 const FULL_TRACE=process.env.DB_STORE_TRACE_FULL==='1', FULL_CALLERS=Object.create(null);
 function _traceFull(){ const st=String(new Error().stack||'').split('\n').slice(3).map(s=>s.trim()).find(s=>!/writeDB|_traceFull|saveSoon|writeDBNow|_joinBatch|durableCommit|_holdReply|ledTx|creditGold|spendGems|creditGems|spendGold/.test(s))||'?'; const k=st.replace(/^at /,'').replace(/\(.*[\\/]/,'(').slice(0,120); FULL_CALLERS[k]=(FULL_CALLERS[k]|0)+1; }
+/* v1525 SAVE_NAMED (Skyfall load test 11 Dec 2026, saturation profile 19:31: unnamed saves - a save that names no shared piece compares
+   EVERY unflagged shared piece, the whole Skyfall tournament among them - came from the ledger read 83,904 times, the campaign receipt
+   check 33,088 and /api/save 6,464 in 10 min; one unnamed save in a group save makes the whole group compare everything). Those three
+   change only their player and now say so (pieces []). A shared change they made anyway is still written: unflagged pieces by the next
+   sweep slice, flagged ones by the audit (and counted in save-stats store.pieceMissed). SAVE_NAMED=0 = unnamed as v1524. */
+const SAVE_NAMED=process.env.SAVE_NAMED!=='0';
 function writeDB(ids,pieces){ if(typeof _speedMark==='function') _speedMark(ids,!!(_worldSettlementPlanning||_durableIdemActive)); if(_worldSettlementPlanning||_durableIdemActive)return; if(PG_BOOT_PENDING){ _bootDirty=true; return; }   // v327: see bootFinish()
   const named=_saveIdsFor(ids);
   if(named){ _pendingCore=true; for(const id of named) if(typeof id==='string'&&id) _pendingIds.add(id); _notePieces(pieces); } else { _pendingFull=true; if(FULL_TRACE) _traceFull(); }   /* v1127: pieces = the shared systems this change touched (none given = unknown, all compared) */
@@ -5245,7 +5251,7 @@ function campCheckDone(j,rep){ _checkKeys.delete(j.k); _reqCtx.run({saveIds:[j.u
   else { CAMP_VERIFY_STATS.flagged++; const st=portalStageOf(rc.mode,rc.node)||{id:rc.stage};
     campIncident(u,led,{st,mode:rc.mode,engine:rc.engine,seed:rc.seed,source:rc.source,inputLog:rc.transcript||[],clientHash:rc.clientDigest,
       witnessed:{won:!!rc.won,stars:rc.stars|0},rep,serverEndDigest,why:'digest-mismatch'}); }
-  writeDB([j.uid]); CHECK_BACKLOG.done(j.k); }); }   // v1127: the waiting recording leaves the backlog once the receipt says done
+  writeDB([j.uid],(SAVE_NAMED&&(match||rc.otherBuild))?[]:undefined); CHECK_BACKLOG.done(j.k); }); }   /* v1525 SAVE_NAMED: an accepted / other-build receipt is on the player only (a flagged fight files an incident: compared as before) */   // v1127: the waiting recording leaves the backlog once the receipt says done
 function campCheckBootScan(){ let n=0;   // a restart: every receipt still waiting for its check goes back in the queue
   const seen=new Set();
   for(const u of Object.values(DB.users||{})){ const rs=u&&u.led&&u.led.battleReceipts; if(!Array.isArray(rs)) continue;
@@ -11537,7 +11543,7 @@ async function api(req,res,url){
     if(sv) me.roster=sanitizeSave(me, sv);   // clamp impossible values + flag implausible jumps
     // World position is server-owned. Ignore the legacy browser world blob; it must not
     // change mine travel or another player's visible castle position.
-    if(writeDBNow([me.id])===false) return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'});   /* v1003 (Account audit #18): the cloud save is on disk before it is acknowledged */
+    if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false) return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'});   /* v1525 SAVE_NAMED: team / wall / arenaDef / roster are on the player */   /* v1003 (Account audit #18): the cloud save is on disk before it is acknowledged */
     return send(res,200,{ok:true}); }
 
   // ---- PVP ATTACK REPORTS: when a player raids a REAL castle, the defender gets mail. ----
@@ -12298,7 +12304,7 @@ async function api(req,res,url){
   if(p==='/api/ledger'){ if(!me)return send(res,401,{error:'auth'});
     if(rateLimited(req,'ledgerGet:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #1) */
     const _sig=()=>JSON.stringify([me.led?me.led.stam:null, me.led?me.led.rev:null, me.worldLocation||null, !!me.led]);
-    _saveScope(me.id); const _b=_sig(); const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id]); return send(res,200,v); }   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
+    _saveScope(me.id); const _b=_sig(); const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
   if(p==='/api/temple/pray'||p==='/api/temple/save'||p==='/api/temple/discard'||p==='/api/temple/auto'){
     if(!me)return send(res,401,{error:'auth'});
     if(req.method!=='POST')return send(res,404,{error:'temple'});

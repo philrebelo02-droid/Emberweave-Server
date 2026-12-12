@@ -185,7 +185,7 @@ function dropNode(map, p) { const e = map.get(p); if (!e) return; map.delete(p);
 function deepSeed(value, spec) { const map = new Map(); const text = seedNode(value, 'v', ['v'], kidOf(trieOf(spec), 'v'), spec, map, false); return { sig: { deep: true, map }, text }; }
 /* the patch from the piece as last written (prev, moved forward in place) to `value`; null = nothing changed */
 function deepDiff(value, prev, spec, opts) {
-  const audit = !!(opts && opts.audit), map = prev.map, out = { x: [], n: [], s: [] }, stats = { walked: 0, skipped: 0, missed: 0, frozenHits: 0 };
+  const audit = (opts && opts.audit) === true ? 2 : ((opts && opts.audit) | 0), map = prev.map,   /* audit 1 = no stamp shortcut; 2 (or true) = no shortcut at all */ out = { x: [], n: [], s: [] }, stats = { walked: 0, skipped: 0, missed: 0, frozenHits: 0 };
   const setWhole = (v, p, pa, tn, fz, inSkip) => { dropNode(map, p); const s = seedNode(v, p, pa, tn, spec, map, fz); if (s === undefined) return false; out.s.push('[' + JSON.stringify(pa) + ',' + s + ']'); if (inSkip) stats.missed++; return true; };
   function walk(v, p, pa, tn, fz, inSkip) {   // false = v is not in JSON (undefined) - the caller deletes the key
     const e = map.get(p);
@@ -209,7 +209,7 @@ function deepDiff(value, prev, spec, opts) {
       e.ref = v; e.stamp = st; return true;
     }
     if (e && e.t) { if (v === undefined || J(v) === undefined) { dropNode(map, p); return false; } return setWhole(v, p, pa, tn, fz, inSkip); }   // was a node, now a leaf
-    if (fz && e && e.ref !== undefined && e.ref === v && !audit) { stats.frozenHits++; return true; }
+    if (fz && e && e.ref !== undefined && e.ref === v && audit < 2) { stats.frozenHits++; return true; }
     const s = J(v); if (s === undefined) { map.delete(p); return false; }
     const g = sig(s);
     if (!e || e.s !== g) { map.set(p, { s: g, ref: fz && v && typeof v === 'object' ? v : undefined }); out.s.push('[' + JSON.stringify(pa) + ',' + s + ']'); if (inSkip || (fz && e && e.ref === v)) stats.missed++; }
