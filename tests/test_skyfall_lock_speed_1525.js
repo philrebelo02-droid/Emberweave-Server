@@ -106,6 +106,21 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
         for (let i = 0; i < (env.SKY_BELL_NAMED === '0' ? 120 : 6); i++) { await sleep(1000); s1 = await sv(); if ((((s1.plans || {}).scan || {}).n | 0) > n0) break; }
         const w1 = s1.planWaits || { n: 0, ms: 0, maxMs: 0 }, fc = {}; for (const k of Object.keys(s1.fullCallers)) { const d = (s1.fullCallers[k] | 0) - ((s0.fullCallers || {})[k] | 0); if (d) fc[k] = d; }
         return { stallMs: st.max, finishedAfterMs: tLive, scans: ((((s1.plans || {}).scan || {}).n) | 0) - n0, scanMs: ((s1.plans || {}).scan || {}).lastMs | 0, savesHeld: w1.n - w0.n, heldMaxMs: w1.maxMs, scanSteps: (s1.planSteps || {}).scan || null, wholeSaves: fc }; };
+      /* v1526c: the NEXT ROUND OPENS (R16 results -> QF planning) the way a player trips it: warp to 2 s before planningOpensAt and poll.
+         Then the first planning views of both real members (each builds its guild's officer roster cold: every member's lines). The longest
+         game-thread stall, the pass that opened the round (speed.skyLock.maxSyncMs), the whole-world saves it made, the scans it started. */
+      const qfOpen = async (F, warp) => {
+        const sv = async () => await F.req('GET', '/api/dev/save-stats', null, dev.token);
+        const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match, at = m && m.nextPrepOpensAt;
+        if (!at) throw Error('no next prep time on the R16 board: ' + JSON.stringify(m).slice(0, 300));
+        await warp(at - 2000); await sleep(300); const s0 = await sv(), n0 = ((((s0.store || {}).plans || {}).scan || {}).n) | 0;
+        const views = []; let rounds = 0;
+        const st = await stallDuring(F, async () => {
+          await waitFor('QF planning', async () => { const s = await F.req('GET', '/api/guild-war/status', null, real[0].token); rounds = ((s.tournament || {}).bracket || []).length; return rounds >= 2 && s.match && s.match.state === 'planning'; }, 600000);
+          for (let i = 0; i < 6; i++) { const t0 = Date.now(); await F.req('GET', '/api/guild-war/status', null, real[i % 2].token); views.push(Date.now() - t0); } });
+        await sleep(1500); const s1 = await sv(), fc = {};
+        for (const k of Object.keys(s1.fullCallers || {})) { const d = (s1.fullCallers[k] | 0) - (((s0.fullCallers || {})[k]) | 0); if (d) fc[k] = d; }
+        return { stallMs: st.max, rounds, viewMs: views, openPassMs: (((s1.speed || {}).skyLock || {}).maxSyncMs | 0) > (((s0.speed || {}).skyLock || {}).maxSyncMs | 0) ? (((s1.speed || {}).skyLock || {}).maxSyncMs | 0) : 'at most ' + (((s0.speed || {}).skyLock || {}).maxSyncMs | 0), scans: (((((s1.store || {}).plans || {}).scan || {}).n) | 0) - n0, wholeSaves: fc }; };
       const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split', DB_STORE_TRACE_FULL: '1' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
@@ -125,7 +140,9 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       if (mode.startsWith('LOAD')) { await sleep(1500); const sl = (await F.req('GET', '/api/dev/save-stats', null, dev.token)).speed.skyLock; R.skyLock = sl;
         console.log('MEASURED ' + mode + ' (busy ' + BUSY + ' ms a turn): ' + JSON.stringify(sl && sl.last));
         await gwIdle(); R.bell = await bell(F, warp); step(mode + ': bell done, longest stall ' + R.bell.stallMs + ' ms');
-        console.log('MEASURED ' + mode + ' bell: ' + JSON.stringify(R.bell)); await F.stop(); continue; }
+        console.log('MEASURED ' + mode + ' bell: ' + JSON.stringify(R.bell));
+        await gwIdle(); R.qf = await qfOpen(F, warp); step(mode + ': QF planning open, longest stall ' + R.qf.stallMs + ' ms'); console.log('MEASURED ' + mode + ' QF open: ' + JSON.stringify(R.qf));
+        await F.stop(); continue; }
       await sleep(4000);   // the lock's own save (a scan in steps) finishes
       const s1 = await F.req('GET', '/api/dev/save-stats', null, dev.token); R.skyLock = s1.speed && s1.speed.skyLock;
       const m0 = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
@@ -163,6 +180,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.reloadSame = JSON.stringify(before) === JSON.stringify(after);
       if (!R.reloadSame && before && after) { const a = JSON.stringify(before), b = JSON.stringify(after); let i = 0; while (i < a.length && a[i] === b[i]) i++; console.log('  .. ' + mode + ' RELOAD DIFF at ' + i + ': ' + a.slice(Math.max(0, i - 120), i + 80) + ' || ' + b.slice(Math.max(0, i - 120), i + 80)); }
       R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
+      await gwIdle(); R.qf = await qfOpen(F, warp); step(mode + ': QF planning open, longest stall ' + R.qf.stallMs + ' ms'); console.log('MEASURED ' + mode + ' QF open: ' + JSON.stringify(R.qf));
       await F.stop();
       console.log('MEASURED ' + mode + ': ' + JSON.stringify({ mondayStallMs: R.monday, lockStallMs: R.lock, marchesLanded: R.landed, journalBytesPerMarch: R.journalPerMarch,
         marchReplyMaxMs: R.marchReplyMax, stallDuringMarchesMs: R.marchStall, skyLock: R.skyLock, deep: R.deep, view: R.view && R.view.view, layout: R.layout, pieceMissed: R.pieceMissed, viewBytes: [R.viewBytes0, R.viewBytes1], bytesPerFight: R.bytesPerFight, pollMs: R.pollMs, replies: R.replies }));
@@ -189,6 +207,11 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       ok(war(b0) >= 1 && war(l0) >= 1 && war(b1) === 0 && war(l1) === 0, 'the bell saves the tournament only: whole-world saves from the war at the bell ' + war(b0) + ' OFF / ' + war(l0) + ' LOAD-1525 -> ' + war(b1) + ' ON / ' + war(l1) + ' LOAD (' + JSON.stringify(b1.wholeSaves) + ')');
       ok(l1.stallMs <= l0.stallMs + 200, 'bell under load: longest stall ' + l0.stallMs + ' ms (v1525) -> ' + l1.stallMs + ' ms; saves held behind a scan ' + l0.savesHeld + ' (longest ' + l0.heldMaxMs + ' ms) -> ' + l1.savesHeld);
     }
+    { const q0 = out.OFF.qf, q1 = out.ON.qf, ql = out.LOAD.qf;
+      const war = q => Object.keys(q.wholeSaves || {}).filter(k => /warAdvance|getTournament|warEscrow/.test(k)).length;
+      ok(q1.rounds >= 2 && ql.rounds >= 2, 'the quarter-finals open by the clock (rounds on the bracket: ON ' + q1.rounds + ', LOAD ' + ql.rounds + ')');
+      ok(war(q1) === 0 && war(ql) === 0, 'opening the next round saves the tournament only (whole-world saves from the war: OFF ' + war(q0) + ' -> ON ' + war(q1) + ' / LOAD ' + war(ql) + ')');
+      ok(q1.stallMs < 1000, 'QF planning opens without a freeze: longest stall ' + q0.stallMs + ' ms OFF -> ' + q1.stallMs + ' ms ON, ' + ql.stallMs + ' ms LOAD (busy ' + BUSY + ' ms a turn); the opening pass ' + q1.openPassMs + ' ms ON'); }
     console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
   } finally { for (const f of LIVE) { try { await f.stop(); } catch (_) {} } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
 })().catch(e => { console.error('FAIL', e && e.stack || e); process.exitCode = 1; });
