@@ -432,7 +432,8 @@ function create(file, opts) {
           else { noteMissed(audit); considered.add(audit); } } }
     }
     for (const k of considered) { const v = JSON.stringify(cp.val(k)); S.piecesLooked++; S.pieceBytesLooked += v === undefined ? 0 : v.length;
-      if (v !== undefined && v.length >= 4096) { const P = S.prep || (S.prep = {}), K = P.pieceKeys || (P.pieceKeys = {}); if (K[k] || Object.keys(K).length < 40) { const r = K[k] || (K[k] = [0, 0, 0]); r[0]++; r[1] += v.length; if (st.plast.get(k) === v) r[2]++; } }   // v1524 measurement: [looked, bytes, unchanged] if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
+      if (v !== undefined && v.length >= 4096) { const P = S.prep || (S.prep = {}), K = P.pieceKeys || (P.pieceKeys = {}); if (K[k] || Object.keys(K).length < 40) { const r = K[k] || (K[k] = [0, 0, 0]); r[0]++; r[1] += v.length; if (st.plast.get(k) === v) r[2]++; } }   // v1524 measurement: [looked, bytes, unchanged]
+      if (st.plast.get(k) === v) { S.piecesSkipped++; continue; }
       const prev = st.psig.get(k), r = DIFF.diff({ v: cp.val(k) }, prev);
       st.plast.set(k, v); st.psig.set(k, r.sig); st.pflag.delete(k); if (r.patch === null) continue;
       pieces.push([k, r.patch, !prev]); }

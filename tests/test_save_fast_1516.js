@@ -53,9 +53,12 @@ async function unitStore(WS) {
   await R.sleep(300);
   // (a) O(changed): k players named -> k stringified
   const ks = [1, 10, 100], perK = [];
-  for (const k of ks) { for (let i = 0; i < k; i++) db.users['p' + (i * 7)].gold += 1; seen = 0; S.stats.mainMaxMs = 0;
-    const p = S.writeAsync(db, Array.from({ length: k }, (_, i) => 'p' + (i * 7)), []); perK.push({ k, seen, ms: S.stats.lastMs }); await p; }
-  R.ok(perK.every(x => x.seen === x.k), '(a) a save of k players stringifies exactly k of ' + N + ' (' + perK.map(x => x.k + ':' + x.seen + ' in ' + x.ms + ' ms').join(', ') + ')');
+  /* v1524: the store.prep measurement stringifies every DB_STORE_FIELD_SAMPLE-th (32) player written once more, field by field (the spy
+     field counts it) - counted apart: exactly k + the samples taken, at most one per 32 players written */
+  const sampled = () => (S.stats.prep && S.stats.prep.sampled) | 0;
+  for (const k of ks) { for (let i = 0; i < k; i++) db.users['p' + (i * 7)].gold += 1; seen = 0; S.stats.mainMaxMs = 0; const s0 = sampled();
+    const p = S.writeAsync(db, Array.from({ length: k }, (_, i) => 'p' + (i * 7)), []); perK.push({ k, seen, ms: S.stats.lastMs, smp: sampled() - s0 }); await p; }
+  R.ok(perK.every(x => x.seen === x.k + x.smp && x.smp <= Math.ceil(x.k / 32)), '(a) a save of k players stringifies exactly k of ' + N + ' (+ the 1-in-32 field samples) (' + perK.map(x => x.k + ':' + x.seen + (x.smp ? ' (' + x.smp + ' sampled)' : '') + ' in ' + x.ms + ' ms').join(', ') + ')');
   const back1 = WS.readWorld(file);
   R.ok(back1.users.p0.gold === db.users.p0.gold && back1.users.p693.gold === db.users.p693.gold, '(a) ... and the io worker wrote their patches (read back)');
   // presence: 1,500 players touched - the sweep writes some whole within its budget and the rest as the lastSeen field only
