@@ -145,6 +145,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       const first = (await F.req('GET', '/api/guild-war/status', null, real[0].token)).tournament.bracket[0];
       await sleep(3000);   // the bracket's own save settles
       { let wres = null; const ov0 = listenOverflows(), tw = Date.now(), b0 = F.busy | 0, wst = await stallDuring(F, async () => { wres = await warp(first.schedule.lockAt - 2000); }), w = wres; R.lockWarp = { stallMs: wst.max, pings: wst.n, ms: Date.now() - tw, busyRetries: (F.busy | 0) - b0, state: w && w.state, error: w && w.error, lateMs: w && w.now ? w.now - first.schedule.lockAt : null, listenOverflows: ov0 == null ? null : listenOverflows() - ov0 };
+        { const rw = ((await F.req('GET', '/api/dev/save-stats', null, dev.token)).speed || {}).replyWait || {}; R.lockWarp.server = (rw.slow || []).filter(x => /debug-warp/.test(x.route)).slice(-1)[0] || 'no slow entry (the server saw it under 1 s)'; }
         console.log('  .. ' + mode + ' 18:00 warp: ' + JSON.stringify(R.lockWarp)); }
       const lock = await stallDuring(F, async () => {
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
