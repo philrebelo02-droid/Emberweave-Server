@@ -3573,6 +3573,8 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 @media(max-height:560px){#guild .gdlHero{width:66px;padding:5px 4px}#guild .gdlPic,#guild .gdlPic>img{width:52px;height:52px}#guild .gdlFight{min-width:88px;min-height:54px;font-size:13px;padding:6px 10px}#guild .gdlSet{font-size:11.5px;max-width:110px}#guild .gdlList{padding:6px 14px 10px}#guild .gdlRow{padding:6px 10px;font-size:12px}#guild .gdlMineRow{padding:8px 14px 12px}}
 @media(max-width:520px){#guild .gdlPop,#guild .gdlMineRow{flex-wrap:wrap}#guild .gdlFight{width:100%;min-height:46px;flex-direction:row}}
 #heroDetail.hvo :is(.backbtn,.hero-nav,#tlLearn,#tlReset,#hdSummon,[data-xp-potion],[data-xp-qty],.hupDot),#heroDetail.hvo .hd-tabcontent .btn:not(#loreBtn){display:none!important}
+#heroDetail.hvo #heroDetailBody{margin-top:0!important}   /* v1527: no Back / hero arrows above the panel = no empty band */
+#heroDetail .hvoBar.hvoPin{flex:1 1 auto;min-width:0;margin:0;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #heroDetail .hvoBar{display:flex;align-items:center;justify-content:center;gap:6px;margin:0 0 8px;padding:7px 14px;border:1px solid #a87d3a;background:linear-gradient(180deg,#3a2a10,#150e05);color:#ffe7a6;font-weight:800;font-size:12px;letter-spacing:.3px;box-shadow:inset 0 0 10px #dfa22733,0 2px 8px #0008;text-align:center}
 #guild #guildBody .gcol{--gh-y:22px;--gh-x:39.1111px;}
 #guild #guildBody .gbar{background:transparent!important;border-color:#a87d3a!important;padding:10px 22px;color:#ffebbc;gap:8px;}
@@ -8099,7 +8101,7 @@ const SKILL_COST_R=1.04; /* 12 Sep 2026 — the old 1.55 was sized for NINE upgr
    led.skill again after the one-time import, and adoptLedger (which runs at boot and on the 45s
    ledgerSync timer) copies st.skill back over G.skillLevel — so the level you just paid for was
    stomped within a minute and the gold was gone. The server owns the upgrade now. */
-async function skillUpgrade(key,idx){ const lv=skillLevel(key,idx); if(lv>=SKILL_MAX||!skillUnlocked(key,idx))return false;
+async function skillUpgrade(key,idx){ if(HVO.on) return false; const lv=skillLevel(key,idx); if(lv>=SKILL_MAX||!skillUnlocked(key,idx))return false;
   if(lv>=heroLevel(key)) return false;   /* a skill may never outrank its hero's current level */ const c=skillUpCost(idx,lv); if((G.gold||0)<c)return false;
   if(ACC.token){ const r=await apiOnce('skill','/api/skill/upgrade',{key,idx});
     if(r&&r.busy) return false;
@@ -22821,7 +22823,7 @@ async function gearPlanRun(plan,equipHero){ if(FORGE.busy) return; FORGE.busy=tr
 function gearConfirmQuick(gearId,equipHero,role){ const d=forgeDef(gearId); if(!d) return; const plan=gearPlan(FORGE.st,d,role); if(!plan.ok){ bannerMsg((plan.missing?t('gear.missing_frag',{n:plan.missing.need,frag:langDesc(plan.missing.frag),h:plan.missing.have}):t('gear.missing_materials_msg'))); return; }
   gameConfirm(`${(n=>equipHero?t('gear.quick_build_equip_q',{name:n}):t('gear.quick_build_q',{name:n}))('<b style="color:'+(FORGE_QCOLOR[d.quality]||'#e6edf3')+'">'+escapeHTML(langDesc(d.name))+'</b>')}<br><span style="font-size:12px;color:#8b98a9">${t('gear.this_spends',{x:gearPlanBillHTML(plan)})}</span>`, ()=>{ gearPlanRun(plan,equipHero); if(equipHero) GEAR_BUILD=null; else gearBuildBack(); }, {side:'right'}); }
 let GEAR_BUILD=null;   // {hero, gearId, open:{}}
-function gearBuildOpen(key,gearId){ GEAR_BUILD={hero:key,gearId,stack:[]}; renderHeroDetail(); }
+function gearBuildOpen(key,gearId){ if(HVO.on) return; GEAR_BUILD={hero:key,gearId,stack:[]}; renderHeroDetail(); }
 function gearBuildCancel(){ GEAR_BUILD=null; renderHeroDetail(); }
 async function gearBuildDo(gearId,equipHero){ if(FORGE.busy) return; FORGE.busy=true;
   let r;
@@ -22990,10 +22992,10 @@ function heroGearTabHTML(key){
         <div style="font-size:10px;color:${col};font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHTML(langDesc(d.name))}</div></div>`; }
     const other=it?forgeDef(it.d):null;   // a different piece sits in this slot
     const can=gearCanCraft(st,d)||!!gearOwnedFresh(st,d.id)||gearPlan(st,d,role).ok; const pc=can?'#5ee89b':'#8b98a9';   // v479: green when the whole tree can be built from what you hold
-    return `<div style="text-align:center;cursor:pointer" onclick="gearBuildOpen('${key}','${gid}')" title="${escapeHTML(langDesc(d.name))} (${escapeHTML(gearQualityLabel(d.quality))} ${escapeHTML(gearSlotLabel(d.slot))})">
+    return `<div style="text-align:center;cursor:${HVO.on?'default':'pointer'}"${HVO.on?'':` onclick="gearBuildOpen('${key}','${gid}')"`} title="${escapeHTML(langDesc(d.name))} (${escapeHTML(gearQualityLabel(d.quality))} ${escapeHTML(gearSlotLabel(d.slot))})">
       <div style="position:relative;height:96px;display:flex;align-items:center;justify-content:center;border:1px solid ${col};border-radius:10px;background:#17142d;opacity:.9">
         <span style="position:absolute;inset:0;opacity:.28;filter:grayscale(1);display:flex;align-items:center;justify-content:center">${gearImg(d,84)}</span>
-        <span style="position:relative;font-size:34px;font-weight:800;color:${pc};text-shadow:0 1px 6px #000c${can?';filter:drop-shadow(0 0 6px #5ee89b88)':''}">＋</span></div>
+        ${HVO.on?'':`<span style="position:relative;font-size:34px;font-weight:800;color:${pc};text-shadow:0 1px 6px #000c${can?';filter:drop-shadow(0 0 6px #5ee89b88)':''}">＋</span>`}</div>
       <div style="font-size:10px;color:#6f7d90;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHTML(langDesc(d.name))}${other?` <span style="color:#ffb37a">(${t('gear.other_on',{name:escapeHTML(other.name)})})</span>`:''}</div></div>`; }).join('');
   const nEq=Object.keys(eq).length, res=st.resonance||{rank:0};
   // detail strip for a tapped built piece
@@ -23006,8 +23008,8 @@ function heroGearTabHTML(key){
       <div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:6px"><b style="color:${FORGE_QCOLOR[d.quality]||'#e6edf3'};font-size:12px">${escapeHTML(langDesc(d.name))}</b><span style="font-size:10px;color:#8b98a9">${escapeHTML(gearQualityLabel(d.quality))} · ${escapeHTML(gearSlotLabel(d.slotFull||d.slot))}</span></div>
         <div style="font-size:11px;color:#cdd6e4;margin-top:2px">${statLine}${tflat?` <span style="color:#5ee89b">(${t('gear.temper_adds',{stats:tflat})})</span>`:''}${itemRank?` <span style="color:#c8adf4">(${t('gear.resonance')}: ${itemRank})</span>`:''}</div>
         <div style="font-size:10px;color:#8fe3ff;margin-top:2px">${uiIcon('sparkle-new')} ${escapeHTML(langDesc(d.active||''))} — <span style="color:#8b98a9">${escapeHTML(langDesc(d.effect||'',true))}</span>${act===iid?' <b style="color:#5ee89b">· '+t('gear.active_upper')+'</b>':''}</div>
-        <div style="display:flex;align-items:center;gap:6px;font-size:9px;margin-top:4px"><span style="color:#ffd45e">${t('gear.temper_of',{n:it.temper||0,m:T.max})}</span><div style="flex:1;height:6px;background:#1a2233;border-radius:3px;overflow:hidden"><div style="height:100%;width:${Math.round(100*(it.prog||0)/bar)}%;background:#ffd45e"></div></div><span style="color:#8b98a9">${t('gear.raise_in_forge')}</span></div>
-        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${act===iid?'':`<button class="btn xs secondary" onclick="gearHeroPost('/select-active',{heroKey:'${key}',itemId:'${iid}'},r=>'{i:u:sparkle-new} '+t('gear.active_set',{name:langDesc(r.active)}))">${t('gear.set_active')}</button>`}<span style="font-size:9px;color:#8b98a9;align-self:center">${uiIcon('link')} ${t('gear.bound_to',{hero:escapeHTML((HERO_TYPES[key]||{}).name||key)})}</span></div></div></div></div>`; }
+        <div style="display:flex;align-items:center;gap:6px;font-size:9px;margin-top:4px"><span style="color:#ffd45e">${t('gear.temper_of',{n:it.temper||0,m:T.max})}</span><div style="flex:1;height:6px;background:#1a2233;border-radius:3px;overflow:hidden"><div style="height:100%;width:${Math.round(100*(it.prog||0)/bar)}%;background:#ffd45e"></div></div>${HVO.on?'':`<span style="color:#8b98a9">${t('gear.raise_in_forge')}</span>`}</div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">${(act===iid||HVO.on)?'':`<button class="btn xs secondary" onclick="gearHeroPost('/select-active',{heroKey:'${key}',itemId:'${iid}'},r=>'{i:u:sparkle-new} '+t('gear.active_set',{name:langDesc(r.active)}))">${t('gear.set_active')}</button>`}${HVO.on?'':`<span style="font-size:9px;color:#8b98a9;align-self:center">${uiIcon('link')} ${t('gear.bound_to',{hero:escapeHTML((HERO_TYPES[key]||{}).name||key)})}</span>`}</div></div></div></div>`; }
   return `<div class="panel" style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px"><span style="font-size:11px;color:#8b98a9">${t('gear.loadout_built',{role:escapeHTML(gearPathLabel(role)),n:'<b style="color:#e6edf3">'+nEq+'/9</b>'})}</span><span style="font-size:11px;color:#8b98a9">${t('gear.resonance')} <b style="color:#ffd45e">${res.rank||0}</b>${HVO.on?'':` · ${uiIcon('res-forge-dust')} ${t('gear.dust')} <b style="color:#e6edf3">${st.dust||0}</b>`}</span></div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0">${cells}</div>
     ${detail}
@@ -30018,7 +30020,8 @@ function deviceId(){ try{ let d=localStorage.getItem('ew_device'); if(!d){ d='d'
    bonus stages go through campaign/bonus resolve - that loses its reply because the server is off
    waits for the server (resultWaitServer) and re-sends the SAME request. Only a request with a requestId (receipt-safe) is ever re-sent. */
 const BATTLE_RESULT_ROUTES=/^\/api\/(campaign\/resolve|bonus\/resolve|dungeon\/resolve-battle|elite\/resolve|province\/resolve|tower\/(ascend|tribute)|trial\/resolve|well\/resolve|arena\/result|emberdraft\/(result|round)|guild\/raid\/resolve|guild\/war\/attack|world\/mine\/resolve|world\/siege\/resolve|pvp\/attack(-report)?)$/;
-async function api(path,method,bodyObj){ let r=await _apiRaw(path,method,bodyObj);
+const HVO_WRITE=/^\/api\/(hero|gear|glyphs|talents|skill|stars|temple)\//;
+async function api(path,method,bodyObj){ if(HVO.on&&method&&method!=='GET'&&HVO_WRITE.test(String(path))) return {ok:false,error:'view only'};   /* v1527: read only */ let r=await _apiRaw(path,method,bodyObj);
   if(method==='POST'&&bodyObj&&bodyObj.requestId&&BATTLE_RESULT_ROUTES.test(String(path))&&resultReplyLost(r)&&r&&r.error==='offline'&&!api._waiting)
     { api._waiting=true; try{ r=await resultWaitServer(()=>_apiRaw(path,method,bodyObj),r); } finally{ api._waiting=false; } }
   if(method==='POST'&&r&&!r.error&&BATTLE_RESULT_ROUTES.test(String(path))) glyphAfterFight();   /* v1452: a fight result may have paid fragments */
@@ -35590,14 +35593,19 @@ function hvoEnter(v){ const k=v.key, h=(v.hero&&v.hero[k])||{};
   GEAR_BUILD=null; detailHero=k; heroTab='stats';
   try{ TAL.sel=null; talentTipHide(); }catch(e){}
   const hd=document.getElementById('heroDetail'); if(hd) hd.classList.add('hvo');
-  popoutScreen('heroDetail'); }
+  popoutScreen('heroDetail'); requestAnimationFrame(()=>{ if(HVO.on) hvoPinBar(); requestAnimationFrame(()=>{ if(HVO.on) hvoPinBar(); }); }); }
 function hvoExit(){ if(!HVO.on) return; const s=HVO.save||{}; HVO.on=false;
-  try{ const hd=document.getElementById('heroDetail'); if(hd) hd.classList.remove('hvo'); }catch(e){}
+  try{ const hd=document.getElementById('heroDetail'); if(hd) hd.classList.remove('hvo'); document.querySelectorAll('#heroDetail .hvoPin').forEach(n=>n.remove()); }catch(e){}
   try{ TAL.sel=null; talentTipHide(); }catch(e){}
   if(s.tok===ACC.token&&s.G) G=s.G;   // an account change while it was open already replaced G - never put the old one back
   FORGE.st=s.fst===undefined?null:s.fst; FORGE.stAt=s.fstAt||0; RUNE2.st=s.rst===undefined?null:s.rst; RUNE2.enabled=s.ren===undefined?null:s.ren;
   GEAR_BUILD=s.gb||null; if(s.gsl) gearSlotSel=s.gsl; detailHero=s.detail||null; heroTab=s.tab||'stats';
   HVO.save=null; const st=HVO.pendLed; HVO.pendLed=null; if(st) try{ adoptLedger(st); }catch(e){} }
+/* the view-only strip sits in the window's top row (where Back would be), beside the close button - no empty band above it */
+function hvoPinBar(){ try{ const hd=document.getElementById('heroDetail'), hdr=hd&&hd.querySelector(':scope > .ew-pinned-exits'); if(!hdr) return false;
+    let b=hdr.querySelector(':scope > .hvoBar'); if(!b){ b=document.createElement('div'); b.className='hvoBar hvoPin'; hdr.prepend(b); }
+    b.innerHTML=`${uiIcon('spy')} <span>${escapeHTML(t('duel.view_only',{name:(HVO.owner&&HVO.owner.name)||''}))}</span>`;
+    const old=document.querySelector('#heroDetailBody > .hvoBar'); if(old) old.remove(); return true; }catch(e){ return false; } }
 function hvoBarHTML(){ return `<div class="hvoBar">${uiIcon('spy')} <span>${escapeHTML(t('duel.view_only',{name:(HVO.owner&&HVO.owner.name)||''}))}</span></div>`; }
 /* the stop: in the view-only panel only these may be tapped - the tabs, a talent (shows what it does), a talent tree, a gear piece (shows it),
    a skill row (plays its clip), the lore voice, close. Anything else that acts (a button, an onclick, a field) is stopped before it runs. */
@@ -36253,7 +36261,7 @@ function renderHeroList(){ try{ setTimeout(()=>ftutCheck('heroesPanel'),350); }c
   [...owned,...locked].forEach(key=>{ if(!_preFramed.includes(key) && HERO_PORTRAITS[key]) heroHead(key,d=>{ const im=document.getElementById('rcp_'+key); if(im&&d) im.src=d; }); });
 }
 // ---- STARS PANEL: opened by tapping a hero's stars. Star-up (shards) + Refine (fragments) live here. ----
-function openStarsPanel(key){ const t=HERO_TYPES[key]; if(!t) return;
+function openStarsPanel(key){ if(HVO.on) return; const t=HERO_TYPES[key]; if(!t) return;
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.82);z-index:13000;display:flex;align-items:stretch;justify-content:flex-end';
   const fIcon = fragCard(key,16);
   /* v1369 (ChatGPT check, Fold 882x344: the Refine button was cut at the bottom on first view): after every render the drawer scrolls just
@@ -36354,7 +36362,7 @@ async function g2post(path,payload){ if(RUNE2.busy) return null; RUNE2.busy=true
 /* Correction Spec v1: a Glyph is BUILT directly into a chosen slot and locked forever.
    There is no craft tab, no finished-glyph inventory, no socket/unsocket. */
 function g2ascend(){ g2post('/api/glyphs/ascend',{heroKey:detailHero,requestId:uid8()}); }   // v996 (City Wall audit #15)
-async function g2buildOpen(slot){ if(RUNE2.busy) return;
+async function g2buildOpen(slot){ if(RUNE2.busy||HVO.on) return;
   RUNE2.build={slot, loading:true, data:null, stack:[], alloc:{}}; renderHeroDetail();
   const r=await api('/api/glyphs/build-tree?heroKey='+encodeURIComponent(detailHero)+'&slot='+slot);
   if(!RUNE2.build||RUNE2.build.slot!==slot) return;
@@ -36630,10 +36638,10 @@ function glyphV2Tab(key){
         <div style="height:130px;display:flex;align-items:center;justify-content:center">${g2art('finished',so.quality,g2slotOfFam(so.family),126)}</div></div>`; }
     const can=_lvOk && g2CanBuild(key,i);   // 27 Aug (Phil): GREEN ＋ only when the materials are there; GREY when they're not (v257: and when the hero is high enough level)
     const pc=can===true?'#5ee89b':'#8b98a9';
-    return `<div style="background:none;border:none;padding:2px;cursor:pointer;text-align:center" onclick="g2buildOpen(${i})">
+    return `<div style="background:none;border:none;padding:2px;cursor:${HVO.on?'default':'pointer'};text-align:center"${HVO.on?'':` onclick="g2buildOpen(${i})"`}>
       <div style="position:relative;height:130px;display:flex;align-items:center;justify-content:center">
         <span style="position:absolute;inset:0;opacity:.30;display:flex;align-items:center;justify-content:center">${g2art('finished',q,slotName,120,'')}</span>
-        <span style="position:relative;font-size:32px;font-weight:800;color:${pc};text-shadow:0 1px 6px #000c${can===true?';filter:drop-shadow(0 0 6px #5ee89b88)':''}">＋</span></div></div>`; }).join('');
+        ${HVO.on?'':`<span style="position:relative;font-size:32px;font-weight:800;color:${pc};text-shadow:0 1px 6px #000c${can===true?';filter:drop-shadow(0 0 6px #5ee89b88)':''}">＋</span>`}</div></div>`; }).join('');
   const full=b.slots.every(s2=>s2);
   // v257 (Phil): A GLYPH TIER HAS A MINIMUM HERO LEVEL — a level-15 hero can never wear Gold.
   const lvNeed=(b.levelRequired!=null)?b.levelRequired
@@ -36645,8 +36653,8 @@ function glyphV2Tab(key){
   const bonus=b.nextAscensionBonus;
   const bonusText=bonus?` · ${ewT('hero.bonus',{n:g2Num(bonus.amount),stat:g2StatLabel(bonus.stat)})}`:'';   /* v1452: the stat name and number in the player's language */
   const board=`<div class="hd-armorgrid" style="grid-template-columns:repeat(3,1fr);gap:6px">${cells}</div>${lvLine}
-    ${full?'':`<button class="btn" style="width:100%;margin-top:8px;${canAll?'background:linear-gradient(#ffd45e,#c9962e);color:#20160a':'opacity:.45'}" ${canAll?'':'disabled'} onclick="g2buildAll()">${statusIcon('energy')} ${ewT('hero.quick_slot')}</button>`}
-    <button class="btn" style="width:100%;margin-top:8px;${full?'background:linear-gradient(#c9a2ff,#8a5fd0);color:#fff':'opacity:.45'}" ${full?'onclick="g2ascend()"':'disabled'}>${uiIcon('level-up')} ${ewT('hero.ascend_to',{q:(cat.ladder[idx+1]?g2QualName(cat.ladder[idx+1]):ewT('hero.max')),bonus:bonusText})}</button>`;
+    ${(full||HVO.on)?'':`<button class="btn" style="width:100%;margin-top:8px;${canAll?'background:linear-gradient(#ffd45e,#c9962e);color:#20160a':'opacity:.45'}" ${canAll?'':'disabled'} onclick="g2buildAll()">${statusIcon('energy')} ${ewT('hero.quick_slot')}</button>`}
+    ${HVO.on?'':`<button class="btn" style="width:100%;margin-top:8px;${full?'background:linear-gradient(#c9a2ff,#8a5fd0);color:#fff':'opacity:.45'}" ${full?'onclick="g2ascend()"':'disabled'}>${uiIcon('level-up')} ${ewT('hero.ascend_to',{q:(cat.ladder[idx+1]?g2QualName(cat.ladder[idx+1]):ewT('hero.max')),bonus:bonusText})}</button>`}`;
   // (27 Aug, Phil: the Fragments strip lives in the Bag — not on the hero card)
   const fragHtml='';
   const asc=Object.entries(b.ascended||{});
@@ -36858,8 +36866,8 @@ function talentTipShow(key,id,pin){ const tl=TALENTS.talent(key,id), a=document.
     <div class="tl-cn">${escapeHTML(talentName(key,tl))}</div>
     <div class="tl-cr${rk>=tl.ranks?' max':''}">${ewT('talent.rank',{n:rk,max:tl.ranks})}</div>
     <div class="tl-ct">${escapeHTML(talentText(key,tl))}</div>
-    ${other&&!(TALENTS.rankOf(build,other.id)>0)?`<div class="tl-cf">${ewT('talent.pick_one',{name:escapeHTML(talentName(key,other))})}</div>`:''}
-    ${why?`<div class="tl-cw">${escapeHTML(why)}</div>`:`<div class="tl-ch">${ewT('talent.tap_hint',{n:1})}</div>`}</div></div>`;
+    ${HVO.on?'':other&&!(TALENTS.rankOf(build,other.id)>0)?`<div class="tl-cf">${ewT('talent.pick_one',{name:escapeHTML(talentName(key,other))})}</div>`:''}
+    ${HVO.on?'':why?`<div class="tl-cw">${escapeHTML(why)}</div>`:`<div class="tl-ch">${ewT('talent.tap_hint',{n:1})}</div>`}</div></div>`;   /* v1527: view only - what it does, no how-to-learn */
   talentTipPlace(); }
 function talentTipPlace(){ const pop=document.getElementById('tlCard'), tip=TAL.tip, a=tip&&document.getElementById('tl_'+tip.id); if(!pop) return; if(!a){ talentTipHide(); return; }
   try{ const tc=pop.querySelector('.tl-tc'), body=pop.querySelector('.tl-tbody'), el=(document.getElementById('tlPnl')||{dataset:{}}).dataset.el||'Neutral';
@@ -36917,7 +36925,7 @@ function talentNoteShow(){ const old=document.getElementById('tlNoteMsg'); if(ol
   TAL.noteT=setTimeout(()=>{ d.classList.add('out'); TAL.noteT=setTimeout(()=>{ d.remove(); if(TAL.note===n) TAL.note=null; },350); },Math.max(0,left-350)); }
 function talentSay(key,text){ if(document.getElementById('tlPnl')&&heroTab==='talents'&&detailHero===key){ TAL.note={key,text:String(text),until:Date.now()+TL_NOTE_MS}; talentNoteShow(); }
   else bannerMsg(escapeHTML(String(text))); }
-async function talentLearn(key,id){ if(TAL.busy) return false;
+async function talentLearn(key,id){ if(TAL.busy||HVO.on) return false;
   const why=talentLearnRestriction(key,talentBuild(key),id); if(why){ talentSay(key,why); return false; }
   if(!(ACC&&ACC.token)){ talentSay(key,ewT('net.connection_lost')); return false; }
   TAL.busy=true; const lb=document.getElementById('tlLearn'); if(lb) lb.disabled=true;
@@ -36930,7 +36938,7 @@ async function talentLearn(key,id){ if(TAL.busy) return false;
     try{ await ledgerSync(); }catch(e){} if(heroTab==='talents'&&detailHero===key) renderHeroDetail(); return false; }
   adoptLedger(r.ledger); saveG(); try{ updateHubChrome(); }catch(e){} try{ heroUpDotsRefresh(key); }catch(e){}   /* the hero card's dot follows at once */
   if(heroTab==='talents'&&detailHero===key) renderHeroDetail(); return true; }
-async function talentReset(key){ if(TAL.busy) return false;
+async function talentReset(key){ if(TAL.busy||HVO.on) return false;
   if(!(ACC&&ACC.token)){ bannerMsg(ewT('net.connection_lost')); return false; }
   TAL.busy=true; let r=null; try{ r=await apiOnce('talent','/api/talents/reset',{key}); }catch(e){ r={error:'offline'}; } finally{ TAL.busy=false; }
   if(r&&r.busy) return false;
@@ -37148,7 +37156,7 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
            <div style="height:11px;background:#1a2030;border-radius:6px;overflow:hidden"><div style="height:100%;width:${smPct}%;background:linear-gradient(90deg,#8a7bff,#c9a2ff);transition:width .3s"></div></div>
            <div style="font-size:10px;color:#6f7d90;margin-top:7px">${fragCard(key,14)} ${smNeed} → ${summonStars(key)}${uiIcon('star-filled')}${myth?' · '+ewT('hero.diamond_wish'):''}</div>`}
     </div>` : '';
-  body.innerHTML=`${HVO.on?hvoBarHTML():''}${summonBar}<div class="hd-wrap">${left}${right}</div>`;
+  body.innerHTML=`${(HVO.on&&!hvoPinBar())?hvoBarHTML():''}${summonBar}<div class="hd-wrap">${left}${right}</div>`;
   requestAnimationFrame(()=>fitRarityBanners(body));
   { const sm=body.querySelector('#hdSummon'); if(sm) sm.onclick=async()=>{ sm.disabled=true;
       const summoned=await doSummon(key); if(summoned){ bannerMsg(uiIcon('sparkle-new')+' '+ewT('hero.summoned_at',{hero:t.name,stars:summonStars(key)+uiIcon('star-filled')})); renderHeroDetail(); checkTutorial(); tutReturnAfterAction(); }

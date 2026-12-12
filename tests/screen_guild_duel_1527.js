@@ -101,6 +101,28 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         const b=document.createElement('button'); b.className='btn'; let ran=false; b.onclick=()=>{ ran=true; }; document.querySelector('#heroDetailBody').appendChild(b); b.click(); b.remove();
         return {out,stopped:!ran,on:HVO.on}; });
       C.ok(walk.on&&walk.stopped,tag+': tabs open, any control tapped in the view-only panel is stopped',walk);
+      /* Phil 12 Dec: "There should be zero options for upgrading anything, it's strictly read only." Every tab (and a talent's card, a worn
+         item's card) is scanned for any visible control or upgrade / build / learn / equip text, by element and by this language's label. */
+      const scan=await pg.evaluate(async()=>{
+        const KEYS=['common.upgrade','gear.build_this','gear.build_tree','gear.equip','gear.quick_build','gear.raise_in_forge','gear.ready_build','gear.set_active','gear.tap_to_make','gear.tap_to_open','gear.bound_to',
+          'hero.ascend_to','hero.confirm_star_up','hero.quick_build','hero.quick_slot','hero.level_with_potions','hero.ready_to_build','hero.refine_cost','hero.reach_5_stars','hero.star_up','hero.tap_stars','hero.tap_to_open','hero.glyphs_sign_in',
+          'talent.hint_dbl','talent.learn','talent.pick_one','talent.reset','talent.reset_yes','talent.tap_hint','temple.auto_pray'];
+        const labels=KEYS.map(k=>{ const raw=(LANG.dict&&LANG.dict[k])||(typeof EW_LANG_EN!=='undefined'&&EW_LANG_EN[k])||''; const parts=raw.split(/\{[^}]*\}/).map(x=>x.trim()).filter(Boolean).sort((a,b)=>b.length-a.length); return [k,parts[0]||'']; }).filter(([k,l])=>l.length>=3);
+        const OKSEL='.hd-tab,.tl-cell,[data-tl-tree],#loreBtn,.popoutClose,[onclick^="gearSlotSelect"],.hvoBar';
+        const CTL='button,a[href],input,select,textarea,[onclick],[role=button],[data-skillup],[data-xp-potion],[data-tut-glyph-build],.hupDot';
+        const roots=()=>[document.getElementById('heroDetail'),document.getElementById('tlCard')].filter(r=>r&&SL.vis(r));
+        const look=(where)=>{ const hits=[];
+          for(const R of roots()){ for(const el of R.querySelectorAll(CTL)){ if(!SL.vis(el)||el.closest(OKSEL)) continue; hits.push(where+' control: '+el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+'.'+String(el.className||'').split(' ')[0]+' "'+SL.txt(el).slice(0,30)+'"'); }
+            const tw=document.createTreeWalker(R,NodeFilter.SHOW_TEXT); let n; while((n=tw.nextNode())){ const tx=n.nodeValue.trim(); if(!tx) continue; const pe=n.parentElement; if(!pe||!SL.vis(pe)||pe.closest('.hd-tab,.hvoBar')) continue;
+              if(/^[+＋]$/.test(tx)) hits.push(where+' plus sign');
+              for(const [k,l] of labels){ if(l.length<6?tx===l:tx.includes(l)) hits.push(where+' text '+k+': "'+tx.slice(0,40)+'"'); } } }
+          return hits; };
+        const out=[]; for(const t of [...document.querySelectorAll('#heroDetail .hd-tab')]){ t.click(); await new Promise(r=>setTimeout(r,900)); const tb=t.dataset.tab; out.push(...look(tb));
+          if(tb==='talents'){ const c=document.querySelector('#heroDetail .tl-cell'); if(c){ c.click(); await new Promise(r=>setTimeout(r,500)); out.push(...look('talent card')); try{ talentTipHide(); }catch(e){} } }
+          if(tb==='equip'){ const c=document.querySelector('#heroDetail [onclick^="gearSlotSelect"]'); if(c){ c.click(); await new Promise(r=>setTimeout(r,700)); out.push(...look('worn item')); } } }
+        const st=document.querySelector('#heroDetail .hd-tab[data-tab="stats"]'); if(st) st.click(); await new Promise(r=>setTimeout(r,500));
+        return {hits:[...new Set(out)],labels:labels.length}; });
+      C.ok(scan.labels>=20&&!scan.hits.length,tag+': strictly read only - no upgrade, build, learn, equip, reset or + anywhere on any tab',scan.hits.slice(0,12));
       await H.wait(500);
       const tl=await pg.evaluate(()=>{ const t=[...document.querySelectorAll('#heroDetail .hd-tab')].find(x=>x.dataset.tab==='talents'); if(t){ t.click(); } return !!t; });
       if(tl){ await H.wait(900); await shot(pg,nm+'-view-only-talents'); const tb=await pg.evaluate(()=>({learn:SL.vis('#tlLearn'),reset:SL.vis('#tlReset')})); C.ok(!tb.learn&&!tb.reset,tag+': no Learn / Reset in their talents',tb); }
@@ -156,6 +178,28 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); });
         const disk2=s.disk(); C.ok(Array.isArray(disk2.duelReports)&&disk2.duelReports.length===Math.min(5,rep0+1)&&typeof disk2.duelReports[0].won==='boolean',tag+': the report is saved with its result',disk2.duelReports&&disk2.duelReports.map(x=>x.won));
       }
+      /* ---- proof for Phil: the view-only window = your own hero window (same size and place), Stats / Talents / Equipment ---- */
+      if(lang==='en'){ const TABS=['stats','talents','equip'], geo={};
+        const grab=async(kind)=>{ geo[kind]={};
+          for(const tb of TABS){ await pg.evaluate(t=>{ const b=document.querySelector('#heroDetail .hd-tab[data-tab="'+t+'"]'); if(b) b.click(); },tb); await H.wait(1300);
+            geo[kind][tb]=await pg.evaluate(()=>{ const hd=document.getElementById('heroDetail'), r=SL.R(hd), pin=hd.querySelector(':scope > .ew-pinned-exits'), body=SL.R('#heroDetailBody'), tl=hd.querySelector('.tl-panel');
+              return {x:r.x,y:r.y,w:r.w,h:r.h,short:hd.classList.contains('tl-short'),gap:pin?Math.round(body.y-SL.R(pin).b):null,tl:tl?{w:tl.scrollWidth,cw:tl.clientWidth}:null,edit:[...hd.querySelectorAll('.backbtn,.hero-nav,#tlLearn,#tlReset,[data-xp-potion],#hdSummon')].filter(SL.vis).length}; });
+            await shot(pg,'cmp-'+nm+'-'+tb+'-'+kind); } };
+        await pg.evaluate(()=>{ show('guild'); guildTab='duel'; renderGuild(); }); await H.wait(1500);
+        await pg.evaluate(()=>duelToggle('screens-1527-m0')); await pg.waitForFunction(()=>document.querySelector('#gTabBody .gdlPop .gdlHero[data-dh="aureth"]'),null,{timeout:15000}).catch(()=>{});
+        await pg.evaluate(()=>duelHeroOpen('screens-1527-m0','aureth')); await pg.waitForFunction(()=>HVO.on&&document.querySelector('#heroDetail.hvo .hd-wrap'),null,{timeout:20000}).catch(()=>{}); await H.wait(1200);
+        await grab('viewonly');
+        const pinBar=await pg.evaluate(()=>{ const b=document.querySelector('#heroDetail > .ew-pinned-exits > .hvoBar'); return b?SL.txt(b):null; });
+        await pg.evaluate(()=>closePopout()); await H.wait(700);
+        await pg.evaluate(()=>{ show('heroesPanel'); detailHero='aureth'; heroTab='stats'; popoutScreen('heroDetail'); }); await H.wait(1800);
+        await grab('yours');
+        await pg.evaluate(()=>closePopout()); await H.wait(500);
+        const V=geo.viewonly, Y=geo.yours;
+        C.ok(/Ashwyn/.test(pinBar||''),tag+': the view-only strip sits in the top row of the window',pinBar);
+        C.ok(TABS.every(t=>V[t]&&V[t].gap!=null&&V[t].gap<=8),tag+': no empty band between the top row and the panel',TABS.map(t=>V[t]&&V[t].gap));
+        C.ok(TABS.every(t=>V[t]&&Y[t]&&Math.abs(V[t].x-Y[t].x)<=2&&Math.abs(V[t].y-Y[t].y)<=2&&Math.abs(V[t].w-Y[t].w)<=2&&Math.abs(V[t].h-Y[t].h)<=2&&V[t].short===Y[t].short),tag+': the view-only window has the same size and place as your own hero window on every tab',{viewonly:V,yours:Y});
+        C.ok(!V.talents.tl||!Y.talents.tl||V.talents.tl.w===Y.talents.tl.w,tag+': the talent tree fits the same way',[V.talents.tl,Y.talents.tl]);
+        C.ok(TABS.every(t=>V[t].edit===0),tag+': no edit control on any view-only tab',TABS.map(t=>V[t].edit)); }
       C.ok(!pg._errs.length,tag+': no page error',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }
   }catch(e){ C.ok(false,'crash: '+(e&&e.stack||e)); }
