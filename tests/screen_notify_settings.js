@@ -54,6 +54,8 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
       const reach=await pg.evaluate(()=>[...document.querySelectorAll('#settings-pane-notify [data-ntf]')].map(cb=>{ const l=cb.closest('label'); l.scrollIntoView({block:'center'}); const r=l.getBoundingClientRect();
         return {k:cb.dataset.ntf,inView:r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1,front:SL.front(cb)||SL.front(l),cut:l.scrollWidth>l.clientWidth+2}; }));
       C.ok(reach.every(r=>r.inView&&r.front&&!r.cut),tag+': every switch can be reached on screen, is not cut and nothing covers it',reach);
+      const art=await pg.evaluate(async()=>{ const on=document.querySelector('#settings-pane-notify [data-ntf="rank"]'); const r=on.getBoundingClientRect(); return {imgs:await SL.bgLoaded(on),w:Math.round(r.width),h:Math.round(r.height)}; });
+      C.ok(art.imgs.length===1&&art.imgs[0].ok&&/ctl-toggle-on-v1/.test(art.imgs[0].url)&&art.w===50&&art.h===26,tag+': the switch is the game art (on-switch picture loads, 50x26)',art);
       C.ok(st.phone.length>2,tag+': the phone row says this device\'s state',st.phone);
       await pg.evaluate(()=>document.querySelector('#settings-pane-notify .set-h').scrollIntoView({block:'start'}));
       await H.wait(250); await png(pg,'settings-notifications-'+S.shot+'.png');
