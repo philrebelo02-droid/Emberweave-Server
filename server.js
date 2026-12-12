@@ -3803,7 +3803,8 @@ function buildRegisteredLine(u){ const ls=buildRegisteredLines(u);
 }
 function warQualifyGuild(g){
   /* v733 - a member brings every line their roster can fill, not just their best five */
-  const lines=(g.members||[]).map(id=>DB.users[id]).filter(u=>u&&!u.isNpc).flatMap(buildRegisteredLines);
+  const pre=_warLinesPre;   /* v1525: lines a sliced lock job already built for this member (SKY_LOCK_SLICE) - else built here, as before */
+  const lines=(g.members||[]).map(id=>DB.users[id]).filter(u=>u&&!u.isNpc).flatMap(u=>(pre&&pre.has(u.id))?pre.get(u.id):buildRegisteredLines(u));
   /* v781 - the banner comes with it. Entrants are rebuilt from scratch at the Monday lock, so
      without this the banner registration stored was thrown away before the bracket was even
      drawn. */
@@ -3981,6 +3982,48 @@ function warLockMatch(t,m){ // 6 PM: snapshot every line into its citadel; unass
   if(SKYFALL_SEASON_REWARDS_ENABLED&&t.seasonRewardEligible)m.seasonSent=Object.fromEntries(Object.entries(m.sides).map(([gid,side])=>[gid,SKYFALL_SEASON_REWARDS.sentRows(side)]));
   m.state='live'; m.version++; m.eventLog.push({t:warNow(),e:'WAR_LOCKED'});
 }
+/* v1525 SLICED SKYFALL LOCKS (Skyfall load test 11 Dec 2026, 16 guilds x 65 members, build bf4d5eb96: the 18:00 lock froze the whole game -
+   every route timed out). Both locks rebuild EVERY member's lines from their heroes (buildRegisteredLines: a hero snapshot + two card
+   prices per hero) in ONE synchronous pass: the Monday recompute for all registered guilds, and at 18:00 warLockMatch for both sides of
+   every match of the round - 1,040 members, all on the game thread at once.
+   Now, when a lock is due, warAdvance starts a JOB that builds the members' lines a few at a time (SKY_LOCK_SLICE_MS of game thread,
+   default 12 ms, then the event loop is free) and, when every member is built, runs the SAME lock code once with those lines
+   (warQualifyGuild reads _warLinesPre) - same snapshot, same placement rules, same events, same save. Until it commits the match is still
+   'planning' (placement is already shut by the clock at 18:00, warPlaceWindow) and a march is answered "busy, again in a moment" (the
+   client retries the same requestId). A member who joins while the job runs is built at the commit; anyone gone is skipped (the commit
+   reads the guild's members then, as before). Nothing is saved until the commit; a restart mid-job starts it again.
+   SKY_LOCK_SLICE=0 = the synchronous locks of v1524. save-stats skyLock: last / max job (members, slices, wall ms, longest slice, commit ms). */
+const SKY_LOCK_SLICE=process.env.SKY_LOCK_SLICE!=='0', SKY_LOCK_SLICE_MS=Math.max(2,+process.env.SKY_LOCK_SLICE_MS||12);
+let _warLinesPre=null;
+const _warLockJobs=new Map();   // key ('reg:'+t.id or m.id) -> job
+const SKY_LOCK_STATS={ jobs:0, commits:0, aborted:0, syncLocks:0, last:null, maxSliceMs:0, maxCommitMs:0, maxSyncMs:0 };
+function warLockBusy(key){ return _warLockJobs.has(key); }
+/* the members to build: every non-NPC member of each guild (the guild's member list now - the commit reads it again) */
+function warLockJobStart(key, t, gids, commit){
+  if(_warLockJobs.has(key)) return;
+  const ids=[]; for(const gid of gids){ const g=(DB.guilds||{})[gid]; if(!g) continue; for(const id of (g.members||[])){ const u=DB.users[id]; if(u&&!u.isNpc) ids.push(id); } }
+  const job={ key, t, ids, pos:0, pre:new Map(), startedAt:Date.now(), slices:0, maxSliceMs:0, workMs:0, commit, db:DB };
+  _warLockJobs.set(key,job); SKY_LOCK_STATS.jobs++;
+  const step=()=>{
+    if(_warLockJobs.get(key)!==job) return;
+    if(job.db!==DB||!DB.tournaments||DB.tournaments.current!==t){ _warLockJobs.delete(key); SKY_LOCK_STATS.aborted++; return; }   // the world was reloaded / the week turned: the next warAdvance starts afresh
+    const t0=Date.now();
+    try{
+      while(job.pos<job.ids.length){ const id=job.ids[job.pos++], u=DB.users[id];
+        if(u&&!u.isNpc){ let ls=null; try{ ls=buildRegisteredLines(u); }catch(e){ ls=null; } if(ls) job.pre.set(id,ls); }   // a member that throws is built again at the commit (as the synchronous lock would have)
+        if(Date.now()-t0>=SKY_LOCK_SLICE_MS) break; }
+    }catch(e){ console.error('Skyfall lock job:',e&&e.message); }
+    const ms=Date.now()-t0; job.slices++; job.workMs+=ms; if(ms>job.maxSliceMs) job.maxSliceMs=ms; if(ms>SKY_LOCK_STATS.maxSliceMs) SKY_LOCK_STATS.maxSliceMs=ms;
+    if(job.pos<job.ids.length){ setImmediate(step); return; }
+    const tc=Date.now(); _warLinesPre=job.pre;
+    try{ _warLockJobs.delete(key); job.commit(); SKY_LOCK_STATS.commits++; }
+    catch(e){ console.error('Skyfall lock commit:',e&&e.message); SKY_LOCK_STATS.aborted++; }
+    finally{ _warLinesPre=null; }
+    const cms=Date.now()-tc; if(cms>SKY_LOCK_STATS.maxCommitMs) SKY_LOCK_STATS.maxCommitMs=cms;
+    SKY_LOCK_STATS.last={ key, members:job.ids.length, slices:job.slices, workMs:job.workMs, wallMs:Date.now()-job.startedAt, maxSliceMs:job.maxSliceMs, commitMs:cms, at:Date.now() };
+  };
+  setImmediate(step);
+}
 function warSurvivorHpPct(side){ let hp=0,max=0;
   for(const c of side.citadels) for(const d of c.defenders){ for(let i=0;i<d.lineSnapshot.length;i++){ max+=d.lineSnapshot[i].maxHp; if(d.alive) hp+=Math.max(0,d.hpState[i].hp); } }
   return max?hp/max:0; }
@@ -4003,6 +4046,14 @@ function warTiebreak(t,m){
 }
 function warAdvance(t){ // lazy state machine, called on every /api/guild-war request
   const now=warNow(); let changed=false;
+  /* v1525: the live tournament's locks run as a sliced job (see SLICED SKYFALL LOCKS); a tournament object that is not the live one
+     (tests, tools) and SKY_LOCK_SLICE=0 lock at once, as before */
+  const sliced=SKY_LOCK_SLICE && !_warLinesPre && !!DB.tournaments && DB.tournaments.current===t;
+  if(sliced && t.state==='registration' && now>=t.registrationLocksAt){
+    const key='reg:'+t.id;
+    warLockJobStart(key, t, (t.entrants||[]).map(e=>e.guildId), ()=>{ if(t.state==='registration') warAdvance(t); });
+    return t; }
+  const _ts=Date.now();
   if(t.state==='registration' && now>=t.registrationLocksAt){
     if(SKYFALL_SEASON_REWARDS_ENABLED)t.seasonRewardEligible=true;
     // AUDIT C8: qualification is computed AT the Monday lock, not at signup. Registration held only
@@ -4036,8 +4087,11 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
   if(t.state==='bracket'){
     const ri=t.roundIndex, sch=t.schedule[ri]; const round=t.rounds[ri];
     if(round){
+      /* v1525: the round's 18:00 lock as a sliced job - both sides of every match due now; the commit runs this loop again with the lines built */
+      const due=sliced?round.matchIds.map(mid=>t.matches[mid]).filter(m=>m&&m.state==='planning'&&now>=m.planningEndsAt):[];
+      if(due.length){ const key='lock:'+t.id+':'+ri; warLockJobStart(key, t, [].concat(...due.map(m=>Object.keys(m.sides||{}))), ()=>warAdvance(t)); }
       for(const mid of round.matchIds){ const m=t.matches[mid];
-        if(m.state==='planning' && now>=m.planningEndsAt){ warLockMatch(t,m); changed=true; }
+        if(m.state==='planning' && now>=m.planningEndsAt && !due.length){ warLockMatch(t,m); changed=true; }
         if(m.state==='live' && now>=m.endsAt){ warTiebreak(t,m); changed=true; } }
       const allDone=round.matchIds.every(mid=>t.matches[mid].state==='finished');
       if(allDone){
@@ -4054,6 +4108,7 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
   const seasonal=warQueueSeasonRewards(t);
   if(changed)t.version++;
   if(changed||seasonal)writeDB();
+  { const ms=Date.now()-_ts; if(changed&&ms>SKY_LOCK_STATS.maxSyncMs){ SKY_LOCK_STATS.maxSyncMs=ms; SKY_LOCK_STATS.maxSyncAt=Date.now(); } }   // v1525: the longest synchronous pass that changed the tournament (a lock / bell / new round)
   return t;
 }
 function warMatchOfGuild(t,gid){ if(!t.rounds) return null;
@@ -9567,7 +9622,7 @@ async function api(req,res,url){
       return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
     finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,skyLock:Object.assign({on:SKY_LOCK_SLICE,running:_warLockJobs.size},SKY_LOCK_STATS),skyfall:(typeof SKY_SAVE_STATS!=="undefined"?SKY_SAVE_STATS:null),arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -10496,6 +10551,7 @@ async function api(req,res,url){
       const arid=String(b.requestId||'').slice(0,48), ark=arid?me.id+':'+arid:null;
       if(m&&ark&&m.receipts&&m.receipts[ark]) return send(res,200,Object.assign({},m.receipts[ark],{replayed:true, match:warMatchView(t,m,myGid,me.id)}));
       const keepMarch=(o,ids)=>{ if(ark){ m.receipts=m.receipts||{}; m.receipts[ark]=o; } m.version++; return writeDBNow(ids||[me.id])===false?send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}):null; };
+      if(m&&m.state==='planning'&&warLockBusy('lock:'+t.id+':'+(m.roundIndex|0))){ SKY_LOCK_STATS.marchBusy=(SKY_LOCK_STATS.marchBusy|0)+1; return LIVE_BUSY(); }   // v1525: the 18:00 lock is being built - the client retries the same march in a moment
       if(!m||m.state!=='live') return send(res,400,{error:'No live match.'});
       const now=warNow(); if(!(now>=m.startsAt&&now<m.endsAt)) return send(res,400,{error:'Outside the battle window.'});
       const lane=parseInt(b.fromLane,10); if(!(lane>=0&&lane<5)) return send(res,400,{error:'Bad lane.'});
@@ -15088,7 +15144,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,skyLock:Object.assign({on:SKY_LOCK_SLICE,running:_warLockJobs.size},SKY_LOCK_STATS),skyfall:(typeof SKY_SAVE_STATS!=="undefined"?SKY_SAVE_STATS:null),arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);
