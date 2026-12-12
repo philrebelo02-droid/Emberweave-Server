@@ -16,12 +16,7 @@ const GUILDS=[['g-bm1514-a','Emberguard','EMB',{shape:4,emblem:9,color:2}],['g-b
   ['g-bm1514-e','Ironveil','IRN',{shape:12,emblem:18,color:13}],['g-bm1514-f','Crimson Oath','CRO',{shape:2,emblem:1,color:0}]];
 const CASTLES=[['Ashenvalor',0,-4,-2],['Brightfang',1,-4,0],['Cinderhelm',2,4,-2],['Duskwarden',3,-4,2],['Emberstorm',4,0,2],['Glimmerholt',5,4,0],['Hollowmere',1,0,-2],['Ironhold',2,4,2]];
 
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-6;dy<=6&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/4,step:41,box:[-8,8,-6,6],clear:[[0,0]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 const press=(pg,S,sel)=>S.touch?pg.tap(sel,{timeout:10000}):pg.click(sel,{timeout:10000});
 async function openWorld(pg,S,mid){ await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
   await press(pg,S,'#wall>[data-nav="world"]');

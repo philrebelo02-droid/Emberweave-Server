@@ -9,12 +9,7 @@ const TEST='screen_embassy_tab_1510.js', C=H.checker(TEST), shot=H.shooter(TEST)
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
 const GID='g-screens-1510-embtab', GNAME='Emberguard';
 const BLD={embassy:[0,0],technology:[-4,0],bloodbanner:[-2,0],infirmary:[2,0],quarry:[4,0],storehouse:[0,3]};
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-8;dy<=8&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/4,step:41,box:[-8,8,-8,8],clear:[[0,-5]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 
 (async()=>{
   const {file}=H.seedDB(HEROES,u=>{ u.led.gold=100000; });

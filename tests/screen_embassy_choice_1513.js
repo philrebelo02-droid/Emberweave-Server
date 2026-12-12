@@ -13,12 +13,7 @@ const LOC=require('../server/world-location.js'), GB=require('../server/guild-bu
 const TEST='screen_embassy_choice_1513.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
 const MY='g-screens-1513-mine', EN='g-screens-1513-enemy';
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;   // open land over every square the test uses (x -30..0, y 0..6) plus a margin
-    for(let dy=-4;dy<=10&&all;dy++) for(let dx=-34;dx<=4&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/4,step:41,box:[-34,4,-4,10],clear:[[0,0],[-30,0],[-8,6]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
   await (S.touch?pg.tap('#wall>[data-nav="world"]',{timeout:10000}):pg.click('#wall>[data-nav="world"]',{timeout:10000}));
   await pg.waitForFunction(()=>state==='world'&&document.getElementById('wzone')&&document.getElementById('worldPictureMaster'),null,{timeout:60000});

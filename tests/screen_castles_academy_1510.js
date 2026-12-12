@@ -13,12 +13,7 @@ const GID='g-screens-1510-acad', GNAME='Emberguard';
 const NAMES10=["Ashenvalor", "Brightfang", "Cinderhelm", "Duskwarden", "Emberstorm", "Frostmaker", "Goldenmane", "Hollowpeak", "Ironbloods", "Jadewhispr", "Kingsbane7", "Lunarblade", "Moonhunter", "Nightraven", "Oakenshade", "Pyrelord99", "Quietstorm", "Ravenmoor1", "Shadowfire", "Thornguard", "Valkyrie42"];
 const BLD={embassy:[0,2],technology:[-4,2],bloodbanner:[-2,2],infirmary:[2,2],quarry:[4,2],storehouse:[6,2]};
 
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-8;dy<=8&&all;dy++) for(let dx=-12;dx<=12&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/4,step:41,box:[-12,12,-8,8],clear:[[0,-1],[0,7]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
   await (S.touch?pg.tap('#wall>[data-nav="world"]',{timeout:10000}):pg.click('#wall>[data-nav="world"]',{timeout:10000}));
   await pg.waitForFunction(()=>state==='world'&&document.getElementById('wzone')&&document.getElementById('worldPictureMaster'),null,{timeout:60000});

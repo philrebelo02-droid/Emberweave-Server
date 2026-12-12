@@ -27,12 +27,7 @@ function png64(){ const zlib=require('zlib'), W=64, H_=64, raw=Buffer.alloc((W*3
 const BAN_A={shape:4,emblem:9,color:2,img:null}, BAN_B={shape:16,emblem:7,color:5,img:png64()};
 const CASTLES=[['Ashenvalor',GA,-4,-2],['Brightfang',GA,-4,0],['Cinderhelm',GB_,4,-2],['Duskwarden',GB_,-4,2],['Emberstorm',null,0,2],['Glimmerholt',GB_,4,0]];
 
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-6;dy<=6&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/4,step:41,box:[-8,8,-6,6],clear:[[0,0]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 const press=(pg,S,sel)=>S.touch?pg.tap(sel,{timeout:10000}):pg.click(sel,{timeout:10000});
 async function openWorld(pg,S,mid){ await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
   await press(pg,S,'#wall>[data-nav="world"]');

@@ -10,12 +10,7 @@ const LOC=require('../server/world-location.js'), GB=require('../server/guild-bu
 const TEST='screen_embassy_red_1513.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
 const GID='g-screens-1513-red', GNAME='Emberguard';
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/4);i<cells.length;i+=41){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-6;dy<=6&&all;dy++) for(let dx=-6;dx<=6&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/4,step:41,box:[-6,6,-6,6],clear:[[0,0],[0,-5]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 
 (async()=>{
   const {file}=H.seedDB(HEROES,u=>{ u.led.gold=100000; });

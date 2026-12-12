@@ -16,12 +16,7 @@ const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dand
 const GID='g-screens-1513cm';
 const haulBase=level=>{ const L=Math.max(1,Math.min(10,level|0)); return Math.round((40+L*55)*(1+(L-1)*0.18)); };   // server.js mineHaulBase
 
-function hub(){ const cells=LOC.REALM.zoneCells('crystor');
-  const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/3);i<cells.length;i+=53){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-12;dy<=12&&all;dy++) for(let dx=-12;dx<=12&&all;dx++) if(!good(cx+dx,cy+dy)) all=false;
-    if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
-  throw Error('no open hub'); }
+function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/3,step:53,box:[-12,12,-12,12],clear:[[0,0],[0,-5],[2,-9]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 
 async function openWorld(pg,S){ await H.openBuilding(pg,'wall',S.touch); await H.wait(500);
   await (S.touch?pg.tap('#wall>[data-nav="world"]',{timeout:10000}):pg.click('#wall>[data-nav="world"]',{timeout:10000}));
