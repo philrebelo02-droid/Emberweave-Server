@@ -178,7 +178,7 @@ const SKY_DEEP_SPEC=(()=>{ const M=['v','current','matches','*'], S=M.concat(['s
   const stamp=(pa,v)=>{ if(pa.length===4&&pa[2]==='matches'&&pa[1]==='current') return mStamp(v);
     if(pa.length===3&&pa[2]==='entrants'){ const t=DB&&DB.tournaments&&DB.tournaments.current; return (t&&t.entrants===v)?'e'+(t.version|0)+'|'+v.length:null; }
     return null; };
-  return { rec, stamp, frozen:['lineSnapshot','heroes'] }; })();
+  return { rec, stamp, frozen:['lineSnapshot','heroes'], frozenKids:['fights','eventLog','receipts'] }; })();   /* v1525b: fight rows, log rows and receipts are appended, never changed */
 const _store=require('./server/world-store.js').create(DB_FILE,{split:process.env.DB_STORE==='split',verify:process.env.DB_STORE_VERIFY==='1',flagged:process.env.DB_STORE_PIECE_COMPARE==='1'?[]:undefined,pieces:process.env.DB_STORE_PIECES!=='0',journal:process.env.DB_STORE_PIECES!=='0'&&process.env.DB_STORE_JOURNAL!=='0', scan:process.env.DB_STORE_SCAN!=='0',   /* v1516: a save that names no players is a whole-world scan in small steps that writes only what changed (DB_STORE_SCAN=0 = the full save of v1515) */
   deep:SKY_DEEP_SAVE?{tournaments:SKY_DEEP_SPEC}:undefined,   /* v1525 (below): the Skyfall tournament saved node by node - SKY_DEEP_SAVE=0 = one piece compared whole (v1524) */
   io:(process.env.DB_STORE==='split'&&process.env.DB_STORE_IO!=='sync')?'worker':'sync', onFailure:e=>console.error('world save failed: '+e.message+' - every save not yet on disk is answered as failed; the next save rewrites the world')});   /* v1128: the save file work on the store io worker (DB_STORE_IO=sync = on this thread, as v1127) */   /* v1127: the shared world in per-system pieces (DB_STORE_PIECES=0 = the v1037 split-v1 layout, for a rollback) */
@@ -720,13 +720,25 @@ let _corsReqOrigin='';   // set per-request in the server handler
 function corsHeaders(){ const h={'Content-Type':'application/json'};
   if(_corsReqOrigin && CORS_ORIGINS.has(_corsReqOrigin)){ h['Access-Control-Allow-Origin']=_corsReqOrigin; h['Vary']='Origin'; h['Access-Control-Allow-Headers']='content-type,x-token'; }
   return h; }
-function _sendNow(res, code, obj){ obj=errorCodes.attach(obj);   // v1271 LANGUAGES step 2: {error} gains {errCode, errVars} for the client's translation (error stays English; own field names - 'code' is a real field in handoff/room/invite replies)
+/* v1525b REPLY COST (Skyfall load test v1525 R16 live: _sendNow 23% self of a 97%-busy game thread - JSON.stringify and the sync
+   compression of every reply). speed.replies: per route count, bytes, ms (stringify + compress), slowest. And a reply over
+   REPLY_FAST_ZIP_KB (default 64 KB - the Skyfall status / match views, the ledger) is compressed at brotli quality 1 / gzip 1 instead
+   of 4 / 6: the same reply, a few % bigger, ~3x less game thread. REPLY_FAST_ZIP=0 = quality 4 / 6 for all (v1524). */
+const REPLY_FAST_ZIP=process.env.REPLY_FAST_ZIP!=='0', REPLY_FAST_ZIP_B=Math.max(4096,(+process.env.REPLY_FAST_ZIP_KB||64)*1024);
+const REPLY_STATS=new Map(); let REPLY_STATS_AT=Date.now();
+function _replyNote(res,bytes,ms){ const k=(res&&res._p)||'-'; let r=REPLY_STATS.get(k); if(!r){ if(REPLY_STATS.size>=300) return; REPLY_STATS.set(k,r={n:0,bytes:0,ms:0,maxMs:0,maxBytes:0}); }
+  r.n++; r.bytes+=bytes; r.ms+=ms; if(ms>r.maxMs) r.maxMs=ms; if(bytes>r.maxBytes) r.maxBytes=bytes; }
+function replyStats(){ const out=[...REPLY_STATS].sort((a,b)=>b[1].ms-a[1].ms).slice(0,15).map(([k,r])=>({route:k,n:r.n,ms:Math.round(r.ms),avgKB:Math.round(r.bytes/Math.max(1,r.n)/1024),maxKB:Math.round(r.maxBytes/1024),maxMs:Math.round(r.maxMs)}));
+  return { since:REPLY_STATS_AT, fastZip:REPLY_FAST_ZIP?REPLY_FAST_ZIP_B:0, top:out }; }
+function _sendNow(res, code, obj){ const _t0=process.hrtime.bigint(); try{ return _sendNow0(res,code,obj); } finally { const ms=Number(process.hrtime.bigint()-_t0)/1e6; _replyNote(res,res&&res._bodyLen|0,ms); } }
+function _sendNow0(res, code, obj){ obj=errorCodes.attach(obj);   // v1271 LANGUAGES step 2: {error} gains {errCode, errVars} for the client's translation (error stays English; own field names - 'code' is a real field in handoff/room/invite replies)
   const b=JSON.stringify(obj), h=corsHeaders();
   /* v1141 (Phil 15 Oct, item 7 "smaller code download"): an API reply over 2 KB (the ledger, rankings, world views) goes out
      compressed when the client accepts it - brotli at quality 4 (fast; a 200 KB ledger costs ~2 ms) or gzip. res._ae is the request's
      Accept-Encoding, set by the request handler (a global would race between interleaved requests, like _corsReqOrigin does). */
-  const enc=(b.length>2048 && res && res._ae)?pickEncStr(res._ae):null;
-  if(enc){ let z=null; try{ z=enc==='br'?zlib.brotliCompressSync(Buffer.from(b),{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:4}}):zlib.gzipSync(b,{level:6}); }catch(e){ z=null; }
+  const enc=(b.length>2048 && res && res._ae)?pickEncStr(res._ae):null; if(res) res._bodyLen=b.length;
+  const fast=REPLY_FAST_ZIP&&b.length>REPLY_FAST_ZIP_B;
+  if(enc){ let z=null; try{ z=enc==='br'?zlib.brotliCompressSync(Buffer.from(b),{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:fast?1:4}}):zlib.gzipSync(b,{level:fast?1:6}); }catch(e){ z=null; }
     if(z){ h['Content-Encoding']=enc; h['Vary']=h['Vary']?h['Vary']+', Accept-Encoding':'Accept-Encoding'; res.writeHead(code,h); res.end(z); return; } }
   res.writeHead(code,h); res.end(b); }
 function send(res, code, obj){   // v1036: a reply whose request joined a group save waits for that save (503 if it failed)
@@ -4075,8 +4087,10 @@ function warTiebreak(t,m){
   const sa=(warEntrant(t,ga)||{}).seed||99, sb=(warEntrant(t,gb)||{}).seed||99;
   return warFinishMatch(t,m, sa<sb?ga:sb<sa?gb:ga, 'seed');
 }
+function warFinishedCount(t){ let n=0; for(const id in ((t&&t.matches)||{})){ const m=t.matches[id]; if(m&&m.state==='finished') n++; } return n; }
 function warAdvance(t){ // lazy state machine, called on every /api/guild-war request
   const now=warNow(); let changed=false;
+  const _fin0=SAVE_NAMED?warFinishedCount(t):0;   // v1525b: see the save at the end
   /* v1525: the live tournament's locks run as a sliced job (see SLICED SKYFALL LOCKS); a tournament object that is not the live one
      (tests, tools) and SKY_LOCK_SLICE=0 lock at once, as before */
   const sliced=SKY_LOCK_SLICE && !_warLinesPre && !!DB.tournaments && DB.tournaments.current===t;
@@ -4140,7 +4154,11 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
   }
   const seasonal=warQueueSeasonRewards(t);
   if(changed)t.version++;
-  if(changed||seasonal)writeDB();
+  /* v1525b SAVE_NAMED (Skyfall load test v1525: requests sent just before the 18:00 lock hung ~99 s - their replies waited for the
+     lock's WHOLE-WORLD save, a scan of every player, while the game thread was saturated). A step that only locks / opens rounds changes
+     the tournament alone - the Monday lock and the 18:00 lock read the members, never write them - so its save names it. Anything that
+     can pay a member (a match finished, the tournament finished, season rewards queued) still saves the whole world, as before. */
+  if(changed||seasonal){ if(SAVE_NAMED&&!seasonal&&t.state!=='finished'&&warFinishedCount(t)===_fin0) writeDB([],['tournaments']); else writeDB(); }
   { const ms=Date.now()-_ts; if(changed&&ms>SKY_LOCK_STATS.maxSyncMs){ SKY_LOCK_STATS.maxSyncMs=ms; SKY_LOCK_STATS.maxSyncAt=Date.now(); } }   // v1525: the longest synchronous pass that changed the tournament (a lock / bell / new round)
   return t;
 }
@@ -9687,7 +9705,7 @@ async function api(req,res,url){
       return send(res,200,{ok:true,now,rows,rowBad,pw,pwBad,ex,rev:_cityRev,speed:Object.assign({},SPEED_STATS)}); }
     finally{ if(at){ Date.now=realNow; _cityBuiltAt=0; } } }
   if(p==='/api/dev/save-stats'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});   // v1036: group-save counters
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,skyLock:Object.assign({on:SKY_LOCK_SLICE,running:_warLockJobs.size},SKY_LOCK_STATS),skyfall:(typeof SKY_SAVE_STATS!=="undefined"?SKY_SAVE_STATS:null),arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,skyLock:Object.assign({on:SKY_LOCK_SLICE,running:_warLockJobs.size},SKY_LOCK_STATS),replies:replyStats(),skyfall:(typeof SKY_SAVE_STATS!=="undefined"?SKY_SAVE_STATS:null),arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{attackCopy:ATTACK_COPY_STATS},{checkBacklog:CHECK_BACKLOG.stats},{shed:Object.assign({on:SHED.on,lo:SHED.lo,full:SHED.full},SHED_STATS)},{battles:Object.assign({},SIM_STATS,{pool:_SIM_POOL?_SIM_POOL.stats:null,memo:_SIM_MEMO.size,inFlight:_SIM_FLIGHT.size,queued:_SIM_POOL?_SIM_POOL.queued:0,verify:CAMP_VERIFY_STATS,otherBuild:OTHER_BUILD_STATS,live:Object.assign({},LIVE_STATS,{memo:_LIVE_MEMO.size,inFlight:_LIVE_FLIGHT.size})})},{dbBytes:(()=>{ try{ return fs.statSync(DB_FILE).size; }catch(e){ return 0; } })()},{signup:{ hash:Object.assign({},HASH_STATS), threadpool:+process.env.UV_THREADPOOL_SIZE||4, names:{ indexed:_nameIdx.byId.size, skeletons:_nameIdx.bySk.size, rebuilds:_nameIdx.rebuilds, drift:_nameIdx.drift, lastSyncMs:_nameIdx.lastSyncMs } }})); }   // v1184
   if(p==='/api/dev/gem-audit'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const id=String(url.searchParams.get('id')||''); const u=DB.users[id];
     if(!u) return send(res,404,{error:'no such account'});
@@ -10615,7 +10633,7 @@ async function api(req,res,url){
          answers its receipt. The save is synchronous; a failed one answers 503 and the retry gets the receipt. */
       const arid=String(b.requestId||'').slice(0,48), ark=arid?me.id+':'+arid:null;
       if(m&&ark&&m.receipts&&m.receipts[ark]) return send(res,200,Object.assign({},m.receipts[ark],{replayed:true, match:warMatchView(t,m,myGid,me.id)}));
-      const keepMarch=(o,ids)=>{ if(ark){ m.receipts=m.receipts||{}; m.receipts[ark]=o; } m.version++; return writeDBNow(ids||[me.id])===false?send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}):null; };
+      const keepMarch=(o,ids)=>{ if(ark){ m.receipts=m.receipts||{}; m.receipts[ark]=o; } m.version++; return writeDBNow(ids||[me.id],SAVE_NAMED?['tournaments']:undefined)===false?send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}):null; };
       if(m&&m.state==='planning'&&warLockBusy('lock:'+t.id+':'+(m.roundIndex|0))){ SKY_LOCK_STATS.marchBusy=(SKY_LOCK_STATS.marchBusy|0)+1; return LIVE_BUSY(); }   // v1525: the 18:00 lock is being built - the client retries the same march in a moment
       if(!m||m.state!=='live') return send(res,400,{error:'No live match.'});
       const now=warNow(); if(!(now>=m.startsAt&&now<m.endsAt)) return send(res,400,{error:'Outside the battle window.'});
@@ -15186,7 +15204,7 @@ const server=http.createServer((req,res)=>{
   _corsReqOrigin=String(req.headers.origin||'');
   res._ae=req.headers['accept-encoding'];   /* v1141: _sendNow compresses API replies by it */
   let url; try{ url=new URL(req.url,'http://x'); }catch(e){ res.statusCode=400; return res.end('Bad request'); }   /* v1091 (scan 12, P0): 'GET //' threw here before any routing - about 20 a minute made the crash backstop exit the process, no sign-in needed */
-  const p=url.pathname;
+  const p=url.pathname; res._p=p;   /* v1525b: the route, for save-stats speed.replies */
   if(p.startsWith('/api/')){ for(const [qk,qv] of url.searchParams){ if(PROTO_NAMES.has(qk)||(!FREE_TEXT_KEYS.has(qk)&&PROTO_NAMES.has(qv))) return send(res,400,{ok:false,error:'Invalid request.'}); } }   /* v986: the same rule for query values */
   if(p.startsWith('/api/')&&_shedNow(req,p)){ const ms=1000+Math.floor(Math.random()*1000); res.setHeader('Retry-After',String(Math.ceil(ms/1000)));   // v1134: early busy, before any work
     return send(res,503,{ok:false,busy:true,retry:true,storageFailed:true,retryAfterMs:ms,error:'The server is busy - try again in a moment.'}); }
@@ -15209,7 +15227,7 @@ const server=http.createServer((req,res)=>{
      through the tunnel, the same guard as /internal/strain; counters only, no player data. /api/dev/save-stats stays the dev view. */
   if(p==='/internal/save-stats'){ const ra=String(req.socket.remoteAddress||'');
     if(!(ra==='127.0.0.1'||ra==='::1'||ra==='::ffff:127.0.0.1')||req.headers['cf-ray']||req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']) return send(res,404,{error:'not found'});
-    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,skyLock:Object.assign({on:SKY_LOCK_SLICE,running:_warLockJobs.size},SKY_LOCK_STATS),skyfall:(typeof SKY_SAVE_STATS!=="undefined"?SKY_SAVE_STATS:null),arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
+    return send(res,200,Object.assign({mem:_memStats()},GROUP_SAVE_STATS,{store:Object.assign({split:_store.split,layout:_store.layout,declared:_DECLARED,ioHeap:_IO_HEAP,piecesAllBy:Object.fromEntries([...PIECES_ALL_BY].sort((a,b)=>b[1]-a[1]).slice(0,20))},_store.stats)},{marches:marchStats()},{outsideSaves:Object.fromEntries(OUTSIDE_SAVES),timerBatch:TIMER_BATCH},{speed:Object.assign({powerStamp:POWER_STAMP,cityRowsDirty:CITY_ROWS_DIRTY,powerUsers:_powerU.size,rows:_cityRows.size,rank:BB_RANK_STATS,backups:BACKUP_LAST,ckpt:_ckptBrief(),replyWait:REPLY_WAIT,skyLock:Object.assign({on:SKY_LOCK_SLICE,running:_warLockJobs.size},SKY_LOCK_STATS),replies:replyStats(),skyfall:(typeof SKY_SAVE_STATS!=="undefined"?SKY_SAVE_STATS:null),arrivals:Object.assign({pipe:ARRIVAL_PIPE,spec:ARRIVAL_SPEC,unsaved:_arrivalUnsaved.size},ARRIVAL_STATS)},SPEED_STATS)},{shed:{on:SHED.on}},FULL_TRACE?{fullCallers:FULL_CALLERS}:{})); }
   if(p==='/sw.js') return serveFile(res,'sw.js','application/javascript',null,req);
   if(p==='/hero61.js') return serveFile(res,'hero61.js','application/javascript',null,req);
   if(p==='/talents.js') return serveFile(res,'talents.js','application/javascript',null,req);

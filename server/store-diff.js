@@ -165,14 +165,17 @@ function trieOf(spec) {
 }
 const kidOf = (n, k) => n ? (n.kids.get(k) || n.kids.get('*') || null) : null;
 const isNode = v => Array.isArray(v) || plain(v);
+/* v1525b: spec.frozenKids - containers whose CHILDREN are frozen leaves (appended, never changed in place: Skyfall fights, event log,
+   receipts). A child that is the same object as last save is not stringified; the level-2 audit re-reads them. */
+const kidsFrozen = (spec, pa) => !!(spec.frozenKids && spec.frozenKids.has(String(pa[pa.length - 1])));
 // a new node: its text (exactly JSON.stringify of it) and the signature entries of its subtree
 function seedNode(v, p, pa, tn, spec, map, frozen) {
   if (tn && tn.rec && isNode(v)) {
-    if (Array.isArray(v)) { const parts = new Array(v.length);
-      for (let i = 0; i < v.length; i++) { pa.push(i); const s = seedNode(v[i], p + PSEP + i, pa, kidOf(tn, String(i)), spec, map, false); pa.pop(); parts[i] = s === undefined ? 'null' : s; }
+    if (Array.isArray(v)) { const parts = new Array(v.length), kf = kidsFrozen(spec, pa);
+      for (let i = 0; i < v.length; i++) { pa.push(i); const s = seedNode(v[i], p + PSEP + i, pa, kidOf(tn, String(i)), spec, map, kf); pa.pop(); parts[i] = s === undefined ? 'null' : s; }
       const st = spec.stamp ? spec.stamp(pa, v) : null; map.set(p, { t: 'a', n: v.length, ref: v, stamp: st }); return '[' + parts.join(',') + ']'; }
-    const keys = new Set(), parts = [];
-    for (const k of Object.keys(v)) { pa.push(k); const s = seedNode(v[k], p + PSEP + k, pa, kidOf(tn, k), spec, map, !!(spec.frozen && spec.frozen.has(k))); pa.pop();
+    const keys = new Set(), parts = [], kf = kidsFrozen(spec, pa);
+    for (const k of Object.keys(v)) { pa.push(k); const s = seedNode(v[k], p + PSEP + k, pa, kidOf(tn, k), spec, map, kf || !!(spec.frozen && spec.frozen.has(k))); pa.pop();
       if (s === undefined) continue; keys.add(k); parts.push(JSON.stringify(k) + ':' + s); }
     const st = spec.stamp ? spec.stamp(pa, v) : null; map.set(p, { t: 'o', keys, ref: v, stamp: st }); return '{' + parts.join(',') + '}';
   }
@@ -196,13 +199,14 @@ function deepDiff(value, prev, spec, opts) {
       let skip = st !== null && st !== undefined && e.ref === v && e.stamp === st;
       if (skip && !audit) { stats.skipped++; return true; }
       stats.walked++; const inner = inSkip || skip;
+      const kf = kidsFrozen(spec, pa);
       if (isA) {
-        for (let i = 0; i < v.length; i++) { pa.push(i); const ok = walk(v[i], p + PSEP + i, pa, kidOf(tn, String(i)), false, inner); if (!ok) setWhole(null, p + PSEP + i, pa, null, false, inner); pa.pop(); }   // undefined in an array is null in JSON
+        for (let i = 0; i < v.length; i++) { pa.push(i); const ok = walk(v[i], p + PSEP + i, pa, kidOf(tn, String(i)), kf, inner); if (!ok) setWhole(null, p + PSEP + i, pa, null, false, inner); pa.pop(); }   // undefined in an array is null in JSON
         if (e.n > v.length) { for (let i = v.length; i < e.n; i++) dropNode(map, p + PSEP + i); out.n.push('[' + JSON.stringify(pa) + ',' + v.length + ']'); if (inner) stats.missed++; }
         e.n = v.length;
       } else {
         const now = new Set();
-        for (const k of Object.keys(v)) { pa.push(k); const ok = walk(v[k], p + PSEP + k, pa, kidOf(tn, k), !!(spec.frozen && spec.frozen.has(k)), inner); pa.pop(); if (ok) now.add(k); }
+        for (const k of Object.keys(v)) { pa.push(k); const ok = walk(v[k], p + PSEP + k, pa, kidOf(tn, k), kf || !!(spec.frozen && spec.frozen.has(k)), inner); pa.pop(); if (ok) now.add(k); }
         for (const k of e.keys) if (!now.has(k)) { dropNode(map, p + PSEP + k); pa.push(k); out.x.push(JSON.stringify(pa)); pa.pop(); if (inner) stats.missed++; }
         e.keys = now;
       }

@@ -110,7 +110,7 @@ function create(file, opts) {
   /* v1525 DEEP PIECES (server/store-diff.js): opts.deep = {pieceKey: {rec: [[path...]], stamp(pathArr, node), frozen: [key]}} - journal
      layout only; such a piece is compared node by node and a save writes only what changed (a "D" patch). An audit walk (no shortcuts)
      runs in every scan and on sweep slice 0. save-stats store.deep: walks, nodes walked / skipped, bytes written, audit misses. */
-  const DEEP = new Map(); for (const [k, sp] of Object.entries(opts.deep || {})) if (PIECE_KEY.test(k) && sp && Array.isArray(sp.rec)) DEEP.set(k, Object.assign({}, sp, { frozen: new Set(sp.frozen || []) }));
+  const DEEP = new Map(); for (const [k, sp] of Object.entries(opts.deep || {})) if (PIECE_KEY.test(k) && sp && Array.isArray(sp.rec)) DEEP.set(k, Object.assign({}, sp, { frozen: new Set(sp.frozen || []), frozenKids: new Set(sp.frozenKids || []) }));
   const deepOf = k => (opts.journal === true && st.split && st.pieces) ? DEEP.get(k) : undefined;
   const pieceSigText = (k, val) => { const sp = deepOf(k); if (sp) { const r = DIFF.deepSeed(val, sp); return { sig: r.sig, text: r.text }; } const text = JSON.stringify(val); return { sig: DIFF.diff({ v: val }, null).sig, text }; };
   st.pdirty = new Set(); st.psub = new Map(); let auditNext = 0;
@@ -443,6 +443,7 @@ function create(file, opts) {
         /* audit 1 (every scan, sweep slice 0): stamps not trusted; every 8th also re-reads the line snapshots (audit 2) - re-reading all of
            them is most of the piece, too much for one step of every scan */
         const audit = (all || (slice && slice.of > 0 && slice.slice === 0)) ? ((((S.deep && S.deep.audits) | 0) % 8 === 0) ? 2 : 1) : 0;
+        const src = all ? 'scan' : (slice && slice.of > 0) ? 'sweep' : declaredP ? 'named' : 'unnamed'; DS.by = DS.by || {}; DS.by[src] = (DS.by[src] | 0) + 1;   // v1525b: which saves walk it
         if (prev && prev.deep) { const r = DIFF.deepDiff(val, prev, sp, { audit }); DS.saves++; if (audit) DS.audits++;
           DS.walked += r.stats.walked; DS.skipped += r.stats.skipped; DS.frozenHits += r.stats.frozenHits;
           if (r.stats.missed) { DS.missed += r.stats.missed; noteMissed(k + ' (deep: ' + r.stats.missed + ' change(s) inside a node the stamp skipped)'); }
