@@ -454,7 +454,7 @@ if(LONG_TURN){ try{ const PHg=require('perf_hooks'), GK={1:'minor',2:'major',4:'
     G.n++; G.ms=Math.round(G.ms+ms); G.byKind[k]=(G.byKind[k]|0)+1; if(ms>G.maxMs) G.maxMs=Math.round(ms);
     if(ms>=50){ G.slow.push({ at:Math.round(PHg.performance.timeOrigin+e.startTime+ms), ms:Math.round(ms), kind:k }); if(G.slow.length>12) G.slow.shift(); } } }).observe({ entryTypes:['gc'] });
   }catch(e){ console.error('long turns: no gc observer ('+e.message+')'); }
-  if(+process.env.LONG_TURN_TEST_MS>0){ const t=setTimeout(()=>{ const t0=Date.now(), ms=+process.env.LONG_TURN_TEST_MS; while(Date.now()-t0<ms){} _turnNote('test-block',Date.now()-t0); }, +process.env.LONG_TURN_TEST_AT_MS||5000); if(t.unref) t.unref(); } }   // tests only
+  if(+process.env.LONG_TURN_TEST_MS>0){ const t=setTimeout(()=>{ const t0=Date.now(), ms=+process.env.LONG_TURN_TEST_MS; while(Date.now()-t0<ms){} (typeof _turnNote==='function')&&_turnNote('test-block',Date.now()-t0); }, +process.env.LONG_TURN_TEST_AT_MS||5000); if(t.unref) t.unref(); } }   // tests only
 /* v1524 REPLY-WAIT PROFILE (test3h-v1522 hour 11: campaign start / result waited up to 9.2 / 9.4 s - both answer only once their group save is
    on disk). Every reply that waited for a save and took over 1 s in all is split into: the route's own work before the reply was ready
    (handler), the wait for its batch to be cut (a save already with the io worker - batches go one at a time, SAVE_MAX_INFLIGHT), and the
@@ -603,7 +603,7 @@ function nameIdxDrop(id){ if(_nameIdx.db!==DB) return; _nameIdxDel(id); }
 function _nameIdxSync(){ const t0=Date.now(); let d=0;
   for(const u of Object.values(DB.users||{})){ if(!u||!u.id||u.isNpc||!u.name) continue; const e=_nameIdx.byId.get(u.id);
     if(!e||e.n!==u.name){ _nameIdxDel(u.id); _nameIdxAdd(u.id,u.name); d++; } }
-  _nameIdx.lastSyncAt=Date.now(); _nameIdx.lastSyncMs=_nameIdx.lastSyncAt-t0; _turnNote('nameIdxSync',_nameIdx.lastSyncMs);
+  _nameIdx.lastSyncAt=Date.now(); _nameIdx.lastSyncMs=_nameIdx.lastSyncAt-t0; (typeof _turnNote==='function')&&_turnNote('nameIdxSync',_nameIdx.lastSyncMs);
   if(d){ _nameIdx.drift+=d; console.error('[names] '+d+' player name(s) reached the world without the name index - added (v1184 drift)'); } }
 /* v1253 (Phil 1 Nov 2026: "USERNAME is not the same as your NICKNAME" / "usernames should never be changeable"). A rename moved the
    sign-in name with it (one field did both jobs), so Phil's "phil" became "Emberweave TEST". Now u.login = the USERNAME: set once when
@@ -1018,11 +1018,11 @@ async function acctStatusSync(){
   try{ const live=new Set(); for(const v of Object.values(DB.tokens||{})){ const o=tokOwner(v); if(o) live.add(o); }
     const _t0=Date.now();
     const gids=[]; for(const u of Object.values(DB.users)){ if(u && u.gid && !u.isNpc && (live.has(u.id) || isBanned(u) || u.hash || u.delReq)) gids.push(u.gid); }
-    _turnNote('acctSync:walk',Date.now()-_t0);   /* v1090 (scan 11 #1): an account that keeps a local password copy here is checked too - without a session here it was never synced, so its OLD password still signed in through the outage fallback after a reset on Server 1 */
+    (typeof _turnNote==='function')&&_turnNote('acctSync:walk',Date.now()-_t0);   /* v1090 (scan 11 #1): an account that keeps a local password copy here is checked too - without a session here it was never synced, so its OLD password still signed in through the outage fallback after a reset on Server 1 */
     let changed=false; const changedIds=[];   // v1526g ACCT_SYNC_NAMED
     for(let i=0;i<gids.length;i+=500){ const r=await authorityCall('/api/internal/account/status',{ gids:gids.slice(i,i+500) });
       if(!r || r.status!==200 || !r.body || !r.body.states) break;   // account server unreachable: keep what we know
-      { const _t1=Date.now(); for(const [g,st] of Object.entries(r.body.states)){ const lu=DB.byGid && DB.users[DB.byGid[g]]; if(lu && applyAcctState(lu, st)){ changed=true; changedIds.push(lu.id); } } _turnNote('acctSync:apply',Date.now()-_t1); } }
+      { const _t1=Date.now(); for(const [g,st] of Object.entries(r.body.states)){ const lu=DB.byGid && DB.users[DB.byGid[g]]; if(lu && applyAcctState(lu, st)){ changed=true; changedIds.push(lu.id); } } (typeof _turnNote==='function')&&_turnNote('acctSync:apply',Date.now()-_t1); } }
     /* v1526g ACCT_SYNC_NAMED (drill v1526f: 3 whole-world saves on Server 2 from here - the first sync after the rush notes passSeenAt on every
        new player): the save names the players it changed; the shared pieces (a dropped session's token) are compared as before (no pieces
        given). ACCT_SYNC_NAMED=0 = v1526f (a whole-world save). */
@@ -2905,7 +2905,7 @@ function idem(key, fn, opts){ DB.idem=DB.idem||{}; const now=Date.now();
 const RECEIPT_KEEP_MS=3600000, RECEIPT_FIGHT_KEEP_MS=30*60000, RECEIPT_FIGHT_KINDS=new Set(['cresolve']);
 /* v1490: process memory + the receipt table size for the save-stats reads (the soak test reads them every 10 s) */
 let _memCount=null;
-function _memStats(){ const t0=Date.now(); try{ return _memStats0(); } finally{ _turnNote('memStats',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
+function _memStats(){ const t0=Date.now(); try{ return _memStats0(); } finally{ (typeof _turnNote==='function')&&_turnNote('memStats',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
 function _memStats0(){ const m=process.memoryUsage(), now=Date.now();
   if(!_memCount||now-_memCount.at>30000){ const ks=DB.idem?Object.keys(DB.idem):[]; let f=0; for(const k of ks) if(receiptKind(k)==='cresolve') f++; _memCount={at:now,receipts:ks.length,fightReceipts:f,users:Object.keys(DB.users||{}).length}; }   // the counts walk ~100k keys: at most every 30 s
   return {rss:m.rss,heapUsed:m.heapUsed,heapTotal:m.heapTotal,external:m.external,arrayBuffers:m.arrayBuffers,receipts:_memCount.receipts,fightReceipts:_memCount.fightReceipts,users:_memCount.users}; }
@@ -2925,7 +2925,7 @@ function _rqPush(k,t){ const q=_rqOf(k); q.k.push(k); q.t.push(t); }
 function _rqSeed(){ for(const q of [_rq.f,_rq.o]){ q.k=[]; q.t=[]; q.h=0; }
   const all=[]; for(const k in DB.idem){ const r=DB.idem[k]; all.push([k,+(r&&r.t)||0]); }
   all.sort((x,y)=>x[1]-y[1]); for(const [k,t] of all) _rqPush(k,t); receiptPrune.tbl=DB.idem; }
-function receiptPrune(now){ const t0=Date.now(); try{ return _receiptPrune(now); } finally{ _turnNote('receiptPrune',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
+function receiptPrune(now){ const t0=Date.now(); try{ return _receiptPrune(now); } finally{ (typeof _turnNote==='function')&&_turnNote('receiptPrune',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
 function _receiptPrune(now){ if(!DB.idem) return 0; if(now-(receiptPrune.at||0)<5000) return 0; receiptPrune.at=now; let n=0;
   const drop=k=>{ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); };
   if(!receiptPrune.tbl||now-(receiptPrune.fullAt||0)>=3600000){ receiptPrune.fullAt=now; _rqSeed(); }
@@ -5213,7 +5213,7 @@ let _frontCount={accounts:0,online:0,held:0,grown:0,at:0}, _frontHold=null, _fro
 function frontPlayer(u){ if(!u||u.isNpc||crewAcct(u)) return false; if(u.guest&&u.linkedTo) return false;
   if(!ACCOUNT_AUTHORITY && !u.guest && !u.lastSeen) return false;   // Server 1: a game-wide record of an account that plays only on Server 2-5
   return true; }
-function frontCount(){ const t0=Date.now(); try{ return _frontCount0(); } finally{ _turnNote('frontCount',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
+function frontCount(){ const t0=Date.now(); try{ return _frontCount0(); } finally{ (typeof _turnNote==='function')&&_turnNote('frontCount',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
 function _frontCount0(){ const now=Date.now(); if(now-_frontCount.at<FRONT_COUNT_MS) return _frontCount;
   let n=0, on=0; if(typeof DB!=='undefined' && DB && DB.users) for(const u of Object.values(DB.users)) if(frontPlayer(u)){ n++; if(now-(u.lastSeen||0)<FRONT_ONLINE_MS) on++; }
   if(!_frontHold) _frontHold=require('./server/front-door.js').holdTracker(FRONT_HOLD_MS);
