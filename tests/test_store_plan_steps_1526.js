@@ -46,7 +46,7 @@ if (process.argv[2] === 'child') {
     console.log('  busy 600 ms, v1526 steps: ' + JSON.stringify(now));
     console.log('  quiet,        v1526 steps: ' + JSON.stringify(quiet));
     ok(old.steps && now.steps && old.steps.steps >= 4, '(setup) the v1525 scan took ' + (old.steps && old.steps.steps) + ' steps of ' + (old.steps && old.steps.workMs) + ' ms work under a 600 ms turn');
-    ok(now.steps.wallMs * 2 < old.steps.wallMs, '(a) the scan's steps are done in ' + now.steps.wallMs + ' ms (' + now.steps.steps + ' steps; on disk after ' + now.scanMs + ' ms) - v1525 steps took ' + old.steps.wallMs + ' ms (' + old.steps.steps + ' steps; ' + old.scanMs + ' ms)');
+    ok(now.steps.wallMs * 2 < old.steps.wallMs, '(a) the steps of the scan are done in ' + now.steps.wallMs + ' ms (' + now.steps.steps + ' steps; on disk after ' + now.scanMs + ' ms) - v1525 steps took ' + old.steps.wallMs + ' ms (' + old.steps.steps + ' steps; ' + old.scanMs + ' ms)');
     ok(now.heldMs * 2 < old.heldMs, '(b) a save asked for during the scan waits ' + now.heldMs + ' ms (v1525: ' + old.heldMs + ' ms)');
     ok(now.steps.maxStepMs <= 150 + 60, '(c) the longest step is ' + now.steps.maxStepMs + ' ms (cap 150)');
     ok(quiet.steps && quiet.steps.maxStepMs <= 40 + 60 && quiet.steps.steps >= 2, '(d) a quiet loop keeps small steps (' + quiet.steps.steps + ' steps, longest ' + quiet.steps.maxStepMs + ' ms)');
