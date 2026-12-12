@@ -3529,7 +3529,7 @@ async function seasonRewardTick(){
     try{
       const t=DB.tournaments?.current;
       if(t?.state==='bracket')warAdvance(t);
-      else if(t?.state==='finished'&&warQueueSeasonRewards(t))writeDB();
+      else if(t?.state==='finished'&&warQueueSeasonRewards(t)){ if(SAVE_NAMED&&SKY_BELL_NAMED) writeDB([],['skyfallSeason']); else writeDB(); }   // v1526b: the queue changes DB.skyfallSeason only
     }catch(e){console.error('Skyfall seasonal rewards queue:',e.message);}
     for(const [key,job] of Object.entries(seasonRewardsState().jobs).slice(0,4)){
       try{
@@ -4689,7 +4689,7 @@ function devReport(u, kind, amount, detail){
   typeof _dp==='function'&&_dp('reports');   // v1134 (inside a durable planner it marks the live piece too - harmless, the commit declares the staged one)
   const message='integrity report — ' + (u.name||u.id) + ': ' + r.detail;
   if(_worldSettlementPlanning)_worldSettlementPlanning.diagnostics.push(message);else console.log(message);
-  writeDB();
+  if(SAVE_ROUTES_NAMED) writeDB([]); else writeDB();   // v1526b: no player changed (the shared pieces are all compared)
   return r;
 }
 
@@ -4811,7 +4811,7 @@ function feedbackSweep(){
   const cutoff=Date.now()-30*86400000;
   const before=DB.feedback.length;
   DB.feedback=DB.feedback.filter(f=>!f.received||!f.receivedAt||f.receivedAt>cutoff);
-  if(DB.feedback.length!==before){ typeof _dp==='function'&&_dp('feedback'); writeDB(); }
+  if(DB.feedback.length!==before){ typeof _dp==='function'&&_dp('feedback'); if(SAVE_ROUTES_NAMED) writeDB([]); else writeDB(); }   // v1526b: no player changed
 }
 /* v1455 lockdown (mail-quests-tutorial-feedback "Replay disagreement is not cheating"; Phil: "no one is cheating"): a replay that ended
    differently from the fight the player saw is an engine / desync diagnostic - filed as kind 'desync', never in the cheat queue */
@@ -4819,7 +4819,7 @@ function feedbackDesyncSignal(u,signal,detail,meta){
   const DB=worldPlanningDB(), now=Date.now(); DB.feedback=Array.isArray(DB.feedback)?DB.feedback:[];
   if(DB.feedback.some(f=>f.userId===u.id&&f.kind==='desync'&&f.signal===signal&&now-f.t<60000)) return;
   feedbackAppend({id:uid(),t:now,userId:u.id,name:u.name||u.id,kind:'desync',signal,text:String(detail||signal).slice(0,500),meta:String(meta||'').slice(0,120),received:false});
-  writeDB(); }
+  if(SAVE_ROUTES_NAMED) writeDB([u.id]); else writeDB(); }   // v1526b: this player + the shared pieces
 function feedbackCheatSignal(u,signal,detail,meta,amount,extra){
   const DB=worldPlanningDB();
   const now=Date.now();
@@ -4828,7 +4828,7 @@ function feedbackCheatSignal(u,signal,detail,meta,amount,extra){
   feedbackAppend({id:uid(),t:now,userId:u.id,name:u.name||u.id,kind:'cheat',signal,
     text:String(detail||signal).slice(0,500),meta:String(meta||'').slice(0,120),
     ...(extra||{}),amount:Math.max(0,Math.floor(+amount||0)),purchased:0,received:false});
-  writeDB();
+  if(SAVE_ROUTES_NAMED) writeDB([u.id]); else writeDB();   // v1526b: this player + the shared pieces
 }
 /* Detection observes an accepted resource gain; it never changes or refuses the grant. A verified
    purchase is the only source allowed to populate purchased; ordinary and dev grants count as zero. */
@@ -4884,7 +4884,7 @@ function resourceGain(u, res, amount, reason, opts){
       devReport(u,'gem-spike',total,text);
     }
   }
-  writeDB();
+  if(SAVE_ROUTES_NAMED) writeDB([u.id]); else writeDB();   // v1526b: u's gain logs + the shared feedback/reports
   return amount;
 }
 function creditGold(u,led,amount,reason,opts){
