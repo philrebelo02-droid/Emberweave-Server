@@ -182,8 +182,8 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
       if(lang==='en'){ const TABS=['stats','talents','equip'], geo={};
         const grab=async(kind)=>{ geo[kind]={};
           for(const tb of TABS){ await pg.evaluate(t=>{ const b=document.querySelector('#heroDetail .hd-tab[data-tab="'+t+'"]'); if(b) b.click(); },tb); await H.wait(1300);
-            geo[kind][tb]=await pg.evaluate(()=>{ const hd=document.getElementById('heroDetail'), r=SL.R(hd), pin=hd.querySelector(':scope > .ew-pinned-exits'), body=SL.R('#heroDetailBody'), tl=hd.querySelector('.tl-panel');
-              return {x:r.x,y:r.y,w:r.w,h:r.h,short:hd.classList.contains('tl-short'),gap:pin?Math.round(body.y-SL.R(pin).b):null,tl:tl?{w:tl.scrollWidth,cw:tl.clientWidth}:null,edit:[...hd.querySelectorAll('.backbtn,.hero-nav,#tlLearn,#tlReset,[data-xp-potion],#hdSummon')].filter(SL.vis).length}; });
+            geo[kind][tb]=await pg.evaluate(()=>{ const hd=document.getElementById('heroDetail'); hd.scrollTop=0; const r=SL.R(hd), pin=hd.querySelector(':scope > .ew-pinned-exits'), body=SL.R('#heroDetailBody'), tl=hd.querySelector('.tl-panel');
+              return {x:r.x,y:r.y,w:r.w,h:r.h,short:hd.classList.contains('tl-short'),gap:pin?Math.round(body.y-SL.R(pin).b):null,tl:tl?{w:tl.scrollWidth,cw:tl.clientWidth}:null,clash:(()=>{ const bar=hd.querySelector(':scope > .ew-pinned-exits > .hvoBar'), nm=hd.querySelector('.hd-left'); if(!bar||!nm||!SL.vis(nm)||getComputedStyle(nm).position!=='absolute') return false; const A=bar.getBoundingClientRect(), B=nm.getBoundingClientRect(); return A.right>B.left+1&&B.right>A.left+1&&A.bottom>B.top+1&&B.bottom>A.top+1; })(),edit:[...hd.querySelectorAll('.backbtn,.hero-nav,#tlLearn,#tlReset,[data-xp-potion],#hdSummon')].filter(SL.vis).length}; });
             await shot(pg,'cmp-'+nm+'-'+tb+'-'+kind); } };
         await pg.evaluate(()=>{ show('guild'); guildTab='duel'; renderGuild(); }); await H.wait(1500);
         await pg.evaluate(()=>duelToggle('screens-1527-m0')); await pg.waitForFunction(()=>document.querySelector('#gTabBody .gdlPop .gdlHero[data-dh="aureth"]'),null,{timeout:15000}).catch(()=>{});
@@ -198,6 +198,7 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         C.ok(/Ashwyn/.test(pinBar||''),tag+': the view-only strip sits in the top row of the window',pinBar);
         C.ok(TABS.every(t=>V[t]&&V[t].gap!=null&&V[t].gap<=8),tag+': no empty band between the top row and the panel',TABS.map(t=>V[t]&&V[t].gap));
         C.ok(TABS.every(t=>V[t]&&Y[t]&&Math.abs(V[t].x-Y[t].x)<=2&&Math.abs(V[t].y-Y[t].y)<=2&&Math.abs(V[t].w-Y[t].w)<=2&&Math.abs(V[t].h-Y[t].h)<=2&&V[t].short===Y[t].short),tag+': the view-only window has the same size and place as your own hero window on every tab',{viewonly:V,yours:Y});
+        C.ok(TABS.every(t=>!V[t].clash),tag+': the view-only strip never runs under the hero name (talents row)',TABS.map(t=>V[t].clash));
         C.ok(!V.talents.tl||!Y.talents.tl||V.talents.tl.w===Y.talents.tl.w,tag+': the talent tree fits the same way',[V.talents.tl,Y.talents.tl]);
         C.ok(TABS.every(t=>V[t].edit===0),tag+': no edit control on any view-only tab',TABS.map(t=>V[t].edit)); }
       C.ok(!pg._errs.length,tag+': no page error',pg._errs.slice(0,3));
