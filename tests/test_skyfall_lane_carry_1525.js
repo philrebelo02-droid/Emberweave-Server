@@ -33,10 +33,10 @@ async function run(mode, env) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lane1525-')), F = fixture(tmp, env), out = {};
   try {
     await F.start('');
-    const dev = await F.req('POST', '/api/register', { name: 'laneDev25' + mode, pass: 'password1' });
+    const dev = await F.req('POST', '/api/register', { name: 'lnDev' + mode, pass: 'password1' }); assert.ok(dev.profile, 'dev account: ' + JSON.stringify(dev));   // names: 10 letters at most (v1510)
     await F.stop(); await F.start(dev.profile.id);
     const keys = ['vael', 'sylthaine', 'vireo', 'vex', 'gruel'], P = [];
-    for (let i = 0; i < 4; i++) { const u = await F.req('POST', '/api/register', { name: 'lane' + mode + i, pass: 'password1' });
+    for (let i = 0; i < 4; i++) { const u = await F.req('POST', '/api/register', { name: 'ln' + mode + i, pass: 'password1' }); assert.ok(u.profile, 'player: ' + JSON.stringify(u));
       assert.equal((await F.req('POST', '/api/admin/led-grant', { userId: u.profile.id, unlock: keys, heroKeys: keys, heroXp: 200000, px: 900000 }, dev.token)).ok, true);
       P.push({ id: u.profile.id, token: u.token }); }
     // two guilds of two: P0 + P1, P2 + P3
