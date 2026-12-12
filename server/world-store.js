@@ -162,6 +162,7 @@ function create(file, opts) {
      full save; DB_STORE_STEP_MS - the main-thread budget of one step of a scan / full save; DB_STORE_SWEEP_BUDGET_MS - of the
      dirty players one sweep slice writes (the rest wait for the next slice); DB_STORE_SEED=0 - no background signatures after boot. */
   const FIELD_SAMPLE = Math.max(0, process.env.DB_STORE_FIELD_SAMPLE === undefined ? 32 : +process.env.DB_STORE_FIELD_SAMPLE || 0);   // v1524 (fieldSample)
+  const PLAN_TARGET_MS = Math.max(0, +(process.env.DB_STORE_PLAN_TARGET_MS == null ? 3000 : process.env.DB_STORE_PLAN_TARGET_MS) || 0), STEP_MAX_MS = Math.max(5, +process.env.DB_STORE_STEP_MAX_MS || 150);   // v1526 (see the plan tick)
   const SCAN = opts.scan === true, STEP_MS = Math.max(5, +process.env.DB_STORE_STEP_MS || 40), SWEEP_BUDGET_MS = Math.max(5, +process.env.DB_STORE_SWEEP_BUDGET_MS || 25), SEED = process.env.DB_STORE_SEED !== '0';   // v1128: the journal layout (the server turns it on; DB_STORE_JOURNAL=0 = the v1127 pieces layout)
   const configured = () => JOURNAL ? 'journal' : (st.pieces ? 'pieces' : 'split-v1');
   /* v1128: opts.io = 'worker' (the file work of every save on the store io worker thread) or 'sync' (default: on this thread) */
@@ -581,7 +582,22 @@ function create(file, opts) {
     st.plan = plan; plan.t0 = Date.now();   // v1524: how long each kind of plan holds the saves behind it (save-stats plans)
     { const fin = plan.finish; plan.finish = () => { const P = st.stats.plans || (st.stats.plans = {}), r = P[plan.kind] || (P[plan.kind] = { n: 0, lastMs: 0, maxMs: 0, ms: 0, players: 0 }), ms = Date.now() - plan.t0;
         r.n++; r.lastMs = ms; r.ms += ms; if (ms > r.maxMs) r.maxMs = ms; r.players = plan.ids ? plan.ids.length : 0; fin(); }; }
-    const tick = () => { if (st.plan !== plan || plan.done) return; plan.step(STEP_MS); if (!plan.done) setImmediate(tick); };
+    /* v1526 PLAN STEPS SIZED TO THE TURN (2,000-player run on 3dfd68837: replies waited 36-38 s while the game thread answered /health in
+       under 1 ms - every save waits behind an open scan, and each 40 ms step of the scan waited a whole ~0.6 s turn of the event loop).
+       Each step measures the wait since the last one and grows so the rest of the players are done within DB_STORE_PLAN_TARGET_MS
+       (3 s) of the start: step >= work left x wait / (time left - work left), between DB_STORE_STEP_MS and DB_STORE_STEP_MAX_MS (150 ms).
+       A quiet server has no wait: 40 ms steps, as before. DB_STORE_PLAN_TARGET_MS=0 = v1525 (fixed steps). save-stats store.planSteps. */
+    let lastEnd = 0, waitAvg = 0, work = 0, steps = 0, maxStep = 0;
+    const budget = (t0) => {
+      if (!PLAN_TARGET_MS || !steps || !plan.ids || !plan.pos) return STEP_MS;
+      const left = Math.max(0, plan.ids.length - plan.pos) * (work / plan.pos), timeLeft = PLAN_TARGET_MS - (t0 - plan.t0);
+      const want = timeLeft > left ? left * waitAvg / (timeLeft - left) : STEP_MAX_MS;
+      return Math.max(STEP_MS, Math.min(STEP_MAX_MS, Math.ceil(want))); };
+    const tick = () => { if (st.plan !== plan || plan.done) return; const t0 = Date.now();
+      if (lastEnd) { const w = t0 - lastEnd; waitAvg = waitAvg ? waitAvg * 0.5 + w * 0.5 : w; }
+      plan.step(budget(t0)); const ms = Date.now() - t0; work += ms; steps++; if (ms > maxStep) maxStep = ms; lastEnd = Date.now();
+      if (plan.done) { const PS = st.stats.planSteps || (st.stats.planSteps = {}); PS[plan.kind] = { steps, workMs: work, wallMs: Date.now() - plan.t0, maxStepMs: maxStep, waitAvgMs: Math.round(waitAvg), players: plan.ids ? plan.ids.length : 0 }; }
+      else setImmediate(tick); };
     tick();
     return p;
   }

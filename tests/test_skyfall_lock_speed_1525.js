@@ -91,8 +91,22 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
     /* v1526: LOAD-1525 / LOAD = the game thread kept busy SKY_TEST_BUSY_MS in every turn of the event loop (a crowded server: the 2,000-player
        run measured ~0.6 s turns), locks only - the fixed 12 ms slices of v1525 (SKY_LOCK_TARGET_MS=0) against the slices sized to the turn */
     const BUSY = String(+(process.env.SKY_TEST_BUSY_MS || 600));
-    for (const mode of ['OFF', 'ON', 'LOAD-1525', 'LOAD']) {
-      const env = mode === 'OFF' ? { SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' } : mode === 'LOAD-1525' ? { SKY_TEST_BUSY_MS: BUSY, SKY_LOCK_TARGET_MS: '0' } : mode === 'LOAD' ? { SKY_TEST_BUSY_MS: BUSY } : {};
+    /* the bell (v1526): LOAD-SCAN = the bell's whole-world scan kept (SKY_BELL_NAMED=0) with the scan steps sized to the turn */
+    for (const mode of ['OFF', 'ON', 'LOAD-1525', 'LOAD-SCAN', 'LOAD']) {
+      const v1525 = { SKY_BELL_NAMED: '0', DB_STORE_PLAN_TARGET_MS: '0' };
+      const env = mode === 'OFF' ? Object.assign({ SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' }, v1525) : mode === 'LOAD-1525' ? Object.assign({ SKY_TEST_BUSY_MS: BUSY, SKY_LOCK_TARGET_MS: '0' }, v1525)
+        : mode === 'LOAD-SCAN' ? { SKY_TEST_BUSY_MS: BUSY, SKY_BELL_NAMED: '0' } : mode === 'LOAD' ? { SKY_TEST_BUSY_MS: BUSY } : {};
+      /* the round's bell: warp to 2 s before it, wait until the match is finished, then until a whole-world scan it started is done;
+         the longest game-thread stall, the scans it started, how long saves waited behind a scan (planWaits) and the scan's steps */
+      const bell = async (F, warp) => {
+        const sv = async () => (await F.req('GET', '/api/dev/save-stats', null, dev.token)).store || {};
+        const mb = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match, s0 = await sv(), n0 = ((s0.plans || {}).scan || {}).n | 0, w0 = s0.planWaits || { n: 0, ms: 0, maxMs: 0 };
+        await warp(mb.endsAt - 2000); const t0 = Date.now();
+        const st = await stallDuring(F, async () => { await waitFor('the bell', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'finished'; }, 600000); });
+        const tLive = Date.now() - t0; let s1 = await sv();
+        for (let i = 0; i < (env.SKY_BELL_NAMED === '0' ? 120 : 6); i++) { await sleep(1000); s1 = await sv(); if ((((s1.plans || {}).scan || {}).n | 0) > n0) break; }
+        const w1 = s1.planWaits || { n: 0, ms: 0, maxMs: 0 };
+        return { stallMs: st.max, finishedAfterMs: tLive, scans: ((((s1.plans || {}).scan || {}).n) | 0) - n0, scanMs: ((s1.plans || {}).scan || {}).lastMs | 0, savesHeld: w1.n - w0.n, heldMaxMs: w1.maxMs, scanSteps: (s1.planSteps || {}).scan || null }; };
       const F = fixture(path.join(tmp, mode), Object.assign({ DB_STORE: 'split' }, env)); fs.mkdirSync(F.dir); fs.copyFileSync(F0.db, F.db);
       step(mode + ': starting'); await F.start(dev.profile.id); const R = out[mode] = {}; step(mode + ': up');
       const warp = at => F.req('POST', '/api/guild-war/debug-warp', { offsetMs: at - Date.now() }, dev.token);
@@ -110,7 +124,9 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
         await waitFor('the 18:00 lock', async () => { const m = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match; return m && m.state === 'live'; }, 600000); });
       R.lock = lock.max; step(mode + ': 18:00 lock done, longest stall ' + lock.max + ' ms');
       if (mode.startsWith('LOAD')) { await sleep(1500); const sl = (await F.req('GET', '/api/dev/save-stats', null, dev.token)).speed.skyLock; R.skyLock = sl;
-        console.log('MEASURED ' + mode + ' (busy ' + BUSY + ' ms a turn): ' + JSON.stringify(sl && sl.last)); await F.stop(); continue; }
+        console.log('MEASURED ' + mode + ' (busy ' + BUSY + ' ms a turn): ' + JSON.stringify(sl && sl.last));
+        await gwIdle(); R.bell = await bell(F, warp); step(mode + ': bell done, longest stall ' + R.bell.stallMs + ' ms');
+        console.log('MEASURED ' + mode + ' bell: ' + JSON.stringify(R.bell)); await F.stop(); continue; }
       await sleep(4000);   // the lock's own save (a scan in steps) finishes
       const s1 = await F.req('GET', '/api/dev/save-stats', null, dev.token); R.skyLock = s1.speed && s1.speed.skyLock;
       const m0 = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
@@ -139,6 +155,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       step(mode + ': marches done'); R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
       R.deep = s2.store.deep || null; R.view = s2.speed && s2.speed.skyfall;
       R.pieceMissed = s2.store.pieceMissed | 0; R.replies = s2.speed && s2.speed.replies;
+      await gwIdle(); R.bell = await bell(F, warp); step(mode + ': bell done, longest stall ' + R.bell.stallMs + ' ms'); console.log('MEASURED ' + mode + ' bell: ' + JSON.stringify(R.bell));
       const getMatch = async (tag) => { for (let i = 0; i < 20; i++) { const r = await F.req('GET', '/api/guild-war/match', null, real[0].token);
           if (r && r.match) return r.match; console.log('  .. ' + mode + ' ' + tag + ', /match answered ' + JSON.stringify(r).slice(0, 300)); await sleep(3000); } return null; };
       const before = await getMatch('before restart');
@@ -167,6 +184,11 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       ok(on.matches === 8 && on.matchesLive === 8 && L1.matches === 8 && L1.matchesLive === 8, 'all 8 matches of the round go live in the one commit (ON ' + on.matchesLive + '/' + on.matches + ', spread ' + on.lockedSpreadMs + ' ms; LOAD ' + L1.matchesLive + '/' + L1.matches + ', spread ' + L1.lockedSpreadMs + ' ms)');
       ok(L1.wallMs > 0 && L1.wallMs < 5000 && L1.wallMs * 2 < L0.wallMs, 'under load (a ' + BUSY + ' ms turn) the 18:00 lock lands in ' + L1.wallMs + ' ms (' + L1.slices + ' slices, longest ' + L1.maxSliceMs + ' ms) - v1525 slices took ' + L0.wallMs + ' ms (' + L0.slices + ' slices)');
       ok(L1.maxSliceMs <= 130 && on.maxSliceMs <= 40, 'no long freeze from the lock: longest slice ' + L1.maxSliceMs + ' ms under load, ' + on.maxSliceMs + ' ms quiet'); }
+    { const b0 = out.OFF.bell, b1 = out.ON.bell, l0 = out['LOAD-1525'].bell, ls = out['LOAD-SCAN'].bell, l1 = out.LOAD.bell;
+      ok(b0.scans >= 1 && l0.scans >= 1 && b1.scans === 0 && l1.scans === 0, 'the bell saves the tournament only: whole-world scans at the bell ' + b0.scans + ' OFF / ' + l0.scans + ' LOAD-1525 -> ' + b1.scans + ' ON / ' + l1.scans + ' LOAD');
+      ok(l1.stallMs <= l0.stallMs + 200, 'bell under load: longest stall ' + l0.stallMs + ' ms (v1525) -> ' + l1.stallMs + ' ms; saves held behind a scan ' + l0.savesHeld + ' (longest ' + l0.heldMaxMs + ' ms) -> ' + l1.savesHeld);
+      ok(ls.scans >= 1 && ls.scanSteps && ls.scanMs * 2 < l0.scanMs, 'a whole-world scan under load (when one runs) is done in ' + ls.scanMs + ' ms (' + (ls.scanSteps && ls.scanSteps.steps) + ' steps, longest ' + (ls.scanSteps && ls.scanSteps.maxStepMs) + ' ms) - v1525 steps took ' + l0.scanMs + ' ms');
+      ok(!ls.scanSteps || ls.scanSteps.maxStepMs <= 200, 'no long freeze from a scan step (' + (ls.scanSteps && ls.scanSteps.maxStepMs) + ' ms)'); }
     console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
   } finally { for (const f of LIVE) { try { await f.stop(); } catch (_) {} } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
 })().catch(e => { console.error('FAIL', e && e.stack || e); process.exitCode = 1; });

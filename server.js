@@ -334,6 +334,7 @@ function _traceFull(){ const st=String(new Error().stack||'').split('\n').slice(
    change only their player and now say so (pieces []). A shared change they made anyway is still written: unflagged pieces by the next
    sweep slice, flagged ones by the audit (and counted in save-stats store.pieceMissed). SAVE_NAMED=0 = unnamed as v1524. */
 const SAVE_NAMED=process.env.SAVE_NAMED!=='0';
+const SKY_BELL_NAMED=process.env.SKY_BELL_NAMED!=='0';   // v1526: Skyfall bells / new rounds / a new week save the tournaments piece only (see warAdvance)
 function writeDB(ids,pieces){ if(typeof _speedMark==='function') _speedMark(ids,!!(_worldSettlementPlanning||_durableIdemActive)); if(_worldSettlementPlanning||_durableIdemActive)return; if(PG_BOOT_PENDING){ _bootDirty=true; return; }   // v327: see bootFinish()
   const named=_saveIdsFor(ids);
   if(named){ _pendingCore=true; for(const id of named) if(typeof id==='string'&&id) _pendingIds.add(id); _notePieces(pieces); } else { _pendingFull=true; if(FULL_TRACE) _traceFull(); }   /* v1127: pieces = the shared systems this change touched (none given = unknown, all compared) */
@@ -3425,7 +3426,7 @@ function warEscrowRewards(t){   // AUDIT: pay into a per-USER pending list the m
       changed=true; paid.push(u.id);
     }
   }
-  if(changed) writeDB(paid);   // v1124: the tournament (shared world) + exactly the members paid
+  if(changed) writeDB(paid,(SAVE_NAMED&&SKY_BELL_NAMED)?['tournaments']:undefined);   // v1124: the tournament (shared world) + exactly the members paid (v1526: the one shared piece it changed)
 }
 
 /* Only a bracket whose registration closes under this feature earns the new
@@ -3571,7 +3572,7 @@ function getTournament(){
     DB.tournaments.current={ id:'gw_'+wk, weekKey:wk, state:'registration',
       registrationOpensAt:sch.registrationOpensAt, registrationLocksAt:sch.registrationLocksAt,
       schedule:sch.rounds, entrants:[], rounds:[], matches:{}, rewards:{}, version:0 };
-    writeDB();
+    if(SAVE_NAMED&&SKY_BELL_NAMED) writeDB([],['tournaments']); else writeDB();   // v1526: a new week changes the tournaments piece only (the old week settled and escrowed its members above)
   }
   return DB.tournaments.current;
 }
@@ -4192,7 +4193,13 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
      lock's WHOLE-WORLD save, a scan of every player, while the game thread was saturated). A step that only locks / opens rounds changes
      the tournament alone - the Monday lock and the 18:00 lock read the members, never write them - so its save names it. Anything that
      can pay a member (a match finished, the tournament finished, season rewards queued) still saves the whole world, as before. */
-  if(changed||seasonal){ if(SAVE_NAMED&&!seasonal&&t.state!=='finished'&&warFinishedCount(t)===_fin0) writeDB([],['tournaments']); else writeDB(); }
+  /* v1526 SKY_BELL_NAMED (2,000-player run on 3dfd68837: the game thread stalled 11-14 s at each bell and replies waited 36-38 s while it was
+     free). The bell's id-less save is a whole-world SCAN in steps (every player compared), and every save behind it waits until the scan is
+     done. Nothing in this step writes a member: a bell (warTiebreak / warFinishMatch), a new round (warNewMatch) and a lock change the
+     tournament only; the end of the tournament pays its members through warEscrowRewards, which saves exactly the members it paid; season
+     rewards queue in DB.skyfallSeason (paid later by their own durable commit). So this save names its pieces. SKY_BELL_NAMED=0 = v1525b. */
+  if(changed||seasonal){ if(SAVE_NAMED&&SKY_BELL_NAMED) writeDB([],seasonal?['tournaments','skyfallSeason']:['tournaments']);
+    else if(SAVE_NAMED&&!seasonal&&t.state!=='finished'&&warFinishedCount(t)===_fin0) writeDB([],['tournaments']); else writeDB(); }
   { const ms=Date.now()-_ts; if(changed&&ms>SKY_LOCK_STATS.maxSyncMs){ SKY_LOCK_STATS.maxSyncMs=ms; SKY_LOCK_STATS.maxSyncAt=Date.now(); } }   // v1525: the longest synchronous pass that changed the tournament (a lock / bell / new round)
   return t;
 }
