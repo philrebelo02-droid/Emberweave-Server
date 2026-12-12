@@ -335,14 +335,10 @@ function _traceFull(){ const st=String(new Error().stack||'').split('\n').slice(
    sweep slice, flagged ones by the audit (and counted in save-stats store.pieceMissed). SAVE_NAMED=0 = unnamed as v1524. */
 const SAVE_NAMED=process.env.SAVE_NAMED!=='0';
 /* v1526b ID-LESS SAVES NAMED (Skyfall freeze hunt, 12 Dec): every writeDB()/writeDBNow() with no players named is a whole-world scan
-   (the game thread walks every player + receipt + piece, and every other save waits behind it). These player routes change only the
-   signed-in player (their own ledger / shop / heroes / Vault / campaign / academy; checked: no other player's record is touched) - their
-   saves name that player; shared pieces they touch are still all compared (no pieces named). SAVE_ROUTES_NAMED=0 = v1526 (whole saves). */
+   (the game thread walks every player + receipt + piece, and every other save waits behind it). The helpers that change one player
+   (resourceGain, feedbackCheatSignal, feedbackDesyncSignal) or none (devReport, feedbackSweep) name it; shared pieces are still all
+   compared (no pieces named). The player routes are already named by their durable commits. SAVE_ROUTES_NAMED=0 = v1526 (whole saves). */
 const SAVE_ROUTES_NAMED=process.env.SAVE_ROUTES_NAMED!=='0';
-const _ME_ONLY_ROUTES=new Set(['/api/pool/wish','/api/shop/plan-claim','/api/shop/devpack','/api/signin/claim','/api/stars/claim','/api/world/shield','/api/arena/shop','/api/shop/buy',
-  '/api/hero/xp-potion','/api/campaign/sweep','/api/skill/upgrade','/api/tx/spend','/api/tx/earn','/api/hero/star-step','/api/hero/refine','/api/hero/summon',
-  '/api/dungeon/resolve-battle','/api/dungeon/sweep','/api/emberdraft/buy','/api/emberdraft/start','/api/province/resolve','/api/province/sweep','/api/trial/resolve',
-  '/api/quest/claim','/api/academy/research','/api/academy/speed']);
 const SKY_BELL_NAMED=process.env.SKY_BELL_NAMED!=='0';   // v1526: Skyfall bells / new rounds / a new week save the tournaments piece only (see warAdvance)
 function writeDB(ids,pieces){ if(typeof _speedMark==='function') _speedMark(ids,!!(_worldSettlementPlanning||_durableIdemActive)); if(_worldSettlementPlanning||_durableIdemActive)return; if(PG_BOOT_PENDING){ _bootDirty=true; return; }   // v327: see bootFinish()
   const named=_saveIdsFor(ids);
@@ -9768,8 +9764,7 @@ async function api(req,res,url){
     const tok=issueToken(r.u.id); writeDB();   // invalidate other sessions (done in acctResetVerify), sign this one in
     return send(res,200,{ ok:true, token:tok, profile:profileFor(r.u), deletionCancelled:r.delCancelled||undefined }); }
 
-  const me=authUser(req); if(me){ const _c=_reqCtx.getStore(); if(_c) _c.uid=me.id; }
-  if(me&&SAVE_ROUTES_NAMED&&req.method==='POST'&&_ME_ONLY_ROUTES.has(p)) _saveScope(me.id);   // v1526b: these routes change no other player - their id-less saves name this one (see _ME_ONLY_ROUTES)   // v1522: this player's own card power is never served from the cache
+  const me=authUser(req); if(me){ const _c=_reqCtx.getStore(); if(_c) _c.uid=me.id; }   // v1522: this player's own card power is never served from the cache
   if(me){ me.lastSeen=Date.now(); _touchPresence(me.id); }   // presence, for the dev "players online" view (v1490: also what makes an account a Server 1 player, frontPlayer); v1128: marked dirty - the sweep writes it (no clean player is stringified)
 
   /* 30 Aug (Phil) — A BAN LOCKS THE ACCOUNT OUT, IT DOES NOT TAKE ANYTHING FROM IT.

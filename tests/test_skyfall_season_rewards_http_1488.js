@@ -103,7 +103,7 @@ async function comparePower(actor,host,boost){
   assert.equal(active.ledger.skyfallChampionUntil,ended+R.TERM_MS);
   await stop();
   world=JSON.parse(fs.readFileSync(db));
-  assert.equal(world.guilds[g1].level,3);assert.equal(world.guilds[g1].exp,1000);
+  assert.equal(world.guilds[g1].level,3);assert.equal(world.guilds[g1].exp,1600);   // v1513: guild points keep their pool on a level-up (900 + 700)
   assert.equal(world.guilds[g2].level,2);assert.equal(world.guilds[g2].exp,400);
   assert.equal(world.guilds[g1].skyfallChampionUntil,ended+R.TERM_MS);
   for(const who of [a,b,f])assert.equal(world.users[who.id].led.txs.filter(x=>x.src==='skyfall:season:'+tid).length,1);
