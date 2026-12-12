@@ -20,7 +20,17 @@
      Server 1 and the net gate, and asks again on the next launch).
    - Servers AFTER the open one are CLOSED: they do not show in a new player's server list and refuse to start a new player
      (server.js newPlayerRefusal). Servers BEFORE it are FULL: hidden from new players; their own players keep playing there.
-   Pure functions below are what tests/test_one_server_open_1490.js checks; createDecider adds the poller and the saved mark. */
+   Pure functions below are what tests/test_one_server_open_1490.js checks; createDecider adds the poller and the saved mark.
+
+   v1526d FULL MEANS FULL (launch drill plan, 12 Dec: in a sign-up rush of ~30/s Server 1 took ~1,800 more players during the minute
+   it had to HOLD the cap, and every player placed there while still typing a name signed up there too - up to ~3,800 on a 2,000 cap).
+   FRONT_FAST_OPEN (default on): a server counts as FULL the moment its FILL reaches the cap - no minute's hold. FILL = players online
+   now + the new players this decider PLACED on it in the last FRONT_PLACE_MS (default 120 s) that have not signed up yet (placed minus
+   the server's own account growth over the same window, never below 0). A placement counts once per address (FRONT_PLACE_PER_KEY a
+   window, default 3), so one device asking again and again opens nothing. The open mark still only moves forward, so nothing flaps;
+   the minute's hold is kept only for FRONT_FAST_OPEN=0 (= v1490). A player already on a full server always gets in (only CLOSED
+   servers refuse a new player, as before); a new player placed on Server 1 before it filled who signs up after still lands there -
+   that is the margin (tests/test_front_fill_1526.js measures it for a 30/s rush). */
 
 const DEFAULT_CAP = 2000, DEFAULT_STALE_MS = 10000, DEFAULT_POLL_MS = 3000;
 const DEFAULT_URLS = { 1: 'http://192.168.1.220:8080', 2: 'http://192.168.1.222:8080', 3: 'http://192.168.1.223:8080',
@@ -47,6 +57,25 @@ function known(st, now, staleMs) {
   return !!st && st.ok === true && typeof st.held === 'number' && Number.isFinite(st.held) && st.held >= 0
     && typeof st.gotAt === 'number' && now - st.gotAt <= staleMs && (+st.ageMs || 0) <= staleMs;
 }
+/* v1526d: how many players a server holds for the open rule - FILL when the decider has it (FRONT_FAST_OPEN), else the HELD count */
+function fullCount(st) { return typeof st.fill === 'number' && Number.isFinite(st.fill) ? st.fill : st.held; }
+function fillOf(st, placed) { const on = typeof st.online === 'number' ? st.online : st.held; return Math.max(0, on) + Math.max(0, (placed | 0) - Math.max(0, +st.grown || 0)); }
+/* v1526d: new players placed on a server in the last windowMs, each address counted at most perKey times a window */
+function placeCounter(windowMs, perKey) {
+  windowMs = num(windowMs, 120000); perKey = num(perKey, 3); const xs = [], byKey = new Map();
+  function trim(t) { while (xs.length && xs[0].t <= t - windowMs) { const x = xs.shift(); if (x.k) { const n = (byKey.get(x.k) || 1) - 1; if (n > 0) byKey.set(x.k, n); else byKey.delete(x.k); } } }
+  function note(t, key) { trim(t); const k = key ? String(key) : ''; if (k) { const n = byKey.get(k) || 0; if (n >= perKey) return false; byKey.set(k, n + 1); } xs.push({ t, k }); return true; }
+  function count(t) { trim(t); return xs.length; }
+  return { note, count, windowMs, perKey };
+}
+/* v1526d: a server's own account growth over the last windowMs (samples (t, accounts) in; grown(t) = now minus the count in force at
+   the window's start, or the oldest sample while the server has not watched a whole window) */
+function growthTracker(windowMs) {
+  windowMs = num(windowMs, 120000); const xs = [];
+  function add(t, n) { xs.push({ t, n: Math.max(0, +n || 0) }); while (xs.length > 1 && xs[1].t <= t - windowMs) xs.shift(); }
+  function grown(t) { if (!xs.length) return 0; return Math.max(0, xs[xs.length - 1].n - xs[0].n); }
+  return { add, grown, windowMs, get samples() { return xs.length; } };
+}
 function indexOf(list, id) { return id === undefined || id === null ? -1 : list.findIndex(s => s.id === String(id)); }
 /* The open mark: the furthest of (the saved mark, every open mark a peer has reported), then forward while the open server is at
    its cap and a next server exists. Returns the index of the open server (0 = the first). */
@@ -55,7 +84,7 @@ function openIndex(list, statuses, saved, now, staleMs) {
   let i = Math.max(0, indexOf(list, saved));
   for (const st of statuses.values()) if (st && st.ok === true) i = Math.max(i, indexOf(list, st.open));
   while (i < list.length - 1) { const st = statuses.get(list[i].id);
-    if (known(st, now, staleMs) && st.held >= list[i].cap) i++; else break; }
+    if (known(st, now, staleMs) && fullCount(st) >= list[i].cap) i++; else break; }
   return i;
 }
 function pick(list, statuses, saved, now, staleMs) {
@@ -63,7 +92,7 @@ function pick(list, statuses, saved, now, staleMs) {
   const oi = openIndex(list, statuses, saved, now, staleMs);
   const rows = list.map((s, i) => { const st = statuses.get(s.id), k = known(st, now, staleMs);
     return { id: s.id, state: i < oi ? 'full' : i === oi ? 'open' : 'closed', up: k, online: k ? (st.online == null ? st.held : st.online) : null,
-      held: k ? st.held : null, accounts: k && typeof st.accounts === 'number' ? st.accounts : null, cap: s.cap }; });
+      held: k ? st.held : null, fill: k && typeof st.fill === 'number' ? st.fill : null, accounts: k && typeof st.accounts === 'number' ? st.accounts : null, cap: s.cap }; });
   const open = oi >= 0 ? list[oi].id : null;
   let server = null, reason = 'no server';
   if (oi >= 0 && rows[oi].up) { server = open; reason = 'the open server'; }
@@ -92,12 +121,14 @@ function createDecider(opts) {
   const staleMs = num(opts.staleMs, DEFAULT_STALE_MS), pollMs = num(opts.pollMs, DEFAULT_POLL_MS), timeoutMs = num(opts.timeoutMs, 1500);
   const fetchImpl = opts.fetch || globalThis.fetch, now = opts.now || Date.now;
   const saveOpen = opts.saveOpen || (() => {});
+  const fast = opts.fast === true, placed = new Map(), placeMs = num(opts.placeMs, 120000), placePerKey = num(opts.placePerKey, 3);   // v1526d FRONT_FAST_OPEN
+  function placedOn(id) { const c = placed.get(String(id)); return c ? c.count(now()) : 0; }
   let saved = null; try { saved = opts.loadOpen ? opts.loadOpen() : null; } catch (e) { saved = null; }
   if (indexOf(list, saved) < 0) saved = list.length ? list[0].id : null;
   const statuses = new Map(); let timer = null, busy = null, ready = null;
   function readSelf() { if (!selfId || indexOf(list, selfId) < 0) return;
     let c = null; try { c = selfCount(); } catch (e) { c = null; }
-    if (c && typeof c.held === 'number') statuses.set(selfId, { ok: true, online: c.online, held: c.held, accounts: c.accounts, open: saved, ageMs: Math.max(0, +c.ageMs || 0), gotAt: now() });
+    if (c && typeof c.held === 'number') statuses.set(selfId, { ok: true, online: c.online, held: c.held, accounts: c.accounts, grown: c.grown, open: saved, ageMs: Math.max(0, +c.ageMs || 0), gotAt: now() });
     else statuses.set(selfId, { ok: false, gotAt: now() }); }
   async function pollOne(s) {
     if (s.id === selfId) return readSelf();
@@ -106,26 +137,30 @@ function createDecider(opts) {
     try { const r = await fetchImpl(s.url + '/api/front/status', { signal: ctl.signal, headers: { accept: 'application/json' } });
       const j = r && r.ok ? await r.json() : null;
       if (j && j.ok && typeof j.held === 'number' && (j.id === undefined || j.id === '' || String(j.id) === s.id))
-        statuses.set(s.id, { ok: true, online: j.online, held: j.held, accounts: j.accounts, open: j.open === undefined || j.open === null ? null : String(j.open), ageMs: Math.max(0, +j.ageMs || 0), gotAt: now() });
+        statuses.set(s.id, { ok: true, online: j.online, held: j.held, accounts: j.accounts, grown: j.grown, open: j.open === undefined || j.open === null ? null : String(j.open), ageMs: Math.max(0, +j.ageMs || 0), gotAt: now() });
       else statuses.set(s.id, { ok: false, gotAt: now() });
     } catch (e) { statuses.set(s.id, { ok: false, gotAt: now() }); }
     finally { clearTimeout(t); } }
-  function advance() { readSelf();
+  function withFill() { if (!fast) return; for (const [id, st] of statuses) if (st && st.ok === true) st.fill = fillOf(st, placedOn(id)); }
+  function advance() { readSelf(); withFill();
     const oi = openIndex(list, statuses, saved, now(), staleMs);
-    if (oi >= 0 && list[oi].id !== saved) { const from = saved; saved = list[oi].id; readSelf();
+    if (oi >= 0 && list[oi].id !== saved) { const from = saved; saved = list[oi].id; readSelf(); withFill();
       try { saveOpen(saved, from); } catch (e) {} }
     return saved; }
   function poll() { if (busy) return busy;
     busy = Promise.all(list.map(pollOne)).then(() => { advance(); }).finally(() => { busy = null; });
     return busy; }
   function decide() { advance(); return pick(list, statuses, saved, now(), staleMs); }
+  /* v1526d: a new player was just placed on server id (key = its address) - it counts toward that server's fill at once */
+  function notePlaced(id, key) { if (!fast || id === null || id === undefined) return false; const k = String(id);
+    let c = placed.get(k); if (!c) placed.set(k, c = placeCounter(placeMs, placePerKey)); const ok = c.note(now(), key); if (ok) advance(); return ok; }
   /* has this server opened to new players (it is the open server or one before it)? */
   function opened(id) { advance(); const i = indexOf(list, id); return i >= 0 && i <= indexOf(list, saved); }
   function openId() { advance(); return saved; }
   function start() { if (timer || !list.length) return ready; ready = poll(); timer = setInterval(poll, pollMs); if (timer.unref) timer.unref(); return ready; }
   function stop() { if (timer) clearInterval(timer); timer = null; }
-  return { list, statuses, poll, decide, opened, openId, start, stop, staleMs, pollMs, get ready() { return ready || Promise.resolve(); } };
+  return { list, statuses, poll, decide, opened, openId, start, stop, staleMs, pollMs, notePlaced, placedOn, fast, placeMs, get ready() { return ready || Promise.resolve(); } };
 }
 
-module.exports = { parseServers, defaultServers, known, openIndex, pick, createDecider, holdTracker,
+module.exports = { parseServers, defaultServers, known, openIndex, pick, createDecider, holdTracker, placeCounter, growthTracker, fillOf, fullCount,
   DEFAULT_CAP, DEFAULT_STALE_MS, DEFAULT_POLL_MS, DEFAULT_URLS };

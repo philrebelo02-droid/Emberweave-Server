@@ -5160,9 +5160,14 @@ const SERVER_ID=String(process.env.SERVER_ID||((String(process.env.SERVER_NAME||
    FRONT_CAP (default 2000). The open mark is saved in
    DB.frontOpen {open, at, log} and only moves forward (server/front-door.js). On: FRONT_SERVERS ("id|url|cap,..." in order) or, by
    default, any server with SERVER_ID 1-5 that is not a test copy (NODE_ENV=test) or a sim tab (CLOCK_FILE). */
-const FRONT_COUNT_MS=Math.max(250,+(process.env.FRONT_COUNT_MS||5000)||5000);
+/* v1526d FULL MEANS FULL (server/front-door.js): FRONT_FAST_OPEN=0 = v1490 (the next server opens after the cap is HELD a minute; the
+   count is 5 s old at most). On: the next server opens the moment online + placed-not-yet-signed-up reaches the cap; the count is 1 s
+   old at most; /api/front/assign counts each placement (FRONT_PLACE_MS window, FRONT_PLACE_PER_KEY per address). */
+const FRONT_FAST=process.env.FRONT_FAST_OPEN!=='0';
+const FRONT_COUNT_MS=Math.max(250,+(process.env.FRONT_COUNT_MS||(FRONT_FAST?1000:5000))||5000);
 const FRONT_ONLINE_MS=5*60000, FRONT_HOLD_MS=Math.max(1000,+(process.env.FRONT_HOLD_MS||60000)||60000);
-let _frontCount={accounts:0,online:0,held:0,at:0}, _frontHold=null;
+const FRONT_PLACE_MS=Math.max(1000,+(process.env.FRONT_PLACE_MS||120000)||120000), FRONT_PLACE_PER_KEY=Math.max(1,+(process.env.FRONT_PLACE_PER_KEY||3)||3);
+let _frontCount={accounts:0,online:0,held:0,grown:0,at:0}, _frontHold=null, _frontGrow=null;
 function frontPlayer(u){ if(!u||u.isNpc||crewAcct(u)) return false; if(u.guest&&u.linkedTo) return false;
   if(!ACCOUNT_AUTHORITY && !u.guest && !u.lastSeen) return false;   // Server 1: a game-wide record of an account that plays only on Server 2-5
   return true; }
@@ -5170,7 +5175,9 @@ function frontCount(){ const now=Date.now(); if(now-_frontCount.at<FRONT_COUNT_M
   let n=0, on=0; if(typeof DB!=='undefined' && DB && DB.users) for(const u of Object.values(DB.users)) if(frontPlayer(u)){ n++; if(now-(u.lastSeen||0)<FRONT_ONLINE_MS) on++; }
   if(!_frontHold) _frontHold=require('./server/front-door.js').holdTracker(FRONT_HOLD_MS);
   _frontHold.add(now,on);
-  _frontCount={accounts:n,online:on,held:_frontHold.held(now),at:now}; return _frontCount; }
+  if(!_frontGrow) _frontGrow=require('./server/front-door.js').growthTracker(FRONT_PLACE_MS);
+  _frontGrow.add(now,n);
+  _frontCount={accounts:n,online:on,held:_frontHold.held(now),grown:_frontGrow.grown(now),at:now}; return _frontCount; }
 let _frontDecider;
 function frontDecider(){
   if(_frontDecider!==undefined) return _frontDecider;
@@ -5183,7 +5190,8 @@ function frontDecider(){
   else if(/^[1-5]$/.test(SERVER_ID) && process.env.NODE_ENV!=='test' && !process.env.CLOCK_FILE
     && (SERVER_ID==='1' ? !ACCOUNT_AUTHORITY : String(ACCOUNT_AUTHORITY).replace(/\/+$/,'')===FD.DEFAULT_URLS[1])) list=FD.defaultServers(process.env.FRONT_CAP);
   if(!list || !list.length){ _frontDecider=null; return null; }
-  _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontCount(); return {online:c.online, held:c.held, accounts:c.accounts, ageMs:Date.now()-c.at}; },
+  _frontDecider=FD.createDecider({ servers:list, selfId:SERVER_ID, selfCount:()=>{ const c=frontCount(); return {online:c.online, held:c.held, accounts:c.accounts, grown:c.grown, ageMs:Date.now()-c.at}; },
+    fast:FRONT_FAST, placeMs:FRONT_PLACE_MS, placePerKey:FRONT_PLACE_PER_KEY,
     loadOpen:()=>(DB && DB.frontOpen && DB.frontOpen.open) || null,
     saveOpen:(id,from)=>{ const fo=DB.frontOpen=DB.frontOpen||{}; fo.open=String(id); fo.at=Date.now();
       fo.log=(Array.isArray(fo.log)?fo.log:[]).concat([{ open:String(id), from:from==null?null:String(from), at:fo.at, here:frontCount().held, accounts:frontCount().accounts }]).slice(-20);
@@ -5191,7 +5199,7 @@ function frontDecider(){
       try{ writeDBNow([],['frontOpen']); }catch(e){} },
     staleMs:process.env.FRONT_STALE_MS, pollMs:process.env.FRONT_POLL_MS });
   _frontDecider.start();
-  console.log('one server open: '+list.map(s=>'S'+s.id+' cap '+s.cap).join(', ')+' - open now S'+_frontDecider.openId());
+  console.log('one server open: '+list.map(s=>'S'+s.id+' cap '+s.cap).join(', ')+' - open now S'+_frontDecider.openId()+(FRONT_FAST?' (full at the cap at once, placements counted '+FRONT_PLACE_MS/1000+' s)':' (cap held '+FRONT_HOLD_MS/1000+' s)'));
   return _frontDecider; }
 /* v1490: a server that has NOT opened yet (after the open one) starts no new player. Returns the refusal body, or null. gid = the
    game-wide account about to get a player here (null = a brand-new sign-up). An account that already has a player here always passes.
@@ -9252,12 +9260,14 @@ async function api(req,res,url){
   if(p==='/api/asset-sizes' && req.method==='GET') return send(res,200,{ok:true,sizes:assetSizes1154()});
   /* v1490: this server's player-account count + the open mark it holds, and the new-player placement (server/front-door.js) */
   if(p==='/api/front/status' && req.method==='GET'){ const c=frontCount(), d=frontDecider();
-    return send(res,200,{ ok:true, id:SERVER_ID, online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, ageMs:Math.max(0,Date.now()-c.at), open:d?d.openId():null }); }
+    const op=d?d.openId():null, me1=d&&d.statuses.get(String(SERVER_ID));   // openId() first: it refreshes the fill read below
+    return send(res,200,{ ok:true, id:SERVER_ID, online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, grown:c.grown, fast:FRONT_FAST, fill:me1&&typeof me1.fill==='number'?me1.fill:null, placed:d?d.placedOn(SERVER_ID):0, ageMs:Math.max(0,Date.now()-c.at), open:op }); }
   if(p==='/api/front/assign' && req.method==='GET'){ const d=frontDecider();
     if(!d) return send(res,200,{ ok:true, server:null, open:null, off:true, rows:[] });
     await Promise.race([d.ready, new Promise(r=>setTimeout(r,2000))]);   // a just-started poller answers after its first round
-    const r=d.decide(); return send(res,200,{ ok:true, server:r.server===null?null:+r.server, open:r.open===null?null:+r.open, reason:r.reason,
-      rows:r.rows.map(x=>({ id:+x.id, state:x.state, up:x.up, online:x.online, held:x.held, accounts:x.accounts, cap:x.cap })) }); }
+    const r=d.decide(); if(r.server!==null) d.notePlaced(r.server, clientIP(req));   // v1526d: this new player counts toward that server's fill now
+    return send(res,200,{ ok:true, server:r.server===null?null:+r.server, open:r.open===null?null:+r.open, reason:r.reason,
+      rows:r.rows.map(x=>({ id:+x.id, state:x.state, up:x.up, online:x.online, held:x.held, fill:x.fill, accounts:x.accounts, cap:x.cap })) }); }
   /* v1184 SIGN-UP GATE: Server 1's account calls from Servers 2-5 (link secret checked) are not counted against the per-address limit -
      every player of a server arrives from that ONE address, so a sign-up burst on Server 2 met 240 a minute and its players were told
      "Slow down" (seen on the load-test copies). Each satellite still limits its own players per address before it calls Server 1. */
