@@ -26,6 +26,12 @@ const DEFAULT_CAP = 2000, DEFAULT_STALE_MS = 10000, DEFAULT_POLL_MS = 3000;
 const DEFAULT_URLS = { 1: 'http://192.168.1.220:8080', 2: 'http://192.168.1.222:8080', 3: 'http://192.168.1.223:8080',
   4: 'http://192.168.1.224:8080', 5: 'http://192.168.1.225:8080' };
 
+/* v1527 (Phil 12 Dec 2026: "I want low in green, for when its under 1000 online, when its 1000-1500 its orange saying Medium, when its
+   1500-2000 it says High in red, and when its 2000+ it says full" / "Obviously they dont need to see how many are online"): the population
+   band the Servers list shows, from a server's online count. /api/front/assign sends players only this word, never the count. */
+const LOAD_MEDIUM = 1000, LOAD_HIGH = 1500, LOAD_FULL = 2000;
+function loadBand(n) { if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return null;
+  return n >= LOAD_FULL ? 'full' : n >= LOAD_HIGH ? 'high' : n >= LOAD_MEDIUM ? 'medium' : 'low'; }
 function num(v, d) { const n = +v; return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; }
 /* "id|url|cap, ..." in list order; cap optional (default env FRONT_CAP). */
 function parseServers(spec, defCap) {
@@ -103,7 +109,7 @@ function createDecider(opts) {
     if (s.id === selfId) return readSelf();
     if (!s.url) return;
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
-    try { const r = await fetchImpl(s.url + '/api/front/status', { signal: ctl.signal, headers: { accept: 'application/json' } });
+    try { const r = await fetchImpl(s.url + '/api/front/status', { signal: ctl.signal, headers: Object.assign({ accept: 'application/json' }, opts.headers || {}) });   // v1527: the link secret (counts are not public)
       const j = r && r.ok ? await r.json() : null;
       if (j && j.ok && typeof j.held === 'number' && (j.id === undefined || j.id === '' || String(j.id) === s.id))
         statuses.set(s.id, { ok: true, online: j.online, held: j.held, accounts: j.accounts, open: j.open === undefined || j.open === null ? null : String(j.open), ageMs: Math.max(0, +j.ageMs || 0), gotAt: now() });
@@ -127,5 +133,5 @@ function createDecider(opts) {
   return { list, statuses, poll, decide, opened, openId, start, stop, staleMs, pollMs, get ready() { return ready || Promise.resolve(); } };
 }
 
-module.exports = { parseServers, defaultServers, known, openIndex, pick, createDecider, holdTracker,
+module.exports = { loadBand, LOAD_MEDIUM, LOAD_HIGH, LOAD_FULL, parseServers, defaultServers, known, openIndex, pick, createDecider, holdTracker,
   DEFAULT_CAP, DEFAULT_STALE_MS, DEFAULT_POLL_MS, DEFAULT_URLS };

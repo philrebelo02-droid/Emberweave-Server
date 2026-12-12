@@ -894,6 +894,28 @@ function linkSecretOk(req){
   if(!ACCOUNT_LINK_SECRET || ACCOUNT_AUTHORITY || req.headers['cf-connecting-ip']) return false;
   const a=crypto.createHash('sha256').update(String(req.headers['x-link-secret']||'')).digest(), b=crypto.createHash('sha256').update(ACCOUNT_LINK_SECRET).digest();
   return crypto.timingSafeEqual(a,b); }
+/* v1527 (Servers list "Character Name" column, server/server-chars.js): server-to-server lookups of one account's player. Every game server
+   holds the shared link secret (Server 1 checks the satellites' calls with it), so any server may ask any other; a call that came through
+   Cloudflare is never trusted. gid = the game-wide account id: Server 1's own player id, or a satellite's u.gid. Guests have none. */
+function peerSecretOk(req){
+  if(!ACCOUNT_LINK_SECRET || req.headers['cf-connecting-ip']) return false;
+  const a=crypto.createHash('sha256').update(String(req.headers['x-link-secret']||'')).digest(), b=crypto.createHash('sha256').update(ACCOUNT_LINK_SECRET).digest();
+  return crypto.timingSafeEqual(a,b); }
+function acctGidOf(u){ if(!u||u.guest||u.isNpc) return null; return ACCOUNT_AUTHORITY ? (u.gid?String(u.gid):null) : String(u.id); }
+function charByGid(gid){ gid=String(gid||'').slice(0,64); if(!gid||typeof DB==='undefined'||!DB||!DB.users) return null;
+  const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
+  let u=null;
+  if(ACCOUNT_AUTHORITY){ const id=own(DB.byGid,gid)?DB.byGid[gid]:null; u=id&&own(DB.users,id)?DB.users[id]:null; if(u&&String(u.gid)!==gid) u=null; }
+  else { u=own(DB.users,gid)?DB.users[gid]:null; if(u&&!u.lastSeen) u=null; }   // Server 1: the game-wide record of an account that never played here is not a character (as frontPlayer)
+  return (u&&!u.guest&&!u.isNpc&&u.name)?u:null; }
+let _charLookup=null;
+function charLookup(){ return _charLookup||(_charLookup=require('./server/server-chars.js').createCharLookup({ secret:()=>ACCOUNT_LINK_SECRET,
+  cacheMs:+process.env.SVR_CHARS_MS||15000 })); }
+/* v1527: player counts (online / held / accounts / cap) go only to the other servers (link secret) and the crew; with no link secret set
+   (a lone local server) to callers that did not come through Cloudflare. Everyone else gets the band (front-door.js loadBand). */
+function frontCountsOk(req){ if(peerSecretOk(req)) return true; let u=null; try{ u=authUser(req); }catch(e){ u=null; } if(u&&isDev(u)) return true;
+  return !ACCOUNT_LINK_SECRET && !req.headers['cf-connecting-ip']; }
+const FD_LOAD=n=>require('./server/front-door.js').loadBand(n);
 /* v1455 lockdown (mail-quests-tutorial-feedback "Every server reaches Ember"): THE REPORT OUTBOX. On Servers 2-5 every player report and
    every chat report is marked relay:'pending' on the stored item itself (so it rides the normal save of DB.feedback / DB.reports and
    survives a restart) and is sent to Server 1 until Server 1 answers 200; then it is marked 'sent'. A boot pass and a 60 s timer retry.
@@ -5189,7 +5211,7 @@ function frontDecider(){
       fo.log=(Array.isArray(fo.log)?fo.log:[]).concat([{ open:String(id), from:from==null?null:String(from), at:fo.at, here:frontCount().held, accounts:frontCount().accounts }]).slice(-20);
       console.log('[servers] Server '+id+' is now open to new players (was Server '+from+')');
       try{ writeDBNow([],['frontOpen']); }catch(e){} },
-    staleMs:process.env.FRONT_STALE_MS, pollMs:process.env.FRONT_POLL_MS });
+    staleMs:process.env.FRONT_STALE_MS, pollMs:process.env.FRONT_POLL_MS, headers:ACCOUNT_LINK_SECRET?{ 'x-link-secret':ACCOUNT_LINK_SECRET }:null });   /* v1527: the counts need the secret */
   _frontDecider.start();
   console.log('one server open: '+list.map(s=>'S'+s.id+' cap '+s.cap).join(', ')+' - open now S'+_frontDecider.openId());
   return _frontDecider; }
@@ -9250,14 +9272,26 @@ async function api(req,res,url){
   /* v1154: bytes of every file under assets/ (path -> size), walked once per process. The Settings 'Update all features' card sums it
      over the files THIS device saves, so its MB figures are the files it really keeps, not the whole origin's storage. */
   if(p==='/api/asset-sizes' && req.method==='GET') return send(res,200,{ok:true,sizes:assetSizes1154()});
+  /* v1527 CHARACTER NAMES ON EVERY SERVER (Phil 12 Dec 2026, the Servers list's "Character Name" column; server/server-chars.js says how):
+     /api/servers/mine = this account's commander name on each server it has a player on (its own names only, its own token);
+     /api/internal/character = another server asking about one game-wide account (LAN + link secret only). */
+  if(p==='/api/internal/character' && req.method==='GET'){ if(!peerSecretOk(req)) return send(res,404,{error:'not found'});
+    const u=charByGid(req.headers['x-gid']); return send(res,200,{ ok:true, has:!!u, name:u?String(u.name||'').slice(0,40):null }); }
+  if(p==='/api/servers/mine' && req.method==='GET'){ const me=authUser(req); if(!me) return send(res,401,{error:'auth'});
+    const self=String(SERVER_ID||'1'), chars={}; chars[self]=String(me.name||'').slice(0,40);
+    const gid=acctGidOf(me), d=(gid&&ACCOUNT_LINK_SECRET)?frontDecider():null, peers=d?d.list.filter(s=>s.id!==self&&s.url):[];
+    let unknown=[]; if(peers.length){ const v=await charLookup().lookup(gid,peers); Object.assign(chars,v.chars); unknown=v.unknown; }
+    return send(res,200,{ ok:true, here:+self||1, guest:!!me.guest, chars, unknown:unknown.map(Number) }); }
   /* v1490: this server's player-account count + the open mark it holds, and the new-player placement (server/front-door.js) */
   if(p==='/api/front/status' && req.method==='GET'){ const c=frontCount(), d=frontDecider();
+    if(!frontCountsOk(req)) return send(res,200,{ ok:true, id:SERVER_ID, open:d?d.openId():null });   /* v1527: no player counts in public (sim-helper reads id + open) */
     return send(res,200,{ ok:true, id:SERVER_ID, online:c.online, held:c.held, holdMs:FRONT_HOLD_MS, accounts:c.accounts, ageMs:Math.max(0,Date.now()-c.at), open:d?d.openId():null }); }
   if(p==='/api/front/assign' && req.method==='GET'){ const d=frontDecider();
     if(!d) return send(res,200,{ ok:true, server:null, open:null, off:true, rows:[] });
     await Promise.race([d.ready, new Promise(r=>setTimeout(r,2000))]);   // a just-started poller answers after its first round
     const r=d.decide(); return send(res,200,{ ok:true, server:r.server===null?null:+r.server, open:r.open===null?null:+r.open, reason:r.reason,
-      rows:r.rows.map(x=>({ id:+x.id, state:x.state, up:x.up, online:x.online, held:x.held, accounts:x.accounts, cap:x.cap })) }); }
+      rows:r.rows.map(x=>Object.assign({ id:+x.id, state:x.state, up:x.up, load:(x.up&&x.state!=='closed')?FD_LOAD(x.online):null },   /* v1527: the band, never the number, in public */
+        frontCountsOk(req)?{ online:x.online, held:x.held, accounts:x.accounts, cap:x.cap }:{})) }); }
   /* v1184 SIGN-UP GATE: Server 1's account calls from Servers 2-5 (link secret checked) are not counted against the per-address limit -
      every player of a server arrives from that ONE address, so a sign-up burst on Server 2 met 240 a minute and its players were told
      "Slow down" (seen on the load-test copies). Each satellite still limits its own players per address before it calls Server 1. */

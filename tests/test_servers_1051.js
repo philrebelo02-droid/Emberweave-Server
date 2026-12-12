@@ -20,7 +20,9 @@ ok(new Set(list.map(s => s.host)).size === 5, 'every host is different');
 // the row builder, the pings and ?server=N all read SVR_LIST - no other hard-coded server count
 // v1490 (Phil 4 Dec 2026: "I want 1 server open"): the rows are SVR_LIST filtered to the open server + the servers this device plays
 // on (svrListed; tests/test_one_server_open_1490.js checks which) - every server is still in SVR_LIST, so each can be listed.
-ok(/SVR_LIST\.filter\(s=>svrListed\(s\.id\)\)\.map\(s=>'<button class="svrRow"/.test(html), 'the panel rows are built from SVR_LIST (v1490: filtered by svrListed)');
+// v1527 (Phil 12 Dec 2026, his drawing of the Servers table: all five servers listed): every SVR_LIST entry is a row again; the ones a
+// player may not join (full / not open, no character there) are shown but not tappable (tests/test_server_table_1527.js, screen_server_table_1527.js).
+ok(/SVR_LIST\.map\(s=>'<button class="svrRow"/.test(html), 'the panel rows are built from SVR_LIST (v1527: all of it)');
 ok(/SVR_LIST\.some\(s=>s\.id===id\)/.test(html), '?server=N is checked against SVR_LIST');
 
 // the front door /switch page accepts 5 and forwards to s5
