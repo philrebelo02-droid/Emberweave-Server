@@ -10,6 +10,13 @@
    Prints the measured numbers (MEASURED lines) for the notes. */
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
 const { spawn } = require('node:child_process');
+/* every /api/guild-war call from one address shares the server's limit of 30 per 30 s ('gwar'): the whole test runs from one
+   address, so it keeps under 28 per 30.5 s (a refused call would read as a missing march or an empty board) */
+{ const _fetch = globalThis.fetch, hits = [];
+  globalThis.fetch = async (url, opt) => { if (String(url).includes('/api/guild-war')) { for (;;) { const now = Date.now(); while (hits.length && now - hits[0] > 30500) hits.shift();
+        if (hits.length < 28) { hits.push(now); break; } await new Promise(r => setTimeout(r, hits[0] + 30600 - now)); } }
+    return _fetch(url, opt); };
+  globalThis.gwIdle = async () => { const w = hits.length ? hits[hits.length - 1] + 30600 - Date.now() : 0; if (w > 0) await new Promise(r => setTimeout(r, w)); }; }
 const root = path.join(__dirname, '..');
 const GUILDS = +(process.env.SKY_TEST_GUILDS || 16), MEMBERS = +(process.env.SKY_TEST_MEMBERS || 65), HEROES_OWNED = 25, MARCHES = 12;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ok   ' + m); };
@@ -106,6 +113,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.planningOrLive = m0.state;
       /* marches: the two real members of match 1 take turns; each reply waits for its save */
       const rawLen = async () => { const r = await fetch(F.base + '/api/guild-war/match', { headers: { 'x-token': real[0].token, 'accept-encoding': 'identity' } }); return (await r.text()).length; };
+      await gwIdle();   // the marches' reply times must not include the pacing wait
       const len0 = await rawLen();
       const j0 = s1.store.bytes.journal; let landed = 0, replyMax = 0;
       const marchStall = await stallDuring(F, async () => {
