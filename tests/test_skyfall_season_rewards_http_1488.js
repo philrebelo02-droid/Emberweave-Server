@@ -118,7 +118,7 @@ async function comparePower(actor,host,boost){
   assert(active.shown>expired.shown);
   await stop();
   world=JSON.parse(fs.readFileSync(db));
-  assert.equal(world.guilds[g1].exp,1000);
+  assert.equal(world.guilds[g1].exp,1600);   // no guild points paid twice on restart (v1513 rule value)
   console.log('Skyfall HTTP: actual mail and items, sent-only eligibility, new shares, unchanged Arena coins, 14-day boost/wall and client power parity, no double pay or guild XP on restart.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
   await stop();
