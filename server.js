@@ -10283,7 +10283,7 @@ async function api(req,res,url){
     return send(res,200,{ok:true,on:NOTIFY.enabled(),prefs:NOTIFY.prefsOf(me),devices:Array.isArray(me.pushSubs)?me.pushSubs.length:0}); }
   /* test servers only (NOTIFY_TEST=1): what was sent, and a forced daily reset */
   if(p==='/api/notify/debug' && process.env.NOTIFY_TEST==='1'){ if(!me) return send(res,401,{error:'auth'});
-    if(req.method==='POST'){ const b=await body(req); if(b&&b.action==='newday'){ const n=NOTIFY.newDayTick('test-'+Date.now(),'test-prev',k=>{ _notifyDay=k; },notifyNewDayCandidates); return send(res,200,{ok:true,n}); } }
+    if(req.method==='POST'){ const b=await body(req); if(b&&b.action==='newday'){ const n=NOTIFY.newDayTick('test-'+Date.now(),'test-prev',()=>{},notifyNewDayCandidates);   /* the real day key is left alone, so the 30 s tick does not send it a second time */ return send(res,200,{ok:true,n}); } }
     return send(res,200,{ok:true,stats:NOTIFY.stats,outbox:NOTIFY.outbox}); }
   if((p==='/api/chat/block'||p==='/api/chat/unblock') && req.method==='POST'){ if(!me) return send(res,401,{error:'auth'});
     if(rateLimited(req,'chatblock',30,60000)) return send(res,429,{error:'Slow down.'});
