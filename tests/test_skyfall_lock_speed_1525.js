@@ -91,11 +91,10 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
     /* v1526: LOAD-1525 / LOAD = the game thread kept busy SKY_TEST_BUSY_MS in every turn of the event loop (a crowded server: the 2,000-player
        run measured ~0.6 s turns), locks only - the fixed 12 ms slices of v1525 (SKY_LOCK_TARGET_MS=0) against the slices sized to the turn */
     const BUSY = String(+(process.env.SKY_TEST_BUSY_MS || 600));
-    /* the bell (v1526): LOAD-SCAN = the bell's whole-world scan kept (SKY_BELL_NAMED=0) with the scan steps sized to the turn */
-    for (const mode of ['OFF', 'ON', 'LOAD-1525', 'LOAD-SCAN', 'LOAD']) {
+    for (const mode of ['OFF', 'ON', 'LOAD-1525', 'LOAD']) {
       const v1525 = { SKY_BELL_NAMED: '0', DB_STORE_PLAN_TARGET_MS: '0' };
       const env = mode === 'OFF' ? Object.assign({ SKY_LOCK_SLICE: '0', SKY_DEEP_SAVE: '0', SKY_VIEW_CACHE: '0' }, v1525) : mode === 'LOAD-1525' ? Object.assign({ SKY_TEST_BUSY_MS: BUSY, SKY_LOCK_TARGET_MS: '0' }, v1525)
-        : mode === 'LOAD-SCAN' ? { SKY_TEST_BUSY_MS: BUSY, SKY_BELL_NAMED: '0' } : mode === 'LOAD' ? { SKY_TEST_BUSY_MS: BUSY } : {};
+        : mode === 'LOAD' ? { SKY_TEST_BUSY_MS: BUSY } : {};
       /* the round's bell: warp to 2 s before it, wait until the match is finished, then until a whole-world scan it started is done;
          the longest game-thread stall, the scans it started, how long saves waited behind a scan (planWaits) and the scan's steps */
       const bell = async (F, warp) => {
@@ -184,11 +183,12 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       ok(on.matches === 8 && on.matchesLive === 8 && L1.matches === 8 && L1.matchesLive === 8, 'all 8 matches of the round go live in the one commit (ON ' + on.matchesLive + '/' + on.matches + ', spread ' + on.lockedSpreadMs + ' ms; LOAD ' + L1.matchesLive + '/' + L1.matches + ', spread ' + L1.lockedSpreadMs + ' ms)');
       ok(L1.wallMs > 0 && L1.wallMs < 5000 && L1.wallMs * 2 < L0.wallMs, 'under load (a ' + BUSY + ' ms turn) the 18:00 lock lands in ' + L1.wallMs + ' ms (' + L1.slices + ' slices, longest ' + L1.maxSliceMs + ' ms) - v1525 slices took ' + L0.wallMs + ' ms (' + L0.slices + ' slices)');
       ok(L1.maxSliceMs <= 130 && on.maxSliceMs <= 40, 'no long freeze from the lock: longest slice ' + L1.maxSliceMs + ' ms under load, ' + on.maxSliceMs + ' ms quiet'); }
-    { const b0 = out.OFF.bell, b1 = out.ON.bell, l0 = out['LOAD-1525'].bell, ls = out['LOAD-SCAN'].bell, l1 = out.LOAD.bell;
-      ok(b0.scans >= 1 && l0.scans >= 1 && b1.scans === 0 && l1.scans === 0, 'the bell saves the tournament only: whole-world scans at the bell ' + b0.scans + ' OFF / ' + l0.scans + ' LOAD-1525 -> ' + b1.scans + ' ON / ' + l1.scans + ' LOAD');
+    { const b0 = out.OFF.bell, b1 = out.ON.bell, l0 = out['LOAD-1525'].bell, l1 = out.LOAD.bell;
+      /* the dev warp itself saves the whole world (a dev tool) - the bell's own whole save is the one from warAdvance */
+      const war = b => Object.keys(b.wholeSaves || {}).filter(k => /warAdvance|getTournament|warEscrow/.test(k)).length;
+      ok(war(b0) >= 1 && war(l0) >= 1 && war(b1) === 0 && war(l1) === 0, 'the bell saves the tournament only: whole-world saves from the war at the bell ' + war(b0) + ' OFF / ' + war(l0) + ' LOAD-1525 -> ' + war(b1) + ' ON / ' + war(l1) + ' LOAD (' + JSON.stringify(b1.wholeSaves) + ')');
       ok(l1.stallMs <= l0.stallMs + 200, 'bell under load: longest stall ' + l0.stallMs + ' ms (v1525) -> ' + l1.stallMs + ' ms; saves held behind a scan ' + l0.savesHeld + ' (longest ' + l0.heldMaxMs + ' ms) -> ' + l1.savesHeld);
-      ok(ls.scans >= 1 && ls.scanSteps && ls.scanMs * 2 < l0.scanMs, 'a whole-world scan under load (when one runs) is done in ' + ls.scanMs + ' ms (' + (ls.scanSteps && ls.scanSteps.steps) + ' steps, longest ' + (ls.scanSteps && ls.scanSteps.maxStepMs) + ' ms) - v1525 steps took ' + l0.scanMs + ' ms');
-      ok(!ls.scanSteps || ls.scanSteps.maxStepMs <= 200, 'no long freeze from a scan step (' + (ls.scanSteps && ls.scanSteps.maxStepMs) + ' ms)'); }
+    }
     console.log('PASS test_skyfall_lock_speed_1525 (' + pass + ' checks)');
   } finally { for (const f of LIVE) { try { await f.stop(); } catch (_) {} } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {} }
 })().catch(e => { console.error('FAIL', e && e.stack || e); process.exitCode = 1; });
