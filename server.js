@@ -4037,6 +4037,8 @@ function warLockMatch(t,m){ // 6 PM: snapshot every line into its citadel; unass
    reads the guild's members then, as before). Nothing is saved until the commit; a restart mid-job starts it again.
    SKY_LOCK_SLICE=0 = the synchronous locks of v1524. save-stats skyLock: last / max job (members, slices, wall ms, longest slice, commit ms). */
 const SKY_LOCK_SLICE=process.env.SKY_LOCK_SLICE!=='0', SKY_LOCK_SLICE_MS=Math.max(2,+process.env.SKY_LOCK_SLICE_MS||12);
+/* only a serving server slices (players are waiting on it); a probe / tool that loads server.js without the listener locks at once, as before */
+function _warServing(){ try{ return typeof server!=='undefined' && !!server.listening; }catch(e){ return false; } }
 let _warLinesPre=null, _warLockSync=false;   // _warLockSync: the dev warp locks synchronously
 const _warLockJobs=new Map();   // key ('reg:'+t.id or m.id) -> job
 const SKY_LOCK_STATS={ jobs:0, commits:0, aborted:0, syncLocks:0, last:null, maxSliceMs:0, maxCommitMs:0, maxSyncMs:0 };
@@ -4095,7 +4097,7 @@ function warAdvance(t){ // lazy state machine, called on every /api/guild-war re
   const _fin0=SAVE_NAMED?warFinishedCount(t):0;   // v1525b: see the save at the end
   /* v1525: the live tournament's locks run as a sliced job (see SLICED SKYFALL LOCKS); a tournament object that is not the live one
      (tests, tools) and SKY_LOCK_SLICE=0 lock at once, as before */
-  const sliced=SKY_LOCK_SLICE && !_warLockSync && !_warLinesPre && !!DB.tournaments && DB.tournaments.current===t;
+  const sliced=SKY_LOCK_SLICE && !_warLockSync && !_warLinesPre && !!DB.tournaments && DB.tournaments.current===t && _warServing();
   if(sliced && t.state==='registration' && now>=t.registrationLocksAt){
     const key='reg:'+t.id;
     const pre=warLockJobStart(key, t, (t.entrants||[]).map(e=>e.guildId), ()=>{ if(t.state==='registration') warAdvance(t); });

@@ -128,7 +128,8 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       R.pieceMissed = s2.store.pieceMissed | 0; R.replies = s2.speed && s2.speed.replies;
       const before = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
       await sleep(800); await F.stop(); await F.start(dev.profile.id);
-      const after = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
+      let after = null; for (let i = 0; i < 20 && !after; i++) { const r = await F.req('GET', '/api/guild-war/match', null, real[0].token); after = r.match;
+        if (!after) { console.log('  .. ' + mode + ' after restart, /match answered ' + JSON.stringify(r).slice(0, 300)); await sleep(3000); } }
       R.reloadSame = JSON.stringify(before) === JSON.stringify(after);
       if (!R.reloadSame) { const a = JSON.stringify(before), b = JSON.stringify(after); let i = 0; while (i < a.length && a[i] === b[i]) i++; console.log('  .. ' + mode + ' RELOAD DIFF at ' + i + ': ' + a.slice(Math.max(0, i - 120), i + 80) + ' || ' + b.slice(Math.max(0, i - 120), i + 80)); }
       R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
