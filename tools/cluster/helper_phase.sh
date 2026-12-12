@@ -26,12 +26,16 @@
 # Lists for Servers 3-5 are written now too; a server that is not open has no players and asks for nothing.
 #
 # Usage:  bash helper_phase.sh apply [--copies]    (--copies = the load-test copies .231-.235; a copy that is not there is skipped)
+#         bash helper_phase.sh print [--copies]    (v1526f: prints every config and list it would write - no ssh, no key, no change)
+# v1526f SIGN-IN HASHES KEPT: the helper-only machines' configs carry "hash" (PC 2: PC2_HASH, default 8; node helpers: NODE_HASH,
+# default 2 - the 5 Dec 2026 live setting, blueprint 26). Before v1526f this script wrote them without it, so running it on launch day
+# (launch step 3) switched every helper's sign-in hashing off. PC2_HASH=0 / NODE_HASH=0 = no hashing there (as before).
 # Needs: ~/.ssh/ew_cluster, the shared helper key file (never stored in the Archive). No game restart: lists are re-read every 5 s,
 # helpers restart (2-3 s). A server whose env lacks SIM_HELPERS_FILE / SERVER_ID / SIM_HELPER_KEY needs one game restart (printed).
 # NOT RUN LIVE by the branch that added it: live is still the 7 Oct phase 5 (every server shared). Run it on launch prep, after the
 # v1490 build is live on every box (the openUrl switch needs the v1490 sim-helper.js and /api/front/status).
 set -euo pipefail
-[ "${1:-}" = "apply" ] || { echo "usage: helper_phase.sh apply [--copies]"; exit 2; }
+MODE="${1:-}"; [ "$MODE" = "apply" ] || [ "$MODE" = "print" ] || { echo "usage: helper_phase.sh apply|print [--copies]"; exit 2; }
 KEY_FILE="${EW_KEY:-$HOME/.ssh/ew_cluster}"; SSH="ssh -i $KEY_FILE -o BatchMode=yes -o ConnectTimeout=15"
 if [ "${2:-}" = "--copies" ]; then IP=([1]=192.168.1.231 [2]=192.168.1.232 [3]=192.168.1.233 [4]=192.168.1.234 [5]=192.168.1.235); WHAT="load-test copies"
 else IP=([1]=192.168.1.220 [2]=192.168.1.222 [3]=192.168.1.223 [4]=192.168.1.224 [5]=192.168.1.225); WHAT="LIVE servers"; fi
@@ -41,7 +45,9 @@ PC2="192.168.1.238"                 # helper-pc (PC 2), bare Ubuntu
 NODES=(192.168.1.226 192.168.1.227 192.168.1.228)   # CT 206 ew-helper-node2, CT 207 ew-helper-node3, CT 208 ew-helper-node1
 [ "${2:-}" = "--copies" ] && { NODES=(); PC2=""; }
 OPENING=(1 2)   # the servers the nodes and the S10 help (Phil 4 Dec: "help Servers 1 and 2")
-HKEY=$(node -p "require('E:/Emberweave Archive/5 Crew/Ember/Runtime/secrets/sim-helper.json').key")
+if [ "$MODE" = "print" ]; then HKEY="KEY-NOT-PRINTED"; else HKEY=$(node -p "require('E:/Emberweave Archive/5 Crew/Ember/Runtime/secrets/sim-helper.json').key"); fi
+PC2_HASH="${PC2_HASH:-8}"; NODE_HASH="${NODE_HASH:-2}"   # v1526f: sign-in hash slots on the helper-only machines (0 = none)
+[[ "$PC2_HASH" =~ ^[0-9]+$ ]] && [[ "$NODE_HASH" =~ ^[0-9]+$ ]] || { echo "PC2_HASH / NODE_HASH must be whole numbers"; exit 2; }
 STRAIN='http://127.0.0.1:8080/internal/strain'; OPENURL='http://127.0.0.1:8080/api/front/status'
 
 helper_cfg(){ local n=$1
@@ -59,6 +65,18 @@ helpers_list(){ local n=$1 out="" m
   if in_opening "$n"; then local h; for h in "${NODES[@]+"${NODES[@]}"}"; do out="$out{\"url\":\"http://$h:8890\",\"tier\":1,\"role\":\"async\"},"; done
     [ "${2:-}" = "--copies" ] || out="$out{\"url\":\"$PHONE\",\"tier\":3,\"role\":\"async\"},"; fi
   echo "[$out{\"url\":\"$PC\",\"tier\":3,\"role\":\"live\",\"reserve\":0}]"; }
+# helper-only machines (PC 2 and the node helpers): dedicated, never busy (no game beside them). v1526f: with "hash" when its count > 0.
+hash_key(){ [ "$1" -gt 0 ] && printf ',"hash":%s' "$1" || true; }
+helper_only_cfg(){ local h=$1
+  if [ "$h" = "$PC2" ]; then printf '{"key":"%s","port":8890,"host":"0.0.0.0","role":"dedicated","share":1,"busyCpu":1.01,"nice":0,"serve":"any","workers":8,"majorWorkers":12%s}' "$HKEY" "$(hash_key "$PC2_HASH")"
+  else printf '{"key":"%s","port":8890,"host":"0.0.0.0","role":"dedicated","share":1,"busyCpu":1.01,"nice":0,"serve":["1","2"]%s}' "$HKEY" "$(hash_key "$NODE_HASH")"; fi; }
+
+if [ "$MODE" = "print" ]; then
+  echo "v1490 helper layout on the $WHAT (print only - nothing written)"
+  for n in 1 2 3 4 5; do echo "server $n helper ${IP[$n]}: $(helper_cfg $n)"; echo "server $n list: $(helpers_list $n "${2:-}")"; done
+  for h in "${NODES[@]+"${NODES[@]}"}" ${PC2:+$PC2}; do echo "helper-only $h: $(helper_only_cfg "$h")"; done
+  exit 0
+fi
 
 UNIT='[Unit]
 Description=Emberweave battle helper (v1041) - fights battles for the other game servers
@@ -89,8 +107,7 @@ for n in 1 2 3 4 5; do
 done
 # helper-only machines: dedicated, never busy (no game beside them); the game service there stays masked
 for h in "${NODES[@]+"${NODES[@]}"}" ${PC2:+$PC2}; do
-  if [ "$h" = "$PC2" ]; then HCFG=$(printf '{"key":"%s","port":8890,"host":"0.0.0.0","role":"dedicated","share":1,"busyCpu":1.01,"nice":0,"serve":"any","workers":8,"majorWorkers":12}' "$HKEY"); who="any server"
-  else HCFG=$(printf '{"key":"%s","port":8890,"host":"0.0.0.0","role":"dedicated","share":1,"busyCpu":1.01,"nice":0,"serve":["1","2"]}' "$HKEY"); who="Servers 1 and 2"; fi
+  HCFG=$(helper_only_cfg "$h"); if [ "$h" = "$PC2" ]; then who="any server, $PC2_HASH sign-in hashes"; else who="Servers 1 and 2, $NODE_HASH sign-in hashes"; fi
   if ! $SSH root@$h true 2>/dev/null; then echo "  helper $h not reachable - skipped"; continue; fi
   $SSH root@$h "set -e
     printf '%s\n' '$UNIT' > /etc/systemd/system/emberweave-helper.service
