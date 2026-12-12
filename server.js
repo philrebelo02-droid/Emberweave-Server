@@ -11107,7 +11107,7 @@ async function api(req,res,url){
       /* v775 - stored as a full number, clamped to a decade either way; `|0` wrapped past 24.8 days */
       { const raw=Number(b.offsetMs); const lim=10*365*86400000;
         DB.warTimeOffset=Number.isFinite(raw)?Math.max(-lim,Math.min(lim,Math.round(raw))):0; }
-      writeDB();
+      if(SAVE_NAMED&&SKY_BELL_NAMED) writeDB([],['warTimeOffset']); else writeDB();   // v1526: the warp changes one value - a whole-world scan in a load test (it warps a crowded server) held every save
       /* v1525: a dev warp locks at once (the sliced lock job is for players' requests) - the warp's answer has always been the state after it */
       _warLockSync=true; let t2; try{ t2=warAdvance(getTournament()); } finally{ _warLockSync=false; }
       return send(res,200,{ok:true, offset:DB.warTimeOffset, state:t2.state, now:warNow()});

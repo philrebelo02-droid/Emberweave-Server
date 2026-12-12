@@ -2,7 +2,7 @@
 // v1526 PLAN STEPS SIZED TO THE TURN (2,000-player run on 3dfd68837: replies waited 36-38 s while the game thread answered /health in under
 // 1 ms). A save that names no players is a whole-world scan in steps, and every save asked for meanwhile waits until the scan is done. Each
 // 40 ms step waited a whole turn of a crowded event loop. Now each step grows to finish the scan within DB_STORE_PLAN_TARGET_MS (3 s).
-// The store in worker mode (no server), 6,000 players, the event loop kept busy SKY-style 400 ms a turn - child processes:
+// The store in worker mode (no server), 6,000 players, the event loop kept busy 600 ms a turn (the live run's turn), the target 1.5 s here - child processes:
 //  (a) the scan is done much sooner than with fixed 40 ms steps (DB_STORE_PLAN_TARGET_MS=0 = v1525)
 //  (b) a save asked for during the scan waits that much less
 //  (c) no step is long (at most DB_STORE_STEP_MAX_MS + one player)
@@ -16,7 +16,7 @@ if (process.argv[2] === 'child') {
   const WS = require('../server/world-store.js');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-pls-')), file = path.join(tmp, 'w.json');
   const db = { users: {}, idem: {}, meta: { v: 1 }, feedback: [] }, P = 6000, BUSY = +process.env.PLS_BUSY || 0;
-  for (let i = 0; i < P; i++) db.users['u' + i] = { id: 'u' + i, gold: 0, pad: 'p'.repeat(6000), list: Array.from({ length: 60 }, (_, k) => ({ k, v: i * k })) };
+  for (let i = 0; i < P; i++) db.users['u' + i] = { id: 'u' + i, gold: 0, pad: 'p'.repeat(14000), list: Array.from({ length: 60 }, (_, k) => ({ k, v: i * k })) };
   const S = WS.create(file, { split: true, pieces: true, journal: true, scan: true, io: 'worker' });
   (async () => {
     await S.writeAsync(db, null);   // the first save: the journal layout
@@ -41,11 +41,11 @@ if (process.argv[2] === 'child') {
     env: Object.assign({}, process.env, { PLS_BUSY: String(busy), DB_STORE_PLAN_TARGET_MS: String(target) }) });
     if (r.status !== 0) throw Error('child failed: ' + (r.stderr || '').slice(-800)); return JSON.parse(r.stdout.trim().split('\n').pop()); };
   try {
-    const old = run(400, 0), now = run(400, 3000), quiet = run(0, 3000);
-    console.log('  busy 400 ms, v1525 steps: ' + JSON.stringify(old));
-    console.log('  busy 400 ms, v1526 steps: ' + JSON.stringify(now));
+    const old = run(600, 0), now = run(600, 1500), quiet = run(0, 1500);
+    console.log('  busy 600 ms, v1525 steps: ' + JSON.stringify(old));
+    console.log('  busy 600 ms, v1526 steps: ' + JSON.stringify(now));
     console.log('  quiet,        v1526 steps: ' + JSON.stringify(quiet));
-    ok(old.steps && now.steps && old.steps.steps >= 8, '(setup) the v1525 scan took ' + (old.steps && old.steps.steps) + ' steps of ' + (old.steps && old.steps.workMs) + ' ms work under a 400 ms turn');
+    ok(old.steps && now.steps && old.steps.steps >= 8, '(setup) the v1525 scan took ' + (old.steps && old.steps.steps) + ' steps of ' + (old.steps && old.steps.workMs) + ' ms work under a 600 ms turn');
     ok(now.scanMs * 2 < old.scanMs, '(a) the scan is done in ' + now.scanMs + ' ms (' + now.steps.steps + ' steps) - v1525 steps took ' + old.scanMs + ' ms (' + old.steps.steps + ' steps)');
     ok(now.heldMs * 2 < old.heldMs, '(b) a save asked for during the scan waits ' + now.heldMs + ' ms (v1525: ' + old.heldMs + ' ms)');
     ok(now.steps.maxStepMs <= 150 + 60, '(c) the longest step is ' + now.steps.maxStepMs + ' ms (cap 150)');
