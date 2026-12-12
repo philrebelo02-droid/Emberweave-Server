@@ -3529,7 +3529,7 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 #guild .gTabEdge.l{left:0;justify-content:flex-start;background:linear-gradient(90deg,#091422 45%,rgba(9,20,34,0))}
 #guild .gTabEdge.r{right:0;justify-content:flex-end;background:linear-gradient(270deg,#091422 45%,rgba(9,20,34,0))}
 #guild .gTabWrap.canL .gTabEdge.l,#guild .gTabWrap.canR .gTabEdge.r{display:flex}
-.gmem .mn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* v1527: only a very long name gives way (...) */
+.gmem .mn{flex:0 1 auto;min-width:0;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}   /* v1527: a name wraps onto 2 lines at most, never under the labels */
 .gmem .gmemR{margin-left:auto;flex:none;display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;padding-left:6px;white-space:nowrap}   /* the member type, last online under it */
 .gmem .gSeen{font-size:9.5px;color:#8b98a9;white-space:nowrap}
 .gmem .gSeenNow{color:#57d977;font-weight:700}
