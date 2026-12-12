@@ -397,6 +397,8 @@ note "test_caps_1082.js (v1082 scan 3: no full charge for a clipped grant; guest
 node tests/test_caps_1082.js || FAILED=1
 note "test_abuse_1083.js (v1083 scan 5 batch A: reads save only on change, per-account limits, chat history/saves throttled, 1.2 MB saves, guild log caps)"
 node tests/test_abuse_1083.js || FAILED=1
+note "test_login_limit_1526.js (v1526: only failed sign-ins count toward the 15-a-minute address limit - 16 good sign-ins from one address all succeed, 16 wrong passwords get limited, a success takes back only its own hit, the per-account lockout unchanged; LOGIN_FAILS_ONLY=0 control)"
+node tests/test_login_limit_1526.js || FAILED=1
 note "test_abuse_1084.js (v1084 scan 5 batch B: one replay per attempt in flight, pvp attack limit, report day cap)"
 node tests/test_abuse_1084.js || FAILED=1
 note "test_daykeys_1086.js (v1086 scan 7: the Temple module default day, the Vault rotation and reset time follow the 09:00 ET game day)"

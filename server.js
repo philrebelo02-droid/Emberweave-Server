@@ -1215,6 +1215,14 @@ function clientIPTrustedProxy(a){ a=String(a||'').replace(/^::ffff:/,''); if(!a)
 const _hitWin={};   /* v1007 (re-audit Account N2): each key keeps its own window - the 10-minute sweeper used to wipe 24 h windows */
 function rateLimited(req, key, max, windowMs){ const k=key+'|'+clientIP(req), now=Date.now(); if(!(_hitWin[k]>=windowMs)) _hitWin[k]=windowMs;
   const arr=(_hits[k]||[]).filter(t=>now-t<windowMs); if(arr.length>max){ _hits[k]=arr; return true; } arr.push(now); _hits[k]=arr; return arr.length>max; }   /* v1083 (scan 5 #4): a refused hit is not stored - a flood used to grow the list (and the filter) without bound */
+/* v1526 LOGIN LIMIT, SHARED ADDRESS (Ember's plan 11 Dec, changed): the sign-in limit (15 a minute per address) counted every sign-in,
+   so the 16th player of a school / cafe / family behind one address got "Too many attempts" though nothing went wrong. A sign-in whose
+   password was right now takes back its OWN hit (one stamp), so the window holds failed sign-ins only. Ember's plan cleared the whole
+   window on a success; that would let someone with one real account wipe their wrong guesses (14 guesses, sign in, repeat), so only
+   the one hit is taken back. The per-account wrong-password lockout (acctVerify, the account server's lock) is unchanged.
+   LOGIN_FAILS_ONLY=0 = v1525 (every sign-in counts). */
+const LOGIN_FAILS_ONLY=process.env.LOGIN_FAILS_ONLY!=='0';
+function rateLimitedTakeBack(req, key){ if(!LOGIN_FAILS_ONLY) return; const k=key+'|'+clientIP(req), a=_hits[k]; if(a&&a.length){ a.pop(); if(!a.length) delete _hits[k]; } }
 /* v1379 DEV PANEL REVAMP (Phil 12 Nov 2026: "Launch is soon and I feel like my dev panel os flimsy"): the ADMIN LOG. Every admin action (ban / unban,
    grant / take, reset progress / undo, delete, create, tester on / off, message, notice, backup, report resolve, economy grants ...) is one line
    {t, by, byId, act, id, name, detail}, newest last, the last 3000 kept, also printed as "[admin] ...". The dev panel's player card shows that
@@ -9673,14 +9681,14 @@ async function api(req,res,url){
          Server 1. Existing players are never moved by the new-player placement. */
       if(r && r.status===200 && r.body && r.body.gid && b.auto && r.body.s1 && !(DB.byGid&&DB.byGid[r.body.gid])){
         const lid=DB.byName[String(r.body.name||'').toLowerCase()], lu=lid&&DB.users[lid];
-        if(!(lu && !lu.gid && !lu.guest && !lu.isNpc)) return send(res,409,{ error:'This account plays on Server 1.', homeServer:1 }); }
+        if(!(lu && !lu.gid && !lu.guest && !lu.isNpc)){ rateLimitedTakeBack(req,'login'); return send(res,409,{ error:'This account plays on Server 1.', homeServer:1 }); } }   /* v1526: the password was right */
       if(r && r.status===200 && r.body && r.body.gid){ { const _no=await newPlayerRefusal(r.body.gid); if(_no) return send(res,403,_no); }   /* v1490: a server not open yet starts no new player */ }
       if(r && r.status===200 && r.body && r.body.gid){ const touched=[], keep=!!(tagOk && r.body.trusted && tagOk.gid===r.body.gid);
         const u=await linkedUser(r.body.gid, r.body.name, b.pass, keep?{ keepCopy:true, tag:r.body.tag, touched, login:r.body.login }:{ tag:r.body.tag, touched, login:r.body.login }); delete u.loginFails;
         if(r.body.st){ u.passSeenAt=+r.body.st.passAt||0; if(applyAcctState(u, r.body.st)) writeDB(); }   // v1035: the password was just checked - current (v1184: a state change saves everything, as before)
         if(isBanned(u)){ saveSoon([u.id].concat(touched)); return send(res,403,banResp(u)); }   /* v1097: a banned account does not sign in */
         const _dc=!!r.body.delCancelled||acctDelCancel(u);   /* v1232 */
-        dropTokens(u.id); const tok=issueToken(u.id); saveSoon([u.id].concat(touched,guestLinkDevice(b.deviceId,u))); return send(res,200,{ token:tok, profile:profileFor(u), deletionCancelled:_dc||undefined }); }
+        dropTokens(u.id); rateLimitedTakeBack(req,'login'); const tok=issueToken(u.id); saveSoon([u.id].concat(touched,guestLinkDevice(b.deviceId,u))); return send(res,200,{ token:tok, profile:profileFor(u), deletionCancelled:_dc||undefined }); }   /* v1526: a sign-in that worked does not count */
       if(r) return send(res, r.status===429?429:401, {error:(r.body&&r.body.error)||'Wrong name or password'});
       // the account server did not answer: a player who has signed in here before can still get in with the local copy
       const lid=loginId(name), lu=lid&&DB.users[lid];   /* v1253 */
@@ -9690,7 +9698,7 @@ async function api(req,res,url){
     if(!r.u){ if(r.changed) saveSoon([r.id]); return send(res,r.status,{error:r.error}); }   // v1184: saved only when the fail count moved
     const u=r.u, id=u.id;
     if(isBanned(u)){ if(r.changed) saveSoon([id]); return send(res,403,banResp(u)); }   /* v1097: a banned account does not sign in */
-    dropTokens(id);   // single session: signing in here kicks any other device
+    dropTokens(id); rateLimitedTakeBack(req,'login');   // single session: signing in here kicks any other device (v1526: a sign-in that worked does not count toward the address limit)
     const tok=issueToken(id); saveSoon([id].concat(guestLinkDevice(b.deviceId,u))); return send(res,200,{ token:tok, profile:profileFor(u), deletionCancelled:r.delCancelled||undefined }); }
 
   // email password reset — step 1: request a one-time 6-digit code sent to the account's linked email.
