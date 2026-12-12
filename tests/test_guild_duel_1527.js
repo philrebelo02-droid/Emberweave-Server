@@ -31,7 +31,7 @@ function seed(){ const users={}, byName={}, tokens={};
     const id=uidOf(n);
     users[id]={id,name:'Duel'+n,created:NOW-86400000,rank:1,coins:0,team:HEROES.slice(),wall:HEROES.slice(),roster:{},qc:{wish:0},guildId:o.g,lastSeen:o.seen||NOW-60000,
       led:{v:1,migratedAt:NOW-1000,rev:1,gold:100000,gems:1000,px:2000000000,hero,unlocked,frags:{},camp:{cleared:20,stars:{},att:null},stam:{v:60,ts:NOW},
-        temple:TEMPLE.newState(),txs:[],quests:{claimed:{},chainStep:0},tutDone:true,tutSkipped:true}};
+        temple:TEMPLE.newState(),skillImported:NOW-1000,txs:[],quests:{claimed:{},chainStep:0},tutDone:true,tutSkipped:true}};
     byName[('Duel'+n).toLowerCase()]=id; tokens[crypto.createHash('sha256').update(tok(n)).digest('hex')]={id,iat:NOW,exp:NOW+90*86400000}; }
   users[uidOf('B')].arenaDef=['vael','aureth','vireo'];
   users[uidOf('B')].gear={revision:1,fragments:{E12:5},subs:{},seq:3,active:{},items:{gw1:{d:'H61E01',temper:2,prog:0,dustSpent:0,bound:true,createdAt:NOW},gbag:{d:'E12',temper:0,prog:0,dustSpent:0,createdAt:NOW}},equipped:{vael:{Weapon:'gw1'}}};                       // B's Arena defence = the duel line set below (check 5)

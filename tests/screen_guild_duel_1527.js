@@ -113,15 +113,16 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
       await pg.evaluate(()=>{ const m=document.querySelector('#gTabBody .gdlMine'); if(m) m.scrollIntoView({block:'end'}); }); await H.wait(500);
       const ml=await pg.evaluate(()=>{ const m=document.querySelector('#gTabBody .gdlMine'), l=document.querySelector('#gTabBody .gdlMembers'), b=document.getElementById('gdlSet');
         return {below:!!m&&!!l&&SL.R(m).y>=SL.R(l).b-1,heroes:m?m.querySelectorAll('.gdlHero[data-dh]').length:0,empty:m?m.querySelectorAll('.gdlSlotEmpty').length:0,set:!!b&&SL.vis(b)&&SL.inView(b)&&SL.front(b),txt:b?SL.txt(b):''}; });
-      C.ok(ml.below&&ml.heroes===3&&ml.empty===2,tag+': your duel line sits at the bottom (3 heroes + 2 open slots)',ml);
+      const want=(s.disk().duelLine||[]).length;
+      C.ok(ml.below&&ml.heroes===want&&ml.empty===5-want,tag+': your duel line sits at the bottom ('+want+' heroes + '+(5-want)+' open slots)',ml);
       C.ok(ml.set,tag+': its Set / Edit button is in view and tappable',ml.txt);
       await shot(pg,nm+'-your-duel-line');
-      if(lang==='en'){
+      if(lang==='en'){ const rep0=(s.disk().duelReports||[]).length;
         await press(pg,S,'#gdlSet'); await pg.waitForFunction(()=>state==='menu'&&teamCtx==='duelDef',null,{timeout:15000}).catch(()=>{}); await H.wait(1200);
         const mb=await pg.evaluate(()=>({ctx:teamCtx,title:SL.txt('#menuTitle'),start:SL.vis('#startBtn'),picked:pruneSquadArr(squadFor('duelDef')).join()}));
         C.ok(mb.ctx==='duelDef'&&mb.title==='SET DUEL LINE'&&!mb.start,tag+': Set opens the squad screen as a defence line (no battle button)',mb);
         await shot(pg,nm+'-duel-line-builder');
-        await pg.evaluate(()=>{ const sq=squadFor('duelDef'); if(!sq.includes('vireo')) sq.push('vireo'); duelLineSaveSoon(); }); await H.wait(1500);
+        await pg.evaluate(()=>{ const sq=squadFor('duelDef'); sq.length=0; sq.push('vael','aureth','sylthaine','vireo'); duelLineSaveSoon(); }); await H.wait(1500);
         const disk=s.disk(); C.ok(JSON.stringify(disk.duelLine)==='["vael","aureth","sylthaine","vireo"]',tag+': a pick is saved on the server',disk.duelLine);
         await pg.evaluate(()=>document.getElementById('menuBack').click()); await pg.waitForFunction(()=>state==='guild'&&guildTab==='duel',null,{timeout:15000}).catch(()=>{}); await H.wait(1500);
         const back=await pg.evaluate(()=>document.querySelectorAll('#gTabBody .gdlMine .gdlHero[data-dh]').length); C.ok(back===4,tag+': back on the Duel tab with the new line',back);
@@ -149,10 +150,10 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         /* ---- reports ---- */
         await H.wait(1500); await press(pg,S,'#gdlRep'); await pg.waitForFunction(()=>document.querySelector('#arRecPop.on .arcRow'),null,{timeout:15000}).catch(()=>{}); await H.wait(800);
         const rp=await pg.evaluate(()=>{ const rows=[...document.querySelectorAll('#arRecPop .arcRow')]; return {n:rows.length,title:SL.txt('#arRecPop .arcTitle'),txt:rows[0]?SL.txt(rows[0]):'',watch:!!document.querySelector('#arRecPop [data-drep]'),teams:rows[0]?rows[0].querySelectorAll('.arcHero').length:0}; });
-        C.ok(rp.n===1&&/Brightmoor/.test(rp.txt)&&rp.watch&&rp.teams>=3,tag+': Reports lists the duel with both lines and Watch',rp);
+        C.ok(rp.n===Math.min(5,rep0+1)&&/Brightmoor/.test(rp.txt)&&rp.watch&&rp.teams>=3,tag+': Reports lists the duel with both lines and Watch',rp);
         await shot(pg,nm+'-duel-reports');
         await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); });
-        const disk2=s.disk(); C.ok(Array.isArray(disk2.duelReports)&&disk2.duelReports.length===1&&typeof disk2.duelReports[0].won==='boolean',tag+': the report is saved with its result',disk2.duelReports&&disk2.duelReports.map(x=>x.won));
+        const disk2=s.disk(); C.ok(Array.isArray(disk2.duelReports)&&disk2.duelReports.length===Math.min(5,rep0+1)&&typeof disk2.duelReports[0].won==='boolean',tag+': the report is saved with its result',disk2.duelReports&&disk2.duelReports.map(x=>x.won));
       }
       C.ok(!pg._errs.length,tag+': no page error',pg._errs.slice(0,3));
       await pg._ctx.close(); pg=null; }
