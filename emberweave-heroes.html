@@ -42514,7 +42514,8 @@ const NTF_ICON={attack:'warning',rank:'trophy',rally:'rally-flag',whisper:'whisp
 const NTF_OPT={attack:'notify.opt_attack',rank:'notify.opt_rank',rally:'notify.opt_rally',whisper:'notify.opt_whisper',newday:'notify.opt_newday'};
 function ntfWants(kind){ return NTF.on!==false&&NTF.prefs.on!==false&&NTF.prefs[kind]!==false; }
 function ntfLoad(force){ if(!ACC||!ACC.token||!online()) return Promise.resolve(null); if(NTF.loading&&!force) return NTF.loading;
-  NTF.loading=api('/api/notify').then(d=>{ NTF.loading=null; if(d&&d.ok){ NTF.loaded=true; NTF.on=d.on!==false; NTF.prefs=Object.assign({},NTF.prefs,d.prefs||{}); NTF.vapidKey=d.vapidKey||null; NTF.devices=d.devices|0; }
+  const rev=NTF.rev|0;   /* a switch tapped while this read was on its way wins: an older answer never flips it back */
+  NTF.loading=api('/api/notify').then(d=>{ NTF.loading=null; if(d&&d.ok){ NTF.loaded=true; NTF.on=d.on!==false; if((NTF.rev|0)===rev) NTF.prefs=Object.assign({},NTF.prefs,d.prefs||{}); NTF.vapidKey=d.vapidKey||null; NTF.devices=d.devices|0; }
     return ntfPhoneState().then(()=>{ ntfPhoneSync(); return d; }); }).catch(()=>{ NTF.loading=null; return null; });
   return NTF.loading; }
 function ntfPhoneSupported(){ try{ return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window)&&window.isSecureContext!==false; }catch(e){ return false; } }
@@ -42543,8 +42544,8 @@ function ntfSignOut(tok){ try{ ntfCurrentSub().then(sub=>{ if(!sub||!tok) return
   try{ fetch('/api/notify/unsubscribe',{method:'POST',headers:{'x-token':tok,'Content-Type':'application/json'},body:JSON.stringify({endpoint:ep}),keepalive:true}).catch(()=>{}); }catch(e){}
   try{ sub.unsubscribe().catch(()=>{}); }catch(e){} }); }catch(e){}
   NTF.loaded=false; NTF.synced=false; NTF.devices=0; }
-function ntfSavePrefs(patch){ const before=Object.assign({},NTF.prefs); Object.assign(NTF.prefs,patch);
-  return api('/api/notify/prefs','POST',{prefs:patch}).then(d=>{ if(d&&d.ok){ NTF.prefs=Object.assign({},NTF.prefs,d.prefs||{}); return true; }
+function ntfSavePrefs(patch){ const before=Object.assign({},NTF.prefs); Object.assign(NTF.prefs,patch); const rev=NTF.rev=(NTF.rev|0)+1;
+  return api('/api/notify/prefs','POST',{prefs:patch}).then(d=>{ if(d&&d.ok){ if(NTF.rev===rev) NTF.prefs=Object.assign({},NTF.prefs,d.prefs||{}); return true; }
     NTF.prefs=before; bannerMsg(t('notify.save_failed')); return false; }).catch(()=>{ NTF.prefs=before; bannerMsg(t('notify.save_failed')); return false; }); }
 function ntfText(key,vars){ const v={}; for(const k in (vars||{})) v[k]=escapeHTML(String(vars[k])); return t('notify.'+key,v); }
 /* the toast: one at a time, a newer one replaces it; 5 s, tap = go */

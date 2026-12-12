@@ -69,7 +69,7 @@ const hideToast=pg=>pg.evaluate(()=>{ const e=document.getElementById('ewNotify'
       await tap(pg,S,'#settings-pane-notify [data-ntf="on"]'); await H.wait(700);
       const grey=await pg.evaluate(()=>[...document.querySelectorAll('#settings-pane-notify [data-ntf]')].filter(cb=>cb.dataset.ntf!=='on').every(cb=>cb.disabled));
       await diskWait(s,n=>n.on===false);
-      C.ok(grey&&s.disk().notify.on===false,tag+': master switch off - saved, and the 5 switches grey out',{grey,on:s.disk().notify.on});
+      C.ok(grey&&s.disk().notify.on===false,tag+': master switch off - saved, and the 5 switches grey out',{grey,on:s.disk().notify.on,page:await pg.evaluate(()=>({loaded:NTF.loaded,on:NTF.on,prefs:NTF.prefs,rev:NTF.rev,state,pane:SL.txt('#settings-pane-notify').slice(0,160),boxes:[...document.querySelectorAll('#settings-pane-notify [data-ntf]')].map(c=>c.dataset.ntf+':'+c.checked+(c.disabled?':dis':''))}))});
       if(S.shot==='phone') await png(pg,'settings-notifications-master-off-phone.png');
       // the attack switch is off: the attack toast must not show (master back on first)
       await tap(pg,S,'#settings-pane-notify [data-ntf="on"]'); await H.wait(700);
