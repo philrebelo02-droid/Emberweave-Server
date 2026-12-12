@@ -75,7 +75,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
         while (g.members.length < MEMBERS) { const id = 'skyc' + (k++), u = JSON.parse(JSON.stringify(proto)); u.id = id; u.name = 'Sc' + k; u.login = 'sc' + k; delete u.gid; delete u.email;
           u.guildId = gid; u.skyLane = (k * 7) % 5; if (k % 13 === 0) delete u.skyLane;   // a few never pick a tower: no-shows
           db.users[id] = u; db.byName[u.name.toLowerCase()] = id; g.members.push(id); if (!g.leader) g.leader = id; } }
-      t.entrants = gids.map((gid, i) => ({ guildId: gid, registeredAt: 1000 + i }));
+      t.entrants = gids.map((gid, i) => ({ guildId: gid, name: db.guilds[gid].name, banner: db.guilds[gid].banner || null, registeredAt: 1000 + i, lines: [], powerPool: 0, seedPool: 0, indicative: true }));   // as /register leaves it; the Monday lock recomputes every guild
       fs.writeFileSync(F0.db, JSON.stringify(db)); }
     step('world written; starting the OFF / ON runs');
     ok(true, 'world built: ' + GUILDS + ' guilds x ' + MEMBERS + ' members, ' + HEROES_OWNED + ' heroes each (' + Math.round(fs.statSync(F0.db).size / 1048576) + ' MB)');
