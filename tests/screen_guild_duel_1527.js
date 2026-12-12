@@ -36,7 +36,8 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
   const {file}=H.seedDB(HEROES,u=>{ u.led.gold=100000; });
   { const db=JSON.parse(fs.readFileSync(file,'utf8')), me=db.users[H.UID], mem=[H.UID];
     MATES.forEach(([nm,line,seen],i)=>{ const id='screens-1527-m'+i, u=JSON.parse(JSON.stringify(me)); Object.assign(u,{id,name:nm,created:NOW-5000,guildId:GID,lastSeen:seen});
-      if(line) u.duelLine=line; else delete u.duelLine; db.users[id]=u; db.byName[nm.toLowerCase()]=id; mem.push(id); });
+      if(line) u.duelLine=line; else delete u.duelLine;
+      if(i===0) u.gear={revision:1,fragments:{},subs:{},seq:4,active:{},items:{w1:{d:'H61E01',temper:3,prog:0,dustSpent:0,bound:true,createdAt:NOW},w2:{d:'E12',temper:1,prog:0,dustSpent:0,bound:true,createdAt:NOW},w3:{d:'E18',temper:0,prog:0,dustSpent:0,bound:true,createdAt:NOW}},equipped:{aureth:{Weapon:'w1',Helm:'w2',Boots:'w3'}}}; db.users[id]=u; db.byName[nm.toLowerCase()]=id; mem.push(id); });
     me.guildId=GID; me.duelLine=['vael','aureth','sylthaine'];
     db.guilds={[GID]:{id:GID,name:'Emberguard',tag:'EMB',leader:H.UID,members:mem,level:5,xp:0,created:NOW-86400000,banner:{shape:1,emblem:2,color:3},
       ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{[mem[1]]:'officer'},log:[]}};
@@ -48,8 +49,8 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
       /* ---- roster (chat tab): last online right of the member type ---- */
       await openGuild(pg,S,'chat');
       const ro=await pg.evaluate(()=>[...document.querySelectorAll('#gRoster .gmem')].map(r=>{ const sp=r.querySelector('.gSeen'), rr=SL.R(r), sr=sp&&SL.R(sp), rk=r.querySelector('.gr-rk')||r.children[2];
-        return {name:SL.txt(r.querySelector('.mn')),seen:sp?SL.txt(sp):null,inRow:!!sr&&sr.x>=rr.x-1&&sr.r<=rr.r+1,right:!!sr&&!!rk&&sr.x>=SL.R(rk).r-1}; }));
-      C.ok(ro.length===5&&ro.every(r=>r.seen&&r.inRow&&r.right),tag+': every roster row shows last online right of the member type, inside the row',ro.map(r=>r.name+'='+r.seen));
+        return {name:SL.txt(r.querySelector('.mn')),seen:sp?SL.txt(sp):null,inRow:!!sr&&sr.x>=rr.x-1&&sr.r<=rr.r+1,right:!!sr&&!!rk&&sr.x>=SL.R(rk).r-1,whole:!!sp&&sp.scrollWidth<=sp.clientWidth+1&&(!r.parentElement||sr.r<=SL.R(r.parentElement).r+1)}; }));
+      C.ok(ro.length===5&&ro.every(r=>r.seen&&r.inRow&&r.right&&r.whole),tag+': every roster row shows last online right of the member type, whole, inside the row',ro);
       if(lang==='en'){ const by=n=>(ro.find(r=>r.name===n)||{}).seen;
         C.ok(by('Screen Check')==='Now'&&by('Ashwyn')==='Now'&&by('Brightmoor')==='3 hours'&&by('Cindrel')==='1 day'&&by('Dunhallow-Longname')==='1 week',tag+': Now / 3 hours / 1 day / 1 week',ro.map(r=>r.seen)); }
       await shot(pg,nm+'-roster-last-online');
@@ -137,6 +138,7 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         C.ok(bt.state==='battle'&&bt.duel&&bt.opp==='Brightmoor',tag+': the duel fight runs',bt);
         await H.wait(2500); await pg.evaluate(()=>document.getElementById('skipBtn').click());
         await pg.waitForFunction(()=>state==='result',null,{timeout:90000}).catch(()=>{}); await H.wait(1500);
+        await pg.evaluate(()=>{ const g=document.querySelector('#ddPop .ddGo'); if(g) g.click(); }); await pg.waitForFunction(()=>!document.getElementById('ddPop'),null,{timeout:10000}).catch(()=>{}); await H.wait(600);   // the Damage Done panel comes first after every fight
         const rs=await pg.evaluate(()=>({state,reward:SL.txt('#resultReward'),hint:SL.txt('#resultHint')}));
         C.ok(rs.state==='result'&&/Friendly duel/.test(rs.reward)&&/Brightmoor/.test(rs.reward),tag+': the result names the friendly duel',rs);
         C.ok(/no reward/i.test(rs.hint),tag+': and says nothing is won or lost',rs.hint);

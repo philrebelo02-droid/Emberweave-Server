@@ -3529,6 +3529,7 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 #guild .gTabEdge.l{left:0;justify-content:flex-start;background:linear-gradient(90deg,#091422 45%,rgba(9,20,34,0))}
 #guild .gTabEdge.r{right:0;justify-content:flex-end;background:linear-gradient(270deg,#091422 45%,rgba(9,20,34,0))}
 #guild .gTabWrap.canL .gTabEdge.l,#guild .gTabWrap.canR .gTabEdge.r{display:flex}
+.gmem>span:not(.dot):not(.gSeen){min-width:0;overflow-wrap:anywhere}   /* the name and the member type give way; the last-online label never clips */
 .gmem .gSeen{margin-left:auto;flex:none;padding-left:6px;font-size:9.5px;color:#8b98a9;white-space:nowrap}
 .gmem .gSeenNow{color:#57d977;font-weight:700}
 #guild .gdl{display:flex;flex-direction:column;gap:10px}
@@ -3536,6 +3537,7 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 #guild .gdl .gbar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800}
 #guild .gdl .gbar>span{display:flex;align-items:center;gap:5px;min-width:0}
 #guild .gdlRepBtn{flex:none;min-height:30px;padding:5px 12px!important;font-size:12px}
+#guild .gdlRepIco{width:18px;height:18px;vertical-align:-4px;margin-right:2px}
 #guild .gdlList{padding:8px 18px 12px;max-height:calc(var(--ew-game-height,100vh)*.44);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ae8545 #091422}
 #guild .gdlRow{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:8px 12px;margin:4px 0 0;border:1px solid #6b5426;border-radius:3px;background:linear-gradient(180deg,#1c283b,#0d1523);color:#eee0c4;font:inherit;font-size:13px;cursor:pointer;text-align:left;box-shadow:inset 0 1px 0 #ffffff12,0 2px 6px #0006}
 #guild .gdlRow:hover{filter:brightness(1.15)}
@@ -35399,7 +35401,7 @@ function renderGuild(){
   /* v673: each tab carries its painted icon where one exists; the rest keep a glyph on a painted
      disc until their medallions are made (war, raid, embassy, level). */
   const GTAB_ART={ chat:'/assets/img/ui/mi-chat.webp?v=1', requests:'/assets/img/ui/mi-mail.webp?v=1',
-    contribute:'/assets/img/ui/hud-gold.webp?v=1', shop:'/assets/img/ui/mi-bag.webp?v=1' };
+    contribute:'/assets/img/ui/hud-gold.webp?v=1', shop:'/assets/img/ui/mi-bag.webp?v=1', duel:'/assets/img/ui/guild-duel/guild-duel-tab.png?v=1' };   /* v1527: ChatGPT's Duel medallion (12 Dec) */
   const tabs=[['chat','&#128172;',t('guild.chat')],['contribute','&#127873;',t('guild.contribute')],['embassy','&#127963;',t('guild.embassy')],['war',uiIcon('mode-skyfall'),'Skyfall']   /* v782 - the tab's NAME, not its key: 'war' is what mail kinds and routing match on */,['raid','&#128050;',t('guild.raid')],['level','&#128200;',t('guild.level')],['shop','&#128737;',t('guild.shop')]];
   if(grCan('members_accept')) tabs.splice(1,0,['requests','&#128233;',t('guild.requests')]);   /* v1372: a rank permission */
   tabs.splice(grCan('members_accept')?2:1,0,['ranks',uiIcon('rank-gold'),t('grank.tab')]);   /* v1372: everyone sees the ranks; only the leader edits them */
@@ -35488,7 +35490,7 @@ function duelPaint(el){ const d=DUEL.data; if(!el||!d) return;
   const mine=d.mine||{heroes:[]}, mh=mine.heroes||[]; let slots='';
   for(let i=0;i<5;i++){ const h=mh[i]; slots+=h?duelHeroCard(h,ACC.id):`<div class="gdlHero gdlSlotEmpty"><span class="gdlPic"><span class="gdlPlus">+</span></span></div>`; }
   el.innerHTML=`<div class="gdl">
-    <div class="gcol gdlMembers"><div class="gbar"><span>${statusIcon('attack')} ${t('duel.members')}</span><button type="button" class="btn sm secondary gdlRepBtn" id="gdlRep">${uiIcon('replay')} ${t('duel.reports')}</button></div><div class="gdlList">${rows}</div></div>
+    <div class="gcol gdlMembers"><div class="gbar"><span>${statusIcon('attack')} ${t('duel.members')}</span><button type="button" class="btn sm secondary gdlRepBtn" id="gdlRep"><img class="gdlRepIco" src="/assets/img/ui/guild-duel/duel-reports.png?v=1" alt=""> ${t('duel.reports')}</button></div><div class="gdlList">${rows}</div></div>
     <div class="gcol gdlMine"><div class="gbar"><span>${statusIcon('shield')} ${t('duel.your_line')}</span>${mh.length?`<span class="gdlPow">${statusIcon('attack')} ${(mine.power|0).toLocaleString()}</span>`:`<span class="gdlPow none">${t('duel.no_line')}</span>`}</div>
       <div class="gdlMineRow"><div class="gdlHeroes">${slots}</div><button type="button" class="gdlFight gdlSet" id="gdlSet">${statusIcon('shield')}<span>${mh.length?t('duel.edit_line'):t('duel.set_line')}</span></button></div></div></div>`;
   const ls=el.querySelector('.gdlList'); if(ls) ls.scrollTop=keep;

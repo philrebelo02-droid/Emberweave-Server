@@ -33,7 +33,8 @@ function seed(){ const users={}, byName={}, tokens={};
       led:{v:1,migratedAt:NOW-1000,rev:1,gold:100000,gems:1000,px:2000000000,hero,unlocked,frags:{},camp:{cleared:20,stars:{},att:null},stam:{v:60,ts:NOW},
         temple:TEMPLE.newState(),txs:[],quests:{claimed:{},chainStep:0},tutDone:true,tutSkipped:true}};
     byName[('Duel'+n).toLowerCase()]=id; tokens[crypto.createHash('sha256').update(tok(n)).digest('hex')]={id,iat:NOW,exp:NOW+90*86400000}; }
-  users[uidOf('B')].arenaDef=['vael','aureth','vireo'];                       // B's Arena defence = the duel line set below (check 5)
+  users[uidOf('B')].arenaDef=['vael','aureth','vireo'];
+  users[uidOf('B')].gear={revision:1,fragments:{E12:5},subs:{},seq:3,active:{},items:{gw1:{d:'H61E01',temper:2,prog:0,dustSpent:0,bound:true,createdAt:NOW},gbag:{d:'E12',temper:0,prog:0,dustSpent:0,createdAt:NOW}},equipped:{vael:{Weapon:'gw1'}}};                       // B's Arena defence = the duel line set below (check 5)
   users[uidOf('A')]._arenaOffer=[{id:uidOf('B'),t:NOW}];                      // the Arena offered B to A (so /api/arena/start takes B)
   users[uidOf('E')].mail=[]; users[uidOf('B')].mail=[];
   const guilds={ g1:{id:'g1',name:'Duel Hall',leader:uidOf('A'),members:['A','B','C','F'].map(uidOf),reqs:[],level:3,exp:0,motd:'',log:[],createdAt:NOW-86400000},
@@ -52,7 +53,11 @@ async function call(n,route,data){ const t0=Date.now(); const r=await fetch(base
 const disk=()=>JSON.parse(fs.readFileSync(dbFile,'utf8'));
 const user=n=>disk().users[uidOf(n)];
 const strip=(u,extra)=>{ const c=JSON.parse(JSON.stringify(u)); for(const k of ['lastSeen','_arenaOffer'].concat(extra||[])) delete c[k]; return c; };
-const diffKeys=(a,b)=>{ const ks=new Set(Object.keys(a).concat(Object.keys(b))); return [...ks].filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])); };
+const diffKeys=(a,b,pre)=>{ const ks=new Set(Object.keys(a||{}).concat(Object.keys(b||{}))); const out=[];
+  for(const k of ks){ const x=a&&a[k], y=b&&b[k]; if(JSON.stringify(x)===JSON.stringify(y)) continue;
+    if(x&&y&&typeof x==='object'&&typeof y==='object'&&!Array.isArray(x)&&(pre||'').split('.').length<3) out.push(...diffKeys(x,y,(pre?pre+'.':'')+k));
+    else out.push((pre?pre+'.':'')+k+': '+JSON.stringify(x===undefined?null:x).slice(0,80)+' -> '+JSON.stringify(y===undefined?null:y).slice(0,80)); }
+  return out; };
 async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000);){ try{ if(fn()) return true; }catch(_){} await delay(150); } return false; }
 
 (async()=>{ try{
@@ -87,8 +92,9 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   ok(r.status===200&&JSON.stringify(r.data.mine.heroes.map(h=>h.key))==='["vael","aureth","vireo"]','set keeps owned heroes once, in order',r.data.mine&&r.data.mine.heroes.map(h=>h.key));
   ok(await waitDisk(()=>JSON.stringify(user('B').duelLine)==='["vael","aureth","vireo"]'),'the duel line is on disk',user('B').duelLine);
   r=await call('A','/api/guild/duel/set',{heroes:HEROES.concat(['vael','aureth'])}); ok(r.status===200&&r.data.mine.heroes.length===5,'at most 5 heroes',r.data.mine&&r.data.mine.heroes.length);
-  r=await call('F','/api/guild/duel/set',{heroes:['vael']}); r=await call('F','/api/guild/duel/set',{heroes:[]});
-  ok(r.status===200&&r.data.mine.heroes.length===0&&await waitDisk(()=>!('duelLine' in user('F'))),'an empty line = no duel line (field removed)');
+  r=await call('A','/api/guild/duel/set',{heroes:[]});
+  ok(r.status===200&&r.data.mine.heroes.length===0&&await waitDisk(()=>!('duelLine' in user('A'))),'an empty line = no duel line (field removed)');
+  r=await call('A','/api/guild/duel/set',{heroes:HEROES});
   r=await call('D','/api/guild/duel/set',{heroes:['vael','sylthaine']}); ok(r.status===200,'another guild\'s player sets their own line');
   // list
   r=await call('A','/api/guild/duel/list'); const L=r.data.members||[];
@@ -107,6 +113,7 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   r=await call('A','/api/guild/duel/hero?id='+uidOf('B')+'&hero=vael'); const v=r.data.view||{};
   ok(r.status===200&&v.key==='vael'&&v.owner&&v.owner.id===uidOf('B'),'the hero view opens for a hero in their line');
   ok(Object.keys(v.hero||{}).join()==='vael'&&Object.keys(v.skill||{}).join()==='vael'&&v.power>0,'it carries only that hero',Object.keys(v.hero||{}));
+  ok(v.gear&&v.gear.enabled&&Object.keys(v.gear.items||{}).join()==='gw1'&&JSON.stringify(v.gear.equipped)==='{"vael":{"Weapon":"gw1"}}'&&JSON.stringify(v.gear.fragments)==='{}','gear: only what that hero wears (no bag, no fragments)',v.gear&&Object.keys(v.gear.items||{}));
   ok(!('gold' in v)&&!('gems' in v)&&!('led' in v)&&!('mail' in v)&&!('token' in v)&&!JSON.stringify(v).includes('lastSeen'),'no wallet, mail, token or timestamps');
   r=await call('A','/api/guild/duel/hero?id='+uidOf('B')+'&hero=brannus'); ok(r.status===400&&/not in their duel line/.test(r.data.error),'a hero not in their line is refused',r.status);
   // ---- 1b. the fight's refusals ----
@@ -133,7 +140,7 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   ok(await waitDisk(()=>(user('A').duelReports||[]).length===5),'the reports are on disk (named save)');
   r=await call('B','/api/guild/duel/reports'); ok(r.status===200&&r.data.reports.length===0,'the defender sees no report of the duels');
   r=await call('D','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.length===0,'another guild cannot read them (reports are always your own)');
-  r=await call('F','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.length===0,'a guild mate cannot read them either');
+  r=await call('B','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.length===0,'a guild mate cannot read them either');
   // ---- 5. the verdict = the game's engine on that fight; the page never overrides it ----
   const host=require(path.join(root,'server/sim-host.js')).load(path.join(root,'emberweave-heroes.html'));
   const served=await waitDisk(()=>(user('A').duelReports||[]).every(x=>x.by==='server'&&typeof x.won==='boolean'),60000);

@@ -14568,7 +14568,7 @@ async function api(req,res,url){
     /* one hero of a member's duel line, everything the hero panel reads - and nothing else of their account (no wallet, no bag, no other hero) */
     function duelHeroView(u,k){ const led=u.led, now=Date.now(), h=(led.hero&&led.hero[k])||{};
       let temple=null; try{ const ts=templeClientState(led); temple=Object.assign({},ts,{heroes:(ts.heroes&&ts.heroes[k])?{[k]:ts.heroes[k]}:{}}); delete temple._pending; }catch(e){}
-      let gear={enabled:false}; try{ const gg=u.gear; if(gg&&GEARCAT){ const eq=Object.assign({},(gg.equipped||{})[k]||{}), items={};
+      let gear={enabled:false}; try{ const gg=Object.assign({items:{},equipped:{},active:{}},u.gear||{}); if(GEARCAT){   /* no gear yet = an empty Equipment tab, not 'the Forge is being built' */ const eq=Object.assign({},(gg.equipped||{})[k]||{}), items={};
           for(const sl in eq){ const it=gearItemOf(gg,eq[sl]); if(it){ const tt=gearTT(gg,it.d); items[eq[sl]]=Object.assign({},it,{temper:tt.temper,prog:tt.prog}); } }
           const tt={}; for(const iid in items){ const d=items[iid].d; if(gg.tt&&gg.tt[d]) tt[d]=gg.tt[d]; }
           gear={enabled:true, revision:0, dust:0, fragments:{}, subs:{}, items, equipped:{[k]:eq}, active:(gg.active&&gg.active[k])?{[k]:gg.active[k]}:{}, temperByType:tt, resonance:gearResonanceRank(gg)}; } }catch(e){ gear={enabled:false}; }
