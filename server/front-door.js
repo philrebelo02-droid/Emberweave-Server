@@ -63,12 +63,13 @@ function known(st, now, staleMs) {
 function fullCount(st) { return typeof st.fill === 'number' && Number.isFinite(st.fill) ? st.fill : st.held; }
 function fillOf(st, placed) { const on = typeof st.online === 'number' ? st.online : st.held; return Math.max(0, on) + Math.max(0, (placed | 0) - Math.max(0, +st.grown || 0)); }
 /* v1526d: new players placed on a server in the last windowMs, each address counted at most perKey times a window. consume(t, key) = that
-   address signed up: its oldest open placement is done (still counted for holdMs after, until the online count has caught it). */
+   address signed up: its oldest open placement is done. count(t, since): a done one still counts if it was done after `since` (the
+   moment the online count was taken - that count does not hold the player yet); no since: for holdMs after. */
 function placeCounter(windowMs, perKey, holdMs) {
   windowMs = num(windowMs, 120000); perKey = num(perKey, 3); holdMs = Math.max(0, +holdMs || 0); const xs = [], byKey = new Map();
   function trim(t) { while (xs.length && xs[0].t <= t - windowMs) { const x = xs.shift(); if (x.k) { const n = (byKey.get(x.k) || 1) - 1; if (n > 0) byKey.set(x.k, n); else byKey.delete(x.k); } } }
   function note(t, key) { trim(t); const k = key ? String(key) : ''; if (k) { const n = byKey.get(k) || 0; if (n >= perKey) return false; byKey.set(k, n + 1); } xs.push({ t, k }); return true; }
-  function count(t) { trim(t); let n = 0; for (const x of xs) if (!x.done || t - x.done < holdMs) n++; return n; }
+  function count(t, since) { trim(t); let n = 0; for (const x of xs) if (!x.done || (typeof since === 'number' ? x.done > since : t - x.done < holdMs)) n++; return n; }
   function consume(t, key) { trim(t); const k = key ? String(key) : ''; if (!k) return false; for (const x of xs) if (x.k === k && !x.done) { x.done = t; return true; } return false; }
   return { note, count, consume, windowMs, perKey };
 }
@@ -127,7 +128,7 @@ function createDecider(opts) {
   const saveOpen = opts.saveOpen || (() => {});
   const fast = opts.fast === true, placed = new Map(), placeMs = num(opts.placeMs, 120000), placePerKey = num(opts.placePerKey, 3);   // v1526d FRONT_FAST_OPEN
   const countMs = num(opts.countMs, 1000);
-  function placedOn(id) { const c = placed.get(String(id)); return c ? c.count(now()) : 0; }
+  function placedOn(id, since) { const c = placed.get(String(id)); return c ? c.count(now(), since) : 0; }
   let saved = null; try { saved = opts.loadOpen ? opts.loadOpen() : null; } catch (e) { saved = null; }
   if (indexOf(list, saved) < 0) saved = list.length ? list[0].id : null;
   const statuses = new Map(); let timer = null, busy = null, ready = null;
@@ -147,7 +148,7 @@ function createDecider(opts) {
     } catch (e) { statuses.set(s.id, { ok: false, gotAt: now() }); }
     finally { clearTimeout(t); } }
   function withFill() { if (!fast) return; for (const [id, st] of statuses) if (st && st.ok === true)
-    st.fill = id === selfId ? fillOf({ online: st.online, held: st.held }, placedOn(id)) : fillOf(st, placedOn(id)); }
+    st.fill = id === selfId ? fillOf({ online: st.online, held: st.held }, placedOn(id, st.gotAt - (+st.ageMs || 0))) : fillOf(st, placedOn(id)); }
   function advance() { readSelf(); withFill();
     const oi = openIndex(list, statuses, saved, now(), staleMs);
     if (oi >= 0 && list[oi].id !== saved) { const from = saved; saved = list[oi].id; readSelf(); withFill();
