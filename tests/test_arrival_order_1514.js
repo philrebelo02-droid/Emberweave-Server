@@ -45,12 +45,12 @@ const edit=async fn=>{ await sleep(500); await stop(); const w=readWorld(); fn(w
 const marchOf=(w,u,id)=>(w.users[u.id].worldCityMarches||[]).find(m=>m.id===id);
 const order=(a,b)=>(a.arriveAt-b.arriveAt)||(a.depart-b.depart)||(a.id<b.id?-1:a.id>b.id?1:0);
 /* v1526 (12 Dec cluster: 'the Embassy is placed ... That square is occupied'): the World Map mines move every 8 hours (world-mines.js
-   field(epoch)); from 12 Dec 08:00 ET one stood on this hub's centre. The hub now also keeps clear of every mine of this 8 h field and the next. */
+   field(epoch)); from 12 Dec 08:00 ET one stood on this hub's centre. The hub now also keeps its row (where the castles and the Embassy go) clear of every mine of this 8 h field and the next. */
 function hub(){ const cells=LOC.REALM.zoneCells('crystor'), WM=require('../server/world-mines.js'), mines=new Set(), ep=WM.epochAt(Date.now());
   for(const e of [ep,ep+1]) for(const n of WM.field(e)) for(const k of LOC.GEO.mineKeys(n.x,n.y)) mines.add(k);
   const at=(cx,cy)=>({x:LOC.GEO.xOf(cx),y:LOC.GEO.yOf(cy)}), good=(cx,cy)=>{ const p=at(cx,cy); return LOC.targetAllowed('crystor',p.x,p.y); };
-  for(let i=Math.floor(cells.length/3);i<cells.length;i+=97){ const [cx,cy]=cells[i]; let all=true;
-    for(let dy=-8;dy<=8&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)||mines.has((cx+dx)+','+(cy+dy))) all=false;
+  for(let i=Math.floor(cells.length/3);i<cells.length;i++){ const [cx,cy]=cells[i]; let all=true;   // every cell: few hubs have a mine-free row in two fields
+    for(let dy=-8;dy<=8&&all;dy++) for(let dx=-8;dx<=8&&all;dx++) if(!good(cx+dx,cy+dy)||(Math.abs(dy)<=2&&mines.has((cx+dx)+','+(cy+dy)))) all=false;   // the squares the test uses: the row x-7..x+7
     if(all) return {cx,cy,at:(dx,dy)=>({...at(cx+dx,cy+dy),region:'crystor'})}; }
   throw Error('no open hub'); }
 // castle squares within reach of a city (a siege / Group Attack starts within 20 squares of the site), kept apart from each other
