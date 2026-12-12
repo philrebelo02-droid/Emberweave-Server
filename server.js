@@ -8359,18 +8359,20 @@ function poolRollMyth(u){ const led=u.led, O=MYTH_ODDS, h=Math.random(); let acc
   for(const tier of ['kindled','stoked','blazing','inferno']){ if(h<(acc+=O[tier])){ const st=templeState(led), [a,b]=MYTH_PRAYERS[tier], k=n(a,b);
       st.heldPrayers=st.heldPrayers&&typeof st.heldPrayers==='object'?st.heldPrayers:{}; st.heldPrayers[tier]=(st.heldPrayers[tier]|0)+k; return {type:'prayer',tier,n:k}; } }
   const tr=worldTravelState(u); tr.teleScrolls=(tr.teleScrolls|0)+1; return {type:'teleport'}; }
-function poolRollGold(u){ const led=u.led; const h=Math.random();
-  if(h<0.05) return poolGrantHero(u, poolPick(POOL_GOLD_HEROES));
-  if(h<0.20){ const hk=poolPick(POOL_GOLD_HEROES), n=2+Math.floor(Math.random()*2); const got=creditFrags(u,led,hk,n,'wish:gold'); return {type:'frags',hero:hk,frags:got}; }
-  const r=Math.random();
+/* v1525 (Phil 11 Dec 2026: "Remove the diamonds add its percentage to hero fragments"): the Gold Pool pays no diamonds; their 4.8% joins the
+   hero fragments (15% -> 19.8%). ONE roll over Phil's whole table (GOLD_ODDS, published on /api/pool/state): full hero 5%, fragments 19.8%,
+   glyph fragments of the tier below 36.8%, of the highest tier 20.8%, gold 17.6% - every other number exactly as before. */
+const GOLD_ODDS=Object.freeze({goldHero:0.05,goldFrag:0.198,goldGlyphPrev:0.368,goldGlyphTop:0.208,goldGold:0.176});
+function poolRollGold(u){ const led=u.led, O=GOLD_ODDS; const h=Math.random(); let acc=0;
+  if(h<(acc+=O.goldHero)) return poolGrantHero(u, poolPick(POOL_GOLD_HEROES));
+  if(h<(acc+=O.goldFrag)){ const hk=poolPick(POOL_GOLD_HEROES), n=2+Math.floor(Math.random()*2); const got=creditFrags(u,led,hk,n,'wish:gold'); return {type:'frags',hero:hk,frags:got}; }
   /* v1142 (Phil 15 Oct: "The percent of fragments should be. Previous stage unlocked, Current stage unlocked fragments not grey and green"):
      the two glyph-fragment results follow the player's own glyph level - the tier below the highest reached, and that highest tier
      (same tier reading as the Mythical Pool). A player still on Grey gets Grey for both. Phil: "Reduce the fragements to 2-4 and 1-2". */
   const _gqi=poolTopGlyphTier(u), _gCur=GLYPH_LADDER[_gqi], _gPrev=GLYPH_LADDER[Math.max(0,_gqi-1)];
-  if(r<0.46) return poolGlyphFrag(u,_gPrev, 2+Math.floor(Math.random()*3));
-  if(r<0.72) return poolGlyphFrag(u,_gCur, 1+Math.floor(Math.random()*2));
-  if(r<0.94){ const g=300+Math.floor(Math.random()*500); return {type:'gold', n:creditGold(u,led,g,'wish:gold')}; }
-  const gm=5+Math.floor(Math.random()*11); return {type:'gems', n:creditGems(u,led,gm,'wish:gold')}; }
+  if(h<(acc+=O.goldGlyphPrev)) return poolGlyphFrag(u,_gPrev, 2+Math.floor(Math.random()*3));
+  if(h<(acc+=O.goldGlyphTop)) return poolGlyphFrag(u,_gCur, 1+Math.floor(Math.random()*2));
+  const g=300+Math.floor(Math.random()*500); return {type:'gold', n:creditGold(u,led,g,'wish:gold')}; }   /* v1525: the rest (17.6%) is gold - never diamonds */
 function poolRollGem(u, rigged){ const led=u.led, pool=poolState(u);
   if(rigged) return poolGrantHero(u, poolPick(POOL_P2));
   if(pool.pity+1>=WISH_GEM_PITY){ pool.pity=0;
@@ -11501,7 +11503,7 @@ async function api(req,res,url){
        its countdown and label, so a wish tapped at "0" was charged. The server now says how long until the next New York day. */
     const _sh=now-GAME_DAY_START_MS, nyOff=etOffsetMs(_sh), nyWall=_sh-nyOff, gemFreeNextMs=Math.max(0,(Math.floor(nyWall/86400000)+1)*86400000+nyOff+GAME_DAY_START_MS-now);   // v1065: next 09:00 ET
     writeDB([me.id]);
-    return send(res,200,{ goldHeroes:POOL_GOLD_HEROES, mythOdds:MYTH_ODDS, mythCost:WISH_MYTH_COST, mythUnlockEgp:MYTH_UNLOCK_EGP, odds:Object.assign({},GEM_ODDS,{goldHero:0.05,goldFrag:0.15}), stamItem:{name:STAM_ITEM_NAME,stamina:STAM_ITEM_STAMINA},   /* v1142: Phil's Diamond table */
+    return send(res,200,{ goldHeroes:POOL_GOLD_HEROES, mythOdds:MYTH_ODDS, mythCost:WISH_MYTH_COST, mythUnlockEgp:MYTH_UNLOCK_EGP, odds:Object.assign({},GEM_ODDS,GOLD_ODDS),   /* v1525: the Gold Pool's whole table (no diamonds) */ stamItem:{name:STAM_ITEM_NAME,stamina:STAM_ITEM_STAMINA},   /* v1142: Phil's Diamond table */
       pity:{at:WISH_GEM_PITY,count:pool.pity}, costs:{gold:WISH_GOLD_COST,gem:WISH_GEM_COST,mult10:WISH10_MULT},
       goldFree:{ready:goldFreeReady,usedToday:pool.goldFree,max:WISH_GOLD_FREE_MAX,nextMs:Math.max(0,WISH_GOLD_FREE_MS-(now-pool.goldLast))},
       gemFree:{ready:gemFreeReady,unlocked:gemUnlocked,clearsNeeded:Math.max(0,WISH_FIRST_GEM_CLEAR_NODE-((led.camp&&led.camp.cleared)|0)),nextMs:gemFreeReady?0:gemFreeNextMs}, firstDone:pool.gemFirstDone, ledger:ledgerView(me) }); }
