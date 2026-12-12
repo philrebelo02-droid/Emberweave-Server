@@ -24,18 +24,19 @@ const OWN={w_bloodoath:1,w_stonehide:5,w_lifebloom:3,w_fleetfoot:2,w_warbrand:2,
       await pg.waitForFunction(()=>document.querySelector('#wsMap .wsTree'),null,{timeout:30000}).catch(()=>{});
       await H.wait(900);
       const v=await pg.evaluate(()=>{ const o=document.getElementById('wsMap'); if(!o) return null; return {tx:o.innerText, tabs:[...o.querySelectorAll('[data-wstab]')].map(b=>b.dataset.wstab),
-        cards:o.querySelectorAll('[data-ws]').length, can:o.querySelectorAll('.wsCan').length, lock:o.querySelectorAll('.wsLock').length}; });
+        cards:o.querySelectorAll('[data-ws]').length, can:o.querySelectorAll('.wsCan').length, lock:o.querySelectorAll('.wsLock').length,
+        labels:[...o.querySelectorAll('[data-ws]')].map(b=>b.getAttribute('aria-label')).join('|')}; });   /* v1523: the tree is icon tiles - names are their labels, class pairs in the Upgrade pop-up */
       C.ok(v&&/WAR SHRINE|War Shrine/.test(v.tx)&&/Tears of Blood/.test(v.tx)&&/Shrine Flame lit/.test(v.tx),S.tag+' the plate opens the War Shrine screen: Tears and the Shrine Flame ('+how+')',v&&v.tx.slice(0,200));
       const trick=W.trickle(W.norm({r:{...OWN},dimUntil:0,day:'2026-01-01'}),'2026-12-31'), cost=W.nextCost(W.BY_ID.w_lifebloom), had=k==='full'?250000+trick:250000+trick-cost, r0=k==='full'?3:4;   /* 7 days x (250 + Tear Well) */   /* the phone run reuses the same account */
       C.ok(v&&v.tx.includes(had.toLocaleString('en-US'))&&(k!=='full'||v.tx.includes('+'+trick.toLocaleString('en-US')+" Tears of Blood from the Shrine today")),S.tag+(k==='full'?' the Shrine pays the Tears it made while you were away (7 days, Tear Well included: +'+trick+')':' Tears carry over from the last visit'),v&&v.tx.slice(0,300));
-      C.ok(v&&v.tabs.join()==='farming,war,utility'&&v.cards===54&&/Tank \+ Bruiser/.test(v.tx)&&/Mage \+ Support/.test(v.tx)&&/Assassin \+ Marksman/.test(v.tx),S.tag+' 3 tabs; the War tree shows 54 upgrades under the 3 class pairs',v&&{tabs:v.tabs,cards:v.cards});
-      C.ok(v&&v.can>0&&v.lock>0&&/Blood Oath/.test(v.tx)&&/CONQUEROR/.test(v.tx),S.tag+' upgrades you can buy are lit, the rest wait (row 1 Blood Oath to row 24 CONQUEROR)',v&&{can:v.can,lock:v.lock});
+      C.ok(v&&v.tabs.join()==='farming,war,utility'&&v.cards===54,S.tag+' 3 tabs; the War tree shows 54 upgrades',v&&{tabs:v.tabs,cards:v.cards});
+      C.ok(v&&v.can>0&&v.lock>0&&/Blood Oath/.test(v.labels)&&/CONQUEROR/.test(v.labels),S.tag+' upgrades you can buy are lit, the rest wait (row 1 Blood Oath to row 24 CONQUEROR)',v&&{can:v.can,lock:v.lock});
       await shot(pg,S.tag+' War Shrine - War tab',{quality:90,scale:'device'});
       for(const tab of ['farming','utility']){
         await pg.evaluate(t=>document.querySelector('[data-wstab="'+t+'"]').click(),tab); await H.wait(500);
-        const tv=await pg.evaluate(()=>{ const o=document.getElementById('wsMap'); return {tx:o.innerText, cards:o.querySelectorAll('[data-ws]').length}; });
-        C.ok(tv.cards===54&&(tab==='farming'?/Prospector/.test(tv.tx)&&/MIDAS/.test(tv.tx)&&/Diplomatic Credentials/.test(tv.tx):/Gale March/.test(tv.tx)&&/BREACH/.test(tv.tx)&&/Embassy guards/.test(tv.tx)),
-          S.tag+' the '+tab+' tab shows its own 54 upgrades',tv.tx.slice(0,160));
+        const tv=await pg.evaluate(()=>{ const o=document.getElementById('wsMap'); return {tx:[...o.querySelectorAll('[data-ws]')].map(b=>b.getAttribute('aria-label')).join('|'), cards:o.querySelectorAll('[data-ws]').length}; });
+        C.ok(tv.cards===(tab==='utility'?55:54)&&(tab==='farming'?/Prospector/.test(tv.tx)&&/MIDAS/.test(tv.tx):/Gale March/.test(tv.tx)&&/BREACH/.test(tv.tx)),
+          S.tag+' the '+tab+' tab shows its own '+(tab==='utility'?55:54)+' upgrades',tv.tx.slice(0,160));
         await shot(pg,S.tag+' War Shrine - '+tab+' tab',{quality:90,scale:'device'}); }
       // pick an open upgrade and buy one level
       await pg.evaluate(()=>document.querySelector('[data-wstab="war"]').click()); await H.wait(400);
@@ -52,7 +53,9 @@ const OWN={w_bloodoath:1,w_stonehide:5,w_lifebloom:3,w_fleetfoot:2,w_warbrand:2,
       await pg.evaluate(()=>document.querySelector('[data-ws="w_conqueror"]').click()); await H.wait(300);
       const d3=await pg.evaluate(()=>{ const b=document.getElementById('wsBuy'); return {tx:document.querySelector('.wsDet').innerText, dis:!!b&&b.disabled}; });
       C.ok(/CONQUEROR/.test(d3.tx)&&/first/.test(d3.tx)&&d3.dis,S.tag+' a locked upgrade says what to raise first and cannot be bought',d3.tx);
-      await pg.evaluate(()=>document.querySelector('#wsMap .wlBackB').click()); await H.wait(300);
+      await pg.evaluate(()=>document.querySelector('#wsMap [data-wsclose]').click()); await H.wait(300);
+      C.ok(await pg.evaluate(()=>!document.querySelector('#wsMap .wsDet')&&!!document.querySelector('#wsMap .wsTree')),S.tag+' the pop-up closes with its x, the tree stays');
+      await pg.evaluate(()=>document.querySelector('#wsMap .wsBackB').click()); await H.wait(300);
       C.ok(await pg.evaluate(()=>!document.getElementById('wsMap')),S.tag+' Back closes the War Shrine');
       try{ await pg._ctx.close(); }catch(_){} pg=null; }
   } finally { if(pg) try{ await pg._ctx.close(); }catch(_){} await H.closeBrowser(); await s.stop(); }

@@ -52,7 +52,7 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
     const a0 = await led(aTk), b0 = await led(bTk), g0 = await led(gTk);
     let r = await post('/api/admin/compensation', SEND, aTok);
     const CID = r.body.comp && r.body.comp.id;
-    ck('admin sends gold + diamonds to every server (14 days)', r.status === 200 && !!CID && r.body.comp.rewards.gold === 1234 && r.body.comp.rewards.gems === 56 && r.body.comp.until - r.body.comp.t === 14 * 86400000 && r.body.eligibleHere >= 5, JSON.stringify(r.body).slice(0, 300));
+    ck('admin sends gold + diamonds to every server (never expires)', r.status === 200 && !!CID && r.body.comp.rewards.gold === 1234 && r.body.comp.rewards.gems === 56 && r.body.comp.until === 0 && r.body.eligibleHere >= 5, JSON.stringify(r.body).slice(0, 300));
     ck('a reward over its limit is capped, an empty one refused', (await post('/api/admin/compensation', { subj: 'x', rewards: {}, servers: 'all' }, aTok)).status === 400 && (await post('/api/admin/compensation', { subj: 'x', rewards: { gems: 1 }, servers: [] }, aTok)).status === 400);
     // an account made after the send does not qualify
     const late = (await post('/api/register', { name: 'cLate' + tag, pass: PW })).body; const lTk = late.token;

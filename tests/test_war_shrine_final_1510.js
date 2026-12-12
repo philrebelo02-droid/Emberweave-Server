@@ -9,10 +9,10 @@ const W=require(path.join(root,'server','war-shrine.js')), GB=require(path.join(
 let P=0; const ok=(c,n)=>{assert.ok(c,n);P++;console.log('  ok   '+n);};
 const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'), html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
 // 1. every upgrade works and says what it does
-ok(W.NODES.length===162&&W.NODES.every(n=>n.wired),'all 162 War Shrine upgrades use effects the game runs ('+W.NODES.filter(n=>n.wired).length+' wired)');
+ok(W.NODES.length===163&&W.NODES.every(n=>n.wired),'all 163 War Shrine upgrades use effects the game runs ('+W.NODES.filter(n=>n.wired).length+' wired)');
 { const miss=[]; for(const n of W.NODES) for(const [k] of n.fx) if(!W.FX_TEXT[k]) miss.push(n.name+':'+k);
   ok(miss.length===0,'every effect has player text'+(miss.length?' (missing '+miss.join(', ')+')':'')); }
-{ const t=W.TREE.nodes; ok(t.length===162&&t.every(n=>n.text&&n.cost>0&&Array.isArray(n.needs)),'the tree sent to the game carries each upgrade\'s text, cost and needs');
+{ const t=W.TREE.nodes; ok(t.length===163&&t.every(n=>n.text&&n.cost>0&&Array.isArray(n.needs)),'the tree sent to the game carries each upgrade\'s text, cost and needs');
   ok(W.fxText('credPct',10)==='+10% Diplomatic Credentials from guild mines'&&W.fxText('guardBuildPct',15)==='+15% build points from your Embassy guards','the two new effects read plainly');
   ok(!t.some(n=>/academy|research|monster/i.test(n.text)),'no upgrade promises Academy, research or monster effects (World Map only)'); }
 // 2. the replacement table (old -> new); names and places kept
@@ -42,5 +42,5 @@ ok(fs.existsSync(path.join(root,'assets','img','ui','enemies-tears-64.png')),'th
 // 5. players see what the Shrine paid them
 ok(/tears:march\.tears\|\|0,goldenHaul:!!march\.goldenHaul,harvestMoon:!!march\.harvestMoon/.test(srv),'a mine haul reply says the Tears, Golden Haul and Harvest Moon it paid');
 ok((html.match(/\+wsHaulExtras\(r\)\)/g)||[]).length===2,'both mine reports show the Shrine extras (Tears, credentials, double hauls)');
-ok(/\+tearsL\+recap\+atks/.test(html)&&/Tears of Blood for the War Shrine/.test(html),'a castle fight result shows the Tears of Blood it paid');
+ok(/\+tearsL\+(flameL\+)?recap\+atks/.test(html)&&/Tears of Blood for the War Shrine/.test(html),'a castle fight result shows the Tears of Blood it paid');
 console.log(P+' checks passed');

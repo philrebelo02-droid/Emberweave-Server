@@ -290,7 +290,11 @@ async function run() {
     const minedRetry=await request('POST','/api/world/mine/resolve',{
       marchId:mining.marchId,requestId:'mine-resolve-2'
     },admin.token);
-    assert.deepEqual(minedRetry,mined,'mine cannot pay or injure twice');
+    /* v1520 (march-slim): a late read of a settled march's report carries the CURRENT Witches Hut view (its time fields such as fullAt move) -
+       the report itself must be identical, and the heroes' wounds in that view must not have moved (no second injury) */
+    const noWitch=b=>Object.assign({},b,{witch:undefined}), wounds=b=>((b.witch&&b.witch.heroes)||[]).map(h=>[h.key,h.hp]);
+    assert.deepEqual(noWitch(minedRetry),noWitch(mined),'mine cannot pay or injure twice');
+    assert.deepEqual(wounds(minedRetry),wounds(mined),'mine retry shows the same wounds (no second injury)');
     // Keep a real-duration route check separate from the short fixture march above.
     // It verifies the server refuses early settlement without waiting hours for arrival.
     await stop();

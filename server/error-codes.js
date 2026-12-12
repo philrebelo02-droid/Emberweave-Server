@@ -586,6 +586,7 @@ const EXACT=[
   ["not_enough_credentials","Not enough Diplomatic Credentials yet."],
   ["shrine_no_such","No such Shrine upgrade."],
   ["shrine_max_rank","Already at max rank."],
+  ["flame_not_held","You do not hold that flame."],   // v1513 Shrine Flame send back
   ["not_enough_tears","Not enough Tears of Blood."],
   ["pick_a_contribution","Pick a contribution."],
   ["contributions_changed","These contributions changed - pick again."],
