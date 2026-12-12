@@ -15,9 +15,10 @@ function lineKeys(arr,owns){ const out=[], seen=new Set();
     if(!k||k.length>40||seen.has(k)||!owns(k)) continue;
     seen.add(k); out.push(k); if(out.length>=LINE_MAX) break; }
   return out; }
-/* 0 = online now (seen in the last 5 minutes, the roster's online dot), else whole hours since last seen (at least 1); null = never seen */
-function seenHours(lastSeen,now){ const t=+lastSeen||0; if(!t) return null; const d=Math.max(0,(+now||Date.now())-t);
-  return d<ONLINE_MS?0:Math.max(1,Math.floor(d/HOUR_MS)); }
+/* 0 = online now (connected - the roster's online dot). Phil 12 Dec: "players online it should just say now" - so only a connected player
+   is "Now"; anyone offline shows whole hours since last seen, at least 1 ("1 hour" for offline under an hour); null = never seen */
+function seenHours(lastSeen,now,online){ if(online) return 0; const t=+lastSeen||0; if(!t) return null; const d=Math.max(0,(+now||Date.now())-t);
+  return Math.max(1,Math.floor(d/HOUR_MS)); }
 /* hours -> the label's unit and count: now; 1-23 hours; 1-6 days; 1-4 weeks; then months (30 days). The page has the same function. */
 function seenBucket(h){ if(h==null||!(h>=0)) return null; h=Math.floor(h);
   if(h<=0) return {u:'now',n:0}; if(h<24) return {u:'h',n:h};

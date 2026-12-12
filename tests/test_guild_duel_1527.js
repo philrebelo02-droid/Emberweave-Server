@@ -3,9 +3,9 @@
 // can see his last 5 reports"). Server checks over HTTP on a temp DB (never a live one):
 //  1. same guild only: another guild and an ex-member are refused on every duel read and the fight; yourself is refused; no line = refused
 //  2. the duel line: only owned heroes, no repeats, at most 5, saved to disk (named save), empty = no line
-//  3. N duels change NOTHING for either player (whole account compared, minus lastSeen and the attacker's own duel reports); no mail, no
-//     defence report, no guild change
-//  4. reports: at most 5, newest first, only the player's own; another guild member / another guild never sees them
+//  3. N duels change NOTHING for either player but their duel records (+ the defender's red-dot count); no mail, no rewards, no cost, no guild change
+//  4. reports: at most 5 each, newest first, attacks and defences (the same fight in both records, each with its owner's result); only the
+//     player's own; another guild never sees them; the red dot: defender only, cleared by /seen (named save)
 //  5. the fight = the Arena's fight: the same squads /api/arena/start builds for the same lines, and the report's verdict = the game engine
 //     (server/sim-host.js auto) on that seed; a page result never overrides the server's verdict
 //  6. view only: the hero view carries only that hero; every hero write route called with another player's id/hero changes nothing of theirs
@@ -63,7 +63,8 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
 (async()=>{ try{
   // ---- 7a. the buckets, pure (Phil: "Now ... 1 hour ... 2 hours, 1 day, 1 week. You get the point.") ----
   const M=60000, b=ms=>GD.seenBucket(GD.seenHours(NOW-ms,NOW));
-  const cases=[[0,'now',0],[4*M,'now',0],[5*M,'h',1],[59*M,'h',1],[60*M,'h',1],[119*M,'h',1],[2*HOUR,'h',2],[23*HOUR+59*M,'h',23],[24*HOUR,'d',1],[47*HOUR,'d',1],[6*24*HOUR,'d',6],[7*24*HOUR-M,'d',6],[7*24*HOUR,'w',1],[13*24*HOUR,'w',1],[14*24*HOUR,'w',2],[29*24*HOUR,'w',4],[30*24*HOUR,'mo',1],[65*24*HOUR,'mo',2],[400*24*HOUR,'mo',13]];
+  ok(JSON.stringify(GD.seenBucket(GD.seenHours(NOW-3*HOUR,NOW,true)))===JSON.stringify({u:'now',n:0}),'online = exactly Now (whatever the last save time)');
+  const cases=[[0,'h',1],[4*M,'h',1],[5*M,'h',1],[59*M,'h',1],[60*M,'h',1],[119*M,'h',1],[2*HOUR,'h',2],[23*HOUR+59*M,'h',23],[24*HOUR,'d',1],[47*HOUR,'d',1],[6*24*HOUR,'d',6],[7*24*HOUR-M,'d',6],[7*24*HOUR,'w',1],[13*24*HOUR,'w',1],[14*24*HOUR,'w',2],[29*24*HOUR,'w',4],[30*24*HOUR,'mo',1],[65*24*HOUR,'mo',2],[400*24*HOUR,'mo',13]];
   for(const [ms,u,n] of cases){ const r=b(ms); ok(r&&r.u===u&&r.n===n,'last online '+Math.round(ms/M)+' min ago = '+(u==='now'?'now':n+' '+u),r); }
   ok(GD.seenHours(0,NOW)===null&&GD.seenBucket(null)===null,'never seen = no label');
   // the page's buckets = the server's (the function is read from the page)
@@ -73,7 +74,7 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
       ok(same,'page buckets = server buckets for 0 h .. 400 days',bad); } }
   // ---- 8b. every new text in all 16 languages ----
   { const CODES=['en','es','pt-BR','fr','de','it','nl','ru','tr','ja','ko','zh-Hans','zh-Hant','th','id','hi'];
-    const KEYS=['duel.tab','duel.members','duel.no_line','duel.your_line','duel.set_line','duel.edit_line','duel.fight','duel.attackers','duel.set_title','duel.result_vs','duel.no_rewards','duel.view_only','duel.no_members','duel.reports','duel.reports_title','duel.reports_sub','duel.reports_empty','err.duel_not_guildmate','err.duel_no_line','err.duel_self','err.duel_hero_not_in_line','err.duel_fight_gone','seen.now'];
+    const KEYS=['duel.tab','duel.members','duel.no_line','duel.your_line','duel.set_line','duel.edit_line','duel.fight','duel.attackers','duel.set_title','duel.result_vs','duel.no_rewards','duel.view_only','duel.no_members','duel.reports','duel.reports_title','duel.reports_sub','duel.reports_empty','duel.rep_atk','duel.rep_def','duel.no_glyphs','err.duel_not_guildmate','err.duel_no_line','err.duel_self','err.duel_hero_not_in_line','err.duel_fight_gone','seen.now'];
     for(const u of ['h','d','w','mo']) for(const c of ['one','few','many','other']) KEYS.push('seen.'+u+'_'+c);
     for(const c of CODES){ const d=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.json'),'utf8')); const miss=KEYS.filter(k=>!(typeof d[k]==='string'&&d[k].trim()));
       ok(!miss.length,c+': all '+KEYS.length+' Duel / last-online texts present',miss.slice(0,5));
@@ -122,15 +123,16 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   r=await call('A','/api/guild/duel/fight',{id:uidOf('D'),team:HEROES}); ok(r.status===403,'another guild cannot be dueled',r.status);
   r=await call('A','/api/guild/duel/fight',{id:uidOf('E'),team:HEROES}); ok(r.status===403,'a player with no guild cannot be dueled',r.status);
   // ---- 3. N duels: nothing changes for either side ----
-  await delay(400); const a0=strip(user('A'),['duelReports']), b0=strip(user('B')), g0=JSON.stringify(disk().guilds), rp0=JSON.stringify(disk().reports||[]);
+  await delay(400); const a0=strip(user('A'),['duelReports']), b0=strip(user('B'),['duelReports','duelUnseen']), g0=JSON.stringify(disk().guilds), rp0=JSON.stringify(disk().reports||[]);
   const fights=[]; for(let i=0;i<7;i++){ r=await call('A','/api/guild/duel/fight',{id:uidOf('B'),team:i%2?['vael','aureth','sylthaine']:HEROES});
     ok(r.status===200&&r.data.ok&&r.data.mySnaps.length===(i%2?3:5)&&r.data.foeSnaps.length===3&&Number.isInteger(r.data.seed),'duel '+(i+1)+' starts (server squads + seed)',r.data.error); fights.push(r.data); }
   await delay(1500);
-  const a1=strip(user('A'),['duelReports']), b1=strip(user('B'));
+  const a1=strip(user('A'),['duelReports']), b1=strip(user('B'),['duelReports','duelUnseen']);
   ok(JSON.stringify(a0)===JSON.stringify(a1),'7 duels changed nothing of the attacker (only their duel reports)',diffKeys(a0,a1));
-  ok(JSON.stringify(b0)===JSON.stringify(b1),'7 duels changed nothing of the defender (no report, no mail, nothing)',diffKeys(b0,b1));
+  ok(JSON.stringify(b0)===JSON.stringify(b1),'7 duels changed nothing of the defender but their duel record + red-dot count (no mail, no rewards, no cost)',diffKeys(b0,b1));
   ok(JSON.stringify(disk().guilds)===g0&&JSON.stringify(disk().reports||[])===rp0,'no guild change, no shared report');
-  ok(!('duelReports' in user('B')),'the defender has no duel reports');
+  ok(!('duelUnseen' in user('A'))||!user('A').duelUnseen,'the attacker gets no red dot for their own duels',user('A').duelUnseen);
+  ok(await waitDisk(()=>(user('B').duelReports||[]).length===5&&user('B').duelUnseen===5),'the defender record has the duels, capped at 5, red-dot count on disk (named save)',[(user('B').duelReports||[]).length,user('B').duelUnseen]);
   // ---- 4. reports: 5, newest first, own only ----
   r=await call('A','/api/guild/duel/reports'); const R=r.data.reports||[];
   ok(r.status===200&&R.length===5&&r.data.max===5,'the last 5 duels are kept (7 fought)',R.length);
@@ -138,9 +140,19 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   ok(R.every(x=>x.oppId===uidOf('B')&&x.oppName==='DuelB'&&Array.isArray(x.mineSnap)&&Array.isArray(x.foe)&&Number.isInteger(x.seed)),'each report: opponent, both lines, seed (what the replay viewer needs)');
   ok(JSON.stringify(R).length<60000,'5 reports stay small',JSON.stringify(R).length);
   ok(await waitDisk(()=>(user('A').duelReports||[]).length===5),'the reports are on disk (named save)');
-  r=await call('B','/api/guild/duel/reports'); ok(r.status===200&&r.data.reports.length===0,'the defender sees no report of the duels');
+  r=await call('B','/api/guild/duel/reports'); const RB=(r.data&&r.data.reports)||[];
+  ok(r.status===200&&RB.length===5&&RB.every(x=>x.side==='def'&&x.oppId===uidOf('A')&&x.oppName==='DuelA'),'the defender sees the duels in their record ("DuelA dueled you")',RB.map(x=>x.side+':'+x.oppName));
+  ok(JSON.stringify(RB.map(x=>x.fid))===JSON.stringify(R.map(x=>x.id)),'the defender record = the same fights, newest first');
+  ok(RB.every((x,i)=>x.seed===R[i].seed&&JSON.stringify(x.mineSnap)===JSON.stringify(R[i].mineSnap)&&JSON.stringify(x.foe)===JSON.stringify(R[i].foe)),'each defender record replays the very same fight (same squads + seed)');
+  ok(R.every(x=>x.side==='atk'),'the attacker records are marked as their attacks');
+  ok(r.data.unseen===5,'the defender has the red dot (5 new)',r.data.unseen);
+  { const gm=await call('B','/api/guild/mine'), la=await call('B','/api/guild/duel/list'), ga=await call('A','/api/guild/mine');
+    ok(gm.data.guild&&gm.data.guild.duelUnseen===5&&la.data.unseen===5,'the red dot rides on the guild and on the Duel list',[gm.data.guild&&gm.data.guild.duelUnseen,la.data.unseen]);
+    ok(ga.data.guild&&ga.data.guild.duelUnseen===0,'the attacker has no red dot'); }
+  ok(!JSON.stringify(user('B').mail||[]).includes('DuelA')&&!(user('B').mailbox||[]).length,'no mail to the defender');
   r=await call('D','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.length===0,'another guild cannot read them (reports are always your own)');
-  r=await call('B','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.length===0,'a guild mate cannot read them either');
+  r=await call('B','/api/guild/duel/reports?id='+uidOf('A')); ok(r.status===200&&r.data.reports.every(x=>x.side==='def'),'a guild mate cannot read them either (always your own record)');
+  r=await call('C','/api/guild/duel/reports'); ok(r.status===200&&r.data.reports.length===0&&r.data.unseen===0,'a member who was not dueled has an empty record and no dot');
   // ---- 5. the verdict = the game's engine on that fight; the page never overrides it ----
   const host=require(path.join(root,'server/sim-host.js')).load(path.join(root,'emberweave-heroes.html'));
   const served=await waitDisk(()=>(user('A').duelReports||[]).every(x=>x.by==='server'&&typeof x.won==='boolean'),60000);
@@ -148,6 +160,20 @@ async function waitDisk(fn,ms){ for(const t0=Date.now();Date.now()-t0<(ms||8000)
   for(const x of user('A').duelReports){ const w=!!host.auto(x.mineSnap,x.foe,x.seed>>>0).won; ok(w===x.won,'report '+x.id.slice(0,6)+': verdict = engine replay of the fight ('+(w?'win':'loss')+')'); }
   { const x=user('A').duelReports[0]; r=await call('A','/api/guild/duel/result',{fightId:x.id,won:!x.won}); await delay(300);
     ok(r.status===200&&r.data.won===x.won&&user('A').duelReports[0].won===x.won,'a page result never overrides the server verdict'); }
+  ok(await waitDisk(()=>(user('B').duelReports||[]).every((x,i)=>x.by==='server'&&x.won===!user('A').duelReports[i].won),20000),'each defender record carries the result of the defender (the other side of the same verdict)',(user('B').duelReports||[]).map(x=>x.by+':'+x.won));
+  { const x=user('B').duelReports[0]; r=await call('B','/api/guild/duel/result',{fightId:x.id,won:!x.won}); await delay(200); ok(r.status===200&&user('B').duelReports[0].won===x.won,'the defender cannot post a result for a duel they did not fight'); }
+  // ---- 4b. opening Reports clears the red dot; both directions in one record ----
+  r=await call('B','/api/guild/duel/seen',{}); ok(r.status===200&&r.data.unseen===0,'opening Reports clears the dot');
+  ok(await waitDisk(()=>user('B').duelUnseen===0),'cleared on disk (named save)');
+  r=await call('B','/api/guild/duel/list'); ok(r.data.unseen===0,'no dot after Reports was opened');
+  r=await call('B','/api/guild/duel/fight',{id:uidOf('A'),team:['vael','aureth','sylthaine']}); ok(r.status===200&&r.data.ok,'the defender duels back',r.data.error); const back=r.data;
+  r=await call('A','/api/guild/duel/reports'); const RA2=r.data.reports||[];
+  ok(RA2.length===5&&RA2[0].side==='def'&&RA2[0].oppName==='DuelB'&&RA2[0].fid===back.fightId&&RA2.slice(1).every(x=>x.side==='atk'),'A record: newest first "DuelB dueled you", then their own duels, still 5',RA2.map(x=>x.side+':'+x.oppName));
+  ok(r.data.unseen===1,'A now has the red dot (1 new)',r.data.unseen);
+  r=await call('B','/api/guild/duel/reports'); ok(r.data.reports.length===5&&r.data.reports[0].side==='atk'&&r.data.reports[0].id===back.fightId&&r.data.unseen===0,'B record: their attack first, no dot for their own duel',r.data.reports.map(x=>x.side));
+  r=await call('D','/api/guild/duel/reports'); ok(r.data.reports.length===0,'another guild never sees these duels');
+  ok(await waitDisk(()=>{ const a=(user('A').duelReports||[])[0], b=(user('B').duelReports||[])[0]; return a&&b&&a.by==='server'&&b.by==='server'&&a.won===!b.won; },30000),'the duel back gets its verdict on both records');
+  await call('A','/api/guild/duel/seen',{});
   r=await call('A','/api/guild/duel/result',{fightId:'nope',won:true}); ok(r.status===400,'an unknown fight is refused');
   // the same lines in the Arena = the same squads
   { const ar=await call('A','/api/arena/start',{oppId:uidOf('B'),team:HEROES,requestId:'gduel-arena-1'});

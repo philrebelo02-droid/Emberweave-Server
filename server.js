@@ -9124,10 +9124,13 @@ function duelSnaps(host,me,myKeys,opp,foeKeys){
 /* v1527: a duel report's result is the server engine's replay of the fixed fight (host.auto, the Arena verdict) - fought on a battle worker,
    never on the game thread. Until it lands (or with no workers) the report carries the result the player's page watched (same engine, same
    seed). The verdict changes only the report (named save of that player). */
-function duelVerdictLater(uidv,rid,a,f,seed){ try{ const args=[a,f,seed>>>0], k=_simKey('auto',args);
+function duelDefRec(du,fid){ return (du&&Array.isArray(du.duelReports))?du.duelReports.find(x=>x&&x.side==='def'&&x.fid===fid)||null:null; }
+function duelVerdictLater(uidv,rid,a,f,seed,defId){ try{ const args=[a,f,seed>>>0], k=_simKey('auto',args);
   simPrefetch([{m:'auto',args,k}]).then(()=>{ if(!_SIM_MEMO.has(k)) return; const host=simHost(); if(!host) return; let r=null; try{ r=host.auto(a,f,seed>>>0); }catch(e){ return; }
     const u=DB.users[uidv], rep=u&&Array.isArray(u.duelReports)?u.duelReports.find(x=>x&&x.id===rid):null; if(!rep) return;
-    const w=!!(r&&r.won); rep.by='server'; if(rep.won!==w){ rep.won=w; writeDB([uidv],SAVE_NAMED?[]:undefined); } }).catch(()=>{}); }catch(e){} }
+    const w=!!(r&&r.won), ids=[]; rep.by='server'; if(rep.won!==w){ rep.won=w; ids.push(uidv); }
+    const du=defId&&DB.users[defId], dr=duelDefRec(du,rid); if(dr){ dr.by='server'; if(dr.won!==!w){ dr.won=!w; ids.push(defId); } }
+    if(ids.length) writeDB(ids,SAVE_NAMED?[]:undefined); }).catch(()=>{}); }catch(e){} }
 function arenaPendView(me,pd){ return { ok:true, fightId:pd.id, oppId:pd.oppId, seed:pd.seed>>>0, mySnaps:pd.mySnaps, foeSnaps:pd.foeSnaps, engine:pd.engine||null,
   expiresAt:pd.exp, arena:arenaAttView(ensureLedger(me)) }; }
 /* The defender's watchable report is written by the ATTACKER's client: accept it only when every hero in it belongs to the real squads
@@ -14592,13 +14595,13 @@ async function api(req,res,url){
         try{ lines=(u&&!u.isNpc)?buildRegisteredLines(u,{countOnly:true}):0; }catch(e){}   /* v1517: count only, no pricing */
         /* v1372: the member's guild rank, and whether THIS viewer may remove them (the server's answer, never the client's) */
         const gr=id===g.leader?null:guildRankOf(g,id);
-        return {id,name:nameOf(id),rank:rankOf(id),online:isOnline(id),seenH:GUILD_DUEL.seenHours(u&&u.lastSeen,Date.now()),leader:id===g.leader,power,lines,   /* v1527: last online, whole hours (0 = now) */
+        return {id,name:nameOf(id),rank:rankOf(id),online:isOnline(id),seenH:GUILD_DUEL.seenHours(u&&u.lastSeen,Date.now(),isOnline(id)),leader:id===g.leader,power,lines,   /* v1527: last online, whole hours (0 = now) */
          
           rankId:gr?gr.id:'leader', rankName:gr?gr.name:'Leader', rankPos:guildRankPos(g,id), kickable:guildCanKick(g,me.id,id)}; })
         .sort((a,b)=>(b.leader?1:0)-(a.leader?1:0) || a.rankPos-b.rankPos || (b.online?1:0)-(a.online?1:0) || a.rank-b.rank);
       const youLeader = g.leader===me.id;
       const myPerms = guildPermsOf(g,me.id);
-      return { id:g.id, name:g.name, banner:g.banner||null,   /* v769 */
+      return { id:g.id, name:g.name, banner:g.banner||null, duelUnseen:(me&&Math.min(GUILD_DUEL.REPORTS_MAX,me.duelUnseen|0))||0,   /* v769; v1527: new duels against your line (the red dot) */
         levelReadyAt: guildLvReadyAt(g),   /* v1508: the level 8/9 wait (120 / 180 days) */
         level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g),   /* v1513: at level 10 the guild points bar is N / the most expensive next research level's cost (min 12,600) */
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
@@ -14792,9 +14795,9 @@ async function api(req,res,url){
     /* v1527 GUILD DUEL reads. Duel reports are the asking player's own (token), guild or not; the rest need the same guild as the member. */
     if(p==='/api/guild/duel/list'||p==='/api/guild/duel/line'||p==='/api/guild/duel/hero'||p==='/api/guild/duel/reports'){
       if(rateLimited(req,'gduelRead:'+me.id,Math.round(90*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
-      if(p==='/api/guild/duel/reports') return send(res,200,{ok:true, max:GUILD_DUEL.REPORTS_MAX, reports:(Array.isArray(me.duelReports)?me.duelReports:[]).slice(0,GUILD_DUEL.REPORTS_MAX)});
+      if(p==='/api/guild/duel/reports') return send(res,200,{ok:true, max:GUILD_DUEL.REPORTS_MAX, unseen:Math.min(GUILD_DUEL.REPORTS_MAX,me.duelUnseen|0), reports:(Array.isArray(me.duelReports)?me.duelReports:[]).slice(0,GUILD_DUEL.REPORTS_MAX)});
       const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
-      if(p==='/api/guild/duel/list') return send(res,200,{ok:true, ...duelListView(g)});
+      if(p==='/api/guild/duel/list') return send(res,200,{ok:true, unseen:Math.min(GUILD_DUEL.REPORTS_MAX,me.duelUnseen|0), ...duelListView(g)});
       const tid=String(url.searchParams.get('id')||'').slice(0,64), t=tid===me.id?{u:me}:duelMate(g,tid); if(t.error) return send(res,t.status||400,{error:t.error});
       if(p==='/api/guild/duel/line') return send(res,200,{ok:true, member:duelLineView(t.u)});
       const key=String(url.searchParams.get('hero')||'').slice(0,40);
@@ -14825,18 +14828,31 @@ async function api(req,res,url){
       let sn=null; try{ sn=duelSnaps(host,me,myKeys,t.u,foeKeys); }catch(e){ console.error('guild duel: the squads could not be built:',e&&e.message); sn=null; }
       if(!sn) return send(res,400,{ok:false,error:'The battle could not be resolved.'});
       const seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0, now=Date.now();
-      const rep={id:uid(), t:now, oppId:t.u.id, oppName:String(t.u.name||'').slice(0,24), seed, mineSnap:sn.mySnaps, foe:sn.foeSnaps, won:null, engine:host.buildVersion||null};
-      const old=Array.isArray(me.duelReports)?me.duelReports:[];
+      /* Phil 12 Dec: "The players don't need to be notified but it will appear in their record in duel tab." + "The red dot can show on their
+         record". The SAME fight (attacker's squad = mineSnap, the line = foe, one seed) is kept in both players' last 5; each record's `won` is
+         its owner's result. The defender gets no mail / popup - only the red dot (duelUnseen) until they open their Reports. */
+      const rep={id:uid(), t:now, side:'atk', oppId:t.u.id, oppName:String(t.u.name||'').slice(0,24), seed, mineSnap:sn.mySnaps, foe:sn.foeSnaps, won:null, engine:host.buildVersion||null};
+      const drep={id:uid(), fid:rep.id, t:now, side:'def', oppId:me.id, oppName:String(me.name||'').slice(0,24), seed, mineSnap:sn.mySnaps, foe:sn.foeSnaps, won:null, engine:rep.engine};
+      const old=Array.isArray(me.duelReports)?me.duelReports:[], dold=Array.isArray(t.u.duelReports)?t.u.duelReports:[], dun=t.u.duelUnseen;
       me.duelReports=[rep].concat(old.filter(x=>x&&typeof x==='object')).slice(0,GUILD_DUEL.REPORTS_MAX);
-      if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false){ me.duelReports=old; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); }
-      duelVerdictLater(me.id,rep.id,sn.mySnaps,sn.foeSnaps,seed);
+      t.u.duelReports=[drep].concat(dold.filter(x=>x&&typeof x==='object')).slice(0,GUILD_DUEL.REPORTS_MAX);
+      t.u.duelUnseen=Math.min(GUILD_DUEL.REPORTS_MAX,(t.u.duelUnseen|0)+1);
+      if(writeDBNow([me.id,t.u.id],SAVE_NAMED?[]:undefined)===false){ me.duelReports=old; t.u.duelReports=dold; t.u.duelUnseen=dun; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); }
+      duelVerdictLater(me.id,rep.id,sn.mySnaps,sn.foeSnaps,seed,t.u.id);
       return send(res,200,{ok:true, fightId:rep.id, seed, mySnaps:sn.mySnaps, foeSnaps:sn.foeSnaps, engine:rep.engine, opp:{id:t.u.id,name:t.u.name}}); }
     /* the page's watched result fills a report the server's replay has not reached yet; it never overrides the server's verdict */
+    if(p==='/api/guild/duel/seen'){   /* opening Reports clears the red dot */
+      if(rateLimited(req,'gduelSet:'+me.id,Math.round(60*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+      if(me.duelUnseen){ const was=me.duelUnseen; me.duelUnseen=0; if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false){ me.duelUnseen=was; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); } }
+      return send(res,200,{ok:true, unseen:0}); }
     if(p==='/api/guild/duel/result'){
       if(rateLimited(req,'gduelSet:'+me.id,Math.round(60*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
       const rep=(Array.isArray(me.duelReports)?me.duelReports:[]).find(x=>x&&x.id===String(b.fightId||''));
       if(!rep) return send(res,400,{ok:false,error:'That duel is gone.'});
-      if(rep.won==null){ rep.won=!!b.won; rep.by='page'; if(writeDBNow([me.id],SAVE_NAMED?[]:undefined)===false){ rep.won=null; delete rep.by; return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); } }
+      if(rep.side==='def') return send(res,200,{ok:true, won:rep.won});   /* only the one who fought posts what the page watched */
+      if(rep.won==null){ const du=DB.users[rep.oppId], dr=duelDefRec(du,rep.id), dset=!!(dr&&dr.won==null);
+        rep.won=!!b.won; rep.by='page'; if(dset){ dr.won=!rep.won; dr.by='page'; }
+        if(writeDBNow(dset?[me.id,du.id]:[me.id],SAVE_NAMED?[]:undefined)===false){ rep.won=null; delete rep.by; if(dset){ dr.won=null; delete dr.by; } return send(res,503,{ok:false,storageFailed:true,error:'Save failed - try again.'}); } }
       return send(res,200,{ok:true, won:!!rep.won}); }
 
     if(p==='/api/guild/create'){ if(ledPlayerLevel(ensureLedger(me))<13) return send(res,400,{error:'The Guild Hall opens at level 13.'});   /* v1087 (scan 8 #1): the client's building lock was the only gate */

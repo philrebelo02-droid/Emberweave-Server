@@ -11,7 +11,8 @@
    - Set duel line: the squad screen (no battle button), a pick is saved on the server;
    - Duel: pick attackers, the fight runs and ends with the friendly result (no rewards); Reports lists it.
    Shots (SHOT64 lines): tabs, roster, list, line popped out, view-only hero, your line, line builder, fight result, reports, German. */
-const fs=require('fs');
+const fs=require('fs'), crypto=require('crypto');
+const ASH_TOK='screens-1527-ashwyn-token';
 const H=require('./helpers/screens-lockdown.js');
 const TEST='screen_guild_duel_1527.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
@@ -38,16 +39,25 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
     MATES.forEach(([nm,line,seen],i)=>{ const id='screens-1527-m'+i, u=JSON.parse(JSON.stringify(me)); Object.assign(u,{id,name:nm,created:NOW-5000,guildId:GID,lastSeen:seen});
       if(line) u.duelLine=line; else delete u.duelLine;
       if(i===0) u.gear={revision:1,fragments:{},subs:{},seq:4,active:{},items:{w1:{d:'H61E01',temper:3,prog:0,dustSpent:0,bound:true,createdAt:NOW},w2:{d:'E12',temper:1,prog:0,dustSpent:0,bound:true,createdAt:NOW},w3:{d:'E18',temper:0,prog:0,dustSpent:0,bound:true,createdAt:NOW}},equipped:{aureth:{Weapon:'w1',Helm:'w2',Boots:'w3'}}}; db.users[id]=u; db.byName[nm.toLowerCase()]=id; mem.push(id); });
-    me.guildId=GID; me.duelLine=['vael','aureth','sylthaine'];
+    me.guildId=GID; me.duelLine=['vael','aureth','sylthaine']; db.tokens=db.tokens||{}; db.tokens[crypto.createHash('sha256').update(ASH_TOK).digest('hex')]={id:'screens-1527-m0',iat:NOW,exp:NOW+30*86400000};
     db.guilds={[GID]:{id:GID,name:'Emberguard',tag:'EMB',leader:H.UID,members:mem,level:5,xp:0,created:NOW-86400000,banner:{shape:1,emblem:2,color:3},
       ranks:[{id:'officer',name:'Officer',perms:[]},{id:'member',name:'Member',perms:[]}],memberRank:{[mem[1]]:'officer'},log:[]}};
     fs.writeFileSync(file,JSON.stringify(db)); }
   const s=await H.server(file); let pg=null;
+  const ash=async(p,body)=>{ const r=await fetch(s.base+p,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-token':ASH_TOK},body:body?JSON.stringify(body):undefined}); let j=null; try{ j=await r.json(); }catch(_){} return {status:r.status,body:j||{}}; };
+  const until=async(fn,ms)=>{ for(const t0=Date.now();Date.now()-t0<ms;){ try{ if(fn()) return true; }catch(_){} await H.wait(200); } return false; };
   try{
     for(const [k,lang] of [['phone','en'],['full','en'],['phone','de']]){ const S=H.SIZES[k], tag=S.tag+(lang!=='en'?' '+lang:''), nm=k+(lang!=='en'?'-'+lang:'');
       pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,lang,dpr:k==='phone'?2:1}); await H.prep(pg);
+      /* ---- Ashwyn duels your line (server): no notice, only the red dot on the Duel tab + Reports ---- */
+      { const ad=await ash('/api/guild/duel/fight',{id:H.UID,team:['vael','aureth','sylthaine']});
+        C.ok(ad.status===200&&ad.body.ok,tag+': a guild mate duels your line',ad.body.error); }
       /* ---- roster (chat tab): last online right of the member type ---- */
       await openGuild(pg,S,'chat');
+      C.ok(await pg.evaluate(()=>!!document.querySelector('#guildBody .gTab[data-gt="duel"] > .gdlDot')),tag+': the red dot shows on the Duel tab (someone dueled your line)');
+      { const on=await pg.evaluate(()=>[...document.querySelectorAll('#gRoster .gmem')].map(r=>({on:!!r.querySelector('.dot.on'),seen:SL.txt(r.querySelector('.gSeen')),green:!!r.querySelector('.gSeenNow')})));
+        const NOWT=await pg.evaluate(()=>t('seen.now'));
+        C.ok(on.every(r=>r.on?(r.seen===NOWT&&r.green):(r.seen!==NOWT&&!r.green)),tag+': online = exactly "'+NOWT+'" (green), offline never says it',on); }
       const ro=await pg.evaluate(()=>[...document.querySelectorAll('#gRoster .gmem')].map(r=>{ const sp=r.querySelector('.gSeen'), rr=SL.R(r), sr=sp&&SL.R(sp), rk=r.querySelector('.gr-rk')||r.children[2];
         return {name:SL.txt(r.querySelector('.mn')),seen:sp?SL.txt(sp):null,inRow:!!sr&&sr.x>=rr.x-1&&sr.r<=rr.r+1,right:!!sr&&!!rk&&sr.r>=SL.R(r.querySelector('.mn')).r&&sr.y>=SL.R(rk).y-1,nameW:(()=>{ const n=r.querySelector('.mn'); return n.scrollWidth<=n.clientWidth+1; })(),whole:!!sp&&sp.scrollWidth<=sp.clientWidth+1&&(!r.parentElement||sr.r<=SL.R(r.parentElement).r+1)}; }));
       C.ok(ro.length===5&&ro.every(r=>r.seen&&r.inRow&&r.right&&r.whole),tag+': every roster row shows last online with the member type, right of the name, whole, inside the row',ro);
@@ -73,6 +83,9 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
       C.ok(li.length&&li[0].n==='Ashwyn'&&!li[0].none&&/\d/.test(li[0].p),tag+': a member\'s duel-line power next to the name (strongest first)',li[0]);
       C.ok(li.some(x=>x.n==='Cindrel'&&x.none),tag+': a member without a line shows "no duel line yet"',li.find(x=>x.n==='Cindrel'));
       C.ok(li.every(x=>x.fit),tag+': every row fits its words');
+      C.ok(await pg.evaluate(()=>!document.querySelector('#gTabBody .gSeen')),tag+': the Duel list shows no last online (that is on the roster)');
+      { const dd=await pg.evaluate(()=>({tab:!!document.querySelector('#guildBody .gTab[data-gt="duel"] > .gdlDot'),rep:!!document.querySelector('#gdlRep > .gdlDot')}));
+        C.ok(dd.tab&&dd.rep,tag+': the red dot shows on the Duel tab and on Reports',dd); }
       const art=await H.imgsUnder(pg,'#gTabBody'); C.ok(art.n>0&&!art.bad.length,tag+': every icon loads',art);
       await shot(pg,nm+'-duel-list');
       // pop out a line
@@ -171,10 +184,40 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         await pg.evaluate(()=>{ const b=document.getElementById('resultBtn'); if(b) b.click(); }); await pg.waitForFunction(()=>state==='guild'&&guildTab==='duel',null,{timeout:20000}).catch(()=>{}); await H.wait(1500);
         C.ok(await pg.evaluate(()=>state==='guild'&&guildTab==='duel'),tag+': Continue goes back to the Duel tab');
         /* ---- reports ---- */
+        { const u=await pg.evaluate(async()=>{ const d=await api('/api/guild/duel/list'); return {unseen:d&&d.unseen,dot:!!document.querySelector('#gdlRep > .gdlDot')}; });
+          C.ok(u.unseen===1&&u.dot,tag+': your own duel adds no red dot (still just the one from Ashwyn)',u);
+          const au=await ash('/api/guild/duel/list'); C.ok(au.body.unseen===0,tag+': the attacker gets no red dot for their duel',au.body.unseen); }
         await H.wait(1500); await press(pg,S,'#gdlRep'); await pg.waitForFunction(()=>document.querySelector('#arRecPop.on .arcRow'),null,{timeout:15000}).catch(()=>{}); await H.wait(800);
         const rp=await pg.evaluate(()=>{ const rows=[...document.querySelectorAll('#arRecPop .arcRow')]; return {n:rows.length,title:SL.txt('#arRecPop .arcTitle'),txt:rows[0]?SL.txt(rows[0]):'',watch:!!document.querySelector('#arRecPop [data-drep]'),teams:rows[0]?rows[0].querySelectorAll('.arcHero').length:0}; });
-        C.ok(rp.n===Math.min(5,rep0+1)&&/Brightmoor/.test(rp.txt)&&rp.watch&&rp.teams>=3,tag+': Reports lists the duel with both lines and Watch',rp);
-        await shot(pg,nm+'-duel-reports');
+        C.ok(rp.n===Math.min(5,rep0+1)&&/You dueled Brightmoor/.test(rp.txt)&&rp.watch&&rp.teams>=3,tag+': Reports lists your duel ("You dueled Brightmoor") with both lines and Watch',rp);
+        const dr=await pg.evaluate(()=>{ const rows=[...document.querySelectorAll('#arRecPop .arcRow')]; const i=rows.findIndex(r=>/Ashwyn dueled you/.test(SL.txt(r)));
+          return {i,watch:i>=0&&!!rows[i].querySelector('[data-drep]'),dotRep:!!document.querySelector('#gdlRep > .gdlDot'),dotTab:!!document.querySelector('#guildBody .gTab[data-gt="duel"] > .gdlDot')}; });
+        C.ok(dr.i>0&&dr.watch,tag+': the duel against your line is in your record too ("Ashwyn dueled you", with Watch)',dr);
+        C.ok(!dr.dotRep&&!dr.dotTab,tag+': opening Reports clears the red dot',dr);
+        await shot(pg,nm+'-duel-reports-defender');
+        C.ok(await until(()=>s.disk().duelUnseen===0,8000),tag+': cleared on the server (saved)',s.disk().duelUnseen);
+        /* Watch the duel against your line: the same fight, your result */
+        { const def=(s.disk().duelReports||[]).find(x=>x.side==='def');
+          await pg.evaluate(i=>{ const b=document.querySelectorAll('#arRecPop .arcRow')[i].querySelector('[data-drep]'); b.click(); },dr.i);
+          await pg.waitForFunction(()=>state==='battle'&&CUR&&CUR.mode==='replay',null,{timeout:30000}).catch(()=>{});
+          const wb=await pg.evaluate(()=>({state,def:!!(CUR&&CUR.duelDef),opp:CUR&&CUR.oppName}));
+          C.ok(wb.state==='battle'&&wb.def&&wb.opp==='Ashwyn',tag+': Watch plays the duel against your line',wb);
+          await H.wait(2000); await pg.evaluate(()=>{ const b=document.getElementById('skipBtn'); if(b) b.click(); });
+          await pg.waitForFunction(()=>state==='result',null,{timeout:90000}).catch(()=>{}); await H.wait(1500);
+          await pg.evaluate(()=>{ const g=document.querySelector('#ddPop .ddGo'); if(g) g.click(); }); await H.wait(800);
+          const wr=await pg.evaluate(()=>({reward:SL.txt('#resultReward'),win:document.getElementById('resultTitle').classList.contains('win')}));
+          C.ok(/Ashwyn dueled you/.test(wr.reward)&&(def&&typeof def.won==='boolean'?wr.win===def.won:true),tag+': the replay ends with your result as the defender',{wr,won:def&&def.won});
+          await shot(pg,nm+'-duel-defender-watch');
+          await pg.evaluate(()=>{ const b=document.getElementById('resultBtn'); if(b) b.click(); }); await pg.waitForFunction(()=>state==='guild',null,{timeout:20000}).catch(()=>{}); await H.wait(1500); }
+        await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); renderGuild(); }); await H.wait(600);
+        C.ok(await pg.evaluate(()=>!document.querySelector('#guildBody .gdlDot')),tag+': no red dot after Reports was opened');
+        /* the attacker's own Reports (Ashwyn's record, drawn by the real Reports panel) */
+        { const ar=await ash('/api/guild/duel/reports'); const L=ar.body.reports||[];
+          C.ok(L.length>0&&L[0].side==='atk'&&L[0].oppId===H.UID,tag+': the attacker record starts with their duel on you',L.map(x=>x.side+':'+x.oppName));
+          await pg.evaluate(l=>duelReportsPaint(l,false,5),L); await H.wait(900);
+          C.ok(await pg.evaluate(()=>/You dueled/.test(SL.txt('#arRecPop .arcRow'))),tag+': the attacker sees "You dueled ..."');
+          await shot(pg,nm+'-duel-reports-attacker-ashwyn');
+          await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); }); }
         await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); });
         const disk2=s.disk(); C.ok(Array.isArray(disk2.duelReports)&&disk2.duelReports.length===Math.min(5,rep0+1)&&typeof disk2.duelReports[0].won==='boolean',tag+': the report is saved with its result',disk2.duelReports&&disk2.duelReports.map(x=>x.won));
       }
