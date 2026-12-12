@@ -24862,7 +24862,7 @@ function gbIdx(v){ const i=(v|0)%20; return i<0?0:i; }
    (server/guild-banner-move.js - the server clamps the same way when a guild saves). A picture banner has no charge, so no offset. */
 function gbOffset(b){ if(!b||b.img||(!b.ox&&!b.oy)) return {ox:0,oy:0};
   const M=(typeof GUILD_BANNER_MOVE!=='undefined')&&GUILD_BANNER_MOVE; if(M) return M.clamp(gbIdx(b.shape),gbIdx(b.emblem),b.ox,b.oy);
-  const e=v=>Math.max(-24,Math.min(24,Math.round((+v||0)/2)*2)); return {ox:e(b.ox),oy:e(b.oy)}; }
+  const e=v=>Math.max(-24,Math.min(24,(v=+v||0,(v<0?-1:1)*Math.round(Math.abs(v)/2)*2))); return {ox:e(b.ox),oy:e(b.oy)}; }
 function gbPlace(s,e,k){ const o=((s*20+e)*2+k)*8, r=[]; for(let j=0;j<4;j++) r.push(parseInt(GB_PLACE.substr(o+j*2,2),16)/2.56); return r; }
 function gbPiece(p){ let pr=_gbPieces.get(p); if(pr) return pr;
   pr=new Promise((res,rej)=>{ const im=new Image(); im.decoding='async'; im.onload=()=>res(im); im.onerror=()=>rej(new Error('banner piece '+p)); im.src=GB_ART+p; });

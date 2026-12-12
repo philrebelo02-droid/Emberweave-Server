@@ -42,7 +42,7 @@ const FIELD=[[11,90.2],[11,79.8],[11,74],[11,85.5],[10.2,83.5],[11,82.8],[11,88]
     if(!M.fits(sh,em,c.ox,c.oy)) bad.push(['nofit',sh,em,ox,oy,c]);
     const c2=M.clamp(sh,em,c.ox,c.oy); if(c2.ox!==c.ox||c2.oy!==c.oy) bad.push(['notidem',sh,em,c,c2]);
     if(Math.abs(c.ox)>24||Math.abs(c.oy)>24||c.ox%2||c.oy%2) bad.push(['range',c]);
-    if(Math.sign(c.oy)&&Math.sign(c.oy)!==Math.sign(Math.round(oy/2)*2)) bad.push(['flip',sh,em,oy,c]); }
+    if(Math.sign(c.oy)&&Math.sign(c.oy)!==Math.sign(oy)) bad.push(['flip',sh,em,oy,c]); }
   ok(bad.length===0,'move module: 6000 random moves clamp onto the cloth, even steps, +-24, idempotent, never flipped to the other side',bad.slice(0,4));
   ok(JSON.stringify(M.clamp(3,8,undefined,null))==='{"ox":0,"oy":0}'&&JSON.stringify(M.clamp(11,0,0,-4))==='{"ox":0,"oy":-4}','move module: no move = centre; a fitting move is kept');
 

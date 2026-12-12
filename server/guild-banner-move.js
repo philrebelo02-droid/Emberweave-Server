@@ -11,7 +11,7 @@ function row(sh,em){ sh=sh|0; em=em|0; if(sh<0||sh>19||em<0||em>19) return null;
 function maxX(sh,em,oy){ var r=row(sh,em); if(!r) return -1; oy=oy|0; if(oy%2||oy<-MAX||oy>MAX) return -1; var c=r.charAt((oy+MAX)/2); return c==='-'?-1:parseInt(c,13)*2; }
 function fits(sh,em,ox,oy){ var m=maxX(sh,em,oy); return m>=0&&(ox|0)===ox&&!(ox%2)&&Math.abs(ox)<=m; }
 /* the nearest offset that fits: even, within the box, oy pulled toward the centre until its row fits, then ox to that row */
-function clamp(sh,em,ox,oy){ var ev=function(v){ v=Math.round((+v||0)/2)*2; return v>MAX?MAX:v<-MAX?-MAX:v; }; ox=ev(ox); oy=ev(oy);
+function clamp(sh,em,ox,oy){ var ev=function(v){ v=(v=+v||0,(v<0?-1:1)*Math.round(Math.abs(v)/2)*2); return v>MAX?MAX:v<-MAX?-MAX:v; }; ox=ev(ox); oy=ev(oy);
   while(oy!==0&&maxX(sh,em,oy)<0) oy+=oy>0?-2:2;
   var m=Math.max(0,maxX(sh,em,oy)); if(ox>m) ox=m; if(ox<-m) ox=-m; return {ox:ox||0,oy:oy||0}; }
 return Object.freeze({MAX:MAX,STEP:2,row:row,maxX:maxX,fits:fits,clamp:clamp});});
