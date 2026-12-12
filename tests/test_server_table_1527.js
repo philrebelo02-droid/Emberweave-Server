@@ -44,7 +44,7 @@ function partA() {
   const cols = open.match(/svrCols"><span>'\+t\('([a-z_.]+)'\)\+'<\/span><span>'\+t\('([a-z_.]+)'\)\+'<\/span><span>'\+t\('([a-z_.]+)'\)\+'<\/span><span>'\+t\('([a-z_.]+)'\)/);
   ok(cols && cols.slice(1).join() === 'svr.servers,svr.col_character,svr.col_population,svr.col_status', 'Phil\'s order: Server | Name | Pop | Status (' + (cols && cols.slice(1).join()) + ')');
   ok(open.includes("SVR_LIST.map(s=>'<button class=\"svrRow\"") && !open.includes('SVR_LIST.filter('), 'all five servers are rows (not only the open one + this device\'s)');
-  ok(!/\.online\b|\.held\b|\.accounts\b/.test(open) && open.includes('SVR_LOADS.includes(row.load)'), 'the page shows the band the server sends - it never reads a count (Phil: "they dont need to see how many are online")');
+  ok(!/(?<!svr)\.(online|held|accounts)\b/.test(open) && open.includes('SVR_LOADS.includes(row.load)'), 'the page shows the band the server sends - it never reads a count (Phil: "they dont need to see how many are online")');
   const row = extractFn(page, 'svrRowIn');
   ok(row.indexOf('svrCName') < row.indexOf('svrCChar') && row.indexOf('svrCChar') < row.indexOf('svrCLoad') && row.indexOf('svrCLoad') < row.indexOf('svrCState'), 'each row\'s cells are in the same order as the titles');
 }
