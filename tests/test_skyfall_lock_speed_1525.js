@@ -126,12 +126,13 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
       step(mode + ': marches done'); R.landed = landed; R.journalPerMarch = Math.round((s2.store.bytes.journal - j0) / Math.max(1, landed)); R.marchReplyMax = replyMax; R.marchStall = marchStall.max;
       R.deep = s2.store.deep || null; R.view = s2.speed && s2.speed.skyfall;
       R.pieceMissed = s2.store.pieceMissed | 0; R.replies = s2.speed && s2.speed.replies;
-      const before = (await F.req('GET', '/api/guild-war/match', null, real[0].token)).match;
+      const getMatch = async (tag) => { for (let i = 0; i < 20; i++) { const r = await F.req('GET', '/api/guild-war/match', null, real[0].token);
+          if (r && r.match) return r.match; console.log('  .. ' + mode + ' ' + tag + ', /match answered ' + JSON.stringify(r).slice(0, 300)); await sleep(3000); } return null; };
+      const before = await getMatch('before restart');
       await sleep(800); await F.stop(); await F.start(dev.profile.id);
-      let after = null; for (let i = 0; i < 20 && !after; i++) { const r = await F.req('GET', '/api/guild-war/match', null, real[0].token); after = r.match;
-        if (!after) { console.log('  .. ' + mode + ' after restart, /match answered ' + JSON.stringify(r).slice(0, 300)); await sleep(3000); } }
+      const after = await getMatch('after restart');
       R.reloadSame = JSON.stringify(before) === JSON.stringify(after);
-      if (!R.reloadSame) { const a = JSON.stringify(before), b = JSON.stringify(after); let i = 0; while (i < a.length && a[i] === b[i]) i++; console.log('  .. ' + mode + ' RELOAD DIFF at ' + i + ': ' + a.slice(Math.max(0, i - 120), i + 80) + ' || ' + b.slice(Math.max(0, i - 120), i + 80)); }
+      if (!R.reloadSame && before && after) { const a = JSON.stringify(before), b = JSON.stringify(after); let i = 0; while (i < a.length && a[i] === b[i]) i++; console.log('  .. ' + mode + ' RELOAD DIFF at ' + i + ': ' + a.slice(Math.max(0, i - 120), i + 80) + ' || ' + b.slice(Math.max(0, i - 120), i + 80)); }
       R.layout = JSON.parse(fs.readFileSync(F.db, 'utf8')).layout;
       await F.stop();
       console.log('MEASURED ' + mode + ': ' + JSON.stringify({ mondayStallMs: R.monday, lockStallMs: R.lock, marchesLanded: R.landed, journalBytesPerMarch: R.journalPerMarch,
