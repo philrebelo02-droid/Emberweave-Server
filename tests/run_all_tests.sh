@@ -544,6 +544,10 @@ note "test_one_server_open_1490.js (Phil 4 Dec: 1 server open, the next opens at
 node tests/test_one_server_open_1490.js || FAILED=1
 note "test_front_fill_1526.js (v1526d FULL MEANS FULL: a server is full the moment online + placed-not-yet-signed-up reaches the cap - a simulated 30/s launch rush stops Server 1 at the cap, Server 2 and 3 open in turn, nobody refused; a real Server 1 opens Server 2 at once; FRONT_FAST_OPEN=0 control overfills)"
 node tests/test_front_fill_1526.js || FAILED=1
+note "test_signup_rate_1526.js (v1526e HASH_WIDE: 30 sign-ups at once then 40/s (or 80% of this machine) - every sign-up under 1 s, the server answers throughout, the hash unchanged; HASH_WIDE=0 control)"
+node tests/test_signup_rate_1526.js || FAILED=1
+note "test_camp_resolve_wait_1526.js (v1526e CAMP_RESOLVE_WAIT_MS: 100 first campaign fights on one battle worker - every resolve under 1 s, paid the same, checks finish later, none lost; CAMP_RESOLVE_FAST=0 control waits 1.2 s)"
+node tests/test_camp_resolve_wait_1526.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"

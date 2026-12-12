@@ -13,7 +13,16 @@
    =========================================================================== */
 /* v1184 SIGN-UP GATE (Phil 16 Oct 2026): password hashing runs on libuv's thread pool (async crypto.pbkdf2), so the pool is sized here,
    before anything uses it. A UV_THREADPOOL_SIZE in the service environment wins. */
-if(!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE='8';
+/* v1526e SIGN-UPS UNDER 1 S (launch drill 12 Dec, Phil: "No delays more than 1 second"): 30 sign-ups arriving together finished at
+   ~1.05 s - queued for the password hash (pbkdf2 210k, unchanged) behind HASH_CONCURRENCY slots = half the cores, 2-4 (2 on the
+   4-core drill copy, 4 on live Server 1's 8 cores: ~34/s). HASH_WIDE (default on): the slots are the cores less one for the game
+   thread (2-8: 3 on 4 cores, 7 on 8 = ~60/s at 117 ms a hash), and the thread pool keeps 4 threads past them, so the game's own
+   file reads and compression never queue behind a hash (saves do their file work on the store io worker, not this pool).
+   HASH_WIDE=0 = v1491 (half the cores, 2-4; pool 8). HASH_CONCURRENCY / UV_THREADPOOL_SIZE in the environment still win. */
+const _CORES0=(()=>{ const os=require('os'); return (typeof os.availableParallelism==='function')?os.availableParallelism():os.cpus().length; })();
+const HASH_WIDE=process.env.HASH_WIDE!=='0';
+const _HASH_DEF=HASH_WIDE?Math.max(2,Math.min(8,_CORES0-1)):Math.max(2,Math.min(4,_CORES0>>1));
+if(!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE=HASH_WIDE?String(Math.max(8,(parseInt(process.env.HASH_CONCURRENCY||'0',10)||_HASH_DEF)+4)):'8';
 const http = require('http');
 const zlib = require('zlib');   // v252 (audit P2): text responses are compressed — the 1.7MB client ships ~10x smaller
 const fs   = require('fs');
@@ -665,8 +674,8 @@ const PBKDF2_ITERS=210000;
    23% errors). Every password and code hash now runs on libuv's thread pool (async crypto.pbkdf2 - the same salt, iterations, length
    and digest, so every stored hash still verifies), at most HASH_CONCURRENCY at once (env; default half the cores, 2-4) so a burst
    never takes every core from the game and its battle helper. Callers await it and re-read what they change after the await. */
-const HASH_CONCURRENCY=Math.max(1, parseInt(process.env.HASH_CONCURRENCY||'0',10) || Math.max(2, Math.min(4, (()=>{ const os=require('os'); return (typeof os.availableParallelism==='function')?os.availableParallelism():os.cpus().length; })()>>1)));
-const HASH_STATS={ n:0, failed:0, running:0, queued:0, maxQueued:0, maxWaitMs:0, lastMs:0, maxMs:0, concurrency:HASH_CONCURRENCY };
+const HASH_CONCURRENCY=Math.max(1, parseInt(process.env.HASH_CONCURRENCY||'0',10) || _HASH_DEF);   // v1526e: see HASH_WIDE at the top
+const HASH_STATS={ n:0, failed:0, running:0, queued:0, maxQueued:0, maxWaitMs:0, lastMs:0, maxMs:0, concurrency:HASH_CONCURRENCY, wide:HASH_WIDE, cores:_CORES0, pool:+process.env.UV_THREADPOOL_SIZE||4 };
 const _hashQ=[];
 /* v1491 SIGN-IN HASHES ON THE HELPERS (Phil 4 Dec 2026: "Increase the amount of players we can do if possible ... Less lag for players
    also"). The S1 copy run of 4 Dec topped out at ~34 password sign-ins / new accounts a second (HASH_CONCURRENCY 4 x ~117 ms per
@@ -5265,6 +5274,13 @@ async function simPrefetch(list,maxWaitMs,runOpts){
    dropped, a mismatch is recorded as an incident + review flag, and a check the overloaded queue had to shed is marked
    'skipped' with its recording kept for review. With battle workers on, a campaign replay never runs on the main thread. */
 const SIM_RESOLVE_WAIT_MS=Math.max(0,+(process.env.SIM_RESOLVE_WAIT_MS||1200));
+/* v1526e (launch drill 12 Dec: 18 first campaign fights answered at up to 1.25 s - each waited the whole 1.2 s for its replay on the
+   battle helpers; Phil: "No delays more than 1 second"). A campaign resolve waits at most CAMP_RESOLVE_WAIT_MS (300) for its replay,
+   then answers from the player's own result exactly as it already did after 1.2 s; the replay already running is attached to the
+   check that finishes later (campCheck - nothing is fought twice, nothing is skipped that was not before). The pay never depended on
+   the replay. CAMP_RESOLVE_FAST=0 = v1526d (the 1.2 s SIM_RESOLVE_WAIT_MS). The arena keeps SIM_RESOLVE_WAIT_MS: a verdict it does
+   not get from a worker is fought on this thread. */
+const CAMP_RESOLVE_WAIT_MS=process.env.CAMP_RESOLVE_FAST==='0'?SIM_RESOLVE_WAIT_MS:Math.max(0,+(process.env.CAMP_RESOLVE_WAIT_MS||Math.min(300,SIM_RESOLVE_WAIT_MS)));
 function simAsyncVerify(){ const pool=simPool(); return !!(pool&&pool.stats.ready); }
 /* v1391 OTHER-BUILD FIGHTS (release safety: v1391 changed where skills land, so a fight played on the old engine does not
    reproduce on the new one - that is an update, not cheating). A replay mismatch files nothing (no battle incident, no cheat
@@ -12815,7 +12831,7 @@ async function api(req,res,url){
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     { const _ak='c:'+me.id+':'+String(b.attemptId||'');   /* v1083 (scan 5 #7): K parallel resolves started K worker replays; v1085: the second one waits for the first (no 409 - the client read it as a loss) */
       if(_simInflight.has(_ak)){ try{ await _simInflight.get(_ak); }catch(e){} }
-      else { const _pr=simPrefetch(_campaignSimCandidates(me,b),SIM_RESOLVE_WAIT_MS,{check:true,mode:'campaign'}); _simInflight.set(_ak,_pr); try{ await _pr; } finally{ _simInflight.delete(_ak); } } }   // v1036: the replay runs on a battle worker first; the route uses its result (v1124: waits at most SIM_RESOLVE_WAIT_MS)
+      else { const _pr=simPrefetch(_campaignSimCandidates(me,b),CAMP_RESOLVE_WAIT_MS,{check:true,mode:'campaign'}); _simInflight.set(_ak,_pr); try{ await _pr; } finally{ _simInflight.delete(_ak); } } }   // v1036: the replay runs on a battle worker first; the route uses its result (v1124: waits at most SIM_RESOLVE_WAIT_MS)
     const out=idem(me.id+':cresolve:'+reqId,()=>{
       const led=ensureLedger(me);
       const aid=String(b.attemptId||'');
