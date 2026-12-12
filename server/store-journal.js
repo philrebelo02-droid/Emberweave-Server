@@ -117,6 +117,8 @@ function createEngine(o) {
      another thread (server/store-ckpt.js - the same applyUnits / applyPiece, the same file bytes) while this thread keeps answering saves;
      the commit (manifest) stays here. Without it (DB_CKPT_OFFLOAD=0, sync mode, tools) every step runs here as before. */
   let offload = null; const CKPT_TEST_MS = Math.max(0, +process.env.DB_CKPT_TEST_MS || 0);
+  /* v1526g tests only: DB_STORE_SYNC_TEST_MS = every journal commit (its fsync) takes this long - a slow / shared disk, as the drill copies' SATA SSD (one fsync 0.9-1.6 s) */
+  const SYNC_TEST_MS = Math.max(0, +process.env.DB_STORE_SYNC_TEST_MS || 0), slowDisk = () => { if (SYNC_TEST_MS) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SYNC_TEST_MS); };
   /* v1524 (test3h-v1522, 11 Dec: the save log grew to ~527 MB and the io worker's memory with it - a checkpoint handed its ~500 shards to
      the checkpoint thread ONE at a time, and the next was handed over only when the io worker next stepped (after its save group and that
      group's fsync), so the thread sat idle between shards and a checkpoint's wall time ran far past its ~15 s of work; meanwhile the
@@ -237,7 +239,7 @@ function createEngine(o) {
     if (DETACH) json = flatten(json);
     const own = (s, a) => s === null || !DETACH ? s : json.slice(a, a + s.length);
     const line = frame(json), LM = stats.lineMs, _tw = performance.now(); LM.build += _tw - _tb;
-    try { fs.appendFileSync(P(st.cur), line); const _ts = performance.now(); LM.write += _ts - _tw; if (o.sync) { if (st.defer) st.unsynced = true; else { SAFE.fsyncFile(P(st.cur)); LM.sync += performance.now() - _ts; } } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any is answered)
+    try { fs.appendFileSync(P(st.cur), line); if (SYNC_TEST_MS) { if (st.defer) st.slowPending = true; else slowDisk(); } const _ts = performance.now(); LM.write += _ts - _tw; if (o.sync) { if (st.defer) st.unsynced = true; else { SAFE.fsyncFile(P(st.cur)); LM.sync += performance.now() - _ts; } } }   // v1183: the line is the commit - on the disk before the save is answered (v1490: a group of lines - one fsync, syncNow - before any is answered)
     catch (e) { st.broken = true; throw e; }   // a torn line may be on disk: nothing is appended after it - the next save is full
     st.curBytes += line.length; stats.appends++; stats.appendBytes += line.length; stats.journalBytes = st.curBytes; if (st.curBytes > stats.journalPeakBytes) stats.journalPeakBytes = st.curBytes;
     units.forEach(([id, s0, whole], n) => { const s = own(s0, at[n]), l = st.pend.u.get(id); if (!l || s === null || whole) st.pend.u.set(id, [s]); else l.push(s); });
@@ -458,7 +460,7 @@ function createEngine(o) {
      save paid its own - eight saves in the queue waited eight fsyncs, 2-2.5 s). The io worker appends the lines of every save already
      waiting (defer), then ONE fsync of the journal makes them all durable, and only then are any of them answered. */
   function deferSync(on) { st.defer = !!on; }
-  function syncNow() { if (!st.unsynced) return; const _ts = performance.now(); try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; stats.lineMs.sync += performance.now() - _ts; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
+  function syncNow() { if (st.slowPending) { st.slowPending = false; slowDisk(); } if (!st.unsynced) return; const _ts = performance.now(); try { SAFE.fsyncFile(P(st.cur)); st.unsynced = false; stats.lineMs.sync += performance.now() - _ts; } catch (e) { st.broken = true; st.unsynced = false; throw e; } }
   return { memInfo, init, record, full, step, due, unlinkSome, settle, stats, deferSync, syncNow, scanPart, scanCommit, scanAbort, fullStart, fullPart, seedStep, get seeding() { return !!((seedTodo && seedTodo.length) || seedTexts.size) && !st.scan && !st.fp; }, get scanOpen() { return !!st.scan; },
     get gen() { return st.gen; }, get busy() { return !!st.ckpt || due(); }, get waiting() { const c = st.ckpt; return !!(c && c.running && (c.running >= CKPT_AHEAD || !(c.todo.length || c.ptodo.length))); }, setOffload(fn) { offload = typeof fn === 'function' ? fn : null; }, get lazyCount() { return st.lazy.length; }, state: () => cur() };
 }

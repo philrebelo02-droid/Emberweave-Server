@@ -556,6 +556,10 @@ note "test_routes_scoped_1526.js (v1526f: pool/wish, signin/claim, skill/upgrade
 node tests/test_routes_scoped_1526.js || FAILED=1
 note "test_signup_after_1526.js (v1526f: a placed sign-up stays counted while it waits in the hash line, taken back once its account exists - FRONT_SIGNUP_AFTER=0 control; a taken name is refused before the hash - REG_NAME_FIRST=0 control)"
 node tests/test_signup_after_1526.js || FAILED=1
+note "test_camp_start_early_1526.js (v1526g: on a slow disk a campaign start answers at once, the resolve still waits for its save, nothing acked is lost after a hard kill - CAMP_START_EARLY=0 control)"
+node tests/test_camp_start_early_1526.js || FAILED=1
+note "test_acct_sync_named_1526.js (v1526g: Server 2's account status sync names its players - no whole-world save, on disk after a hard kill - ACCT_SYNC_NAMED=0 control; LONG TURNS names a blocked main-thread turn - LONG_TURN_TRACE=0 control)"
+node tests/test_acct_sync_named_1526.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"
