@@ -116,7 +116,7 @@ function partMem() {
 function partPrune() {
   console.log('(b3) receipts expire a little at a time (receiptPrune: at most RECEIPT_PRUNE_MAX a call, every 5 s; queued as written, only the queue fronts are read)');
   const a = src.indexOf('const RECEIPT_KEEP_MS='), b = src.indexOf('function _receiptOwner', a);
-  const touched = new Set(), ctx = vm.createContext({ DB: { idem: {} }, Date, Set, String, Math, Object, _touchOwner: k => touched.add(String(k).split(':')[0]) });
+  const touched = new Set(), ctx = vm.createContext({ DB: { idem: {} }, Date, Set, String, Math, Object, _touchOwner: k => touched.add(String(k).split(':')[0]), process: { env: { RECEIPT_SLICE: '0' } } });   // v1526i: these are the v1490 steps (RECEIPT_SLICE=0); the sliced seed: test_receipt_slice_1526.js
   vm.runInContext(src.slice(a, src.indexOf(';', a) + 1) + String.fromCharCode(10) + src.slice(src.indexOf('/* v1490 RECEIPTS EXPIRE', a), b), ctx);
   const now = 10 * 3600000, max = vm.runInContext('RECEIPT_PRUNE_MAX', ctx);
   for (let i = 0; i < 5000; i++) ctx.DB.idem['o' + (i % 900) + ':cresolve:' + i] = { t: now - 40 * 60000 };   // fights past their 30 min

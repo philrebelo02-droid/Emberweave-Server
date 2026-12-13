@@ -2963,11 +2963,11 @@ function _memStats0(){ const m=process.memoryUsage(), now=Date.now();
 const RECEIPT_PRUNE_MAX=2000;
 const _rq={f:{k:[],t:[],h:0},o:{k:[],t:[],h:0}};
 function _rqOf(k){ return RECEIPT_FIGHT_KINDS.has(receiptKind(k))?_rq.f:_rq.o; }
-function _rqPush(k,t){ const q=_rqOf(k); q.k.push(k); q.t.push(t); }
+function _rqPush(k,t){ if(RECEIPT_SLICE){ _rqsPush(k,t); return; } const q=_rqOf(k); q.k.push(k); q.t.push(t); }
 function _rqSeed(){ for(const q of [_rq.f,_rq.o]){ q.k=[]; q.t=[]; q.h=0; }
   const all=[]; for(const k in DB.idem){ const r=DB.idem[k]; all.push([k,+(r&&r.t)||0]); }
   all.sort((x,y)=>x[1]-y[1]); for(const [k,t] of all) _rqPush(k,t); receiptPrune.tbl=DB.idem; }
-function receiptPrune(now){ const t0=Date.now(); try{ return _receiptPrune(now); } finally{ (typeof _turnNote==='function')&&_turnNote('receiptPrune',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
+function receiptPrune(now){ const t0=Date.now(); try{ return RECEIPT_SLICE?_receiptPruneS(now):_receiptPrune(now); } finally{ (typeof _turnNote==='function')&&_turnNote('receiptPrune',Date.now()-t0); } }   // v1526g: timed (LONG TURNS)
 function _receiptPrune(now){ if(!DB.idem) return 0; if(now-(receiptPrune.at||0)<5000) return 0; receiptPrune.at=now; let n=0;
   const drop=k=>{ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); };
   if(!receiptPrune.tbl||now-(receiptPrune.fullAt||0)>=3600000){ receiptPrune.fullAt=now; _rqSeed(); }
@@ -2978,6 +2978,41 @@ function _receiptPrune(now){ if(!DB.idem) return 0; if(now-(receiptPrune.at||0)<
       q.h++; const r=DB.idem[k]; if(!r) continue;
       if(now-(+r.t||0)>keep) drop(k); }   // else: rewritten later - its newer entry is further back
     if(q.h>65536){ q.k=q.k.slice(q.h); q.t=q.t.slice(q.h); q.h=0; } }
+  return n; }
+/* v1526i RECEIPT_SLICE (S2 drill 12 Dec: a 995 ms stop ~29.7 min after S2 opened - when its first campaign receipts reached their 30 min
+   keep; coordinator: slice any whole-table receipt pass). The drop loop was already capped (RECEIPT_PRUNE_MAX a call, every 5 s), but two
+   parts were not: (1) the seed - the first prune after boot and the hourly safety net walked EVERY receipt (for...in) and sorted them all
+   in one turn (~100k at 2,000 players); (2) the queue walk skipped stale entries (receipt gone or rewritten) without counting them. Now the
+   seed takes one Object.keys snapshot and sorts RECEIPT_SEED_CHUNK receipts a call into ordered segments (each queue is a list of ordered
+   segments; a prune reads every segment's front), while the old queues keep pruning and new receipts go to both; and a call stops after
+   RECEIPT_PRUNE_STEPS queue entries, stale ones included. Same receipts, same keeps - an expired receipt may go a few calls later. RECEIPT_SLICE=0 = v1490. */
+var RECEIPT_SLICE=!(typeof process!=='undefined'&&process.env&&process.env.RECEIPT_SLICE==='0');   // var: a receipt written before this line runs takes the v1490 queue (the seed catches it)
+var RECEIPT_SEED_CHUNK=8000, RECEIPT_PRUNE_STEPS=4*RECEIPT_PRUNE_MAX;
+var RECEIPT_SLICE_STATS={seeds:0,seedCalls:0,lastSeedKeys:0,stepCapped:0};
+function _rqSeg(){ return {k:[],t:[],h:0}; }
+var _rqS={f:[_rqSeg()],o:[_rqSeg()]}, _rqSd=null;
+function _rqsKind(k){ return RECEIPT_FIGHT_KINDS.has(receiptKind(k))?'f':'o'; }
+function _rqsPush(k,t){ const w=_rqsKind(k), a=_rqS[w], q=a[a.length-1]; q.k.push(k); q.t.push(t); if(_rqSd){ const l=_rqSd.live[w]; l.k.push(k); l.t.push(t); } }
+function _rqsLeft(){ let n=0; for(const w of ['f','o']) for(const q of _rqS[w]) n+=q.k.length-q.h; return n; }
+function _rqsSeedStart(now){ receiptPrune.fullAt=now; receiptPrune.tbl=DB.idem; RECEIPT_SLICE_STATS.seeds++;
+  _rqSd={keys:Object.keys(DB.idem),i:0,f:[],o:[],live:{f:_rqSeg(),o:_rqSeg()}}; RECEIPT_SLICE_STATS.lastSeedKeys=_rqSd.keys.length; }
+function _rqsSeedStep(){ const S=_rqSd, end=Math.min(S.keys.length,S.i+RECEIPT_SEED_CHUNK), part={f:[],o:[]}; RECEIPT_SLICE_STATS.seedCalls++;
+  for(;S.i<end;S.i++){ const k=S.keys[S.i], r=DB.idem[k]; if(r) part[_rqsKind(k)].push([k,+r.t||0]); }
+  for(const w of ['f','o']) if(part[w].length){ part[w].sort((x,y)=>x[1]-y[1]); const q=_rqSeg(); for(const [k,t] of part[w]){ q.k.push(k); q.t.push(t); } S[w].push(q); }
+  if(S.i>=S.keys.length){ _rqS.f=S.f.concat([S.live.f]); _rqS.o=S.o.concat([S.live.o]); _rqSd=null; } }
+function _receiptPruneS(now){ if(!DB.idem) return 0; if(now-(receiptPrune.at||0)<5000) return 0; receiptPrune.at=now; let n=0, steps=0;
+  const drop=k=>{ delete DB.idem[k]; n++; if(typeof _touchOwner==='function') _touchOwner(k); };
+  if(!_rqSd&&(!receiptPrune.tbl||now-(receiptPrune.fullAt||0)>=3600000||_rqsLeft()<5000)) _rqsSeedStart(now);   // boot, the hourly safety net, or a small table
+  if(_rqSd) _rqsSeedStep();
+  for(const w of ['f','o']){ const segs=_rqS[w];
+    for(const q of segs){
+      while(q.h<q.k.length&&n<RECEIPT_PRUNE_MAX&&steps<RECEIPT_PRUNE_STEPS){ steps++; const k=q.k[q.h], qt=q.t[q.h], keep=receiptKeepMs(k);
+        if(now-qt<=keep) break;
+        q.h++; const r=DB.idem[k]; if(!r) continue;
+        if(now-(+r.t||0)>keep) drop(k); }
+      if(q.h>65536){ q.k=q.k.slice(q.h); q.t=q.t.slice(q.h); q.h=0; } }
+    _rqS[w]=segs.filter((q,i)=>i===segs.length-1||q.h<q.k.length); }
+  if(steps>=RECEIPT_PRUNE_STEPS) RECEIPT_SLICE_STATS.stepCapped++;
   return n; }
 function receiptKind(key){ const k=String(key), i=k.indexOf(':'); if(i<0) return ''; const j=k.indexOf(':',i+1); return j<0?k.slice(i+1):k.slice(i+1,j); }
 function receiptKeepMs(key){ return RECEIPT_FIGHT_KINDS.has(receiptKind(key))?RECEIPT_FIGHT_KEEP_MS:RECEIPT_KEEP_MS; }
@@ -5374,6 +5409,7 @@ const CAMP_RESOLVE_WAIT_MS=process.env.CAMP_RESOLVE_FAST==='0'?SIM_RESOLVE_WAIT_
    after it. A failed save rewrites the world in full (nothing of the start is undone). CAMP_START_EARLY=0 = v1526f (the start waits). */
 const CAMP_START_EARLY=process.env.CAMP_START_EARLY!=='0', CAMP_START_STATS={ early:0 };
 GROUP_SAVE_STATS.campStart=CAMP_START_STATS;
+GROUP_SAVE_STATS.receiptSlice=RECEIPT_SLICE_STATS;   // v1526i: RECEIPT_SLICE seeds / seed calls / step-capped prunes
 function simAsyncVerify(){ const pool=simPool(); return !!(pool&&pool.stats.ready); }
 /* v1391 OTHER-BUILD FIGHTS (release safety: v1391 changed where skills land, so a fight played on the old engine does not
    reproduce on the new one - that is an update, not cheating). A replay mismatch files nothing (no battle incident, no cheat
