@@ -106,7 +106,7 @@ const H1=3600000;
   // E) a moved building sends its guards home
   { r=await placeNear(O,'technology',-2,-3); ok(r.data.ok&&r.data.sentHome===1,'moving the Technology sends its 1 guard team home',r.data); }
   v=await view(M); ok(v.buildings.find(b=>b.kind==='technology').used===0,'the Technology has no guards after the move');
-  { const mk=await req('/api/world/marches',M); const row=(mk.data.marches||[]).find(x=>x.id===techMarch); ok(row&&(row.resolved||row.recall||row.dir==='home'||row.homeAt>Date.now()),'the team walks home',row); }
+  { const mk=await req('/api/world/marches',M); const row=(mk.data.marches||[]).find(x=>x.id===techMarch); ok(row?(row.resolved||row.recall||row.dir==='home'||row.homeAt>Date.now()):(mk.data.ok===true&&!mk.data.locked),'the team walks home'+(row?'':' (already home: the list drops a march only once it is resolved and home - a stationed one always shows, see world-march-state.js)'),row||mk.data); }   // v1526: on a busy suite host the short walk home ended before this read (row gone) - full suite 1212-185753
   // E) a kicked member / a member who leaves: their guards go home
   r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(0,2),requestId:'x1'}); ok(r.data.ok,'a member guards the Embassy',r.data);
   r=await req('/api/world/embassy/garrison',X,{heroIds:KEYS.slice(2,4),kind:'storehouse',requestId:'x2'}); ok(r.data.ok!==true&&r.data.code==='one-building','but not the Storehouse too (one building at a time)',r.data);
