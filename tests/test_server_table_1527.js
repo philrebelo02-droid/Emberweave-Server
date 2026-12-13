@@ -77,7 +77,7 @@ async function partB() {
 function startSrv(port, dbDir, extra) {
   const env = { ...process.env, ALLOW_NEW_GUESTS: '1', DATABASE_URL: '', PORT: String(port), DB_FILE: path.join(dbDir, 'db.json'), SIM_WORKERS: '0', NODE_ENV: '',
     REG_PER_MIN: '200', REG_ACCOUNTS_PER_IP: '200', FRONT_CAP: '1', FRONT_POLL_MS: '200', FRONT_COUNT_MS: '250', FRONT_HOLD_MS: '1000',
-    FRONT_STALE_MS: '1500', SVR_CHARS_MS: '400', ACCOUNT_LINK_SECRET: 'test-link-secret-1527', ...extra };
+    FRONT_STALE_MS: '1500', SVR_CHARS_MS: '400', FRONT_FAST_OPEN: '0', ACCOUNT_LINK_SECRET: 'test-link-secret-1527', ...extra };
   delete env.CLOCK_FILE; for (const k of Object.keys(extra)) if (extra[k] === null) delete env[k];
   const child = spawn(process.execPath, ['server.js'], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   child.stderr.on('data', d => { if (process.env.ST_DEBUG) process.stderr.write('[' + port + '] ' + d); });

@@ -95,7 +95,8 @@ const FIELD=[[11,90.2],[11,79.8],[11,74],[11,85.5],[10.2,83.5],[11,82.8],[11,88]
   const c0=ban(); ok(r.status===200&&M.fits(0,8,c0.ox|0,c0.oy|0)&&(c0.ox|0)>0&&(c0.oy|0)<0,'a move past the cloth is clamped to the nearest spot that keeps the whole emblem on it',c0);
   r=await call('/api/guild/banner',{banner:{shape:0,emblem:8,color:2,ox:0,oy:0}},L.token); await delay(300);
   ok(r.status===200&&!('ox' in ban())&&!('oy' in ban()),'Centre (0,0) clears the move',ban());
-  await call('/api/guild/banner',{banner:{shape:5,emblem:6,color:4,ox:2,oy:2}},L.token); await delay(300);
+  await call('/api/guild/banner',{banner:{shape:5,emblem:6,color:4,ox:2,oy:2}},L.token);
+  for(const t0=Date.now();Date.now()-t0<5000;await delay(100)){ const b=ban(); if(b&&b.shape===5&&b.emblem===6&&b.ox===2&&b.oy===2) break; }   /* v1527 merge: the save reaches the disk on its own time on the v1526 save path - take 'keep' only once it has */
   const keep=JSON.stringify(ban());
   for(const [ox,oy,why] of [['abc',0,'text'],[101,0,'past the box'],[0,-250,'past the box'],[{},0,'an object'],[[2],0,'a list'],[true,0,'true']]){
     r=await call('/api/guild/banner',{banner:{shape:5,emblem:6,color:4,ox,oy}},L.token); await delay(150);
