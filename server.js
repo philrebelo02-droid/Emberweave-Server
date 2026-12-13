@@ -510,7 +510,7 @@ if(LONG_TURN&&(_LTP==='1'||_LTP==='rolling')){ try{
       ses.post('Profiler.stop',(err,r)=>{ running=false; ending=false; PROF.windows++;
         if(hit) keep(err,r,now,0); else { PROF.dropped++; quietUntil=Date.now()+GAP; } }); };
     _ltProfWant=lag=>{ if(lag<MIN) return; const now=Date.now();
-      if(running){ if(!ending&&now-lag>=startAt){ const t=setTimeout(()=>finish(true),1000); if(t.unref) t.unref(); } return; }   // this stop fell inside the window: keep it (+1 s of tail)
+      if(running){ if(!ending&&now-lag>=startAt+1000){ const t=setTimeout(()=>finish(true),1000); if(t.unref) t.unref(); } return; }   // this stop fell inside the window: keep it (+1 s of tail); not one in the window's first second (starting the profiler can itself be that stop)
       if(PROF.saved>=MAX||now<quietUntil||(PROF.last&&now-PROF.last.at<GAP)) return;
       running=true; startAt=now; PROF.armed++; ses.post('Profiler.start'); endT=setTimeout(()=>finish(false),WINDOW); if(endT.unref) endT.unref(); }; }
   }catch(e){ console.error('long turns: no cpu profile ('+e.message+')'); } }
