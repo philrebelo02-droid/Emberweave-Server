@@ -59,6 +59,14 @@ function create(gameFile, opts = {}) {
       avgMs: h.n && h.n.done ? Math.round(h.n.ms / h.n.done) : null, otherCpu: h.cpu, theirInFlight: h.theirInFlight, mode: h.mode, role: h.role })); }
   function readFile() { if (!opts.helpersFile) return; try { setHelpers([...(opts.helpers || []), ...JSON.parse(fs.readFileSync(opts.helpersFile, 'utf8'))]); } catch (e) { setHelpers(opts.helpers || []); } }
   const stressQueue = opts.stressQueue || size, helperTimeoutMs = opts.helperTimeoutMs || 4000, checkEvery = opts.checkEvery || 25;
+  /* v1527 SIM_BACKOFF_WAKE (drill v1526j: under load ~17-20 checks/s, but once the fights stopped the backlog drained at ~2/s - S2's 43.5k
+     would take ~7 h). A helper that answers 503 (its slots full - with two servers draining, each sees only its own battles there) is
+     skipped for 750 ms, and nothing woke the backlog dispatcher when that ended: under load new fights call it all the time, when quiet
+     only its 2 s fallback timer did. Now the end of a backoff wakes it (onFree), and with no live battle in the last 2 s the backoff is
+     SIM_IDLE_BACKOFF_MS (100 ms) - a 503 then costs a round trip, not 750 ms of an idle helper. Live battles keep the 750 ms and their
+     reserve. SIM_BACKOFF_WAKE=0 = v1124 (750 ms, no wake). */
+  const BACKOFF_WAKE = opts.backoffWake !== undefined ? !!opts.backoffWake : process.env.SIM_BACKOFF_WAKE !== '0';
+  const IDLE_BACKOFF_MS = Math.max(10, +(opts.idleBackoffMs || process.env.SIM_IDLE_BACKOFF_MS || 100));
   if (helperMode) stats.helper = { sent: 0, done: 0, fellBack: 0, nextHelper: 0, checked: 0, mismatches: 0, byTier: {}, helpers: [],
     byRole: { live: 0, async: 0 }, liveOnAsync: 0, asyncOnLive: 0, wakeups: 0, noHelper: 0 };   // v1127
   setHelpers(opts.helpers || []); readFile();
@@ -176,7 +184,8 @@ function create(gameFile, opts = {}) {
         body: JSON.stringify({ fp: opts.fp, method, args, from: opts.self || undefined, war: major() ? 'major' : undefined }), signal: AbortSignal.timeout(helperTimeoutMs) });
       if (r.status !== 200) {
         if (r.status === 409 || r.status === 401) { h.ok = false; h.why = r.status === 409 ? 'other build' : 'key refused'; }
-        else { h.why = 'busy'; h.backoffUntil = Date.now() + 750; if (h.n) h.n.busy++; }   // v1124: busy = try it again in a moment (was: out until the next 5 s poll)
+        else { h.why = 'busy'; const bo = BACKOFF_WAKE && Date.now() - lastLiveAt >= 2000 ? IDLE_BACKOFF_MS : 750; h.backoffUntil = Date.now() + bo; if (h.n) h.n.busy++;
+          if (BACKOFF_WAKE) { stats.helper.backoffWakes = (stats.helper.backoffWakes || 0) + 1; const t = setTimeout(freed, bo + 5); if (t.unref) t.unref(); } }   // v1124: busy = try it again in a moment (was: out until the next 5 s poll)
         throw new Error('helper ' + r.status); }
       const j = await r.json(); stats.helper.done++; stats.helper.byTier[h.tier] = (stats.helper.byTier[h.tier] || 0) + 1;
       if (h.n) { h.n.done++; h.n.ms += Date.now() - t0; }
