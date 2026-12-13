@@ -31,7 +31,7 @@ function setZones(list) {   // list of strings (file contents) - one thermal_zon
   fs.mkdirSync(path.join(sensors, 'cooling_device0'), { recursive: true }); }   // not a sensor: ignored
 const zones = hot => ['38000', '45000', '-273000', 'N/A', String(hot)];   // battery 38 C, skin 45 C, a dead zone, junk, the CPU
 
-async function startHelper(cfgExtra, env) {
+async function startHelper(cfgExtra, env, anyHealth) {   // anyHealth: up = /health answers (a helper hot at boot never gets ready workers)
   const port = await freePort(), cfg = path.join(temp, 'cfg-' + port + '.json');
   fs.writeFileSync(cfg, JSON.stringify({ key: KEY, port, host: '127.0.0.1', workers: 1, busyCpu: 5, ...cfgExtra }));
   const child = spawn(process.execPath, [path.join(root, 'server/sim-helper.js')], { cwd: root, env: { ...process.env, SIM_HELPER_CONFIG: cfg, SIM_HELPER_THERMAL_DIR: sensors, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -42,7 +42,7 @@ async function startHelper(cfgExtra, env) {
     battle: async () => { const r = await fetch(url + '/battle', { method: 'POST', headers: { 'content-type': 'application/json', 'x-helper-key': KEY }, body: JSON.stringify({ fp: FP, method: 'auto', args: ARGS }) });
       return { status: r.status, body: await r.json().catch(() => ({})) }; },
     until: async (fn, ms = 8000) => { let j = null; for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { try { j = await H.health(); if (fn(j)) return j; } catch (e) {} } return j; } };
-  const j = await H.until(x => x && x.ready > 0, 60000); if (!j || !(j.ready > 0)) { child.kill(); throw Error('helper did not start: ' + log); }
+  const j = await H.until(x => x && (anyHealth || x.ready > 0), 60000); if (!j || !(anyHealth || j.ready > 0)) { child.kill(); throw Error('helper did not start: ' + log); }
   return H;
 }
 
@@ -95,11 +95,11 @@ async function startHelper(cfgExtra, env) {
     ok(Array.isArray(j.thermal.ignore) && j.thermal.ignore.join() === '^lmh,limit,trip' && j.thermal.ignoreRx === undefined, '/health shows the ignore patterns (default ^lmh, limit, trip), how many zones were skipped and which');
     b = await H.battle(); ok(b.status === 200 && JSON.stringify(b.body.result) === want, 'S10 zones: battles fought');
     H.close(); H = null;
-    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800, ignore: [] } });
+    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800, ignore: [] } }, {}, true);
     j = await H.until(x => x.thermal && x.thermal.state === 'killed');
     ok(j.thermal.state === 'killed' && j.thermal.ignored === 0 && j.thermal.c === 95, 'CONTROL thermal.ignore [] (ignore nothing = the v1528 helper): the threshold zones count - killed at their 75-95 C', j.thermal);
     H.close(); H = null;
-    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800, ignore: ['^lmh', '['] } });
+    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800, ignore: ['^lmh', '['] } }, {}, true);
     j = await H.until(x => x.thermal && x.thermal.state === 'killed');
     ok(j.thermal.ignore.join() === '^lmh' && j.thermal.ignored === 2 && j.thermal.c === 95 && j.thermal.hottestType === 'cpu-trip-hot', 'thermal.ignore replaces the default (only ^lmh here; a bad regex is dropped) - the trip zone counts again', j.thermal);
     H.close(); H = null;
