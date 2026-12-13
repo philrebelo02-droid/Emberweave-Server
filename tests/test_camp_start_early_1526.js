@@ -68,7 +68,8 @@ async function run(mode) {
     const show = x => JSON.stringify(Object.assign({}, x, { goldBefore: x.goldBefore.slice(0, 3), goldAfter: x.goldAfter.slice(0, 3) }));
     console.log('MEASURED ON:  ' + show(on)); console.log('MEASURED OFF: ' + show(off));
     ok(on.started === N && on.resolved === N && off.started === N && off.resolved === N, 'all ' + N + ' fights started and resolved in both runs');
-    ok(on.startMax < SLOW - 100 && on.startMax + SLOW / 2 < off.startMin && on.early === N, 'ON: every start answered without waiting for the ' + SLOW + ' ms disk (max ' + on.startMax + ' ms vs the control fastest ' + off.startMin + ' ms; ' + on.early + ' early)');   // v1526: was < 500 ms - a busy cluster host adds ~520 ms to every cold start ON and OFF alike (ON min 517, OFF min 1805 = 1200 + ~600), so the bound is the disk wait itself
+    ok(on.startMax + SLOW / 2 < off.startMin && on.early === N,   /* v1527: no absolute bound - a busy host added ~1 s to every start ON and OFF alike (ON min 999, OFF min 2453); the disk wait is the gap to the control */
+       'ON: every start answered without waiting for the ' + SLOW + ' ms disk (max ' + on.startMax + ' ms vs the control fastest ' + off.startMin + ' ms; ' + on.early + ' early)');   // v1526: was < 500 ms - a busy cluster host adds ~520 ms to every cold start ON and OFF alike (ON min 517, OFF min 1805 = 1200 + ~600), so the bound is the disk wait itself
     ok(on.resolveMin >= SLOW - 100, 'ON: the resolve (it pays) still waits for its own save (min ' + on.resolveMin + ' ms)');
     ok(on.gold === off.gold && on.gold > 0, 'ON pays exactly what the control pays (gold ' + on.gold + ' / ' + off.gold + ')');
     ok(JSON.stringify(on.goldAfter) === JSON.stringify(on.goldBefore) && on.goldBefore.every(x => x > 0), 'ON: after a hard kill and a restart every player has the gold the resolves answered with (nothing acked lost)');
