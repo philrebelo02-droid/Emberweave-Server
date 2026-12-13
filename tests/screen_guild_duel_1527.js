@@ -47,8 +47,9 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
   const ash=async(p,body)=>{ const r=await fetch(s.base+p,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-token':ASH_TOK},body:body?JSON.stringify(body):undefined}); let j=null; try{ j=await r.json(); }catch(_){} return {status:r.status,body:j||{}}; };
   const until=async(fn,ms)=>{ for(const t0=Date.now();Date.now()-t0<ms;){ try{ if(fn()) return true; }catch(_){} await H.wait(200); } return false; };
   try{
-    for(const [k,lang] of [['phone','en'],['full','en'],['phone','de']]){ const S=H.SIZES[k], tag=S.tag+(lang!=='en'?' '+lang:''), nm=k+(lang!=='en'?'-'+lang:'');
+    for(const [k,lang,cmpOnly] of [['phone','en'],['full','en'],['phone','de'],['popout','en',1],['desktop','en',1]]){ const S=H.SIZES[k], tag=S.tag+(lang!=='en'?' '+lang:''), nm=k+(lang!=='en'?'-'+lang:'');
       pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,lang,dpr:k==='phone'?2:1}); await H.prep(pg);
+      if(!cmpOnly){   /* the desktop pop-out window (960x540) and desktop (1280x720): only the hero window check */
       /* ---- Ashwyn duels your line (server): no notice, only the red dot on the Duel tab + Reports ---- */
       { const ad=await ash('/api/guild/duel/fight',{id:H.UID,team:['vael','aureth','sylthaine']});
         C.ok(ad.status===200&&ad.body.ok,tag+': a guild mate duels your line',ad.body.error); }
@@ -221,26 +222,48 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         await pg.evaluate(()=>{ const o=document.getElementById('arRecPop'); if(o) o.remove(); });
         const disk2=s.disk(); C.ok(Array.isArray(disk2.duelReports)&&disk2.duelReports.length===Math.min(5,rep0+1)&&typeof disk2.duelReports[0].won==='boolean',tag+': the report is saved with its result',disk2.duelReports&&disk2.duelReports.map(x=>x.won));
       }
-      /* ---- proof for Phil: the view-only window = your own hero window (same size and place), Stats / Talents / Equipment ---- */
-      if(lang==='en'){ const TABS=['stats','talents','equip'], geo={};
-        const grab=async(kind)=>{ geo[kind]={};
-          for(const tb of TABS){ await pg.evaluate(t=>{ const b=document.querySelector('#heroDetail .hd-tab[data-tab="'+t+'"]'); if(b) b.click(); },tb); await H.wait(1300);
-            geo[kind][tb]=await pg.evaluate(()=>{ const hd=document.getElementById('heroDetail'); hd.scrollTop=0; const r=SL.R(hd), pin=hd.querySelector(':scope > .ew-pinned-exits'), body=SL.R('#heroDetailBody'), tl=hd.querySelector('.tl-panel');
-              return {x:r.x,y:r.y,w:r.w,h:r.h,short:hd.classList.contains('tl-short'),gap:pin?Math.round(body.y-SL.R(pin).b):null,tl:tl?{w:tl.scrollWidth,cw:tl.clientWidth}:null,clash:(()=>{ const bar=hd.querySelector(':scope > .ew-pinned-exits > .hvoBar'), nm=hd.querySelector('.hd-left'); if(!bar||!nm||!SL.vis(nm)||getComputedStyle(nm).position!=='absolute') return false; const A=bar.getBoundingClientRect(), B=nm.getBoundingClientRect(); return A.right>B.left+1&&B.right>A.left+1&&A.bottom>B.top+1&&B.bottom>A.top+1; })(),edit:[...hd.querySelectorAll('.backbtn,.hero-nav,#tlLearn,#tlReset,[data-xp-potion],#hdSummon')].filter(SL.vis).length}; });
+      } /* !cmpOnly */
+      /* ---- proof for Phil (12 Dec: "The pop out should be the same size as a regular pop out, for talents to fit"; 13 Dec: "the character pop out it doesn't
+         seem the same size as usual"): the view-only window = your own hero window on EVERY tab, at every size (phone, the desktop pop-out window, desktop,
+         full screen). Measured with getBoundingClientRect (what is on the screen) AND the game's own rect: the window, the panel inside it, the hero card,
+         the tab row, the tab's content (top / width) and the talent board - each equal within 1 px. Shots: yours / view only, every tab. ---- */
+      if(lang==='en'){ const geo={}, TOL=1;
+        const grab=async(kind)=>{ geo[kind]={}; const tabs=await pg.evaluate(()=>[...document.querySelectorAll('#heroDetail .hd-tab')].map(t=>t.dataset.tab));
+          for(const tb of tabs){ await pg.evaluate(t=>{ const b=document.querySelector('#heroDetail .hd-tab[data-tab="'+t+'"]'); if(b) b.click(); },tb); await H.wait(1300);
+            geo[kind][tb]=await pg.evaluate(()=>{ const hd=document.getElementById('heroDetail'); hd.scrollTop=0; const sc=hd.querySelector('.tl-scroll'); if(sc){ sc.scrollTop=0; sc.scrollLeft=0; }
+              const el=s=>typeof s==='string'?hd.querySelector(s):s, f=v=>Math.round(v*10)/10;
+              const B=s=>{ const e=el(s); if(!e||!SL.vis(e)) return null; const r=e.getBoundingClientRect(); return {x:f(r.left),y:f(r.top),w:f(r.width),h:f(r.height)}; };
+              const G2=s=>{ const r=SL.R(el(s)); return r&&{x:r.x,y:r.y,w:r.w,h:r.h}; };
+              const content=B('.hd-tabcontent'), pin=hd.querySelector(':scope > .ew-pinned-exits'), body=SL.R('#heroDetailBody'), tl=hd.querySelector('.tl-panel');
+              return {win:B(hd),winGame:G2(hd),body:B('#heroDetailBody'),card:B('.hd-left'),tabbar:B('.hd-tabbar'),content:content&&{x:content.x,y:content.y,w:content.w},board:B('.tl-scroll'),
+                short:hd.classList.contains('tl-short'),gap:pin?Math.round(body.y-SL.R(pin).b):null,tl:tl?{w:tl.scrollWidth,cw:tl.clientWidth}:null,
+                clash:(()=>{ const bar=hd.querySelector(':scope > .ew-pinned-exits > .hvoBar'), nm=hd.querySelector('.hd-left'); if(!bar||!nm||!SL.vis(nm)||getComputedStyle(nm).position!=='absolute') return false; const A=bar.getBoundingClientRect(), C2=nm.getBoundingClientRect(); return A.right>C2.left+1&&C2.right>A.left+1&&A.bottom>C2.top+1&&C2.bottom>A.top+1; })(),
+                edit:[...hd.querySelectorAll('.backbtn,.hero-nav,#tlLearn,#tlReset,[data-xp-potion],#hdSummon')].filter(SL.vis).length}; });
             await shot(pg,'cmp-'+nm+'-'+tb+'-'+kind); } };
-        await pg.evaluate(()=>{ show('guild'); guildTab='duel'; renderGuild(); }); await H.wait(1500);
+        if(cmpOnly) await openGuild(pg,S,'duel'); else { await pg.evaluate(()=>{ show('guild'); guildTab='duel'; renderGuild(); }); await H.wait(1500); }
         await pg.evaluate(()=>duelToggle('screens-1527-m0')); await pg.waitForFunction(()=>document.querySelector('#gTabBody .gdlPop .gdlHero[data-dh="aureth"]'),null,{timeout:15000}).catch(()=>{});
         await pg.evaluate(()=>duelHeroOpen('screens-1527-m0','aureth')); await pg.waitForFunction(()=>HVO.on&&document.querySelector('#heroDetail.hvo .hd-wrap'),null,{timeout:20000}).catch(()=>{}); await H.wait(1200);
         await grab('viewonly');
         const pinBar=await pg.evaluate(()=>{ const b=document.querySelector('#heroDetail > .ew-pinned-exits > .hvoBar'); return b?SL.txt(b):null; });
         await pg.evaluate(()=>closePopout()); await H.wait(700);
-        await pg.evaluate(()=>{ show('heroesPanel'); detailHero='aureth'; heroTab='stats'; popoutScreen('heroDetail'); }); await H.wait(1800);
+        /* your own hero the way a player opens it: the Heroes window, then the hero */
+        await pg.evaluate(()=>{ show('home'); popoutScreen('heroesPanel'); }); await H.wait(1200);
+        await pg.evaluate(()=>{ detailHero='aureth'; heroTab='stats'; popoutScreen('heroDetail'); }); await H.wait(1800);
         await grab('yours');
         await pg.evaluate(()=>closePopout()); await H.wait(500);
-        const V=geo.viewonly, Y=geo.yours;
+        const V=geo.viewonly, Y=geo.yours, TABS=Object.keys(V).filter(t=>Y[t]);
+        console.log('  INFO   '+tag+' hero window sizes (getBoundingClientRect x,y,w,h) yours | view only: '+TABS.map(t=>t+' '+['win','body','card','tabbar','board'].map(k=>k+' '+(Y[t][k]?[Y[t][k].x,Y[t][k].y,Y[t][k].w,Y[t][k].h].join(','):'-')+' | '+(V[t][k]?[V[t][k].x,V[t][k].y,V[t][k].w,V[t][k].h].join(','):'-')).join('; ')).join(' || '));
+        const same=(a,b)=>(!a&&!b)||(!!a&&!!b&&Object.keys(a).every(k=>Math.abs(a[k]-b[k])<=TOL));
+        const diff=k=>TABS.filter(t=>!same(V[t][k],Y[t][k])).map(t=>({tab:t,yours:Y[t][k],viewonly:V[t][k]}));
         C.ok(/Ashwyn/.test(pinBar||''),tag+': the view-only strip sits in the top row of the window',pinBar);
-        C.ok(TABS.every(t=>V[t]&&V[t].gap!=null&&V[t].gap<=8),tag+': no empty band between the top row and the panel',TABS.map(t=>V[t]&&V[t].gap));
-        C.ok(TABS.every(t=>V[t]&&Y[t]&&Math.abs(V[t].x-Y[t].x)<=2&&Math.abs(V[t].y-Y[t].y)<=2&&Math.abs(V[t].w-Y[t].w)<=2&&Math.abs(V[t].h-Y[t].h)<=2&&V[t].short===Y[t].short),tag+': the view-only window has the same size and place as your own hero window on every tab',{viewonly:V,yours:Y});
+        C.ok(TABS.length>=5&&['stats','talents','equip'].every(t=>TABS.includes(t)),tag+': both windows have the same tabs to compare',{viewonly:Object.keys(V),yours:Object.keys(Y)});
+        C.ok(!diff('win').length&&!diff('winGame').length&&TABS.every(t=>V[t].short===Y[t].short),tag+': the view-only window has exactly the size and place of your own hero window on every tab (within 1 px)',diff('win').concat(diff('winGame')));
+        C.ok(!diff('body').length,tag+': the panel inside starts at the same place with the same size on every tab (no band added or taken away)',diff('body'));
+        C.ok(!diff('card').length,tag+': the hero card is the same size and place on every tab',diff('card'));
+        C.ok(!diff('tabbar').length,tag+': the tab row is the same size and place on every tab',diff('tabbar'));
+        C.ok(!diff('content').length,tag+': each tab\'s content starts at the same place with the same width',diff('content'));
+        C.ok(!diff('board').length&&!!V.talents.board,tag+': the talent board is the same size and place (talents fit the same way)',diff('board'));
+        C.ok(TABS.every(t=>V[t].gap===Y[t].gap),tag+': the gap under the top row is the same as yours on every tab',TABS.map(t=>t+':'+Y[t].gap+'/'+V[t].gap));
         C.ok(TABS.every(t=>!V[t].clash),tag+': the view-only strip never runs under the hero name (talents row)',TABS.map(t=>V[t].clash));
         C.ok(!V.talents.tl||!Y.talents.tl||V.talents.tl.w===Y.talents.tl.w,tag+': the talent tree fits the same way',[V.talents.tl,Y.talents.tl]);
         C.ok(TABS.every(t=>V[t].edit===0),tag+': no edit control on any view-only tab',TABS.map(t=>V[t].edit)); }
