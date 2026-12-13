@@ -235,7 +235,7 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
               const B=s=>{ const e=el(s); if(!e||!SL.vis(e)) return null; const r=e.getBoundingClientRect(); return {x:f(r.left),y:f(r.top),w:f(r.width),h:f(r.height)}; };
               const G2=s=>{ const r=SL.R(el(s)); return r&&{x:r.x,y:r.y,w:r.w,h:r.h}; };
               const content=B('.hd-tabcontent'), pin=hd.querySelector(':scope > .ew-pinned-exits'), body=SL.R('#heroDetailBody'), tl=hd.querySelector('.tl-panel');
-              return {win:B(hd),winGame:G2(hd),body:B('#heroDetailBody'),card:B('.hd-left'),tabbar:B('.hd-tabbar'),content:content&&{x:content.x,y:content.y,w:content.w},board:B('.tl-scroll'),
+              return {win:B(hd),winGame:G2(hd),body:(()=>{ const r=B('#heroDetailBody'); return r&&{x:r.x,y:r.y,w:r.w}; })(),card:B('.hd-left'),tabbar:B('.hd-tabbar'),content:content&&{x:content.x,y:content.y,w:content.w},board:B('.tl-scroll'),
                 short:hd.classList.contains('tl-short'),gap:pin?Math.round(body.y-SL.R(pin).b):null,tl:tl?{w:tl.scrollWidth,cw:tl.clientWidth}:null,
                 clash:(()=>{ const bar=hd.querySelector(':scope > .ew-pinned-exits > .hvoBar'), nm=hd.querySelector('.hd-left'); if(!bar||!nm||!SL.vis(nm)||getComputedStyle(nm).position!=='absolute') return false; const A=bar.getBoundingClientRect(), C2=nm.getBoundingClientRect(); return A.right>C2.left+1&&C2.right>A.left+1&&A.bottom>C2.top+1&&C2.bottom>A.top+1; })(),
                 edit:[...hd.querySelectorAll('.backbtn,.hero-nav,#tlLearn,#tlReset,[data-xp-potion],#hdSummon')].filter(SL.vis).length}; });
@@ -258,7 +258,7 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         C.ok(/Ashwyn/.test(pinBar||''),tag+': the view-only strip sits in the top row of the window',pinBar);
         C.ok(TABS.length>=5&&['stats','talents','equip'].every(t=>TABS.includes(t)),tag+': both windows have the same tabs to compare',{viewonly:Object.keys(V),yours:Object.keys(Y)});
         C.ok(!diff('win').length&&!diff('winGame').length&&TABS.every(t=>V[t].short===Y[t].short),tag+': the view-only window has exactly the size and place of your own hero window on every tab (within 1 px)',diff('win').concat(diff('winGame')));
-        C.ok(!diff('body').length,tag+': the panel inside starts at the same place with the same size on every tab (no band added or taken away)',diff('body'));
+        C.ok(!diff('body').length,tag+': the panel inside starts at the same place with the same width on every tab (no band added or taken away; its height follows the tab - your Stats has the potions)',diff('body'));
         C.ok(!diff('card').length,tag+': the hero card is the same size and place on every tab',diff('card'));
         C.ok(!diff('tabbar').length,tag+': the tab row is the same size and place on every tab',diff('tabbar'));
         C.ok(!diff('content').length,tag+': each tab\'s content starts at the same place with the same width',diff('content'));
