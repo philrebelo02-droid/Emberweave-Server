@@ -176,6 +176,7 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
     { const b = await pg.evaluate(() => [state, ended, paused, document.getElementById('pauseModal').classList.contains('active')]);
       ck(b[0] === 'battle' && !b[1] && !b[2] && !b[3], 'Esc again = Resume (never Quit)', JSON.stringify(b)); }
     await pg.evaluate(() => { document.getElementById('pauseBtn').classList.remove('active'); endBattle(true); }); await delay(2600);
+    for (let i = 0; i < 40 && (await S()).st !== 'result'; i++) await delay(250);   /* v1527: a loaded suite host took over 2.6 s to show the result screen (13 Dec) - wait for it, up to 10 s more */
     { const s0 = await S(); await pg.keyboard.press('Escape'); await delay(1500); const s = await S();
       ck(s0.st === 'result' && s.st !== 'result' && s.st !== 'battle', 'result screen: Esc = Continue (' + s0.st + ' -> ' + s.st + ')', JSON.stringify([s0, s])); }
     ck(errs.length === 0, 'no page errors', errs.join(' | '));

@@ -62,7 +62,9 @@ let pass=0,fail=0; const ck=(n,c,d)=>{ c?(pass++,console.log('  ✓ '+n)):(fail+
     const clientDigest=window._p2lastDigest;
     const log=(INPUT_LOG||[]).slice(0,400);
     // endBattle schedules the resolve; wait for the game's own request to come back
-    for(let i=0;i<60 && !window.__cap;i++) await new Promise(r=>setTimeout(r,100));
+    /* v1527: up to 20 s - the suite server waits up to 10 s for the replay (SIM_RESOLVE_WAIT_MS=10000); on a loaded suite host (13 Dec full run:
+       one castle fight 3 s) the answer came back after this test's old 6 s wait and every check below read 'no resolve call' */
+    for(let i=0;i<200 && !window.__cap;i++) await new Promise(r=>setTimeout(r,100));
     const cap=window.__cap||{};
     return { seedUsed, spawnedHp, serverHp, log, clientDigest, res:cap.out||{error:'no resolve call'},
       sent:cap.body||null, clientWon:/"won":true/.test(clientDigest||'') };
