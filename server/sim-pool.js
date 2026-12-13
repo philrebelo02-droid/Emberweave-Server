@@ -39,6 +39,22 @@ function create(gameFile, opts = {}) {
   const queueWaitMs = opts.queueWaitMs || +process.env.SIM_QUEUE_WAIT_MS || 10000, hangMs = opts.hangMs || 60000;
   const workers = [], waiting = [], pending = new Map();
   const stats = { size, ready: 0, runs: 0, errors: 0, timeouts: 0, rejectedFull: 0, shed: 0, late: 0, hung: 0, buildVersion: null };
+  /* v1528 MAP FIGHTS FIRST (5-server drill 13 Dec 2026: every World Map attack landing answered in 1-5 s - p50 1-2 s, 332 landings -
+     while Skyfall assaults answered in < 104 ms; Phil's bar: no reply over 1 s). A castle / city / mine battle (run() with a live mode,
+     server/sim-roles.js) went where every other battle goes: to a helper picked by tier and free room - the busy PC 2 (refused 27,786
+     battles in the run), then helpers that share a CPU with a loaded game server at low priority - or, after every helper refused, to
+     the BACK of this server's battle queue behind whatever async work had fallen back here. The player's landing waited for all of it.
+     Now (MAP_FIGHT_FAST, default on):
+     - a live battle takes a free battle worker of THIS server first (no network, no shared or niced machine);
+     - with no worker free it goes to a helper exactly as before, but when the helper has not answered in hedgeMs (MAP_FIGHT_HEDGE_MS,
+       400) the same battle is also put at the FRONT of this server's queue - the first answer wins (the engine is deterministic: the
+       same inputs give the same result anywhere; the spot checks still compare helpers with this server);
+     - a live battle that ends up queued here (every helper refused) goes ahead of async work, never behind it.
+     The result is the same fight; only where and when it is fought changes. A few castle fights a second at most - the main thread
+     keeps its cores. MAP_FIGHT_FAST=0 = v1527 (opts.mapFast overrides). stats.mapFast: where each was fought and the slowest. */
+  const mapFast = opts.mapFast !== undefined ? !!opts.mapFast : process.env.MAP_FIGHT_FAST !== '0';
+  const hedgeMs = Math.max(0, opts.hedgeMs !== undefined ? +opts.hedgeMs : +(process.env.MAP_FIGHT_HEDGE_MS || 400));
+  stats.mapFast = { on: mapFast, hedgeMs, asked: 0, local: 0, helper: 0, hedged: 0, hedgeLocalWon: 0, hedgeHelperWon: 0, hedgeDropped: 0, queuedFirst: 0, jumped: 0, failed: 0, lastMs: 0, maxMs: 0, over1s: 0 };
   const helperMode = !!((opts.helpers && opts.helpers.length) || opts.helpersFile);
   const helpers = [];   // {url, key, tier, ok, why, disabled, limit, mine}
   function setHelpers(list) {
@@ -107,6 +123,9 @@ function create(gameFile, opts = {}) {
   for (let i = 0; i < size; i++) workers.push(spawn(i));
   function shedOld() {   // v1124: drop battles that waited past queueWaitMs
     const now = Date.now();
+    if (mapFast) {   // v1528: a map fight may sit ahead of older work - every job is looked at, not only the head
+      for (let i = 0; i < waiting.length; ) { if (now - waiting[i].at > queueWaitMs) { const job = waiting.splice(i, 1)[0]; stats.shed++; job.reject(new Error('battle queue timeout')); } else i++; }
+      return; }
     while (waiting.length && now - waiting[0].at > queueWaitMs) { const job = waiting.shift(); stats.shed++; job.reject(new Error('battle queue timeout')); }
   }
   { const t = setInterval(shedOld, 1000); if (t.unref) t.unref(); }
@@ -129,7 +148,7 @@ function create(gameFile, opts = {}) {
       const r = await fetch(h.url + '/health' + (q ? '?' + q : ''), { signal: AbortSignal.timeout(1500) }); const j = await r.json();
       const serves = !j.serves || j.serves === 'any' || (Array.isArray(j.serves) && opts.self && j.serves.map(String).includes(String(opts.self)));
       h.limit = +j.limit || 1; h.cpu = typeof j.others === 'number' ? j.others : null; h.theirInFlight = typeof j.inFlight === 'number' ? j.inFlight : null; h.mode = j.mode || null; h.role = j.role || null;
-      const slotsFull = !!j.busy && !j.homeStrained && typeof j.inFlight === 'number' && j.inFlight >= h.limit;   // v1124: busy only because its slots are full
+      const slotsFull = !!j.busy && !j.homeStrained && !j.hot && typeof j.inFlight === 'number' && j.inFlight >= h.limit;   // v1124: busy only because its slots are full (v1528: a hot helper is left alone too)
       h.ok = j.fp === opts.fp && serves && (!j.busy || slotsFull) && j.ready > 0;   // a full helper stays in the list (its 503 is a short backoff); a busy MACHINE is left alone
       h.why = j.fp !== opts.fp ? 'other build' : !serves ? 'serves others' : j.busy ? 'busy' : j.ready > 0 ? '' : 'loading';
       h.hashLimit = Math.max(0, Math.floor(+j.hash || 0)); h.hashUp = serves && h.hashLimit > 0 && !j.homeStrained; }   // v1491: sign-in hashes need no engine match
@@ -211,6 +230,7 @@ function create(gameFile, opts = {}) {
     const role = (o && o.role) || ROLES.roleOf(o && o.mode);   // v1127: unknown or no mode = async
     if (role === 'live') lastLiveAt = Date.now();
     if (o && o.check) return runCheck(method, args, role);
+    if (mapFast && role === 'live') return runMap(method, args, role);   // v1528 MAP FIGHTS FIRST
     // STRESS ("high war time") = the main thread is running late (event-loop lag), or every local worker is fighting, or a queue
     // formed. Then EVERY battle goes to a helper: that frees this machine's cores for the main thread, which cannot move (measured
     // 6 Oct: on an i5-650 the battle workers and the main thread compete for the same 2 physical cores).
@@ -277,10 +297,42 @@ function create(gameFile, opts = {}) {
       job.queuedAt = Date.now(); liveQ.push(job); if (liveQ.length > stats.live.maxQueued) stats.live.maxQueued = liveQ.length; liveDrain();
     });
   }
-  function local(method, args) {
+  function local(method, args, first, hold) {
     if (closed || !stats.ready) return Promise.reject(new Error('battle workers not ready'));
-    if (waiting.length >= queueMax) { stats.rejectedFull++; return Promise.reject(new Error('battle queue full')); }
-    return new Promise((resolve, reject) => { waiting.push({ id: ++seq, method, args, resolve, reject, at: Date.now() }); pump(); });
+    if (waiting.length >= queueMax && !first) { stats.rejectedFull++; return Promise.reject(new Error('battle queue full')); }
+    return new Promise((resolve, reject) => { const job = { id: ++seq, method, args, resolve, reject, at: Date.now(), first: !!first }; if (hold) hold.job = job;
+      if (first) { const i = waiting.findIndex(j => !j.first); if (i >= 0) { waiting.splice(i, 0, job); stats.mapFast.jumped += waiting.length - 1 - i; } else waiting.push(job); }   // v1528: ahead of async work, behind earlier map fights
+      else waiting.push(job);
+      pump(); });
+  }
+  /* v1528 MAP FIGHTS FIRST (see stats.mapFast above): a free worker here, else a helper hedged by this server's queue front */
+  function runMap(method, args, role) {
+    const M = stats.mapFast, t0 = Date.now(); M.asked++;
+    const done = p => p.then(r => { const ms = Date.now() - t0; M.lastMs = ms; if (ms > M.maxMs) M.maxMs = ms; if (ms > 1000) M.over1s++; return r; }, e => { M.failed++; throw e; });
+    const freeHere = () => !closed && stats.ready > 0 && workers.some(s => s.ready && !s.busy) && !waiting.some(j => j.first);
+    if (!(helperMode && helpers.length) || freeHere()) { M.local++; return done(local(method, args, true)); }
+    if (!stats.ready) { M.helper++; const tried = new Set();   // no workers here: helpers only (as before, then the same refusal)
+      const attempt = () => { const h = pick(tried, role); if (!h) { stats.helper.fellBack++; return local(method, args); }
+        tried.add(h); return remote(h, method, args, role).catch(() => { stats.helper.nextHelper++; return attempt(); }); };
+      return done(attempt()); }
+    return done(new Promise((resolve, reject) => {
+      let settled = false, here = null, there = null, hedge = null, fails = 0, lastErr = null;
+      const hold = {};
+      const win = (r, side) => { if (settled) return; settled = true; clearTimeout(hedge);
+        if (here && there) { if (side === 'here') M.hedgeLocalWon++; else M.hedgeHelperWon++; }
+        if (side === 'there' && hold.job) { const i = waiting.indexOf(hold.job); if (i >= 0) { waiting.splice(i, 1); M.hedgeDropped++; } }   // not started here yet: not fought twice
+        resolve(r); };
+      const lose = e => { lastErr = e; if (++fails >= (here && there ? 2 : 1) && !settled) { settled = true; clearTimeout(hedge); reject(lastErr); } };
+      const goHere = queued => { if (here || settled) return; here = local(method, args, true, hold); if (queued) M.queuedFirst++;
+        here.then(r => win(r, 'here'), e => { if (!there) return lose(e); lose(e); }); };
+      const tried = new Set();
+      const attempt = () => { if (settled) return Promise.resolve(); const h = pick(tried, role);
+        if (!h) { stats.helper.fellBack++; return Promise.reject(new Error('no helper free')); }
+        tried.add(h); return remote(h, method, args, role).catch(() => { stats.helper.nextHelper++; return attempt(); }); };
+      M.helper++;
+      there = attempt().then(r => win(r, 'there'), e => { if (!here) { there = null; goHere(true); return; } lose(e); });   // every helper refused: this server's queue, at the front
+      if (hedgeMs > 0) hedge = setTimeout(() => { if (settled || here) return; M.hedged++; goHere(false); }, hedgeMs);
+    }));
   }
   /* v1491 SIGN-IN HASHES ON THE HELPERS (server.js hashPassAsync): a helper whose /health offers `hash` slots takes a password hash
      when the server's own hash slots are full. hashRoom() = some such helper has a free slot now; runHash() sends one sealed job
@@ -309,7 +361,7 @@ function create(gameFile, opts = {}) {
     finally { h.hashMine--; freed(); }
   }
   function hashDisable(url) { const h = helpers.find(x => x.url === url); if (h && !h.hashOff) { h.hashOff = true; stats.hash.disabled++; } }
-  function close() { closed = true; for (const j of liveQ.splice(0)) j.reject(busyErr('closed')); for (const s of workers) { try { s.w.terminate(); } catch (e) {} } }
+  function close() { closed = true; for (const j of liveQ.splice(0)) j.reject(busyErr('closed')); for (const j of waiting.splice(0)) j.reject(new Error('battle workers closed'));   /* v1528: nothing left waiting on a closed pool (a helper's thermal kill) */ for (const s of workers) { try { s.w.terminate(); } catch (e) {} } }
   /* v1043: STRAINED (what this server's own helper is told - "a strained server never offers help") = running late in at least 3 of the
      last 5 seconds, or battles queuing here. One slow second (a full save) is not strain: it used to lock a quiet server's helper out for
      10 s (measured 6 Oct: 20 of 75 samples on a server whose own CPU use had a median of 7%). stressed() - when THIS server hands its

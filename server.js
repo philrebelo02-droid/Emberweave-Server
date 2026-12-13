@@ -5473,8 +5473,13 @@ function _simWrap(host){
       SIM_STATS.mainThread++; return orig.apply(host,args); }; }
   return host; }
 const _SIM_FLIGHT=new Map();   // v1124: key -> the running prefetch (a late async verification reuses it instead of fighting again)
+/* v1528 MAP FIGHTS FIRST (server/sim-pool.js runMap): MAP_FIGHT_FAST=0 = v1527. Also: the Embassy, siege and Group Attack landings (and the
+   fights fetched ahead, WORLD_ARRIVAL_SPEC) asked for mode 'live' - a mode server/sim-roles.js does not list, so their battles were routed
+   as ASYNC work (the slow node helpers first). They are world map battles: sent as 'map' (role live), like a castle landing. */
+const MAP_FIGHT_FAST=process.env.MAP_FIGHT_FAST!=='0';
 async function simPrefetch(list,maxWaitMs,runOpts){
   const pool=simPool(); if(!pool || !pool.stats.ready || !list || !list.length) return;
+  if(MAP_FIGHT_FAST&&runOpts&&runOpts.mode==='live') runOpts={...runOpts,mode:'map'};
   const now=Date.now(); if(_SIM_MEMO.size>300) for(const [k,v] of _SIM_MEMO) if(now-v.t>60000) _SIM_MEMO.delete(k);
   const all=Promise.all(list.map(({m,args,k})=>{ const key=k||_simKey(m,args); if(_SIM_MEMO.has(key)) return null;
     if(_SIM_FLIGHT.has(key)) return _SIM_FLIGHT.get(key).catch(()=>{});
@@ -7326,7 +7331,9 @@ function rallyTick(){
    - A head that cannot be fought now (battle servers busy, a save failed) holds the queue: a later arrival never jumps it. A head that keeps failing
      for another reason is settled with no fight after ARRIVAL_RETRY_CAP tries (the army comes home with nothing), so one broken march cannot block a target. */
 const ARRIVAL_TICK_MS=Math.max(50,+(process.env.WORLD_ARRIVAL_TICK_MS||250)), ARRIVAL_RESCAN_MS=15000, ARRIVAL_RUN_MAX=24, ARRIVAL_RETRY_CAP=3;
-const _arrivalLines=new Map(), _arrivalHints=new Map(), _arrivalFailures=new Map(), ARRIVAL_STATS={settled:0,held:0,voided:0,runs:0,saveFailed:0,specFights:0,maxRunMs:0,maxEntryWaitMs:0};
+const _arrivalLines=new Map(), _arrivalHints=new Map(), _arrivalFailures=new Map(), ARRIVAL_STATS={settled:0,held:0,voided:0,runs:0,saveFailed:0,specFights:0,maxRunMs:0,maxEntryWaitMs:0,fightLastMs:0,fightMaxMs:0,fightOver1s:0};
+/* v1528: save-stats speed.arrivals.mapFights = where the world map's battles were fought (this server's workers, a helper, hedged) and the slowest */
+Object.defineProperty(ARRIVAL_STATS,'mapFights',{enumerable:true,get(){ const P=_SIM_POOL; return P&&P.stats&&P.stats.mapFast?Object.assign({},P.stats.mapFast):null; }});
 /* v1522 SIEGE RESULTS WITHOUT THE LINE (test 1e, 11 Dec 08:15: ~95 sieges landed on a site within a minute and their results waited up to 40.3 s -
    each entry's battle was fetched from the helpers, then its save awaited, before the next entry was even planned; the whole line answered at once).
    The ORDER and every outcome stay exactly as before (each entry planned on the site as the entries before it left it, in landing-ms order):
@@ -7394,7 +7401,8 @@ async function arrivalWork(fn,mode,hold){
   /* v1522 pipelined: a save that fails while this entry waits for its battle undoes the entries before it - this one is then NOT committed
      on that state (it answers busy and the target settles again from its first open entry, in order) */
   const ep=_saveFailEpoch, run=hold?()=>(_saveFailEpoch!==ep?{ok:false,storageFailed:true,busy:true,error:'An earlier save failed - settled again in order.'}:fn()):fn;
-  const ctx={}; const out=await simRun(()=>_reqCtx.run(ctx,run),mode);
+  const ctx={}, t0=Date.now(); const out=await simRun(()=>_reqCtx.run(ctx,run),mode);
+  { const ms=Date.now()-t0; ARRIVAL_STATS.fightLastMs=ms; if(ms>ARRIVAL_STATS.fightMaxMs) ARRIVAL_STATS.fightMaxMs=ms; if(ms>1000) ARRIVAL_STATS.fightOver1s++; }   // v1528: the plan + its battles, before the save
   if(hold&&ctx.waits?.size){   /* v1522 pipelined: the next arrival is planned on this one's in-memory result now (as a request builds on an unsaved batch); its save is awaited by the run */
     const undo=()=>{ for(const u of (ctx.undo||[]).reverse()) try{ u(); }catch(_){} ctx.undo=null; return false; };
     hold.p=Promise.all(ctx.waits).then(r=>r.every(x=>x!==false)||undo(),undo);
