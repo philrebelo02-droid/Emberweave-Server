@@ -252,7 +252,7 @@ const tabRow=pg=>pg.evaluate(()=>{ const w=document.querySelector('#guildBody .g
         await grab('yours');
         await pg.evaluate(()=>closePopout()); await H.wait(500);
         const V=geo.viewonly, Y=geo.yours, TABS=Object.keys(V).filter(t=>Y[t]);
-        console.log('  INFO   '+tag+' hero window sizes (getBoundingClientRect x,y,w,h) yours | view only: '+TABS.map(t=>t+' '+['win','body','card','tabbar','board'].map(k=>k+' '+(Y[t][k]?[Y[t][k].x,Y[t][k].y,Y[t][k].w,Y[t][k].h].join(','):'-')+' | '+(V[t][k]?[V[t][k].x,V[t][k].y,V[t][k].w,V[t][k].h].join(','):'-')).join('; ')).join(' || '));
+        console.log('  INFO   '+tag+' hero window sizes (getBoundingClientRect x,y,w,h) yours | view only: '+TABS.map(t=>t+' '+['win','body','card','tabbar','board'].map(k=>k+' '+(Y[t][k]?Object.values(Y[t][k]).join(','):'-')+' | '+(V[t][k]?Object.values(V[t][k]).join(','):'-')).join('; ')).join(' || '));
         const same=(a,b)=>(!a&&!b)||(!!a&&!!b&&Object.keys(a).every(k=>Math.abs(a[k]-b[k])<=TOL));
         const diff=k=>TABS.filter(t=>!same(V[t][k],Y[t][k])).map(t=>({tab:t,yours:Y[t][k],viewonly:V[t][k]}));
         C.ok(/Ashwyn/.test(pinBar||''),tag+': the view-only strip sits in the top row of the window',pinBar);
