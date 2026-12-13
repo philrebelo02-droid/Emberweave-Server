@@ -468,13 +468,16 @@ function _ltProfSummary(pr,minMs){ const nodes=new Map(), parent=new Map(); for(
   let t=pr.startTime||0, best=null, run=null; const ts=[];
   for(let i=0;i<S.length;i++){ t+=D[i]||0; ts.push(t); if(idle(S[i])){ if(run&&(!best||run.us>best.us)) best=run; run=null; continue; }
     if(!run) run={ i0:i, i1:i, us:0 }; else { run.i1=i; run.us=t-ts[run.i0]; } }
-  if(run&&(!best||run.us>best.us)) best=run; if(!best) return null;
+  if(run&&(!best||run.us>best.us)) best=run;
+  let gap=0, gapAt=0; for(let i=1;i<D.length;i++) if(D[i]>gap){ gap=D[i]; gapAt=i; }   // v1526h: one sample gap as long as the stop = the whole process was frozen (off the CPU), not busy in JS
+  const gapInfo={ maxGapMs:Math.round(gap/1000), gapBefore:gapAt?(((nodes.get(S[gapAt-1])||{}).callFrame||{}).functionName||'(anonymous)'):null };
+  if(!best) return gapInfo;
   const self=new Map(); for(let i=best.i0;i<=best.i1;i++){ const dt=i>best.i0?ts[i]-ts[i-1]:0; self.set(S[i],(self.get(S[i])||0)+dt); }
   const nm=id=>{ const f=(nodes.get(id)||{}).callFrame||{}; return (f.functionName||'(anonymous)')+' '+String(f.url||'').replace(/^.*[\/]/,'')+':'+((f.lineNumber|0)+1); };
   const byFn=new Map(); for(const [id,us] of self){ const k=nm(id); byFn.set(k,(byFn.get(k)||0)+us); }
   const top=[...byFn].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,us])=>k+' '+Math.round(us/1000)+'ms');
   const topId=[...self].sort((a,b)=>b[1]-a[1])[0], stack=[]; for(let id=topId&&topId[0],g=0;id!=null&&g<16;id=parent.get(id),g++){ const n=nm(id); if(!/^\(root\)/.test(n)) stack.push(n); }
-  return { busyMs:Math.round(best.us/1000), samples:best.i1-best.i0+1, top, stack, longEnough:best.us/1000>=minMs }; }
+  return Object.assign({ busyMs:Math.round(best.us/1000), samples:best.i1-best.i0+1, top, stack, longEnough:best.us/1000>=minMs }, gapInfo); }
 if(LONG_TURN&&process.env.LONG_TURN_PROFILE!=='0'){ try{
   const insp=require('inspector'), ses=new insp.Session(); ses.connect();
   const EVERY=Math.max(1000,+process.env.LONG_TURN_PROFILE_EVERY_MS||10000), MIN=Math.max(100,+process.env.LONG_TURN_PROFILE_MIN_MS||500), MAX=Math.max(0,process.env.LONG_TURN_PROFILE_MAX===undefined?6:+process.env.LONG_TURN_PROFILE_MAX||0),
