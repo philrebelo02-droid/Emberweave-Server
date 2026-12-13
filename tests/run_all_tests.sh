@@ -562,6 +562,8 @@ note "test_acct_sync_named_1526.js (v1526g: Server 2's account status sync names
 node tests/test_acct_sync_named_1526.js || FAILED=1
 note "test_receipt_slice_1526.js (v1526i RECEIPT_SLICE: 80,000 receipts expiring at once - the receipt seed is sorted 8,000 a call and a prune stops at its step cap, no call holds the thread 50 ms, the same receipts go; RECEIPT_SLICE=0 control)"
 node tests/test_receipt_slice_1526.js || FAILED=1
+note "test_backlog_compact_1526.js (v1526j BACKLOG_COMPACT_SLICED: compacting 70,000 waiting check recordings while checks arrive - no main-thread stop of 50 ms, the same waiting set after a restart, a quiet compaction byte for byte the old one; BACKLOG_COMPACT_SLICED=0 control)"
+node tests/test_backlog_compact_1526.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"

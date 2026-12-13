@@ -454,7 +454,7 @@ if(LONG_TURN){ try{ const PHg=require('perf_hooks'), PC=PHg.constants||{}, GK={[
     G.n++; G.ms=Math.round(G.ms+ms); G.byKind[k]=(G.byKind[k]|0)+1; if(ms>G.maxMs) G.maxMs=Math.round(ms);
     if(ms>=50){ G.slow.push({ at:Math.round(PHg.performance.timeOrigin+e.startTime+ms), ms:Math.round(ms), kind:k }); if(G.slow.length>12) G.slow.shift(); } } }).observe({ entryTypes:['gc'] });
   }catch(e){ console.error('long turns: no gc observer ('+e.message+')'); }
-  if(+process.env.LONG_TURN_TEST_MS>0){ const t=setTimeout(function longTurnTestBlock(){ const t0=Date.now(), ms=+process.env.LONG_TURN_TEST_MS; while(Date.now()-t0<ms){} (typeof _turnNote==='function')&&_turnNote('test-block',Date.now()-t0); }, +process.env.LONG_TURN_TEST_AT_MS||5000); if(t.unref) t.unref(); } }   // tests only
+  if(+process.env.LONG_TURN_TEST_MS>0) for(let _rep=0;_rep<Math.max(1,+process.env.LONG_TURN_TEST_REPEAT||1);_rep++){ const t=setTimeout(function longTurnTestBlock(){ const t0=Date.now(), ms=+process.env.LONG_TURN_TEST_MS; while(Date.now()-t0<ms){} (typeof _turnNote==='function')&&_turnNote('test-block',Date.now()-t0); }, (+process.env.LONG_TURN_TEST_AT_MS||5000)+_rep*(+process.env.LONG_TURN_TEST_EVERY_MS||3000)); if(t.unref) t.unref(); } }   // tests only
 /* v1526h LONG-TURN CPU PROFILE (drill v1526g, Server 2 18:41:56: a 995 ms stop with no timed job and no GC over 46 ms - something not
    timed). The V8 sampling profiler runs all the time at LONG_TURN_PROFILE_US (10 ms between samples - a few hundred samples a window),
    restarted every LONG_TURN_PROFILE_EVERY_MS (10 s). A window that holds a turn of LONG_TURN_PROFILE_MIN_MS (500) or more - the lag probe
@@ -478,23 +478,41 @@ function _ltProfSummary(pr,minMs){ const nodes=new Map(), parent=new Map(); for(
   const top=[...byFn].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,us])=>k+' '+Math.round(us/1000)+'ms');
   const topId=[...self].sort((a,b)=>b[1]-a[1])[0], stack=[]; for(let id=topId&&topId[0],g=0;id!=null&&g<16;id=parent.get(id),g++){ const n=nm(id); if(!/^\(root\)/.test(n)) stack.push(n); }
   return Object.assign({ busyMs:Math.round(best.us/1000), samples:best.i1-best.i0+1, top, stack, longEnough:best.us/1000>=minMs }, gapInfo); }
-if(LONG_TURN&&process.env.LONG_TURN_PROFILE!=='0'){ try{
+/* v1526j: OFF unless asked (drill v1526i: every rolling-window turnover - Profiler.stop serialises the window - stopped the main thread
+   300-755 ms every 10 s). LONG_TURN_PROFILE=1 = ARMED: nothing samples until a turn of LONG_TURN_PROFILE_MIN_MS is seen; then one window of
+   up to LONG_TURN_PROFILE_WINDOW_MS (10 min) samples and ends 1 s after the NEXT such turn - kept - or at its end - dropped. A drop waits
+   LONG_TURN_PROFILE_GAP_MS before it re-arms, so the profiler costs one stop+serialise per window at most. LONG_TURN_PROFILE=rolling = the
+   v1526h rolling windows, now every LONG_TURN_PROFILE_EVERY_MS = 60 s. Anything else = off. */
+const _LTP=String(process.env.LONG_TURN_PROFILE||'');
+if(LONG_TURN&&(_LTP==='1'||_LTP==='rolling')){ try{
   const insp=require('inspector'), ses=new insp.Session(); ses.connect();
-  const EVERY=Math.max(1000,+process.env.LONG_TURN_PROFILE_EVERY_MS||10000), MIN=Math.max(100,+process.env.LONG_TURN_PROFILE_MIN_MS||500), MAX=Math.max(0,process.env.LONG_TURN_PROFILE_MAX===undefined?6:+process.env.LONG_TURN_PROFILE_MAX||0),
+  const EVERY=Math.max(1000,+process.env.LONG_TURN_PROFILE_EVERY_MS||60000), MIN=Math.max(100,+process.env.LONG_TURN_PROFILE_MIN_MS||500), MAX=Math.max(0,process.env.LONG_TURN_PROFILE_MAX===undefined?6:+process.env.LONG_TURN_PROFILE_MAX||0),
     GAP=Math.max(0,process.env.LONG_TURN_PROFILE_GAP_MS===undefined?300000:+process.env.LONG_TURN_PROFILE_GAP_MS||0), DIR=process.env.LONG_TURN_PROFILE_DIR||path.join(path.dirname(DB_FILE),'profiles');
-  const PROF={ on:true, everyMs:EVERY, minMs:MIN, windows:0, saved:0, files:[], last:null, recent:[], err:null }; LONG_TURNS.profile=PROF;
-  let want=false, last=Date.now();
-  _ltProfWant=lag=>{ if(lag>=MIN) want=true; };
-  ses.post('Profiler.enable',()=>ses.post('Profiler.setSamplingInterval',{ interval:Math.max(100,+process.env.LONG_TURN_PROFILE_US||10000) },()=>ses.post('Profiler.start')));
-  const tick=setInterval(()=>{ const now=Date.now(), late=now-last-EVERY; last=now; const hit=want||late>=MIN; want=false; PROF.windows++;
-    if(!hit||PROF.saved>=MAX||(PROF.last&&now-PROF.last.at<GAP)){ ses.post('Profiler.stop',()=>ses.post('Profiler.start')); return; }
-    ses.post('Profiler.stop',(err,r)=>{ ses.post('Profiler.start'); if(err||!r||!r.profile){ PROF.err=String((err&&err.message)||'no profile'); return; }
+  const MODE=_LTP==='rolling'?'rolling':'armed', WINDOW=Math.max(1000,+process.env.LONG_TURN_PROFILE_WINDOW_MS||600000);
+  const PROF={ on:true, mode:MODE, everyMs:MODE==='rolling'?EVERY:null, windowMs:MODE==='armed'?WINDOW:null, minMs:MIN, windows:0, saved:0, dropped:0, armed:0, files:[], last:null, recent:[], err:null }; LONG_TURNS.profile=PROF;
+  const keep=(err,r,now,late)=>{ if(err||!r||!r.profile){ PROF.err=String((err&&err.message)||'no profile'); return; }
       let sum=null; try{ sum=_ltProfSummary(r.profile,MIN); }catch(e){ PROF.err='summary: '+e.message; }
       const f=path.join(DIR,'longturn-'+new Date(now).toISOString().replace(/[:.]/g,'-')+'.cpuprofile'); PROF.saved++; PROF.files.push(f); if(PROF.files.length>6) PROF.files.shift();
       PROF.last=Object.assign({ at:now, lateMs:Math.max(0,late), file:f }, sum||{});
       PROF.recent.push(PROF.last); if(PROF.recent.length>4) PROF.recent.shift();
-      fs.promises.mkdir(DIR,{ recursive:true }).then(()=>fs.promises.writeFile(f,JSON.stringify(r.profile))).catch(e=>{ PROF.err='write: '+e.message; }); }); },EVERY);
-  if(tick.unref) tick.unref();
+      fs.promises.mkdir(DIR,{ recursive:true }).then(()=>fs.promises.writeFile(f,JSON.stringify(r.profile))).catch(e=>{ PROF.err='write: '+e.message; }); };
+  const US=Math.max(100,+process.env.LONG_TURN_PROFILE_US||10000);
+  if(MODE==='rolling'){ let want=false, last=Date.now();
+    _ltProfWant=lag=>{ if(lag>=MIN) want=true; };
+    ses.post('Profiler.enable',()=>ses.post('Profiler.setSamplingInterval',{ interval:US },()=>ses.post('Profiler.start')));
+    const tick=setInterval(()=>{ const now=Date.now(), late=now-last-EVERY; last=now; const hit=want||late>=MIN; want=false; PROF.windows++;
+      if(!hit||PROF.saved>=MAX||(PROF.last&&now-PROF.last.at<GAP)){ ses.post('Profiler.stop',()=>ses.post('Profiler.start')); return; }
+      ses.post('Profiler.stop',(err,r)=>{ ses.post('Profiler.start'); keep(err,r,now,late); }); },EVERY);
+    if(tick.unref) tick.unref(); }
+  else { let running=false, ending=false, startAt=0, endT=null, quietUntil=0;
+    ses.post('Profiler.enable',()=>ses.post('Profiler.setSamplingInterval',{ interval:US }));
+    const finish=hit=>{ if(!running||ending) return; ending=true; if(endT) clearTimeout(endT); endT=null; const now=Date.now();
+      ses.post('Profiler.stop',(err,r)=>{ running=false; ending=false; PROF.windows++;
+        if(hit) keep(err,r,now,0); else { PROF.dropped++; quietUntil=Date.now()+GAP; } }); };
+    _ltProfWant=lag=>{ if(lag<MIN) return; const now=Date.now();
+      if(running){ if(!ending&&now-lag>=startAt){ const t=setTimeout(()=>finish(true),1000); if(t.unref) t.unref(); } return; }   // this stop fell inside the window: keep it (+1 s of tail)
+      if(PROF.saved>=MAX||now<quietUntil||(PROF.last&&now-PROF.last.at<GAP)) return;
+      running=true; startAt=now; PROF.armed++; ses.post('Profiler.start'); endT=setTimeout(()=>finish(false),WINDOW); if(endT.unref) endT.unref(); }; }
   }catch(e){ console.error('long turns: no cpu profile ('+e.message+')'); } }
 
 /* v1524 REPLY-WAIT PROFILE (test3h-v1522 hour 11: campaign start / result waited up to 9.2 / 9.4 s - both answer only once their group save is
