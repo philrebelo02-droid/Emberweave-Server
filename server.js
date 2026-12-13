@@ -1984,7 +1984,7 @@ function serverTeamPower(team, owner){ if(!Array.isArray(team))return 0;
        invested in. Mirrors the client's `cardPowerFor`, so a bot and a player are comparable. */
     try{ const b=SIM.HERO_BASE[h.key];
       if(b){ p += Math.round(unitCardPower(SIM.heroCombatStats(h.key,
-        {level:Math.max(1,h.level|0)||1, stars:Math.max(b.stars||1,Math.min(5,h.rank|0))}), h.key)); continue; }
+        {level:Math.max(1,h.level|0)||1, stars:Math.max(b.stars||1,Math.min(5,h.rank|0)), extra:{noMythEdge:true}}), h.key)); continue; }
     }catch(e){}
     p += (h.level||1)*14 + (h.rank||0)*70 + 60;
   }
@@ -2822,6 +2822,7 @@ function snapshotHeroFromServer(u, key, save, sOpts){
      FURY passive from it (server/sim.js PURPLE_FURY) */
   const _board=u.glyphs&&u.glyphs.boards&&u.glyphs.boards[key];
   const rank=SKILL_QUALITY_TIER16[Math.max(0,Math.min(15,(_board&&_board.ascensionIndex)|0))];
+  if(sOpts&&sOpts.noMythEdge) XT.noMythEdge=true;   /* v1525: the card unit is built without the hidden Mythical edge (sim.js HERO_BASE note) */
   const unit=SIM.heroCombatStats(key,{level:lvl, stars, pips, ref:refLvl, rank, ratings:R, gearSkillSlot, gearSkill, extra:XT});
   if(!(sOpts&&sOpts.noTempleEffects)) TEMPLE_EFFECTS.applyCore(unit,TB);
   /* 14 Nov 2026 talents, LINE MODEL: the hero's learned STAT talents change the core unit by their percent (talents-fx.js applyCore), after
@@ -3885,7 +3886,7 @@ function heroCardPower(u,key,opt){
   let gf=null; try{ gf=(u.gear&&typeof gearHeroFlats==='function')?gearHeroFlats(u,key):null; }catch(e){ gf=null; }   /* v1316 (Phil 8 Nov): the gear totals the snapshot folds in (= client gearSockMul) */
   const AC=rallyExtraAcademy(acadCombat(u,opt),opt?.academyExtra); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
   let TL=null; try{ TL=talentListFor(u.led,key); }catch(e){ TL=null; }   /* 14 Nov 2026 talents: TL is null for a hero with nothing learned - then PC is untouched and every line below runs as before */
-  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct,academyExtra:opt?.academyExtra}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
+  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,noMythEdge:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct,academyExtra:opt?.academyExtra}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
   try{ const sk=ledSkillArr(u.led,key)||[]; for(let i=0;i<4;i++) p+=Math.max(0,((sk[i]|0)||1)-1)*SKILL_CARD_POWER; }catch(e){}
   if(TL&&!(opt&&opt.noTalents)) p+=talentPowerFlat(key,TL);   /* opt.noTalents: heroGatePower (the decision number, WIRING/41d) */
   const journal=opt?.noTalents?0:journalPowerFlat(u);

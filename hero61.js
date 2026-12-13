@@ -5,7 +5,7 @@
   const KEY='hero61';
   const PROFILE=Object.freeze({class:'Support',combatRow:'Back',damageProfile:'Healer',primaryScaling:'Ability Power + Healing Power',glyphPath:'support_tank_back',equipmentPath:'support_tank_back',formationDepth:3.4,minimumReachMeters:3.5});
   const GROWTH=Object.freeze({hp:36,dmg:0.5,apow:1,armor:10,mr:7});
-  const BASE=Object.freeze({name:IDENTITY.name,emoji:'\u265b',role:'Support',swing:2,stars:3,start:3,locked:true,myth:true,source:'purchase',healer:true,hp:620,dmg:16,apow:30,armor:60,mr:40,range:200,speed:65,atkSpeed:0.85,color:0x652699,abilityName:'None Shall Fall',ability:'noneShallFall',growth:GROWTH});
+  const BASE=Object.freeze({name:IDENTITY.name,emoji:'\u265b',role:'Support',swing:2,stars:3,start:3,locked:true,myth:true,armorPct:0.10,mrPct:0.10,critRes0:0.05,source:'purchase',healer:true,hp:620,dmg:16,apow:30,armor:60,mr:40,range:200,speed:65,atkSpeed:0.85,color:0x652699,abilityName:'None Shall Fall',ability:'noneShallFall',growth:GROWTH});
   const KIT=Object.freeze({green:{name:"King's Mercy",type:'kingsMercy',cd:0,desc:'A 1.5 second cast heals the weakest ally. No cooldown.'},blue:{name:'Shelter of the Crown',type:'crownShelter',cd:8,desc:'A 2.5 second cast heals the weakest ally. Eight second cooldown after release.'},purple:{name:'An Open Gate',pass:'openGate',desc:'All living allies gain flat Armor; strongest copy only, while the king lives.'}});
   const CAST=Object.freeze({green:1.5,blue:2.5,ult:1.2});
   function allies(u,roster){return roster.filter(a=>a.alive&&a.team===u.team&&!a._dropHidden&&!(a._riseT>0));}
