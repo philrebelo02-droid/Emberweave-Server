@@ -70,9 +70,13 @@ const IDS = /^(id|marchId|mid|requestId|rid|key|engine|sz|wallPct|wallFell|newLo
 // or hero XP, so those (and the ledger rows that record them) differ from v1490 on purpose; this test is about the war-watch copy.
 const PAY = /^(gold|guildCoins|xp|txs|pvpDay|earnDay|coins|rev)$/;   // rev: the ledger saves fewer times with nothing to pay
 /* v1509 War Shrine (Phil 7 Dec): Tears of Blood earned per kill are new bookkeeping the old tree never wrote - the fights still compare */
-const SHRINE_KEYS = /^(tears|shrine|shrineDimmed)$/;
+const SHRINE_KEYS = /^(tears|shrine|shrineDimmed|flame)$/;
+/* v1527: v1513 Shrine Flame - a won castle attack that knocks the wall down may steal the castle's flame: the roll's seed carries the march id
+   (random each run), so a reply's `flame` and the flame-stolen / flame-taken war mail came and went from run to run (13 Dec: DIFF 8, 12, 2 on
+   three runs, base too by chance). The old tree has no flame; the fights, loot and injuries still compare whole. */
+const FLAME_MAIL = x => !!(x && typeof x === 'object' && typeof x.kind === 'string' && /^flame-/.test(x.kind));
 function unShrine(v) { if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs)) return v; const n = v.txs.filter(t => t && t.src === 'shrine-tears').length; if (!n) return v; return { ...v, txs: v.txs.filter(t => !(t && t.src === 'shrine-tears')), rev: typeof v.rev === 'number' ? v.rev - n : v.rev }; }
-function norm(v) { v = unShrine(v); if (Array.isArray(v)) return v.map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k) || SHRINE_KEYS.test(k)) continue; o[k] = norm(v[k]); } return o; }
+function norm(v) { v = unShrine(v); if (Array.isArray(v)) return v.filter(x => !FLAME_MAIL(x)).map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k) || SHRINE_KEYS.test(k)) continue; o[k] = norm(v[k]); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>'; return v; }
 const digest = v => JSON.stringify(norm(v));
 async function seedWorld() {
@@ -130,7 +134,7 @@ async function runOn(dir, seed) {
     const rd = mine.replies.map((r, i) => digest(r) === digest(ctl.replies[i]) ? null : i).filter(x => x !== null);
     if (rd.length) { const a = norm(mine.replies[rd[0]]), b = norm(ctl.replies[rd[0]]);   /* v1527: say WHAT differs (top-level keys, then a short slice of each) */
       const ks = [...new Set(Object.keys(a || {}).concat(Object.keys(b || {})))].filter(k => JSON.stringify(a && a[k]) !== JSON.stringify(b && b[k]));
-      console.log('  reply ' + rd[0] + ' differs in: ' + ks.join(', ')); for (const k of ks.slice(0, 4)) console.log('    ' + k + ' this tree: ' + JSON.stringify(a && a[k]).slice(0, 300) + '\n    ' + k + ' v1490:     ' + JSON.stringify(b && b[k]).slice(0, 300)); }
+      console.log('  reply ' + rd[0] + ' differs in: ' + ks.join(', ')); for (const k of ks.slice(0, 4)) console.log('    ' + k + ' this tree: ' + String(JSON.stringify(a && a[k])).slice(0, 300) + '\n    ' + k + ' v1490:     ' + String(JSON.stringify(b && b[k])).slice(0, 300)); }
     ok(rd.length === 0, 'C. every attack reply (result, loot, injuries, replay) = v1490 (' + (rd.length ? 'DIFF ' + rd.join(',') : '0 different') + ')');
     /* v1520 (march-slim): this tree keeps settled marches small (no squad snapshots, no Witches Hut copy, the holder's own fields) - the
        control's accounts get the same record shapes (server/march-slim.js), everything else is compared as before */
