@@ -92,6 +92,7 @@ const SKYFALL_WEEK_OFFSET=(function(){ const id=String(process.env.SERVER_ID||((
 const GUILD_WAR_CALENDAR=require('./assets/ui/guild-war-calendar.js').withWeekOffset(SKYFALL_WEEK_OFFSET);
 const TEMPLE=require('./server/temple-of-ash.js');
 const TEMPLE_EFFECTS=require('./server/temple-effects.js');
+const GUILD_BANNER_MOVE=require('./server/guild-banner-move.js');   /* v1527: where a guild banner's emblem may be moved to (shared with the page) */
 TEMPLE.setDayKey(nyDayKey);
 const WORLD_TERRAIN_BLOCKED=new Set(require('./server/world-terrain-blocked.json').cells);
 
@@ -9340,7 +9341,8 @@ function wmGuildBannerImgV(g){ const img=g&&g.banner&&g.banner.img; if(!img){ _g
   const c=_gbImgV.get(g.id); if(c&&c.img===img) return c.v;
   const v=crypto.createHash('sha1').update(String(img)).digest('hex').slice(0,10); _gbImgV.set(g.id,{img,v}); return v; }
 function wmGuildBannerRow(g){ const b=g&&g.banner; if(!b||typeof b!=='object') return null;
-  const row={shape:b.shape|0,emblem:b.emblem|0,color:b.color|0}; const v=wmGuildBannerImgV(g); if(v) row.imgV=v; return row; }
+  const row={shape:b.shape|0,emblem:b.emblem|0,color:b.color|0}; if(b.ox|0) row.ox=b.ox|0; if(b.oy|0) row.oy=b.oy|0;   /* v1527: the emblem move, only when moved */
+  const v=wmGuildBannerImgV(g); if(v) row.imgV=v; return row; }
 /* v1522 CITY ROWS BY CHANGE (Ember's CITY ROWS PLAN 10 DEC 2026; test 1e: 8.5% of the busy thread - every castle row of every player rebuilt every
    20 s, almost all of it their team power). A row is rebuilt only when something it shows can have changed:
    - the player changed (its version or the epoch moved - every save path marks, see _userChanged), or a field the row shows differs from
@@ -9364,7 +9366,7 @@ function _cityRowBuild(u,now){
       burning:(function(){ try{ return wallView(u).pct<100; }catch(e){ return false; } })() };   /* v1392 (Phil 16 Nov): a damaged wall burns on the map */
     return row; }
 function _cityGuildFp(g,now){ if(!g) return '-'; const b=g.banner;
-  return (b&&typeof b==='object'?(b.shape|0)+'.'+(b.emblem|0)+'.'+(b.color|0)+'.'+(b.img?wmGuildBannerImgV(g):''):'')+'|'+(+g.skyfallChampionUntil||0); }
+  return (b&&typeof b==='object'?(b.shape|0)+'.'+(b.emblem|0)+'.'+(b.color|0)+'.'+(b.img?wmGuildBannerImgV(g):'')+'.'+(b.ox|0)+'.'+(b.oy|0):'')+'|'+(+g.skyfallChampionUntil||0); }   /* v1527: + the emblem move */
 function _cityRowKey(u,gfp){ const led=u.led, L=u.worldLocation, A=led&&led.acad&&led.acad.lv, w=u.wallDur;
   return { ver:_uVer.get(u.id)|0, ep:_uEpoch, gfp, name:u.name, rank:u.rank, guildId:u.guildId, region:L.region, x:L.x, y:L.y, shield:u.shieldUntil, sky:u.skyfallChampionUntil,
     led, px:led&&led.px, acad:A?A.academy:undefined, wd:w, wpct:w&&w.pct, wt:w&&w.t, wg:u.wallGraceUntil, team:u.team, wall:u.wall, npc:u.isNpc }; }
@@ -14715,6 +14717,14 @@ async function api(req,res,url){
       const sh=idx(raw.shape,BANNER_SHAPES), em=idx(raw.emblem,BANNER_EMBLEMS), co=idx(raw.color,BANNER_COLORS);
       if(sh===null||em===null||co===null) return {error:'Pick a shape, an emblem and a colour.'};
       out.shape=sh; out.emblem=em; out.color=co; out.img=null;
+      /* v1527 (Phil 12 Dec 2026: "The default symbols should be centered. Players can choose to move it though.") - the emblem's move
+         {ox,oy} in units of the 100 box. None = centred. A number that is not a number, or past the box (|v| > 100), is refused;
+         anything else is pulled to the nearest even step that keeps the whole emblem on the cloth (server/guild-banner-move.js).
+         Only a real move is stored, so a guild that never moved its emblem stays centred. */
+      const offN=v=>{ if(v===undefined||v===null||v==='') return 0; const n=typeof v==='number'?v:(typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v.trim())?+v:NaN);
+        return Number.isFinite(n)&&Math.abs(n)<=100?n:null; };
+      const ox0=offN(raw.ox), oy0=offN(raw.oy);
+      if(ox0===null||oy0===null) return {error:'Bad banner.'};
 
       if(raw.img){
         const src=String(raw.img);
@@ -14731,6 +14741,7 @@ async function api(req,res,url){
         if(type==='image/webp' && !(buf[8]===0x57&&buf[9]===0x45&&buf[10]===0x42&&buf[11]===0x50)) return {error:'That file is not really a WEBP.'};
         out.img=src;
       }
+      if(!out.img&&(ox0||oy0)){ const m=GUILD_BANNER_MOVE.clamp(sh,em,ox0,oy0); if(m.ox) out.ox=m.ox; if(m.oy) out.oy=m.oy; }   /* a picture has no emblem to move */
       return {ok:true, banner:out};
     }
     function guildView(g){
@@ -15482,7 +15493,7 @@ const EDGE=require('./server/edge-shell');
 const EDGE_ON=process.env.EDGE_SHELL!=='0';
 const _edgeSplits=[];   // newest first: {etag, build, shell, chunks}
 const EDGE_ROOT_JS=new Set(['/hero61.js','/talents.js','/talents-data.js','/talents-tree-element.js','/talents-fx.js','/talents-power.js','/hero-profiles.js','/hero-paths.js',
-  '/world-realm.js','/server/temple-of-ash.js','/server/patron-benefits.js','/server/temple-effects.js','/server/survivors-core.js']);
+  '/world-realm.js','/server/temple-of-ash.js','/server/patron-benefits.js','/server/temple-effects.js','/server/survivors-core.js','/server/guild-banner-move.js']);
 function edgeFileFor(p){ if(EDGE_ROOT_JS.has(p)) return p.slice(1);
   if(/^\/assets\/[A-Za-z0-9_\/.-]+\.js$/.test(p) && p.indexOf('..')===-1) return p.slice(1); return null; }
 function edgeSplit(buf){ const etag=etagOf(buf); const hit=_edgeSplits.find(s=>s.etag===etag); if(hit) return hit;
@@ -15597,6 +15608,7 @@ const server=http.createServer(HTTP_OPTS,(req,res)=>{
   if(p==='/server/temple-of-ash.js') return serveFile(res,'server/temple-of-ash.js','application/javascript',null,req);
   if(p==='/server/patron-benefits.js') return serveFile(res,'server/patron-benefits.js','application/javascript',null,req);   /* v1093: Phil's benefit chart, shared with the client */
   if(p==='/server/temple-effects.js') return serveFile(res,'server/temple-effects.js','application/javascript',null,req);
+  if(p==='/server/guild-banner-move.js') return serveFile(res,'server/guild-banner-move.js','application/javascript',null,req);   /* v1527: where a banner emblem may move, shared with the page */
   // v945 (2 Oct 2026, three servers): the server list on every server's page asks the OTHER servers "are you up?" through this
   // file; it holds only the public build number, so any origin may read it.
   if(p==='/version.json'){ res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});
