@@ -39,7 +39,7 @@ async function run(mode) {
   let S2 = await server(DB2, sat());
   const adm = await S2.req('POST', '/api/register', { name: 'asnAdm' + mode, pass: 'password1' }); assert.ok(adm.status === 200 && adm.body.profile, 'admin sign-up: ' + JSON.stringify(adm.body).slice(0, 200));
   await sleep(2500); await S2.kill();
-  S2 = await server(DB2, sat({ ADMIN_IDS: adm.body.profile.id, LONG_TURN_TEST_MS: '700', LONG_TURN_TEST_AT_MS: '4000', LONG_TURN_TEST_REPEAT: '2', LONG_TURN_TEST_EVERY_MS: '2500', LONG_TURN_PROFILE: '1', LONG_TURN_PROFILE_GAP_MS: '0' }));   // v1526j: the profiler is opt-in and ARMED - the 1st block arms it, the 2nd is recorded
+  S2 = await server(DB2, sat({ ADMIN_IDS: adm.body.profile.id, LONG_TURN_TEST_MS: '700', LONG_TURN_TEST_AT_MS: '4000', LONG_TURN_TEST_REPEAT: '2', LONG_TURN_TEST_EVERY_MS: '2500', LONG_TURN_PROFILE: '1', LONG_TURN_PROFILE_MIN_MS: '300', LONG_TURN_PROFILE_GAP_MS: '0' }));   // MIN 300: the lag probe sees a 700 ms block as 499-579 ms   // v1526j: the profiler is opt-in and ARMED - the 1st block arms it, the 2nd is recorded
   const at = (await S2.req('POST', '/api/login', { name: 'asnAdm' + mode, pass: 'password1' })).body.token; assert.ok(at, 'admin login');
   await sleep(2500);
   const s0 = (await S2.req('GET', '/api/dev/save-stats', null, at)).body || {};

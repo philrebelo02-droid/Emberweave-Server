@@ -53,7 +53,7 @@ async function busy(sliced) {
   const wall = Date.now() - t0; await sleep(100); live = false; await traffic; await sleep(100);
   const maxLag = stop();
   for (let j = 0; j < 5; j++) { B.add('after' + j, payload(900000 + j)); B.done('w' + (60000 + j)); }   // lines after it, in the new file
-  await sleep(300); const mem = snapshot(B), stats = Object.assign({}, B.stats);
+  await io.submit([]); const mem = snapshot(B), stats = Object.assign({}, B.stats);
   await io.close();
   const R = BL.create(dbFile, {}); const disk = snapshot(R);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -62,7 +62,7 @@ async function busy(sliced) {
 async function quiet(sliced) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-blq-')), dbFile = seedFile(dir), io = ioWorker();
   const B = BL.create(dbFile, { io, sliced });
-  await B.compact(); await sleep(200); await io.close();
+  await B.compact(); await io.submit([]); await io.close();   // OFF queues its write without waiting: an empty job behind it = on disk
   const buf = fs.readFileSync(path.join(dbFile + '.checks', 'backlog.jsonl')); fs.rmSync(dir, { recursive: true, force: true });
   return buf;
 }
