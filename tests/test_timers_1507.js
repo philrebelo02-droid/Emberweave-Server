@@ -7,7 +7,7 @@ const fs=require('fs'), path=require('path');
 const ROOT=path.join(__dirname,'..'), src=fs.readFileSync(path.join(ROOT,'emberweave-heroes.html'),'utf8'), srv=fs.readFileSync(path.join(ROOT,'server.js'),'utf8');
 let P=0,F=0; const ck=(n,c,x)=>{ if(c){P++;console.log('  ok   '+n);} else {F++;console.log('  FAIL '+n+(x?' - '+x:''));} };
 // 1
-{ const i=srv.indexOf('World Tree calendar saved at boot'), L=srv.indexOf('  server.listen(PORT,');
+{ const i=srv.indexOf('World Tree calendar saved at boot'), L=srv.search(/\n  server\.listen\(/);
   ck('boot saves the World Tree calendar before the server listens', i>0&&L>i&&srv.slice(i-400,i).includes("WORLD_TREE_CALENDAR.snapshot(DB,{firstEventAt:Date.parse(wtAt),save:writeDBNow})")&&srv.slice(i-400,i).includes('!DB.worldTreeCalendar')); }
 { const WTC=require(path.join(ROOT,'server/world-tree-calendar.js'));
   const DB={}; let saved=0; const at=Date.parse('2026-10-03T12:00:00Z'), now=Date.parse('2026-12-07T16:30:00Z');

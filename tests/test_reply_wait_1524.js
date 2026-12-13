@@ -8,7 +8,7 @@
 const R = require('./helpers/split-rig.cjs'), fs = require('fs'), path = require('path');
 const BUILD = (/const\s+BUILD_ID\s*=\s*'(\d+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'emberweave-heroes.html'), 'utf8')) || [])[1];
 (async () => {
-  const S = await R.server({ env: { REPLY_WAIT_MIN_MS: '0', DB_STORE_CKPT_BYTES: String(256 << 10) } });
+  const S = await R.server({ env: { REPLY_WAIT_MIN_MS: '0', DB_STORE_CKPT_BYTES: String(256 << 10), CAMP_START_EARLY: '0' } });   // v1526g: a start no longer waits for its save (CAMP_START_EARLY) - this test profiles the waits, so starts wait here as before
   try {
     const B = await R.boot(S, 'rw' + Date.now().toString(36).slice(-4), 4);
     const squad = ['vael', 'sylthaine', 'vireo'];

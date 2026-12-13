@@ -57,7 +57,7 @@ console.log('== 1. 20,000 Gold wishes on the server ==');
 process.env.ALLOW_NEW_GUESTS = '1'; const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-gw1525-'));
 process.env.DB_FILE = path.join(tmp, 'db.json'); process.env.PORT = '0'; process.env.DATABASE_URL = ''; delete process.env.GITHUB_BACKUP_TOKEN; delete process.env.GITHUB_BACKUP_REPO;
 let src = fs.readFileSync(process.env.GW_SERVER || path.join(root, 'server.js'), 'utf8');
-assert(src.includes('server.listen(PORT,'), 'server.listen not found'); src = src.replace('server.listen(PORT,', '(function(){})(PORT,') + '\nmodule.exports.__get=function(n){ return eval(n); };';
+assert(/\n\s*server\.listen\(/.test(src), 'server.listen not found'); src = src.replace(/(\n\s*)server\.listen\(/, '$1(function(){})(') + '\nmodule.exports.__get=function(n){ return eval(n); };';
 const file = path.join(root, 'server.js'); const mod = new Module(file, module); mod.filename = file; mod.paths = Module._nodeModulePaths(root); mod._compile(src, file);
 const S = new Proxy({}, { get: (t, k) => mod.exports.__get(k) }); const server = S.server; let ipn = 0;
 const call = (route, data, token) => new Promise(resolve => { const req = new EE(); req.method = data ? 'POST' : 'GET'; req.url = route; req.headers = { 'content-type': 'application/json' }; if (token) req.headers['x-token'] = token;
