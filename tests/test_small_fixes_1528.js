@@ -51,7 +51,8 @@ ok(/const CHAR_NAME_MAX=10;/.test(server),'the server takes new names of 10 lett
 { const i=EC.errorInfo('Names are 10 characters at most.'); ok(i&&i.code==='names_max_chars'&&i.vars&&i.vars.n==='10','the server text "Names are 10 characters at most." has code names_max_chars {n:10}',JSON.stringify(i)); }
 ok(CODES.every(c=>typeof packs[c]['err.names_max_chars']==='string'&&packs[c]['err.names_max_chars'].includes('{n}')),'err.names_max_chars is in all 16 language files with {n}');
 { const boxes=[...html.matchAll(/inp\('agName','text',t\('set\.username'\),'off',' maxlength="(\d+)"'\)/g)].map(m=>m[1]);
-  ok(boxes.length===3&&boxes.every(v=>v==='10'),'the three sign-up boxes (agName) take 10 letters ('+boxes+')');
+  ok(boxes.length===2&&boxes.every(v=>v==='10'),'the two sign-up boxes (agName: create, guest keep-progress) take 10 letters ('+boxes+')');
+  ok(/inp\('agName','text',t\('set\.username'\),'username',' maxlength="16"'/.test(html),'the sign-in box (agName, autocomplete username) keeps 16 - older names still sign in');
   ok(/<input id="acgName"[^>]*maxlength="10"/.test(html),'guest -> account box (acgName) takes 10 letters');
   ok(/<input id="pfNameInput" maxlength="10"/.test(html),'rename box (pfNameInput) takes 10 letters'); }
 { const acc=html.slice(html.indexOf('function renderAccount(){'),html.indexOf('// shown when an account was flagged for password recovery'));
@@ -65,6 +66,13 @@ const four={'An earlier save failed - settled again in order.':'save_failed_sett
 for(const [t,code] of Object.entries(four)){ const i=EC.errorInfo(t);
   ok(i&&i.code===code&&server.includes("error:'"+t+"'")&&CODES.every(c=>typeof packs[c]['err.'+code]==='string'&&packs[c]['err.'+code].trim())&&EN['err.'+code]===t,
     '"'+t+'" -> '+code+', translated in all 16 language files and in the page\'s English',JSON.stringify(i)); }
+
+/* (3b) the page's copies match the files (what test_lang_step1 checks, without its browser part) */
+{ const crypto=require('crypto'); const V=JSON.parse(html.match(/const EW_LANG_V=(\{[^}]*\});/)[1]), CV=JSON.parse(html.match(/\nconst EW_LANG_CV=(\{[^}]*\});/)[1]);
+  const h=f=>crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT,'lang',f),'utf8')).digest('hex').slice(0,8);
+  ok(JSON.stringify(EN)===JSON.stringify(packs.en),'the page\'s inline English equals lang/en.json');
+  const badV=CODES.filter(c=>V[c]!==h(c+'.json')); ok(badV.length===0,'EW_LANG_V is the hash of every lang/<code>.json',badV.join(','));
+  const badCV=Object.keys(CV).filter(c=>CV[c]!==h((c==='qps'?'en-XA':c)+'.content.json')); ok(Object.keys(CV).length===16&&badCV.length===0,'EW_LANG_CV is the hash of every content pack (+ en-XA as qps)',badCV.join(',')); }
 
 /* (4) Auto Pray comment */
 const TEMPLE=require(path.join(ROOT,'server','temple-of-ash.js'));
