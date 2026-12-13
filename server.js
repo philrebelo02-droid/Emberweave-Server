@@ -1825,7 +1825,7 @@ async function bbRankBuild(board){
   const t0=Date.now(); let slice=Date.now(), mx=0; const all=[];
   if(board==='arena'){ const us=allUsersByRank();
     for(let i=0;i<us.length&&all.length<BB_RANK_TOP;i++){ const u=us[i]; if(!u||u.delReq) continue;
-      all.push({ id:u.id, name:u.name, s:-(u.rank|0), value:serverTeamPower(u.team,u), rank:u.rank|0, npc:!!u.isNpc }); }
+      all.push({ id:u.id, name:u.name, s:-(u.rank|0), value:arenaPower(u), rank:u.rank|0, npc:!!u.isNpc }); }   /* v1529: the Arena = the defense team */
   } else { const guild=BB_RANK_GUILD.has(board), src=guild?Object.values(DB.guilds||{}):Object.values(DB.users||{});
     /* v1522 (test 1e siege profile 11 Dec 08:02: the power board froze the game 2.6-2.9 s every ~65 s - it yielded only after 64 players, and a
        player's entry prices every hero they own): the time is checked after every player and, on the power board, after every hero card
@@ -1859,7 +1859,7 @@ async function bbRankGet(board){ const c=_bbRank[board];
   return bbRankStart(board); }
 /* the caller's own place: their entry now (live), ranked against the cached board */
 function bbRankMe(board,data,me){
-  if(board==='arena') return { rank:me.rank|0, value:serverTeamPower(me.team,me) };
+  if(board==='arena') return { rank:me.rank|0, value:arenaPower(me) };
   const guild=BB_RANK_GUILD.has(board), x=guild?(me.guildId&&(DB.guilds||{})[me.guildId]):me;
   if(!x||!(guild?bbRankGuildOk(x):bbRankPlayerOk(x))) return null;
   if(guild&&!(x.members||[]).includes(me.id)) return null;
@@ -9373,6 +9373,14 @@ function mutationLimited(req){
 /* v1078 (exploit scan 9 Oct): arena opponents are the ones the server offered. */
 /* v1213: a player's Arena defenders are the defense team they picked; with none set (or an empty one) their main team, as before. */
 function arenaDefTeam(u){ return (!u.isNpc && Array.isArray(u.arenaDef) && u.arenaDef.length) ? u.arenaDef : (u.team||[]); }
+/* v1529 ARENA SHOWS THE DEFENDER AS THEY ARE NOW (Phil 13 Dec: "Soul eater isn't updating ... way more than 33k power" / "This game isn't
+   tracking power and level of people"). The opponent list sent only {key,level,rank}, and the browser priced that with its base-stat
+   ESTIMATE (cardPowerFor: no gear, glyphs, skills, talents, Academy, Temple, Journal) - SOUL EATER's card read 33k while his five hero
+   cards add up to 304k, and the Arena podium (ladder, real cards) showed the bigger number on the same screen. RULE 26 ONE POWER: the
+   number is the sum of the defender's hero CARDS (serverTeamPower -> cardPower), the levels are the ledger's, both read at request time.
+   The ladder and the arena rankings board price the same DEFENSE team, so the podium and the card can never disagree. */
+function arenaPower(u){ try{ return serverTeamPower(arenaDefTeam(u),u)|0; }catch(e){ return 0; } }
+function arenaOppView(u){ return { id:u.id, name:u.name, rank:u.rank, isNpc:!!u.isNpc, team:hydrateRoster(u,arenaDefTeam(u)), power:arenaPower(u) }; }
 function arenaOffered(me,ids){ const now=Date.now(); me._arenaOffer=(Array.isArray(me._arenaOffer)?me._arenaOffer:[]).filter(x=>x&&now-x.t<2*3600000);
   for(const id of ids){ if(id) me._arenaOffer.push({id:String(id),t:now}); } if(me._arenaOffer.length>30) me._arenaOffer=me._arenaOffer.slice(-30); }
 function arenaWasOffered(me,id){ const now=Date.now(); return !!id&&Array.isArray(me._arenaOffer)&&me._arenaOffer.some(x=>x&&x.id===id&&now-x.t<2*3600000); }
@@ -14558,9 +14566,15 @@ async function api(req,res,url){
       return {ok:true, gems:led.gems, arena:arenaAttView(led), ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok?200:400),out); }
   if(p==='/api/arena/opponent'){ if(!me)return send(res,401,{error:'auth'}); if(rateLimited(req,'arenaopp:'+me.id,60,60000)) return send(res,429,{error:'Slow down.'});   /* 10 Nov sweep: same throttle as /api/arena/opponents */ const o=pickOpponent(me); arenaOffered(me,[o.id]);
-    return send(res,200,{ opponent:{ id:o.id, name:o.name, rank:o.rank, team:hydrateRoster(o,arenaDefTeam(o)), isNpc:!!o.isNpc }, arena:arenaAttView(ensureLedger(me)) }); }
+    return send(res,200,{ opponent:arenaOppView(o), arena:arenaAttView(ensureLedger(me)) }); }
 
   if(p==='/api/arena/opponents'){ if(!me)return send(res,401,{error:'auth'}); if(rateLimited(req,'arenaopp:'+me.id,60,60000)) return send(res,429,{error:'Slow down.'});   /* v1011 (re-audit Arena N10 / Market #15 / Guild #12): per-account throttle on a heavy read */
+    /* v1529: ?ids=a,b,c re-reads the opponents ALREADY on your board (only ids this server offered you in the last 2 h) - their levels and
+       power right now. Never a new pick, never a new offer, never a refresh spent: the board stays the same five people. */
+    const reread=url.searchParams.get('ids');
+    if(reread!=null){ const ids=String(reread).split(',').map(s=>s.trim()).filter(Boolean).slice(0,10), seen=new Set(), same=[];
+      for(const id of ids){ if(seen.has(id)) continue; seen.add(id); const u=DB.users[id]; if(u&&u.id!==me.id&&arenaWasOffered(me,id)&&arenaVisibleTo(me,u)) same.push(arenaOppView(u)); }
+      return send(res,200,{ rank:me.rank, opponents:same, same:true, arena:arenaAttView(ensureLedger(me)) }); }
     // SPREAD opponents across %-better rank bands (mirrors client arenaTargetRanks) so you can see JUMP targets,
     // not just the 5 consecutive ranks directly above you. The spread widens as you climb.
     const pool=Object.values(DB.users).filter(u=>u.id!==me.id && u.rank<me.rank && arenaVisibleTo(me,u)).sort((a,b)=>a.rank-b.rank);
@@ -14589,7 +14603,7 @@ async function api(req,res,url){
     // "diamonds +N" row can never promise more than the server pays.
     const mBest=(me.bestRank!=null)?me.bestRank:5000, mFrac=(me._gemFrac||0);
     function prevGems(rk){ if(rk>=mBest) return 0; let d=0; for(let rr=rk; rr<mBest; rr++) d+= rr<=10?12:(rr<=50?8:(rr<=100?5:(rr<=500?2:1))); return Math.floor(mFrac+d); }
-    const out=opps.slice(0,5).map(u=>({ id:u.id, name:u.name, rank:u.rank, isNpc:!!u.isNpc, team:hydrateRoster(u,arenaDefTeam(u)), gems:prevGems(u.rank) }));   /* v1213: the opponent's DEFENSE team */
+    const out=opps.slice(0,5).map(u=>Object.assign(arenaOppView(u),{ gems:prevGems(u.rank) }));   /* v1213: the opponent's DEFENSE team; v1529: + their card power */
     arenaOffered(me,out.map(o=>o.id));
     return send(res,200,{ rank:me.rank, opponents:out, arena:arenaAttView(ensureLedger(me)) }); }
 
@@ -14718,9 +14732,9 @@ async function api(req,res,url){
     let offset=parseInt(url.searchParams.get('offset')||'0',10); if(!(offset>=0))offset=0;
     let limit=parseInt(url.searchParams.get('limit')||'100',10); if(!(limit>=1))limit=100; limit=Math.min(200,limit);
     if(q){ // name search across the WHOLE server
-      const hits=[]; for(let i=0;i<all.length && hits.length<60;i++){ const u=all[i]; if(!u.delReq&&(u.name||'').toLowerCase().includes(q)) hits.push({ pos:i+1, rank:u.rank, name:u.name, isNpc:!!u.isNpc, power:serverTeamPower(u.team, u), you:u.id===me.id }); }
+      const hits=[]; for(let i=0;i<all.length && hits.length<60;i++){ const u=all[i]; if(!u.delReq&&(u.name||'').toLowerCase().includes(q)) hits.push({ pos:i+1, rank:u.rank, name:u.name, isNpc:!!u.isNpc, power:arenaPower(u), you:u.id===me.id }); }
       return send(res,200,{ entries:hits, total, youIndex, youRank:me.rank, search:true }); }
-    const entries=all.slice(offset,offset+limit).map((u,i)=>({ pos:offset+i+1, rank:u.rank, name:u.name, isNpc:!!u.isNpc, power:serverTeamPower(u.team, u), you:u.id===me.id }));
+    const entries=all.slice(offset,offset+limit).map((u,i)=>({ pos:offset+i+1, rank:u.rank, name:u.name, isNpc:!!u.isNpc, power:arenaPower(u), you:u.id===me.id }));   /* v1529: the defense team's cards, = the opponent card */
     return send(res,200,{ entries, total, youIndex, youRank:me.rank, offset, limit }); }
   if(p==='/api/rankings'){ if(!me)return send(res,401,{error:'auth'}); if(rateLimited(req,'rankings:'+me.id,90,60000)) return send(res,429,{error:'Slow down.'});   /* v1376: the Bulletin Board (BB_RANK_* above) */
     const board=String(url.searchParams.get('board')||'').toLowerCase();

@@ -30799,6 +30799,26 @@ function arenaViewer(){
 }
 function arenaViewerMatches(view){ return ARENA===view&&ACC.token===view.token&&ACC.id===view.account; }
 function _arenaTeamPow(team){ try{ return teamPower((team||[]).map(e=>({key:e.key,level:e.level||1,rank:e.rank||0}))); }catch(e){ return 0; } }
+/* v1529 (Phil 13 Dec: "Soul eater isn't updating"): an opponent's power is the SERVER's sum of their hero cards (RULE 26 ONE POWER) - the
+   base-stat estimate above is only the fallback for an old server that does not send one. */
+function _arenaOppPow(o){ return (o&&typeof o.power==='number'&&o.power>0)?Math.round(o.power):_arenaTeamPow(o&&o.team); }
+function _arenaOppRow(o){ return {id:o.id,name:o.name,rank:o.rank,isNpc:!!o.isNpc,team:o.team.filter(e=>e&&HERO_TYPES[e.key]).map(e=>({key:e.key,level:e.level||1,rank:e.rank||0})),power:_arenaOppPow(o),gems:typeof o.gems==='number'?o.gems:null}; }
+/* v1529: the board you are looking at is re-read (same five people, their levels and power NOW) when it is older than this. Costs no refresh. */
+const ARENA_REREAD_MS=30000;
+async function arenaReread(){
+  const view=arenaViewer(); if(!view.token||view.fetching||!Array.isArray(view.opps)||!view.opps.length)return false;
+  const ids=view.opps.filter(o=>o&&o.id&&!String(o.id).startsWith('local')).map(o=>o.id); if(!ids.length)return false;
+  view.fetching=true; view.at=Date.now();
+  try{
+    const d=await api('/api/arena/opponents?ids='+ids.map(encodeURIComponent).join(','));
+    if(!arenaViewerMatches(view)||!d||d.error||!d.same||!Array.isArray(d.opponents))return false;
+    const fresh=new Map(d.opponents.filter(o=>o&&o.id&&o.team&&o.team.length).map(o=>[o.id,o]));
+    view.opps=view.opps.map(o=>{ const f=fresh.get(o.id); if(!f) return o; const row=_arenaOppRow(f); if(row.gems==null) row.gems=o.gems; return row; });
+    if(G.arenaOpps&&G.arenaOpps.rank===view.oppsRank) G.arenaOpps={rank:view.oppsRank,list:view.opps}; if(d.arena)view.att=d.arena;
+    saveG(); return true;
+  }catch(e){ return false; }
+  finally{ view.fetching=false; }
+}
 async function arenaSync(){
   const view=arenaViewer(); if(!view.token||view.fetching)return false;
   view.fetching=true;
@@ -30807,7 +30827,7 @@ async function arenaSync(){
     if(!arenaViewerMatches(view)||!d||d.error)return false;
     view.rank=d.rank; G.arenaRank=d.rank;
     if(G.bestArenaRank==null||d.rank<G.bestArenaRank)G.bestArenaRank=d.rank;
-    view.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(o=>({id:o.id,name:o.name,rank:o.rank,isNpc:!!o.isNpc,team:o.team.filter(e=>e&&HERO_TYPES[e.key]).map(e=>({key:e.key,level:e.level||1,rank:e.rank||0})),power:_arenaTeamPow(o.team),gems:typeof o.gems==='number'?o.gems:null}));
+    view.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(_arenaOppRow); view.at=Date.now();   /* v1529: + the server's card power */
     view.oppsRank=d.rank; G.arenaOpps={rank:d.rank,list:view.opps}; if(d.arena)view.att=d.arena;
     saveG(); return true;
   }catch(e){ return false; }
@@ -30819,7 +30839,7 @@ async function arenaSyncLadder(){
   try{
     const d=await api('/api/arena/ladder?offset=0&limit=100');
     if(!arenaViewerMatches(view)||!d||d.error||!Array.isArray(d.entries))return false;
-    view.ladderTotal=d.total; view.ladder=d.entries.map(e=>({rank:e.rank,name:e.name,me:!!e.you,isNpc:!!e.isNpc,power:e.power||0,region:''}));
+    view.ladAt=Date.now(); view.ladderTotal=d.total; view.ladder=d.entries.map(e=>({rank:e.rank,name:e.name,me:!!e.you,isNpc:!!e.isNpc,power:e.power||0,region:''}));
     return true;
   }catch(e){ return false; }
   finally{ view.fetchingLad=false; }
@@ -30854,7 +30874,9 @@ function bindArenaDailyClaim(button,ready){
   };
 }
 function renderArena(){ arenaViewer(); const b=document.getElementById('arenaBody');
-  if(ACC.token){ if(ARENA.oppsRank!==G.arenaRank||!ARENA.opps){ arenaSync().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } if(!ARENA.ladder){ arenaSyncLadder().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } }
+  if(ACC.token){ if(ARENA.oppsRank!==G.arenaRank||!ARENA.opps){ arenaSync().then(ok=>{ if(ok&&state==='arena') renderArena(); }); }
+    else if(!ARENA.fetching&&Date.now()-(ARENA.at||0)>ARENA_REREAD_MS){ arenaReread().then(ok=>{ if(ok&&state==='arena') renderArena(); }); }   /* v1529: same board, current levels + power */
+    if(!ARENA.ladder||(!ARENA.fetchingLad&&Date.now()-(ARENA.ladAt||0)>ARENA_REREAD_MS)){ arenaSyncLadder().then(ok=>{ if(ok&&state==='arena') renderArena(); }); } }
   const myPower=myTeamPower(G.team);   /* v805 - your own heroes: the card */
   if(!G.arenaOpps||G.arenaOpps.rank!==G.arenaRank||!G.arenaOpps.list) genArenaOpps();
   const opps=G.arenaOpps.list;
