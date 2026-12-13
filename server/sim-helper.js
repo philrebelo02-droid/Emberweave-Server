@@ -94,7 +94,8 @@ if (cfg.openUrl && cfg.whenOpen) { const checkOpen = async () => { if (ROLE === 
 
 const FP = require('./sim-host.js').fingerprint(GAME);
 const POOL_SIZE = Math.max(MODES.normal.workers, MODES.major.workers);
-const pool = require('./sim-pool.js').create(GAME, { size: POOL_SIZE, maxSize: POOL_SIZE, queueMax: POOL_SIZE * 2, timeoutMs: 15000 });
+const newPool = () => require('./sim-pool.js').create(GAME, { size: POOL_SIZE, maxSize: POOL_SIZE, queueMax: POOL_SIZE * 2, timeoutMs: 15000 });
+let pool = newPool();   // v1528: replaced after a thermal kill, once the machine has cooled
 const stats = { started: Date.now(), battles: 0, majorBattles: 0, byServer: {}, refusedBusy: 0, refusedBuild: 0, refusedKey: 0, errors: 0 };
 let inFlight = 0;
 
@@ -108,7 +109,52 @@ function sampleCpu() {
   lastCpu = { total, idle }; lastOwn = own;
 }
 sampleCpu(); setInterval(sampleCpu, 2000).unref();
-const busy = () => homeStrained || others > MODES[mode].busy || inFlight >= MODES[mode].workers;
+/* v1528 THERMAL GUARD (5-server drill 13 Dec 2026: the S10 phone helper heated 46 -> 66 C in 1-2.5 min of battles and peaked at 84 C; its
+   60 C close / 66 C kill never fired). Why: the S10 runs THIS file, which had no thermal code at all (its /health had no temperature in it),
+   and the guard it does have - the rest of the machine's CPU (`others`) - is blind on Android: os.cpus() gives no CPU times there (the
+   phone reported others 0 in every sample, and limit 1 / size 1 on an 8-core phone because os.cpus() is empty). Now the helper reads its
+   own temperatures:
+     - every sensor under /sys/class/thermal (thermal_zoneN/temp) and /sys/class/hwmon (tempN_input) - millidegrees or degrees - and
+       takes the HOTTEST (one cool battery/skin zone never hides a hot CPU); values outside -30..150 C (a dead sensor) are ignored;
+     - at closeC (60) it takes no battle and no sign-in hash (503, /health busy + hot, so the servers leave it alone) until it is back
+       down to reopenC (55);
+     - at killC (66) it also stops its battle workers at once (a battle in progress answers 503 - the server fights it elsewhere) and
+       starts them again once cooled to reopenC;
+     - no readable sensor for noSensorMs (10 s) counts as hot ('no-sensor', logged, on /health): a guard that cannot read never lets
+       the machine run unguarded.
+   On by default on Android (Termux: process.platform 'android'); elsewhere when the config has `thermal` (true or {closeC, killC,
+   reopenC, everyMs, noSensorMs, dirs}). Off: "thermal": false in the config or SIM_HELPER_THERMAL=0 (=1 forces it on).
+   SIM_HELPER_THERMAL_DIR = one folder laid out like /sys/class/thermal (the test's fake sensors). */
+const THERMAL = (() => { const c = cfg.thermal, env = process.env.SIM_HELPER_THERMAL, o = c && typeof c === 'object' ? c : {};
+  const on = env === '0' ? false : env === '1' ? true : c === false ? false : (c !== undefined && c !== null) ? true : process.platform === 'android';
+  const closeC = +o.closeC || 60, killC = +o.killC || 66;
+  return { on, closeC, killC, reopenC: +o.reopenC || closeC - 5, everyMs: +o.everyMs || 2000, noSensorMs: +o.noSensorMs || 10000,
+    dirs: Array.isArray(o.dirs) && o.dirs.length ? o.dirs.map(String) : process.env.SIM_HELPER_THERMAL_DIR ? [process.env.SIM_HELPER_THERMAL_DIR] : ['/sys/class/thermal', '/sys/class/hwmon'],
+    state: on ? 'ok' : 'off', c: null, hottest: null, zones: 0, readAt: 0, lastReadOkAt: Date.now(), closes: 0, kills: 0, reopens: 0, readErrors: 0, err: null }; })();
+function thermalRead() {   // -> {c, hottest, zones, err}: the hottest sane reading of every sensor found
+  let best = null, where = null, n = 0, err = null;
+  const take = (file, label) => { let v; try { v = parseFloat(fs.readFileSync(file, 'utf8')); } catch (e) { err = err || (label + ': ' + e.code); return; }
+    if (!Number.isFinite(v)) return; const c = Math.abs(v) >= 1000 ? v / 1000 : v; if (!(c > -30 && c < 150)) return;
+    n++; if (best === null || c > best) { best = c; where = label; } };
+  for (const dir of THERMAL.dirs) { let names; try { names = fs.readdirSync(dir); } catch (e) { err = err || (dir + ': ' + e.code); continue; }
+    for (const name of names) {
+      if (/^thermal_zone\d+$/.test(name)) take(path.join(dir, name, 'temp'), name);
+      else if (/^hwmon\d+$/.test(name)) { let fsn = []; try { fsn = fs.readdirSync(path.join(dir, name)); } catch (e) { continue; }
+        for (const f of fsn) if (/^temp\d+_input$/.test(f)) take(path.join(dir, name, f), name + '/' + f); } } }
+  return { c: best, hottest: where, zones: n, err }; }
+function thermalTick() {
+  if (!THERMAL.on) return; const now = Date.now(), r = thermalRead(), T = THERMAL; T.readAt = now; T.zones = r.zones; T.err = r.err;
+  let c = r.c; if (c === null) { T.readErrors++; c = now - T.lastReadOkAt >= T.noSensorMs ? Infinity : null; } else { T.lastReadOkAt = now; T.c = +c.toFixed(1); T.hottest = r.hottest; }
+  const was = T.state;
+  if (c === Infinity) { if (was === 'ok') T.closes++; T.state = 'no-sensor'; }
+  else if (c !== null && c >= T.killC) { if (was !== 'killed') { T.kills++; try { pool.close(); } catch (e) {} } T.state = 'killed'; }
+  else if (c !== null && c >= T.closeC) { if (was === 'ok') { T.closes++; T.state = 'closed'; } else if (was === 'no-sensor') T.state = 'closed'; }
+  else if (c !== null && c <= T.reopenC && was !== 'ok') { if (was === 'killed') pool = newPool(); T.reopens++; T.state = 'ok'; }
+  else if (c !== null && was === 'no-sensor') T.state = 'closed';   // readable again, between reopen and close: still closed until cooled
+  if (T.state !== was) console.log('sim-helper: thermal ' + was + ' -> ' + T.state + ' (' + (T.c === null ? 'no reading' : T.c + ' C at ' + T.hottest) + (r.err ? ', ' + r.err : '') + ')'); }
+const thermalHot = () => THERMAL.on && THERMAL.state !== 'ok';
+if (THERMAL.on) { thermalTick(); setInterval(thermalTick, THERMAL.everyMs).unref(); }
+const busy = () => homeStrained || thermalHot() || others > MODES[mode].busy || inFlight >= MODES[mode].workers;
 
 // a deploy changed the checkout -> exit; the launcher restarts on the new engine
 setInterval(() => { try { if (require('./sim-host.js').fingerprint(GAME) !== FP) { console.log('sim-helper: engine changed on disk - restarting'); process.exit(0); } } catch (e) {} }, 60000).unref();
@@ -117,7 +163,7 @@ function keyOk(req) { const k = Buffer.from(String(req.headers['x-helper-key'] |
 function reply(res, code, obj) { const b = JSON.stringify(obj); res.writeHead(code, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(b) }); res.end(b); }
 /* v1491: a sign-in hash. 503 = not now (the server hashes it itself): hashing off, another server's, this machine busy (its own game
    server strained or the rest of the machine over its busy limit) or every hash slot taken. The answer names the job it answers. */
-const hashBusy = () => homeStrained || others > MODES[mode].busy || hashInFlight >= HASH_SLOTS;
+const hashBusy = () => homeStrained || thermalHot() || others > MODES[mode].busy || hashInFlight >= HASH_SLOTS;
 function hashRoute(req, res) {
   if (!HASH_SLOTS) { req.resume(); return reply(res, 404, { error: 'not found' }); }
   if (!keyOk(req)) { stats.refusedKey++; req.resume(); return reply(res, 401, { error: 'key' }); }
@@ -143,7 +189,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && route === '/health') {
     if (/(^|&)war=major(&|$)/.test(query || '') && ROLE === 'pc') askMajor();   // major mode is the PC's (v1040); cluster roles are fixed
     return reply(res, 200, { ok: true, fp: FP, role: ROLE, serves: SERVE, mode, priority: os.getPriority(0), limit: MODES[mode].workers, busy: busy(),
-      homeStrained, others: +others.toFixed(2), ready: pool.stats.ready, size: POOL_SIZE, inFlight, ...stats,
+      homeStrained, hot: thermalHot(), thermal: { ...THERMAL, dirs: undefined }, others: +others.toFixed(2), ready: pool.stats.ready, size: POOL_SIZE, inFlight, ...stats,
       hash: HASH_SLOTS, hashInFlight, hashBusy: hashBusy(), ...hashStats });   // v1491
   }
   if (req.method === 'POST' && route === '/hash') return hashRoute(req, res);   // v1491

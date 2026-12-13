@@ -570,6 +570,10 @@ note "test_backlog_compact_1526.js (v1526j BACKLOG_COMPACT_SLICED: compacting 70
 node tests/test_backlog_compact_1526.js || FAILED=1
 note "test_idle_pump_1527.js (v1527 CHECK_IDLE_PUMP_MS: with no fight for 2 s the check dispatcher re-asks every 250 ms instead of 2 s - a quiet backlog behind a often-full helper empties sooner; save-stats checks names the dispatcher wakes and the helpers; CHECK_IDLE_PUMP_MS=0 control)"
 node tests/test_idle_pump_1527.js || FAILED=1
+note "test_map_fight_fast_1528.js (v1528 MAP_FIGHT_FAST: a World Map landing's battle takes a free worker here first, a helper hedged by this server's queue front after 400 ms, and goes ahead of async work - slow helper and busy helper: >1 s with MAP_FIGHT_FAST=0, <1 s on; same fight as the engine)"
+node tests/test_map_fight_fast_1528.js || FAILED=1
+note "test_helper_thermal_1528.js (v1528 helper thermal guard on fake sensors: hottest zone, 60 C close, 66 C kill + workers back at 55 C, no readable sensor = hot, thermal false / SIM_HELPER_THERMAL=0 off)"
+node tests/test_helper_thermal_1528.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"
