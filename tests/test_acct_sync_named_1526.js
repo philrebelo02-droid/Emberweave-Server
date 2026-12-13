@@ -54,7 +54,7 @@ async function run(mode) {
   const n = s => Object.entries((s && s.fullCallers) || {}).filter(([k]) => syncKey(k)).reduce((a, [, v]) => a + (typeof v === 'number' ? v : (v && v.n) || 0), 0);
   const lt = s1.longTurns || null;
   const blk = prof && (prof.recent || []).find(x => (x.stack || []).concat(x.top || []).some(f => /longTurnTestBlock/.test(f)));
-  return { mode, profile: prof ? { mode: prof.mode, armed: prof.armed, dropped: prof.dropped, saved: prof.saved, windows: prof.windows, filesOnDisk: profFiles, err: prof.err, block: blk ? { busyMs: blk.busyMs, top: (blk.top || []).slice(0, 3), stack: (blk.stack || []).slice(0, 4) } : null } : null, syncWhole: n(s1) - n(s0), seen, of: ids.length, longTurns: lt ? { n: lt.n, maxMs: lt.maxMs, slow: (lt.slow || []).slice(-2), gc: lt.gc && { n: lt.gc.n, maxMs: lt.gc.maxMs } } : null };
+  return { mode, profile: prof ? { mode: prof.mode, armed: prof.armed, dropped: prof.dropped, saved: prof.saved, windows: prof.windows, filesOnDisk: profFiles, err: prof.err, recent: (prof.recent || []).map(x => ({ at: x.at, busyMs: x.busyMs, gap: x.maxGapMs, top: (x.top || []).slice(0, 2) })), block: blk ? { busyMs: blk.busyMs, top: (blk.top || []).slice(0, 3), stack: (blk.stack || []).slice(0, 4) } : null } : null, syncWhole: n(s1) - n(s0), seen, of: ids.length, longTurns: lt ? { n: lt.n, maxMs: lt.maxMs, slow: (lt.slow || []).slice(-2), gc: lt.gc && { n: lt.gc.n, maxMs: lt.gc.maxMs } } : null };
 }
 (async () => {
   try {
