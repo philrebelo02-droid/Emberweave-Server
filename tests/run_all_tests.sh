@@ -994,6 +994,10 @@ note "screen_server_table_1527.js (v1527 Servers table, needs playwright: 4 titl
 node tests/screen_server_table_1527.js || FAILED=1
 note "test_lang_coverage.js (player-facing localization browser crawler)"
 node tests/test_lang_coverage.js || FAILED=1
+note "test_notify_server.js (vNEXT notifications, Phil 12 Dec 2026: switches saved per account, others cannot read/change them; attack / Arena drop / Group Attack / whisper / new day each ON = a VAPID-signed encrypted phone notification with the right text, OFF = nothing; bursts folded; whisper words never sent; away whispers kept; NOTIFY=0 = nothing)"
+node tests/test_notify_server.js || FAILED=1
+note "screen_notify_settings.js (vNEXT notifications, needs playwright: Settings > Notifications on phone 844x390, full screen 1920x1080 and German phone - 6 switches all on, saved on tap, master greys the rest; the server new-day line arrives as a toast at the top and taps to Daily Sign-in; attack / rank / whisper toasts tap through; a switched-off kind never shows)"
+node tests/screen_notify_settings.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

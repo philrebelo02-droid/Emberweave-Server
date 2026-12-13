@@ -160,5 +160,33 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-
-
+/* vNEXT NOTIFICATIONS (Phil 12 Dec 2026: "we need to add a notification system that can be toggled on and off, and put it in settings").
+   A phone notification sent by the server (Web Push, server/notify.js) while the game is closed or in the background. The text arrives
+   already in the player's language; tag = the kind, so a newer one of the same kind replaces the last (3 attacks show as one line).
+   Tapping it brings the game forward (or opens it) and the page goes to the right place (castle reports, Arena, Group Attack, the whisper). */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = {}; }
+  const kind = String((d.data && d.data.kind) || d.tag || 'game').slice(0, 16);
+  e.waitUntil(self.registration.showNotification(String(d.title || 'Emberweave Heroes').slice(0, 60), {
+    body: String(d.body || '').slice(0, 200), tag: kind, renotify: true,
+    icon: '/icon-192.png?v=lumi1', badge: '/icon-192.png?v=lumi1',
+    data: Object.assign({ kind }, d.data || {})
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  const kind = /^[a-z]{1,16}$/.test(String(data.kind || '')) ? data.kind : '';
+  const name = String(data.name || '').slice(0, 24);
+  const sub = /^[a-z]{1,16}$/.test(String(data.sub || '')) ? data.sub : '';
+  const url = '/play' + (kind ? ('?notify=' + kind + (name ? '&nname=' + encodeURIComponent(name) : '') + (sub ? '&nsub=' + sub : '')) : '');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) {
+      if (new URL(c.url).origin !== location.origin) continue;
+      try { c.postMessage({ ewNotify: { kind, name, sub } }); } catch (_) {}
+      if ('focus' in c) return c.focus();
+    }
+    return self.clients.openWindow ? self.clients.openWindow(url) : null;
+  }));
+});
