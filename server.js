@@ -5478,7 +5478,19 @@ function campIncident(u,led,x){   // the flagged-fight record (shared by the res
    the backlog survives a restart (a boot scan re-queues every receipt still marked pending). The dispatcher keeps at most the battle
    capacity in flight (helpers' free slots, or the local workers when no helper is set), so nothing is shed: a refused check goes back
    to the queue and is tried again. Accepted -> the recording is dropped; mismatch -> incident + review flag, recording kept. */
-const CAMP_VERIFY_STATS={queued:0,accepted:0,flagged:0,retried:0,errors:0,inFlight:0,attached:0,backlog:0,drainedLastMin:0,asks:0,waits:0,wakeups:0};
+const CAMP_VERIFY_STATS={queued:0,accepted:0,flagged:0,retried:0,errors:0,inFlight:0,attached:0,backlog:0,drainedLastMin:0,asks:0,waits:0,wakeups:0,
+  timerWakes:0,enqueueWakes:0,capFull:0,refusedNoHelper:0,refusedOther:0,lastRefused:null,idleTimer:0};
+/* v1527 CHECK_IDLE_PUMP_MS (drill v1526j: once the fights stopped the backlog drained at ~2 checks/s instead of speeding up). The
+   dispatcher (campCheckPump) is woken by a new fight (enqueue), by the pool's onFree, or by a fallback timer (2 s). With no new fight
+   for 2 s the fallback is CHECK_IDLE_PUMP_MS (250 ms) - it only asks canTake() / checkCapacity() again, so live battles keep their
+   reserve. save-stats checks = this dispatcher's counters (which wake drives it, why sends were refused) + every helper's view, so
+   the next drill names the idle limit. CHECK_IDLE_PUMP_MS=0 = the 2 s fallback (v1127). */
+const CHECK_IDLE_PUMP_MS=process.env.CHECK_IDLE_PUMP_MS===undefined?250:Math.max(0,+process.env.CHECK_IDLE_PUMP_MS||0);
+let _checkLastEnqueueAt=0;
+Object.defineProperty(GROUP_SAVE_STATS,'checks',{ enumerable:true, get(){ const P=_SIM_POOL, H=P&&P.stats&&P.stats.helper;
+  return { verify:CAMP_VERIFY_STATS, waiting:_checkQ.length, inFlight:_checkInFlight, idlePumpMs:CHECK_IDLE_PUMP_MS, lastEnqueueAgoMs:_checkLastEnqueueAt?Date.now()-_checkLastEnqueueAt:null,
+    capAsync:P&&typeof P.checkCapacity==='function'?P.checkCapacity('async'):null, canTakeAsync:P&&typeof P.canTake==='function'?P.canTake('async'):null,
+    pool:H?{ sent:H.sent, done:H.done, nextHelper:H.nextHelper, noHelper:H.noHelper, wakeups:H.wakeups, helpers:(H.helpers||[]).map(h=>({ url:h.url, duty:h.duty, ok:h.ok, why:h.why, limit:h.limit, mine:h.mine, live:h.live, async:h.async })) }:null }; } });
 const _checkQ=[], _checkKeys=new Set(); let _checkInFlight=0, _checkPumpT=null, _checkDone=[];
 /* v1127: the recordings waiting for a check are in server/check-backlog.js (<DB_FILE>.checks/backlog.jsonl), not on the receipts in
    the player shards; a receipt keeps verify:'pending' only. A receipt from before v1127 still carries rc.chk - it is checked as before. */
@@ -5487,11 +5499,11 @@ const checkKey=(uid,t,seed)=>uid+'|'+t+'|'+(seed>>>0);
 function campCheckPayload(f){ if(!f) return null; const k=checkKey(f.u.id,f.rc.t,f.rc.seed), p=CHECK_BACKLOG.get(k);
   if(p) return p; if(f.rc.chk&&Array.isArray(f.rc.chk.snaps)) return {snaps:f.rc.chk.snaps,transcript:Array.isArray(f.rc.transcript)?f.rc.transcript:[],legacy:true}; return null; }
 function campCheckEnqueue(uid,t,seed){ const k=uid+'|'+t+'|'+(seed>>>0); if(_checkKeys.has(k)) return; _checkKeys.add(k);
-  const j={uid,t,seed:seed>>>0,tries:0,k}; CAMP_VERIFY_STATS.queued++;
+  const j={uid,t,seed:seed>>>0,tries:0,k}; CAMP_VERIFY_STATS.queued++; _checkLastEnqueueAt=Date.now();
   const f=campCheckFind(j), pl=campCheckPayload(f), st=pl&&portalStageOf(f.rc.mode,f.rc.node);   // its resolve's replay may still be running: that result IS the check
   if(st){ const key=_simKey('campaign',[pl.snaps,st.waves,f.rc.seed>>>0,pl.transcript||[]]), fl=_SIM_FLIGHT.get(key);
     if(fl){ CAMP_VERIFY_STATS.attached++; fl.then(r=>{ CAMP_VERIFY_STATS.attached--; _SIM_MEMO.delete(key); campCheckDone(j,r); },()=>{ CAMP_VERIFY_STATS.attached--; _checkQ.push(j); CAMP_VERIFY_STATS.backlog=_checkQ.length; campCheckPump(); }); return; } }
-  _checkQ.push(j); CAMP_VERIFY_STATS.backlog=_checkQ.length; campCheckPump(); }
+  _checkQ.push(j); CAMP_VERIFY_STATS.backlog=_checkQ.length; CAMP_VERIFY_STATS.enqueueWakes++; campCheckPump(); }
 function campCheckFind(j){ const u=DB.users[j.uid], led=u&&u.led; if(!led) return null;
   const rc=(led.battleReceipts||[]).find(r=>r&&r.verify==='pending'&&r.seed===j.seed&&r.t===j.t); return rc?{u,led,rc}:null; }
 /* v1127 EVENT-DRIVEN DISPATCH (S1 copy run 11 Oct 2026: the dispatcher asked for a free helper ~112,000 times in one run). A check
@@ -5502,6 +5514,7 @@ function campCheckPump(){
   const pool=simPool(); if(!pool) return;
   if(!_checkHooked&&typeof pool.onFree==='function'){ _checkHooked=true; pool.onFree(()=>{ if(_checkQ.length){ CAMP_VERIFY_STATS.wakeups++; campCheckPump(); } }); }
   const cap=Math.max(1,typeof pool.checkCapacity==='function'?pool.checkCapacity('async'):pool.stats.size);
+  if(_checkQ.length&&_checkInFlight>=cap) CAMP_VERIFY_STATS.capFull++;
   while(_checkQ.length&&_checkInFlight<cap){
     if(typeof pool.canTake==='function'&&!pool.canTake('async')){ CAMP_VERIFY_STATS.waits++; break; }   // no async slot now: wait for onFree
     const j=_checkQ.shift(), f=campCheckFind(j), pl=campCheckPayload(f); if(!pl||!Array.isArray(pl.snaps)){ if(!f) CHECK_BACKLOG.done(j.k); _checkKeys.delete(j.k); continue; }   // a rolled-back resolve, or nothing to check
@@ -5510,10 +5523,12 @@ function campCheckPump(){
     _checkInFlight++; CAMP_VERIFY_STATS.inFlight=_checkInFlight; CAMP_VERIFY_STATS.asks++;
     const p=memo?Promise.resolve(memo.r):(_SIM_FLIGHT.get(key)||pool.run('campaign',args,{check:true,mode:'backlog'}));
     p.then(r=>{ _SIM_MEMO.delete(key); campCheckDone(j,r); },e=>{ _SIM_MEMO.delete(key);
+        if(/no helper free/.test(String(e&&e.message))) CAMP_VERIFY_STATS.refusedNoHelper++; else { CAMP_VERIFY_STATS.refusedOther++; CAMP_VERIFY_STATS.lastRefused=String(e&&e.message||e).slice(0,80); }
         j.tries++; CAMP_VERIFY_STATS.retried++; _checkQ.push(j); })   // never lost: back of the queue, sent again when a slot frees
       .finally(()=>{ _checkInFlight--; CAMP_VERIFY_STATS.inFlight=_checkInFlight; CAMP_VERIFY_STATS.backlog=_checkQ.length; }); }
   CAMP_VERIFY_STATS.backlog=_checkQ.length;
-  if(_checkQ.length&&!_checkPumpT) _checkPumpT=setTimeout(()=>{ _checkPumpT=null; campCheckPump(); },2000); }
+  if(_checkQ.length&&!_checkPumpT){ const idle=CHECK_IDLE_PUMP_MS>0&&Date.now()-_checkLastEnqueueAt>=2000; if(idle) CAMP_VERIFY_STATS.idleTimer++;
+    _checkPumpT=setTimeout(()=>{ _checkPumpT=null; CAMP_VERIFY_STATS.timerWakes++; campCheckPump(); },idle?CHECK_IDLE_PUMP_MS:2000); } }
 function campCheckDone(j,rep){ _checkKeys.delete(j.k); _reqCtx.run({saveIds:[j.uid]},()=>{   // saves inside name this player only
   const f=campCheckFind(j); if(!f){ CHECK_BACKLOG.done(j.k); return; } const {u,led,rc}=f, pl=campCheckPayload(f)||{};
   const serverEndDigest=String(rep&&rep.digest||''), sd=serverEndDigest?sha256hex(serverEndDigest):null, match=!!sd&&sd===rc.clientDigest;
