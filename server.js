@@ -5084,7 +5084,7 @@ function resourceGain(u, res, amount, reason, opts){
     if(u.gemLog.length>GEM_LOG_KEEP) u.gemLog=u.gemLog.slice(-GEM_LOG_KEEP);
   }
   let win=0;
-  const day=u.gainDay[res], winExempt=RESOURCE_WINDOW_EXEMPT[res];
+  const day=u.gainDay[res]||0, winExempt=RESOURCE_WINDOW_EXEMPT[res];
   for(let i=u.gainLog.length-1;i>=0;i--){
     const g=u.gainLog[i]; if(g.res!==res) continue;
     if(winExempt&&winExempt.has(g.r)) continue;   // v1391 CHT-0017: a paid Market meal or an eaten Ember Roast is not a spike

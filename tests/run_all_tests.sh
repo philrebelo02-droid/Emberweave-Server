@@ -578,6 +578,10 @@ note "test_cht0018_admin_grant_1528.js (v1528 CHT-0018: dev-panel admin:* grants
 node tests/test_cht0018_admin_grant_1528.js || FAILED=1
 note "test_small_fixes_1528.js (v1528 small fixes: chat box title / placeholder / Send re-translate, name boxes 10 letters for new names, the 5 new refusal codes in 16 languages, Auto Pray comment, 1.9.72 marked shipped)"
 node tests/test_small_fixes_1528.js || FAILED=1
+note "test_lang_server_errors.js (v1271/v1443: every server refusal has a code + err.<code> in all 16 language files; no new uncoded refusal; wired v1528)"
+node tests/test_lang_server_errors.js || FAILED=1
+note "test_lang_step1.js (v1265: inline English = lang/en.json, EW_LANG_V / EW_LANG_CV are the pack hashes, only the chosen language is fetched; wired v1528)"
+node tests/test_lang_step1.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"

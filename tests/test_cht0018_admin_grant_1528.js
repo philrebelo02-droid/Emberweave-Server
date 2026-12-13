@@ -13,7 +13,7 @@ function detector(code){
   const box={clock:Date.UTC(2026,11,13,15,0,0)};
   class TestDate extends Date { static now(){ return box.clock; } }
   const DB={reports:[],feedback:[]}; let ids=0;
-  const ctx=vm.createContext({DB,Date:TestDate,console:{log:()=>{}},uid:()=>'case-'+(++ids),writeDB:()=>{},worldPlanningDB:()=>DB,SAVE_ROUTES_NAMED:false,
+  const ctx=vm.createContext({DB,Date:TestDate,console:{log:()=>{}},uid:()=>'case-'+(++ids),writeDB:()=>{},worldPlanningDB:()=>DB,SAVE_ROUTES_NAMED:false,_worldSettlementPlanning:null,
     nyDayKey:t=>new Date(t||box.clock).toISOString().slice(0,10)});
   vm.runInContext(code,ctx); return {ctx,DB,box}; }
 const body=src.slice(start,end);
@@ -24,6 +24,7 @@ function run(code){
   // 1. a dev grant of 5,000,001 gold (over the 5,000,000 window) - its own TEST case only
   ctx.resourceGain(u,'gold',5000001,'admin:gold',{devPanel:true});
   const test1=DB.feedback.filter(f=>f.meta==='dev panel'&&f.resource==='gold');
+  const day1=DB.feedback.filter(f=>f.resource==='gold'&&f.scope==='day').length;
   // 2. ten seconds later the player earns 1,000 gold normally
   box.clock+=10000; ctx.resourceGain(u,'gold',1000,'campaign');
   // 3. same for the day: a dev grant of 50,000,001 gold, then a normal +1 an hour later
@@ -31,9 +32,10 @@ function run(code){
   box.clock+=3600000; ctx.resourceGain(u,'gold',1,'campaign');
   // 4. diamonds: a 2,001 dev grant then +10 from a quest - no gem-spike report for the player
   ctx.resourceGain(u,'gems',2001,'admin:diamonds',{devPanel:true}); box.clock+=5000; ctx.resourceGain(u,'gems',10,'quest');
-  return {DB,u,real:real(),test1,ctx,box}; }
+  return {DB,u,real:real(),test1,day1,ctx,box}; }
 { const r=run(body);
   ok(r.test1.length===1&&/^TEST dev panel: \+5000001 gold in 60s \(latest \+5000001 from admin:gold\)/.test(r.test1[0].text),'a dev grant still files its own TEST dev panel case naming the grant ('+(r.test1[0]&&r.test1[0].text)+')');
+  ok(r.day1===0,'a first-ever dev grant (empty day total) files no day case ('+r.day1+')');
   ok(r.real.length===0,'normal gains after dev grants (gold in 60 s, gold today, diamonds in 60 s) file NO cheat case ('+r.real.map(f=>f.text).join(' | ')+')');
   ok(r.u.gainDay.gold===1001,'the day total holds only the normal gold (1,000 + 1), not the grants ('+r.u.gainDay.gold+')');
   ok(r.u.gainLog.some(g=>g.r==='admin:gold'&&g.n===5000001),'the dev grant is still in the gain log for the audits');

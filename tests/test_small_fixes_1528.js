@@ -50,7 +50,7 @@ ok(CODES.slice(1).every(c=>packs[c]['chat.say_something']&&packs[c]['chat.say_so
 ok(/const CHAR_NAME_MAX=10;/.test(server),'the server takes new names of 10 letters at most');
 { const i=EC.errorInfo('Names are 10 characters at most.'); ok(i&&i.code==='names_max_chars'&&i.vars&&i.vars.n==='10','the server text "Names are 10 characters at most." has code names_max_chars {n:10}',JSON.stringify(i)); }
 ok(CODES.every(c=>typeof packs[c]['err.names_max_chars']==='string'&&packs[c]['err.names_max_chars'].includes('{n}')),'err.names_max_chars is in all 16 language files with {n}');
-{ const boxes=[...html.matchAll(/inp\('agName','text',[^)]*maxlength="(\d+)"/g)].map(m=>m[1]);
+{ const boxes=[...html.matchAll(/inp\('agName','text',t\('set\.username'\),'off',' maxlength="(\d+)"'\)/g)].map(m=>m[1]);
   ok(boxes.length===3&&boxes.every(v=>v==='10'),'the three sign-up boxes (agName) take 10 letters ('+boxes+')');
   ok(/<input id="acgName"[^>]*maxlength="10"/.test(html),'guest -> account box (acgName) takes 10 letters');
   ok(/<input id="pfNameInput" maxlength="10"/.test(html),'rename box (pfNameInput) takes 10 letters'); }
