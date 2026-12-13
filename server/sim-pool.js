@@ -47,13 +47,13 @@ function create(gameFile, opts = {}) {
      Now (MAP_FIGHT_FAST, default on):
      - a live battle takes a free battle worker of THIS server first (no network, no shared or niced machine);
      - with no worker free it goes to a helper exactly as before, but when the helper has not answered in hedgeMs (MAP_FIGHT_HEDGE_MS,
-       400) the same battle is also put at the FRONT of this server's queue - the first answer wins (the engine is deterministic: the
+       150; v1527 13 Dec: was 400 - a duplicate fight on a helper is cheap, a waiting player is not) the same battle is also put at the FRONT of this server's queue - the first answer wins (the engine is deterministic: the
        same inputs give the same result anywhere; the spot checks still compare helpers with this server);
      - a live battle that ends up queued here (every helper refused) goes ahead of async work, never behind it.
      The result is the same fight; only where and when it is fought changes. A few castle fights a second at most - the main thread
      keeps its cores. MAP_FIGHT_FAST=0 = v1527 (opts.mapFast overrides). stats.mapFast: where each was fought and the slowest. */
   const mapFast = opts.mapFast !== undefined ? !!opts.mapFast : process.env.MAP_FIGHT_FAST !== '0';
-  const hedgeMs = Math.max(0, opts.hedgeMs !== undefined ? +opts.hedgeMs : +(process.env.MAP_FIGHT_HEDGE_MS || 400));
+  const hedgeMs = Math.max(0, opts.hedgeMs !== undefined ? +opts.hedgeMs : +(process.env.MAP_FIGHT_HEDGE_MS || 150));
   stats.mapFast = { on: mapFast, hedgeMs, asked: 0, local: 0, helper: 0, hedged: 0, hedgeLocalWon: 0, hedgeHelperWon: 0, hedgeDropped: 0, queuedFirst: 0, jumped: 0, failed: 0, lastMs: 0, maxMs: 0, over1s: 0 };
   const helperMode = !!((opts.helpers && opts.helpers.length) || opts.helpersFile);
   const helpers = [];   // {url, key, tier, ok, why, disabled, limit, mine}

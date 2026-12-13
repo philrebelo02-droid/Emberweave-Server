@@ -42,7 +42,7 @@ function stubHelper() {   // a helper on the same engine: 'slow' fights the cast
 
 async function scenario(on, mode, n) {
   const stub = await stubHelper(); stub.mode = mode;
-  const pool = POOL.create(GAME, { size: 1, maxSize: 1, queueMax: 2000, fp: FP, key: KEY, helpers: [{ url: stub.url, tier: 1, role: 'live' }], mapFast: on, hedgeMs: 400 });
+  const pool = POOL.create(GAME, { size: 1, maxSize: 1, queueMax: 2000, fp: FP, key: KEY, helpers: [{ url: stub.url, tier: 1, role: 'live' }], mapFast: on });   // the pool's own default hedge (MAP_FIGHT_HEDGE_MS unset: 150 ms)
   try {
     for (let i = 0; i < 600 && !(pool.stats.ready > 0 && pool.stats.helper.helpers[0] && pool.stats.helper.helpers[0].ok); i++) await sleep(100);
     ok(pool.stats.ready > 0 && pool.stats.helper.helpers[0].ok, (on ? 'ON ' : 'OFF') + ' ' + mode + ': the battle worker is ready and the helper is up');
@@ -62,10 +62,10 @@ async function scenario(on, mode, n) {
     console.log('one castle-size fight here: ' + fightMs + ' ms; ' + N + ' async fights queued ahead of the landing');
     /* v1527 (13 Dec full suite on a loaded host: one cold castle fight 3,062 ms here, ON 6,882 ms after jumping 7 async fights - the jump
        worked): at the front of the queue the landing still waits for the fight already running plus its own. Reruns on quiet CTs (a cold
-       fight 484-509 ms) gave ON 1,115-1,147 ms (jumped 6, OFF 3.5 s): with a 400 ms hedge and ~0.4 s fights, under 1 s is luck of where the
-       running fight is. The bar is 1 s or the 400 ms hedge + those two fights (x1.25), whichever is larger, and ON must stay under 2/3 of OFF. */
-    const BAR = Math.max(1000, Math.round(400 + 2.5 * fightMs));
-    if (BAR > 1000) console.log('  the ON bar here: ' + BAR + ' ms (1 s, or the 400 ms hedge + the running fight + its own, x1.25)');
+       fight 484-509 ms) gave ON 1,115-1,147 ms (jumped 6, OFF 3.5 s) with the old 400 ms hedge; the hedge is now 150 ms (coordinator 13 Dec, Phil's
+       1 s bar). The bar is 1 s or the hedge + those two fights (x1.25), whichever is larger, and ON must stay under 2/3 of OFF. */
+    const HEDGE = 150, BAR = Math.max(1000, Math.round(HEDGE + 2.5 * fightMs));
+    if (BAR > 1000) console.log('  the ON bar here: ' + BAR + ' ms (1 s, or the ' + HEDGE + ' ms hedge + the running fight + its own, x1.25)');
     const results = [];
     for (const mode of ['slow', 'busy']) {
       const off = await scenario(false, mode, N), on = await scenario(true, mode, N);
@@ -73,7 +73,8 @@ async function scenario(on, mode, n) {
       ok(off.ms > 1000, mode + ' helper, MAP_FIGHT_FAST=0 (v1527): the landing\'s battle took over 1 s (' + off.ms + ' ms) - the drill\'s 1-5 s');
       ok(on.ms < BAR && on.ms * 1.5 < off.ms, mode + ' helper, MAP_FIGHT_FAST on: the landing\'s battle took under ' + (BAR === 1000 ? '1 s' : BAR + ' ms (hedge + 2 fights here)') + ' and under 2/3 of OFF' + ' (' + on.ms + ' ms; OFF ' + off.ms + ' ms)');
       ok(off.same && on.same, mode + ' helper: both answers are the same fight as the ordinary engine on the main thread');
-      if (mode === 'slow') ok(on.stats.hedged === 1 && on.stats.hedgeLocalWon === 1, 'slow helper: ON the battle was hedged here at 400 ms and this server\'s answer won');
+      if (mode === 'slow') ok(on.stats.hedged === 1 && on.stats.hedgeLocalWon === 1, 'slow helper: ON the battle was hedged here at ' + on.stats.hedgeMs + ' ms and this server\'s answer won');
+      if (mode === 'slow') ok(on.stats.hedgeMs === HEDGE, 'the default hedge (MAP_FIGHT_HEDGE_MS unset) is ' + HEDGE + ' ms: ' + on.stats.hedgeMs);
       else ok(on.stats.queuedFirst === 1 && on.stats.jumped > 0, 'busy helper: ON the refused battle went to the FRONT of this server\'s queue (ahead of ' + on.stats.jumped + ' async fights)');
       results.push(off, on);
     }
