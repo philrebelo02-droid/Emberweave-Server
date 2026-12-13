@@ -45,6 +45,21 @@ try {
   ok(Object.keys(s).length === 5 && Object.values(s).every(c => c.hash === undefined), 'game-server CT helpers 1-5: no "hash" (unchanged)');
   ok(s['1'].role === 'shared' && s['2'].openUrl && s['2'].whenOpen.role === 'shared', 'server helper roles unchanged (S1 shared, S2-5 dedicated until open)');
 
+  /* 13 Dec 2026 Phil (the live lists): every entry carries a role - PC 2 + PC 1 live tier 1, the other servers live tier 2,
+     node helpers async tier 2, the S10 async tier 3 */
+  const lists = {}; for (const l of live.out.split('\n')) { const x = /^server (\d) list: (.*)$/.exec(l); if (x) lists[x[1]] = JSON.parse(x[2]); }
+  ok(Object.keys(lists).length === 5, 'print shows the list of all 5 servers');
+  const SRV = { 1: '192.168.1.220', 2: '192.168.1.222', 3: '192.168.1.223', 4: '192.168.1.224', 5: '192.168.1.225' };
+  for (const n of Object.keys(lists)) {
+    const L = lists[n], by = {}; for (const e of L) by[e.url.replace(/^http:\/\//, '').replace(/:8890$/, '')] = e;
+    ok(L.every(e => e.role === 'live' || e.role === 'async'), 'server ' + n + ': every list entry carries role live or async');
+    ok(by['192.168.1.238'].role === 'live' && by['192.168.1.238'].tier === 1 && by['192.168.1.166'].role === 'live' && by['192.168.1.166'].tier === 1, 'server ' + n + ': PC 2 + PC 1 live tier 1');
+    ok(Object.keys(SRV).every(m => m === n ? !by[SRV[m]] : (by[SRV[m]].role === 'live' && by[SRV[m]].tier === 2)), 'server ' + n + ': every other server live tier 2, never itself');
+    const nodes = ['192.168.1.226', '192.168.1.227', '192.168.1.228'].map(ip => by[ip]);
+    if (n === '1' || n === '2') ok(nodes.every(e => e && e.role === 'async' && e.tier === 2) && by['192.168.1.168'].role === 'async' && by['192.168.1.168'].tier === 3, 'server ' + n + ': node helpers async tier 2, S10 async tier 3');
+    else ok(nodes.every(e => !e) && !by['192.168.1.168'], 'server ' + n + ': no node helpers / S10 (they serve Servers 1 and 2)');
+  }
+
   const tuned = onlyCfgs(run(['print'], { PC2_HASH: '4', NODE_HASH: '3' }).out);
   ok(tuned['192.168.1.238'].hash === 4 && tuned['192.168.1.226'].hash === 3, 'PC2_HASH=4 NODE_HASH=3 override the counts');
   const off = run(['print'], { PC2_HASH: '0', NODE_HASH: '0' }), offc = onlyCfgs(off.out);

@@ -12,12 +12,13 @@
 # Each live game server's list (/etc/emberweave-helpers.json, re-read every 5 s, sim-pool.js), lower tier asked first:
 #   | helper                         | role  | tier | in the lists of        | its own config                                   |
 #   | PC 2 helper-pc .238            | live  | 1    | every server           | dedicated, serve any, 8 at once (12 major)       |
-#   | Server 3-5 CTs .223 .224 .225  | live  | 1    | every OTHER server     | dedicated until its own server opens, then shared|
-#   | Server 2 CT .222               | live  | 2    | every other server     | dedicated until Server 2 opens, then shared      |
-#   | Server 1 CT .220               | any   | 2    | every other server     | shared (50% while S1 under 50% and not strained) |
-#   | PC 1 (Phil's PC) .166          | live  | 3    | every server           | its own file on the PC (not written here)        |
-#   | node helpers .226 .227 .228    | async | 1    | Servers 1 and 2 only   | dedicated, serve ["1","2"]                       |
+#   | PC 1 (Phil's PC) .166          | live  | 1    | every server           | its own file on the PC (not written here)        |
+#   | the other servers' CTs         | live  | 2    | every OTHER server     | S1 shared; S2-5 dedicated until open, then shared|
+#   | node helpers .226 .227 .228    | async | 2    | Servers 1 and 2 only   | dedicated, serve ["1","2"]                       |
 #   | S10 phone .168                 | async | 3    | Servers 1 and 2 only   | its own Termux file (not written here)           |
+#   13 Dec 2026 Phil (the live lists, "Operating procedure/tools/helper_phase.sh"): "Pc2+ my pc should be primarily supporting with world
+#   map and skyfall computing" (PC 1 tier 1, was 3) / "Servers are back up if they are calm" (every other server live tier 2) / "Nodes +
+#   s10 aren't meant to do world map+ skyfall" / "They do only things that dont rely on speed" (nodes async tier 2, S10 async tier 3).
 #   live entries carry reserve 0: while world map / Skyfall / World Tree battles are coming in they keep every slot for them; they
 #   still take campaign work when no live battle came in for 2 s. Async helpers take live battles only when EVERY live helper is down.
 # A game-server CT helper of a server that has not opened yet gives all of its machine (dedicated, nice 0). Its config carries
@@ -59,12 +60,11 @@ helper_cfg(){ local n=$1
 in_opening(){ local x; for x in "${OPENING[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
 helpers_list(){ local n=$1 out="" m
   [ -n "$PC2" ] && out="$out{\"url\":\"http://$PC2:8890\",\"tier\":1,\"role\":\"live\",\"reserve\":0},"
-  for m in 3 4 5; do [ "$m" = "$n" ] && continue; out="$out{\"url\":\"http://${IP[$m]}:8890\",\"tier\":1,\"role\":\"live\",\"reserve\":0},"; done
-  [ "$n" != 2 ] && out="$out{\"url\":\"http://${IP[2]}:8890\",\"tier\":2,\"role\":\"live\",\"reserve\":0},"
-  [ "$n" != 1 ] && out="$out{\"url\":\"http://${IP[1]}:8890\",\"tier\":2,\"role\":\"any\"},"
-  if in_opening "$n"; then local h; for h in "${NODES[@]+"${NODES[@]}"}"; do out="$out{\"url\":\"http://$h:8890\",\"tier\":1,\"role\":\"async\"},"; done
+  out="$out{\"url\":\"$PC\",\"tier\":1,\"role\":\"live\",\"reserve\":0},"   # 13 Dec 2026 Phil: PC 1 tier 1 beside PC 2 (world map + Skyfall)
+  for m in 1 2 3 4 5; do [ "$m" = "$n" ] && continue; out="$out{\"url\":\"http://${IP[$m]}:8890\",\"tier\":2,\"role\":\"live\",\"reserve\":0},"; done   # 13 Dec: servers back up, tier 2
+  if in_opening "$n"; then local h; for h in "${NODES[@]+"${NODES[@]}"}"; do out="$out{\"url\":\"http://$h:8890\",\"tier\":2,\"role\":\"async\"},"; done   # 13 Dec: nodes never world map / Skyfall
     [ "${2:-}" = "--copies" ] || out="$out{\"url\":\"$PHONE\",\"tier\":3,\"role\":\"async\"},"; fi
-  echo "[$out{\"url\":\"$PC\",\"tier\":3,\"role\":\"live\",\"reserve\":0}]"; }
+  echo "[${out%,}]"; }
 # helper-only machines (PC 2 and the node helpers): dedicated, never busy (no game beside them). v1526f: with "hash" when its count > 0.
 hash_key(){ [ "$1" -gt 0 ] && printf ',"hash":%s' "$1" || true; }
 helper_only_cfg(){ local h=$1
