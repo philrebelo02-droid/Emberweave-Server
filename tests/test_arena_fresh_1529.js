@@ -43,8 +43,9 @@ function setDefender(db,bid,heroLv,skill){
 (async()=>{ try{
   port=await freePort(); base='http://127.0.0.1:'+port; await start();
   const tag=Date.now().toString(36);
-  const A=(await call('/api/register',{name:'afA'+tag,pass:'password1'})).data, B=(await call('/api/register',{name:'afB'+tag,pass:'password1'})).data;
-  assert(A.token&&B.token,'two accounts');
+  const A=(await call('/api/guest',{deviceId:'af1529a-'+tag})).data, B=(await call('/api/guest',{deviceId:'af1529b-'+tag})).data;
+  assert(A.token&&B.token&&A.profile&&B.profile,'two accounts '+JSON.stringify([A.error,B.error]));
+  await call('/api/ledger',null,A.token); await call('/api/ledger',null,B.token);   /* each account builds its ledger */
   const aid=A.profile.id, bid=B.profile.id;
   await delay(400); await stop();
   /* B: rank 1, five heroes at level 40 with trained skills (skills are on the card, never in the estimate); A: rank 2 */
