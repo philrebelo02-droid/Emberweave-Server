@@ -35,7 +35,8 @@ assert.strictEqual(DB.feedback[0].purchased,0,'no unverified purchase credit');
   const x={id:'player-x',name:'X'}; ctx.resourceGain(x,'gems',2001,'patron-rebate:nopay:gems_big');
   const c3=DB.feedback.find(f=>f.userId==='player-x'&&f.scope==='window'); assert(c3&&c3.purchased===0,'a free / test pack rebate is not real money (purchased 0)');
   const y={id:'player-y',name:'Y'}; ctx.resourceGain(y,'gems',2001,'purchase');
-  const c4=DB.feedback.find(f=>f.userId==='player-y'&&f.scope==='window'); assert(c4&&c4.purchased===0,'an unverified reason that only looks like a purchase gives 0'); }
+  const c4=DB.feedback.find(f=>f.userId==='player-y'&&f.scope==='window'); assert(c4&&c4.purchased===0,'an unverified reason that only looks like a purchase gives 0');
+  DB.feedback.splice(n0); DB.reports.length=0; }   // the checks below count player-1's cases from here
 assert.strictEqual(user.led.gold,9000000,'detector cannot change wallet');
 ctx.resourceGain(user,'gold',1,'test');
 assert.strictEqual(DB.feedback.length,1,'burst is deduplicated');
