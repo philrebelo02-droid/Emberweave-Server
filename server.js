@@ -5048,7 +5048,8 @@ function feedbackCheatSignal(u,signal,detail,meta,amount,extra){
   if(meta!=='dev panel'&&DB.feedback.some(f=>f.userId===u.id&&f.kind==='cheat'&&f.signal===signal&&now-f.t<60000)) return;
   feedbackAppend({id:uid(),t:now,userId:u.id,name:u.name||u.id,kind:'cheat',signal,
     text:String(detail||signal).slice(0,500),meta:String(meta||'').slice(0,120),
-    ...(extra||{}),amount:Math.max(0,Math.floor(+amount||0)),purchased:0,received:false});
+    ...(extra||{}),amount:Math.max(0,Math.floor(+amount||0)),purchased:0,received:false});   /* v1528: stays 0 - a battle / replay / timing signal
+       is not a resource total, so no purchase can cover it (the verified-purchase cover is filled in resourceGain's cases) */
   if(SAVE_ROUTES_NAMED) writeDB([u.id]); else writeDB();   // v1526b: this player + the shared pieces
 }
 /* Detection observes an accepted resource gain; it never changes or refuses the grant. A verified
@@ -5078,23 +5079,29 @@ function resourceGain(u, res, amount, reason, opts){
      flagged. The grant itself still files its own 'TEST dev panel' case below. */
   const admin=/^admin:/.test(source);
   if(!paid&&!admin) u.gainDay[res]=(u.gainDay[res]||0)+amount;
+  /* v1528 (purchased): a gain the server credits ONLY inside a receipt-verified real-money purchase (/api/shop/purchase, after verifyPurchase)
+     and that still counts toward the alarms - today the EGP rebate of a Google Play pack, 'patron-rebate:<offer>' (free / test packs are 'patron-rebate:nopay:<offer>'; the pack's own 'purchase:<offer>' diamonds are
+     never in a total, v1420). No client route can name either reason. Its sum inside the case's window / day is the case's 'purchased', so
+     Ember dismisses a case the money covers (feedback.py: purchased >= amount). */
+  const moneyBacked=r=>/^patron-rebate:(?!nopay:)/.test(String(r||''));
+  if(!paid&&!admin&&moneyBacked(source)) u.gainDay[res+'Paid']=(u.gainDay[res+'Paid']||0)+amount;
   if(res==='gems'){
     u.gemLog=Array.isArray(u.gemLog)?u.gemLog:[];
     u.gemLog.push({t:now,n:amount,r:source});
     if(u.gemLog.length>GEM_LOG_KEEP) u.gemLog=u.gemLog.slice(-GEM_LOG_KEEP);
   }
-  let win=0;
-  const day=u.gainDay[res]||0, winExempt=RESOURCE_WINDOW_EXEMPT[res];
+  let win=0, winPaid=0;
+  const day=u.gainDay[res]||0, dayPaid=Math.min(day,u.gainDay[res+'Paid']||0), winExempt=RESOURCE_WINDOW_EXEMPT[res];
   for(let i=u.gainLog.length-1;i>=0;i--){
     const g=u.gainLog[i]; if(g.res!==res) continue;
     if(winExempt&&winExempt.has(g.r)) continue;   // v1391 CHT-0017: a paid Market meal or an eaten Ember Roast is not a spike
     if(res==='gems'&&/^purchase:/.test(String(g.r||''))) continue;   // v1420 CHT-0011: a verified paid purchase is not a spike
     if(/^admin:/.test(String(g.r||''))) continue;   // v1528 CHT-0018: a dev-panel grant is not a spike
-    if(now-g.t<=SPIKE_MS) win+=g.n;
+    if(now-g.t<=SPIKE_MS){ win+=g.n; if(moneyBacked(g.r)) winPaid+=g.n; }
   }
   if(paid) return amount;   // v1420: logged above (gainLog / gemLog), no alarm
-  const alarms=[['window',win+(admin?amount:0),rule.window],['day',day,rule.day]];   // v1528: a dev grant's own TEST case still names the grant
-  for(const [scope,total,limit] of alarms){
+  const alarms=[['window',win+(admin?amount:0),rule.window,winPaid],['day',day,rule.day,dayPaid]];   // v1528: a dev grant's own TEST case still names the grant
+  for(const [scope,total,limit,paidPart] of alarms){
     const dev=!!(opts&&opts.devPanel);
     if(total<=limit && !(dev&&scope==='window')) continue;
     DB.feedback=Array.isArray(DB.feedback)?DB.feedback:[];
@@ -5105,7 +5112,7 @@ function resourceGain(u, res, amount, reason, opts){
     const label=res==='gems'?'diamonds':res==='frags'?'hero fragments':res;
     const text=(dev?'TEST dev panel: ':'')+'+'+total+' '+label+' '+(scope==='window'?'in 60s':'today')+' (latest +'+amount+' from '+source+')';
     feedbackAppend({id:uid(),t:now,userId:u.id,name:u.name||u.id,kind:'cheat',text,
-      meta:dev?'dev panel':'resource gain',resource:res,scope,dayKey:dk,amount:total,purchased:0,received:false});
+      meta:dev?'dev panel':'resource gain',resource:res,scope,dayKey:dk,amount:total,purchased:Math.max(0,Math.floor(+paidPart||0)),received:false});
     if(res==='gems'&&scope==='window'){
       devReport(u,'gem-spike',total,text);
     }
@@ -12255,7 +12262,7 @@ async function api(req,res,url){
       patronState(led);   /* v1092: rebuild (if new) BEFORE this purchase is listed, so it is not counted twice */
       const usd=offer.usd;   /* v1139 (Phil 15 Oct): a pre-beta free pack counts toward Patron like the paid pack; free:true marks it */
       led.purchases.push(Object.assign({t:Date.now(), id:offer.id, usd, ref:v.ref}, v.free?{free:true}:{})); if(led.purchases.length>500) led.purchases=led.purchases.slice(-500);
-      granted.patron=patronCreditPurchase(me,led,offer.usd,offer.id);   /* v1092: paid base diamonds raise EGP; the rebate is paid (v1139: free pre-beta packs too, Phil 15 Oct) */
+      granted.patron=patronCreditPurchase(me,led,offer.usd,(b.provider==='play'&&!v.free)?offer.id:'nopay:'+offer.id);   /* v1528: only a Google Play receipt is real money - a free pre-beta or dev test pack's rebate is tagged nopay: (never counted as 'purchased' on a cheat case) */   /* v1092: paid base diamonds raise EGP; the rebate is paid (v1139: free pre-beta packs too, Phil 15 Oct) */
       ledTx(me,'shop:purchase:'+offer.id,Object.assign({usd},granted));
       writeDB(); return { ok:true, offer:offer.id, granted, plans:plansView(led), ledger:ledgerView(me) }; });
     if(b.provider==='play'&&out.ok){

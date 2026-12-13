@@ -39439,7 +39439,7 @@ function renderSettings(){
   const reportCard = (online()&&ACC.token) ? `<div class="set-sec">
     <div class="set-h">${uiIcon('bug')} ${t('set.report_title')}</div>
     <div id="rpKind" class="set-btns"><button class="btn xs" data-k="bug">${t('set.bug')}</button><button class="btn xs" data-k="suggestion">${t('set.suggestion')}</button></div>
-    <textarea id="rpText" aria-label="${escapeHTML(t('set.report_ph'))}" rows="3" placeholder="${t('set.report_ph')}" class="set-in" style="resize:vertical"></textarea>
+    <textarea id="rpText" maxlength="2000" aria-label="${escapeHTML(t('set.report_ph'))}" rows="3" placeholder="${t('set.report_ph')}" class="set-in" style="resize:vertical"></textarea>
     <button class="btn sm" id="rpSend" style="width:100%">${t('set.send_report')}</button>
     <div id="rpMsg" class="set-data" style="color:#5ee89b"></div></div>` : '';
   /* v564 - OFFLINE ART (Phil): pre-download every sheet into the persistent service-worker cache so

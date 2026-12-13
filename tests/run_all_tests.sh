@@ -576,6 +576,8 @@ note "test_helper_thermal_1528.js (v1528 helper thermal guard on fake sensors: h
 node tests/test_helper_thermal_1528.js || FAILED=1
 note "test_cht0018_admin_grant_1528.js (v1528 CHT-0018: dev-panel admin:* grants never count toward the 60 s / today gain windows - normal gains after a dev grant file no cheat case; the grant keeps its TEST case; control: the old detector flags them)"
 node tests/test_cht0018_admin_grant_1528.js || FAILED=1
+note "test_cheat_resource_gain.js (detector files cases without touching the wallet; v1528: purchased = the receipt-verified real-money part of the window total (Play pack EGP rebate), 0 for unverified / free / test packs; wired v1528)"
+node tests/test_cheat_resource_gain.js || FAILED=1
 note "test_small_fixes_1528.js (v1528 small fixes: chat box title / placeholder / Send re-translate, name boxes 10 letters for new names, the 5 new refusal codes in 16 languages, Auto Pray comment, 1.9.72 marked shipped)"
 node tests/test_small_fixes_1528.js || FAILED=1
 note "test_lang_server_errors.js (v1271/v1443: every server refusal has a code + err.<code> in all 16 language files; no new uncoded refusal; wired v1528)"

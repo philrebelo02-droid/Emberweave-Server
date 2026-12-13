@@ -74,6 +74,9 @@ for(const [t,code] of Object.entries(four)){ const i=EC.errorInfo(t);
   const badV=CODES.filter(c=>V[c]!==h(c+'.json')); ok(badV.length===0,'EW_LANG_V is the hash of every lang/<code>.json',badV.join(','));
   const badCV=Object.keys(CV).filter(c=>CV[c]!==h((c==='qps'?'en-XA':c)+'.content.json')); ok(Object.keys(CV).length===16&&badCV.length===0,'EW_LANG_CV is the hash of every content pack (+ en-XA as qps)',badCV.join(',')); }
 
+/* (3c) the feedback box stops at the 2,000 characters the server keeps (it was cut silently) */
+ok(/<textarea id="rpText" maxlength="2000"/.test(html)&&/const text=\(b\.text\|\|''\)\.toString\(\)\.slice\(0,2000\); if\(!text\.trim\(\)\) return send\(res,400,\{error:'Report is empty'\}\);/.test(server),'the feedback box (rpText) takes 2,000 characters - what /api/report keeps');
+
 /* (4) Auto Pray comment */
 const TEMPLE=require(path.join(ROOT,'server','temple-of-ash.js'));
 const cfg=TEMPLE.CONFIG||{};

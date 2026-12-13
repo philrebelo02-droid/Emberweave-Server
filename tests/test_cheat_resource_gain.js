@@ -11,7 +11,7 @@ let clock=Date.UTC(2026,8,27,15,0,0),writes=0,ids=0;
 class TestDate extends Date { static now(){return clock;} }
 const DB={reports:[],feedback:[]};
 const ctx=vm.createContext({DB,Date:TestDate,console:{log:()=>{}},
-  uid:()=>`case-${++ids}`,writeDB:()=>{writes++;},nyDayKey:t=>new Date(t||clock).toISOString().slice(0,10)});
+  uid:()=>`case-${++ids}`,writeDB:()=>{writes++;},worldPlanningDB:()=>DB,SAVE_ROUTES_NAMED:false,_worldSettlementPlanning:null,nyDayKey:t=>new Date(t||clock).toISOString().slice(0,10)});
 vm.runInContext(src.slice(start,end),ctx);
 const user={id:'player-1',name:'Player',led:{gold:9000000,gems:100000}};
 ctx.resourceGain(user,'gold',4900000,'test');
@@ -24,6 +24,18 @@ assert.strictEqual(DB.feedback[0].kind,'cheat');
 assert.strictEqual(DB.feedback[0].resource,'gold');
 assert.strictEqual(DB.feedback[0].received,false);
 assert.strictEqual(DB.feedback[0].purchased,0,'no unverified purchase credit');
+/* v1528: a receipt-verified real-money credit (the Google Play pack's EGP rebate, 'patron-rebate:<offer>') in the window fills purchased with its real amount;
+   the same rebate from a free / test pack ('patron-rebate:nopay:<offer>') counts as 0 */
+{ const v={id:'player-v',name:'V'}; const n0=DB.feedback.length;
+  ctx.resourceGain(v,'gems',1500,'quest'); ctx.resourceGain(v,'gems',600,'patron-rebate:gems_big');
+  const c=DB.feedback.slice(n0).find(f=>f.userId==='player-v'&&f.scope==='window');
+  assert(c&&c.amount===2100&&c.purchased===600,'a verified receipt in the window gives its real amount ('+JSON.stringify(c)+')');
+  const w={id:'player-w',name:'W'}; ctx.resourceGain(w,'gems',2001,'patron-rebate:gems_big');
+  const c2=DB.feedback.find(f=>f.userId==='player-w'&&f.scope==='window'); assert(c2&&c2.purchased===2001&&c2.purchased>=c2.amount,'a gain made only of verified money is fully covered');
+  const x={id:'player-x',name:'X'}; ctx.resourceGain(x,'gems',2001,'patron-rebate:nopay:gems_big');
+  const c3=DB.feedback.find(f=>f.userId==='player-x'&&f.scope==='window'); assert(c3&&c3.purchased===0,'a free / test pack rebate is not real money (purchased 0)');
+  const y={id:'player-y',name:'Y'}; ctx.resourceGain(y,'gems',2001,'purchase');
+  const c4=DB.feedback.find(f=>f.userId==='player-y'&&f.scope==='window'); assert(c4&&c4.purchased===0,'an unverified reason that only looks like a purchase gives 0'); }
 assert.strictEqual(user.led.gold,9000000,'detector cannot change wallet');
 ctx.resourceGain(user,'gold',1,'test');
 assert.strictEqual(DB.feedback.length,1,'burst is deduplicated');
