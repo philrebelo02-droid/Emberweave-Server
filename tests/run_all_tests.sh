@@ -1014,6 +1014,8 @@ note "test_notify_server.js (vNEXT notifications, Phil 12 Dec 2026: switches sav
 node tests/test_notify_server.js || FAILED=1
 note "screen_notify_settings.js (vNEXT notifications, needs playwright: Settings > Notifications on phone 844x390, full screen 1920x1080 and German phone - 6 switches all on, saved on tap, master greys the rest; the server new-day line arrives as a toast at the top and taps to Daily Sign-in; attack / rank / whisper toasts tap through; a switched-off kind never shows)"
 node tests/screen_notify_settings.js || FAILED=1
+note "test_arena_fresh_1529.js (v1529 Phil 13 Dec 'Soul eater isn't updating': the Arena opponent card = the defender's CURRENT ledger levels + the sum of their hero cards (RULE 26), the ladder shows the same number, ?ids= re-reads the same board with no new pick)"
+node tests/test_arena_fresh_1529.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

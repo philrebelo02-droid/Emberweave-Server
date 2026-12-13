@@ -30827,7 +30827,7 @@ async function arenaSync(){
     if(!arenaViewerMatches(view)||!d||d.error)return false;
     view.rank=d.rank; G.arenaRank=d.rank;
     if(G.bestArenaRank==null||d.rank<G.bestArenaRank)G.bestArenaRank=d.rank;
-    view.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(_arenaOppRow); view.at=Date.now();   /* v1529: + the server's card power */
+    view.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(o=>_arenaOppRow(o)); view.at=Date.now();   /* v1529: + the server's card power */
     view.oppsRank=d.rank; G.arenaOpps={rank:d.rank,list:view.opps}; if(d.arena)view.att=d.arena;
     saveG(); return true;
   }catch(e){ return false; }

@@ -20,7 +20,7 @@ check(/arenaDef:teamPayload\(\(G\.arenaDef\|\|\[\]\)\.filter\(Boolean\)\)/.test(
 // 2) the save route stores it, cleaned like the team
 check(/if\(Array\.isArray\(b\.arenaDef\)\) me\.arenaDef=sanitizeRoster\(b\.arenaDef\);/.test(srv), 'the save route does not store arenaDef via sanitizeRoster');
 // 3) every Arena defender read goes through arenaDefTeam (no raw opp.team / o.team / u.team left in them)
-check(/team:hydrateRoster\(o,arenaDefTeam\(o\)\)/.test(srv), '/api/arena/opponent preview does not use the defense team');
+check(/team:hydrateRoster\(o,arenaDefTeam\(o\)\)/.test(srv) || (/opponent:arenaOppView\(o\)/.test(srv) && /function arenaOppView\(u\)\{[^\n]*team:hydrateRoster\(u,arenaDefTeam\(u\)\)/.test(srv)), '/api/arena/opponent preview does not use the defense team');   // v1529: through arenaOppView
 check(/team:hydrateRoster\(u,arenaDefTeam\(u\)\)/.test(srv), '/api/arena/opponents preview does not use the defense team');
 check(/let k=rosterKeys\(arenaDefTeam\(opp\)\)\.filter\(x=>ownsHeroK\(opLed,x\)\)/.test(srv) && /foeKeys=arenaDefenceKeys\(opp\)/.test(srv), 'the real defense fight does not use the defense team');   /* v1450: arenaDefenceKeys, used by /api/arena/start */
 // 4) the helper's behaviour, with the server's own sanitizeRoster and rosterKeys
