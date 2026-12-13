@@ -25,7 +25,9 @@ const ARGS = [snaps(['vael', 'vireo']), snaps(['rhukk', 'lumi']), 1528];
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-thermal-1528-')), sensors = path.join(temp, 'thermal');
 function setZones(list) {   // list of strings (file contents) - one thermal_zoneN/temp each; null = no sensors at all
   fs.rmSync(sensors, { recursive: true, force: true }); if (list === null) return;
-  list.forEach((v, i) => { fs.mkdirSync(path.join(sensors, 'thermal_zone' + i), { recursive: true }); fs.writeFileSync(path.join(sensors, 'thermal_zone' + i, 'temp'), v + '\n'); });
+  list.forEach((v, i) => { const z = path.join(sensors, 'thermal_zone' + i); fs.mkdirSync(z, { recursive: true });
+    if (v && typeof v === 'object') { fs.writeFileSync(path.join(z, 'type'), v.type + '\n'); v = v.v; }   // v1528b: a zone with a `type` file
+    fs.writeFileSync(path.join(z, 'temp'), v + '\n'); });
   fs.mkdirSync(path.join(sensors, 'cooling_device0'), { recursive: true }); }   // not a sensor: ignored
 const zones = hot => ['38000', '45000', '-273000', 'N/A', String(hot)];   // battery 38 C, skin 45 C, a dead zone, junk, the CPU
 
@@ -78,6 +80,28 @@ async function startHelper(cfgExtra, env) {
     ok(j.thermal.state === 'no-sensor' && j.busy && j.hot && j.thermal.readErrors > 0 && j.thermal.err, 'no readable sensor for 0.8 s: counted as hot (no-sensor, busy, the error shown)', j.thermal);
     b = await H.battle(); ok(b.status === 503, 'no sensor: a battle is refused');
     ok(/thermal ok -> closed/.test(H.log()) && /-> killed/.test(H.log()) && /-> no-sensor/.test(H.log()), 'every change is logged');
+    H.close(); H = null;
+
+    /* v1528b (the real S10, 13 Dec 2026: stuck 'killed' at 75 C): Qualcomm limits-management zones (type lmh-dcvs-00 / -01) always read
+       75000 - thresholds, not temperatures. Skipped by type (default /^lmh/, /limit/, /trip/); the CPU zones at 40-41 C decide. */
+    const s10 = [{ type: 'cpu-0-0-usr', v: '40000' }, { type: 'cpu-1-0-usr', v: '41000' }, { type: 'lmh-dcvs-00', v: '75000' }, { type: 'lmh-dcvs-01', v: '75000' },
+      { type: 'pm8150b-ibat-limit', v: '80000' }, { type: 'cpu-trip-hot', v: '95000' }, '39000'];
+    setZones(s10);
+    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800 } });
+    j = await H.until(x => x.thermal && x.thermal.c === 41);
+    ok(j.thermal.state === 'ok' && j.thermal.c === 41 && j.thermal.hottest === 'thermal_zone1' && j.thermal.hottestType === 'cpu-1-0-usr' && j.thermal.zones === 3
+      && j.thermal.ignored === 4 && ['lmh-dcvs-00', 'lmh-dcvs-01', 'pm8150b-ibat-limit', 'cpu-trip-hot'].every(t => j.thermal.ignoredTypes.includes(t)) && !j.busy && !j.hot && j.ready > 0,
+      'S10 zones: lmh-dcvs-00/01 at 75 C (+ a limit and a trip zone) ignored by type, CPU zones at 40-41 C decide - ok, not busy, workers up', j.thermal);
+    ok(Array.isArray(j.thermal.ignore) && j.thermal.ignore.join() === '^lmh,limit,trip' && j.thermal.ignoreRx === undefined, '/health shows the ignore patterns (default ^lmh, limit, trip), how many zones were skipped and which');
+    b = await H.battle(); ok(b.status === 200 && JSON.stringify(b.body.result) === want, 'S10 zones: battles fought');
+    H.close(); H = null;
+    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800, ignore: [] } });
+    j = await H.until(x => x.thermal && x.thermal.state === 'killed');
+    ok(j.thermal.state === 'killed' && j.thermal.ignored === 0 && j.thermal.c === 95, 'CONTROL thermal.ignore [] (ignore nothing = the v1528 helper): the threshold zones count - killed at their 75-95 C', j.thermal);
+    H.close(); H = null;
+    H = await startHelper({ thermal: { closeC: 60, killC: 66, everyMs: 150, noSensorMs: 800, ignore: ['^lmh', '['] } });
+    j = await H.until(x => x.thermal && x.thermal.state === 'killed');
+    ok(j.thermal.ignore.join() === '^lmh' && j.thermal.ignored === 2 && j.thermal.c === 95 && j.thermal.hottestType === 'cpu-trip-hot', 'thermal.ignore replaces the default (only ^lmh here; a bad regex is dropped) - the trip zone counts again', j.thermal);
     H.close(); H = null;
 
     setZones(zones(84000));

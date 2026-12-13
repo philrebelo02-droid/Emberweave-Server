@@ -124,27 +124,39 @@ sampleCpu(); setInterval(sampleCpu, 2000).unref();
        the machine run unguarded.
    On by default on Android (Termux: process.platform 'android'); elsewhere when the config has `thermal` (true or {closeC, killC,
    reopenC, everyMs, noSensorMs, dirs}). Off: "thermal": false in the config or SIM_HELPER_THERMAL=0 (=1 forces it on).
-   SIM_HELPER_THERMAL_DIR = one folder laid out like /sys/class/thermal (the test's fake sensors). */
+   SIM_HELPER_THERMAL_DIR = one folder laid out like /sys/class/thermal (the test's fake sensors).
+   v1528b (the real S10, 13 Dec 2026: stuck 'killed' at 75 C): two zones of type lmh-dcvs-00 / lmh-dcvs-01 always read 75000 - Qualcomm
+   limits-management THRESHOLDS, not temperatures (the CPU zones read 39-45 C idle). A zone whose `type` file matches an ignore pattern is
+   skipped (an hwmon reading by its tempN_label or chip name): default /^lmh/i, /limit/i, /trip/i; the config's thermal.ignore (array of
+   regex strings) replaces the default ([] = ignore nothing). /health thermal: hottest + hottestType, ignored (count), ignoredTypes. */
+const THERMAL_IGNORE_DEFAULT = ['^lmh', 'limit', 'trip'];
 const THERMAL = (() => { const c = cfg.thermal, env = process.env.SIM_HELPER_THERMAL, o = c && typeof c === 'object' ? c : {};
+  const ignore = (Array.isArray(o.ignore) ? o.ignore : THERMAL_IGNORE_DEFAULT).map(String).filter(x => { try { new RegExp(x, 'i'); return true; } catch (e) { return false; } });
   const on = env === '0' ? false : env === '1' ? true : c === false ? false : (c !== undefined && c !== null) ? true : process.platform === 'android';
   const closeC = +o.closeC || 60, killC = +o.killC || 66;
   return { on, closeC, killC, reopenC: +o.reopenC || closeC - 5, everyMs: +o.everyMs || 2000, noSensorMs: +o.noSensorMs || 10000,
     dirs: Array.isArray(o.dirs) && o.dirs.length ? o.dirs.map(String) : process.env.SIM_HELPER_THERMAL_DIR ? [process.env.SIM_HELPER_THERMAL_DIR] : ['/sys/class/thermal', '/sys/class/hwmon'],
-    state: on ? 'ok' : 'off', c: null, hottest: null, zones: 0, readAt: 0, lastReadOkAt: Date.now(), closes: 0, kills: 0, reopens: 0, readErrors: 0, err: null }; })();
-function thermalRead() {   // -> {c, hottest, zones, err}: the hottest sane reading of every sensor found
-  let best = null, where = null, n = 0, err = null;
-  const take = (file, label) => { let v; try { v = parseFloat(fs.readFileSync(file, 'utf8')); } catch (e) { err = err || (label + ': ' + e.code); return; }
+    ignore, ignoreRx: ignore.map(x => new RegExp(x, 'i')), ignored: 0, ignoredTypes: [],
+    state: on ? 'ok' : 'off', c: null, hottest: null, hottestType: null, zones: 0, readAt: 0, lastReadOkAt: Date.now(), closes: 0, kills: 0, reopens: 0, readErrors: 0, err: null }; })();
+function thermalRead() {   // -> {c, hottest, hottestType, zones, ignored, ignoredTypes, err}: the hottest sane reading of every sensor found
+  let best = null, where = null, whereType = null, n = 0, err = null, ignored = 0; const ignoredTypes = [];
+  const typeOf = file => { try { return fs.readFileSync(file, 'utf8').trim(); } catch (e) { return ''; } };
+  const skip = t => { if (!t || !THERMAL.ignoreRx.some(rx => rx.test(t))) return false;
+    ignored++; if (ignoredTypes.length < 8 && !ignoredTypes.includes(t)) ignoredTypes.push(t); return true; };
+  const take = (file, label, type) => { let v; try { v = parseFloat(fs.readFileSync(file, 'utf8')); } catch (e) { err = err || (label + ': ' + e.code); return; }
     if (!Number.isFinite(v)) return; const c = Math.abs(v) >= 1000 ? v / 1000 : v; if (!(c > -30 && c < 150)) return;
-    n++; if (best === null || c > best) { best = c; where = label; } };
+    n++; if (best === null || c > best) { best = c; where = label; whereType = type || null; } };
   for (const dir of THERMAL.dirs) { let names; try { names = fs.readdirSync(dir); } catch (e) { err = err || (dir + ': ' + e.code); continue; }
     for (const name of names) {
-      if (/^thermal_zone\d+$/.test(name)) take(path.join(dir, name, 'temp'), name);
+      if (/^thermal_zone\d+$/.test(name)) { const t = typeOf(path.join(dir, name, 'type')); if (!skip(t)) take(path.join(dir, name, 'temp'), name, t); }
       else if (/^hwmon\d+$/.test(name)) { let fsn = []; try { fsn = fs.readdirSync(path.join(dir, name)); } catch (e) { continue; }
-        for (const f of fsn) if (/^temp\d+_input$/.test(f)) take(path.join(dir, name, f), name + '/' + f); } } }
-  return { c: best, hottest: where, zones: n, err }; }
+        const chip = typeOf(path.join(dir, name, 'name'));
+        for (const f of fsn) if (/^temp\d+_input$/.test(f)) { const lab = typeOf(path.join(dir, name, f.replace(/_input$/, '_label')));
+          if (!skip(lab) && !skip(chip)) take(path.join(dir, name, f), name + '/' + f, lab || chip); } } } }
+  return { c: best, hottest: where, hottestType: whereType, zones: n, ignored, ignoredTypes, err }; }
 function thermalTick() {
-  if (!THERMAL.on) return; const now = Date.now(), r = thermalRead(), T = THERMAL; T.readAt = now; T.zones = r.zones; T.err = r.err;
-  let c = r.c; if (c === null) { T.readErrors++; c = now - T.lastReadOkAt >= T.noSensorMs ? Infinity : null; } else { T.lastReadOkAt = now; T.c = +c.toFixed(1); T.hottest = r.hottest; }
+  if (!THERMAL.on) return; const now = Date.now(), r = thermalRead(), T = THERMAL; T.readAt = now; T.zones = r.zones; T.ignored = r.ignored; T.ignoredTypes = r.ignoredTypes; T.err = r.err;
+  let c = r.c; if (c === null) { T.readErrors++; c = now - T.lastReadOkAt >= T.noSensorMs ? Infinity : null; } else { T.lastReadOkAt = now; T.c = +c.toFixed(1); T.hottest = r.hottest; T.hottestType = r.hottestType; }
   const was = T.state;
   if (c === Infinity) { if (was === 'ok') T.closes++; T.state = 'no-sensor'; }
   else if (c !== null && c >= T.killC) { if (was !== 'killed') { T.kills++; try { pool.close(); } catch (e) {} } T.state = 'killed'; }
@@ -189,7 +201,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && route === '/health') {
     if (/(^|&)war=major(&|$)/.test(query || '') && ROLE === 'pc') askMajor();   // major mode is the PC's (v1040); cluster roles are fixed
     return reply(res, 200, { ok: true, fp: FP, role: ROLE, serves: SERVE, mode, priority: os.getPriority(0), limit: MODES[mode].workers, busy: busy(),
-      homeStrained, hot: thermalHot(), thermal: { ...THERMAL, dirs: undefined }, others: +others.toFixed(2), ready: pool.stats.ready, size: POOL_SIZE, inFlight, ...stats,
+      homeStrained, hot: thermalHot(), thermal: { ...THERMAL, dirs: undefined, ignoreRx: undefined }, others: +others.toFixed(2), ready: pool.stats.ready, size: POOL_SIZE, inFlight, ...stats,
       hash: HASH_SLOTS, hashInFlight, hashBusy: hashBusy(), ...hashStats });   // v1491
   }
   if (req.method === 'POST' && route === '/hash') return hashRoute(req, res);   // v1491
