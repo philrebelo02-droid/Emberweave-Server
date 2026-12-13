@@ -5,6 +5,12 @@
 //     CARD power (often saturated in line combat); B2 is the bar - the team's level set so the stack without the edge is just under 50%.
 //  C. Tanks stay killable: seconds-to-kill a lone front unit, edge off vs on, +20% at most; fights ending on the round cap do not climb.
 // Card power never shows the edge (noMythEdge), so equal power = equal investment. Prints a JSON line per measurement for the report.
+// v1527 BARS = PHIL'S DECISION (13 Dec 2026, option 1, "Ship it as ordered"): he chose option 1 knowing a blind five-Mythical stack wins
+//   about 51-61% against an equally strong synergy team. So the bars are: every Mythical adds a small edge (> 0; a Support Mythical at the
+//   back, hero61, shows it as kill time rather than win rate - its own fixtures here are lost or won by the front line either way), the
+//   edge never costs wins, and a blind stack vs a synergy team at equal strength stays within 45-65% (an edge, never unbeatable).
+//   The checks that catch a broken edge stay: the edge fields reach every Mythical's unit, edge off = the base line (noMythEdge, and
+//   non-Mythicals are untouched), the stack's mean lift is > 0, tanks stay killable and round-cap fights do not climb.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), Module = require('module');
 const ROOT = path.join(__dirname, '..');
@@ -48,6 +54,17 @@ function matchUniform(keys, target) { let best = null;
   return best.l; }
 let allCapOff = 0, allCapOn = 0, allN = 0;
 
+console.log('== 0. the edge reaches the unit; edge off = the base line ==');
+const MYTHS = ['konwu', 'aureth', 'hurne', 'hollow', 'vulmar', 'hero61'];
+for (const k of MYTHS) {
+  const b = SIM.HERO_BASE[k], on = unit(k, LV, true), off = unit(k, LV, false), near = (x, y) => Math.abs(x - y) < 1e-6 * Math.max(1, Math.abs(y));
+  ck(k + ': edge on = Armor x' + (1 + (+b.armorPct || 0)) + ', MR x' + (1 + (+b.mrPct || 0)) + ', Crit Resist +' + (+b.critRes0 || 0) + ', MR ignore ' + (+b.mrIgnore || 0) + ', Armor ignore ' + (+b.arIgnore || 0) + ' over edge off',
+    near(on.armor, off.armor * (1 + (+b.armorPct || 0))) && near(on.mr, off.mr * (1 + (+b.mrPct || 0))) && near(on.critRes, off.critRes + (+b.critRes0 || 0)) &&
+    (on.mrIgnore || 0) === (+b.mrIgnore || 0) && (on.arIgnore || 0) === (+b.arIgnore || 0) && !off.mrIgnore && !off.arIgnore &&
+    ((+b.armorPct || 0) + (+b.mrIgnore || 0) + (+b.arIgnore || 0)) > 0, { on: [on.armor, on.mr, on.critRes, on.mrIgnore], off: [off.armor, off.mr, off.critRes, off.mrIgnore] });
+}
+ck('non-Mythicals: edge on = edge off exactly', ['tharl', 'yenna', 'mellan', 'lumi', 'meridian', 'grosk'].every(k => JSON.stringify(unit(k, LV, true)) === JSON.stringify(unit(k, LV, false))));
+
 console.log('== A. edge per Mythical added (same composition, equal card power) ==');
 const FILL = { Bruiser: ['tharl', 'yenna', 'aldren', 'mellan'], Assassin: ['tharl', 'deepcleft', 'yenna', 'mellan'], Mage: ['tharl', 'deepcleft', 'yenna', 'mellan'], Support: ['tharl', 'deepcleft', 'yenna', 'aldren'] };
 const PAIRS = [['konwu', 'hobb'], ['konwu', 'deepcleft'], ['aureth', 'hobb'], ['hurne', 'hobb'], ['hurne', 'carn'], ['hollow', 'kharos'], ['hollow', 'sorrel'],
@@ -63,9 +80,10 @@ for (const [m, p] of PAIRS) {
   const lift = +(on.pct - off.pct).toFixed(2), lift2 = +(on2.pct - off2.pct).toFixed(2);
   (lifts[m] = lifts[m] || []).push(lift, lift2);
   out({ test: 'A', mythic: m, vs: p, role, swapLevel: lp, powerGapPct: +(100 * gap).toFixed(2), off: off.pct, on: on.pct, lift, offIndep: off2.pct, onIndep: on2.pct, liftIndep: lift2, cappedOff: off.capped, cappedOn: on.capped });
-  ck(m + ' vs ' + p + ': equal card power (gap ' + (100 * gap).toFixed(2) + '%) and the edge adds wins (' + lift + ' / ' + lift2 + ' pp)', Math.abs(gap) < 0.02 && lift > 0 && lift2 > 0, { off, on, off2, on2 });
+  ck(m + ' vs ' + p + ': equal card power (gap ' + (100 * gap).toFixed(2) + '%), the edge never costs wins and stays small (' + lift + ' / ' + lift2 + ' pp)', Math.abs(gap) < 0.02 && lift >= 0 && lift2 >= 0 && lift <= 5 && lift2 <= 5, { off, on, off2, on2 });
 }
-for (const m in lifts) out({ test: 'A-summary', mythic: m, meanLiftPP: +(lifts[m].reduce((s, v) => s + v, 0) / lifts[m].length).toFixed(2), min: Math.min(...lifts[m]), max: Math.max(...lifts[m]) });
+const meanLift = {};
+for (const m in lifts) { meanLift[m] = +(lifts[m].reduce((s, v) => s + v, 0) / lifts[m].length).toFixed(2); out({ test: 'A-summary', mythic: m, meanLiftPP: meanLift[m], min: Math.min(...lifts[m]), max: Math.max(...lifts[m]) }); }
 
 console.log('== B. blind five-Mythical stack vs good synergy teams ==');
 const STACKS = { stack5: ['konwu', 'vulmar', 'aureth', 'hurne', 'hollow'], stack5h61: ['konwu', 'vulmar', 'aureth', 'hurne', 'hero61'] };
@@ -88,16 +106,18 @@ for (const sk in STACKS) for (const tk in SYN) {
   allCapOff += off.capped + off2.capped; allCapOn += on.capped + on2.capped; allN += 4 * N;
   const near50 = off.pct >= 40 && off.pct < 50.5;
   const v = { test: 'B2', stack: sk, vs: tk, synergyLevel: l, offCalib: cal(l), off: off.pct, on: on.pct, offIndep: off2.pct, onIndep: on2.pct, lift: +(on.pct - off.pct).toFixed(2), liftIndep: +(on2.pct - off2.pct).toFixed(2), nonSaturated: near50,
-    verdict: !near50 ? 'SATURATED' : (on.pct <= 50 && on2.pct <= 50) ? 'PASS' : (on.pct <= 52 && on2.pct <= 52) ? 'MARGINAL' : 'FAIL' };
+    verdict: !near50 ? 'SATURATED' : (on.pct >= 45 && on.pct <= 65 && on2.pct >= 45 && on2.pct <= 65) ? 'PASS' : 'FAIL' };   /* Phil 13 Dec option 1: 45-65% */
   out(v); verdicts.push(v);
 }
 const usable = verdicts.filter(v => v.nonSaturated);
 ck('B2 has non-saturated stack fixtures (' + usable.length + ')', usable.length >= 2, verdicts.map(v => [v.stack, v.vs, v.off]));
-for (const v of usable) ck('blind ' + v.stack + ' vs ' + v.vs + ' at equal strength: the edge does not make it beat the team (' + v.off + ' -> ' + v.on + ' / ' + v.onIndep + '%) [' + v.verdict + ']', v.verdict === 'PASS', v);
+for (const v of usable) ck('blind ' + v.stack + ' vs ' + v.vs + ' at equal strength: an edge, never unbeatable - within 45-65% (' + v.off + ' -> ' + v.on + ' / ' + v.onIndep + '%) [' + v.verdict + ']', v.verdict === 'PASS', v);
+if (usable.length) { const ml = usable.reduce((s, v) => s + v.lift + v.liftIndep, 0) / (2 * usable.length);
+  ck('the edge lifts the blind stack on average (mean ' + ml.toFixed(2) + ' pp > 0 - edge off would be 0)', ml > 0, usable.map(v => [v.lift, v.liftIndep])); }
 
 console.log('== C. tanks stay killable ==');
 /* seconds (rounds) to kill one front unit, by a team 25 levels below it so the kill takes long enough to measure a 10% change */
-const ALV = LV - 25;
+const ALV = LV - 25; const killRatio = {};
 function killRounds(attackers, lone, n) { const r = []; let cap = 0;
   for (let i = 1; i <= n; i++) { const v = fight(attackers, [lone], ((i + 77) * 7919) >>> 0); if (v.rounds >= 300 || v.bState.some(x => x.hp > 0)) cap++; r.push(v.rounds); }
   r.sort((a, b) => a - b); return { med: r[Math.floor(n / 2)], p90: r[Math.floor(n * 0.9)], mean: +(r.reduce((s, x) => s + x, 0) / n).toFixed(2), cap }; }
@@ -106,7 +126,11 @@ for (const k of ['hurne', 'aureth', 'konwu', 'hollow', 'hero61']) {
   const off = killRounds(HIT, unit(k, LV, false), N), on = killRounds(HIT, unit(k, LV, true), N), ratio = on.mean / off.mean;
   out({ test: 'C', front: k, by: 'standard team L' + ALV, meanOff: off.mean, meanOn: on.mean, medOff: off.med, medOn: on.med, p90Off: off.p90, p90On: on.p90, ratio: +ratio.toFixed(3), capOff: off.cap, capOn: on.cap });
   ck(k + ' (Mythical front): kill time +' + (100 * (ratio - 1)).toFixed(1) + '% (< 20%), never unkillable', ratio < 1.2 && on.p90 / off.p90 < 1.2 && on.cap <= off.cap, { off, on });
+  killRatio[k] = ratio;
 }
+/* A + C: every Mythical adds a small edge > 0 - in wins (mean lift), or for one whose fixtures the front line decides (hero61) in time to kill it */
+for (const k of MYTHS) ck(k + ': adds an edge > 0 (mean win lift ' + meanLift[k] + ' pp' + (killRatio[k] ? ', kill time x' + killRatio[k].toFixed(3) : '') + ')',
+  meanLift[k] > 0 || (killRatio[k] || 0) > 1.005, { meanLift: meanLift[k], killRatio: killRatio[k] });
 for (const t of ['brannus', 'tharl', 'askel', 'grosk']) {
   const off = killRounds(snaps(STACKS.stack5, ALV, false), unit(t, LV, false), N), on = killRounds(snaps(STACKS.stack5, ALV, true), unit(t, LV, false), N);
   out({ test: 'C', front: t, by: 'Mythical stack L' + ALV, meanOff: off.mean, meanOn: on.mean, ratio: +(on.mean / off.mean).toFixed(3), capOff: off.cap, capOn: on.cap });
