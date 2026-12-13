@@ -690,7 +690,12 @@
   "err.duel_no_line": "That player has no duel line yet.",
   "err.duel_self": "You cannot duel yourself.",
   "err.duel_hero_not_in_line": "That hero is not in their duel line.",
-  "err.duel_fight_gone": "That duel is gone."
+  "err.duel_fight_gone": "That duel is gone.",
+  "err.save_failed_settled_again": "An earlier save failed - settled again in order.",
+  "err.group_attack_no_leader": "Group Attack has no leader account.",
+  "err.unknown_arrival": "Unknown arrival.",
+  "err.no_picture": "No picture.",
+  "err.names_max_chars": "Names are {n} characters at most."
  },
  "edits": []
 }

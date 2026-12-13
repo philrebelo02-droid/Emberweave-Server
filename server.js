@@ -5073,7 +5073,11 @@ function resourceGain(u, res, amount, reason, opts){
      /api/shop/purchase path credits that reason; no client earn rule can name it) is logged for the audits but never counts toward the
      diamond spike window or the day alarm - buying a big pack is not a cheat signal. */
   const paid=(res==='gems'&&/^purchase:/.test(source));
-  if(!paid) u.gainDay[res]=(u.gainDay[res]||0)+amount;
+  /* v1528 (CHT-0018 false alarm; Phil: "no one is cheating"): a dev-panel grant ('admin:<what>' - only the admin routes credit that
+     reason) is logged but never counts toward the 60 s window or the day total, so a player's normal gains after a dev grant are not
+     flagged. The grant itself still files its own 'TEST dev panel' case below. */
+  const admin=/^admin:/.test(source);
+  if(!paid&&!admin) u.gainDay[res]=(u.gainDay[res]||0)+amount;
   if(res==='gems'){
     u.gemLog=Array.isArray(u.gemLog)?u.gemLog:[];
     u.gemLog.push({t:now,n:amount,r:source});
@@ -5085,10 +5089,11 @@ function resourceGain(u, res, amount, reason, opts){
     const g=u.gainLog[i]; if(g.res!==res) continue;
     if(winExempt&&winExempt.has(g.r)) continue;   // v1391 CHT-0017: a paid Market meal or an eaten Ember Roast is not a spike
     if(res==='gems'&&/^purchase:/.test(String(g.r||''))) continue;   // v1420 CHT-0011: a verified paid purchase is not a spike
+    if(/^admin:/.test(String(g.r||''))) continue;   // v1528 CHT-0018: a dev-panel grant is not a spike
     if(now-g.t<=SPIKE_MS) win+=g.n;
   }
   if(paid) return amount;   // v1420: logged above (gainLog / gemLog), no alarm
-  const alarms=[['window',win,rule.window],['day',day,rule.day]];
+  const alarms=[['window',win+(admin?amount:0),rule.window],['day',day,rule.day]];   // v1528: a dev grant's own TEST case still names the grant
   for(const [scope,total,limit] of alarms){
     const dev=!!(opts&&opts.devPanel);
     if(total<=limit && !(dev&&scope==='window')) continue;
@@ -12817,8 +12822,10 @@ async function api(req,res,url){
     const out=idem(me.id+':temple:1:'+p+':'+reqId,()=>{
       const led=ensureLedger(me),state=templeState(led);
       if(!TEMPLE.templeUnlocked(state.playerLevel))return {ok:false,error:'The Temple opens at player level 50.'};
-      if(p==='/api/temple/auto'){   /* v1094 (Temple v2 §6): AUTO PRAY at Temple 12 - up to 10 paid prayers of one tier on one hero; each one
-                                        whose power goes up is saved, the rest are cancelled (paid, never refunded) */
+      if(p==='/api/temple/auto'){   /* v1094 (Temple v2 §6): AUTO PRAY ("Multi pray") - opens at Temple level TEMPLE.CONFIG.AUTO_PRAY_TEMPLE (1 since v1306;
+                                        it was Temple 12), runs 1 to AUTO_PRAY_MAX (10) paid prayers of one tier on one hero; each one whose power goes
+                                        up is saved, the rest are cancelled (paid, never refunded); it stops early at a tier's daily limit, when the
+                                        currency runs out, or when the hero outgrows the prayer / is full for the Temple level (v1528: comment matched to the code) */
         const key=String(b.heroKey||''),tier=String(b.tier||''),count=Math.floor(+b.count||0);
         if(!SIM.HERO_BASE[key]||!ownsHeroK(led,key))return {ok:false,error:'Choose an owned hero.'};
         if(!(count>=1&&count<=TEMPLE.CONFIG.AUTO_PRAY_MAX))return {ok:false,error:'Auto pray runs 1 to '+TEMPLE.CONFIG.AUTO_PRAY_MAX+' prayers.'};

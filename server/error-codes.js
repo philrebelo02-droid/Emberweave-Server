@@ -148,6 +148,11 @@ const EXACT=[
   ["duel_self","You cannot duel yourself."],
   ["duel_hero_not_in_line","That hero is not in their duel line."],
   ["duel_fight_gone","That duel is gone."],
+  /* v1528: four refusals that had no code (tests/test_lang_server_errors) */
+  ["save_failed_settled_again","An earlier save failed - settled again in order."],
+  ["group_attack_no_leader","Group Attack has no leader account."],
+  ["unknown_arrival","Unknown arrival."],
+  ["no_picture","No picture."],
   ["the_guild_hall_opens_at_level","The Guild Hall opens at level 13."],
   ["only_the_guild_leader_can_register","Only the guild leader can register."],
   ["registration_is_closed_for_this_week","Registration is closed for this week."],
@@ -702,6 +707,7 @@ const PATTERNS=[
   ["shrine_unlock_first","Unlock {name} first.","^Unlock ([\\s\\S]*?) first\\.$",["name"]],
   ["shrine_hub_raise","Raise all three upgrades above to level {n} first.","^Raise all three upgrades above to level ([\\s\\S]*?) first\\.$",["n"]],
   ["shrine_raise_first","Raise {name} to level {n} first.","^Raise ([\\s\\S]*?) to level ([\\s\\S]*?) first\\.$",["name","n"]],
+  ["names_max_chars","Names are {n} characters at most.","^Names are ([\\s\\S]*?) characters at most\\.$",["n"]],   // v1528: sign-up / rename over CHAR_NAME_MAX (charNameTooLong)
   ["contributing_costs","Contributing costs {n} {res}.","^Contributing costs ([\\s\\S]*?) ([\\s\\S]*?)\\.$",["n","res"]],
 ];
 const BY_TEXT=new Map(EXACT.map(([code,en])=>[en,code]));

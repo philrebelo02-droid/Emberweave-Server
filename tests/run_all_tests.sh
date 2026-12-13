@@ -574,6 +574,10 @@ note "test_map_fight_fast_1528.js (v1528 MAP_FIGHT_FAST: a World Map landing's b
 node tests/test_map_fight_fast_1528.js || FAILED=1
 note "test_helper_thermal_1528.js (v1528 helper thermal guard on fake sensors: hottest zone, 60 C close, 66 C kill + workers back at 55 C, no readable sensor = hot, thermal false / SIM_HELPER_THERMAL=0 off)"
 node tests/test_helper_thermal_1528.js || FAILED=1
+note "test_cht0018_admin_grant_1528.js (v1528 CHT-0018: dev-panel admin:* grants never count toward the 60 s / today gain windows - normal gains after a dev grant file no cheat case; the grant keeps its TEST case; control: the old detector flags them)"
+node tests/test_cht0018_admin_grant_1528.js || FAILED=1
+note "test_small_fixes_1528.js (v1528 small fixes: chat box title / placeholder / Send re-translate, name boxes 10 letters for new names, the 5 new refusal codes in 16 languages, Auto Pray comment, 1.9.72 marked shipped)"
+node tests/test_small_fixes_1528.js || FAILED=1
 note "test_launch_reset_1490.js (Phil 4 Dec: at launch every non-dev account goes back to a new player; on a temp copy of a world: dry run changes nothing, refuses while the game runs or for another server, the backup holds the old world, the dev is unchanged, a reset player equals a new sign-up and still signs in, LT- removed, 5,000 bots, guilds keep only devs)"
 node tests/test_launch_reset_1490.js || FAILED=1
 note "test_won_never_defeat_1145.js (v1145: a campaign fight the PLAYER WON never shows DEFEAT - a reply of No matching campaign battle / 429 / 500 / 413 / auth / empty body is NOT COUNTED; 500 or empty then the receipt -> VICTORY with the SAME requestId; controls: a real win VICTORY, a real loss DEFEAT, a front-door 503 NOT COUNTED)"
