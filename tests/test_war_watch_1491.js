@@ -128,6 +128,9 @@ async function runOn(dir, seed) {
     const fought = mine.replies.filter(r => !r.skipped).length;
     ok(mine.replies.length === 16 && fought >= 8, 'C. 16 attacks ran (' + fought + ' fought, the rest a fallen squad on both trees)');
     const rd = mine.replies.map((r, i) => digest(r) === digest(ctl.replies[i]) ? null : i).filter(x => x !== null);
+    if (rd.length) { const a = norm(mine.replies[rd[0]]), b = norm(ctl.replies[rd[0]]);   /* v1527: say WHAT differs (top-level keys, then a short slice of each) */
+      const ks = [...new Set(Object.keys(a || {}).concat(Object.keys(b || {})))].filter(k => JSON.stringify(a && a[k]) !== JSON.stringify(b && b[k]));
+      console.log('  reply ' + rd[0] + ' differs in: ' + ks.join(', ')); for (const k of ks.slice(0, 4)) console.log('    ' + k + ' this tree: ' + JSON.stringify(a && a[k]).slice(0, 300) + '\n    ' + k + ' v1490:     ' + JSON.stringify(b && b[k]).slice(0, 300)); }
     ok(rd.length === 0, 'C. every attack reply (result, loot, injuries, replay) = v1490 (' + (rd.length ? 'DIFF ' + rd.join(',') : '0 different') + ')');
     /* v1520 (march-slim): this tree keeps settled marches small (no squad snapshots, no Witches Hut copy, the holder's own fields) - the
        control's accounts get the same record shapes (server/march-slim.js), everything else is compared as before */
