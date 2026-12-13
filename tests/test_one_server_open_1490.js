@@ -83,7 +83,8 @@ function startSrv(port, dbDir, extra) {
 async function up(port) { for (const t0 = Date.now(); Date.now() - t0 < 60000;) { try { if ((await fetch('http://127.0.0.1:' + port + '/api/health')).ok) return true; } catch (_) {} await delay(100); } return false; }
 const J = async (port, p, opt) => { try { const r = await fetch('http://127.0.0.1:' + port + p, opt); let j = null; try { j = await r.json(); } catch (_) {} return { status: r.status, j: j || {} }; } catch (e) { return { status: 0, j: {} }; } };
 const post = (port, p, b, tok) => J(port, p, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { 'x-token': tok } : {}) }, body: JSON.stringify(b || {}) });
-const assign = async port => (await J(port, '/api/front/assign')).j;
+const SEC = { headers: { 'x-link-secret': 'test-link-secret-1490' } };   // v1527: counts need the link secret (players see a band only)
+const assign = async port => (await J(port, '/api/front/assign', SEC)).j;
 const stopped = c => new Promise(r => { if (!c || c.exitCode !== null) return r(); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch (_) {} r(); }, 5000); c.once('exit', () => { clearTimeout(t); r(); }); c.kill(); });   // never hang on a server that will not stop
 
 async function partB(ctx) {
@@ -105,7 +106,7 @@ async function partB(ctx) {
   let a = await assign(p1); const row = (x, id) => (x.rows || []).find(r => r.id === id) || {};
   ok(a.server === 1 && a.open === 1 && row(a, 1).cap === 2 && row(a, 2).cap === 5 && row(a, 2).state === 'closed' && row(a, 3).state === 'closed', 'only Server 1 open at start (Server 2 and 3 closed): ' + JSON.stringify(a.rows));
   ok((await assign(p2)).open === 1, 'Server 2 answers the same (open 1)');
-  let st2 = (await J(p2, '/api/front/status')).j;
+  let st2 = (await J(p2, '/api/front/status', SEC)).j;
   ok(st2.accounts === 1 && st2.open === '1', 'Server 2 counts its 1 player (' + JSON.stringify(st2) + ')');
 
   // a closed server starts no new player
@@ -131,7 +132,7 @@ async function partB(ctx) {
   for (const t0 = Date.now(); Date.now() - t0 < 8000 && a.open !== 2; await delay(250)) a = await assign(p1);
   ok(a.open === 2 && a.server === 2 && row(a, 1).state === 'full' && row(a, 2).state === 'open' && row(a, 3).state === 'closed', '2 players online held for the window: Server 2 is open, Server 1 full, Server 3 closed (' + JSON.stringify(a.rows) + ')');
   ok(row(a, 1).held === 2 && row(a, 1).online === 2 && row(a, 1).accounts === 2 && row(a, 1).cap === 2, 'the list row shows Server 1 at 2 / 2 online (and its 2 accounts)');
-  const fst = (await J(p1, '/api/front/status')).j;
+  const fst = (await J(p1, '/api/front/status', SEC)).j;
   ok(fst.online === 2 && fst.held === 2 && fst.accounts === 2 && fst.holdMs === 1500, 'Server 1 status shows both counts: online 2 (held 2 over 1.5 s) and 2 accounts');
   ok((await assign(p2)).open === 2, 'Server 2 answers open 2 too');
   // the existing Server 1 players are untouched
@@ -141,7 +142,7 @@ async function partB(ctx) {
   r = await post(p2, '/api/register', { name: 'newbie1490', pass: 'password1490', deviceId: 'dev-newbie' });
   ok(r.status === 200 && !!r.j.token, 'a new sign-up on Server 2 is accepted now');
   await delay(600);
-  ok((await J(p1, '/api/front/status')).j.accounts === 2 && (await J(p2, '/api/front/status')).j.accounts === 2, 'Server 1 still counts 2, Server 2 counts 2 (its new player + the early one)');
+  ok((await J(p1, '/api/front/status', SEC)).j.accounts === 2 && (await J(p2, '/api/front/status', SEC)).j.accounts === 2, 'Server 1 still counts 2, Server 2 counts 2 (its new player + the early one)');
   // v1130's placed sign-in is kept: a device placed on Server 2 that signs in to a Server 1 account is sent to Server 1
   r = await post(p2, '/api/login', { name: 'second1490', pass: 'password1490', deviceId: 'dev-new-phone', auto: 2 });
   ok(r.status === 409 && r.j.homeServer === 1, 'a placed device signing in on Server 2 with a Server 1 account is told it plays on Server 1');
@@ -206,7 +207,8 @@ async function partC() {
   ok([1, 2, 3, 4, 5].filter(id => c.svrListed(id)).join() === '1,2,4', 'a device that plays on closed Server 4 still sees Server 4 (1,2,4)');
   c = makeCtx({ ew_open: '3', 'ew_acc@s4': JSON.stringify({ token: null, id: null }) }, () => null);
   ok([1, 2, 3, 4, 5].filter(id => c.svrListed(id)).join() === '1,3', 'CONTROL: a signed-out empty Server 4 entry does not list it');
-  ok(extractFn(page, 'svrOpen').includes('SVR_LIST.filter(s=>svrListed(s.id))'), 'svrOpen builds its rows from svrListed');
+  // v1527 (Phil 12 Dec 2026: all five servers in the table): every server is a row; svrListed now decides which rows can be TAPPED
+  ok(extractFn(page, 'svrOpen').includes("SVR_LIST.map(s=>'<button class=\"svrRow\"") && extractFn(page, 'svrOpen').includes('svrListed(id,j&&+j.open)'), 'svrOpen lists every server and lets svrListed decide which can be tapped');
   // placement: the open server when this device reaches it
   const rows = (open) => [1, 2, 3, 4, 5].map(id => ({ id, state: id < open ? 'full' : id === open ? 'open' : 'closed' }));
   const placeWith = async (assignAns, upSet, store) => { const cc = makeCtx(store || {}, (h, p) => {
