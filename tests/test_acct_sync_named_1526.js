@@ -6,7 +6,7 @@
 //   on disk (the named save wrote them).
 //   CONTROL ACCT_SYNC_NAMED=0 (v1526f): the sync asks for a whole-world save.
 // Also LONG TURNS (v1526g, same servers): a 700 ms block on Server 2's main thread (LONG_TURN_TEST_MS) shows in save-stats longTurns with
-// its name; LONG_TURN_TRACE=0 = no longTurns.
+// its name, and (v1526h) the CPU profile window holding it is kept with longTurnTestBlock on its stack; LONG_TURN_TRACE=0 = neither.
 // Asserts, exits non-zero.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
@@ -39,7 +39,7 @@ async function run(mode) {
   let S2 = await server(DB2, sat());
   const adm = await S2.req('POST', '/api/register', { name: 'asnAdm' + mode, pass: 'password1' }); assert.ok(adm.status === 200 && adm.body.profile, 'admin sign-up: ' + JSON.stringify(adm.body).slice(0, 200));
   await sleep(2500); await S2.kill();
-  S2 = await server(DB2, sat({ ADMIN_IDS: adm.body.profile.id, LONG_TURN_TEST_MS: '700', LONG_TURN_TEST_AT_MS: '4000' }));
+  S2 = await server(DB2, sat({ ADMIN_IDS: adm.body.profile.id, LONG_TURN_TEST_MS: '700', LONG_TURN_TEST_AT_MS: '4000', LONG_TURN_PROFILE_EVERY_MS: '2000', LONG_TURN_PROFILE_GAP_MS: '0' }));
   const at = (await S2.req('POST', '/api/login', { name: 'asnAdm' + mode, pass: 'password1' })).body.token; assert.ok(at, 'admin login');
   await sleep(2500);
   const s0 = (await S2.req('GET', '/api/dev/save-stats', null, at)).body || {};
@@ -47,12 +47,14 @@ async function run(mode) {
   for (let i = 0; i < 6; i++) { const r = await S2.req('POST', '/api/register', { name: 'asn' + mode + i, pass: 'password1' }); assert.ok(r.status === 200 && r.body.profile, 'sign-up ' + i + ': ' + r.status); ids.push(r.body.profile.id); }
   await sleep(4000);   // several syncs; the test block has run
   const s1 = (await S2.req('GET', '/api/dev/save-stats', null, at)).body || {};
+  const prof = (s1.longTurns && s1.longTurns.profile) || null, profFiles = prof ? prof.files.filter(f => fs.existsSync(f)).length : 0;
   await S2.kill();   // hard: no exit save
   const w = WS.readWorld(DB2), seen = ids.filter(id => w.users[id] && typeof w.users[id].passSeenAt === 'number').length;
   await S1.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
   const n = s => Object.entries((s && s.fullCallers) || {}).filter(([k]) => syncKey(k)).reduce((a, [, v]) => a + (typeof v === 'number' ? v : (v && v.n) || 0), 0);
   const lt = s1.longTurns || null;
-  return { mode, syncWhole: n(s1) - n(s0), seen, of: ids.length, longTurns: lt ? { n: lt.n, maxMs: lt.maxMs, slow: (lt.slow || []).slice(-2), gc: lt.gc && { n: lt.gc.n, maxMs: lt.gc.maxMs } } : null };
+  const blk = prof && (prof.recent || []).find(x => (x.stack || []).concat(x.top || []).some(f => /longTurnTestBlock/.test(f)));
+  return { mode, profile: prof ? { saved: prof.saved, windows: prof.windows, filesOnDisk: profFiles, err: prof.err, block: blk ? { busyMs: blk.busyMs, top: (blk.top || []).slice(0, 3), stack: (blk.stack || []).slice(0, 4) } : null } : null, syncWhole: n(s1) - n(s0), seen, of: ids.length, longTurns: lt ? { n: lt.n, maxMs: lt.maxMs, slow: (lt.slow || []).slice(-2), gc: lt.gc && { n: lt.gc.n, maxMs: lt.gc.maxMs } } : null };
 }
 (async () => {
   try {
@@ -64,7 +66,8 @@ async function run(mode) {
     const blk = on.longTurns && (on.longTurns.slow || []).find(x => x.lagMs >= 500 && (x.work || []).some(w => /^test-block /.test(w)));
     ok(!!blk, 'LONG TURNS: the 700 ms block is noted with its name (' + JSON.stringify(blk || on.longTurns) + ')');
     ok(on.longTurns && on.longTurns.gc && on.longTurns.gc.n > 0, 'LONG TURNS: garbage collections are counted (' + JSON.stringify(on.longTurns && on.longTurns.gc) + ')');
-    ok(off.longTurns === null, 'CONTROL LONG_TURN_TRACE=0: no longTurns in save-stats');
+    ok(on.profile && on.profile.block && on.profile.block.busyMs >= 500 && on.profile.filesOnDisk >= 1, 'CPU PROFILE (v1526h): the window with the 700 ms block was kept - its longest busy stretch ' + JSON.stringify(on.profile) + '');
+    ok(off.longTurns === null && off.profile === null, 'CONTROL LONG_TURN_TRACE=0: no longTurns, no profile in save-stats');
     console.log('PASS test_acct_sync_named_1526 (' + pass + ' checks)');
   } catch (e) { console.error('FAIL', e && e.stack || e); process.exitCode = 1; }
   finally { for (const k of kids) { try { k.kill('SIGKILL'); } catch (_) {} } }

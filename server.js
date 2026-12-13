@@ -448,13 +448,52 @@ function _longTurn(lag,now){ if(!LONG_TURN) return; const from=now-lag-300, inWi
   let heapMB=0; try{ heapMB=Math.round(process.memoryUsage().heapUsed/1048576); }catch(e){}
   const r={ at:now, lagMs:lag, heapMB, plan:(typeof _store!=='undefined'&&_store.planKind)||null, ioPending:(typeof _store!=='undefined'&&_store.split&&_store.ioPending)|0,
     work:_turnWork.filter(inWin).map(x=>x.name+' '+x.ms), gc:LONG_TURNS.gc.slow.filter(inWin).map(x=>x.kind+' '+x.ms) };
-  LONG_TURNS.n++; if(lag>LONG_TURNS.maxMs) LONG_TURNS.maxMs=lag; LONG_TURNS.slow.push(r); if(LONG_TURNS.slow.length>12) LONG_TURNS.slow.shift(); }
-if(LONG_TURN){ try{ const PHg=require('perf_hooks'), GK={1:'minor',2:'major',4:'incremental',8:'weakcb',16:'majorLast'};
+  LONG_TURNS.n++; if(lag>LONG_TURNS.maxMs) LONG_TURNS.maxMs=lag; LONG_TURNS.slow.push(r); if(LONG_TURNS.slow.length>12) LONG_TURNS.slow.shift(); if(_ltProfWant) _ltProfWant(lag); }
+if(LONG_TURN){ try{ const PHg=require('perf_hooks'), PC=PHg.constants||{}, GK={[PC.NODE_PERFORMANCE_GC_MINOR||1]:'minor',[PC.NODE_PERFORMANCE_GC_MAJOR||4]:'major',[PC.NODE_PERFORMANCE_GC_INCREMENTAL||8]:'incremental',[PC.NODE_PERFORMANCE_GC_WEAKCB||16]:'weakcb'};   // v1526h: Node's numbers (4 = major; v1526g named it 'incremental')
   new PHg.PerformanceObserver(l=>{ for(const e of l.getEntries()){ const G=LONG_TURNS.gc, ms=e.duration, k=GK[(e.detail&&e.detail.kind)||e.kind]||String((e.detail&&e.detail.kind)||e.kind);
     G.n++; G.ms=Math.round(G.ms+ms); G.byKind[k]=(G.byKind[k]|0)+1; if(ms>G.maxMs) G.maxMs=Math.round(ms);
     if(ms>=50){ G.slow.push({ at:Math.round(PHg.performance.timeOrigin+e.startTime+ms), ms:Math.round(ms), kind:k }); if(G.slow.length>12) G.slow.shift(); } } }).observe({ entryTypes:['gc'] });
   }catch(e){ console.error('long turns: no gc observer ('+e.message+')'); }
-  if(+process.env.LONG_TURN_TEST_MS>0){ const t=setTimeout(()=>{ const t0=Date.now(), ms=+process.env.LONG_TURN_TEST_MS; while(Date.now()-t0<ms){} (typeof _turnNote==='function')&&_turnNote('test-block',Date.now()-t0); }, +process.env.LONG_TURN_TEST_AT_MS||5000); if(t.unref) t.unref(); } }   // tests only
+  if(+process.env.LONG_TURN_TEST_MS>0){ const t=setTimeout(function longTurnTestBlock(){ const t0=Date.now(), ms=+process.env.LONG_TURN_TEST_MS; while(Date.now()-t0<ms){} (typeof _turnNote==='function')&&_turnNote('test-block',Date.now()-t0); }, +process.env.LONG_TURN_TEST_AT_MS||5000); if(t.unref) t.unref(); } }   // tests only
+/* v1526h LONG-TURN CPU PROFILE (drill v1526g, Server 2 18:41:56: a 995 ms stop with no timed job and no GC over 46 ms - something not
+   timed). The V8 sampling profiler runs all the time at LONG_TURN_PROFILE_US (10 ms between samples - a few hundred samples a window),
+   restarted every LONG_TURN_PROFILE_EVERY_MS (10 s). A window that holds a turn of LONG_TURN_PROFILE_MIN_MS (500) or more - the lag probe
+   saw one, or this timer itself fired that late - is kept: written (async) to <DB_FILE dir>/profiles/longturn-<time>.cpuprofile (open in
+   Chrome DevTools), at most LONG_TURN_PROFILE_MAX (6) a boot, at least LONG_TURN_PROFILE_GAP_MS (5 min) apart. save-stats
+   longTurns.profile names the answer without the file: the longest stretch with no idle sample, its top functions by own time and the
+   stack of the top one. LONG_TURN_PROFILE=0 = off (LONG_TURN_TRACE=0 turns it off too). */
+let _ltProfWant=null;
+function _ltProfSummary(pr,minMs){ const nodes=new Map(), parent=new Map(); for(const n of pr.nodes||[]){ nodes.set(n.id,n); for(const c of n.children||[]) parent.set(c,n.id); }
+  const S=pr.samples||[], D=pr.timeDeltas||[], idle=id=>{ const f=(nodes.get(id)||{}).callFrame||{}; return f.functionName==='(idle)'; };
+  let t=pr.startTime||0, best=null, run=null; const ts=[];
+  for(let i=0;i<S.length;i++){ t+=D[i]||0; ts.push(t); if(idle(S[i])){ if(run&&(!best||run.us>best.us)) best=run; run=null; continue; }
+    if(!run) run={ i0:i, i1:i, us:0 }; else { run.i1=i; run.us=t-ts[run.i0]; } }
+  if(run&&(!best||run.us>best.us)) best=run; if(!best) return null;
+  const self=new Map(); for(let i=best.i0;i<=best.i1;i++){ const dt=i>best.i0?ts[i]-ts[i-1]:0; self.set(S[i],(self.get(S[i])||0)+dt); }
+  const nm=id=>{ const f=(nodes.get(id)||{}).callFrame||{}; return (f.functionName||'(anonymous)')+' '+String(f.url||'').replace(/^.*[\/]/,'')+':'+((f.lineNumber|0)+1); };
+  const byFn=new Map(); for(const [id,us] of self){ const k=nm(id); byFn.set(k,(byFn.get(k)||0)+us); }
+  const top=[...byFn].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,us])=>k+' '+Math.round(us/1000)+'ms');
+  const topId=[...self].sort((a,b)=>b[1]-a[1])[0], stack=[]; for(let id=topId&&topId[0],g=0;id!=null&&g<16;id=parent.get(id),g++){ const n=nm(id); if(!/^\(root\)/.test(n)) stack.push(n); }
+  return { busyMs:Math.round(best.us/1000), samples:best.i1-best.i0+1, top, stack, longEnough:best.us/1000>=minMs }; }
+if(LONG_TURN&&process.env.LONG_TURN_PROFILE!=='0'){ try{
+  const insp=require('inspector'), ses=new insp.Session(); ses.connect();
+  const EVERY=Math.max(1000,+process.env.LONG_TURN_PROFILE_EVERY_MS||10000), MIN=Math.max(100,+process.env.LONG_TURN_PROFILE_MIN_MS||500), MAX=Math.max(0,process.env.LONG_TURN_PROFILE_MAX===undefined?6:+process.env.LONG_TURN_PROFILE_MAX||0),
+    GAP=Math.max(0,process.env.LONG_TURN_PROFILE_GAP_MS===undefined?300000:+process.env.LONG_TURN_PROFILE_GAP_MS||0), DIR=process.env.LONG_TURN_PROFILE_DIR||path.join(path.dirname(DB_FILE),'profiles');
+  const PROF={ on:true, everyMs:EVERY, minMs:MIN, windows:0, saved:0, files:[], last:null, recent:[], err:null }; LONG_TURNS.profile=PROF;
+  let want=false, last=Date.now();
+  _ltProfWant=lag=>{ if(lag>=MIN) want=true; };
+  ses.post('Profiler.enable',()=>ses.post('Profiler.setSamplingInterval',{ interval:Math.max(100,+process.env.LONG_TURN_PROFILE_US||10000) },()=>ses.post('Profiler.start')));
+  const tick=setInterval(()=>{ const now=Date.now(), late=now-last-EVERY; last=now; const hit=want||late>=MIN; want=false; PROF.windows++;
+    if(!hit||PROF.saved>=MAX||(PROF.last&&now-PROF.last.at<GAP)){ ses.post('Profiler.stop',()=>ses.post('Profiler.start')); return; }
+    ses.post('Profiler.stop',(err,r)=>{ ses.post('Profiler.start'); if(err||!r||!r.profile){ PROF.err=String((err&&err.message)||'no profile'); return; }
+      let sum=null; try{ sum=_ltProfSummary(r.profile,MIN); }catch(e){ PROF.err='summary: '+e.message; }
+      const f=path.join(DIR,'longturn-'+new Date(now).toISOString().replace(/[:.]/g,'-')+'.cpuprofile'); PROF.saved++; PROF.files.push(f); if(PROF.files.length>6) PROF.files.shift();
+      PROF.last=Object.assign({ at:now, lateMs:Math.max(0,late), file:f }, sum||{});
+      PROF.recent.push(PROF.last); if(PROF.recent.length>4) PROF.recent.shift();
+      fs.promises.mkdir(DIR,{ recursive:true }).then(()=>fs.promises.writeFile(f,JSON.stringify(r.profile))).catch(e=>{ PROF.err='write: '+e.message; }); }); },EVERY);
+  if(tick.unref) tick.unref();
+  }catch(e){ console.error('long turns: no cpu profile ('+e.message+')'); } }
+
 /* v1524 REPLY-WAIT PROFILE (test3h-v1522 hour 11: campaign start / result waited up to 9.2 / 9.4 s - both answer only once their group save is
    on disk). Every reply that waited for a save and took over 1 s in all is split into: the route's own work before the reply was ready
    (handler), the wait for its batch to be cut (a save already with the io worker - batches go one at a time, SAVE_MAX_INFLIGHT), and the
