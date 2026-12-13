@@ -100,9 +100,12 @@ for (const k of TOUGH) for (const team of ['ally', 'enemy']) {
 }
 
 console.log('== 4. HIDDEN: no text, no comment, no card power ==');
-{ const BASE = 'e54faf51c';
-  const baseOf = f => { try { return cp.execSync('git show ' + BASE + ':' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 }).replace(/\r\n/g, '\n'); } catch (e) { return null; } };
-  const nowOf = f => { try { return fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return null; } };
+{ /* v1527 release: the edge came in with merge 8c3b464f7 on top of the other v1527 features (17b24544a), and the release's own patch note
+     came after it - so the hidden checks read exactly what that merge changed (17b24544a -> 8c3b464f7); the shipped tree's patch notes and
+     language packs are checked for any mention below. On the branch alone this was e54faf51c -> the working tree. */
+  const BASE = '17b24544a', NOW = '8c3b464f7';
+  const gitOf = (rev, f) => { try { return cp.execSync('git show ' + rev + ':' + f, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 }).replace(/\r\n/g, '\n'); } catch (e) { return null; } };
+  const baseOf = f => gitOf(BASE, f), nowOf = f => gitOf(NOW, f);
   /* lines added / removed vs the base commit (multiset), read straight from git show - no git diff needed on the test host */
   const delta = f => { const o = baseOf(f), n = nowOf(f), cnt = new Map(); if (o == null || n == null) return null;
     for (const l of o.split('\n')) cnt.set(l, (cnt.get(l) || 0) + 1);
@@ -123,6 +126,8 @@ console.log('== 4. HIDDEN: no text, no comment, no card power ==');
     ck(f + ': no new mention of "myth" / "hidden" / "edge"', ['myth', 'hidden', 'edge'].every(w => add.join('\n').split(new RegExp(w, 'i')).length === del.join('\n').split(new RegExp(w, 'i')).length));
   }
   const langDir = path.join(ROOT, 'lang'); const packs = fs.readdirSync(langDir).filter(n => n.endsWith('.json'));
+  { const pn = fs.readFileSync(path.join(ROOT, 'patchnotes.json'), 'utf8');
+    ck('the shipped patch notes never mention it', !/myth[a-z]*[^"]{0,80}(edge|armou?r|magic resist|penetrat|ignore)/i.test(pn)); }
   ck('no UI language pack talks about it', packs.every(n => !/mythi[a-z]*[^"]{0,80}(armou?r|resist|penetrat|ignore)/i.test(fs.readFileSync(path.join(langDir, n), 'utf8'))));
 }
 // card power: the server in-process (no port, throwaway db)
