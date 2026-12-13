@@ -40,6 +40,7 @@ const WITCH=require('./server/witches-hut.js');
 const CHATF=require('./server/chat-filter.js');   /* v1097: slurs and hate terms in player / guild names (Phil 9 Oct: 18+, cursing is ok - chat is not masked) */
 const ACADEMY_ECON=require('./server/academy-economy.js');   // Phil 3 Oct 2026: Academy level costs, hourly income, Hut upgrade cost
 const WORLD_MINES=require('./server/world-mines.js');
+const GUILD_DUEL=require('./server/guild-duel.js');   /* v1527 Guild Duel + roster last-online (pure rules); up here with the other modules - the receipt-helper block below is lifted into test sandboxes that have no require */
 const WORLD_MARCH_STATE=require('./server/world-march-state.js');
 const WORLD_MARCH_ROUTE=require('./server/world-march-route.js');
 const WORLD_VOID_TIMING=require('./server/world-void-timing.js');
@@ -344,7 +345,6 @@ function _traceFull(){ const st=String(new Error().stack||'').split('\n').slice(
    change only their player and now say so (pieces []). A shared change they made anyway is still written: unflagged pieces by the next
    sweep slice, flagged ones by the audit (and counted in save-stats store.pieceMissed). SAVE_NAMED=0 = unnamed as v1524. */
 const SAVE_NAMED=process.env.SAVE_NAMED!=='0';
-const GUILD_DUEL=require('./server/guild-duel.js');   /* v1527 Guild Duel + roster last-online (pure rules) */
 /* v1526b ID-LESS SAVES NAMED (Skyfall freeze hunt, 12 Dec): every writeDB()/writeDBNow() with no players named is a whole-world scan
    (the game thread walks every player + receipt + piece, and every other save waits behind it). The helpers that change one player
    (resourceGain, feedbackCheatSignal, feedbackDesyncSignal) or none (devReport, feedbackSweep) name it; shared pieces are still all

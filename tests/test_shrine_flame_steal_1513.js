@@ -50,7 +50,8 @@ let n=0, seedVal=0;
 const ensureLedger=u=>{u.led=u.led||{tears:0}; u.led.shrine=W.norm(u.led.shrine); return u.led;};
 const users={};
 const host={auto(snaps,foe){ const won=snaps.some(s=>s.win); const u=[...foe.map(s=>[s.key,'enemy',won?0:1,won?0:s.hp]),...snaps.map(s=>[s.key,'ally',won?1:0,won?s.hp:0])]; return {won,digest:JSON.stringify({won,u})}; }};
-const ctx=vm.createContext({guildInfirmarySettle(){}, WAR_SHRINE:W, WORLD_RALLY:RALLY, ensureLedger, shrineOf:u=>ensureLedger(u).shrine, ledPlayerLevel:()=>70,
+const ctx=vm.createContext({guildInfirmarySettle(){}, notifyCastleHit(){},   /* v1527 notifications: the defender's ping (server/notify.js) - not part of this check */
+  WAR_SHRINE:W, WORLD_RALLY:RALLY, ensureLedger, shrineOf:u=>ensureLedger(u).shrine, ledPlayerLevel:()=>70,
   ledTx(u,src,d){ (u.txs=u.txs||[]).push([src,d]); }, ECON_CAP:{tears:1e9}, nyDayKey:t=>new Date(t||NOW).toISOString().slice(0,10), uid:()=>'id'+(++n), PVP_MAIL_KEEP:200,
   DB:{guilds:{},users}, WORLD_LOCATION:{REGIONS:{r:1},footKeys:()=>['old'],openInRegion:(r)=>({region:r,x:40+(++n),y:40})}, worldBlockedKeys:()=>new Set(),
   pvpDayOf:()=>({n:0}), cityPlunder:()=>null, plunderCarry:()=>0, witchState:()=>null, worldCityMarches:()=>[], srvSeed:()=>seedVal,

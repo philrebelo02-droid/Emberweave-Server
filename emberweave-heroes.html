@@ -36733,7 +36733,7 @@ function g2CanSlotAll(hero){ const rv=(RUNE2.st&&RUNE2.st.revision)||0; const k=
     if(g2AllCache[k]&&typeof heroTab!=='undefined'&&heroTab==='glyphs'&&detailHero===hero&&!(RUNE2.build)) try{renderHeroDetail();}catch(e){} });
   return null; }
 function glyphV2Tab(key){
-  if(HVO.on&&!RUNE2.enabled) return `<div class="panel" style="text-align:center;color:#8b98a9;padding:18px">🔮 ${ewT('duel.no_glyphs')}</div>`;   /* v1527 view only: never a sign-in / build prompt */
+  if(HVO.on&&!RUNE2.enabled) return `<div class="panel" style="text-align:center;color:#8b98a9;padding:18px">${ewT('duel.no_glyphs')}</div>`;   /* v1527 view only: never a sign-in / build prompt */
   if(RUNE2.enabled===false){ return `<div class="panel" style="text-align:center;color:#8b98a9;padding:18px">🔮 ${ewT('hero.glyphs_on_account')}<br><span style="font-size:11px">${ewT('hero.glyphs_sign_in')}</span></div>`; }
   if(RUNE2.enabled===null||!RUNE2.cat||!RUNE2.st){
     /* v1200: a failed sync shows that it failed, with Try again - it used to show Loading and sync again straight away, forever */

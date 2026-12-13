@@ -98,7 +98,7 @@ console.log('== 7. SUMMON NOW shows the stars the hero really arrives at ==');
   ok(TWELVE.every(k => (before.find(b => b[0] === k) || [])[1] === 3), 'the 12 heroes with start:2 (Veyr ... Vaelora) show 3 stars');
   const tab = J(`(function(){ const keep=SUMMON_SRV; SUMMON_SRV={veyr:{cost:80,stars:3}}; const r=summonStars('veyr'); SUMMON_SRV=keep; return r; })()`);
   ok(tab === 3, 'with the server table loaded: Veyr 3 stars');
-  const seg = html.slice(html.indexOf("const summonBar = (!owned && t.locked)"), html.indexOf("body.innerHTML=`${summonBar}"));
+  const seg = html.slice(html.indexOf("const summonBar = (!owned && t.locked)"), html.indexOf("${summonBar}<div class=\"hd-wrap\">"));   /* v1527: the Guild Duel view-only bar may come first in that line */
   ok(seg.length > 100 && !/heroStartStars\(key\)/.test(seg) && (seg.match(/summonStars\(key\)/g) || []).length === 2, 'the line under SUMMON NOW and the fragment bar both use summonStars (no heroStartStars left)'); }
 
 console.log('== 8. the 9,999 fragment cap holds on the Wishing Pool and the duplicate quest hero (server, in-process) ==');

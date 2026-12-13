@@ -70,7 +70,7 @@ try {
   ck('the server answers .m4a as audio/mp4, with Range support like video', /'\.m4a':'audio\/mp4'/.test(srv) && /if\(type\.startsWith\('video\/'\)\|\|type\.startsWith\('audio\/'\)\) return fs\.readFile/.test(srv));
   // the lore button: a real control (icon art, no emoji), tap while playing stops, closing a pop-out stops it
   ck('lore button: a tap while the story plays stops it; closing a pop-out panel stops it',
-    /if\(_lore\.a&&_lore\.key===key&&!_lore\.a\.ended&&!_lore\.a\.paused\)\{ loreStop\(\); loreBtnSync\(btn\); return; \}/.test(src) && /function closePopout\(\)\{ try\{ loreStop\(\); \}catch\(e\)\{\}/.test(src));
+    /if\(_lore\.a&&_lore\.key===key&&!_lore\.a\.ended&&!_lore\.a\.paused\)\{ loreStop\(\); loreBtnSync\(btn\); return; \}/.test(src) && /function closePopout\(\)\{ (?:try\{[^}]*\}catch\(e\)\{\} )*try\{ loreStop\(\); \}catch\(e\)\{\}/.test(src));
   ck('lore button is icon art with a label (uiIcon play / pause, aria-label), never an emoji',
     /btn\.innerHTML=on\?uiIcon\('pause'\):uiIcon\('play'\); btn\.setAttribute\('aria-label',on\?ewT\('loreaudio\.stop'\):ewT\('loreaudio\.play'\)\);/.test(src)
     && (() => { const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'lang', 'en.json'), 'utf8')); return en['loreaudio.stop'] === 'Stop the story' && en['loreaudio.play'] === 'Play the story'; })());
