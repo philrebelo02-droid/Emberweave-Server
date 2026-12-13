@@ -463,12 +463,16 @@ if(LONG_TURN){ try{ const PHg=require('perf_hooks'), PC=PHg.constants||{}, GK={[
    longTurns.profile names the answer without the file: the longest stretch with no idle sample, its top functions by own time and the
    stack of the top one. LONG_TURN_PROFILE=0 = off (LONG_TURN_TRACE=0 turns it off too). */
 let _ltProfWant=null;
-function _ltProfSummary(pr,minMs){ const nodes=new Map(), parent=new Map(); for(const n of pr.nodes||[]){ nodes.set(n.id,n); for(const c of n.children||[]) parent.set(c,n.id); }
+function _ltProfSummary(pr,minMs,hit){   /* hit (v1526j armed): {endWall: wall time the window stopped, at: when the stop was seen, lag} - pick the busy stretch that IS that stop */ const nodes=new Map(), parent=new Map(); for(const n of pr.nodes||[]){ nodes.set(n.id,n); for(const c of n.children||[]) parent.set(c,n.id); }
   const S=pr.samples||[], D=pr.timeDeltas||[], idle=id=>{ const f=(nodes.get(id)||{}).callFrame||{}; return f.functionName==='(idle)'; };
   let t=pr.startTime||0, best=null, run=null; const ts=[];
   for(let i=0;i<S.length;i++){ t+=D[i]||0; ts.push(t); if(idle(S[i])){ if(run&&(!best||run.us>best.us)) best=run; run=null; continue; }
     if(!run) run={ i0:i, i1:i, us:0 }; else { run.i1=i; run.us=t-ts[run.i0]; } }
   if(run&&(!best||run.us>best.us)) best=run;
+  if(hit&&hit.endWall&&S.length){ const w=us=>hit.endWall-((pr.endTime||t)-us)/1000, a=hit.at-hit.lag-250, b=hit.at;   // the stop: [seen - lag, seen], +250 ms probe slack
+    let r=null, pick=null, ov=0; const runs=[]; for(let i=0;i<S.length;i++){ if(idle(S[i])){ if(r) runs.push(r); r=null; continue; } if(!r) r={ i0:i, i1:i, us:0 }; else { r.i1=i; r.us=ts[i]-ts[r.i0]; } } if(r) runs.push(r);
+    for(const x of runs){ const o=Math.min(b,w(ts[x.i1]))-Math.max(a,w(ts[x.i0])); if(o>ov){ ov=o; pick=x; } }
+    if(pick) best=pick; }
   let gap=0, gapAt=0; for(let i=1;i<D.length;i++) if(D[i]>gap){ gap=D[i]; gapAt=i; }   // v1526h: one sample gap as long as the stop = the whole process was frozen (off the CPU), not busy in JS
   const gapInfo={ maxGapMs:Math.round(gap/1000), gapBefore:gapAt?(((nodes.get(S[gapAt-1])||{}).callFrame||{}).functionName||'(anonymous)'):null };
   if(!best) return gapInfo;
@@ -490,8 +494,8 @@ if(LONG_TURN&&(_LTP==='1'||_LTP==='rolling')){ try{
     GAP=Math.max(0,process.env.LONG_TURN_PROFILE_GAP_MS===undefined?300000:+process.env.LONG_TURN_PROFILE_GAP_MS||0), DIR=process.env.LONG_TURN_PROFILE_DIR||path.join(path.dirname(DB_FILE),'profiles');
   const MODE=_LTP==='rolling'?'rolling':'armed', WINDOW=Math.max(1000,+process.env.LONG_TURN_PROFILE_WINDOW_MS||600000);
   const PROF={ on:true, mode:MODE, everyMs:MODE==='rolling'?EVERY:null, windowMs:MODE==='armed'?WINDOW:null, minMs:MIN, windows:0, saved:0, dropped:0, armed:0, files:[], last:null, recent:[], err:null }; LONG_TURNS.profile=PROF;
-  const keep=(err,r,now,late)=>{ if(err||!r||!r.profile){ PROF.err=String((err&&err.message)||'no profile'); return; }
-      let sum=null; try{ sum=_ltProfSummary(r.profile,MIN); }catch(e){ PROF.err='summary: '+e.message; }
+  const keep=(err,r,now,late,hit)=>{ if(err||!r||!r.profile){ PROF.err=String((err&&err.message)||'no profile'); return; }
+      let sum=null; try{ sum=_ltProfSummary(r.profile,MIN,hit); }catch(e){ PROF.err='summary: '+e.message; }
       const f=path.join(DIR,'longturn-'+new Date(now).toISOString().replace(/[:.]/g,'-')+'.cpuprofile'); PROF.saved++; PROF.files.push(f); if(PROF.files.length>6) PROF.files.shift();
       PROF.last=Object.assign({ at:now, lateMs:Math.max(0,late), file:f }, sum||{});
       PROF.recent.push(PROF.last); if(PROF.recent.length>4) PROF.recent.shift();
@@ -504,15 +508,15 @@ if(LONG_TURN&&(_LTP==='1'||_LTP==='rolling')){ try{
       if(!hit||PROF.saved>=MAX||(PROF.last&&now-PROF.last.at<GAP)){ ses.post('Profiler.stop',()=>ses.post('Profiler.start')); return; }
       ses.post('Profiler.stop',(err,r)=>{ ses.post('Profiler.start'); keep(err,r,now,late); }); },EVERY);
     if(tick.unref) tick.unref(); }
-  else { let running=false, ending=false, startAt=0, endT=null, quietUntil=0;
+  else { let running=false, ending=false, startAt=0, endT=null, quietUntil=0, hitInfo=null;
     ses.post('Profiler.enable',()=>ses.post('Profiler.setSamplingInterval',{ interval:US }));
     const finish=hit=>{ if(!running||ending) return; ending=true; if(endT) clearTimeout(endT); endT=null; const now=Date.now();
       ses.post('Profiler.stop',(err,r)=>{ running=false; ending=false; PROF.windows++;
-        if(hit) keep(err,r,now,0); else { PROF.dropped++; quietUntil=Date.now()+GAP; } }); };
+        if(hit) keep(err,r,now,0,hitInfo?Object.assign({ endWall:now },hitInfo):null); else { PROF.dropped++; quietUntil=Date.now()+GAP; } }); };
     _ltProfWant=lag=>{ if(lag<MIN) return; const now=Date.now();
-      if(running){ if(!ending&&now-lag>=startAt+1000){ const t=setTimeout(()=>finish(true),1000); if(t.unref) t.unref(); } return; }   // this stop fell inside the window: keep it (+1 s of tail); not one in the window's first second (starting the profiler can itself be that stop)
+      if(running){ if(!ending&&!hitInfo&&now-lag>=startAt+1000){ hitInfo={ at:now, lag }; const t=setTimeout(()=>finish(true),1000); if(t.unref) t.unref(); } return; }   // this stop fell inside the window: keep it (+1 s of tail); not one in the window's first second (starting the profiler can itself be that stop)
       if(PROF.saved>=MAX||now<quietUntil||(PROF.last&&now-PROF.last.at<GAP)) return;
-      running=true; startAt=now; PROF.armed++; ses.post('Profiler.start'); endT=setTimeout(()=>finish(false),WINDOW); if(endT.unref) endT.unref(); }; }
+      running=true; startAt=now; hitInfo=null; PROF.armed++; ses.post('Profiler.start'); endT=setTimeout(()=>finish(false),WINDOW); if(endT.unref) endT.unref(); }; }
   }catch(e){ console.error('long turns: no cpu profile ('+e.message+')'); } }
 
 /* v1524 REPLY-WAIT PROFILE (test3h-v1522 hour 11: campaign start / result waited up to 9.2 / 9.4 s - both answer only once their group save is
