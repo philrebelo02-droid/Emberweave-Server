@@ -1,0 +1,206 @@
+'use strict';
+// v1533 SHOP SCREENS in the real page (Phil's rule: test UI on every path - every view size - before a UI change is done).
+// A real server on a free port + temp DB; three test accounts at commander level 5, 35 and 75 (led.px, the same seeding as
+// test_shops_1533). Each account opens, in headless Chromium, at phone portrait 390x844 (the game turns itself), phone landscape
+// 844x390, tablet 768x1024 and desktop 1920x1080: Market, Shady Market, Arena Shop, Swarm Spire Shop (Items tab), Spire Run
+// Upgrades tab and the Diamond shop (Diamonds + Packs tabs). The four shops are full screens and the Diamond shop is a window over
+// the town - the game opens none of them as a pop-out, so the full screen / window is the only path. Level 75 also runs in German
+// (the long words). For each screen: a screenshot, and asserts -
+//   every card's text inside its card (no overflow, no clipped / cut text), no sideways scroll, no two tap targets overlapping, every
+//   tap target in view not covered, every slot shows its icon (no broken image), every price visible on its button, SOLD after a real
+//   buy (stamp + disabled "Sold" in every size), the restock timer text, the re-roll button where the shop has one (never Shady),
+//   the MAX badge + "Max rank" on a maxed Run Upgrade, locked shops show their level note.
+// Screenshots + one contact sheet per shop (all sizes side by side, a row per level) go to SHOP_SHOTS_DIR (default: a folder
+// under /var/tmp on Linux so the cluster's slot wipe leaves it; the last lines say the host and folder).
+const fs=require('fs'),os=require('os'),path=require('path'),net=require('net'),{spawn}=require('child_process');
+const {chromium}=require('playwright');
+const ROOT=path.join(__dirname,'..');
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ew-shopscr1533-')), dbFile=path.join(temp,'db.json');
+const STAMP=new Date().toISOString().replace(/[-:]/g,'').replace(/\..*/,'').replace('T','-');
+let OUT=process.env.SHOP_SHOTS_DIR||path.join(process.platform==='linux'?'/var/tmp/ew-shopscreens-1533':path.join(os.tmpdir(),'ew-shopscreens-1533'),STAMP);
+try{ fs.mkdirSync(OUT,{recursive:true}); fs.chmodSync(OUT,0o777); }catch(e){ OUT=path.join(temp,'shots'); fs.mkdirSync(OUT,{recursive:true}); }
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const freePort=()=>new Promise((res,rej)=>{const s=net.createServer();s.once('error',rej);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>res(p));});});
+let child,browser,fails=0,checks=0,base;
+const ok=(c,msg)=>{ checks++; if(c) console.log('  ok   '+msg); else { fails++; console.log('  FAIL '+msg); } };
+const env=port=>({...process.env,DATABASE_URL:'',DB_STORE:'',PORT:String(port),DB_FILE:dbFile,ALLOW_NEW_GUESTS:'1',REG_PER_MIN:'500',REG_ACCOUNTS_PER_IP:'500',RL_MUL:'1000',SIM_WORKERS:'0'});
+async function up(){ for(const t0=Date.now();Date.now()-t0<60000;){ try{ if((await fetch(base+'/health')).ok) return; }catch(_){} await delay(150); } throw new Error('server did not start'); }
+async function start(port){ child=spawn(process.execPath,['server.js'],{cwd:ROOT,env:env(port),stdio:'ignore',windowsHide:true}); await up(); }
+async function stop(){ if(!child) return; child.kill(); for(let i=0;i<400&&child.exitCode===null&&child.signalCode===null;i++){ if(i===200) try{ child.kill('SIGKILL'); }catch(_){} await delay(50); } child=null; await delay(300); }
+const J=async(p,b,tok)=>(await fetch(base+p,{method:b?'POST':'GET',headers:Object.assign({'content-type':'application/json'},tok?{'x-token':tok}:{}),body:b?JSON.stringify(b):undefined})).json();
+const srv=fs.readFileSync(path.join(ROOT,'server.js'),'utf8');
+const INC=JSON.parse(srv.match(/const D_TROOP_INC=(\[[^\]]*\])/)[1]);
+const pxFor=L=>{ let c=0; for(let i=2;i<=L;i++) c+=INC[i-2]; return c; };
+
+const LEVELS=[5,35,75];
+const SIZES=[['phoneP',390,844,true],['phoneL',844,390,true],['tablet',768,1024,true],['desktop',1920,1080,false]];
+/* key, how the game opens it, the element that is the screen, the daily-shop name (null = the Diamond shop) */
+const SCREENS=[
+  ['market',   "show('market')",                                            '#market',      'market'],
+  ['shady',    "show('shadymarket')",                                       '#shadymarket', 'shady'],
+  ['arena',    "show('arenaShop')",                                         '#arenaShop',   'arena'],
+  ['spire',    "SPIRE_TAB='items'; openSpireShop()",                        '#spireShop',   'spire'],
+  ['spireups', "SPIRE_TAB='items'; openSpireShop()",                        '#spireShop',   'spire'],   // then a real tap on the Run Upgrades tab
+  ['diamond',  "openHudShop('gem')",                                        '#hudShop',     null],
+  ['diamondpacks', "openHudShop('gem')",                                    '#hudShop',     null],      // then a real tap on the Packs tab
+];
+
+/* in the page: everything the asserts need about one open shop screen */
+function audit([rootSel,shop,key]){
+  const root=document.querySelector(rootSel); if(!root) return {missing:true};
+  const R=e=>e.getBoundingClientRect();
+  const vis=e=>{ if(!e||!e.isConnected) return false; for(let p=e;p&&p.nodeType===1;p=p.parentElement){ const cs=getComputedStyle(p); if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0) return false; } const r=R(e); return r.width>0.5&&r.height>0.5; };
+  const nm=(e)=>(e.id?'#'+e.id:'')+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\s+/).join('.'):'')+(e.dataset&&e.dataset.slot?'[slot='+e.dataset.slot+']':'')+(e.dataset&&e.dataset.up?'[up='+e.dataset.up+']':'');
+  const txt=e=>(e.innerText||e.textContent||'').replace(/\s+/g,' ').trim();
+  const out={issues:[],cards:0,sold:[],max:[],restock:null,reroll:null,locked:null,tabs:[]};
+  const bad=(m)=>{ if(out.issues.length<40) out.issues.push(m); };
+  const view={left:0,top:0,right:innerWidth,bottom:innerHeight};
+  /* the part of an element no scroll box / the window cuts away */
+  const clipRect=e=>{ let r=R(e), c={left:r.left,top:r.top,right:r.right,bottom:r.bottom};
+    for(let p=e.parentElement;p&&p!==document.documentElement;p=p.parentElement){ const cs=getComputedStyle(p); if(cs.overflowX!=='visible'||cs.overflowY!=='visible'){ const q=R(p);
+        if(cs.overflowX!=='visible'){ c.left=Math.max(c.left,q.left); c.right=Math.min(c.right,q.right); } if(cs.overflowY!=='visible'){ c.top=Math.max(c.top,q.top); c.bottom=Math.min(c.bottom,q.bottom); } } }
+    c.left=Math.max(c.left,view.left); c.top=Math.max(c.top,view.top); c.right=Math.min(c.right,view.right); c.bottom=Math.min(c.bottom,view.bottom);
+    return c; };
+  const area=c=>Math.max(0,c.right-c.left)*Math.max(0,c.bottom-c.top);
+  /* sideways scroll: the screen (or its body) wider than the view */
+  for(const e of [root,root.querySelector('[id$="Body"]')].filter(Boolean)) if(vis(e)&&e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).overflowX!=='hidden') bad('sideways scroll in '+nm(e)+' ('+e.scrollWidth+' > '+e.clientWidth+')');
+  /* cards */
+  const cards=[...root.querySelectorAll('.merc-offer, .dshop-fx, .dshop-up, .st2-card')].filter(vis); out.cards=cards.length;
+  cards.forEach((card,ci)=>{ const cr=R(card), id=nm(card)+'#'+ci;
+    // text inside the card, nothing cut
+    const tw=document.createTreeWalker(card,NodeFilter.SHOW_TEXT); let n;
+    while((n=tw.nextNode())){ if(!n.nodeValue.trim()||!vis(n.parentElement)) continue; const rg=document.createRange(); rg.selectNodeContents(n);
+      for(const r of rg.getClientRects()){ if(r.width<1) continue; if(r.left<cr.left-1.5||r.right>cr.right+1.5||r.top<cr.top-1.5||r.bottom>cr.bottom+1.5){ bad(id+': text "'+n.nodeValue.trim().slice(0,40)+'" runs outside its card'); break; } } }
+    card.querySelectorAll('*').forEach(e=>{ if(!vis(e)||!txt(e)||e.tagName==='IMG') return; const cs=getComputedStyle(e);
+      if(cs.overflowX!=='visible'&&e.scrollWidth>e.clientWidth+1) bad(id+': text cut sideways in '+nm(e)+' "'+txt(e).slice(0,40)+'" ('+e.scrollWidth+'>'+e.clientWidth+')');
+      if(cs.overflowY!=='visible'&&cs.overflowY!=='auto'&&cs.overflowY!=='scroll'&&e.scrollHeight>e.clientHeight+2) bad(id+': text cut at the bottom in '+nm(e)+' "'+txt(e).slice(0,40)+'"');
+      if(e.tagName==='BUTTON'){ const br=R(e); if(br.left<cr.left-1.5||br.right>cr.right+1.5||br.bottom>cr.bottom+1.5||br.top<cr.top-1.5) bad(id+': its button sticks out of the card'); } });
+    // the icon
+    const well=card.querySelector('.dshop-well,.dshop-fxart,.dshop-upic,.st2-pic');
+    if(!well) bad(id+': no icon well');
+    else { const pics=[...well.querySelectorAll('img,svg,canvas')].filter(vis); const good=pics.filter(p=>p.tagName!=='IMG'||(p.complete&&p.naturalWidth>0));
+      if(!good.length&&!(getComputedStyle(well).backgroundImage||'none').includes('url')) bad(id+': the slot shows no icon'); }
+    card.querySelectorAll('img').forEach(im=>{ if(vis(im)&&!(im.complete&&im.naturalWidth>0)) bad(id+': broken image '+(im.getAttribute('src')||'').slice(0,80)); });
+    // the price
+    const sold=card.classList.contains('sold'), locked=card.classList.contains('locked'), max=card.classList.contains('max');
+    if(sold) out.sold.push({slot:card.dataset.slot,stamp:!!card.querySelector('img.dshop-stamp')&&card.querySelector('img.dshop-stamp').naturalWidth>0,btn:txt(card.querySelector('button')||card),dis:!!(card.querySelector('button')||{}).disabled});
+    if(max) out.max.push({up:card.dataset.up,badge:!!card.querySelector('img.dshop-maxb')&&card.querySelector('img.dshop-maxb').naturalWidth>0,btn:txt(card.querySelector('button')||card),dis:!!(card.querySelector('button')||{}).disabled});
+    if(card.classList.contains('st2-card')){ const p=card.querySelector('.st2-price'); if(!p||!vis(p)||!txt(p)) bad(id+': no price'); }
+    else if(!sold&&!locked&&!max){ const b=card.querySelector('button'); const t=b?txt(b):'';
+      if(!b||!vis(b)) bad(id+': no buy button');
+      else if(!/\d/.test(t)) bad(id+': the buy button shows no price ("'+t.slice(0,30)+'")');
+      else { const pi=b.querySelector('img'); if(card.classList.contains('dshop-up')?false:(!pi||!(pi.complete&&pi.naturalWidth>0))) bad(id+': the price has no currency icon'); } }
+  });
+  /* tap targets: none overlapping another, none covered */
+  const taps=[...root.querySelectorAll('button,[role="button"],[role="tab"]')].filter(vis).map(e=>({e,c:clipRect(e)})).filter(x=>area(x.c)>16);
+  for(let i=0;i<taps.length;i++) for(let j=i+1;j<taps.length;j++){ const a=taps[i], b=taps[j]; if(a.e.contains(b.e)||b.e.contains(a.e)) continue;
+    const o={left:Math.max(a.c.left,b.c.left),top:Math.max(a.c.top,b.c.top),right:Math.min(a.c.right,b.c.right),bottom:Math.min(a.c.bottom,b.c.bottom)};
+    if(area(o)>6) bad('tap targets overlap: '+nm(a.e)+' "'+txt(a.e).slice(0,24)+'" and '+nm(b.e)+' "'+txt(b.e).slice(0,24)+'" ('+Math.round(area(o))+' px²)'); }
+  for(const {e,c} of taps){ const r=R(e); if(c.right-c.left<r.width-1||c.bottom-c.top<r.height-1) continue;   // only the ones fully in view
+    const x=(c.left+c.right)/2, y=(c.top+c.bottom)/2, h=document.elementFromPoint(x,y); if(h&&h!==e&&!e.contains(h)&&!(h.contains&&h.contains(e))) bad('tap target covered: '+nm(e)+' "'+txt(e).slice(0,24)+'" under '+nm(h)); }
+  /* the shop's own parts */
+  if(shop){ const v=(typeof dshopGet==='function')?dshopGet(shop):null; out.locked=v&&v.locked?v.locked:null; out.rerollMax=v?v.rerollMax|0:null;
+    const rs=document.getElementById('dshopRestock_'+shop); out.restock=rs&&vis(rs)?txt(rs):null;
+    const rr=root.querySelector('.dshop-reroll'); out.reroll=rr&&vis(rr)?txt(rr):null;
+    const msg=root.querySelector('.dshop-msg'); out.msg=msg&&vis(msg)?txt(msg):null;
+    out.tabs=[...root.querySelectorAll('.dshop-tab')].filter(vis).map(e=>e.dataset.stab+(e.classList.contains('on')?'*':''));
+    out.day=v&&v.day; }
+  out.scroll={h:root.scrollHeight,c:root.clientHeight};
+  return out; }
+
+async function clean(page){ await page.evaluate(()=>{ document.querySelectorAll('.gmodal-ov,#tutOffer').forEach(e=>e.remove()); try{ G.tutDone=true; }catch(e){} }); }
+async function settle(page,rootSel,shop){
+  await page.waitForFunction(([rootSel,shop])=>{ const root=document.querySelector(rootSel); if(!root) return false;
+    if(shop){ const v=dshopGet(shop), busy=_dshopReq[shop]; if(!v||busy) return false; if(/Loading/i.test(root.innerText||'')) return false; }
+    return [...root.querySelectorAll('img')].every(i=>i.complete); },[rootSel,shop],{timeout:30000,polling:200}).catch(()=>{});
+  await delay(400); }
+async function home(page){ await page.evaluate(()=>{ try{ closeHudShop(); }catch(e){} try{ closePopout(); }catch(e){} show('home'); }); await delay(250); }
+async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.scrollIntoViewIfNeeded({timeout:5000}).catch(()=>{}); if(touch) await l.tap({timeout:8000}); else await l.click({timeout:8000}); }
+
+(async()=>{ const t0=Date.now(); try{
+  const port=await freePort(); base='http://127.0.0.1:'+port;
+  await start(port);
+  const ACC={};
+  for(const L of LEVELS){ const name='ShopScr'+L; const r=await J('/api/register',{name,pass:'password1'}); if(!r.token) throw new Error('register '+JSON.stringify(r).slice(0,200)); await J('/api/ledger',null,r.token); ACC[L]={name,id:r.profile.id}; }
+  await delay(600); await stop();
+  { const db=JSON.parse(fs.readFileSync(dbFile,'utf8'));
+    for(const L of LEVELS){ const u=db.users[ACC[L].id]; if(!u||!u.led) throw new Error('no user '+ACC[L].name);
+      u.led.px=pxFor(L); u.led.gold=50000000; u.led.gems=100000; u.coins=50000; u.led.spireCoins=20000;
+      if(L===75) u.led.spireUps={vitality:5,might:2,magnet:1,secondwind:1}; }   // Vitality + Second Wind at their top rank (MAX), two part-way
+    fs.writeFileSync(dbFile,JSON.stringify(db)); }
+  await start(port);
+  for(const L of LEVELS){ const r=await J('/api/login',{name:ACC[L].name,pass:'password1'}); if(!r.token) throw new Error('login '+JSON.stringify(r).slice(0,200)); ACC[L].token=r.token; ACC[L].id=r.profile.id; }
+  browser=await chromium.launch({args:['--disable-audio-output','--use-gl=swiftshader','--enable-unsafe-swiftshader'],ignoreDefaultArgs:['--mute-audio']});
+  console.log('shop screens 1533: levels '+LEVELS.join('/')+', sizes '+SIZES.map(s=>s[0]+' '+s[1]+'x'+s[2]).join(', ')+', out '+OUT);
+  const shots={};   // screen key -> row label -> size tag -> [files]
+  const bought={};  // level -> shop -> slot id (a real buy on the first pass)
+  const runs=[]; for(const L of LEVELS) runs.push([L,'en']); runs.push([75,'de']);
+  for(const [L,lang] of runs){ const A=ACC[L], row='L'+L+(lang==='en'?'':' '+lang);
+    for(const [tag,w,h,touch] of SIZES){ const where=row+' '+tag;
+      const ctx=await browser.newContext(Object.assign({viewport:{width:w,height:h},serviceWorkers:'block'},touch?{hasTouch:true,isMobile:true}:{}));
+      await ctx.addInitScript(([tok,id,name,lang])=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){}
+        try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,id,name})); localStorage.setItem('ew_tos_accepted','9999'); localStorage.setItem('ew_lang',lang); }catch(e){} },[A.token,A.id,A.name,lang]);
+      const page=await ctx.newPage(); const errs=[]; page.on('pageerror',e=>errs.push(String(e.message||e).slice(0,160)));
+      await page.goto(base+'/play?lang='+lang,{waitUntil:'load',timeout:120000});
+      await page.waitForFunction(()=>typeof show==='function'&&typeof dshopRender==='function'&&typeof ACC!=='undefined'&&ACC.token&&typeof _cloudReady!=='undefined'&&_cloudReady,null,{timeout:120000});
+      await page.evaluate(()=>{ const p=document.querySelector('.splashPlay'); if(p) p.click(); }); await delay(1200);
+      await page.evaluate(async()=>{ G.tutStarted=true; G.tutDone=true; G.tutSkipped=true; G.ftutOff=true; try{_whatsNewDone=true;}catch(e){} document.body.classList.remove('gated');
+        document.querySelectorAll('.gmodal-ov').forEach(e=>e.remove()); try{ document.querySelectorAll('#rotateGate').forEach(e=>e.style.display='none'); }catch(e){} try{ await ledgerSync(); }catch(e){} show('home'); });
+      await delay(1500);
+      const lv=await page.evaluate(()=>{ try{ return playerLevel(); }catch(e){ return (typeof G!=='undefined'&&G.px)||null; } });
+      if(tag===SIZES[0][0]) console.log('== '+row+' (the page says commander level '+lv+') ==');
+      /* the first pass of each account: one real buy in every open shop (a one-time slot), so every size then shows a SOLD card */
+      if(lang==='en'&&!bought[L]){ bought[L]={};
+        for(const shop of ['market','shady','arena','spire']){ const scr=SCREENS.find(s=>s[3]===shop);
+          await page.evaluate(o=>(0,eval)(o),scr[1]); await settle(page,scr[2],shop); await clean(page);
+          const pick=await page.evaluate(shop=>{ const v=dshopGet(shop); if(!v||v.locked||!v.slots) return null; const i=v.slots.findIndex(s=>!s.fixed&&s.left===1&&s.limit===1&&dshopBal(shop,s.pay)>=s.price&&!dshopCap(s)); return i<0?null:{i,s:v.slots[i].s}; },shop);
+          if(!pick){ console.log('  (no one-time slot to buy in '+shop+' at L'+L+')'); await home(page); continue; }
+          await tap(page,scr[2]+' button[data-dslot="'+pick.i+'"]',touch);
+          await page.waitForFunction(([sel,slot])=>{ const c=document.querySelector(sel+' [data-slot="'+slot+'"]'); return !!(c&&c.classList.contains('sold')); },[scr[2],pick.s],{timeout:15000}).catch(()=>{});
+          bought[L][shop]=pick.s; await home(page); } }
+      for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key;
+        await page.evaluate(o=>(0,eval)(o),open); await settle(page,sel,shop); await clean(page);
+        if(key==='spireups'){ const has=await page.evaluate(()=>!!document.querySelector('#spireShop .dshop-tab[data-stab="ups"]')); if(has){ await tap(page,'#spireShop .dshop-tab[data-stab="ups"]',touch); await delay(500); await settle(page,sel,shop); } }
+        if(key==='diamondpacks'){ await tap(page,'#hudShop .st2-tab[data-tab="packs"]',touch); await delay(500); await settle(page,sel,null); }
+        await page.evaluate(sel=>{ const r=document.querySelector(sel); if(r) r.scrollTop=0; const b=r&&r.querySelector('.st2-body'); if(b) b.scrollLeft=0; },sel); await delay(200);
+        const a=await page.evaluate(audit,[sel,shop,key]);
+        const file=(key+'_'+row.replace(/\s+/g,'-')+'_'+tag).toLowerCase(), files=[file+'.png'];
+        await page.screenshot({path:path.join(OUT,file+'.png')});
+        if(a.scroll&&a.scroll.h>a.scroll.c+40){ await page.evaluate(sel=>{ const r=document.querySelector(sel); r.scrollTop=r.scrollHeight; },sel); await delay(300); await page.screenshot({path:path.join(OUT,file+'_end.png')}); files.push(file+'_end.png');
+          const b=await page.evaluate(audit,[sel,shop,key]); for(const m of b.issues) if(!a.issues.includes(m)) a.issues.push('(scrolled down) '+m); }
+        ((shots[key]=shots[key]||{})[row]=shots[key][row]||{})[tag]=files;
+        if(a.missing){ ok(false,what+': the screen exists'); continue; }
+        ok(a.issues.length===0,what+': '+a.cards+' cards, text inside, nothing cut, icons + prices shown, no overlapping / covered tap targets'+(a.issues.length?'\n         - '+a.issues.slice(0,12).join('\n         - '):''));
+        if(shop){ const lockAt=key==='arena'?10:(key==='spire'||key==='spireups')?40:0;
+          if(lockAt&&L<lockAt){ ok(a.locked===lockAt&&!!a.msg&&/\d/.test(a.msg),what+': closed below level '+lockAt+' and says so ("'+(a.msg||'').slice(0,60)+'")'); continue; }
+          ok(!a.locked,what+': open at level '+L);
+          if(key==='spireups'){
+            ok(a.tabs.join()==='items,ups*',what+': the Items / Run Upgrades tabs, Run Upgrades on ('+a.tabs.join()+')');
+            ok(a.cards===8,what+': 8 upgrade cards ('+a.cards+')');
+            if(L===75){ const m=a.max.map(x=>x.up).sort().join(); ok(m==='secondwind,vitality'&&a.max.every(x=>x.badge&&x.dis&&x.btn.length>0),what+': Vitality + Second Wind show the MAX badge and a disabled "'+((a.max[0]||{}).btn||'')+'" button ('+m+')'); }
+            continue; }
+          ok(!!a.restock&&/\d{1,2}:\d{2}/.test(a.restock),what+': the restock timer ("'+(a.restock||'').slice(0,60)+'")');
+          if(shop==='shady') ok(a.reroll==null,what+': no re-roll button (Shady never re-rolls)');
+          else ok(!!a.reroll&&a.rerollMax>0,what+': the re-roll button ("'+(a.reroll||'').slice(0,50)+'")');
+          if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
+          const slot=(bought[L]||{})[shop];
+          if(slot){ const s=a.sold.find(x=>x.slot===slot); ok(!!s&&s.stamp&&s.dis&&s.btn.length>0,what+': the slot bought earlier shows SOLD (stamp, disabled "'+(s?s.btn:'?')+'")'); }
+        } else { ok(a.cards>0,what+': '+a.cards+' offer cards'); }
+        await home(page); }
+      ok(errs.length===0,where+': no page errors ('+errs.slice(0,3).join(' | ')+')');
+      await ctx.close(); } }
+  /* one contact sheet per shop: a row per level, the four sizes side by side (top of the screen; the scrolled-down end under it) */
+  const sheetCtx=await browser.newContext({viewport:{width:2400,height:1200}}); const sp=await sheetCtx.newPage();
+  const uri=f=>'data:image/png;base64,'+fs.readFileSync(path.join(OUT,f)).toString('base64');
+  const TITLES={market:'Market',shady:'Shady Market',arena:'Arena Shop',spire:'Swarm Spire Shop - Items',spireups:'Swarm Spire Shop - Run Upgrades',diamond:'Diamond Shop - Diamonds',diamondpacks:'Diamond Shop - Packs'};
+  for(const key of Object.keys(shots)){ const rows=shots[key];
+    const H=300, cell=(tag,files)=>{ const s=SIZES.find(x=>x[0]===tag); return `<td><div class="lab">${tag} ${s[1]}x${s[2]}</div>${files.map(f=>`<img src="${uri(f)}" style="height:${H}px">`).join('<br>')}</td>`; };
+    const html=`<html><body style="margin:0;background:#15171c;color:#eee;font:16px sans-serif"><h2 style="margin:10px 14px">${TITLES[key]||key} - v1533 shops (${STAMP})</h2>
+      <table style="border-spacing:10px">${Object.keys(rows).map(r=>`<tr><th style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:20px">${r}</th>${SIZES.map(s=>rows[r][s[0]]?cell(s[0],rows[r][s[0]]):'<td></td>').join('')}</tr>`).join('')}</table>
+      <style>td{vertical-align:top;background:#0c0d10;padding:6px}.lab{font-size:13px;color:#9ab;margin-bottom:4px}img{display:block;border:1px solid #333;margin-bottom:4px}</style></body></html>`;
+    await sp.setContent(html,{waitUntil:'load'}); await sp.screenshot({path:path.join(OUT,'SHEET_'+key+'.png'),fullPage:true}); }
+  await sheetCtx.close();
+  console.log('shots: host='+os.hostname()+' dir='+OUT+' files='+fs.readdirSync(OUT).length+' in '+Math.round((Date.now()-t0)/1000)+' s');
+  console.log(`shop screens 1533: ${checks-fails}/${checks} checks passed, ${fails} failed`);
+  if(fails) process.exitCode=1;
+}catch(e){ console.error('FAIL',e); process.exitCode=1; } finally{ if(browser) await browser.close().catch(()=>{}); await stop().catch(()=>{}); try{ fs.rmSync(temp,{recursive:true,force:true}); }catch(e){} } })();
