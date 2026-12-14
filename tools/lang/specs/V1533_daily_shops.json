@@ -1,0 +1,31 @@
+{
+  "keys": {
+    "shops.restock_in": "Restock in {t} (at {at} your time)",
+    "shops.only_arena": "Only sold in the Arena Shop",
+    "shops.only_spire": "Only sold in the Spire Shop",
+    "shops.xp_each": "{n} XP each",
+    "shops.res_chest": "Resource Chest",
+    "shops.res_each": "{n} of each resource",
+    "shops.gold_pouch": "Gold Pouch",
+    "shops.spire_coins_n": "{n} Spire Coins",
+    "shops.spire_coins_desc": "Spend them in the Spire Shop of the Swarm Spire.",
+    "shops.acad_scrolls": "{n} Academy Scrolls",
+    "shops.feast": "Stamina Feast",
+    "shops.feast_desc": "+{n} stamina, two full bars",
+    "shops.reroll": "Re-roll {cost}",
+    "shops.no_rerolls": "No re-rolls left",
+    "shops.reroll_left": "{n} of {max} re-rolls left today",
+    "shops.reroll_q": "Swap the unsold rotating items for new ones for {cost}? Items you bought stay sold.",
+    "shops.rerolled": "New stock on the shelf.",
+    "shops.spire_today": "Earned from runs today: {n}/{cap}",
+    "shops.hero_note": "{h1} and {h2} are sold only in the Arena Shop. {h3} and {h4} are sold only in the Spire Shop.",
+    "shops.spire_sub": "Spire Coins come from Swarm Spire runs: Story stage clears and Survive minutes.",
+    "shops.offline": "Sign in to see today's stock.",
+    "shops.loading": "Opening the shop...",
+    "shops.locked": "Opens at level {n}.",
+    "shops.spire_shop": "Spire Shop",
+    "shops.spire_paid": "+{n} Spire Coins",
+    "shops.spire_first": "first clear x5",
+    "shops.spire_capped": "daily limit reached"
+  }
+}

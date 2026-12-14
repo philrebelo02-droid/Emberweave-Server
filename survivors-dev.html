@@ -122,6 +122,8 @@
   #lbStage { font:600 min(3vh,14px) Georgia,serif; color:#ffe9b8; background:#0f1422; border:1px solid #8a6b2e; border-radius:8px; padding:1vh 1vw; }
   #lbPlay { font:800 min(4vh,20px) Georgia,serif; letter-spacing:.12em; color:#1a0d05; background:linear-gradient(#ffb15a,#ff7a2a 55%,#c2481a); border:1px solid #ffd9a0;
             border-radius:10px; padding:1.2vh 3.4vw; box-shadow:0 0 22px #ff7a2a88, inset 0 1px 0 #fff6; }
+  #endPay { font:600 15px Georgia,serif; color:#b8e6ff; min-height:20px; display:flex; align-items:center; gap:6px; } #endPay img { width:24px; height:24px; }   /* v1533 Spire Coins paid for the run */
+  .lbShop { display:inline-flex; align-items:center; gap:6px; } .lbShop img { width:min(3.2vh,18px); height:min(3.2vh,18px); }
   #end { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:8px; background:#000c; }
 </style>
 </head>
@@ -133,7 +135,7 @@
 <button id="ult">ULT</button>
 <div id="skills"></div>
 <div id="pick"><h2 data-spire-label="swarm.level_up">Level up</h2></div>
-<div id="end"><h2 id="endT"></h2><div id="endS"></div><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
+<div id="end"><h2 id="endT"></h2><div id="endS"></div><div id="endPay"></div><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
 <button id="quit" hidden data-spire-label="swarm.pause">Pause</button>
 <!-- the pause (in the game): Resume, Save and quit (the run is kept on this device; Continue in the lobby brings it back), Quit (the run is lost) -->
 <div id="pause" hidden><div class="pzBox"><div class="pzCol"><div class="pzT" data-spire-label="hud.paused">Paused</div><div class="pzS" id="pzInfo"></div>
@@ -143,7 +145,7 @@
   <div class="pzBuild" id="pzBuild"></div></div></div>
 <!-- v1220 the lobby (in the game): a hero to pick from 20 (only those with a 3D model can play for now), the mode, the stage, PLAY -->
 <div id="lobby" hidden>
-  <div class="lbTop"><button class="lbBtn" id="lbLeave" data-spire-label="hud.leave">Leave</button><div class="lbTitle" id="lbTitle" data-spire-label="swarm.title">The Swarm Spire</div><span class="lbBtn" style="visibility:hidden" aria-hidden="true">Leave</span></div>
+  <div class="lbTop"><button class="lbBtn" id="lbLeave" data-spire-label="hud.leave">Leave</button><div class="lbTitle" id="lbTitle" data-spire-label="swarm.title">The Swarm Spire</div><button class="lbBtn lbShop" id="lbShop" data-spire-label="shops.spire_shop">Spire Shop</button></div>
   <div class="lbMain">
     <div class="lbHero"><div class="lbCard"><img id="lbArt" alt=""></div>
       <div class="lbInfo"><div class="lbName" id="lbName"></div><div class="lbSub" id="lbSub"></div><div class="lbMeta" id="lbMeta"></div></div></div>
@@ -354,9 +356,21 @@
   const saveDrop = () => { SAVE = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {} return idbDo('readwrite', st => st.delete('run')).catch(() => {}); };
   const saveLoaded = saveLoad();
   let HERO_PICK = 'linnet', paused = false, leaving = false;   // leaving: Quit / Save and quit chose - the page-close autosave stands down
+  /* v1533 Spire Coins (Phil 14 Dec SHOP PITCH): the game page asks the server for a run token when a run starts (one per run, kept in the save so a
+     Continue reports the same run) and sends the end of the run to the server, which checks it and pays: a Story stage clear 20 + 5 x stage (first
+     clear x5), Survive 10 a minute, at most 1,000 a day. Outside the game (no parent page) nothing is asked or paid. */
+  let RUN_TOK = null, runAsk = 0;
+  const spireAsk = (type, extra) => { if (window.parent === window) return 0; const rid = ++runAsk; try { parent.postMessage(Object.assign({ type, rid }, extra || {}), location.origin); } catch (e) {} return rid; };
+  addEventListener('message', e => { if (e.origin !== location.origin || !e.data) return; const d = e.data;
+    if (d.type === 'survivors-run-tok' && d.rid === runAsk && d.tok && S && !S.ended) RUN_TOK = d.tok;
+    if (d.type === 'survivors-run-paid') { const el = document.getElementById('endPay'); if (!el) return;
+      const ic = '<img src="/assets/img/icons/ui/res-spire-coins-v1.webp?v=1" alt="">';
+      if (d.paid > 0) el.innerHTML = ic + ' ' + t('shops.spire_paid', '+{n} Spire Coins', { n: d.paid.toLocaleString(locale) }).replace(/[<>&]/g, '') + (d.first ? ' · ' + t('shops.spire_first', 'first clear x5') : '') + (d.capped ? ' · ' + t('shops.spire_capped', 'daily limit reached') : '');
+      else if (d.capped) el.innerHTML = ic + ' ' + t('shops.spire_capped', 'daily limit reached');
+      else el.textContent = ''; } });
   // resolves true once the run is on the device, false if it could not be written
   function saveRun() { if (!S || S.ended || leaving || !document.body.classList.contains('ingame')) return Promise.resolve(false);
-    let rec; try { rec = { v: 1, hero: HERO_PICK, at: Date.now(), t: S.t, level: S.hero.level, kills: S.kills, mode: S.mode, stage: S.stage, state: C.snapshot(S) }; }
+    let rec; try { rec = { v: 1, hero: HERO_PICK, at: Date.now(), t: S.t, level: S.hero.level, kills: S.kills, mode: S.mode, stage: S.stage, tok: RUN_TOK || null, state: C.snapshot(S) }; }
     catch (e) { console.error('save: snapshot failed', e); return Promise.resolve(false); }
     SAVE = rec;
     return idbDo('readwrite', st => st.put(rec, 'run')).then(() => true).catch(e => { console.error('save: IndexedDB failed', e);
@@ -430,12 +444,13 @@
     document.querySelectorAll('#lbMode button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#lbMode button').forEach(x => x.classList.toggle('on', x === b)); lbS.disabled = mode === 'survive'; });
     const post = m => { try { parent.postMessage(m, location.origin); } catch (e) {} };
     document.getElementById('lbLeave').onclick = () => post('survivors-close');
+    { const sb = document.getElementById('lbShop'); sb.hidden = window.parent === window; sb.insertAdjacentHTML('afterbegin', '<img src="/assets/img/icons/ui/res-spire-coins-v1.webp?v=1" alt="">'); sb.onclick = () => post('survivors-shop'); }   // v1533 the Spire Shop (the game page shows it)
     /* 25 Oct (Phil): the old Ascendant Spire button is gone - Hero Survivors replaces the old tower */
     const begin = resume => { document.getElementById('mode').value = mode; stS.value = lbS.value; HERO_PICK = resume ? resume.hero : pick;
       const hh = heroes.find(x => x.key === HERO_PICK); window._heroKit = hh && hh.kit && hh.kit.skills && hh.kit.skills.length ? hh.kit : null; window._heroCls = hh && hh.cls;
       window._heroArt2d = (hh && hh.art2d) || null;
       window._heroModel = window._heroArt2d ? null : ((hh && hh.model) || (HERO_PICK === 'linnet' ? '/assets/survivors/linnet-1k.glb' : null));
-      document.getElementById('use3d').checked = !!window._heroModel; window._resume = resume ? resume.state : null; L.hidden = true; document.getElementById('go').click(); };
+      document.getElementById('use3d').checked = !!window._heroModel; window._resume = resume ? resume.state : null; window._resumeTok = resume ? (resume.tok || null) : null; L.hidden = true; document.getElementById('go').click(); };
     const cont = document.getElementById('lbCont'), ask = document.getElementById('lbAsk');
     function offerContinue() { const sv = saveRead(); cont.hidden = !sv;
       if (sv) document.getElementById('lbContInfo').textContent = fmtT(sv.t) + '  ·  ' + t('stage.lv', 'Lv {n}', {n: sv.level}) + '  ·  ' + (sv.mode === 'survive' ? t('swarm.survive', 'Survive') : t('stage.title', 'Stage {code}', {code: sv.stage})); }
@@ -460,6 +475,8 @@
       : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
+    window._resumeTok = null;
     window._S = S;   // read by the rig tests (controls, lobby) - never written from outside
     if (labCls) { const set = +(LAB.get('set') || 0), lv = +(LAB.get('lv') || 1);   // spell lab: five spells of a class at one level
       const only = LAB.get('only'); (only ? AURAS.filter(a => a.key === only) : AURAS.filter(a => a.cls === labCls).slice(set * 5, set * 5 + 5)).forEach(a => S.hero.auras[a.key] = lv); window._lab = true; window._labEcho = LAB.get('echo') === '1'; S._baseT = 1e9; }
@@ -521,7 +538,7 @@
       C.step(S, { mx: input.mx, my: input.my, ult: ultReq, skill: skillReq == null ? undefined : skillReq }); ultReq = false; skillReq = null;
     }
     draw();
-    if (S.ended) { saveDrop(); document.getElementById('quit').hidden = true; const e = document.getElementById('end'); e.style.display = 'flex'; document.getElementById('endT').textContent = S.won ? t('battle.stage_cleared', 'STAGE CLEARED') : (S.mode === 'survive' ? t('swarm.survived', 'Survived') : t('skyfall.fallen', 'FALLEN'));
+    if (S.ended) { saveDrop(); if (RUN_TOK && !window._lab) { spireAsk('survivors-run-end', { tok: RUN_TOK, won: !!S.won, t: S.t }); RUN_TOK = null; } document.getElementById('quit').hidden = true; const e = document.getElementById('end'); e.style.display = 'flex'; document.getElementById('endT').textContent = S.won ? t('battle.stage_cleared', 'STAGE CLEARED') : (S.mode === 'survive' ? t('swarm.survived', 'Survived') : t('skyfall.fallen', 'FALLEN'));
       document.getElementById('endS').textContent = [fmt(S.t), t('swarm.kills', '{n} kills', {n: S.kills.toLocaleString(locale)}), t('stage.lv', 'Lv {n}', {n: S.hero.level})].join(' · '); return; }   /* v1360: the dev counter "N inputs recorded" is off the result line */
     requestAnimationFrame(frame);
   }
