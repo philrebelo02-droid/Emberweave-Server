@@ -3740,6 +3740,13 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 .dshop-pip{width:16px;height:16px}
 .dshop-rank{font-size:13px;color:#e9e3cf;letter-spacing:.06em}
 .dshop-maxb{width:64px;height:24px}
+.dshop-maxrib{position:relative;display:inline-block;width:128px;height:40px;flex:0 0 auto;background:url('/assets/img/ui/spire-shop/up-max-ribbon.webp?v=1') center/100% 100% no-repeat;}
+.dshop-maxrib>span{position:absolute;left:25px;top:12px;width:78px;height:15px;display:flex;align-items:center;justify-content:center;font:700 12px/1 Georgia,serif;letter-spacing:.06em;color:#fff3d0;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;}
+.dshop-up.max .dshop-rankrow{justify-content:center;}
+.dshop-soldout{display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 0 4px;}
+.dshop-soldart{width:min(420px,100%);aspect-ratio:840/510;height:auto;display:block;}
+.dshop-rsplate{position:relative;width:190px;height:38px;background:url('/assets/img/ui/shops/market-restock-plate.webp?v=1') center/100% 100% no-repeat;}
+.dshop-rsplate>span{position:absolute;left:38px;top:7px;width:124px;height:24px;display:flex;align-items:center;justify-content:center;font:700 16px/1 Georgia,serif;color:#ffe9b8;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums;}
 .dshop-upbtn{width:86%;margin-top:4px;background:linear-gradient(180deg,#1b2c30,#122023);border:1px solid #9fb3b366;color:#f1ead6}
 .dshop-upbtn.can{background:linear-gradient(180deg,#8a5a24,#6a3f15);border-color:#e3a861;color:#fff4dc}
 .dshop-upbtn.max{background:transparent;border-color:#9fb3b399;color:#f1ead6;opacity:1}
@@ -26612,7 +26619,8 @@ function dshopTickStep(){ const open=Object.keys(DSHOP_SCREEN).filter(dshopActiv
   let out='tick';
   for(const n of open){ const v=dshopGet(n); if(!v||!v.nextReset) continue;
     if(Date.now()>=v.nextReset){ if(Date.now()-(_dshopAsked[n]||0)>15000){ dshopSync(n); out='restock'; } else if(out==='tick') out='waiting'; continue; }   // a new day: the server's new roll
-    const el=document.getElementById('dshopRestock_'+n); if(el) el.textContent=dshopRestockText(v); }
+    const el=document.getElementById('dshopRestock_'+n); if(el) el.textContent=dshopRestockText(v);
+    const pl=document.getElementById('dshopRestockPlate_'+n); if(pl) pl.textContent=dshopHHMM(v.nextReset-Date.now()); }
   return out; }
 function dshopHHMM(ms){ const m=Math.max(0,Math.ceil(ms/60000)), h=Math.floor(m/60); return String(h).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function dshopRestockText(v){ const loc=LANG.cur==='qps'?'en':LANG.cur; let at=''; try{ at=new Intl.DateTimeFormat(loc,{hour:'2-digit',minute:'2-digit'}).format(new Date(v.nextReset)); }catch(e){}
@@ -26677,8 +26685,10 @@ function dshopShell(name,v,inner){
      re-roll + re-rolls left); the cards; the foot notes) - the painted hall, title art and holder stay */
   if(name==='market'||name==='shady'){ const top=`<div class="merc-wallet dshop-wallet"><span>${wallet}</span></div>`;
     if(!v||v.locked||!Array.isArray(v.slots)) return top+`<div class="dshop-grid dshop-g4">${inner}</div>`;
+    /* v1533 ChatGPT JOB 17: every Market slot bought today -> the shuttered stall + the restock plate (the time is live: the tick updates it) */
+    const allSold=name==='market'&&v.slots.length>0&&v.slots.every(it=>it.left<=0);
     if(name==='market') return top+`<div class="dshop-sec"><span><span class="dshop-h">${t('shops.daily_stock')}</span><span class="dshop-hint dshop-sub2">${t('shops.one_per_slot')}</span></span>${rest}<span class="dshop-rr">${v.rerollMax>0?dshopRerollHTML(name,v):''}</span></div>
-      <div class="dshop-grid dshop-g3">${inner}</div><div class="dshop-foot"><span>${t('shops.sold_note')}</span>${note}</div>`;
+      ${allSold?`<div class="dshop-soldout"><img class="dshop-soldart" src="/assets/img/ui/shops/market-sold-out.webp?v=1" alt="" draggable="false"><div class="dshop-rsplate"><span id="dshopRestockPlate_market">${v.nextReset?dshopHHMM(v.nextReset-Date.now()):''}</span></div></div>`:`<div class="dshop-grid dshop-g3">${inner}</div>`}<div class="dshop-foot"><span>${t('shops.sold_note')}</span>${note}</div>`;
     return top+`<div class="dshop-sec"><span class="dshop-h">${t('shops.fixed_offer')}</span>${rest}</div><div class="dshop-fixed dshop-one">${shadyWarChestCard()}</div><div class="dshop-rule"></div>
       <div class="dshop-sec"><span class="dshop-h">${t('shops.rotating')}</span><span class="dshop-hint">${t('shops.changes_daily')}</span></div>
       <div class="dshop-grid dshop-g3">${inner}</div><div class="dshop-foot"><span>${t('shops.shady_no_reroll')}</span></div>`; }
@@ -26713,8 +26723,9 @@ function spireUpEffect(u){ const k=(SPIRE_UP_TXT[u.id]||[])[1]; if(!k) return ''
   return t(k,{n:u.id==='reroll'||u.id==='headstart'?1:u.id==='secondwind'?50:Math.round(u.per*1000)/10}); }
 function spireUpCardHTML(u){ const max=u.next==null, afford=dshopSpireCoins()>=(u.next|0), nm=t((SPIRE_UP_TXT[u.id]||[])[0]||'shops.tab_upgrades');
   const pip=on=>`<img class="dshop-pip" src="${SPIRE_UP_ART}up-pip-${on?'filled':'empty'}.webp?v=1" alt="" draggable="false">`;
-  const rank=max?`<img class="dshop-maxb" src="${SPIRE_UP_ART}up-max.webp?v=1" alt="${escAttr(t('shops.up_max'))}" draggable="false">`
-    :`<span class="dshop-pips" aria-hidden="true">${Array.from({length:u.max},(_,i)=>pip(i<u.lv)).join('')}</span><b class="dshop-rank">${u.lv} / ${u.max}</b>`;
+  /* v1533 ChatGPT JOB 17: at max rank the MAX ribbon (live, translated text) - the pips and the rank stay */
+  const rank=(max?`<span class="dshop-maxrib"><span>${t('shops.up_max')}</span></span>`:'')
+    +`<span class="dshop-pips" aria-hidden="true">${Array.from({length:u.max},(_,i)=>pip(i<u.lv)).join('')}</span><b class="dshop-rank">${u.lv} / ${u.max}</b>`;
   return `<div class="dshop-card dshop-up${max?' max':''}" data-up="${u.id}"><div class="dshop-upic"><img src="${SPIRE_UP_ART}up-${u.id}.webp?v=1" alt="" draggable="false"></div>
     <b class="dshop-nm">${nm}</b><div class="dshop-sub">${spireUpEffect(u)}</div>
     <div class="dshop-rankrow" role="img" aria-label="${escAttr(t('shops.up_rank',{n:u.lv,max:u.max}))}">${rank}</div>

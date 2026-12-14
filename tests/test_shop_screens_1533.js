@@ -91,7 +91,7 @@ function audit([rootSel,shop,key]){
     // the price
     const sold=card.classList.contains('sold'), locked=card.classList.contains('locked'), max=card.classList.contains('max');
     if(sold) out.sold.push({slot:card.dataset.slot,stamp:!!card.querySelector('img.dshop-stamp')&&card.querySelector('img.dshop-stamp').naturalWidth>0,btn:txt(card.querySelector('button')||card),dis:!!(card.querySelector('button')||{}).disabled});
-    if(max) out.max.push({up:card.dataset.up,badge:!!card.querySelector('img.dshop-maxb')&&card.querySelector('img.dshop-maxb').naturalWidth>0,btn:txt(card.querySelector('button')||card),dis:!!(card.querySelector('button')||{}).disabled});
+    if(max) out.max.push({up:card.dataset.up,badge:(()=>{ const r=card.querySelector('.dshop-maxrib'), sp=r&&r.querySelector('span'); return !!(sp&&sp.textContent.trim()&&sp.scrollWidth<=sp.clientWidth+1&&getComputedStyle(r).backgroundImage.includes('up-max-ribbon')&&card.querySelectorAll('.dshop-pip').length>0); })(),btn:txt(card.querySelector('button')||card),dis:!!(card.querySelector('button')||{}).disabled});
     if(card.classList.contains('st2-card')){ const p=card.querySelector('.st2-price'); if(!p||!vis(p)||!txt(p)) bad(id+': no price'); }
     else if(!sold&&!locked&&!max){ const b=card.querySelector('button'); const t=b?txt(b):'';
       if(!b||!vis(b)) bad(id+': no buy button');
@@ -244,6 +244,15 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           if(shop==='shady') ok(a.reroll==null,what+': no re-roll button (Shady never re-rolls)');
           else ok(!!a.reroll&&a.rerollMax>0,what+': the re-roll button ("'+(a.reroll||'').slice(0,50)+'")');
           { const big=a.gameW>=1000&&a.gameH>=600; if(key==='market') ok(a.gdone.length===2&&a.gdone.every(x=>x==='ok'),what+': both completed-glyph slots show the completed-glyph icon of their tier ('+a.gdone.join(', ')+')');
+            if(key==='market'&&(tag==='desktop'||tag==='phoneL')&&L===75){   /* v1533 JOB 17: the all-sold Market (client render of today's stock with every slot bought) */
+              const so=await page.evaluate(async()=>{ const v=dshopGet('market'); if(!v||!v.slots) return {none:true}; const keep=v.slots.map(s=>s.left); v.slots.forEach(s=>s.left=0); dshopRender('market');
+                await new Promise(r=>setTimeout(r,600)); const img=document.querySelector('#market .dshop-soldart'), pl=document.getElementById('dshopRestockPlate_market'), R=e=>e.getBoundingClientRect();
+                const ok2=!!(img&&img.complete&&img.naturalWidth>0), txt=pl?pl.textContent:'', plR=pl&&R(pl.parentElement), imR=img&&R(img);
+                const out={img:ok2,txt,inView:!!(plR&&plR.width>0&&plR.bottom<=innerHeight+1&&plR.right<=innerWidth+1&&plR.left>=-1&&imR.width>100),grid:!!document.querySelector('#market .dshop-grid'),fits:!!(pl&&pl.scrollWidth<=pl.clientWidth+1)};
+                v.slots.forEach((s,i)=>s.left=keep[i]); return out; });
+              await page.screenshot({path:path.join(OUT,'market-soldout_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png')}); ((shots['market-soldout']=shots['market-soldout']||{})[row]=shots['market-soldout'][row]||{})[tag]=['market-soldout_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
+              ok(!so.none&&so.img&&/^\d{2}:\d{2}$/.test(so.txt)&&so.fits&&!so.grid,what+': all sold - the shuttered stall and the restock plate with the live time "'+so.txt+'" instead of the cards ('+JSON.stringify(so)+')');
+              await page.evaluate(()=>dshopRender('market')); await delay(400); }
             if(key==='market') ok(big?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(big?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
           if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
           const slot=(bought[L]||{})[shop];
