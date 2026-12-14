@@ -8712,7 +8712,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.
     shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0, warchest:sh.warchest|0, warchestMax:25,   /* v1505 smooth (Kimi friction F4): the Shady Market greys War Chest at the day's cap instead of refusing after the tap */
       foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'), foodAmount:shopFoodStamina(led),   /* v1533: a meal = a full bar */
-      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), warchestGold:warChestGold(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
+      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), warchestGold:warChestGold(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled(), packs:shopPackAmounts() }; }catch(e){ return null; } })() }; }
 // capped earn table for legacy client-resolved loops (each reason: per-grant max + per-day cap)
 /* v250 (audit P1): GENERIC tx/earn IS RETIRED for normal gameplay. Every loop now has its own
    server-verified route (elite/trial/quest/market/arena-daily/city-pvp/guild). Only a tiny 'misc'
@@ -9074,6 +9074,8 @@ const SHOP_OFFERS=[
   {id:'d6000',   price:'$49.99', usd:49.99, name:'6,600 Diamonds', kind:'gems', amount:6600},
   {id:'d12500',  price:'$99.99', usd:99.99, name:'13,400 Diamonds', kind:'gems', amount:13400}];   // v1475 (Phil 30 Nov: "And remove the test pack"): the $1 TEST PACK is gone (its Play product is deactivated)
 const SHOP_OFFER_BY_ID=Object.fromEntries(SHOP_OFFERS.map(o=>[o.id,o]));
+/* v1533: what each pack credits, sent with the ledger's shop block - the Diamond shop shows these numbers, never a copied table */
+function shopPackAmounts(){ const o={}; for(const x of SHOP_OFFERS) if(!x.real) o[x.id]=x.amount|0; return o; }
 const SHOP_PLAN_KINDS=['gems','stamina'];
 function planDayKey(){ return nyDayKey(); }   // v1065: nyDayKey is the 09:00 day itself   // plans pay at the 09:00 ET reset (the shop's own promise)
 function shopPlans(led){ if(!led.plans||typeof led.plans!=='object') led.plans={};
