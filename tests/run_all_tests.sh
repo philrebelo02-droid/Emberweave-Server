@@ -572,6 +572,8 @@ note "test_idle_pump_1527.js (v1527 CHECK_IDLE_PUMP_MS: with no fight for 2 s th
 node tests/test_idle_pump_1527.js || FAILED=1
 note "test_map_fight_fast_1528.js (v1528 MAP_FIGHT_FAST: a World Map landing's battle takes a free worker here first, a helper hedged by this server's queue front after 150 ms, and goes ahead of async work - slow helper and busy helper: >1 s with MAP_FIGHT_FAST=0, <1 s on; same fight as the engine)"
 node tests/test_map_fight_fast_1528.js || FAILED=1
+note "test_fast_replies_1530.js (v1530: a World Map fight goes to a free live helper FIRST, hedged here after 150 ms - helper refuses / hangs / none free = fought here, same fight as the engine; MAP_FIGHT_HELPER_FIRST=0 = v1528. /api/funnel saves without holding its reply on a slow disk and is still on disk after a hard kill - SAVE_NOHOLD=0 control)"
+node tests/test_fast_replies_1530.js || FAILED=1
 note "test_helper_thermal_1528.js (v1528 helper thermal guard on fake sensors: hottest zone, 60 C close, 66 C kill + workers back at 55 C, no readable sensor = hot, thermal false / SIM_HELPER_THERMAL=0 off)"
 node tests/test_helper_thermal_1528.js || FAILED=1
 note "test_cht0018_admin_grant_1528.js (v1528 CHT-0018: dev-panel admin:* grants never count toward the 60 s / today gain windows - normal gains after a dev grant file no cheat case; the grant keeps its TEST case; control: the old detector flags them)"
