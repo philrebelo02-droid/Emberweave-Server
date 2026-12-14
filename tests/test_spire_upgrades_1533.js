@@ -132,8 +132,9 @@ let rq=0; const rid=p=>'tsu-'+p+'-'+(++rq);
   ok(/data-stab="\$\{id\}"/.test(html)&&/\['ups',t\('shops\.tab_upgrades'\)\]/.test(html)&&/function spireUpCardHTML\(u\)/.test(html)&&/api\('\/api\/spire\/upgrade'/.test(html),'the Spire Shop has an Items / Run Upgrades tab bar, upgrade cards and the buy call');
   ok(/post\(\{type:'survivors-run-tok',rid:d\.rid,tok:r\.tok,ups:r\.ups\|\|null\}\)/.test(html)&&/if \(d\.ups && !S\.ups\) C\.applyUps\(S, d\.ups\)/.test(dev),'the page relays the levels with the token and the run applies them');
   ok(/b\.className = 'reroll'/.test(dev)&&/reroll: true/.test(dev),'the level-up box has the Re-roll button when the run has re-rolls');
-  const KEYS=['shops.tab_items','shops.tab_upgrades','shops.ups_sub','shops.up_now','shops.up_next','shops.up_max','shops.up_level','shops.up_bought','shops.up_reroll_btn','err.spire_upgrade_max']
-    .concat(...DS.SPIRE_UPS.map(u=>['shops.up_'+u.id,'shops.upd_'+u.id]));
+  const KEYS=['shops.tab_items','shops.tab_upgrades','shops.ups_head','shops.ups_only','shops.ups_foot','shops.up_btn','shops.up_max','shops.up_max_rank','shops.up_rank','shops.up_bought','shops.up_reroll_btn','err.spire_upgrade_max']
+    .concat(...DS.SPIRE_UPS.map(u=>['shops.up_'+u.id,'shops.upr_'+u.id]));
+  ok(DS.SPIRE_UPS.every(u=>fs.existsSync(path.join(root,'assets','img','ui','spire-shop','up-'+u.id+'.webp')))&&['up-pip-filled','up-pip-empty','up-max'].every(n=>fs.existsSync(path.join(root,'assets','img','ui','spire-shop',n+'.webp')))&&/SPIRE_UP_ART\}up-\$\{u\.id\}\.webp/.test(html),'ChatGPT JOB 9 art is wired: 8 upgrade icons, pips, the MAX badge');
   for(const c of ['en','es','pt-BR','fr','de','it','nl','ru','tr','ja','ko','zh-Hans','zh-Hant','th','id','hi']){ const L=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.json'),'utf8'));
     const miss=KEYS.filter(k=>!L[k]), ph=KEYS.filter(k=>L[k]&&(String(L[k]).match(/\{\w+\}/g)||[]).sort().join()!==(String(JSON.parse(fs.readFileSync(path.join(root,'lang','en.json'),'utf8'))[k]).match(/\{\w+\}/g)||[]).sort().join());
     assert(!miss.length&&!ph.length,c+' missing '+miss+' placeholders '+ph); }
