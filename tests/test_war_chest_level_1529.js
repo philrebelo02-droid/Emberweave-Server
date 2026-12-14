@@ -27,7 +27,7 @@ const EXPECT={1:14750,50:96913,100:688750};
 // the client's War Chest row + its helpers, run in a sandbox
 function clientChest(shop,level){
   const grab=re=>{ const m=html.match(re); assert(m,'client source has '+re); return m[0]; };
-  const src=[grab(/const SKILL_UP_BASE=\[[^\]]*\];/), grab(/const SKILL_COST_R=[\d.]+;/), grab(/function skillUpCost\(idx,lv\)\{[^\n]*\}/),
+  const src=['const '+grab(/SKILL_UP_BASE=\[[^\]]*\];/),   /* the client declares it as 'const SKILL_MAX=100, SKILL_UP_BASE=[...]' */ grab(/const SKILL_COST_R=[\d.]+;/), grab(/function skillUpCost\(idx,lv\)\{[^\n]*\}/),
     grab(/const GOLD_COSTS=\[[^\]]*\];/), grab(/function goldPerBuy\(\)\{[\s\S]*?\n\}/), grab(/function warChestGold\(\)\{[^\n]*\}/),
     'var ROW='+grab(/\{id:'gold',\s+get name\(\)\{[^\n]*?\}\},/).replace(/,$/,'')+';'].join('\n');
   const ctx={shopSrv:()=>shop, playerLevel:()=>level, t:(k,o)=>k+'|'+o.n, marketNumber:n=>n.toLocaleString('en'), uiIcon:()=>''};
