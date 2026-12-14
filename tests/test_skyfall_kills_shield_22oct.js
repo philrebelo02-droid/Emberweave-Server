@@ -30,7 +30,11 @@ if (lab && cap) for (let k = 0; k <= cap; k++) {
 // 2) Peace Shield: the shown price equals the server's charge at the CURRENT level, for every level 1-120.
 //    v1533: the Peace Shield is a daily-shop item; its price is set by the server when the day's stock is rolled (shieldGems at the
 //    player's level), the card shows the server's own slot price (it.price) and the buy charges that same stored price (shopsPrice).
-const shown = /dshopPriceIcon\(name,it\.pay\)\+' '\+marketNumber\(it\.price\)/.test(html) && /k: 'shield', qty: 1, pay: 'gems', price: cx\.shieldGems/.test(fs.readFileSync(path.join(root, 'server', 'daily-shops.js'), 'utf8'));
+//    v1533 v3/v5: the Market no longer sells a shield; the shields left (Arena / Spire coins, Shady diamonds) come from server/shop-pools.json, the
+//    roll stores each slot's price, the card shows it.price and the buy charges that same stored price. Every shield line in every bracket has a price.
+const POOLS = JSON.parse(fs.readFileSync(path.join(root, 'server', 'shop-pools.json'), 'utf8'));
+const shieldLines = POOLS.brackets.flatMap(b => ['arena', 'spire', 'shady'].flatMap(s => (b[s] || []).filter(x => x.kind === 'shield')));
+const shown = /dshopPriceIcon\(name,it\.pay\)\+' '\+marketNumber\(it\.price\)/.test(html) && shieldLines.length > 0 && shieldLines.every(x => x.price > 0) && /price: amt\(def\.price, cx\)/.test(fs.readFileSync(path.join(root, 'server', 'daily-shops.js'), 'utf8'));
 check(shown, 'the shop card does not show the server slot price for the Peace Shield');
 const charge = (srv.match(/shieldGems:(Math\.round\(70\*\(1\+\(L-1\)\*0\.04\)\))/) || [])[1];
 check(!!charge && /const price=shopsPrice\(me,led,name,it\), pay=it\.pay;/.test(srv), 'server daily-shop shield price formula / stored-price charge not found');
