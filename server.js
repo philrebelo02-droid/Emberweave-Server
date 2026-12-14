@@ -94,6 +94,7 @@ const GUILD_WAR_CALENDAR=require('./assets/ui/guild-war-calendar.js').withWeekOf
 const TEMPLE=require('./server/temple-of-ash.js');
 const TEMPLE_EFFECTS=require('./server/temple-effects.js');
 const GUILD_BANNER_MOVE=require('./server/guild-banner-move.js');   /* v1527: where a guild banner's emblem may be moved to (shared with the page) */
+const DSHOP=require('./server/daily-shops.js');   /* v1533 the daily shops (Market, Arena, Swarm Spire, Shady Market) + Spire Coins */
 TEMPLE.setDayKey(nyDayKey);
 const WORLD_TERRAIN_BLOCKED=new Set(require('./server/world-terrain-blocked.json').cells);
 
@@ -1520,7 +1521,7 @@ function adjustGems(u, delta){ try{
 //      clamp values no legitimate player can reach (undoing "set my diamonds to 2 billion"), and FLAG (never block, to
 //      avoid false positives) implausible single-save jumps so a dev can investigate. Not a full server-authoritative
 //      economy — that's the pre-real-money rewrite — but it stops casual console cheating cold. ----
-const ECON_CAP={ tears:10000000, gems:5000000, gold:2000000000, stamina:100000, arenaCoins:50000000, guildCoins:50000000, playerXP:100000000, gemFrac:1000000 };
+const ECON_CAP={ tears:10000000, gems:5000000, gold:2000000000, stamina:100000, arenaCoins:50000000, guildCoins:50000000, spireCoins:50000000, playerXP:100000000, gemFrac:1000000 };   /* v1533: + Spire Coins (the Swarm Spire shop) */
 const MAP_CAP=10000000, GEM_SPIKE=200000, GOLD_SPIKE=200000000;
 /* Everything on this list is decided by the server ledger. None of it is stored from a client save. */
 const SERVER_OWNED_SAVE_FIELDS=Object.freeze(['gold','gems','playerXP','heroXP','starLevel','starPip',
@@ -2656,23 +2657,16 @@ function heroDisplayName(k){ if(_heroNames===undefined){ _heroNames=Object.creat
     const re=/^\s*([a-z0-9_]+)\s*:\s*\{\s*name\s*:\s*(?:'([^']+)'|"([^"]+)")/gm; let m; while((m=re.exec(seg))) if(!_heroNames[m[1]]) _heroNames[m[1]]=m[2]||m[3]; }catch(e){} }
   return k===HERO61.KEY?HERO61.IDENTITY.name:(_heroNames[String(k)]||String(k)); }
 function validHero(k){ return typeof k==='string' && Object.prototype.hasOwnProperty.call(SIM.HERO_BASE, k); }
-/* v1097 (sweep 9 Oct #19): THE MARKET'S FRAGMENT OFFERS ARE THE SERVER'S. They were rolled on the device and the buy route sold any hero's
-   fragments. Each hour the server lists three offers per account (two for gold, one for diamonds - the same layout, quantities and prices the
-   Market always showed), seeded by account and hour and kept on the ledger; /api/market/frag sells only an unsold offer of this hour. */
-const MARKET_HOUR_MS=3600000;
-function marketOffersSrv(me,led,now){ const h=Math.floor(now/MARKET_HOUR_MS);
-  if(led.market&&led.market.h===h&&Array.isArray(led.market.offers)&&Array.isArray(led.market.bought)) return led.market;
-  const L=ledPlayerLevel(led), fq=n=>Math.min(4,n+Math.floor(L/20));   // stacks grow with level (+1 per 20), as the client rolled them
-  const sold=Object.keys(SIM.HERO_BASE).filter(k=>!heroNotSold(k)); let pool=sold.filter(k=>!ownsHeroK(led,k)); if(!pool.length) pool=sold;
-  let x=srvSeed('market',me.id,h)>>>0; const pick=()=>{ x=(Math.imul(x,1664525)+1013904223)>>>0; return pool[Math.floor(x/4294967296*pool.length)]; };
-  led.market={h,offers:[{i:0,hero:pick(),qty:fq(2),pay:'gold'},{i:1,hero:pick(),qty:fq(2),pay:'gold'},{i:2,hero:pick(),qty:fq(3),pay:'gems'}],bought:[]};
-  return led.market; }
-function marketOfferView(mk){ return mk.offers.map(o=>({i:o.i,hero:o.hero,qty:o.qty,pay:o.pay,price:o.pay==='gems'?30*o.qty:550*o.qty,bought:mk.bought.includes(o.i)})); }
+/* v1097 (sweep 9 Oct #19): the Market's hourly fragment offers were the server's (led.market, /api/market/frag). v1533 (Phil 14 Dec 2026, SHOP
+   PITCH): the hourly Market is REPLACED by the daily shops below (DSHOP, /api/shops/*): one roll a game day per player, one-time buys. The old
+   routes answer 'shop_changed' and nothing is spent; the old led.market / led.marketDay fields are dropped on the first roll of a day. */
 /* 3 Oct Market audit #2: heroes never sold in the Market (client HERO_TYPES source:'purchase' / 'arena'). tests/test_market_harden.js keeps this set equal to the client's. */
 const HERO_NOT_SOLD=new Set(['konwu','grosk','vulmar','aureth','hurne','hollow','hero61','zahri']);   /* v1287 (Phil 5 Nov: "Only grosk and zahri is arena only right now") */
 /* the Guild Shop's ledger-currency items, by the client GUILD_SHOP slot index (tests/test_guild_shop.js keeps them equal) */
 /* v1079: the arena shop catalogue (= the client's ARENA_SHOP: id, price in arena coins); day = the old /api/tx/earn daily cap / amount. */
-const ARENA_SHOP_SRV={groskfrag:{cost:500,frag:'grosk',n:5,day:12}, zahrifrag:{cost:500,frag:'zahri',n:5,day:12}, gold1:{cost:120,gold:5000,day:20}, gems1:{cost:300,gems:40,day:20}};   /* v1432 (Phil 23 Nov 2026: "Remove stam from arena"): the Stamina Refill is gone from the Arena shop */
+/* v1533: the old item ids an older page still posts to /api/arena/shop. Grosk and Zahri are the daily Arena shop's fixed slots (f1, f2: 10 a day,
+   Phil); the Gold Cache and Diamond Pouch became rotating items of the daily stock (server/daily-shops.js) and are refused by their old ids. */
+const ARENA_SHOP_SRV={groskfrag:{cost:500,frag:'grosk',n:5,day:10,slot:'f1'}, zahrifrag:{cost:500,frag:'zahri',n:5,day:10,slot:'f2'}};   /* v1432 (Phil 23 Nov 2026: "Remove stam from arena"): the Stamina Refill is gone from the Arena shop */
 /* v1391 (Soul Eater 15 Nov 23:24: "Limit the number of times items can be purchased from the guild shop"; Phil 16 Nov: "you do it" - Claude set the numbers):
    each Guild Shop item has a WEEKLY purchase cap per player, reset at the game-week start (Monday, game day = nyDayKey). Slot 5 is pieces_guild. */
 const GSHOP_WEEK_LIMIT={1:7,2:3,4:5,5:5,6:5,7:7,8:2,9:1,10:3,11:2,14:1};
@@ -4905,7 +4899,7 @@ const RESOURCE_ALARMS = Object.freeze({
    v1391: an eaten Ember Roast ('item:stamina', /api/stamina/use-item) is exempt the same way - the server takes it from its own led.stamItems
    count (filled only by the Diamond Pool roll and admin compensation) and pays the fixed STAM_ITEM_STAMINA; /api/tx/earn has no stamina rule,
    so a client cannot claim either tag. Every other stamina source still counts toward the window. */
-const RESOURCE_WINDOW_EXEMPT = Object.freeze({ stamina: new Set(['shop:food','item:stamina']) });
+const RESOURCE_WINDOW_EXEMPT = Object.freeze({ stamina: new Set(['shop:food','item:stamina','shop:feast']) });   /* v1533: the Shady Stamina Feast (2 full bars, once a day, diamonds) - the same paid-and-capped rule as a meal */
 const BAN_DAYS_ALLOWED = [1, 7, 14, 28];   /* v1097 (Phil 9 Oct): 1, 7, 14, 28 days or permanent */
 const BAN_PERMA_UNTIL = 253402300799000;   // 31 Dec 9999: a permanent ban is a ban that never runs out
 
@@ -8562,7 +8556,7 @@ function commitWallGrace(u,now,returning=false){
   },{fields:[]});
 }
 const PATRON_COSTS=Object.freeze({ eliteReset:50, arenaReset:50 });   // diamonds - Claude's default, not on Phil's chart [TUNE]
-const PATRON_DOUBLE_GOLD_EGP=6, PATRON_SHADY_ITEMS=['warchest','shields3','arenacoins','targeted5'];
+const PATRON_DOUBLE_GOLD_EGP=6;   /* v1533: the EGP Shady discount picks 2 of the day's 4 Shady offers (War Chest + the 3 rotating ones) - patronShadyPicks */
 function patronRow(led,key){ const L=patronLevels(led), lv=Math.min(15,L.egp), r=PATRON_ROWS[key];
   let v=r?(r[lv]|0):0; if(key==='marches'&&L.prestiged) v+=PATRON_EDP_ROWS.marchesAdd[Math.min(15,L.edp)]|0; return v; }
 /* the chat tag: 'EGP n' from EGP 1, 'EDP n' after the prestige; bubble at EGP 15 (gold) / EDP 15 (diamond) - Phil's chart */
@@ -8578,8 +8572,11 @@ function shrineMarchMs(u,ms,kind,now=Date.now()){ const s=shrineOf(u); let f=1;
 function shrineBackMs(u,travel,now=Date.now()){ return Math.max(1,Math.round(travel*(1-WAR_SHRINE.pct(shrineOf(u),'returnMarchPct',now)/100))); }
 function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)*(1-WAR_SHRINE.pct(led&&led.shrine,'marchPct')/100)); }   /* v1509: + War Shrine Forced March */
 function shrineOf(u){ const led=ensureLedger(u); return led.shrine=WAR_SHRINE.norm(led.shrine); }   /* v1509 War Shrine state lives in the ledger */
-function patronShadyPicks(me){ const dk=nyDayKey(); let h=0; const s=String(me.id)+':'+dk; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0;
-  const a=PATRON_SHADY_ITEMS.slice(), i1=h%a.length, x=a.splice(i1,1)[0], y=a[(h>>>8)%a.length]; return [x,y]; }
+/* v1533 (SHOP PITCH 2: "EGP discount stays (2 offers a day), now using the same unpredictable seed"): 2 of today's Shady offers - the War Chest and
+   the 3 rotating ones - picked with the server secret (srvSeed), not a hash anyone could work out from a player id. */
+function patronShadyPicks(me){ const dk=nyDayKey(), led=ensureLedger(me); let st=null; try{ st=shopsGet(me,led,'shady'); }catch(e){ st=null; }
+  const a=['warchest'].concat(st?st.slots.map(x=>x.id).filter(Boolean):[]), h=srvSeed('shady-egp',me.id,dk)>>>0;
+  const x=a.splice(h%a.length,1)[0]; return a.length?[x,a[(h>>>8)%a.length]]:[x]; }
 function patronShadyPrice(me,led,item,base){ const off=patronRow(led,'shadyOff'); return (off>0&&patronShadyPicks(me).includes(item))?Math.round(base*(1-off/100)):base; }
 function patronOpenMarches(u,now){ let n=0; for(const m of [...(u.worldMineMarches||[]),...worldCityMarches(u)]) if(m&&(+m.homeAt||0)>now) n++;
   try{ for(const m of Object.values((DB.worldTreeControl&&DB.worldTreeControl.marches)||{})) if(m&&m.ownerId===u.id&&m.phase!=='home') n++; }catch(e){}
@@ -8694,7 +8691,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
       skyfallGuildUntil:+DB.guilds?.[u.guildId]?.skyfallChampionUntil>Date.now()?+DB.guilds[u.guildId].skyfallChampionUntil:0}:{}),
     skill:led.skill||{}, talents:(TALENTS_ON?(led.talents||{}):undefined), talentResetGems:(TALENTS_ON?TALENT_RESET_GEMS:undefined), temple:templeClientState(led), wall:wallView(u),
     gshopLeft:gshopLeftView(led), gshopCd:gshopCdView(led),   /* v1391: Guild Shop weekly caps left + cooldown ms left */
-    marketToday:{used:((led.marketDay&&led.marketDay.k===nyDayKey())?(led.marketDay.frags|0):0), max:12},   /* v998 (Market audit #12): the daily fragment cap, shown on the Market */
+    spireCoins:led.spireCoins|0,   /* v1533: the Swarm Spire shop's coin (the Market's old 12-fragments-a-day line is gone with the hourly Market) */
     journalAdventure:bbJournalAdventure(led),
     journalEarned:(function(){ try{ return bbJournalEarned(u); }catch(e){ return 0; } })(), journalTotal:BB_JOURNAL_TOTAL,   /* v1511: the Journal's card power term (journalPowerFlat) */
     devJournal:led.devJournal?1:0,   /* v1438: the dev panel's Unlock all achievement journal */
@@ -8710,7 +8707,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     // day-boundary: HUD shop counters are server-owned (the 09:00 ET day via shopState, v1065); the client
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.
     shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0, warchest:sh.warchest|0, warchestMax:25,   /* v1505 smooth (Kimi friction F4): the Shady Market greys War Chest at the day's cap instead of refusing after the tap */
-      foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'),
+      foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'), foodAmount:shopFoodStamina(led),   /* v1533: a meal = a full bar */
       goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), warchestGold:warChestGold(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
 // capped earn table for legacy client-resolved loops (each reason: per-grant max + per-day cap)
 /* v250 (audit P1): GENERIC tx/earn IS RETIRED for normal gameplay. Every loop now has its own
@@ -8919,6 +8916,8 @@ const STAM_CEIL=1e9;
 const SHOP_FOOD_COSTS=[50,50,100,100,200,200,400,400,600,600],   /* v1064 Phil 8 Oct: "It should be 50, 50, 100, 100, 200, 200, 400" / "There is 2 400s, then 600, 600 is last" - ten meals a day */ SHOP_GOLD_COSTS=[20,20,40,40,60,60,100,100], SHOP_FOOD_STAMINA=120;
 const SHOP_RES_COSTS=[20,20,30,30,50,50,100,100];
 function resShopAmount(level){ return Math.max(100,Math.round(ACADEMY_ECON.levelCost(Math.max(1,Math.min(120,level|0)))*.01)*10); }
+/* v1533 (SHOP PITCH 1: "meal = a full stamina bar (59 + level, minimum 120) instead of a flat 120") */
+function shopFoodStamina(led){ return Math.max(SHOP_FOOD_STAMINA,ledStamMax(led)); }
 function goldShopAmount(level){
   const lv=Math.max(1,Math.min(99,(level|0)-1));
   return SKILL_UP_BASE_SRV.reduce((sum,b)=>sum+Math.round(b*Math.pow(SKILL_COST_R_SRV,lv-1)),0);
@@ -8934,6 +8933,127 @@ function resShopQuote(led,sh){
 }
 function shopState(u){ const led=ensureLedger(u); if(!led.shop) led.shop={day:'',food:0,gold:0,res:0};
   const dk=nyDayKey(); if(led.shop.day!==dk){ led.shop={day:dk,food:0,gold:0,res:0}; } return led.shop; }
+/* ===== v1533 THE DAILY SHOPS (Phil 14 Dec 2026, Open Projects/SHOP PITCH 14DEC2026.md + v2 additions) =====
+   Market, Arena Shop, Swarm Spire Shop and Shady Market each re-roll ONCE a game day (nyDayKey, 09:00 ET), per player, from the server secret:
+   srvSeed('shop:<name>', id, day, slot) - nobody can predict or force a roll. The server rolls, keeps the day's stock on the ledger
+   (led.shops = {k: day, <shop>: {L, slots, n: buys by slot, ic: buys by item id, rr: re-rolls}}), sells only what it listed, and the page only
+   shows it. Rules and catalogues: server/daily-shops.js. The Guild Shop is untouched. Never a mythical hero or fragment, anywhere. */
+function shopsGlyphPairs(me,led,qi,cache){ if(cache[qi]) return cache[qi]; const out=[], seen=new Set();
+  if(GLYPHS) for(const hk of Object.keys(led.unlocked||{})){ if(!ownsHeroK(led,hk)) continue; let plan=null; try{ plan=glyphPersonalPlan(hk,qi); }catch(e){ plan=null; }
+    if(plan) plan.forEach((d,s)=>{ if(d&&d.family&&!seen.has(d.family)){ seen.add(d.family); out.push({fam:d.family,slot:GLYPH_SLOTS[s]}); } }); }
+  if(!out.length){ for(const f of glyphTierFams(GLYPH_LADDER[qi])){ let slot='vitality'; for(const s of GLYPH_SLOTS) if((GLYPH_SLOT_FAMILIES[s]||[]).includes(f)){ slot=s; break; } out.push({fam:f,slot}); } }
+  return (cache[qi]=out); }
+/* one empty slot's whole fragment bill at tier qi, for a hero the player owns - the poolFullGlyph rule (a slot not built yet at that tier) */
+function shopsFullGlyph(me,led,qi,r){ if(!GLYPHS) return null; const g=ensureGlyphs(me), spots=[];
+  for(const hk of Object.keys(led.unlocked||{})){ if(!ownsHeroK(led,hk)||!SIM.HERO_BASE[hk]) continue; const bd=g.boards&&g.boards[hk], ai=bd?(bd.ascensionIndex|0):0; if(ai>qi) continue;
+    for(let s=0;s<6;s++){ if(ai===qi&&bd&&bd.slots&&bd.slots[s]) continue; spots.push({hk,s}); } }
+  for(let tries=0;tries<6&&spots.length;tries++){ const i=Math.floor(r()*spots.length)%spots.length, sp=spots.splice(i,1)[0]; let def=null; try{ def=glyphPreChoice(sp.hk,sp.s,qi); }catch(e){ def=null; }
+    const cost=def&&g2BuildCost({subGlyphs:{}},def); if(!cost) continue; const list=Object.keys(cost.need).sort().map(k=>({key:k,quantity:cost.need[k]|0})).filter(x=>x.quantity>0); if(!list.length) continue;
+    return {hero:sp.hk, slot:sp.s, name:def.name, fam:def.family, art:GLYPH_SLOTS[sp.s], list}; }
+  return null; }
+function shopsCtx(me,led){ const L=ledPlayerLevel(led), gc={}; let heroes=null;
+  return { L, gsa:goldShopAmount(L), res:resShopAmount(L), stamMax:ledStamMax(led), shieldGems:Math.round(70*(1+(L-1)*0.04)), minLevels:GLYPH_MIN_LEVEL,
+    tierName:qi=>GLYPH_LADDER[Math.max(0,Math.min(GLYPH_LADDER.length-1,qi|0))],
+    get heroes(){ if(heroes) return heroes; heroes=[];   /* never a mythical (POOL_MYTHIC), never the 4 shop-only heroes (Grosk, Zahri, Meridian, Oakmir) */
+      for(const k of Object.keys((SIM&&SIM.HERO_BASE)||{})){ const hb=SIM.HERO_BASE[k]||{}; if(POOL_MYTHIC.includes(k)||SHOP_ONLY_HEROES.includes(k)||heroNotSold(k)||hb.myth) continue;
+        heroes.push({k, stars:Math.min(3,Math.max(1,hb.stars|0)), owned:ownsHeroK(led,k), frags:(led.frags&&led.frags[k])|0, cost:summonSpecSrv(k).cost}); }
+      return heroes; },
+    glyphPairs:qi=>shopsGlyphPairs(me,led,qi,gc), fullGlyph:(qi,r)=>shopsFullGlyph(me,led,qi,r) }; }
+function shopsSeedOf(me,name,dk,rr){ return id=>rr?srvSeed('shop:'+name,me.id,dk,id,'r'+rr):srvSeed('shop:'+name,me.id,dk,id); }
+function shopsDay(me,led){ const dk=nyDayKey();
+  if(!led.shops||typeof led.shops!=='object'||led.shops.k!==dk){ led.shops={k:dk}; delete led.market; delete led.marketDay; }   // the old hourly Market's fields go with the first roll
+  return led.shops; }
+/* the day of the deploy (and any old save): today's Grosk / Zahri buys from the old Arena shop count toward the new 10 a day, and today's Shady
+   Shields / Arena Coins / Teleport Scrolls (bought before they rotated) count toward their 1 a day - nothing can be bought twice that day */
+function shopsMigrate(me,led,name,st,dk){
+  if(name==='arena'&&me.arenaShopDay&&typeof me.arenaShopDay==='object'){
+    if(me.arenaShopDay.k===dk){ st.n.f1=Math.min(DSHOP.FIXED_DAY,me.arenaShopDay.groskfrag|0); st.n.f2=Math.min(DSHOP.FIXED_DAY,me.arenaShopDay.zahrifrag|0); }
+    delete me.arenaShopDay; }
+  if(name==='shady') for(const tx of (Array.isArray(led.txs)?led.txs:[])){ if(!tx||!tx.t||nyDayKey(tx.t)!==dk) continue;
+    const id=tx.src==='shop:shields3'?'shields3':tx.src==='shop:arenacoins'?'arenacoins':(tx.src==='world:scrolls'&&tx.d&&-(tx.d.gems|0)>=350)?'teleport5':null;
+    if(id) st.ic[id]=(st.ic[id]|0)+1; } }
+/* today's stock of one shop (rolled, migrated, or grown by a level-up today), or null while the shop is closed at this level */
+function shopsGet(me,led,name){ const L=ledPlayerLevel(led); if(!DSHOP.SHOPS.includes(name)||L<DSHOP.OPEN_LEVEL[name]) return null;
+  const D=shopsDay(me,led); let st=D[name];
+  if(!st||typeof st!=='object'||!Array.isArray(st.slots)){ st=D[name]={L,slots:[],n:{},ic:{},rr:0,x:{}}; shopsMigrate(me,led,name,st,D.k); }
+  st.n=st.n||{}; st.ic=st.ic||{}; st.x=st.x||{};
+  const missing=DSHOP.slotIds(name,L).filter(id=>!st.slots.some(it=>it&&it.s===id)&&st.x[id]!==L);
+  if(missing.length){ st.slots=DSHOP.rollSlots(name,shopsCtx(me,led),missing,st.slots,shopsSeedOf(me,name,D.k,0));
+    for(const id of missing) if(!st.slots.some(it=>it&&it.s===id)) st.x[id]=L; }   // nothing this level can use in that slot today
+  return st; }
+function shopsPrice(me,led,name,it){ return name==='shady'?patronShadyPrice(me,led,it.id,it.price):it.price; }
+function shopsRerollable(name,st){ if(name==='shady') return []; return st.slots.filter(it=>!it.fixed&&!((st.n[it.s]|0)>0)&&!(it.id&&(st.ic[it.id]|0)>0)).map(it=>it.s); }
+function shopsBalance(me,led,name){ return name==='market'?{gold:led.gold|0,gems:led.gems|0}:name==='arena'?{coins:Math.max(0,me.coins|0)}:name==='spire'?{coins:led.spireCoins|0}:{gems:led.gems|0}; }
+function spireState(led){ const dk=nyDayKey(); if(!led.spire||typeof led.spire!=='object') led.spire={};
+  const S=led.spire; if(!S.day||S.day.k!==dk) S.day={k:dk,n:0}; if(!S.first||typeof S.first!=='object') S.first={}; return S; }
+function shopsView(me,led,name){ const L=ledPlayerLevel(led), base={shop:name, day:nyDayKey(), nextReset:dungeonNextReset(), level:L, balance:shopsBalance(me,led,name)};
+  if(name==='spire'){ const S=spireState(led); base.spireToday={n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP}; }
+  const st=shopsGet(me,led,name); if(!st) return Object.assign(base,{locked:DSHOP.OPEN_LEVEL[name]||1,slots:[]});
+  const slots=st.slots.map(it=>{ const v=Object.assign({},it,{price:shopsPrice(me,led,name,it), base:it.price, left:DSHOP.slotLeft(name,st,it), limit:DSHOP.slotLimit(name,it), sig:DSHOP.sig(it)}); delete v.list; return v; });
+  const rr=st.rr|0, cost=DSHOP.rerollCost(name,rr,goldShopAmount(L)), can=shopsRerollable(name,st).length;
+  return Object.assign(base,{slots, rr, rerollMax:name==='shady'?0:DSHOP.REROLL_MAX, rerollCost:(name!=='shady'&&rr<DSHOP.REROLL_MAX)?cost:null, rerollPay:name==='market'?'gold':name==='shady'?null:'coins', canReroll:can>0}); }
+/* the grant: refuse BEFORE anything moves when the goods cannot all land (caps), then credit */
+function shopsGrantCheck(me,led,it){
+  if(it.k==='hero'&&((led.frags[it.hero]|0)+it.qty>9999)) return 'You are at the hero fragment limit.';
+  if(it.k==='shield'&&(me.shields|0)+it.qty>99) return 'You can hold at most 99 shields.';
+  if(it.k==='gold'&&led.gold+it.amount>ECON_CAP.gold) return 'You are at the gold limit.';
+  if(it.k==='gems'&&led.gems+it.amount>ECON_CAP.gems) return 'You are at the diamond limit.';
+  if(it.k==='arenacoins'&&(me.coins|0)+it.amount>ECON_CAP.arenaCoins) return 'You are at the Arena Coin limit.';
+  if(it.k==='spirecoins'&&(led.spireCoins|0)+it.amount>ECON_CAP.spireCoins) return 'You are at the Spire Coin limit.';
+  if((it.k==='glyph'||it.k==='fullglyph')&&!GLYPHS) return 'Glyphs are not available right now.';
+  return null; }
+function shopsGrant(me,led,name,it){ const got={}, why='shop:'+name;
+  if(it.k==='hero'){ got.frags={[it.hero]:creditFrags(me,led,it.hero,it.qty,why)}; }
+  else if(it.k==='glyph'){ glyphGrantNamedList(me,[{key:it.key,quantity:it.qty}]); got.glyphFrags={[it.key]:it.qty}; }
+  else if(it.k==='fullglyph'){ glyphGrantNamedList(me,it.list); got.glyphFrags=Object.fromEntries(it.list.map(x=>[x.key,x.quantity])); }
+  else if(it.k==='shield'){ me.shields=Math.min(99,(me.shields|0)+it.qty); got.shields=it.qty; }
+  else if(it.k==='xp'){ led.xpPotions=led.xpPotions||{}; led.xpPotions[it.tier]=Math.min(999999,(led.xpPotions[it.tier]|0)+it.qty); got.xpPotions={[it.tier]:it.qty}; }
+  else if(it.k==='res'){ const A=ensureAcad(me); A.res=A.res||{}; acadCollect(A); got.res={}; for(const k of ACADEMY_ECON.RESOURCES){ A.res[k]=(Number(A.res[k])||0)+it.each; got.res[k]=it.each; } }
+  else if(it.k==='gold'){ got.gold=creditGold(me,led,it.amount,why); }
+  else if(it.k==='gems'){ got.gems=creditGems(me,led,it.amount,why); }
+  else if(it.k==='tele'){ const t=worldTravelState(me); t.teleScrolls=(t.teleScrolls|0)+it.qty; got.teleScrolls=it.qty; }
+  else if(it.k==='arenacoins'){ me.coins=Math.min(ECON_CAP.arenaCoins,(me.coins|0)+it.amount); got.arenaCoins=it.amount; }
+  else if(it.k==='spirecoins'){ led.spireCoins=Math.min(ECON_CAP.spireCoins,(led.spireCoins|0)+it.amount); got.spireCoins=it.amount; }
+  else if(it.k==='acadscrolls'){ got.acadScrolls=it.qty; got.acadScrollsHeld=acadGrantScrolls(me,it.qty); }
+  else if(it.k==='stamina'){ got.stamina=creditStamina(me,led,it.amount,'shop:feast'); }
+  return got; }
+const SHOP_CHANGED='The shop has changed. Reopen it to see today\'s stock.';
+/* one purchase (called inside a durableCommit): the slot must be on today's list, unsold, and (when the page says what it showed) the same item */
+function shopsBuy(me,name,slot,shown){ const led=ensureLedger(me);
+  if(!DSHOP.SHOPS.includes(name)) return {ok:false,error:'Unknown shop.'};
+  const st=shopsGet(me,led,name); if(!st) return {ok:false,error:'That shop is not open yet.',shop:shopsView(me,led,name)};
+  const it=st.slots.find(x=>x&&x.s===slot); if(!it) return {ok:false,error:SHOP_CHANGED,shop:shopsView(me,led,name)};
+  if(shown!=null&&shown!==DSHOP.sig(it)) return {ok:false,error:SHOP_CHANGED,shop:shopsView(me,led,name)};
+  if(DSHOP.slotLeft(name,st,it)<=0) return {ok:false,error:'That item is sold out for today.',shop:shopsView(me,led,name)};
+  const price=shopsPrice(me,led,name,it), pay=it.pay;
+  if(pay==='gold'&&led.gold<price) return {ok:false,error:'Not enough gold.'};
+  if(pay==='gems'&&led.gems<price) return {ok:false,error:'Not enough diamonds.'};
+  if(pay==='coins'&&name==='arena'&&(me.coins|0)<price) return {ok:false,error:'Not enough arena coins.'};
+  if(pay==='coins'&&name==='spire'&&(led.spireCoins|0)<price) return {ok:false,error:'Not enough Spire Coins.'};
+  const bad=shopsGrantCheck(me,led,it); if(bad) return {ok:false,error:bad};
+  let paid;
+  if(pay==='gold'){ led.gold-=price; paid={gold:-price}; } else if(pay==='gems'){ led.gems-=price; paid={gems:-price}; }
+  else if(name==='arena'){ me.coins=(me.coins|0)-price; paid={arenaCoins:-price}; } else { led.spireCoins=(led.spireCoins|0)-price; paid={spireCoins:-price}; }
+  const got=shopsGrant(me,led,name,it);
+  st.n[it.s]=(st.n[it.s]|0)+1; if(it.id) st.ic[it.id]=(st.ic[it.id]|0)+1;
+  ledTx(me,'shop:'+name+':'+(it.id||(it.k+(it.hero?':'+it.hero:''))),Object.assign(paid,got));
+  writeDB(); return {ok:true, slot:it.s, got, cost:price, pay, arenaCoins:Math.max(0,me.coins|0), spireCoins:led.spireCoins|0, shop:shopsView(me,led,name), ledger:ledgerView(me)}; }
+/* v2 #1 paid re-roll: the rotating slots nobody has bought from today get a new roll; heroes on the fixed slots never re-roll; the shop's own
+   currency, rising 1x..5x (Market: goldShopAmount; Arena/Spire: 50..250 coins), max 5 a day; never diamonds; never the Shady Market */
+function shopsReroll(me,name,expectRr){ const led=ensureLedger(me);
+  if(!DSHOP.SHOPS.includes(name)||name==='shady') return {ok:false,error:'Unknown shop.'};
+  const st=shopsGet(me,led,name); if(!st) return {ok:false,error:'That shop is not open yet.',shop:shopsView(me,led,name)};
+  if(expectRr!=null&&(expectRr|0)!==(st.rr|0)) return {ok:false,error:SHOP_CHANGED,shop:shopsView(me,led,name)};
+  if((st.rr|0)>=DSHOP.REROLL_MAX) return {ok:false,error:'No re-rolls left today.',shop:shopsView(me,led,name)};
+  const ids=shopsRerollable(name,st); if(!ids.length) return {ok:false,error:'Nothing left to re-roll today.',shop:shopsView(me,led,name)};
+  const L=ledPlayerLevel(led), cost=DSHOP.rerollCost(name,st.rr|0,goldShopAmount(L)); let paid;
+  if(name==='market'){ if(led.gold<cost) return {ok:false,error:'Not enough gold.'}; led.gold-=cost; paid={gold:-cost}; }
+  else if(name==='arena'){ if((me.coins|0)<cost) return {ok:false,error:'Not enough arena coins.'}; me.coins=(me.coins|0)-cost; paid={arenaCoins:-cost}; }
+  else { if((led.spireCoins|0)<cost) return {ok:false,error:'Not enough Spire Coins.'}; led.spireCoins=(led.spireCoins|0)-cost; paid={spireCoins:-cost}; }
+  st.rr=(st.rr|0)+1; st.x={};
+  st.slots=DSHOP.rollSlots(name,shopsCtx(me,led),ids,st.slots,shopsSeedOf(me,name,led.shops.k,st.rr));
+  ledTx(me,'shop:'+name+':reroll',Object.assign(paid,{rr:st.rr}));
+  writeDB(); return {ok:true, cost, rr:st.rr, shop:shopsView(me,led,name), ledger:ledgerView(me)}; }
 /* v1050 (Phil 7 Oct 2026: "Please make the diamonds shop server side" / "So that people receive diamonds when they purchase").
    THE DIAMOND SHOP IS SERVER-OWNED. The offers live here; a purchase is credited by the SERVER the moment it is confirmed; the two
    plans (Cluster Pack = diamonds a day, Burger Meal = stamina a day) are days on the LEDGER, paid by the server once per 09:00 ET day -
@@ -9660,9 +9780,12 @@ async function api(req,res,url){
         {id:'gearFragments', sources:['Authored Vault floors (2 targeted per floor)'], sinks:['Gear crafting'], caps:{}},
         {id:'cityResources', sources:['World-map mining (capped)'], sinks:['Academy research'], caps:{perResourcePerDay:60}},
         {id:'guildCoins', sources:['Guild raid'], sinks:['Guild shop'], caps:{}},
-        {id:'heroFragments', sources:['Guardian stages, every 5th (3/day)','Market (12/day)','Quests','Wishing Pool'], sinks:['Hero summon','Star-up','Refine'], caps:{guardianPerStagePerDay:3, marketPerDay:12}}
+        {id:'arenaCoins', sources:['Arena fights','Arena daily','Guild shop','Shady Market (when rolled)'], sinks:['Arena shop (Grosk + Zahri 10 a day each, rotating items, re-rolls)'], caps:{max:ECON_CAP.arenaCoins}},   /* v1533 */
+        {id:'spireCoins', sources:['Swarm Spire Story stage clears (20 + 5 x stage, first clear x5)','Swarm Spire Survive (10 a minute)','Shady Market (when rolled)'], sinks:['Swarm Spire shop (Meridian + Oakmir 10 a day each, rotating items, re-rolls)'], caps:{perDayFromRuns:DSHOP.SPIRE_DAY_CAP, max:ECON_CAP.spireCoins}},   /* v1533 */
+        {id:'heroFragments', sources:['Guardian stages, every 5th (3/day)','Market (daily stock, one-time buys)','Arena shop (Grosk, Zahri)','Swarm Spire shop (Meridian, Oakmir)','Quests','Wishing Pool'], sinks:['Hero summon','Star-up','Refine'], caps:{guardianPerStagePerDay:3, shopHeroBuysPerDay:DSHOP.FIXED_DAY}}
       ],
-      dailyCaps:{ cityAttacks:20, vaultSweeps:2, trainingProvincePlays:PROV_PLAYS, eliteBossStageRuns:3, mining:60, marketFragments:12, guildContributions:20 }
+      shops:{ reset:'daily at 09:00 America/New_York, per player', rerollsPerDay:DSHOP.REROLL_MAX, guildShop:'unchanged' },   /* v1533 */
+      dailyCaps:{ cityAttacks:20, vaultSweeps:2, trainingProvincePlays:PROV_PLAYS, eliteBossStageRuns:3, mining:60, spireCoins:DSHOP.SPIRE_DAY_CAP, guildContributions:20 }
     }); }
   if(p==='/api/auth/google/config' && req.method==='GET'){
     const clientId=process.env.GOOGLE_OAUTH_CLIENT_ID||'';res.setHeader('Cache-Control','no-store');
@@ -12246,10 +12369,48 @@ async function api(req,res,url){
       ledTx(me,'patron:prestige',{edpBase:p.edpBase});
       return {ok:true, ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
-  if(p==='/api/market/offers' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   /* v1097 (sweep 9 Oct #19) */
-    const led=ensureLedger(me), had=led.market&&led.market.h, mk=marketOffersSrv(me,led,Date.now()); if(mk.h!==had) writeDB([me.id]);
-    return send(res,200,{ok:true,hour:mk.h,restockAt:(mk.h+1)*MARKET_HOUR_MS,offers:marketOfferView(mk),
-      today:{used:((led.marketDay&&led.marketDay.k===nyDayKey())?(led.marketDay.frags|0):0),max:12}}); }
+  if(p==='/api/market/offers' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   /* v1097; v1533: the hourly offers are gone - an older page gets no offers (and nothing to buy) */
+    return send(res,200,{ok:true,moved:true,offers:[],restockAt:dungeonNextReset(),today:{used:0,max:0}}); }
+  /* v1533 THE DAILY SHOPS: today's stock of one shop (rolled on first look of the game day), and Spire Coins. */
+  if(p.startsWith('/api/shops/state/') && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});
+    const name=p.slice('/api/shops/state/'.length); if(!DSHOP.SHOPS.includes(name)) return send(res,404,{ok:false,error:'Unknown shop.'});
+    const led=ensureLedger(me), had=JSON.stringify((led.shops&&led.shops[name])||null)+'|'+(led.shops&&led.shops.k);
+    const view=shopsView(me,led,name); if(JSON.stringify((led.shops&&led.shops[name])||null)+'|'+(led.shops&&led.shops.k)!==had) writeDB([me.id]);
+    return send(res,200,{ok:true,shop:view,ledger:ledgerView(me)}); }
+  if((p==='/api/shops/buy'||p==='/api/shops/reroll') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const name=String(b.shop||'').slice(0,12);
+    const out=durableCommit(me,me.id+':shops:'+reqId,(me)=>p==='/api/shops/buy'
+      ? shopsBuy(me,name,String(b.slot||'').slice(0,4),(b.sig==null||b.sig==='')?null:String(b.sig).slice(0,200))
+      : shopsReroll(me,name,b.rr==null?null:b.rr));
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  /* v1533 SPIRE COINS (SHOP PITCH 4): the Swarm Spire frame (survivors-dev.html, through the page) asks for a run token when a run starts and
+     reports the run when it ends. One token per run, kept on the ledger; the report must carry it and is checked against the server's clock:
+     a Story stage pays only if the token is at least the stage's 30:00 old (the boss comes at 30:00 of run time, and run time never runs ahead
+     of the clock); Survive pays 10 a minute for no more minutes than the token's age. Story: 20 + 5 x stage, x5 the first time a stage is
+     cleared. 1,000 Spire Coins a game day at most. A run with no token (started before this build) or a report that fails a check pays nothing. */
+  if((p==='/api/spire/run/start'||p==='/api/spire/run/end') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const out=durableCommit(me,me.id+':'+(p==='/api/spire/run/start'?'spirestart':'spireend')+':'+reqId,(me)=>{ const led=ensureLedger(me), S=spireState(led), now=Date.now();
+      if(ledPlayerLevel(led)<DSHOP.OPEN_LEVEL.spire) return {ok:false,error:'The Swarm Spire opens at level 40.'};
+      const today=()=>({n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP});
+      if(p==='/api/spire/run/start'){ const mode=b.mode==='survive'?'survive':'story', stage=mode==='survive'?1:Math.max(1,Math.min(DSHOP.SPIRE_STAGES,b.stage|0||1));
+        S.run={tok:crypto.randomBytes(12).toString('hex'), t0:now, mode, stage};
+        return {ok:true, tok:S.run.tok, mode, stage, today:today()}; }
+      const run=S.run; if(!run||typeof b.tok!=='string'||b.tok!==run.tok) return {ok:false,error:'This run cannot pay Spire Coins.',today:today()};
+      delete S.run;   // one report per token, whatever it says
+      const age=now-(+run.t0||now), secs=Math.max(0,Number(b.t)||0);
+      let due=0, first=false;
+      if(run.mode==='story'){
+        if(b.won===true){ if(age<DSHOP.SPIRE_STORY_MIN_MS) return {ok:false,error:'That run could not be checked, so it pays nothing.',today:today()};
+          first=!S.first[run.stage]; due=DSHOP.spireStagePay(run.stage)*(first?DSHOP.SPIRE_FIRST_MUL:1); }
+      } else { const mins=Math.floor(secs/60); if(mins*60000>age) return {ok:false,error:'That run could not be checked, so it pays nothing.',today:today()};
+        due=mins*DSHOP.SPIRE_SURVIVE_PER_MIN; }
+      const room=Math.max(0,Math.min(DSHOP.SPIRE_DAY_CAP-(S.day.n|0),ECON_CAP.spireCoins-(led.spireCoins|0))), paid=Math.min(due,room);
+      if(first&&paid>=due) S.first[run.stage]=1;   // a first clear the day's cap cut short keeps its x5 for the next clear
+      if(paid>0){ led.spireCoins=(led.spireCoins|0)+paid; S.day.n=(S.day.n|0)+paid; ledTx(me,'spire:'+run.mode,{spireCoins:paid,stage:run.mode==='story'?run.stage:undefined}); }
+      writeDB(); return {ok:true, paid, due, capped:paid<due, first:first&&paid>=due, mode:run.mode, stage:run.stage, spireCoins:led.spireCoins|0, today:today(), ledger:ledgerView(me)}; });
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   // v1435: the client's purchase recovery reports what Google Play says this phone still owns (item ids only, never tokens)
   if(p==='/api/shop/play-recover-log' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); const b=await body(req);
     const owned=Array.isArray(b.owned)?b.owned.slice(0,20).map(x=>String(x).slice(0,40)):[];
@@ -12434,26 +12595,10 @@ async function api(req,res,url){
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':ashop:'+reqId,(me)=>{
       const led=ensureLedger(me), id=String(b.item||''), it=Object.prototype.hasOwnProperty.call(ARENA_SHOP_SRV,id)?ARENA_SHOP_SRV[id]:null;
+      if(id==='gold1'||id==='gems1') return {ok:false,error:SHOP_CHANGED};   /* v1533: rotating items of the daily stock now (/api/shops/buy) */
       if(!it) return {ok:false,error:'Unknown item.'};
       if(ledPlayerLevel(led)<10) return {ok:false,error:'The Arena opens at level 10.'};   /* v1087 (scan 8 #4) */
-      if((me.coins|0)<it.cost) return {ok:false,error:'Not enough arena coins.'};
-      const dk=nyDayKey(); if(!me.arenaShopDay||me.arenaShopDay.k!==dk) me.arenaShopDay={k:dk};
-      const used=me.arenaShopDay[id]|0; if(used>=it.day) return {ok:false,error:'That item is sold out for today.'};
-      const got={};
-      if(it.refill){ ledStamRegen(led); const need=Math.max(0,ledStamMax(led)-led.stam.v); if(need<=0) return {ok:false,error:'Your stamina is already full.'};
-        creditStamina(me,led,Math.min(it.refill,need),'arenashop'); got.stamina=Math.min(it.refill,need); }
-      else if(it.gold){
-        if(led.gold+it.gold>ECON_CAP.gold) return {ok:false,error:'You are at the gold limit.'};
-        got.gold=creditGold(me,led,it.gold,'arenashop');
-      }
-      else if(it.gems){
-        if(led.gems+it.gems>ECON_CAP.gems) return {ok:false,error:'You are at the diamond limit.'};
-        got.gems=creditGems(me,led,it.gems,'arenashop');
-      }
-      else if(it.frag){ const k=it.frag, before=led.frags[k]|0; if(before+it.n>9999) return {ok:false,error:'You cannot hold more of those fragments.'};   /* v1082 */ led.frags[k]=Math.min(9999,before+it.n); resourceGain(me,'frags',led.frags[k]-before,'arenashop'); got.frags={[k]:it.n}; }
-      me.coins=(me.coins|0)-it.cost; me.arenaShopDay[id]=used+1;
-      ledTx(me,'arenashop:'+id,Object.assign({arenaCoins:-it.cost},got));
-      writeDB(); return {ok:true, got, cost:it.cost, arenaCoins:me.coins|0, ledger:ledgerView(me)};
+      return shopsBuy(me,'arena',it.slot,null);   /* v1533: Grosk / Zahri = the daily Arena shop's fixed slots - the same 10-a-day count as /api/shops/buy */
     });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if(p==='/api/shop/buy' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
@@ -12463,9 +12608,10 @@ async function api(req,res,url){
       if(what==='food'){ if(sh.food>=patronRow(led,'meals')) return {ok:false,error:'No more meals today.'};   /* v1092/v1093: the EGP chart sets the daily number (1 at EGP 0) */
         const c=SHOP_FOOD_COSTS[Math.min(sh.food,SHOP_FOOD_COSTS.length-1)]; if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
         ledStamRegen(led); if(led.stam.v>=STAM_CEIL) return {ok:false,error:'Stamina is full.'};   /* 3 Oct Market audit #8: a meal at full stamina took the diamonds and gave nothing */
-        led.gems-=c; sh.food++; creditStamina(me,led,SHOP_FOOD_STAMINA,'shop:food');
-        ledTx(me,'shop:food',{gems:-c,stamina:SHOP_FOOD_STAMINA});
-        writeDB(); return {ok:true, stamina:led.stam.v, cost:c, ledger:ledgerView(me)}; }
+        const meal=shopFoodStamina(led);   /* v1533: a full bar */
+        led.gems-=c; sh.food++; creditStamina(me,led,meal,'shop:food');
+        ledTx(me,'shop:food',{gems:-c,stamina:meal});
+        writeDB(); return {ok:true, stamina:led.stam.v, got:meal, cost:c, ledger:ledgerView(me)}; }
       if(what==='gold'){ if(sh.gold>=patronRow(led,'goldBuys')) return {ok:false,error:'No more gold today.'};   /* v1092 */
         const c=SHOP_GOLD_COSTS[Math.min(sh.gold,SHOP_GOLD_COSTS.length-1)]; if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
         let amt=goldShopAmount(ledPlayerLevel(led)); let doubled=false;
@@ -12529,20 +12675,9 @@ async function api(req,res,url){
         writeDB(); return {ok:true, got, cost:it.cost, ledger:ledgerView(me)}; }
       /* v1081 (scan 2 #1): shields are server purchases - the Shady pack (550 diamonds -> 3) and the Market Peace Shield (the market's
          own price, 70 diamonds scaled by level like rollMarket's em(): round(70*(1+(L-1)*0.04)); one an hour, the market's restock). */
-      if(what==='shields3'){ const c=patronShadyPrice(me,led,'shields3',550);   /* v1093: EGP Shady discount */ if(led.gems<c) return {ok:false,error:'Not enough diamonds.'}; if((me.shields|0)+3>99) return {ok:false,error:'You can hold at most 99 shields.'};   /* v1082 (scan 3 F3) */
-        led.gems-=c; me.shields=Math.min(99,(me.shields|0)+3); ledTx(me,'shop:shields3',{gems:-c,shields:3});
-        writeDB(); return {ok:true, shields:me.shields, cost:c, ledger:ledgerView(me)}; }
-      if(what==='shield_market'){ const L=ledPlayerLevel(led), c=Math.round(70*(1+(L-1)*0.04));
-        if(Math.floor(Date.now()/3600000)===Math.floor((+me.marketShieldAt||0)/3600000)) return {ok:false,error:'The market has no more shields this hour.'};   /* v1087 (scan 8 #7): per clock hour - a rolling hour refused the next restock's shield */
-        if(led.gems<c) return {ok:false,error:'Not enough diamonds.'}; if((me.shields|0)+1>99) return {ok:false,error:'You can hold at most 99 shields.'};   /* v1082 */
-        led.gems-=c; me.shields=Math.min(99,(me.shields|0)+1); me.marketShieldAt=Date.now(); ledTx(me,'shop:shield_market',{gems:-c,shields:1});
-        writeDB(); return {ok:true, shields:me.shields, cost:c, ledger:ledgerView(me)}; }
-      if(what==='arenacoins'){ const c=patronShadyPrice(me,led,'arenacoins',600), n=3000;   /* v1079 (scan #2): the Shady Market's Arena Coins x3,000 - was a diamond spend + a client-only grant */
-        if((me.coins|0)+n>ECON_CAP.arenaCoins) return {ok:false,error:'You are at the Arena Coin limit.'};   /* 10 Nov bug sweep: a buy at the cap took the diamonds and gave nothing */
-        if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
-        led.gems-=c; me.coins=Math.min(ECON_CAP.arenaCoins,(me.coins|0)+n);
-        ledTx(me,'shop:arenacoins',{gems:-c,arenaCoins:n});
-        writeDB(); return {ok:true, arenaCoins:me.coins|0, cost:c, ledger:ledgerView(me)}; }
+      /* v1533: the Shady Shields x3 and Arena Coins x3,000 rotate in the daily Shady stock (/api/shops/buy, 1 a day each when rolled) and the
+         Market's hourly Peace Shield is a Market wildcard roll - an older page posting these ids is refused, nothing spent. */
+      if(what==='shields3'||what==='shield_market'||what==='arenacoins') return {ok:false,error:SHOP_CHANGED};
       if(what==='warchest'){ const c=patronShadyPrice(me,led,'warchest',WAR_CHEST_DIAMONDS), g=warChestGold(ledPlayerLevel(led));   /* v1529: gold follows the player's level */ sh.warchest=sh.warchest|0;
         if(sh.warchest>=25) return {ok:false,error:'No more War Chests today.'};
         if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
@@ -13803,24 +13938,8 @@ async function api(req,res,url){
       }); return send(res, out.storageFailed?503:(out.ok===false?400:200), out); }
     /* v993 (City Wall audit #18): the second /api/quest/chain-claim branch that stood here could never run - the route returns
        from questChainDurable() above. Removed. */
-    if(p==='/api/market/frag'){ const out=durableCommit(me,me.id+':mfrag:'+reqId,(me)=>{ const led=ensureLedger(me);
-        const hk=String(b.heroKey||''); if(!validHero(hk)) return {ok:false,error:'Unknown hero.'};
-        if(heroNotSold(hk)) return {ok:false,error:'That hero\'s fragments are not sold in the Market.'};   /* 3 Oct Market audit #2 */
-        const mk=marketOffersSrv(me,led,Date.now());   /* v1097 (sweep #19): only an unsold offer the server listed this hour */
-        const o=(b.offer!=null&&b.offer!=='')?mk.offers.find(x=>x.i===(b.offer|0)&&x.hero===hk):mk.offers.find(x=>x.hero===hk&&!mk.bought.includes(x.i));
-        if(!o) return {ok:false,error:'That offer is not in the Market this hour. Reopen the Market.',offers:marketOfferView(mk)};
-        if(mk.bought.includes(o.i)) return {ok:false,error:'That offer is sold.',offers:marketOfferView(mk)};
-        const qty=o.qty, pay=o.pay;
-        const price=pay==='gems'? 30*qty : 550*qty;                       // SERVER prices — the client displays these
-        const dk=nyDayKey(); led.marketDay=led.marketDay&&led.marketDay.k===dk?led.marketDay:{k:dk,frags:0};
-        if(led.marketDay.frags+qty>12) return {ok:false,error:'Daily market fragment limit reached.'};
-        if((led.frags[hk]|0)+qty>9999) return {ok:false,error:'You are at the hero fragment limit.'};
-        if(pay==='gold'){ if(led.gold<price) return {ok:false,error:'Not enough gold.'}; led.gold-=price; }
-        else { if(led.gems<price) return {ok:false,error:'Not enough diamonds.'}; led.gems-=price; }
-        led.marketDay.frags+=qty; mk.bought.push(o.i); creditFrags(me,led,hk,qty,'market-frag');
-        ledTx(me,'market-frag:'+hk,{[pay]:-price,frag:qty});
-        writeDB(); return {ok:true, heroKey:hk, qty, offer:o.i, paid:{[pay]:price}, ledger:ledgerView(me)};
-      }); return send(res, out.storageFailed?503:out.ok===false?400:200, out); }
+    /* v1533: the hourly Market offers are gone (the daily Market sells through /api/shops/buy) - an older page's buy is refused, nothing spent */
+    if(p==='/api/market/frag'){ return send(res,400,{ok:false,error:SHOP_CHANGED}); }
     if(p==='/api/arena/daily-claim'){ const out=durableCommit(me,me.id+':adaily:'+reqId,(me)=>{ const led=ensureLedger(me);
         if(ledPlayerLevel(led)<10) return {ok:false,error:'The Arena opens at level 10.'};   /* 3 Oct Arena audit #9: new accounts farmed the daily claim */
         const dk=nyDayKey(); me.arenaDaily=me.arenaDaily||{};
@@ -14418,7 +14537,7 @@ async function api(req,res,url){
         const offers={targeted1:{gems:120,tele:1},targeted5:{gems:500,tele:5},wild1:{gems:60,wild:1}};
         const offer=offers[String(b.offer||'')];
         if(!offer) return {ok:false,error:'Unknown teleport scroll offer.'};
-        if(String(b.offer)==='targeted5') offer.gems=patronShadyPrice(me,led,'targeted5',500);   /* v1093: EGP Shady discount (offers is rebuilt per request) */
+        if(String(b.offer)==='targeted5') return {ok:false,error:SHOP_CHANGED};   /* v1533: Teleport Scrolls x5 rotate in the daily Shady stock (/api/shops/buy) */
         if((led.gems|0)<offer.gems) return {ok:false,error:'Not enough diamonds.'};
         t.teleScrolls+=(offer.tele||0); t.wildScrolls+=(offer.wild||0);
         led.gems-=offer.gems; ledTx(me,'world:scrolls',{gems:-offer.gems});
