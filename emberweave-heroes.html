@@ -21699,7 +21699,7 @@ function _showScreen(name){
   if(name==='forge') renderForge();
   if(name==='elite') renderElite();
   if(name==='temple') renderTemple();
-  if(name==='guild'){ renderGuild(); if(ACC&&ACC.token){ startGuildPoll(); guildRefresh(); } } else { if(typeof stopGuildPoll==='function') stopGuildPoll(); }
+  if(name==='guild'){ guildKeptIn(); renderGuild(); if(ACC&&ACC.token){ startGuildPoll(); guildRefresh(); } } else { if(typeof stopGuildPoll==='function') stopGuildPoll(); }
   // pause button only in campaign/dungeon battles
   document.getElementById('pauseBtn').classList.toggle('active', name==='battle' && (CUR.mode==='campaign'||CUR.mode==='dungeon'||CUR.mode==='vault'||CUR.mode==='province'||CUR.mode==='well'));
   if(name!=='battle'){ paused=false; document.getElementById('pauseModal').classList.remove('active'); const vm=document.getElementById('vaultSubModal'); if(vm) vm.remove(); VAULT_PICK_OPEN=false; }
@@ -22409,7 +22409,9 @@ async function vaultStatus(){ await vaultResendPending(); const r=await api('/ap
      rendered the legacy Challenge Dungeon. Server answers are handled exactly as before. */
   /* Phil 3 Oct (question 9, "make the game consistent no bugs man, plug that"): the server's locked answer (under level 10) is kept, so the
      v364 'Vault is sealed' screen shows - it used to be flattened to 'disabled' and opened the legacy Challenge Dungeon instead. */
-  VAULT.st=(r&&typeof r==='object'&&typeof r.enabled==='boolean')?((r.enabled||r.locked)?r:{enabled:false}):{enabled:false,unreachable:true}; return VAULT.st; }
+  VAULT.st=(r&&typeof r==='object'&&typeof r.enabled==='boolean')?((r.enabled||r.locked)?r:{enabled:false}):{enabled:false,unreachable:true};
+  if(VAULT.st.enabled){ const k=Object.assign({},VAULT.st); delete k.ledger; iwcPut('vault',k); }   /* v1531: kept for the next first open (display only) */
+  return VAULT.st; }
 /* Phil 10 Nov: "Make the gatekeeper a button and move next to the others" / "Remove redundant buttons or make a Info button that has a pop out with information" */
 function vaultBossName(rule){ return langDesc((rule&&rule.name)||String(rule.id||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())); }   /* v1458: a boss rule is its boss's enrage - its own name */
 /* v1376 (Phil 12 Nov): one Floor Description window - the floor, both waves (hover / double-tap a monster for its card), the boss and its buff, the reward, the rules */
@@ -26171,6 +26173,12 @@ function renderDungeon(){
   // AETHER VAULT (v2): server-authoritative. When the server enables it (or for dev accounts),
   // this screen becomes the Vault; otherwise the legacy Challenge Dungeon below renders unchanged.
   if(VAULT.st&&VAULT.st.enabled&&VAULT.st.sweep&&VAULT.st.sweep.nextResetAt&&Date.now()>=VAULT.st.sweep.nextResetAt) VAULT.st=null;   /* v1355: past the daily reset the cached status kept 'no sweeps' until a reload */
+  /* v1531 INSTANT WINDOWS: the first Vault open after a reload showed "Entering" for a round trip. It now draws this account's Vault as last read
+     on this device (under 1 h old, not past its daily reset) and reads it again in the background; an unchanged answer draws nothing.
+     Starting a floor or a sweep still goes to the server (start-battle / sweep), which owns the Vault. */
+  if(VAULT.st===null&&ACC.token){ const k=iwcGet('vault',3600000);
+    if(k&&k.enabled&&!(k.sweep&&k.sweep.nextResetAt&&Date.now()>=k.sweep.nextResetAt)){ VAULT.st=Object.assign({},k,{_kept:true}); const kj=JSON.stringify(k), ep=vaultScreenEpoch;
+      vaultStatus().then(()=>{ let same=false; try{ same=JSON.stringify(Object.assign({},VAULT.st,{ledger:undefined}))===kj; }catch(e){} if(!same&&state==='dungeon'&&ep===vaultScreenEpoch) renderDungeon(); }); } }
   if(VAULT.st===null){ b.innerHTML='<div class="panel" style="text-align:center;color:#8b98a9;padding:20px">'+t('dungeon.entering')+'</div>';
     vaultStatus().then(()=>renderDungeon()); return; }
   if(VAULT.st.unreachable){ b.innerHTML=`<div style="position:absolute;inset:0;overflow-y:auto"><div style="max-width:620px;margin:0 auto;padding:12px 16px 28px">
@@ -26601,16 +26609,27 @@ function bbValue(id,row){ const n=Number(row.value)||0, f=x=>(Number(x)||0).toLo
   return f(n); }
 async function bbFetch(i){
   const id=BB_IDS[i], token=ACC.token, owner=ACC.id, load=bbLoad;
-  const cached=bbData[id];
-  if(!token||(cached&&!cached.error)) return;
+  let cached=bbData[id];
+  if(!token||(cached&&cached.rows&&!cached.stale)||cached==='loading') return;
+  if(bbFetch._busy[id]===load) return;   /* this open's read of the board is already on its way */
   const isVisible=()=>state==='rankings'&&bbMode===i;
-  bbData[id]='loading';
-  if(cached?.error&&isVisible()) bbDraw();
+  /* v1531 INSTANT WINDOWS: the board shows the rows it already has (this open's earlier read, or the last one on this device) while it reads
+     again - it used to wipe every tab on each open and show "Loading rankings" for a whole round trip */
+  if(!(cached&&cached.rows)){ const kept=iwcGet('bb:'+id); if(kept&&Array.isArray(kept.rows)) cached=bbData[id]=Object.assign({},kept,{stale:true}); }
+  if(!(cached&&cached.rows)){ bbData[id]='loading'; if(cached?.error&&isVisible()) bbDraw(); }
+  bbFetch._busy[id]=load;
   let r=null; try{ r=await api('/api/rankings?board='+id); }catch(e){ r=null; }
+  if(bbFetch._busy[id]===load) delete bbFetch._busy[id];
   if(load!==bbLoad||token!==ACC.token||owner!==ACC.id) return;
-  bbData[id]=r&&r.ok&&Array.isArray(r.rows)?{rows:r.rows.slice(0,100),me:r.me||null,reason:r.reason||''}:{error:true};
-  if(isVisible()) bbDraw();
+  const fresh=r&&r.ok&&Array.isArray(r.rows)?{rows:r.rows.slice(0,100),me:r.me||null,reason:r.reason||''}:null;
+  const before=bbData[id];
+  if(!fresh&&before&&before.rows){ bbData[id]=Object.assign({},before,{stale:false}); return; }   /* a lost reply keeps the rows on screen */
+  bbData[id]=fresh||{error:true};
+  if(fresh) iwcPut('bb:'+id,fresh);
+  const same=!!(fresh&&before&&before.rows&&JSON.stringify([before.rows,before.me,before.reason])===JSON.stringify([fresh.rows,fresh.me,fresh.reason]));
+  if(isVisible()&&!same) bbDraw();
 }
+bbFetch._busy={};
 
 async function renderRankings(){
   const tabs=document.getElementById('bbTabs');
@@ -26632,9 +26651,11 @@ async function renderRankings(){
     document.getElementById('bbNext').onclick=()=>{if(bbPage<3){bbPage++;bbDraw();}};
     document.getElementById('bbOpen').onclick=bbOpenJournal;
   }
-  bbLoad++; bbData={};   /* a fresh read of each tab per open of the board */
-  bbDraw();
+  bbLoad++;   /* a fresh read of each tab per open of the board; v1531: the rows already here stay on screen until it answers */
+  if(bbFetch._owner!==ACC.id){ bbData={}; bbFetch._owner=ACC.id; }   /* another account's "your rank" never shows */
+  for(const k in bbData){ const d=bbData[k]; if(d&&d.rows) bbData[k]=Object.assign({},d,{stale:true}); else delete bbData[k]; }
   bbFetch(bbMode);
+  bbDraw();
 }
 
 /* ---------------- WATCH TOWER: live guild activity feed ---------------- */
@@ -26666,13 +26687,22 @@ async function renderWatchTower(){
   });
   const empty=t=>`<div class="panel" style="font-size:12px;padding:14px">${escapeHTML(t)}</div>`;
   if(!token){b.innerHTML=empty(t('watch.sign_in'));return;}
-  b.innerHTML=empty(t('common.loading'));
-  const mine=myWatchMarches();
-  await pushWatchReport();
-  const [reported,recorded]=await Promise.all([
+  /* v1531 INSTANT WINDOWS (Phil 14 Dec: "i want 1 seconds to be rare and 10-20 ms to be standard"): the tower drew "Loading" and waited for
+     its report POST and THEN its two reads - two round trips one after the other (~0.3 s on a fast line, ~1 s on a phone through the tunnel).
+     It now draws at once from its last answer (this account, under 15 min old), sends the report and both reads together (the lists never
+     show your own report from the server - your rows come from this device), then redraws in place. */
+  const _wc=iwcGet('watch',900000);
+  if(_wc&&_wc.recorded) watchPaint(b,tab,_wc.reported,_wc.recorded); else b.innerHTML=empty(t('common.loading'));
+  const [,reported,recorded]=await Promise.all([pushWatchReport(),
     api('/api/watch').catch(()=>null),api('/api/watch/world','GET').catch(()=>null)
   ]);
   if(sequence!==_watchRenderSequence||token!==ACC.token||tab!==_watchTab)return;
+  if(reported&&!reported.error&&recorded&&!recorded.error) iwcPut('watch',{reported,recorded});
+  watchPaint(b,tab,reported,recorded);
+}
+function watchPaint(b,tab,reported,recorded){
+  const empty=t=>`<div class="panel" style="font-size:12px;padding:14px">${escapeHTML(t)}</div>`;
+  const mine=myWatchMarches();
   const reportsAvailable=Array.isArray(reported?.mates)&&!reported.error;   /* v1355 (audit): {error:'offline'} is truthy - it showed an empty list instead of 'unavailable' */
   const mates=reportsAvailable?reported.mates:[];
   const scoutedBy=Array.isArray(reported?.scoutedBy)?reported.scoutedBy:[];
@@ -30134,6 +30164,21 @@ function deviceId(){ try{ let d=localStorage.getItem('ew_device'); if(!d){ d='d'
    waits for the server (resultWaitServer) and re-sends the SAME request. Only a request with a requestId (receipt-safe) is ever re-sent. */
 const BATTLE_RESULT_ROUTES=/^\/api\/(campaign\/resolve|bonus\/resolve|dungeon\/resolve-battle|elite\/resolve|province\/resolve|tower\/(ascend|tribute)|trial\/resolve|well\/resolve|arena\/result|emberdraft\/(result|round)|guild\/raid\/resolve|guild\/war\/attack|world\/mine\/resolve|world\/siege\/resolve|pvp\/attack(-report)?)$/;
 const HVO_WRITE=/^\/api\/(hero|gear|glyphs|talents|skill|stars|temple)\//;
+/* v1531 INSTANT WINDOWS (Phil 14 Dec 2026, live on his phone: "almost everything was leveled off at 1 second delay ... i want 1 seconds to be
+   rare and 10-20 ms to be standard"). The servers answer in 0-2 ms; the second was the phone's round trip through the tunnel, paid before a
+   window drew. A window that reads the server on open now draws at once from its last answer - kept per account in memory and on this
+   device, so the first open after a reload / an update is instant too - and reads again in the background and redraws in place.
+   Display only: a cached answer never adopts a ledger and never pays or spends; every action still goes to the server and waits for it.
+   One account's answers are kept (a different account clears them); each answer is at most IWC_MAX characters. */
+const IWC_PFX='ew_iwc1:', IWC_MAX=150000, _iwcMem={};
+function iwcGet(k,maxAgeMs){ if(!(ACC&&ACC.token&&ACC.id)) return null; const key=ACC.id+':'+k; let e=_iwcMem[key];
+  if(e===undefined){ e=null; try{ e=JSON.parse(localStorage.getItem(IWC_PFX+key)||'null'); }catch(_){} _iwcMem[key]=e; }
+  if(!e||typeof e!=='object'||e.v==null) return null; if(maxAgeMs&&!(Date.now()-(+e.at||0)<maxAgeMs)) return null; return e.v; }
+function iwcPut(k,v){ if(!(ACC&&ACC.id)) return; const key=ACC.id+':'+k, e={at:Date.now(),v}; _iwcMem[key]=e;
+  try{ if(localStorage.getItem(IWC_PFX+'owner')!==String(ACC.id)){ iwcClear(); localStorage.setItem(IWC_PFX+'owner',String(ACC.id)); _iwcMem[key]=e; }
+    const s=JSON.stringify(e); if(s.length<=IWC_MAX) localStorage.setItem(IWC_PFX+key,s); else localStorage.removeItem(IWC_PFX+key); }catch(_){ try{ localStorage.removeItem(IWC_PFX+key); }catch(__){} } }
+function iwcClear(){ for(const k in _iwcMem) delete _iwcMem[k];
+  try{ for(let i=localStorage.length-1;i>=0;i--){ const k=localStorage.key(i); if(k&&k.indexOf(IWC_PFX)===0) localStorage.removeItem(k); } }catch(_){} }
 async function api(path,method,bodyObj){ if(HVO.on&&method&&method!=='GET'&&HVO_WRITE.test(String(path))) return {ok:false,error:'view only'};   /* v1527: read only */ let r=await _apiRaw(path,method,bodyObj);
   if(method==='POST'&&bodyObj&&bodyObj.requestId&&BATTLE_RESULT_ROUTES.test(String(path))&&resultReplyLost(r)&&r&&r.error==='offline'&&!api._waiting)
     { api._waiting=true; try{ r=await resultWaitServer(()=>_apiRaw(path,method,bodyObj),r); } finally{ api._waiting=false; } }
@@ -30797,7 +30842,12 @@ function useArenaRefresh(){ genArenaOpps(); saveG(); return true; }   /* Phil 10
 let ARENA={};
 function arenaViewer(){
   const token=ACC.token, account=ACC.id;
-  if(ARENA.token!==token||ARENA.account!==account) ARENA={token,account,rank:null,opps:null,oppsRank:null,ladder:null,fetching:false,fetchingLad:false};
+  if(ARENA.token!==token||ARENA.account!==account){ ARENA={token,account,rank:null,opps:null,oppsRank:null,ladder:null,fetching:false,fetchingLad:false};
+    /* v1531 INSTANT WINDOWS: the first Arena open after a reload drew the board without the ladder and the day's attempts and filled them in a
+       round trip later. They now come from the last read on this device (this account, under 1 h old) and are read again at once (ladAt 0);
+       a fight is still started and judged by the server. */
+    if(token){ const L=iwcGet('arenaLadder',3600000); if(L&&Array.isArray(L.ladder)){ ARENA.ladder=L.ladder; ARENA.ladderTotal=L.total; }
+      const A=iwcGet('arenaAtt',3600000); if(A&&typeof A==='object'&&A.day===arenaDayKey()) ARENA.att=A; } }
   return ARENA;
 }
 function arenaViewerMatches(view){ return ARENA===view&&ACC.token===view.token&&ACC.id===view.account; }
@@ -30831,7 +30881,7 @@ async function arenaSync(){
     view.rank=d.rank; G.arenaRank=d.rank;
     if(G.bestArenaRank==null||d.rank<G.bestArenaRank)G.bestArenaRank=d.rank;
     view.opps=(d.opponents||[]).filter(o=>o&&o.team&&o.team.length).map(o=>_arenaOppRow(o)); view.at=Date.now();   /* v1529: + the server's card power */
-    view.oppsRank=d.rank; G.arenaOpps={rank:d.rank,list:view.opps}; if(d.arena)view.att=d.arena;
+    view.oppsRank=d.rank; G.arenaOpps={rank:d.rank,list:view.opps}; if(d.arena){ view.att=d.arena; iwcPut('arenaAtt',Object.assign({},d.arena,{day:arenaDayKey()})); }
     saveG(); return true;
   }catch(e){ return false; }
   finally{ view.fetching=false; }
@@ -30843,6 +30893,7 @@ async function arenaSyncLadder(){
     const d=await api('/api/arena/ladder?offset=0&limit=100');
     if(!arenaViewerMatches(view)||!d||d.error||!Array.isArray(d.entries))return false;
     view.ladAt=Date.now(); view.ladderTotal=d.total; view.ladder=d.entries.map(e=>({rank:e.rank,name:e.name,me:!!e.you,isNpc:!!e.isNpc,power:e.power||0,region:''}));
+    iwcPut('arenaLadder',{ladder:view.ladder,total:view.ladderTotal});
     return true;
   }catch(e){ return false; }
   finally{ view.fetchingLad=false; }
@@ -31137,9 +31188,21 @@ async function renderCauldron(body){
   if(!ACC.token){ body.innerHTML+='<div class="panel" style="text-align:center"><button class="btn" data-nav="account">'+t('hut.sign_in_register')+'</button></div>'; bindNav(body); return; }
   const panel=document.createElement('div'); panel.className='panel'; panel.innerHTML=t('hut.loading'); body.appendChild(panel);
   const visible=()=>owns()&&panel.isConnected&&WALL_TAB==='cauldron'&&(typeof state==='undefined'||state==='wall');
+  /* v1531 INSTANT WINDOWS: the Hut drew "Loading cauldron" for a whole round trip on every open. It now draws at once from its last answer on
+     this device (under 1 h old; the time to full counted down by the time since), reads again and redraws in place - the cauldron video is
+     kept when its scene is unchanged, and an unchanged answer draws nothing. The kept answer never touches the wallet; heal / buy / upgrade
+     go to the server as before. */
+  let painted=null;
+  const kept=iwcGet('hut',3600000);
+  if(kept&&typeof kept==='object'){ const w0=Object.assign({},kept), age=Math.max(0,Date.now()-(+kept._at||Date.now())); if(w0.fullInMs!=null) w0.fullInMs=Math.max(0,(+w0.fullInMs||0)-age); paint(w0,true); }
   let w; try{w=await api('/api/witch/state');}catch(e){}
   if(!visible())return; // a stale response cannot mutate the current Hut or wallet
-  if(!w||w.error){ panel.textContent=t('hut.unreachable'); return; }   /* v1200: api() answers {error} on a lost or timed-out reply, never null */
+  if(!w||w.error){ if(!painted) panel.textContent=t('hut.unreachable'); return; }   /* v1200: api() answers {error} on a lost or timed-out reply, never null */
+  iwcPut('hut',Object.assign({},w,{_at:Date.now()}));
+  const sig=x=>{ try{ return JSON.stringify(Object.assign({},x,{fullInMs:0,_at:0,ledger:0})); }catch(e){ return ''; } };
+  if(painted&&sig(painted)===sig(Object.assign({},w,{fullInMs:painted.fullInMs}))&&Math.abs((+w.fullInMs||0)-(+painted.fullInMs||0))<15000){ if(w.res&&typeof w.res==='object') G.res=Object.assign(G.res||{},w.res); return; }
+  paint(w,false);
+  function paint(w,fromKept){ painted=w; const gen=panel._iwGen=(panel._iwGen|0)+1;
   if(w.locked){ panel.textContent=t('hut.locked',{hut:t('bld.witches_hut'),n:WALL_UNLOCK_LEVEL}); return; }
   const pct=Math.max(0,Math.min(100,w.capacity?100*w.brew/w.capacity:0));
   /* v1429 (tester Soul Eater 21 Nov 2026): how long until the brew is full. The server sends the exact time left on its own 6 s refill
@@ -31156,7 +31219,8 @@ async function renderCauldron(body){
       <button class="btn xs" data-witch-heal="${h.key}" ${w.brew<=0||away?'disabled':''}>${away?t('hut.marching'):t('hut.heal')}</button></div>`;
   }).join('');
   const offer=w.offer, up=w.upgrade;
-  if(w.res&&typeof w.res==='object') G.res=Object.assign(G.res||{},w.res);   /* the Hut spends the Academy's resources (Phil 3 Oct) */
+  if(!fromKept&&w.res&&typeof w.res==='object') G.res=Object.assign(G.res||{},w.res);   /* the Hut spends the Academy's resources (Phil 3 Oct) */
+  const oldVid=panel.querySelector('video');
   const upBtn=(!up||up.maxed)?'':(up.needPlayerLevel?`<button class="btn sm secondary" disabled>${t('hut.lv_need_player',{n:up.level,p:up.needPlayerLevel})}</button>`
     :`<button class="btn sm secondary" data-witch-upgrade ${up.affordable?'':'disabled'}>${t('hut.upgrade_lv',{n:up.level})} · ${resCostStr(up.cost)} · 🫙 −${Math.floor(w.brew*up.brewFraction).toLocaleString()}</button>`);
   panel.innerHTML=`<div style="font-weight:800;font-size:15px">🫙 ${t('hut.cauldron_lv',{n:w.level})}</div>
@@ -31167,6 +31231,7 @@ async function renderCauldron(body){
     <div class="row" style="margin:12px 0;gap:8px;flex-wrap:wrap"><button class="btn sm" data-witch-all ${canHeal&&w.brew>0?'':'disabled'}>${t('hut.heal_all')}</button>
     ${offer?`<button class="btn sm secondary" data-witch-buy="${offer.tier}" ${w.brew>w.capacity*0.8+1e-6?'disabled':''}>${t('hut.buy_brew',{pct:20})} · ${hudIcon('gem')} ${offer.gems}</button>`:''}${upBtn}</div>
     <div style="font-size:12px;font-weight:700;margin-bottom:5px">${t('hut.damaged')}</div>${rows||'<div style="font-size:12px;color:#aeb8c8">'+t('hut.all_healthy')+'</div>'}`;
+  { const nv=panel.querySelector('video'); if(oldVid&&nv&&oldVid.getAttribute('src')===nv.getAttribute('src')) nv.replaceWith(oldVid); }   /* v1531: the same scene keeps playing */
   const act=async(btn,path,extra)=>{
     const rk=(account||token)+'|'+path+'|'+JSON.stringify(extra||{});
     if(btn.disabled||!visible()||WITCH_BUSY.has(rk))return;
@@ -31180,6 +31245,7 @@ async function renderCauldron(body){
       if(r?.ok){
         if(r.witch?.ledger)adoptLedger(r.witch.ledger);
         if(r.witch?.res)G.res=Object.assign(G.res||{},r.witch.res);
+        iwcPut('hut',null);   /* v1531: the kept answer is from before this action - the redraw waits for the server's */
         if(visible()){ panel.remove(); renderCauldron(body); }
       }else if(visible()) bannerMsg(escapeHTML(langMsg(r?.error)||'')||t('hut.action_fail'));
     }catch(e){if(visible())bannerMsg(t('hut.action_fail'));}
@@ -31196,7 +31262,7 @@ async function renderCauldron(body){
      the first unit of brew could repeat every second). */
   const t0=Date.now(), b0=w.brew, cap=w.capacity, rms=w.refillMs||64800000;
   const nextRet=Math.min(Infinity,...(w.heroes||[]).map(h=>h.returnAt>t0?h.returnAt:Infinity));
-  const tick=setInterval(()=>{ if(!visible()){ clearInterval(tick); return; }
+  const tick=setInterval(()=>{ if(!visible()||panel._iwGen!==gen){ clearInterval(tick); return; }   /* v1531: a newer drawing of this panel runs its own tick */
     const t=Date.now(), b=t>=whFullAt?cap:Math.min(cap,Math.max(b0,cap-cap*(whFullAt-t)/rms));   /* v1429: the brew reaches the top exactly when the counter says Full */
     const bt=panel.querySelector('.whBrewTxt'); if(bt) bt.textContent=ewT('hut.brew_of',{n:Math.floor(b).toLocaleString(),cap:cap.toLocaleString()});
     const bf=panel.querySelector('.whFull'); if(bf) bf.textContent=whFullTxt(whFullAt-t);
@@ -31204,6 +31270,7 @@ async function renderCauldron(body){
     panel.querySelectorAll('.whRet').forEach(el=>{ el.textContent=' · '+ewT('hut.returns_in',{t:fmtDur(Math.max(0,+el.dataset.at-t))}); });
     if(t>=nextRet||t-t0>=60000){ clearInterval(tick); ewBgRender('cauldron',()=>{ if(!visible())return; panel.remove(); renderCauldron(body); }); }
   },1000);
+  }
 }
 /* v1323 THE CITY WALL TAB (Phil 9 Nov: "The city wall will have durability, when the durability hits zero percent the castle is destroyed and
    randomly teleported to another location in the region. The city wall will regenerate about 4% city wall health per hour, on this same tab there
@@ -35309,9 +35376,12 @@ function syncLocalGuild(){
 async function guildFetch(){ if(!ACC.token){ GS.guild=null; syncLocalGuild(); return null; }
   if(_guildFetching) return GS.guild; _guildFetching=true;
   const token=ACC.token, guildEpoch=_guildMembershipEpoch;
-  try{ const d=await api('/api/guild/mine'); if(ACC.token===token&&guildEpoch===_guildMembershipEpoch&&d&&!d.error){ GS.guild=d.guild||null; GS.contrib=Array.isArray(d.contrib)?d.contrib:null; syncLocalGuild(); } }catch(e){} finally{ _guildFetching=false; }
+  try{ const d=await api('/api/guild/mine'); if(ACC.token===token&&guildEpoch===_guildMembershipEpoch&&d&&!d.error){ GS.guild=d.guild||null; GS.contrib=Array.isArray(d.contrib)?d.contrib:null; GS._kept=false; syncLocalGuild(); iwcPut('guild',GS.guild?{guild:GS.guild,contrib:GS.contrib}:null); } }catch(e){} finally{ _guildFetching=false; }
   return GS.guild; }
 async function guildRefresh(){ var _prev=''; try{ _prev=JSON.stringify(GS.guild); }catch(e){} await guildFetch(); if(state!=='guild') return; if(guildTab==='raid'||guildTab==='rally'||guildTab==='duel'){paintRallyBadge();return;} var _now=''; try{ _now=JSON.stringify(GS.guild); }catch(e){} if(_prev!==''&&_now===_prev) return; ewBgRender('guild',()=>{ if(state==='guild'&&guildTab!=='raid') renderGuild(); }); }
+/* v1531 INSTANT WINDOWS: the first Guild Hall open after a reload drew the no-guild lobby for a round trip, then the guild. It now draws this
+   account's guild as last read on this device (under 1 h old) while it reads again; that read replaces it (and an unchanged one draws nothing). */
+function guildKeptIn(){ if(GS.guild||!(ACC&&ACC.token)) return; const k=iwcGet('guild',3600000); if(k&&k.guild&&k.guild.id){ GS.guild=k.guild; GS.contrib=k.contrib||null; GS._kept=true; } }
 function startGuildPoll(){ if(_guildPoll)return; _guildPoll=setInterval(()=>{ if(state==='guild'&&ACC.token) guildRefresh(); else stopGuildPoll(); },6000); }
 function stopGuildPoll(){ if(_guildPoll){ clearInterval(_guildPoll); _guildPoll=null; } }
 /* v1372 GUILD RANKS - what the viewer may do is the server's answer (guild.myPerms); the leader holds every permission */
@@ -36246,11 +36316,20 @@ function renderGuildLobby(b){
     paintCooldown();
     if(joinUntil>Date.now()&&!cooldownClock) cooldownClock=setInterval(paintCooldown,1000);
   };
+  /* v1531 INSTANT WINDOWS: the guild list shows the last list on this device (under 10 min old) at once while it reads again */
+  let keptList='';
   const doBrowse=async(q)=>{
     const gen=++browseGen;
+    if(!q){ const k=iwcGet('gbrowse',600000); if(k&&Array.isArray(k.guilds)){ const age=Math.max(0,Date.now()-(+k._at||Date.now())), d0=Object.assign({},k);
+        if(d0.joinCooldown&&d0.joinCooldown.retryInMs) d0.joinCooldown=Object.assign({},d0.joinCooldown,{retryInMs:Math.max(0,d0.joinCooldown.retryInMs-age)});
+        paintList(d0,q); keptList=JSON.stringify(k.guilds); } }
     const d=await api('/api/guild/browse'+(q?('?q='+encodeURIComponent(q)):''),'GET');
     if(!keep()||browseGen!==gen)return;
-    if(!d||d.error){ list.innerHTML='<div style="text-align:center;color:#ff8b8b;font-size:12px;padding:8px">'+t('guild.offline_retry')+'</div>'; return; }
+    if(!d||d.error){ if(!q&&keptList) return; list.innerHTML='<div style="text-align:center;color:#ff8b8b;font-size:12px;padding:8px">'+t('guild.offline_retry')+'</div>'; return; }
+    if(!q&&Array.isArray(d.guilds)) iwcPut('gbrowse',Object.assign({},d,{_at:Date.now()}));
+    if(!q&&keptList&&keptList===JSON.stringify(d.guilds)){ setCooldown(d.joinCooldown); return; }
+    paintList(d,q); };
+  const paintList=(d,q)=>{
     setCooldown(d.joinCooldown);
     if(!d.guilds.length){ list.innerHTML=`<div style="text-align:center;color:#8b98a9;font-size:12px;padding:10px">${q?t('guild.no_match'):t('guild.none_yet',{b1:'<b style="color:#e6edf3">',b2:'</b>'})}</div>`; return; }
     list.innerHTML=d.guilds.map(g=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-bottom:1px solid #222b40;gap:8px">
@@ -37473,7 +37552,7 @@ let POOLSRV=null;
 let _poolAt=0, _poolFailAt=0;   /* v1505 smooth (Kimi friction F1): when the last read failed - the pool says so instead of six grey buttons */
 async function poolStateSync(){ if(!ACC.token){ POOLSRV=null; _poolAt=0; _poolFailAt=0; return null; }
   try{ const st=await api('/api/pool/state');
-    if(st&&!st.error){ POOLSRV=st; _poolAt=Date.now(); _poolFailAt=0; if(st.ledger)adoptLedger(st.ledger); if(st.firstDone!=null)G.wishGemFirstDone=!!st.firstDone; return st; } }catch(e){}
+    if(st&&!st.error){ POOLSRV=st; _poolAt=Date.now(); _poolFailAt=0; { const k=Object.assign({},st,{_at:Date.now()}); delete k.ledger; iwcPut('pool',k); } if(st.ledger)adoptLedger(st.ledger); if(st.firstDone!=null)G.wishGemFirstDone=!!st.firstDone; return st; } }catch(e){}
   _poolFailAt=Date.now(); return null; }
 function wishGemFreeReady(){ if(POOLSRV&&POOLSRV.gemFree) return !!POOLSRV.gemFree.ready;
   if(!wishGemUnlocked())return false; if(!G.wishGemLast)return true; return G.wishGemDay!==arenaDayKey(); }
@@ -37719,14 +37798,20 @@ function renderWishing(){ if(ewHoldRender('wishing',()=>{ if(state==='wishing') 
      (1/hour, 3/day); a cache fetched once and never again froze that timer and the free wish never
      came back. */
   /* v1505: after a failed read the pool waits 6 s (or a Try again tap) before asking again, instead of asking in a tight loop */
-  if(ACC.token && !renderWishing._pending && (!POOLSRV || Date.now()-_poolAt > 30000) && !(!POOLSRV && _poolFailAt && Date.now()-_poolFailAt<6000)){ renderWishing._pending=1;
+  /* v1531 INSTANT WINDOWS: the first Pool open after a reload waited a round trip for the pool state. It now draws the pool as last read on this
+     device (under 1 h old, its timers moved on by the time since) at once; the wish buttons stay off until the server's own answer is in (v1014:
+     a wish is never offered from anything but the server's state). */
+  if(ACC.token&&!POOLSRV){ const k=iwcGet('pool',3600000); if(k&&typeof k==='object'){ const age=Math.max(0,Date.now()-(+k._at||Date.now())), P=JSON.parse(JSON.stringify(k));
+      if(P.goldFree&&P.goldFree.nextMs>0) P.goldFree.nextMs=Math.max(0,P.goldFree.nextMs-age); if(P.gemFree&&P.gemFree.nextMs>0) P.gemFree.nextMs=Math.max(0,P.gemFree.nextMs-age);
+      P._kept=true; POOLSRV=P; _poolAt=0; } }
+  if(ACC.token && !renderWishing._pending && (!POOLSRV || Date.now()-_poolAt > 30000) && !((!POOLSRV||POOLSRV._kept) && _poolFailAt && Date.now()-_poolFailAt<6000)){ renderWishing._pending=1;
     poolStateSync().then(()=>{ renderWishing._pending=0; try{ renderWishing(); }catch(e){}
       if(!POOLSRV&&_poolFailAt) setTimeout(()=>{ try{ if(state==='wishing'&&!POOLSRV) renderWishing(); }catch(e){} },6100); }); }
   const goldFree=wishGoldFreeReady(), goldLeft=wishGoldFreeLeft(), goldNext=wishGoldNextFreeMs();
   const gemRigged=!G.wishGemFirstDone, gemUnlocked=wishGemUnlocked(), gemFree=wishGemFreeReady(), gemNext=wishGemNextFreeMs();
   /* v1014 (re-audit Pool #5): signed in, the buttons wait for the server's pool state - before it arrived they showed 'Free' from
      local counters and the server then charged */
-  const poolReady = !ACC.token || !!POOLSRV;
+  const poolReady = !ACC.token || (!!POOLSRV && !POOLSRV._kept);
   const canGold = poolReady && (goldFree || (G.gold||0)>=WISH_GOLD_COST);
   const canGem = poolReady && gemUnlocked && (gemFree || (G.gems||0)>=WISH_GEM_COST);
   /* v1098 (Phil 9 Oct: the pool 'neither fit to screen properly'): one stage that always fits the screen, like the Temple's tp2Fit -
@@ -37734,7 +37819,7 @@ function renderWishing(){ if(ewHoldRender('wishing',()=>{ if(state==='wishing') 
   const wpsScr=document.getElementById('wishing'); if(wpsScr) wpsScr.classList.add('wpsOn'); b.classList.add('wpsHost');
   const _wpsHtml=`<div class="wpsStage" id="wpsStage">
   <div class="wpsTitle">${t('wish.title_caps')} <button type="button" class="wpsHelp" onclick="wishShowInfo()" aria-label="${t('wish2.info_aria')}">?</button></div>
-  ${poolReady?'':`<div class="wpsWait" id="wpsWait" style="position:absolute;left:50%;bottom:3%;transform:translateX(-50%);z-index:6;white-space:nowrap;text-align:center;font-size:12px;color:#ffd45e;background:rgba(10,8,6,.82);border:1px solid #6b5326;border-radius:10px;padding:4px 10px">${_poolFailAt?escapeHTML(t('auth2.err_no_server_retry'))+` <button type="button" class="btn xs" id="wpsRetry">${t('common.retry')}</button>`:escapeHTML(t('common.loading'))}</div>`}
+  ${(poolReady||(POOLSRV&&POOLSRV._kept&&!_poolFailAt))?'':`<div class="wpsWait" id="wpsWait" style="position:absolute;left:50%;bottom:3%;transform:translateX(-50%);z-index:6;white-space:nowrap;text-align:center;font-size:12px;color:#ffd45e;background:rgba(10,8,6,.82);border:1px solid #6b5326;border-radius:10px;padding:4px 10px">${_poolFailAt?escapeHTML(t('auth2.err_no_server_retry'))+` <button type="button" class="btn xs" id="wpsRetry">${t('common.retry')}</button>`:escapeHTML(t('common.loading'))}</div>`}
   <div class="wpsCards">
     <div class="wpsCard gold">
       <img class="wpsOrb" src="/assets/img/wishing/pool-gold-v1.webp?v=1" alt="">
@@ -38599,11 +38684,19 @@ async function openShrine(){
   /* the tree is laid out in px from the board's width: redraw it when the window (pop-out, full screen, a turned phone) changes size */
   try{ ov._wsRO=new ResizeObserver(()=>{ const g=ov.querySelector('.wsGraph'); if(!g||!WS.S||Math.abs((g.clientWidth||0)-(+g.dataset.w||0))<1) return;
     const t=ov.querySelector('.wsTree'), k=t?t.scrollTop/(t.scrollHeight||1):0; wsGraph(); ov.querySelectorAll('.wsBar .wsPlateTx').forEach(wsFitLine); if(t) t.scrollTop=k*t.scrollHeight; }); ov._wsRO.observe(ov); }catch(e){}
+  /* v1531 INSTANT WINDOWS: the Shrine drew an empty board for a whole round trip on every open. It now draws at once from its last answer on
+     this device (under 1 h old, this account), reads again (the daily trickle is paid by that read, as before) and redraws in place; an
+     unchanged answer draws nothing. Learning a node or sending a flame still waits for the server. */
+  const kept=iwcGet('shrine',3600000); let keptJ='';
+  if(kept&&kept.ok){ try{ keptJ=JSON.stringify(kept); WS.S=JSON.parse(keptJ); WS.msg=''; wsDraw(); }catch(e){ keptJ=''; } }
   const S=await api('/api/shrine','GET');
   if(document.getElementById('wsMap')!==ov) return;
-  if(!S||!S.ok){ ov.querySelector('.wsBoard').innerHTML='<div class="wsLocked">'+escapeHTML(langMsg(S&&S.error)||ewT('shrine.fetch_failed'))+'</div>'; return; }
+  if(!S||!S.ok){ if(keptJ) return; ov.querySelector('.wsBoard').innerHTML='<div class="wsLocked">'+escapeHTML(langMsg(S&&S.error)||ewT('shrine.fetch_failed'))+'</div>'; return; }
+  { const k=Object.assign({},S); delete k.ledger; k.trickled=0; k.flameTears=0; iwcPut('shrine',k); }
+  try{ if(keptJ&&JSON.stringify(WS.S)!==keptJ) keptJ=''; }catch(e){ keptJ=''; }   /* an action answered while the read was on its way: draw the read */
+  const same=!!(keptJ&&!(S.trickled>0)&&!(S.flameTears>0)&&JSON.stringify(Object.assign({},S,{ledger:undefined}))===keptJ);
   WS.S=S; WS.msg='';
-  wsDraw();
+  if(!same) wsDraw();
   if(S.trickled>0){ WS.msg=ewT('shrine.trickle',{n:S.trickled.toLocaleString()}); wsDraw(); }
 }
 async function openWell(){
@@ -38611,10 +38704,18 @@ async function openWell(){
   ov=document.createElement('div'); ov.id='wlMap'; ov.className='wlMap wlStd'; document.body.appendChild(ov);
   ov.innerHTML='<div class="wlTop"><button class="btn secondary sm wlBackB" aria-label="'+escapeHTML(ewT('common.back'))+'">◀</button><div class="wlTtl"><h1 class="wlH1">'+ewT('bld.starless_well')+'</h1></div></div>';
   ov.querySelector('.wlBackB').onclick=()=>ov.remove();
-  const S=await wellRefresh();
+  /* v1531 INSTANT WINDOWS: the Well showed an empty map for a whole round trip on every open. It now draws at once from its last state on this
+     device (under 1 h old, this account; its server clock moved on by the time since), reads again and redraws in place. Until that answer is
+     in, a square tap waits for it (WELL._kept) - a fight always starts from the server's own state. */
+  const kept=iwcGet('well',3600000); WELL._tapAfter=null;
+  if(kept&&kept.ok&&kept.grid&&kept.pos){ const S0=Object.assign({},kept), age=Math.max(0,Date.now()-(+kept._at||Date.now())); if(Number.isFinite(S0.serverNow)) S0.serverNow+=age;
+    WELL._kept=true; try{ wellDraw(S0); }catch(e){} }
+  let S=null; try{ S=await wellRefresh(); } finally{ WELL._kept=false; }
   if(document.getElementById('wlMap')!==ov) return;   /* v1355 (audit): closed or reopened while the state was loading - this reply is stale */
-  if(!S){ ov.insertAdjacentHTML('beforeend','<div class="wlMsg">'+ewT('isle.well_connect',{name:ewT('bld.starless_well')})+'</div>'); return; }
-  wellDraw(S); try{ setTimeout(()=>ftutCheck('well'),400); }catch(e){} }
+  if(!S){ if(WELL.state&&WELL.state._at) WELL.state=null; if(!ov.querySelector('.wlMsg')) ov.insertAdjacentHTML('beforeend','<div class="wlMsg">'+ewT('isle.well_connect',{name:ewT('bld.starless_well')})+'</div>'); return; }
+  { const k=Object.assign({},S); delete k.ledger; k._at=Date.now(); iwcPut('well',k); }
+  wellDraw(S); try{ setTimeout(()=>ftutCheck('well'),400); }catch(e){}
+  { const q=WELL._tapAfter; WELL._tapAfter=null; if(q){ const b=ov.querySelector('.wlSq[data-c="'+q[0]+'"][data-r="'+q[1]+'"]'); if(b&&!b.disabled) wellTap(q[0],q[1]); } } }
 /* THE MAP LAYOUT (Phil 25 Sep ~16:0x: "The boss should be a center tile seperate from the end ones, all 3 end tiles should connect
    to it. After the boss tile the portals appear"): start tile left-centre -> 5 columns x 3 rows -> ONE boss tile centred on the right,
    bridged to all 3 column-5 tiles. Positions are computed (percent of the 16:9 art box), so the layout is exact by construction. */
@@ -38724,7 +38825,8 @@ function wellCard(html,buttons){ const ov=document.getElementById('wlMap'); if(!
   c.innerHTML=`<div style="background:linear-gradient(180deg,#1d1830,#0e0b18);border:1px solid #7a62c4;border-radius:16px;padding:16px 18px;width:100%;max-width:320px;text-align:center;color:#ece6ff;box-shadow:0 12px 40px #000c,0 0 18px #6a4cff44">${html}<div style="display:flex;gap:8px;margin-top:14px">${buttons.map((b,k)=>`<button class="btn${b.alt?' secondary':''}" data-k="${k}" style="flex:1">${escapeHTML(b.label)}</button>`).join('')}</div></div>`;
   ov.appendChild(c); c.querySelectorAll('button[data-k]').forEach(btn=>{ btn.onclick=()=>{ c.remove(); const f=buttons[+btn.dataset.k].fn; if(f) f(); }; });
   return c; }
-function wellTap(c,r){ const S=WELL.state, s=S&&S.grid[c]&&S.grid[c][r]; if(!s) return;
+function wellTap(c,r){ if(WELL._kept){ WELL._tapAfter=[c,r]; return; }   /* v1531: drawn from the kept state - this tap runs on the server's answer */
+  const S=WELL.state, s=S&&S.grid[c]&&S.grid[c][r]; if(!s) return;
   if(s.type==='fight'||s.type==='boss'){ const ov=document.getElementById('wlMap'); if(ov) ov.remove();
     CUR={mode:'well', well:{col:c, row:r, map:S.map, type:s.type, foes:(s.foes||[]).slice()}}; teamCtx='campaign'; menuReturn='home'; show('menu'); return; }
   const I='/assets/img/well/', pic=src=>`<img src="${src}" alt="" style="width:84px;height:84px;object-fit:contain;display:block;margin:0 auto 6px;filter:drop-shadow(0 0 10px #8a6cff88)">`;
