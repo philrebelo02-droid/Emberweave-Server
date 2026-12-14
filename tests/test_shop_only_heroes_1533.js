@@ -47,8 +47,9 @@ async function editDB(fn){ await delay(300); await stop(); const db=JSON.parse(f
   for(let i=0;i<40;i++){ const r=await call('/api/stars/claim',{requestId:'st'+i}); if(!r.data.ok) break; for(const [k,n] of Object.entries((r.data.got&&r.data.got.frags)||{})) got[k]=(got[k]|0)+n; }
   const keys=Object.keys(got);
   ok(keys.length>0&&!keys.some(k=>SHOP.includes(k)||MYTH.includes(k)),'10 star chests pay hero fragments ('+keys.map(k=>k+' '+got[k]).join(', ')+') - no shop hero, no mythical');
-  const q=await call('/api/quest/claim',{id:'q_collect',requestId:'qc1'}), qf=(q.data.got&&q.data.got.frags)||{};
-  ok(q.data.ok===true&&Object.keys(qf).length>0&&Object.keys(qf).every(k=>k==='vex'),'the 5 random quest fragments go to the one ordinary hero not owned (Vex), never a shop hero ('+JSON.stringify(qf)+(q.data.error||'')+')');
+  const lq0=(await led()).frags||{}, q=await call('/api/quest/claim',{id:'q_collect',requestId:'qc1'}), lq1=(await led()).frags||{};   // got.frags is the count granted
+  const qf={}; for(const k of new Set(Object.keys(lq0).concat(Object.keys(lq1)))){ const dlt=(lq1[k]|0)-(lq0[k]|0); if(dlt) qf[k]=dlt; }
+  ok(q.data.ok===true&&q.data.got.frags===5&&Object.keys(qf).join()==='vex'&&qf.vex===5,'the 5 random quest fragments go to the one ordinary hero not owned (Vex), never a shop hero ('+JSON.stringify(qf)+(q.data.error||'')+')');
   const l1=await led();
   ok((l1.frags.grosk|0)===(f0.grosk|0)&&(l1.frags.meridian|0)===(f0.meridian|0)&&(l1.frags.zahri|0)===(f0.zahri|0)&&(l1.frags.oakmir|0)===(f0.oakmir|0),'the shop-hero fragments the player owns stay exactly as they were (Grosk '+(l1.frags.grosk|0)+', Meridian '+(l1.frags.meridian|0)+')');
   // the daily shops: the Market's hero slots and Arena / Spire rotating slots never carry a shop hero; only f1/f2 do
