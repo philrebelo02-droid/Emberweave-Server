@@ -36,10 +36,10 @@ for (const b of P.brackets) {
   const m = b.market; ok(Object.keys(m).join() === 'g1,g2,fg,fn,h1,h3', b.from + '-' + b.to + ': the Market = the 6 v3 slots');
   ok(['g1', 'g2', 'fg', 'fn'].every(s => m[s].tiers.length && m[s].tiers.every(allowed)) && m.g1.tiers.includes(top(b.from)) && m.g1.tiers.includes(top(b.to)),
     b.from + '-' + b.to + ': glyph tiers ' + m.g1.tiers.map(q => P.glyphTiers[q]).join(' / ') + ' - all allowed at this bracket');
-  ok(m.fg.price === 200 && m.fn.price === 350 && m.fg.pay === 'gems' && JSON.stringify(m.h3.byStars) === '{"3":50}' && m.h3.pay === 'gems' && Object.keys(m.h3.stars).join() === '3' && m.g1.price.gsa === 0.5 && m.h1.pay === 'gems' && JSON.stringify(m.h1.byStars) === '{"1":20,"2":30}' && m.h1.price === undefined && m.h1.each && m.h3.each,
-    b.from + '-' + b.to + ': Market prices = v3 + Phil 14 Dec (half a gold buy glyph fragments, 200 / 350 diamonds glyphs, hero fragments 20 / 30 / 50 diamonds each by stars)');
-  ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qty).join() === '2,3',
-    b.from + '-' + b.to + ': slot 5 = 1-3 fragments of a 1-2 star hero ' + JSON.stringify(m.h1.stars) + ', slot 6 = 1-2 of a 3-star ' + JSON.stringify(m.h3.qty) + ', glyph fragments 2-3');
+  ok(m.fg.price === 500 && m.fn.price === 900 && m.fg.pay === 'gems' && JSON.stringify(m.h3.byStars) === '{"3":50}' && m.h3.pay === 'gems' && Object.keys(m.h3.stars).join() === '3' && (b.from < 80 ? m.g1.price.gsa === 0.5 : JSON.stringify(m.g1.price.lin) === '[80,12600,100,16000]') && m.h1.pay === 'gems' && JSON.stringify(m.h1.byStars) === '{"1":20,"2":30}' && m.h1.price === undefined && m.h1.each && m.h3.each,
+    b.from + '-' + b.to + ': Market prices = v3 + Phil 14 Dec (half a gold buy glyph fragments - a line to 16,000 at L100 from 80 -, 500 / 900 diamonds glyphs, hero fragments 20 / 30 / 50 diamonds each by stars)');
+  ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qtyByTier).every(q => m.g1.qtyByTier[q] === GEN.marketFragQty(+q) && m.g1.qtyByTier[q] >= 2 && m.g1.qtyByTier[q] <= 30),
+    b.from + '-' + b.to + ': slot 5 = 1-3 fragments of a 1-2 star hero ' + JSON.stringify(m.h1.stars) + ', slot 6 = 1-2 of a 3-star ' + JSON.stringify(m.h3.qty) + ', glyph fragments 1/8 of the tier bill ' + JSON.stringify(m.g1.qtyByTier));
   for (const shop of ['arena', 'spire', 'shady']) {
     const list = b[shop];
     if (b.to < D.OPEN_LEVEL[shop]) { ok(!list, b.from + '-' + b.to + ': no ' + shop + ' list (it opens at ' + D.OPEN_LEVEL[shop] + ')'); continue; }
@@ -71,5 +71,22 @@ ok(!b5.arena && b75.arena && !b5.shady.some(x => x.id === 'shields3') && b75.sha
   ok((star[5][1] | 0) > (star[5][2] | 0) && !star[75][1], '300 rolls: slot 5 stars at L5 ' + JSON.stringify(star[5]) + ', at L75 ' + JSON.stringify(star[75]));
   ok([...q[5]].join() === String(top(5)) && [...q[75]].join() === String(top(75)), 'the glyph slots roll your own tier: L5 ' + P.glyphTiers[top(5)] + ', L75 ' + P.glyphTiers[top(75)]);
   ok(!bad.length, '600 Markets with Grosk and a mythical owned: neither ever rolls (' + bad.join(',') + ')'); }
+
+console.log('== 5. Phil 14 Dec 12:3x: resources and glyph fragments are not too generous ==');
+{ const ACAD = require(path.join(ROOT, 'server', 'academy-economy.js'));
+  const resBuy = L => Math.max(100, Math.round(ACAD.levelCost(Math.max(1, Math.min(120, L))) * 0.01) * 10);   // = server.js resShopAmount
+  let worst = 0, at = '';
+  for (const b of P.brackets) for (const shop of ['arena', 'spire', 'shady']) for (const it of (b[shop] || [])) { if (it.kind !== 'res') continue;
+    for (const L of [b.from, b.to]) { const got = D.amt(it.each, { L, gsa: 0, res: resBuy(L), stamMax: 0 }), lvl = ACAD.levelCost(L), f = got / lvl;
+      if (f > worst) { worst = f; at = shop + ' ' + it.id + ' L' + L + ': ' + got + ' of each vs an Academy level ' + lvl; }
+      assert(f <= 0.5 + 1e-9, shop + ' ' + it.id + ' L' + L + ' gives ' + got + ' of each = ' + (f * 100).toFixed(0) + '% of an Academy level (' + lvl + ')'); }
+    assert(it.day === 1, shop + ' ' + it.id + ' is 1 a day'); }
+  ok(worst > 0 && worst <= 0.5, 'no shop item gives more than half an Academy level of resources in one buy (most: ' + (worst * 100).toFixed(0) + '%, ' + at + '); each 1 a day');
+  let cheap = Infinity, where = '';
+  for (const b of P.brackets) for (const shop of ['arena', 'spire']) { const g = (b[shop] || []).find(x => x.id === 'glyphfrag'); if (!g) continue;
+    for (const q of g.tiers) { const buys = Math.ceil(GEN.GLYPH_BILL[q] / g.qtyByTier[q]), price = (g.priceByTier && g.priceByTier[q]) || g.price, cost = buys * price;
+      if (cost < cheap) { cheap = cost; where = shop + ' ' + b.from + '-' + b.to + ' ' + P.glyphTiers[q] + ': ' + buys + ' x ' + price; }
+      assert(cost >= 4000 && g.qtyByTier[q] === Math.max(1, Math.round(GEN.GLYPH_BILL[q] / 8)) && price >= 700, shop + ' ' + b.from + ' ' + P.glyphTiers[q] + ' slot = ' + cost + ' coins'); } }
+  ok(cheap >= 4000, 'one full glyph slot in Arena / Spire coins costs at least 4 days of the 1,000 cap (cheapest ' + cheap + ': ' + where + '); offers are 1/8 of a slot, 700+ coins'); }
 
 console.log('test_shop_pools_1533.js: ' + pass + ' checks passed');

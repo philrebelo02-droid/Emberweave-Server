@@ -20,6 +20,7 @@ function bracketOf(L) { const b = pools().brackets; for (let i = b.length - 1; i
 const SHOPS = Object.freeze(['market', 'arena', 'spire', 'shady']);
 const OPEN_LEVEL = Object.freeze({ market: 1, arena: 10, spire: 40, shady: 1 });   // Arena building 10, Swarm Spire card 40 (= client)
 const WORLD_LEVEL = 20, ACADEMY_LEVEL = 20;   // shields / teleports need the World Map, resources and scrolls the Academy (both 20)
+const MARKET_REROLL_MUL = Object.freeze([0.3, 0.6, 0.9, 1.2, 1.5]);
 const REROLL_MAX = 5;                         // v2 #1: max 5 paid re-rolls a shop a day, in the shop's own currency, never diamonds
 const FIXED_HEROES = Object.freeze({ arena: Object.freeze(['grosk', 'zahri']), spire: Object.freeze(['meridian', 'oakmir']) });
 const FIXED_QTY = 5, FIXED_PRICE = 500, FIXED_DAY = 10;   // Phil: "10x 5 fragments per days allowed per hero" (Arena was 12)
@@ -34,21 +35,21 @@ const FULL_GLYPH_GEMS = 250;                  // one empty slot's whole fragment
 const WILD_FRAG3 = Object.freeze({ qty: 10, gems: 150 });   // (v2 wildcard - the v3 Market has none; kept for the record)
 /* v3 MARKET (Phil 14 Dec 09:50 + 10:00, SHOP PITCH v3): exactly 6 one-time slots -
    g1, g2: 2-3 glyph fragments of your tier (different families, for heroes you own)      0.5 x one Market gold buy (1,800 / 8,500 at L30 / L70)
-   fg:     1 completed glyph of your tier (one empty slot's whole fragment bill)          200 diamonds
-   fn:     1 completed glyph of your next tier (Orange stays Orange)                       350 diamonds
+   fg:     1 completed glyph of your tier (one empty slot's whole fragment bill)          500 diamonds (was 200)
+   fn:     1 completed glyph of your next tier (Orange stays Orange)                       900 diamonds (was 350)
    h1:     1-3 fragments of a 1-2 star hero                                                20 / 30 diamonds per fragment by the hero's stars
    h3:     1-2 fragments of a 3 star hero (never mythical, never the 4 shop heroes)        50 diamonds per fragment
    v1533 (Phil 14 Dec 12:0x): every Market hero fragment is diamonds, per fragment by the hero's stars - 1-star 20, 2-star 30, 3-star 50 -
    the same at every level (flat). The re-roll stays gold. */
 const MARKET_IDS = Object.freeze(['g1', 'g2', 'fg', 'fn', 'h1', 'h3']);
-const MARKET_GOLD_MUL = 0.5, MARKET_FULL_GEMS = Object.freeze({ fg: 200, fn: 350 }), MARKET_HERO_GEMS = Object.freeze({ 1: 20, 2: 30, 3: 50 }), MARKET_HERO3_GEMS = MARKET_HERO_GEMS[3];
+const MARKET_GOLD_MUL = 0.5, MARKET_FULL_GEMS = Object.freeze({ fg: 500, fn: 900 })   /* v1533 balance (Ember SHOP PITCH MATH 8c C6/C7): 200 / 350 undercut the Diamond Pool's 20%-for-300 wish ~7.5x */, MARKET_HERO_GEMS = Object.freeze({ 1: 20, 2: 30, 3: 50 }), MARKET_HERO3_GEMS = MARKET_HERO_GEMS[3];
 /* rotating items of the Arena and Spire shops (v2 #3: one price list - both coins earn about the same a day). L-scaled amounts:
    goldShopAmount (gsa) and resShopAmount (res). day = buys a day of that item. */
 const COIN_POOL = Object.freeze([
   Object.freeze({ id: 'goldpouch', price: 150, day: 2, kind: 'gold' }),               // 3 x gsa: 10,600 / 51,000 at L30 / L70
   Object.freeze({ id: 'diamonds', price: 300, day: 1, kind: 'gems', arenaOnly: true }),  // 40 diamonds, Arena only (was 20 a day)
-  Object.freeze({ id: 'glyphfrag', price: 250, day: 1, kind: 'glyph' }),              // a quarter slot at your top tier
-  Object.freeze({ id: 'rescrate', price: 150, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 3 x res each: 2,200 / 16,300
+  Object.freeze({ id: 'glyphfrag', price: 700, day: 1, kind: 'glyph' }),              // 1/8 of a slot's bill at your top tier, 700 coins (v1533 balance C4 + Phil 14 Dec 12:3x; was a quarter slot for 250)
+  Object.freeze({ id: 'rescrate', price: 150, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 1 x res each, 1 a day (Phil 14 Dec 12:3x; was 3 x res)
   Object.freeze({ id: 'xppot', price: 150, day: 1, kind: 'xp' }),                     // L / 2 potions
   Object.freeze({ id: 'shield', price: 400, day: 1, kind: 'shield', minL: WORLD_LEVEL }),
 ]);
@@ -58,7 +59,7 @@ const SHADY_POOL = Object.freeze([
   Object.freeze({ id: 'teleport5', price: 500, day: 1, kind: 'tele', minL: WORLD_LEVEL }),
   Object.freeze({ id: 'arenacoins', price: 600, day: 1, kind: 'arenacoins', minL: OPEN_LEVEL.arena }),
   Object.freeze({ id: 'spirecoins', price: 600, day: 1, kind: 'spirecoins', minL: OPEN_LEVEL.spire }),
-  Object.freeze({ id: 'reschest', price: 250, day: 3, kind: 'res', minL: ACADEMY_LEVEL }),   // 12 x res each = a War Chest's value
+  Object.freeze({ id: 'reschest', price: 250, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 4 x res each, 1 a day (Phil 14 Dec 12:3x; was 12 x res, 3 a day)
   Object.freeze({ id: 'acadscrolls', price: 120, day: 1, kind: 'acadscrolls', minL: ACADEMY_LEVEL }),
   Object.freeze({ id: 'xpcrate', price: 200, day: 1, kind: 'xp' }),                   // L x 2 potions
   Object.freeze({ id: 'feast', price: 250, day: 1, kind: 'stamina' }),                // 2 full stamina bars
@@ -110,7 +111,7 @@ function xpTier(L) { return L >= 60 ? 'major' : L >= 30 ? 'greater' : 'minor'; }
 function round10(x) { return Math.max(10, Math.round(x / 10) * 10); }
 function nice(x) { return x >= 1000 ? Math.round(x / 100) * 100 : round10(x); }   // 1,767 -> 1,800; 8,500 -> 8,500; 640 -> 640
 function rerollCost(shop, used, gsa) {
-  if (shop === 'market') return (used + 1) * gsa;          // 1x .. 5x one gold buy
+  if (shop === 'market') return nice(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * gsa);   // 0.3x .. 1.5x one gold buy (v1533 balance C13; was 1x .. 5x)
   if (shop === 'arena' || shop === 'spire') return 50 * (used + 1);   // 50 .. 250 coins
   return null; }                                            // the Shady Market has no re-roll
 function payOf(shop) { return shop === 'market' ? null : shop === 'shady' ? 'gems' : 'coins'; }
@@ -127,7 +128,8 @@ function pickW(r, w) {
 /* a pool amount / price spec at the player's level: a number, or {gsa, res, L, stamMax} parts summed, then floor / min / nice */
 function amt(spec, cx) { if (typeof spec === 'number') return spec; if (!spec || typeof spec !== 'object') return 0;
   let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax;
-  if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.nice) v = nice(v);
+  if (Array.isArray(spec.lin)) { const [L0, v0, L1, v1] = spec.lin; v += v0 + (Math.max(L0, Math.min(L1, cx.L)) - L0) * (v1 - v0) / (L1 - L0); }   // a straight line from (L0, v0) to (L1, v1)
+  if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.max != null) v = Math.min(+spec.max, v); if (spec.nice) v = nice(v);
   return Math.round(v); }
 /* your glyph tier, from the bracket's list: the highest listed tier your level allows */
 function tierIn(tiers, cx) { let q = tiers[0] | 0; for (const t of tiers) if ((cx.minLevels[t] | 0) <= cx.L && t > q) q = t; return q; }
@@ -151,7 +153,7 @@ function marketItem(id, cx, r, kept) {
   const def = bracketOf(cx.L).market[id]; if (!def) return null;
   const maxQ = cx.minLevels.length - 1, top = tierIn(def.tiers || [glyphTopTier(cx.L, cx.minLevels)], cx);
   if (def.kind === 'glyph') { const g = glyphItem(cx, r, top, kept.keys); if (!g) return null;
-    return Object.assign({ s: id, pay: def.pay, price: amt(def.price, cx) }, g, { qty: +pickW(r, def.qty) || 1 }); }
+    return Object.assign({ s: id, pay: def.pay, price: amt(def.price, cx) }, g, { qty: def.qtyByTier ? (def.qtyByTier[top] | 0) || 2 : +pickW(r, def.qty) || 1 }); }   // qtyByTier: 1/8 of the tier's one-slot bill (v1533 balance C5)
   if (def.kind === 'fullglyph') { const qi = def.tier === 'next' ? Math.min(maxQ, top + 1) : top, fg = cx.fullGlyph(qi, r);
     if (!fg) return null;   // no hero of yours has an empty slot at that tier today - the slot stays empty (st.x)
     return { s: id, k: 'fullglyph', hero: fg.hero, slot: fg.slot, name: fg.name, fam: fg.fam, art: fg.art, q: cx.tierName(qi), qi, list: fg.list,
@@ -165,7 +167,7 @@ function marketItem(id, cx, r, kept) {
 function coinItem(shop, def, cx, r, keptKeys) {
   const o = { id: def.id, k: def.kind, pay: shop === 'shady' ? 'gems' : 'coins', price: amt(def.price, cx), day: def.day };
   if (def.kind === 'glyph') { const qi = tierIn(def.tiers, cx), g = glyphItem(cx, r, qi, keptKeys); if (!g) return null;
-    Object.assign(o, g); o.qty = (def.qtyByTier && def.qtyByTier[qi]) | 0 || 1; return o; }
+    Object.assign(o, g); o.qty = (def.qtyByTier && def.qtyByTier[qi]) | 0 || 1; if (def.priceByTier && def.priceByTier[qi] > 0) o.price = def.priceByTier[qi] | 0; return o; }
   if (def.amount != null) o.amount = amt(def.amount, cx);
   if (def.each != null) o.each = amt(def.each, cx);
   if (def.qty != null) o.qty = amt(def.qty, cx);
@@ -208,7 +210,7 @@ function slotLimit(shop, it) { return shop === 'market' ? 1 : (it.day | 0); }
 function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '', it.qty | 0, it.amount | 0, it.each | 0, it.pay, it.price | 0].join(':'); }
 
 module.exports = {
-  SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
+  SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, MARKET_REROLL_MUL, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
   pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,

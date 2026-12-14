@@ -27,20 +27,33 @@ const MYTHIC = JSON.parse(grab(/const POOL_MYTHIC=(\[[^\]]*\])/).replace(/'/g, '
 function goldShopAmount(level) { const lv = Math.max(1, Math.min(99, (level | 0) - 1)); return SKILL_UP_BASE.reduce((s, b) => s + Math.round(b * Math.pow(SKILL_R, lv - 1)), 0); }
 function resShopAmount(level) { return Math.max(100, Math.round(ACAD.levelCost(Math.max(1, Math.min(120, level | 0))) * 0.01) * 10); }
 const topTier = L => D.glyphTopTier(L, GLYPH_MIN_LEVEL);
+/* v1533 balance (Ember SHOP PITCH MATH 8c C5): the Market's glyph-fragment count = 1/8 of the MEDIAN one-slot fragment bill of the tier,
+   min 2, cap 30 - the bill counted like server.js g2BuildCost (the recipe's fragments + every Sub-Glyph built inline from its fragments:
+   plain 3 / Superior 4 / Rare 5 / Mythic 6, Worldfire +2), over every glyph of that tier in server/glyph-source.json */
+const GLYPH_BILL = (() => { const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', 'glyph-source.json'), 'utf8')), by = {}, FR = /^(\d+)\s*[×x]\s*(.+?)\s+Fragments$/;
+  for (const d of raw) { let n = 0; for (const part of d.recipeText.split(' + ').map(s => s.trim())) { const fm = FR.exec(part); if (fm) { n += +fm[1]; continue; }
+    const sm = /^(?:(Rare|Superior|Mythic)\s+)?(.+?)\s+(\w+)\s+Sub-Glyph$/.exec(part); if (sm) n += { '': 3, Superior: 4, Rare: 5, Mythic: 6 }[sm[1] || ''] + (sm[2] === 'Worldfire' ? 2 : 0); }
+    (by[d.quality] = by[d.quality] || []).push(n); }
+  return GLYPH_LADDER.map(q => { const a = (by[q] || [0]).slice().sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }); })();
+const marketFragQty = qi => Math.max(2, Math.min(30, Math.round(GLYPH_BILL[qi] / 8)));
+/* v1533 balance (C8): from L80 the Market's gold slot follows a straight line from its L80 price to 16,000 at L100 (the gold-buy curve
+   outruns campaign gold there; half a gold buy at L100 was 28,000) */
+const GOLD_FLAT_FROM = 80, GOLD_AT_100 = 16000;   // from L80: half a gold buy at 80 (12,600) on a straight line to 16,000 at 100 - no dip at 79 -> 80
 
 const BRACKETS = [1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(from => ({ from, to: from === 1 ? 9 : from === 100 ? 100 : from + 9 }));
 const W = (...pairs) => { const o = {}; for (let i = 0; i < pairs.length; i += 2) if (pairs[i + 1] > 0) o[pairs[i]] = pairs[i + 1]; return o; };
 
 function market(b, i) {
   const tiers = []; for (let q = topTier(b.from); q <= topTier(b.to); q++) tiers.push(q);
-  const half = { gsa: D.MARKET_GOLD_MUL, nice: true };
+  const half = b.from >= GOLD_FLAT_FROM ? { lin: [GOLD_FLAT_FROM, D.nice(D.MARKET_GOLD_MUL * goldShopAmount(GOLD_FLAT_FROM)), 100, GOLD_AT_100], nice: true } : { gsa: D.MARKET_GOLD_MUL, nice: true };
+  const fragQty = {}; for (const q of tiers) fragQty[q] = marketFragQty(q);
   // slot 5: 1-3 fragments of a 1-2 star hero - 1-star leads early, 2-star later, 1-star drops out from 70 (it no longer matters there)
   const h1Stars = i <= 1 ? W(1, 3, 2, 1) : i <= 3 ? W(1, 1, 2, 1) : i <= 6 ? W(1, 1, 2, 3) : W(2, 1);
   // slot 6: 1-2 fragments of a 3-star hero - two fragments get likelier as the level climbs
   const h3Qty = i <= 2 ? W(1, 3, 2, 1) : i <= 5 ? W(1, 1, 2, 1) : W(1, 1, 2, 3);
   return {
-    g1: { kind: 'glyph', tiers, qty: W(2, 1, 3, 1), pay: 'gold', price: half },
-    g2: { kind: 'glyph', tiers, qty: W(2, 1, 3, 1), pay: 'gold', price: half },
+    g1: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: half },
+    g2: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: half },
     fg: { kind: 'fullglyph', tier: 'top', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fg },
     fn: { kind: 'fullglyph', tier: 'next', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fn },
     h1: { kind: 'hero', stars: h1Stars, qty: W(1, 1, 2, 1, 3, 1), pay: 'gems', byStars: { 1: D.MARKET_HERO_GEMS[1], 2: D.MARKET_HERO_GEMS[2] }, each: true },   // Phil 14 Dec: diamonds by stars, flat
@@ -50,14 +63,19 @@ function market(b, i) {
 /* the amount each catalogue item pays (the agreed v2 numbers) and its weight by bracket index i */
 function coinEntry(shop, def, b, i) {
   const o = { id: def.id, kind: def.kind, price: def.price, day: def.day };
+  if (def.kind === 'res') o.day = 1;   // Phil 14 Dec 12:3x: one resource chest / crate a day
   const shady = shop === 'shady';
   switch (def.kind) {
     case 'gold': o.amount = { gsa: 3 }; break;
     case 'gems': o.amount = 40; break;
     case 'glyph': { o.tiers = []; for (let q = topTier(b.from); q <= topTier(b.to); q++) o.tiers.push(q);
-      o.qtyByTier = {}; for (const q of o.tiers) o.qtyByTier[q] = D.GLYPH_FRAG_QTY[q] | 0 || 1; break; }
-    case 'res': o.each = { res: shady ? 12 : 3 }; break;
-    case 'xp': o.tier = D.xpTier(b.from); o.qty = shady ? { L: 2 } : { L: 0.5, floor: true, min: 1 }; break;
+      o.qtyByTier = {}; for (const q of o.tiers) o.qtyByTier[q] = Math.max(1, Math.round(GLYPH_BILL[q] / 8));
+      /* Phil 14 Dec 12:3x: a whole glyph slot never costs under 4 days of the 1,000-a-day coin cap. A low tier's slot needs only 2-5 fragments
+         (1 an offer), so there the offer costs 4,000 / the buys a slot takes (Grey 2,000 ... Purple 800); 700 from Purple +1 up */
+      if (!shady) { o.priceByTier = {}; for (const q of o.tiers) o.priceByTier[q] = Math.max(def.price, Math.ceil(4000 / Math.ceil(GLYPH_BILL[q] / o.qtyByTier[q]) / 10) * 10); }
+      break; }   // Phil 14 Dec 12:3x: 1/8 of a slot's bill (min 1), was 1/4
+    case 'res': o.each = { res: shady ? 4 : 1 }; break;   // Phil 14 Dec 12:3x: Shady chest 4 resource buys (~40% of an Academy level), Arena / Spire crate 1 (were 12 / 3)
+    case 'xp': o.tier = D.xpTier(b.from); o.qty = shady ? { L: 2, max: 60 } : { L: 0.5, floor: true, min: 1 }; break;   // Shady crate capped at 60 (v1533 balance C9)
     case 'shield': o.qty = shady ? 3 : 1; break;
     case 'tele': o.qty = 5; break;
     case 'arenacoins': case 'spirecoins': o.amount = 3000; break;
@@ -85,14 +103,14 @@ function build() {
     brackets: [] };
   BRACKETS.forEach((b, i) => {
     const e = { from: b.from, to: b.to,
-      example: { L: b.from, goldBuy: goldShopAmount(b.from), resBuy: resShopAmount(b.from), glyphTier: GLYPH_LADDER[topTier(b.from)], topGlyphTierAtEnd: GLYPH_LADDER[topTier(b.to)] },
+      example: { L: b.from, goldBuy: goldShopAmount(b.from), resBuy: resShopAmount(b.from), glyphTier: GLYPH_LADDER[topTier(b.from)], topGlyphTierAtEnd: GLYPH_LADDER[topTier(b.to)], glyphSlotBill: GLYPH_BILL[topTier(b.from)] },
       market: market(b, i) };
     for (const s of ['arena', 'spire', 'shady']) { const r = rotating(s, b, i); if (r) e[s] = r; }
     out.brackets.push(e); });
   return out; }
 
 function text() { return JSON.stringify(build(), null, 1) + '\n'; }
-module.exports = { build, text, OUT };
+module.exports = { build, text, OUT, GLYPH_BILL, marketFragQty };
 if (require.main === module) {
   const t = text();
   if (process.argv.includes('--check')) { const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : '';
