@@ -30,8 +30,8 @@ for(const L of [1,30,70,100]){ const a=D.rollSlots('market',cx(L),D.marketSlotId
   const by=Object.fromEntries(a.map(x=>[x.s,x])), half=D.nice(0.5*1000*L), top=a.find(x=>x.s==='fg').qi;
   ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty>=2&&by[s].qty<=3&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': slots 1-2 = 2-3 fragments of your tier ('+top+'), two different families, '+half+' gold each');
   ok(by.fg.k==='fullglyph'&&by.fg.pay==='gems'&&by.fg.price===200&&by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===350,'L'+L+': completed glyph of your tier 200 diamonds, of the next tier ('+by.fn.qi+') 350 diamonds');
-  ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gold'&&by.h1.price===by.h1.qty*half,'L'+L+': slot 5 = '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero, '+half+' gold each');
-  ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===30*by.h3.qty,'L'+L+': slot 6 = '+by.h3.qty+' fragments of a 3-star hero, 30 diamonds each');
+  ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gems'&&by.h1.price===by.h1.qty*({1:20,2:30})[by.h1.stars],'L'+L+': slot 5 = '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero, '+({1:20,2:30})[by.h1.stars]+' diamonds each');
+  ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===50*by.h3.qty,'L'+L+': slot 6 = '+by.h3.qty+' fragments of a 3-star hero, 50 diamonds each');
   const heroIds=a.filter(x=>x.k==='hero'&&x.s[0]==='h').map(x=>x.hero); ok(new Set(heroIds).size===heroIds.length,'L'+L+': no hero twice on one Market'); }
 ok(JSON.stringify(D.rollSlots('market',cx(30),D.marketSlotIds(30),[],seed('p1d1')))!==JSON.stringify(D.rollSlots('market',cx(30),D.marketSlotIds(30),[],seed('p2d1'))),'another seed (player / day) rolls another Market');
 ok(D.nice(0.5*3533)===1800&&D.nice(0.5*17000)===8500,'v3 prices: half a gold buy = 1,800 at L30 / 8,500 at L70 (the pitch table)');

@@ -91,8 +91,8 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
     ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty>=2&&by[s].qty<=3&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': 2-3 '+by.g1.q+' glyph fragments x2 families ('+by.g1.key+' / '+by.g2.key+'), '+half+' gold each');
     ok(by.fg.k==='fullglyph'&&by.fg.qi===top&&by.fg.pay==='gems'&&by.fg.price===200&&by.fg.qty>0,'L'+L+': a completed '+by.fg.q+' glyph (your tier) for 200 diamonds');
     ok(by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===350&&by.fn.qty>0,'L'+L+': a completed '+by.fn.q+' glyph (next tier) for 350 diamonds');
-    ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gold'&&by.h1.price===by.h1.qty*half,'L'+L+': '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero for '+by.h1.price+' gold');
-    ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===30*by.h3.qty,'L'+L+': '+by.h3.qty+' fragments of a 3-star hero for '+by.h3.price+' diamonds');
+    ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gems'&&by.h1.price===by.h1.qty*({1:20,2:30})[by.h1.stars],'L'+L+': '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero for '+by.h1.price+' diamonds (20 / 30 each by stars, Phil 14 Dec)');
+    ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===50*by.h3.qty,'L'+L+': '+by.h3.qty+' fragments of a 3-star hero for '+by.h3.price+' diamonds (50 each)');
     if(L>=10){ const ar=await shop('C','arena'), rot=ar.slots.filter(s=>!s.fixed).length, wantR=DS.rotatingCount(L);
       ok(rot===wantR&&ar.slots.filter(s=>s.fixed).map(s=>s.hero).join()==='grosk,zahri','L'+L+': Arena = Grosk + Zahri + '+wantR+' rotating ('+ar.slots.map(s=>s.id||s.hero).join(',')+')');
       for(const s of ar.slots.filter(s=>!s.fixed)){ if(s.k==='gold') ok(s.amount===3*gsa,'L'+L+' Arena gold pouch = 3 gold buys ('+s.amount+')'); if(s.k==='gems') ok(s.amount===40&&s.price===300&&s.limit===1,'L'+L+' Arena diamonds 40 for 300, 1 a day'); } }

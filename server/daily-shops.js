@@ -36,10 +36,12 @@ const WILD_FRAG3 = Object.freeze({ qty: 10, gems: 150 });   // (v2 wildcard - th
    g1, g2: 2-3 glyph fragments of your tier (different families, for heroes you own)      0.5 x one Market gold buy (1,800 / 8,500 at L30 / L70)
    fg:     1 completed glyph of your tier (one empty slot's whole fragment bill)          200 diamonds
    fn:     1 completed glyph of your next tier (Orange stays Orange)                       350 diamonds
-   h1:     1-3 fragments of a 1-2 star hero                                                0.5 x one gold buy per fragment
-   h3:     1-2 fragments of a 3 star hero (never mythical, never the 4 shop heroes)        30 diamonds per fragment */
+   h1:     1-3 fragments of a 1-2 star hero                                                20 / 30 diamonds per fragment by the hero's stars
+   h3:     1-2 fragments of a 3 star hero (never mythical, never the 4 shop heroes)        50 diamonds per fragment
+   v1533 (Phil 14 Dec 12:0x): every Market hero fragment is diamonds, per fragment by the hero's stars - 1-star 20, 2-star 30, 3-star 50 -
+   the same at every level (flat). The re-roll stays gold. */
 const MARKET_IDS = Object.freeze(['g1', 'g2', 'fg', 'fn', 'h1', 'h3']);
-const MARKET_GOLD_MUL = 0.5, MARKET_FULL_GEMS = Object.freeze({ fg: 200, fn: 350 }), MARKET_HERO3_GEMS = 30;
+const MARKET_GOLD_MUL = 0.5, MARKET_FULL_GEMS = Object.freeze({ fg: 200, fn: 350 }), MARKET_HERO_GEMS = Object.freeze({ 1: 20, 2: 30, 3: 50 }), MARKET_HERO3_GEMS = MARKET_HERO_GEMS[3];
 /* rotating items of the Arena and Spire shops (v2 #3: one price list - both coins earn about the same a day). L-scaled amounts:
    goldShopAmount (gsa) and resShopAmount (res). day = buys a day of that item. */
 const COIN_POOL = Object.freeze([
@@ -158,7 +160,7 @@ function marketItem(id, cx, r, kept) {
     const first = +pickW(r, def.stars), order = [first].concat(Object.keys(def.stars).map(Number).filter(s => s !== first && def.stars[s] > 0));
     let h = null; for (const st of order) { h = heroPick(cx, r, kept.heroes, st); if (h) break; }   // no hero of that star left: the bracket's other stars
     if (!h) return null; const qty = +pickW(r, def.qty) || 1;
-    return { s: id, k: 'hero', hero: h.k, stars: h.stars, qty, pay: def.pay, price: def.each ? qty * amt(def.price, cx) : amt(def.price, cx) }; }
+    return { s: id, k: 'hero', hero: h.k, stars: h.stars, qty, pay: def.pay, price: def.byStars ? qty * (def.byStars[h.stars] | 0) : def.each ? qty * amt(def.price, cx) : amt(def.price, cx) }; }   // byStars: diamonds per fragment by the hero's stars (v1533)
   return null; }
 function coinItem(shop, def, cx, r, keptKeys) {
   const o = { id: def.id, k: def.kind, pay: shop === 'shady' ? 'gems' : 'coins', price: amt(def.price, cx), day: def.day };
@@ -207,7 +209,7 @@ function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '',
 
 module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
-  GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
+  GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
   pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };

@@ -43,8 +43,8 @@ function market(b, i) {
     g2: { kind: 'glyph', tiers, qty: W(2, 1, 3, 1), pay: 'gold', price: half },
     fg: { kind: 'fullglyph', tier: 'top', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fg },
     fn: { kind: 'fullglyph', tier: 'next', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fn },
-    h1: { kind: 'hero', stars: h1Stars, qty: W(1, 1, 2, 1, 3, 1), pay: 'gold', price: half, each: true },
-    h3: { kind: 'hero', stars: W(3, 1), qty: h3Qty, pay: 'gems', price: D.MARKET_HERO3_GEMS, each: true },
+    h1: { kind: 'hero', stars: h1Stars, qty: W(1, 1, 2, 1, 3, 1), pay: 'gems', byStars: { 1: D.MARKET_HERO_GEMS[1], 2: D.MARKET_HERO_GEMS[2] }, each: true },   // Phil 14 Dec: diamonds by stars, flat
+    h3: { kind: 'hero', stars: W(3, 1), qty: h3Qty, pay: 'gems', byStars: { 3: D.MARKET_HERO_GEMS[3] }, each: true },
   }; }
 
 /* the amount each catalogue item pays (the agreed v2 numbers) and its weight by bracket index i */

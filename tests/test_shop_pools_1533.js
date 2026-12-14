@@ -36,8 +36,8 @@ for (const b of P.brackets) {
   const m = b.market; ok(Object.keys(m).join() === 'g1,g2,fg,fn,h1,h3', b.from + '-' + b.to + ': the Market = the 6 v3 slots');
   ok(['g1', 'g2', 'fg', 'fn'].every(s => m[s].tiers.length && m[s].tiers.every(allowed)) && m.g1.tiers.includes(top(b.from)) && m.g1.tiers.includes(top(b.to)),
     b.from + '-' + b.to + ': glyph tiers ' + m.g1.tiers.map(q => P.glyphTiers[q]).join(' / ') + ' - all allowed at this bracket');
-  ok(m.fg.price === 200 && m.fn.price === 350 && m.fg.pay === 'gems' && m.h3.price === 30 && m.h3.pay === 'gems' && Object.keys(m.h3.stars).join() === '3' && m.g1.price.gsa === 0.5 && m.h1.price.gsa === 0.5 && m.h1.each && m.h3.each,
-    b.from + '-' + b.to + ': Market prices = v3 (half a gold buy, 200 / 350 diamonds glyphs, 30 diamonds a 3-star fragment)');
+  ok(m.fg.price === 200 && m.fn.price === 350 && m.fg.pay === 'gems' && JSON.stringify(m.h3.byStars) === '{"3":50}' && m.h3.pay === 'gems' && Object.keys(m.h3.stars).join() === '3' && m.g1.price.gsa === 0.5 && m.h1.pay === 'gems' && JSON.stringify(m.h1.byStars) === '{"1":20,"2":30}' && m.h1.price === undefined && m.h1.each && m.h3.each,
+    b.from + '-' + b.to + ': Market prices = v3 + Phil 14 Dec (half a gold buy glyph fragments, 200 / 350 diamonds glyphs, hero fragments 20 / 30 / 50 diamonds each by stars)');
   ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qty).join() === '2,3',
     b.from + '-' + b.to + ': slot 5 = 1-3 fragments of a 1-2 star hero ' + JSON.stringify(m.h1.stars) + ', slot 6 = 1-2 of a 3-star ' + JSON.stringify(m.h3.qty) + ', glyph fragments 2-3');
   for (const shop of ['arena', 'spire', 'shady']) {
