@@ -43,7 +43,7 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   ok(as2.data.ok===true,'CONTROL: at level 13 the arena shop sells ('+(as2.data.error||'ok')+')');
   // #7 static
   /* v1533: the hourly Market shield is gone - a Peace Shield is a daily-shop slot, sold once a day (the old route refuses) */
-  ok(/what==='shield_market'/.test(src)===false||/'shield_market'[^\n]*shop_changed|SHOP_GONE[^\n]*shield_market/.test(src),'#7 the hourly market shield route no longer sells');
+  ok(/what==='shield_market'[^\n]*return \{ok:false,error:SHOP_CHANGED\}/.test(src),'#7 the hourly market shield route no longer sells');
   ok((src.match(/<13\) return send\(res,400,\{error:'The Guild Hall opens at level 13\.'\}\);/g)||[]).length===5,'#1 all five guild entry routes carry the level-13 gate');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }
   console.log('test_gates_1087.js: '+pass+' checks passed, '+missed.length+' failed (server '+srvFile+')');
