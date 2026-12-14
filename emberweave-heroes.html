@@ -22410,7 +22410,7 @@ async function vaultStatus(){ await vaultResendPending(); const r=await api('/ap
   /* Phil 3 Oct (question 9, "make the game consistent no bugs man, plug that"): the server's locked answer (under level 10) is kept, so the
      v364 'Vault is sealed' screen shows - it used to be flattened to 'disabled' and opened the legacy Challenge Dungeon instead. */
   VAULT.st=(r&&typeof r==='object'&&typeof r.enabled==='boolean')?((r.enabled||r.locked)?r:{enabled:false}):{enabled:false,unreachable:true};
-  if(VAULT.st.enabled){ const k=Object.assign({},VAULT.st); delete k.ledger; iwcPut('vault',k); }   /* v1531: kept for the next first open (display only) */
+  if(VAULT.st.enabled&&typeof iwcPut==='function'){ const k=Object.assign({},VAULT.st); delete k.ledger; iwcPut('vault',k); }   /* v1531: kept for the next first open (display only) */
   return VAULT.st; }
 /* Phil 10 Nov: "Make the gatekeeper a button and move next to the others" / "Remove redundant buttons or make a Info button that has a pop out with information" */
 function vaultBossName(rule){ return langDesc((rule&&rule.name)||String(rule.id||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())); }   /* v1458: a boss rule is its boss's enrage - its own name */
