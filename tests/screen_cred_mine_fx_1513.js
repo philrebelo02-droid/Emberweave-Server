@@ -14,7 +14,7 @@ const LOC=require('../server/world-location.js'), GB=require('../server/guild-bu
 const TEST='screen_cred_mine_fx_1513.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
 const GID='g-screens-1513cm';
-const haulBase=level=>{ const L=Math.max(1,Math.min(10,level|0)); return Math.round((40+L*55)*(1+(L-1)*0.18)); };   // server.js mineHaulBase
+const haulBase=level=>require('../server/mine-haul.js').haul(level);   // server.js mineHaulBase (v1535: the haul table)
 
 function hub(){ return require('./helpers/world-hub.js').pickHub({from:1/3,step:53,box:[-12,12,-12,12],clear:[[0,0],[0,-5],[2,-9]]}); }   // v1526: the shared picker - open land as before + the squares placed on free of the 8 h World Map mines (now and next)
 

@@ -149,7 +149,7 @@ test('witch: the Witches Hut heal cost, heal and heal-all are priced on the tale
 
 test('mine: the world mine march gate reads the talent-less squad',async()=>{
   /* v1399 (Phil 17 Nov 02:2x: rescale fixed power gates and recommended power "by the average factor" so they feel the same as today): the HP rule raises a typical card x1.096, so the gate is x1.096 too (server.js mineNeedPower, the page's POWER_SCALE=1.4276*1.096) */
-  const need=L=>Math.round(300*Math.pow(1.75,L-1)*(1.4276*1.096)), now=Date.now(), field=NEW_ON.WORLD_MINES.field(NEW_ON.WORLD_MINES.epochAt(now));
+  const need=L=>require('../server/mine-haul.js').needPower(L), now=Date.now(), field=NEW_ON.WORLD_MINES.field(NEW_ON.WORLD_MINES.epochAt(now));
   /* the smallest squad (first n of FIVE) with a mine level whose need lies between its two numbers, and a level it clears either way */
   let plan=null;
   for(let n=1;n<=5&&!plan;n++){ const hs=FIVE.slice(0,n), ks=hs.map(h=>h.key);

@@ -276,7 +276,7 @@ async function run() {
     },admin.token);
     assert.equal(mined.ok,true,JSON.stringify(mined));
     assert.equal(mined.won,true,'high-level squad should clear a level-one mine');
-    assert.equal(mined.granted,95);   /* v1210 (Phil 22 Oct: "Remove the cap"): a level-1 mine pays (40+55*1)*1*1 = 95 with no guild, no 15 clamp */
+    assert.equal(mined.granted,require('../server/mine-haul.js').haul(1));   /* v1210 (Phil 22 Oct: "Remove the cap"): a level-1 mine pays its full haul with no guild, no 15 clamp (v1535: 600, server/mine-haul.js) */
     assert.equal(mined.garrison.length,5);
     assert.ok(mined.injuries.length>0,'mine fight records hero injuries');
     assert.ok(mined.replay&&mined.replay.snaps.length===3,'mine returns the real battle snapshot');

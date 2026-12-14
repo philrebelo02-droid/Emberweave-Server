@@ -1022,6 +1022,8 @@ note "test_arena_fresh_1529.js (v1529 Phil 13 Dec 'Soul eater isn't updating': t
 node tests/test_arena_fresh_1529.js || FAILED=1
 note "test_war_chest_level_1529.js (v1529 Phil 13 Dec 'gold from those chests should change per level like gold purchase': a War Chest pays 12.5 Market gold buys at the player's level - 14,750 / 96,913 / 688,750 at levels 1 / 50 / 100 - and the client shows the same number)"
 node tests/test_war_chest_level_1529.js || FAILED=1
+note "test_mines_rate_1535.js (v1535 Phil 14 Dec: a mine trip pays by the MINE level - 8 trips at mine ceil(L/10) = the full day of 8 top-bar buys at L10..L100, never below it; a minimum team power per mine level, server-refused under it, Send disabled with Needs X power; top-bar buy, city pay and shop crates unchanged; CONTROL v1533 haul)"
+node tests/test_mines_rate_1535.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

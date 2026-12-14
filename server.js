@@ -40,6 +40,7 @@ const WITCH=require('./server/witches-hut.js');
 const CHATF=require('./server/chat-filter.js');   /* v1097: slurs and hate terms in player / guild names (Phil 9 Oct: 18+, cursing is ok - chat is not masked) */
 const ACADEMY_ECON=require('./server/academy-economy.js');   // Phil 3 Oct 2026: Academy level costs, hourly income, Hut upgrade cost
 const WORLD_MINES=require('./server/world-mines.js');
+const MINE_HAUL=require('./server/mine-haul.js');   /* v1535: a mine trip's haul + the squad power a mine needs, by mine level */
 const GUILD_DUEL=require('./server/guild-duel.js');   /* v1527 Guild Duel + roster last-online (pure rules); up here with the other modules - the receipt-helper block below is lifted into test sandboxes that have no require */
 const WORLD_MARCH_STATE=require('./server/world-march-state.js');
 const WORLD_MARCH_ROUTE=require('./server/world-march-route.js');
@@ -7925,7 +7926,7 @@ function worldTravelDay(now){ return nyDayKey(now); }   // v1065: nyDayKey is th
    yield, shared by every player (DB.mineStock = {epoch, used:{nodeId:amount}}). A WON haul takes up to one yield from it; a retreat or a lost
    fight takes nothing. The mine stays on the map until its stock is gone. */
 const MINE_HAULS=3;
-function mineHaulBase(level){ const L=Math.max(1,Math.min(10,level|0)); return Math.round((40+L*55)*(1+(L-1)*0.18)); }
+function mineHaulBase(level){ return MINE_HAUL.haul(level); }   /* v1535 (Phil 14 Dec): the haul table in server/mine-haul.js (was (40+55L)(1+0.18(L-1)): 95 ... 1,546) */
 function mineStockState(epoch){ let s=DB.mineStock; if(!s||s.epoch!==epoch){ s=DB.mineStock={epoch,used:{}}; } if(!s.used||typeof s.used!=='object') s.used={}; return s; }
 function mineLeft(node,epoch){ const s=mineStockState(epoch); return Math.max(0,mineHaulBase(node.level)*MINE_HAULS-(s.used[node.id]|0)); }
 function worldView(u,now){
@@ -8765,7 +8766,7 @@ function towerBenchPower(u,opt){ const led=u.led||{}; const ps=Object.keys(led.u
 function towerSquadPower(u){ return ledgerTeamPower(u,NO_TALENTS); }
 /* 14 Nov 2026 (WIRING/41d): the world mine march gate (/api/world/mine/start) - refuses a squad below this, before the real fight.
    = the page's mineReqPower (POWER_SCALE 1.4276); the page's gate reads its talent-less card too (heroGatePower). */
-function mineNeedPower(level){ return Math.round(300*Math.pow(1.75,level-1)*(1.4276*1.096)); }   /* v1399: x1.096 with the client's POWER_SCALE (the HP rule) - L1-L5 469/821/1438/2516/4402 */
+function mineNeedPower(level){ return MINE_HAUL.needPower(level); }   /* v1535: server/mine-haul.js POWER (was 300 x 1.75^(L-1) x 1.4276 x 1.096: 469 ... 72,257) */   /* v1399: x1.096 with the client's POWER_SCALE (the HP rule) - L1-L5 469/821/1438/2516/4402 */
 function mineSquadPower(u,ids){ return ids.reduce((sum,k)=>sum+heroGatePower(u,k),0); }
 /* Getting Started rewards are AUTHORED HERE and granted once per step by the server — the client
    used to add them to its own wallet. */
@@ -12033,7 +12034,7 @@ async function api(req,res,url){
           :(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
         if(_gmLive){ mineShared(_gm.guildMines.used,march.node.id,(_gm.guildMines.used[march.node.id]|0)+take); }   /* v1513: undone if the save fails */
         else if(march.node.res!=='all'&&_st.epoch===_ep){ mineShared(_st.used,march.node.id,(_st.used[march.node.id]|0)+take); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
-        granted=(take>=mineHaulBase(mineLv))?Math.round((40+mineLv*55)*(1+(mineLv-1)*0.18)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
+        granted=(take>=mineHaulBase(mineLv))?Math.round(mineHaulBase(mineLv)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
         if(granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul */
         { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
         for(const r of (march.node.res==='all'?GUILD_BLD.MINE_RES:[march.node.res])){   /* v1510: a guild mine pays all four materials */

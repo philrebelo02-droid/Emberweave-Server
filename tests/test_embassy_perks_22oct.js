@@ -39,7 +39,9 @@ for (let P = 1; P <= 120 && clientMax; P++) {
 }
 // 3) mines (Phil 22 Oct: "Remove the cap"): a won haul pays the designed yield x Miner's Charter, exactly what the client shows
 const sMul=(srv.match(/const minerMul=([^;]+);/)||[])[1];
-const sGrant=(srv.match(/granted=(?:\(take>=mineHaulBase\(mineLv\)\)\?)?(Math\.round\(\(40\+mineLv\*55\)\*\(1\+\(mineLv-1\)\*0\.18\)\*minerMul\))[;:]/)||[])[1];
+const sGrant=(srv.match(/granted=(?:\(take>=mineHaulBase\(mineLv\)\)\?)?(Math\.round\(mineHaulBase\(mineLv\)\*minerMul\))[;:]/)||[])[1];   /* v1535: the haul table (server/mine-haul.js) */
+const HAULS=require('../server/mine-haul.js'), mineHaulBase=HAULS.haul, cTable=JSON.parse((html.match(/const MINE_HAUL_TABLE=(\[[^\]]+\]);/)||[0,'null'])[1]);
+check(JSON.stringify(cTable)===JSON.stringify(HAULS.HAUL),'client MINE_HAUL_TABLE = server/mine-haul.js HAUL');
 const cYield=(html.match(/function mineYield\(res,level\)\{ return (Math\.round\([^;]+\)); \}/)||[])[1];
 const cCity=(html.match(/function mineCityMul\(\)\{([^\r\n]+)\}/)||[])[1];
 const cMul=(html.match(/function embassyMineMul\(\)\{ return G\.guild \? (1\+guildLevel\(\)\*[\d.]+) : 1; \}/)||[])[1];
@@ -50,11 +52,11 @@ if(sMul&&sGrant&&cYield&&cCity&&cMul){
   let bad=null;
   for(let L=1;L<=10;L++)for(const G of [0,1,5,10])for(const pct of (G?[0,3,4,6]:[0])){
     const minerMul=Function('mineGuild','cityGuildBonus','me','WAR_SHRINE','ensureLedger','mineLv','now','return '+sMul)(G?{level:G}:null,()=>({pct}),{guildId:G?'g':null},{pct:()=>0},()=>({}),L,0);   /* v1509: Rich Seams / Motherlode read the mine level */   /* v1509: War Shrine haul adds 0 here */
-    const server=Function('mineLv','minerMul','return '+sGrant)(L,minerMul);
+    const server=Function('mineLv','minerMul','mineHaulBase','return '+sGrant)(L,minerMul,mineHaulBase);
     const embassyMineMul=()=>G?Function('guildLevel','return '+cMul)(()=>G):1;
     const mineCityMul=()=>Function('_siegeState','ACC','embassyMineMul',cCity)({token:'mine',cityBonus:{pct}},{token:'mine'},embassyMineMul);
-    const client=Function('level','mineCityMul','return '+cYield)(L,mineCityMul);
-    const expected=Math.round((40+L*55)*(1+(L-1)*0.18)*(1+G*.03+pct/100));
+    const client=Function('level','mineCityMul','MINE_HAUL_TABLE','return '+cYield)(L,mineCityMul,cTable);
+    const expected=Math.round(HAULS.HAUL[L-1]*(1+G*.03+pct/100));
     if((server!==client||server!==expected)&&!bad)bad='mine level '+L+', guild level '+G+', city bonus '+pct+'%: server '+server+', client '+client+', expected '+expected;
   }
   check(!bad, 'mine haul mismatch - ' + bad);
