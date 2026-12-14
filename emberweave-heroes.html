@@ -26638,14 +26638,16 @@ function dshopShell(name,v,inner){
    time, Spire Coins, only inside Swarm Spire runs (the server hands the levels to each run with its token). PLACEHOLDER icons until the art
    lands (/assets/img/ui/spire-shop/up-<id>.webp, asked of ChatGPT): the existing UI icons below. */
 let SPIRE_TAB='items';
+const SPIRE_UP_TXT={vitality:['shops.up_vitality','shops.upd_vitality'],might:['shops.up_might','shops.upd_might'],insight:['shops.up_insight','shops.upd_insight'],swiftness:['shops.up_swiftness','shops.upd_swiftness'],
+  magnet:['shops.up_magnet','shops.upd_magnet'],reroll:['shops.up_reroll','shops.upd_reroll'],headstart:['shops.up_headstart','shops.upd_headstart'],secondwind:['shops.up_secondwind','shops.upd_secondwind']};   // whole keys (the language checks read them)
 const SPIRE_UP_ICON={vitality:'fx-heart',might:'class-bruiser',insight:'res-player-xp',swiftness:'speed-2x',magnet:'ed-item-magnet',reroll:'shop-reroll',headstart:'level-up',secondwind:'sparkle-new'};
 function spireUpEffect(u,lv){ const pct=n=>Math.round(n*1000)/10;   // the whole effect at level lv, in the player's words
-  if(u.id==='reroll') return t('shops.upd_reroll',{n:lv}); if(u.id==='headstart') return t('shops.upd_headstart',{n:lv}); if(u.id==='secondwind') return t('shops.upd_secondwind',{n:50});
-  return t('shops.upd_'+u.id,{n:pct(u.per*lv)}); }
+  const k=(SPIRE_UP_TXT[u.id]||[])[1]; if(!k) return '';
+  return t(k,{n:u.id==='reroll'||u.id==='headstart'?lv:u.id==='secondwind'?50:pct(u.per*lv)}); }
 function spireUpCardHTML(u){ const max=u.next==null, afford=dshopSpireCoins()>=(u.next|0);
   const pips=Array.from({length:u.max},(_,i)=>`<i class="${i<u.lv?'on':''}"></i>`).join('');
   return `<div class="dshop-card dshop-up${max?' max':''}" data-up="${u.id}"><div class="dshop-ic">${uiIcon(SPIRE_UP_ICON[u.id]||'star-filled')}</div>
-    <b class="dshop-nm">${t('shops.up_'+u.id)}</b><div class="dshop-pips" aria-label="${escAttr(t('shops.up_level',{n:u.lv,max:u.max}))}">${pips}</div>
+    <b class="dshop-nm">${t((SPIRE_UP_TXT[u.id]||[])[0]||'shops.tab_upgrades')}</b><div class="dshop-pips" aria-label="${escAttr(t('shops.up_level',{n:u.lv,max:u.max}))}">${pips}</div>
     <div class="dshop-sub">${u.lv>0?t('shops.up_now',{e:spireUpEffect(u,u.lv)}):'&nbsp;'}</div>
     <div class="dshop-sub dshop-next">${max?'&nbsp;':t('shops.up_next',{e:spireUpEffect(u,u.lv+1)})}</div>
     <button class="btn sm" data-sup="${u.id}" ${max||!afford?'disabled':''}>${max?t('shops.up_max'):spireCoinIcon()+' '+marketNumber(u.next)}</button></div>`; }
@@ -26655,7 +26657,7 @@ function spireUpBuy(id){ return shopOnce(async()=>{ const v=dshopGet('spire'), u
   if(ACC.token!==tok||G!==game) return;
   if(r&&r.shop) dshopSet('spire',r.shop); if(r&&r.ledger) adoptLedger(r.ledger);
   if(!r||!r.ok){ dshopMsg('spire',langMsg(r&&r.error)||t('market.purchase_failed')); if(dshopActive('spire')) dshopRender('spire'); return; }
-  saveG(); updateHubChrome(); if(dshopActive('spire')){ dshopMsg('spire',uiIcon('check')+' '+t('shops.up_bought',{name:t('shops.up_'+id),n:r.lv})); dshopRender('spire'); } }); }
+  saveG(); updateHubChrome(); if(dshopActive('spire')){ dshopMsg('spire',uiIcon('check')+' '+t('shops.up_bought',{name:t((SPIRE_UP_TXT[id]||[])[0]||'shops.tab_upgrades'),n:r.lv})); dshopRender('spire'); } }); }
 /* a fixed hero slot (Grosk / Zahri, Meridian / Oakmir): portrait, stars, "5 fragments · n of 10 left today", Buy */
 function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(name,it.pay)>=it.price, capped=sold?'':dshopCap(it), T=HERO_TYPES[it.hero]||{};
   return `<div class="dshop-fx${sold?' sold':''}" data-slot="${it.s}"><div class="dshop-fxart dshop-ic">${heroIcon(it.hero,112)}</div>

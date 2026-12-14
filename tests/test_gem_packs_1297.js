@@ -39,7 +39,7 @@ for (const [label, shop] of [['the server list', { packs }], ['before the first 
     else ok(c.price === o.price && r.amount === o.amount && r.days === o.days && c.desc.includes('"n":' + o.amount + ',') && c.detail.includes('"total":"' + (o.amount * o.days).toLocaleString('en-US') + '"'),
       o.id + ' (' + label + '): ' + o.amount + ' a day for ' + o.days + ' days (total ' + (o.amount * o.days) + ') = server plan'); } }
 { const other = Object.assign({}, packs, { d1200: 1300 }); const g = clientOffers(other); const c = g && g.find(x => x.id === 'd1200');
-  ok(!!c && c.reward.amount === 1300 && c.name.includes('1,300'), 'a server change of a pack amount reaches the shop screen with no client edit'); }
+  ok(!!c && c.reward.amount === 1300 && c.name.includes('"n":"' + (1300).toLocaleString('en-US') + '"'), 'a server change of a pack amount reaches the shop screen with no client edit'); }
 if (process.env.SRV || process.env.HTML) { console.log('CONTROL: ' + bad + ' failed as expected'); process.exit(bad ? 0 : 1); }
 if (bad) { console.log('test_gem_packs_1297.js: ' + bad + ' FAILED'); process.exit(1); }
 console.log('test_gem_packs_1297.js: ' + pass + ' checks passed');
