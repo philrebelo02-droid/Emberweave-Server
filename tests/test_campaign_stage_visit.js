@@ -13,6 +13,7 @@ let active=false;
 nodes.stageModal={classList:{contains:()=>active,remove:()=>{active=false;}}};
 const daily={n:{}};
 const ctx=vm.createContext({
+  iwcGet:()=>null,iwcPut(){},   /* v1531: no stage kept on this device */
   PORTAL:'normal',ACC:{token:'first'},STAGE_CACHE:{},STAGE_POWER:{},STAGE_GATE:{},
   G:{},ELITE_BOSS_DAILY:3,document:{getElementById:k=>nodes[k]},window:{},
   portalChapterLockMsg:()=>'',chapterOf:()=>1,portalCleared:()=>10,
