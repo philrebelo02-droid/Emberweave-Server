@@ -111,7 +111,7 @@ function xpTier(L) { return L >= 60 ? 'major' : L >= 30 ? 'greater' : 'minor'; }
 function round10(x) { return Math.max(10, Math.round(x / 10) * 10); }
 function nice(x) { return x >= 1000 ? Math.round(x / 100) * 100 : round10(x); }   // 1,767 -> 1,800; 8,500 -> 8,500; 640 -> 640
 /* the Market's gold slot price at a level (the bracket's spec: half a gold buy, flattened from L80, floored) and that floor alone */
-function marketSlotGold(L, gsa) { const p = bracketOf(L).market.g1.price; return amt(p, { L, gsa, res: 0, stamMax: 0 }); }
+function marketSlotGold(L, gsa) { const p = Object.assign({}, bracketOf(L).market.g1.price); delete p.mul; return amt(p, { L, gsa, res: 0, stamMax: 0 }); }   // the base slot (without the glyph slots' mul)
 function marketGoldFloor(L) { const p = bracketOf(L).market.g1.price; return p && p.minPts ? amt({ minPts: p.minPts, nice: true }, { L, gsa: 0, res: 0, stamMax: 0 }) : 0; }
 function rerollCost(shop, used, gsa, L) {
   if (shop === 'market') { if (L == null) return nice(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * gsa);   // (no level: the old gold-buy base)
@@ -139,7 +139,9 @@ function amt(spec, cx) { if (typeof spec === 'number') return spec; if (!spec ||
   if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.max != null) v = Math.min(+spec.max, v);
   if (Array.isArray(spec.minPts) && spec.minPts.length) { const p = spec.minPts, L = cx.L; let m = p[0][1];   // a level floor: straight lines between [L, min] points
     for (let i = 0; i < p.length; i++) { if (L >= p[i][0]) m = p[i][1]; if (i + 1 < p.length && L >= p[i][0] && L < p[i + 1][0]) { m = p[i][1] + (L - p[i][0]) * (p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]); break; } }
-    if (L >= p[0][0]) v = Math.max(v, m); } if (spec.nice) v = nice(v);
+    if (L >= p[0][0]) v = Math.max(v, m); }
+  if (spec.nice) v = nice(v);
+  if (spec.mul != null) v *= +spec.mul;   // mul: a multiple of the finished base price (the Market glyph slots = 1 x the gold slot)
   return Math.round(v); }
 /* your glyph tier, from the bracket's list: the highest listed tier your level allows */
 function tierIn(tiers, cx) { let q = tiers[0] | 0; for (const t of tiers) if ((cx.minLevels[t] | 0) <= cx.L && t > q) q = t; return q; }

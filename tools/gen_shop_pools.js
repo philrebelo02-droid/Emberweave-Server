@@ -57,8 +57,9 @@ function market(b, i) {
   // slot 6: 1-2 fragments of a 3-star hero - two fragments get likelier as the level climbs
   const h3Qty = i <= 2 ? W(1, 3, 2, 1) : i <= 5 ? W(1, 1, 2, 1) : W(1, 1, 2, 3);
   return {
-    g1: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: half },
-    g2: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: half },
+    /* Ember recheck R1 (coordinator 14 Dec): the glyph-fragment slots cost 1 x the Market gold slot (2 x the base half-buy line, its L80+ shape and floor) */
+    g1: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: Object.assign({}, half, { mul: 2 }) },
+    g2: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: Object.assign({}, half, { mul: 2 }) },
     fg: { kind: 'fullglyph', tier: 'top', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fg },
     fn: { kind: 'fullglyph', tier: 'next', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fn },
     h1: { kind: 'hero', stars: h1Stars, qty: W(1, 1, 2, 1, 3, 1), pay: 'gems', byStars: { 1: D.MARKET_HERO_GEMS[1], 2: D.MARKET_HERO_GEMS[2] }, each: true },   // Phil 14 Dec: diamonds by stars, flat

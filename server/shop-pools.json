@@ -57,7 +57,8 @@
      "pay": "gold",
      "price": {
       "gsa": 0.5,
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -73,7 +74,8 @@
      "pay": "gold",
      "price": {
       "gsa": 0.5,
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -208,7 +210,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -248,7 +251,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -446,7 +450,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -484,7 +489,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -735,7 +741,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -773,7 +780,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -1024,7 +1032,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -1062,7 +1071,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -1386,7 +1396,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -1424,7 +1435,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -1748,7 +1760,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -1786,7 +1799,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -2112,7 +2126,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -2152,7 +2167,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -2488,7 +2504,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -2531,7 +2548,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -2859,7 +2877,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -2902,7 +2921,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
@@ -3228,7 +3248,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "g2": {
@@ -3269,7 +3290,8 @@
         10500
        ]
       ],
-      "nice": true
+      "nice": true,
+      "mul": 2
      }
     },
     "fg": {
