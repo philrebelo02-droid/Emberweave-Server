@@ -706,6 +706,7 @@
   "err.spire_coins_at_limit": "You are at the Spire Coin limit.",
   "err.spire_opens_40": "The Swarm Spire opens at level 40.",
   "err.spire_run_no_pay": "This run cannot pay Spire Coins.",
+  "err.spire_upgrade_max": "That upgrade is already at its highest level.",
   "err.spire_run_unchecked": "That run could not be checked, so it pays nothing."
  },
  "edits": []

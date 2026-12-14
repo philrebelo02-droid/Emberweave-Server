@@ -612,6 +612,7 @@ const EXACT=[
   ["spire_opens_40","The Swarm Spire opens at level 40."],
   ["spire_run_no_pay","This run cannot pay Spire Coins."],
   ["spire_run_unchecked","That run could not be checked, so it pays nothing."],
+  ["spire_upgrade_max","That upgrade is already at its highest level."],
 ];
 const PATTERNS=[
   ["names_cannot_use_letters_numbers_spaces","Names cannot use {bad} - letters, numbers, spaces and _ - . ! ? # @ $ % * + = ~ ( ) [ ] : , ^ only.","^Names cannot use ([\\s\\S]*?) - letters, numbers, spaces and _ - \\. ! \\? # @ \\$ % \\* \\+ = ~ \\( \\) \\[ \\] : , \\^ only\\.$",["bad"]],

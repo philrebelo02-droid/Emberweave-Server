@@ -5307,6 +5307,7 @@ function ensureLedger(u){
 
   if(u.led && u.led.migratedAt){
     if(!u.led.temple) u.led.temple=TEMPLE.newState();
+    if(u.led.spireUps!=null&&(typeof u.led.spireUps!=='object'||Array.isArray(u.led.spireUps))) u.led.spireUps=DSHOP.spireUpsNorm(u.led.spireUps);   // v1533 v4: a broken Run Upgrades field reads as levels (none = all 0)
     if(ledRefTrack(u.led)) try{ _touch(u.id); }catch(e){}
     return u.led;
   }
@@ -8695,7 +8696,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
       skyfallGuildUntil:+DB.guilds?.[u.guildId]?.skyfallChampionUntil>Date.now()?+DB.guilds[u.guildId].skyfallChampionUntil:0}:{}),
     skill:led.skill||{}, talents:(TALENTS_ON?(led.talents||{}):undefined), talentResetGems:(TALENTS_ON?TALENT_RESET_GEMS:undefined), temple:templeClientState(led), wall:wallView(u),
     gshopLeft:gshopLeftView(led), gshopCd:gshopCdView(led),   /* v1391: Guild Shop weekly caps left + cooldown ms left */
-    spireCoins:led.spireCoins|0,   /* v1533: the Swarm Spire shop's coin (the Market's old 12-fragments-a-day line is gone with the hourly Market) */
+    spireCoins:led.spireCoins|0, spireUps:DSHOP.spireUpsNorm(led.spireUps),   /* v1533 v4: + the Spire Run Upgrades (levels). the Swarm Spire shop's coin (the Market's old 12-fragments-a-day line is gone with the hourly Market) */
     journalAdventure:bbJournalAdventure(led),
     journalEarned:(function(){ try{ return bbJournalEarned(u); }catch(e){ return 0; } })(), journalTotal:BB_JOURNAL_TOTAL,   /* v1511: the Journal's card power term (journalPowerFlat) */
     devJournal:led.devJournal?1:0,   /* v1438: the dev panel's Unlock all achievement journal */
@@ -8989,10 +8990,22 @@ function shopsGet(me,led,name){ const L=ledPlayerLevel(led); if(!DSHOP.SHOPS.inc
 function shopsPrice(me,led,name,it){ return name==='shady'?patronShadyPrice(me,led,it.id,it.price):it.price; }
 function shopsRerollable(name,st){ if(name==='shady') return []; return st.slots.filter(it=>!it.fixed&&!((st.n[it.s]|0)>0)&&!(it.id&&(st.ic[it.id]|0)>0)).map(it=>it.s); }
 function shopsBalance(me,led,name){ return name==='market'?{gold:led.gold|0,gems:led.gems|0}:name==='arena'?{coins:Math.max(0,me.coins|0)}:name==='spire'?{coins:led.spireCoins|0}:{gems:led.gems|0}; }
+/* v1533 v4 SPIRE RUN UPGRADES: one level at a time. `to` = the level the page showed + 1 - a stale page (another tab bought it) is refused,
+   never charged twice; the top level is refused; Spire Coins only. A ledger tx line for every buy. Old ledgers: no led.spireUps = all 0. */
+function spireUpgradeBuy(me,id,to){ const led=ensureLedger(me);
+  if(ledPlayerLevel(led)<DSHOP.OPEN_LEVEL.spire) return {ok:false,error:'The Swarm Spire opens at level 40.'};
+  const def=DSHOP.SPIRE_UPS.find(u=>u.id===id); if(!def) return {ok:false,error:'Bad request.'};
+  const lv=DSHOP.spireUpsNorm(led.spireUps), cur=lv[id];
+  if(cur>=def.cost.length) return {ok:false,error:'That upgrade is already at its highest level.',ups:DSHOP.spireUpsView(lv)};
+  if((to|0)!==cur+1) return {ok:false,error:"The shop has changed. Reopen it to see today's stock.",ups:DSHOP.spireUpsView(lv)};
+  const cost=def.cost[cur]; if((led.spireCoins|0)<cost) return {ok:false,error:'Not enough Spire Coins.'};
+  led.spireCoins=(led.spireCoins|0)-cost; lv[id]=cur+1; led.spireUps=lv;
+  ledTx(me,'spire:upgrade:'+id,{spireCoins:-cost,lv:cur+1});
+  writeDB(); return {ok:true, id, lv:cur+1, cost, spireCoins:led.spireCoins|0, ups:DSHOP.spireUpsView(lv), shop:shopsView(me,led,'spire'), ledger:ledgerView(me)}; }
 function spireState(led){ const dk=nyDayKey(); if(!led.spire||typeof led.spire!=='object') led.spire={};
   const S=led.spire; if(!S.day||S.day.k!==dk) S.day={k:dk,n:0}; if(!S.first||typeof S.first!=='object') S.first={}; return S; }
 function shopsView(me,led,name){ const L=ledPlayerLevel(led), base={shop:name, day:nyDayKey(), nextReset:dungeonNextReset(), level:L, balance:shopsBalance(me,led,name)};
-  if(name==='spire'){ const S=spireState(led); base.spireToday={n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP}; }
+  if(name==='spire'){ const S=spireState(led); base.spireToday={n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP}; base.ups=DSHOP.spireUpsView(led.spireUps); }
   const st=shopsGet(me,led,name); if(!st) return Object.assign(base,{locked:DSHOP.OPEN_LEVEL[name]||1,slots:[]});
   const slots=st.slots.map(it=>{ const v=Object.assign({},it,{price:shopsPrice(me,led,name,it), base:it.price, left:DSHOP.slotLeft(name,st,it), limit:DSHOP.slotLimit(name,it), sig:DSHOP.sig(it)}); delete v.list; return v; });
   const rr=st.rr|0, cost=DSHOP.rerollCost(name,rr,goldShopAmount(L)), can=shopsRerollable(name,st).length;
@@ -9788,7 +9801,7 @@ async function api(req,res,url){
         {id:'cityResources', sources:['World-map mining (capped)'], sinks:['Academy research'], caps:{perResourcePerDay:60}},
         {id:'guildCoins', sources:['Guild raid'], sinks:['Guild shop'], caps:{}},
         {id:'arenaCoins', sources:['Arena fights','Arena daily','Guild shop','Shady Market (when rolled)'], sinks:['Arena shop (Grosk + Zahri 10 a day each, rotating items, re-rolls)'], caps:{max:ECON_CAP.arenaCoins}},   /* v1533 */
-        {id:'spireCoins', sources:['Swarm Spire Story stage clears (20 + 5 x stage, first clear x5)','Swarm Spire Survive (10 a minute)','Shady Market (when rolled)'], sinks:['Swarm Spire shop (Meridian + Oakmir 10 a day each, rotating items, re-rolls)'], caps:{perDayFromRuns:DSHOP.SPIRE_DAY_CAP, max:ECON_CAP.spireCoins}},   /* v1533 */
+        {id:'spireCoins', sources:['Swarm Spire Story stage clears (20 + 5 x stage, first clear x5)','Swarm Spire Survive (10 a minute)','Shady Market (when rolled)'], sinks:['Swarm Spire shop (Meridian + Oakmir 10 a day each, rotating items, re-rolls)','Spire Run Upgrades (8 permanent upgrades, 23,100 coins in all - Swarm Spire runs only)'], caps:{perDayFromRuns:DSHOP.SPIRE_DAY_CAP, max:ECON_CAP.spireCoins}},   /* v1533 */
         {id:'heroFragments', sources:['Guardian stages, every 5th (3/day)','Market (daily stock, one-time buys)','Arena shop (Grosk, Zahri)','Swarm Spire shop (Meridian, Oakmir)','Quests','Wishing Pool'], sinks:['Hero summon','Star-up','Refine'], caps:{guardianPerStagePerDay:3, shopHeroBuysPerDay:DSHOP.FIXED_DAY}}
       ],
       shops:{ reset:'daily at 09:00 America/New_York, per player', rerollsPerDay:DSHOP.REROLL_MAX, guildShop:'unchanged' },   /* v1533 */
@@ -12396,19 +12409,26 @@ async function api(req,res,url){
      a Story stage pays only if the token is at least the stage's 30:00 old (the boss comes at 30:00 of run time, and run time never runs ahead
      of the clock); Survive pays 10 a minute for no more minutes than the token's age. Story: 20 + 5 x stage, x5 the first time a stage is
      cleared. 1,000 Spire Coins a game day at most. A run with no token (started before this build) or a report that fails a check pays nothing. */
+  if(p==='/api/spire/upgrade' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const out=durableCommit(me,me.id+':spireup:'+reqId,(me)=>spireUpgradeBuy(me,String(b.id||'').slice(0,16),b.to|0));   // the same requestId answers the same, once
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if((p==='/api/spire/run/start'||p==='/api/spire/run/end') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':'+(p==='/api/spire/run/start'?'spirestart':'spireend')+':'+reqId,(me)=>{ const led=ensureLedger(me), S=spireState(led), now=Date.now();
       if(ledPlayerLevel(led)<DSHOP.OPEN_LEVEL.spire) return {ok:false,error:'The Swarm Spire opens at level 40.'};
       const today=()=>({n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP});
       if(p==='/api/spire/run/start'){ const mode=b.mode==='survive'?'survive':'story', stage=mode==='survive'?1:Math.max(1,Math.min(DSHOP.SPIRE_STAGES,b.stage|0||1));
-        S.run={tok:crypto.randomBytes(12).toString('hex'), t0:now, mode, stage};
-        return {ok:true, tok:S.run.tok, mode, stage, today:today()}; }
+        const ups=DSHOP.spireUpsNorm(led.spireUps);   // v4: the Run Upgrades ride with the token into the run (survivors-core applyUps)
+        S.run={tok:crypto.randomBytes(12).toString('hex'), t0:now, mode, stage, ups};
+        return {ok:true, tok:S.run.tok, mode, stage, ups, today:today()}; }
       const run=S.run; if(!run||typeof b.tok!=='string'||b.tok!==run.tok) return {ok:false,error:'This run cannot pay Spire Coins.',today:today()};
       delete S.run;   // one report per token, whatever it says
       const age=now-(+run.t0||now), secs=Math.max(0,Number(b.t)||0);
       let due=0, first=false;
       if(run.mode==='story'){
+        /* v4: Run Upgrades make a hero stronger, faster and start higher, but the boss still only comes at 30:00 of run time (S.t, which no
+           upgrade moves) - so the 30:00 floor holds for every upgraded run too (tests/test_spire_upgrades_1533.js) */
         if(b.won===true){ if(age<DSHOP.SPIRE_STORY_MIN_MS) return {ok:false,_spend:run.tok,error:'That run could not be checked, so it pays nothing.',today:today()};
           first=!S.first[run.stage]; due=DSHOP.spireStagePay(run.stage)*(first?DSHOP.SPIRE_FIRST_MUL:1); }
       } else { const mins=Math.floor(secs/60); if(mins*60000>age) return {ok:false,_spend:run.tok,error:'That run could not be checked, so it pays nothing.',today:today()};

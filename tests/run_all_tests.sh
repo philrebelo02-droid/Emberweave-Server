@@ -1032,6 +1032,10 @@ note "test_shop_only_heroes_1533.js (v1533 Phil 14 Dec: Grosk, Zahri, Meridian, 
 node tests/test_shop_only_heroes_1533.js || FAILED=1
 note "test_shop_pools_1533.js (v1533 v5 Phil 14 Dec: one random shop list per commander-level bracket in server/shop-pools.json - generator == file, every bracket valid, L5 vs L75 lists differ)"
 node tests/test_shop_pools_1533.js || FAILED=1
+note "test_spire_upgrades_1533.js (v1533 v4 Phil 14 Dec: Spire Run Upgrades - the run numbers, buy to max / refusals / idempotent / tx, token carries the levels, run checks hold, old ledgers, 16 languages)"
+node tests/test_spire_upgrades_1533.js || FAILED=1
+note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exactly what the server credits - client GEM_OFFERS run against server SHOP_OFFERS)"
+node tests/test_gem_packs_1297.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

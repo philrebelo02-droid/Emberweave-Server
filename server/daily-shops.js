@@ -72,6 +72,25 @@ const SPIRE_STAGES = SURV.STAGES;
 const SPIRE_STORY_MIN_MS = SURV.STORY_SECONDS * 1000 - 5000;
 const SPIRE_SURVIVE_PER_MIN = 10;
 function spireStagePay(stage) { return 20 + 5 * (stage | 0); }
+/* v4 (Phil 14 Dec 10:15: "buy items from it with spire points or to buy upgrades for future spire runs"): the Spire Shop's second tab,
+   RUN UPGRADES - permanent, bought one level at a time with Spire Coins, kept on the account, and they work only inside Swarm Spire runs
+   (survivors-core.js reads them from the run token: SurvivorsCore.applyUps). per = the effect of one level. Everything = 23,100 coins. */
+const SPIRE_UPS = Object.freeze([
+  Object.freeze({ id: 'vitality',   per: 0.05, cost: Object.freeze([200, 400, 700, 1100, 1600]) }),   // +5% max health
+  Object.freeze({ id: 'might',      per: 0.04, cost: Object.freeze([200, 400, 700, 1100, 1600]) }),   // +4% damage
+  Object.freeze({ id: 'insight',    per: 0.05, cost: Object.freeze([200, 400, 700, 1100, 1600]) }),   // +5% XP from gems
+  Object.freeze({ id: 'swiftness',  per: 0.03, cost: Object.freeze([300, 600, 1000]) }),              // +3% move speed
+  Object.freeze({ id: 'magnet',     per: 0.15, cost: Object.freeze([200, 400, 700]) }),               // +15% pickup range
+  Object.freeze({ id: 'reroll',     per: 1,    cost: Object.freeze([500, 1000, 1500]) }),             // +1 re-roll of the level-up choices a run
+  Object.freeze({ id: 'headstart',  per: 1,    cost: Object.freeze([800, 1600]) }),                   // start the run 1 level higher
+  Object.freeze({ id: 'secondwind', per: 0.5,  cost: Object.freeze([2500]) }),                        // come back once a run at 50% health
+]);
+/* the levels kept on the ledger (led.spireUps), cleaned: every known upgrade 0..its top, nothing else (an old ledger has none = all 0) */
+function spireUpsNorm(o) { const out = {}; o = (o && typeof o === 'object') ? o : {};
+  for (const u of SPIRE_UPS) out[u.id] = Math.max(0, Math.min(u.cost.length, Math.floor(+o[u.id] || 0))); return out; }
+/* the tab's view: each upgrade's level, top, the next level's cost (null at MAX) */
+function spireUpsView(o) { const lv = spireUpsNorm(o);
+  return SPIRE_UPS.map(u => ({ id: u.id, lv: lv[u.id], max: u.cost.length, per: u.per, next: lv[u.id] < u.cost.length ? u.cost[lv[u.id]] : null })); }
 
 /* ---- level rules ---- */
 function marketSlotIds(L) { return MARKET_IDS.slice(); }   // v3: always the same 6 (the v2 growth to 7 / 8 and the wildcard are gone)
@@ -189,6 +208,6 @@ function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '',
 module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
-  SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
+  SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
   pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };
