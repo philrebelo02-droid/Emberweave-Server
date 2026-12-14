@@ -31,10 +31,13 @@ ok(/reason==='arena' && !ARENA_ONLY_HEROES\.includes/.test(srv)&&/groskfrag:\{co
 
 console.log('== 2. the client keeps the same pools ==');
 const row=k=>{ const m=html.match(new RegExp('^\\s*'+k+':\\s*\\{name:[^\\n]*','m')); return m?m[0]:''; };
-ok(row('meridian').includes("source:'spire'")&&row('oakmir').includes("source:'spire'"),"client: Meridian and Oakmir carry source:'spire' (the Diamond list skips every source hero)");
+ok(/const SPIRE_SHOP_HEROES=\['meridian','oakmir'\];/.test(html),"client names the Swarm Spire shop heroes (= server SPIRE_SHOP_HEROES)");
+ok(!/source:'/.test(row('meridian'))&&!/source:'/.test(row('oakmir')),'client: Meridian and Oakmir hero lines are untouched (no source field - Market and sign-in unchanged)');
 ok(row('grosk').includes("source:'arena'")&&row('zahri').includes("source:'arena'"),"client: Grosk and Zahri stay source:'arena'");
-ok(/function wishStarPool\(n\)\{ return HERO_KEYS\.filter\(k=>\{ const t=HERO_TYPES\[k\];\s*return t && t\.locked && !t\.myth && !t\.source/.test(html),'client wishStarPool leaves out every source hero');
-ok(row('meridian').includes('signinSlot:true')&&row('oakmir').includes('signinSlot:true'),'client: both keep their sign-in rotation slot (the server SIGNIN_HERO_POOL is unchanged - tests/test_signin.js)');
+ok(/function wishStarPool\(n\)\{ return HERO_KEYS\.filter\(k=>\{ const t=HERO_TYPES\[k\];\s*return t && t\.locked && !t\.myth && !t\.source && !SPIRE_SHOP_HEROES\.includes\(k\)/.test(html),'client wishStarPool leaves out the Arena heroes (source) and the Swarm Spire heroes');
+{ const host=require(path.join(root,'server','sim-host.js')).load(path.join(root,'emberweave-heroes.html'));
+  const cp2=JSON.parse(vm.runInContext('JSON.stringify([wishStarPool(2),wishStarPool(3)])',host.ctx)).flat();
+  ok(cp2.length>20&&!SHOP.some(k=>cp2.includes(k)),'client wishStarPool(2)+(3) has '+cp2.length+' heroes and none of the 4'); }
 { const cs=(html.match(/const ELITE_SEQ_CLIENT=(\[[^\]]*\])/)||[])[1], ss=(srv.match(/const ELITE_SEQ_SRV=(\[[^\]]*\])/)||[])[1];
   ok(cs&&cs===ss&&!SHOP.some(k=>cs.includes('"'+k+'"'))&&cs.includes('"mirelle"'),'ELITE_SEQ_CLIENT = ELITE_SEQ_SRV, Mirelle in Oakmir\'s slot ('+ss+')'); }
 

@@ -5124,10 +5124,10 @@ const HERO_TYPES = {
   fritz:  {name:'Fritz',     emoji:'⚡',role:'Mage', swing:1.8, stars:2,hp:320,dmg:22,apow:30,range:150,speed:72,atkSpeed:1.0, armor:60, mr:90, color:0xf2d84a,abilityName:'Thunder Shower',ability:'thundershower',locked:true,start:2},
   umbris: {name:'Umbris',    emoji:'🌑',role:'Mage',    swing:2.0, stars:3,hp:170,dmg:22,apow:32,range:210,speed:65,atkSpeed:0.85,color:0x6d4aa3,abilityName:'Umbral Cataclysm',ability:'umbralcata',locked:true,start:3},
    vael:   {name:'Vael',      emoji:'🗡️',role:'Bruiser', swing:2.3, stars:1,hp:400,dmg:30,range:28, speed:70,atkSpeed:0.95,color:0x4a4e5a,abilityName:'Last Stand',ability:'laststand',locked:true,enemyHpMul:0.9,enemyDmgMul:0.9},   /* v1232: as a campaign wave enemy, max HP and attack -10% (Phil 31 Oct: "slightly weaker"); a player's / Arena Vael unchanged */
-   oakmir: {name:'Oakmir',    emoji:'🌳',role:'Support', swing:2.0, stars:3,hp:230,dmg:16,apow:32,range:190,speed:65,atkSpeed:0.85,color:0x6aa84a,abilityName:'First Spring',ability:'firstspring',healer:true,locked:true,start:3,source:'spire',signinSlot:true},   /* v1532 (Phil 14 Dec): Swarm Spire shop hero - not in the Diamond Pool, no campaign stage pays him; keeps his sign-in month (= server) */
+   oakmir: {name:'Oakmir',    emoji:'🌳',role:'Support', swing:2.0, stars:3,hp:230,dmg:16,apow:32,range:190,speed:65,atkSpeed:0.85,color:0x6aa84a,abilityName:'First Spring',ability:'firstspring',healer:true,locked:true,start:3},
    rhukk:  {name:'Rhukk',     emoji:'🪲',role:'Bruiser', swing:2.4, stars:2,hp:430,dmg:26,range:28, speed:67,atkSpeed:0.9, color:0x7a5fb0,abilityName:'Impale Rush',ability:'charge',locked:true,start:2},
    hurne:   {name:'Hurne',emoji:'\u26D3\uFE0F',role:'Bruiser',swing:2.5,stars:3,hp:520,dmg:32,range:30,speed:68,atkSpeed:0.9,color:0x6b5230,abilityName:'Feed Them',ability:'devourpack',locked:true,myth:true,armorPct:0.10,mrPct:0.10,critRes0:0.05,source:'purchase'},
-   meridian:{name:'Meridian',emoji:'🧭',role:'Marksman',swing:2.0,stars:3,hp:200,dmg:34,range:210,speed:68,atkSpeed:1.0,color:0xd9b26a,abilityName:'Final Expedition',ability:'finalsurvey',locked:true,start:3,source:'spire',signinSlot:true},   /* v1532 (Phil 14 Dec): Swarm Spire shop hero - not in the Diamond Pool; keeps his sign-in month (= server) */
+   meridian:{name:'Meridian',emoji:'🧭',role:'Marksman',swing:2.0,stars:3,hp:200,dmg:34,range:210,speed:68,atkSpeed:1.0,color:0xd9b26a,abilityName:'Final Expedition',ability:'finalsurvey',locked:true,start:3},
    gruel:  {name:'Gruel',emoji:'🪙',role:'Tank',swing:2.6,stars:1,hp:560,dmg:26,range:30,speed:55,atkSpeed:0.85,color:0xb9a06a,abilityName:'The Reckoning',ability:'taunt',locked:true,start:1},
    astra:   {name:'Astra',emoji:'🌌',role:'Mage',swing:2.0,stars:2,hp:180,dmg:16,apow:34,range:230,speed:65,atkSpeed:0.85,color:0x6fe3d4,abilityName:'Collapsing Star',ability:'gravcrush',locked:true,start:2},
    quorrel:{name:'Quorrel',emoji:'⚖️',role:'Bruiser',swing:2.2,stars:2,hp:450,dmg:28,range:28,speed:74,atkSpeed:1.0,color:0x2f2f38,abilityName:'Contempt Storm',ability:'volley',locked:true,start:2},
@@ -37424,8 +37424,11 @@ function wishRiggedHeroes(){ const p=wishStarPool(2); return p.length?p:['fritz'
 // GOLD well carries the three 1★ heroes only. DIAMOND well carries the 2★ and 3★ ladders
 // (mythicals and shop/arena-exclusive heroes are excluded from both), plus a 0.1% KonWu.
 const GOLD_WELL_HEROES=['tick','dandra','carn','vael','vex','sylthaine','vireo'];   // v1144: every 1-star hero (server POOL_GOLD_HEROES)
+/* v1532 (Phil 14 Dec 2026: "these 4 heroes need to be removed from diamonds wish and campaign sweeps"): the Swarm Spire shop sells Meridian + Oakmir,
+   so they leave the Diamond lists like the Arena-shop heroes (source:'arena') - = server SPIRE_SHOP_HEROES. Their hero lines are untouched. */
+const SPIRE_SHOP_HEROES=['meridian','oakmir'];
 function wishStarPool(n){ return HERO_KEYS.filter(k=>{ const t=HERO_TYPES[k];
-  return t && t.locked && !t.myth && !t.source && heroStartStars(k)===n; }); }
+  return t && t.locked && !t.myth && !t.source && !SPIRE_SHOP_HEROES.includes(k) && heroStartStars(k)===n; }); }
 function pickFrom(a,fb){ return a.length?a[Math.floor(Math.random()*a.length)]:fb; }
 const WISH_GOLD_HERO_CHANCE=0.05, WISH_GOLD_FRAG_CHANCE=0.198, WISH_GOLD_GLYPH_PREV=0.368, WISH_GOLD_GLYPH_TOP=0.208;   // gold: 5% full hero, 19.8% 2-3 fragments, glyph fragments 36.8% + 20.8%, the rest (17.6%) gold - no diamonds (v1525, Phil 11 Dec: "Remove the diamonds add its percentage to hero fragments"; = server GOLD_ODDS)
 const WISH_GEM_KONWU=0, WISH_GEM_FULL3=0.03, WISH_GEM_FULL2=0.10, WISH_GEM_FRAG2=0.32, WISH_GEM_FRAG3=0.25, WISH_GEM_GLYPH_FULL=0.20, WISH_GEM_GLYPH_NEXT=0.10;   /* v1142 Phil's table (the server rolls; /api/pool/state publishes it). v1455 lockdown (forge-academy-pool "Odds on cards"): = server GEM_ODDS (frag3 0.25, frag2 0.32; no Ember Roast since v1432) */
