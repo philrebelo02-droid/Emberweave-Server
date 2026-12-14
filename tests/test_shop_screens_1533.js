@@ -157,6 +157,8 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
       await page.evaluate(async()=>{ G.tutStarted=true; G.tutDone=true; G.tutSkipped=true; G.ftutOff=true; try{_whatsNewDone=true;}catch(e){} document.body.classList.remove('gated');
         document.querySelectorAll('.gmodal-ov').forEach(e=>e.remove()); try{ document.querySelectorAll('#rotateGate').forEach(e=>e.style.display='none'); }catch(e){} try{ await ledgerSync(); }catch(e){} show('home'); });
       await delay(1500);
+      { const cur=await page.evaluate(async lang=>{ try{ if(LANG.cur!==lang) await langSet(lang,{save:true}); }catch(e){} return LANG.cur; },lang); await delay(300);   // the account's saved language wins over the device's - set the run's language on the account
+        ok(cur===lang,where+': the page runs in '+lang+' ('+cur+')'); }
       const lv=await page.evaluate(()=>{ try{ return playerLevel(); }catch(e){ return (typeof G!=='undefined'&&G.px)||null; } });
       if(tag===SIZES[0][0]) console.log('== '+row+' (the page says commander level '+lv+') ==');
       /* the first pass of each account: one real buy in every open shop (a one-time slot), so every size then shows a SOLD card */
@@ -168,14 +170,14 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
         await delay(500); await page.screenshot({path:path.join(OUT,file)});
         const r=await fr.evaluate(()=>{ const b=document.getElementById('lbShop'), R=e=>e.getBoundingClientRect(), br=R(b), ic=b.querySelector('.lbShopIc'), d=b.querySelector('.lbDot');
           const lab=(b.textContent||'').trim(), over=[...document.querySelectorAll('button')].filter(x=>x!==b&&x.offsetParent).filter(x=>{ const q=R(x); return q.left<br.right-1&&q.right>br.left+1&&q.top<br.bottom-1&&q.bottom>br.top+1; }).map(x=>x.id||x.className);
-          return {lab, ic:!!ic&&ic.complete&&ic.naturalWidth>0, dot:d?(d.complete&&d.naturalWidth>0?'dot':'broken'):'none', plate:getComputedStyle(b).backgroundImage.includes('entry-plate'), inView:br.left>=0&&br.top>=0&&br.right<=innerWidth+1&&br.bottom<=innerHeight+1, h:Math.round(br.height), over, cut:b.scrollWidth>b.clientWidth+1}; });
+          return {lab, ic:!!ic&&ic.complete&&ic.naturalWidth>0, dot:d?(d.complete&&d.naturalWidth>0?'dot':'broken'):'none', plate:getComputedStyle(b).backgroundImage.includes('entry-plate'), inView:br.left>=0&&br.top>=0&&br.right<=innerWidth+1&&br.bottom<=innerHeight+1, h:Math.round(br.height), over, cut:[...b.childNodes].filter(n=>n.nodeType===3&&n.nodeValue.trim()).some(n=>{ const rg=document.createRange(); rg.selectNodeContents(n); return [...rg.getClientRects()].some(q=>q.left<br.left-1||q.right>br.right+1||q.top<br.top-1||q.bottom>br.bottom+1); })}; });   // the label inside its plate (the dot sits on the corner on purpose)
         await page.evaluate(()=>{ const f=document.getElementById('survFrame'); if(f) f.remove(); }); await home(page); return r; };
       if(lang==='en'&&!bought[L]){
-        await home(page); await delay(400); const d0=await dots(page); await page.screenshot({path:path.join(OUT,'town-dots_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png')});
+        await home(page); await clean(page); await delay(400); const d0=await dots(page); await page.screenshot({path:path.join(OUT,'town-dots_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png')});
         ((shots['town-dots']=shots['town-dots']||{})[row]=shots['town-dots'][row]||{})[tag]=['town-dots_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
         ok(d0.market==='dot'&&d0.shadymarket==='dot'&&d0.arena===(L>=10?'dot':'none'),where+': before any shop is opened today the town shows the new-stock dot on Market + Shady'+(L>=10?' + Arena':' (Arena not open at L'+L+')')+' ('+JSON.stringify(d0)+')');
         if(L>=40){ const lb=await lobby('lobby-before_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png');
-          ok(!lb.missing&&lb.ic&&lb.plate&&lb.lab.length>2&&lb.inView&&!lb.over.length&&!lb.cut&&lb.h>=28,where+': the Swarm Spire lobby Spire Shop entry - icon, plate, live label "'+lb.lab+'", in view, '+lb.h+' px tall, overlaps '+JSON.stringify(lb.over));
+          ok(!lb.missing&&lb.ic&&lb.plate&&lb.lab.length>2&&lb.inView&&!lb.over.length&&!lb.cut&&lb.h>=28,where+': the Swarm Spire lobby Spire Shop entry - icon, plate, live label "'+lb.lab+'", in view, '+lb.h+' px tall, overlaps '+JSON.stringify(lb.over)+' '+JSON.stringify({ic:lb.ic,plate:lb.plate,inView:lb.inView,cut:lb.cut}));
           ok(lb.dot==='dot',where+': the lobby entry shows the new-stock dot before the Spire Shop is opened today ('+lb.dot+')'); }
       }
       if(lang==='en'&&!bought[L]){ bought[L]={};
@@ -190,7 +192,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
         ok(d1.market==='none'&&d1.shadymarket==='none'&&d1.arena==='none',where+': no new-stock dot on a shop already opened today'+(tag===SIZES[0][0]?'':' (a new browser: the seen day is on the account)')+' ('+JSON.stringify(d1)+')');
         if(L>=40){ const lb=await lobby('lobby_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'); ((shots['lobby']=shots['lobby']||{})[row]=shots['lobby'][row]||{})[tag]=['lobby_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
           ok(!lb.missing&&lb.ic&&lb.plate&&lb.inView&&!lb.over.length&&!lb.cut&&lb.dot==='none',where+': lobby Spire Shop entry in view, no overlap, no dot once the shop was opened ('+lb.dot+', '+lb.h+' px, overlaps '+JSON.stringify(lb.over)+')'); } }
-      for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key;
+      for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key; await home(page);
         await page.evaluate(o=>(0,eval)(o),open); await settle(page,sel,shop); await clean(page);
         if(key==='spireups'){ const has=await page.evaluate(()=>!!document.querySelector('#spireShop .dshop-tab[data-stab="ups"]')); if(has){ await tap(page,'#spireShop .dshop-tab[data-stab="ups"]',touch); await delay(500); await settle(page,sel,shop); } }
         if(key==='diamondpacks'){ await tap(page,'#hudShop .st2-tab[data-tab="packs"]',touch); await delay(500); await settle(page,sel,null); }
