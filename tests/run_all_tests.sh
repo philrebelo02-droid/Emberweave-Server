@@ -1030,6 +1030,8 @@ note "test_shops_1533.js (v1533 daily shops on a real server with a moved clock:
 node tests/test_shops_1533.js || FAILED=1
 note "test_shop_only_heroes_1533.js (v1533 Phil 14 Dec: Grosk, Zahri, Meridian, Oakmir only from their shops - star chest, quest fragments, sign-in Saturday hero, daily shops, client random picks; owned fragments kept)"
 node tests/test_shop_only_heroes_1533.js || FAILED=1
+note "test_shop_pools_1533.js (v1533 v5 Phil 14 Dec: one random shop list per commander-level bracket in server/shop-pools.json - generator == file, every bracket valid, L5 vs L75 lists differ)"
+node tests/test_shop_pools_1533.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

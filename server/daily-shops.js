@@ -9,6 +9,13 @@
    purchase routes and the grants. Every amount is fixed when the day's stock is rolled, so what the screen shows is what the buy pays.
    The Guild Shop is not here - it stays exactly as it is (Phil). Nothing here ever lists a mythical hero or a mythical fragment. */
 const SURV = require('./survivors-core.js');
+const fs = require('fs'), path = require('path');
+/* v5 (Phil 14 Dec 10:25: "make random generated lists per commander level"): every random stock is drawn from the list for the player's
+   level bracket in server/shop-pools.json (made by tools/gen_shop_pools.js from the constants below + the server's level curves). Read once,
+   lazily, so the generator can load this file before the JSON exists. */
+let POOLS = null;
+function pools() { if (!POOLS) POOLS = JSON.parse(fs.readFileSync(path.join(__dirname, 'shop-pools.json'), 'utf8')); return POOLS; }
+function bracketOf(L) { const b = pools().brackets; for (let i = b.length - 1; i >= 0; i--) if ((L | 0) >= b[i].from) return b[i]; return b[0]; }
 
 const SHOPS = Object.freeze(['market', 'arena', 'spire', 'shady']);
 const OPEN_LEVEL = Object.freeze({ market: 1, arena: 10, spire: 40, shady: 1 });   // Arena building 10, Swarm Spire card 40 (= client)
@@ -90,6 +97,19 @@ function payOf(shop) { return shop === 'market' ? null : shop === 'shady' ? 'gem
 /* ---- the roll ---- */
 function rng(seed) { let x = (seed >>> 0) || 0x9e3779b9; return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; }
 function pickOne(r, a) { return a.length ? a[Math.floor(r() * a.length) % a.length] : null; }
+/* a weighted pick: from a {key: weight} map (returns the key) or an array of {weight} entries (returns the entry) */
+function pickW(r, w) {
+  const ents = Array.isArray(w) ? w.map(x => [x, +x.weight || 0]) : Object.keys(w).map(k => [k, +w[k] || 0]);
+  const tot = ents.reduce((a, e) => a + Math.max(0, e[1]), 0); if (!(tot > 0)) return null;
+  let x = r() * tot; for (const [v, wt] of ents) { if (wt <= 0) continue; if (x < wt) return v; x -= wt; }
+  return ents.filter(e => e[1] > 0).pop()[0]; }
+/* a pool amount / price spec at the player's level: a number, or {gsa, res, L, stamMax} parts summed, then floor / min / nice */
+function amt(spec, cx) { if (typeof spec === 'number') return spec; if (!spec || typeof spec !== 'object') return 0;
+  let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax;
+  if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.nice) v = nice(v);
+  return Math.round(v); }
+/* your glyph tier, from the bracket's list: the highest listed tier your level allows */
+function tierIn(tiers, cx) { let q = tiers[0] | 0; for (const t of tiers) if ((cx.minLevels[t] | 0) <= cx.L && t > q) q = t; return q; }
 /* cx (built by server.js for one player): { L, gsa, res, stamMax, shieldGems, minLevels, tierName(qi),
      heroes: [{k, stars, owned, frags, cost}] - every hero the Market may sell (never mythical, never the 4 shop heroes),
      glyphPairs(qi) -> [{fam, slot}] - the glyph families the player's own heroes use at that tier (slot = the board slot, for the art),
@@ -97,7 +117,8 @@ function pickOne(r, a) { return a.length ? a[Math.floor(r() * a.length) % a.leng
 function usefulHeroes(cx) {   // v2 #5: heroes you own, or are a third of the way to summoning
   return cx.heroes.filter(h => h.owned || (h.frags | 0) * 3 >= Math.max(1, h.cost | 0)); }
 function heroPick(cx, r, taken, stars) {
-  const ok = h => !taken.has(h.k) && (!stars || (Array.isArray(stars) ? stars.includes(h.stars) : h.stars === stars));
+  const ex = pools().exclude || [];
+  const ok = h => !taken.has(h.k) && !ex.includes(h.k) && (!stars || (Array.isArray(stars) ? stars.includes(h.stars) : h.stars === stars));
   let pool = usefulHeroes(cx).filter(ok);
   if (pool.length < 2) pool = cx.heroes.filter(ok);   // a new account: any hero it can summon
   return pickOne(r, pool); }
@@ -106,37 +127,33 @@ function glyphItem(cx, r, qi, takenKeys) {
   const p = pickOne(r, pairs); if (!p) return null; const q = cx.tierName(qi);
   return { k: 'glyph', key: q + ' ' + p.fam, q, qi, fam: p.fam, art: p.slot, qty: GLYPH_FRAG_QTY[qi] | 0 || 1 }; }
 function marketItem(id, cx, r, kept) {
-  const top = glyphTopTier(cx.L, cx.minLevels), maxQ = cx.minLevels.length - 1, half = nice(MARKET_GOLD_MUL * cx.gsa);
-  if (id === 'g1' || id === 'g2') { const g = glyphItem(cx, r, top, kept.keys); if (!g) return null;
-    return Object.assign({ s: id, pay: 'gold', price: half }, g, { qty: 2 + (r() < 0.5 ? 1 : 0) }); }
-  if (id === 'fg' || id === 'fn') { const qi = id === 'fg' ? top : Math.min(maxQ, top + 1), fg = cx.fullGlyph(qi, r);
+  const def = bracketOf(cx.L).market[id]; if (!def) return null;
+  const maxQ = cx.minLevels.length - 1, top = tierIn(def.tiers || [glyphTopTier(cx.L, cx.minLevels)], cx);
+  if (def.kind === 'glyph') { const g = glyphItem(cx, r, top, kept.keys); if (!g) return null;
+    return Object.assign({ s: id, pay: def.pay, price: amt(def.price, cx) }, g, { qty: +pickW(r, def.qty) || 1 }); }
+  if (def.kind === 'fullglyph') { const qi = def.tier === 'next' ? Math.min(maxQ, top + 1) : top, fg = cx.fullGlyph(qi, r);
     if (!fg) return null;   // no hero of yours has an empty slot at that tier today - the slot stays empty (st.x)
     return { s: id, k: 'fullglyph', hero: fg.hero, slot: fg.slot, name: fg.name, fam: fg.fam, art: fg.art, q: cx.tierName(qi), qi, list: fg.list,
-      qty: fg.list.reduce((a, x) => a + (x.quantity | 0), 0), pay: 'gems', price: MARKET_FULL_GEMS[id] }; }
-  if (id === 'h1') { const h = heroPick(cx, r, kept.heroes, [1, 2]); if (!h) return null; const qty = 1 + Math.floor(r() * 3) % 3;
-    return { s: id, k: 'hero', hero: h.k, stars: h.stars, qty, pay: 'gold', price: qty * half }; }
-  if (id === 'h3') { const h = heroPick(cx, r, kept.heroes, 3); if (!h) return null; const qty = 1 + (r() < 0.5 ? 1 : 0);
-    return { s: id, k: 'hero', hero: h.k, stars: 3, qty, pay: 'gems', price: qty * MARKET_HERO3_GEMS }; }
+      qty: fg.list.reduce((a, x) => a + (x.quantity | 0), 0), pay: def.pay, price: amt(def.price, cx) }; }
+  if (def.kind === 'hero') {
+    const first = +pickW(r, def.stars), order = [first].concat(Object.keys(def.stars).map(Number).filter(s => s !== first && def.stars[s] > 0));
+    let h = null; for (const st of order) { h = heroPick(cx, r, kept.heroes, st); if (h) break; }   // no hero of that star left: the bracket's other stars
+    if (!h) return null; const qty = +pickW(r, def.qty) || 1;
+    return { s: id, k: 'hero', hero: h.k, stars: h.stars, qty, pay: def.pay, price: def.each ? qty * amt(def.price, cx) : amt(def.price, cx) }; }
   return null; }
 function coinItem(shop, def, cx, r, keptKeys) {
-  const o = { id: def.id, k: def.kind, pay: shop === 'shady' ? 'gems' : 'coins', price: def.price, day: def.day };
-  if (def.kind === 'gold') o.amount = 3 * cx.gsa;
-  else if (def.kind === 'gems') o.amount = 40;
-  else if (def.kind === 'glyph') { const g = glyphItem(cx, r, glyphTopTier(cx.L, cx.minLevels), keptKeys); if (!g) return null; Object.assign(o, g); }
-  else if (def.kind === 'res') o.each = (shop === 'shady' ? 12 : 3) * cx.res;
-  else if (def.kind === 'xp') { o.tier = xpTier(cx.L); o.qty = shop === 'shady' ? cx.L * 2 : Math.max(1, Math.floor(cx.L / 2)); }
-  else if (def.kind === 'shield') o.qty = shop === 'shady' ? 3 : 1;
-  else if (def.kind === 'tele') o.qty = 5;
-  else if (def.kind === 'arenacoins' || def.kind === 'spirecoins') o.amount = 3000;
-  else if (def.kind === 'acadscrolls') o.qty = 5;
-  else if (def.kind === 'stamina') o.amount = 2 * cx.stamMax;
+  const o = { id: def.id, k: def.kind, pay: shop === 'shady' ? 'gems' : 'coins', price: amt(def.price, cx), day: def.day };
+  if (def.kind === 'glyph') { const qi = tierIn(def.tiers, cx), g = glyphItem(cx, r, qi, keptKeys); if (!g) return null;
+    Object.assign(o, g); o.qty = (def.qtyByTier && def.qtyByTier[qi]) | 0 || 1; return o; }
+  if (def.amount != null) o.amount = amt(def.amount, cx);
+  if (def.each != null) o.each = amt(def.each, cx);
+  if (def.qty != null) o.qty = amt(def.qty, cx);
+  if (def.tier) o.tier = def.tier;
   return o; }
-function poolFor(shop, cx) { const L = cx.L;
-  const src = shop === 'shady' ? SHADY_POOL : COIN_POOL.filter(d => !(d.arenaOnly && shop !== 'arena'));
-  return src.filter(d => !d.minL || L >= d.minL); }
+function poolFor(shop, cx) { return (bracketOf(cx.L)[shop] || []).filter(d => !d.minL || cx.L >= d.minL); }
 function rotatingItem(shop, id, cx, r, keptIds, keptKeys) {
   const pool = poolFor(shop, cx).filter(d => !keptIds.has(d.id)); if (!pool.length) return null;
-  const def = pickOne(r, pool), it = coinItem(shop, def, cx, r, keptKeys); return it ? Object.assign({ s: id }, it) : null; }
+  const def = pickW(r, pool), it = def && coinItem(shop, def, cx, r, keptKeys); return it ? Object.assign({ s: id }, it) : null; }
 function fixedItem(shop, id) { const hero = FIXED_HEROES[shop][id === 'f1' ? 0 : 1];
   return { s: id, k: 'hero', hero, stars: 3, qty: FIXED_QTY, pay: 'coins', price: FIXED_PRICE, day: FIXED_DAY, fixed: true }; }
 function keptOf(slots) { const heroes = new Set(), keys = new Set(), ids = new Set();
@@ -173,5 +190,5 @@ module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
-  marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
+  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };
