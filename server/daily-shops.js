@@ -20,7 +20,7 @@ function bracketOf(L) { const b = pools().brackets; for (let i = b.length - 1; i
 const SHOPS = Object.freeze(['market', 'arena', 'spire', 'shady']);
 const OPEN_LEVEL = Object.freeze({ market: 1, arena: 10, spire: 40, shady: 1 });   // Arena building 10, Swarm Spire card 40 (= client)
 const WORLD_LEVEL = 20, ACADEMY_LEVEL = 20;   // shields / teleports need the World Map, resources and scrolls the Academy (both 20)
-const MARKET_REROLL_MUL = Object.freeze([0.3, 0.6, 0.9, 1.2, 1.5]);
+const MARKET_REROLL_MUL = Object.freeze([0.5, 1, 1.5, 2, 2.5]);   // Phil 14 Dec 12:3x (was 1-5 gold buys)
 const REROLL_MAX = 5;                         // v2 #1: max 5 paid re-rolls a shop a day, in the shop's own currency, never diamonds
 const FIXED_HEROES = Object.freeze({ arena: Object.freeze(['grosk', 'zahri']), spire: Object.freeze(['meridian', 'oakmir']) });
 const FIXED_QTY = 5, FIXED_PRICE = 500, FIXED_DAY = 10;   // Phil: "10x 5 fragments per days allowed per hero" (Arena was 12)
@@ -46,10 +46,10 @@ const MARKET_GOLD_MUL = 0.5, MARKET_FULL_GEMS = Object.freeze({ fg: 500, fn: 900
 /* rotating items of the Arena and Spire shops (v2 #3: one price list - both coins earn about the same a day). L-scaled amounts:
    goldShopAmount (gsa) and resShopAmount (res). day = buys a day of that item. */
 const COIN_POOL = Object.freeze([
-  Object.freeze({ id: 'goldpouch', price: 150, day: 2, kind: 'gold' }),               // 3 x gsa: 10,600 / 51,000 at L30 / L70
+  Object.freeze({ id: 'goldpouch', price: 250, day: 2, kind: 'gold' }),               // 3 x gsa: 10,600 / 51,000 at L30 / L70 (Phil 14 Dec 12:3x: 150 -> 250 coins)
   Object.freeze({ id: 'diamonds', price: 300, day: 1, kind: 'gems', arenaOnly: true }),  // 40 diamonds, Arena only (was 20 a day)
   Object.freeze({ id: 'glyphfrag', price: 700, day: 1, kind: 'glyph' }),              // 1/8 of a slot's bill at your top tier, 700 coins (v1533 balance C4 + Phil 14 Dec 12:3x; was a quarter slot for 250)
-  Object.freeze({ id: 'rescrate', price: 150, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 1 x res each, 1 a day (Phil 14 Dec 12:3x; was 3 x res)
+  /* (Resource Crate removed - Phil 14 Dec 12:4x "they will have no reason to mine or take cities": no shop sells Academy resources) */
   Object.freeze({ id: 'xppot', price: 150, day: 1, kind: 'xp' }),                     // L / 2 potions
   Object.freeze({ id: 'shield', price: 400, day: 1, kind: 'shield', minL: WORLD_LEVEL }),
 ]);
@@ -59,7 +59,7 @@ const SHADY_POOL = Object.freeze([
   Object.freeze({ id: 'teleport5', price: 500, day: 1, kind: 'tele', minL: WORLD_LEVEL }),
   Object.freeze({ id: 'arenacoins', price: 600, day: 1, kind: 'arenacoins', minL: OPEN_LEVEL.arena }),
   Object.freeze({ id: 'spirecoins', price: 600, day: 1, kind: 'spirecoins', minL: OPEN_LEVEL.spire }),
-  Object.freeze({ id: 'reschest', price: 250, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 4 x res each, 1 a day (Phil 14 Dec 12:3x; was 12 x res, 3 a day)
+  /* (Resource Chest removed - Phil 14 Dec 12:4x: no shop sells Academy resources) */
   Object.freeze({ id: 'acadscrolls', price: 120, day: 1, kind: 'acadscrolls', minL: ACADEMY_LEVEL }),
   Object.freeze({ id: 'xpcrate', price: 200, day: 1, kind: 'xp' }),                   // L x 2 potions
   Object.freeze({ id: 'feast', price: 250, day: 1, kind: 'stamina' }),                // 2 full stamina bars
@@ -111,7 +111,7 @@ function xpTier(L) { return L >= 60 ? 'major' : L >= 30 ? 'greater' : 'minor'; }
 function round10(x) { return Math.max(10, Math.round(x / 10) * 10); }
 function nice(x) { return x >= 1000 ? Math.round(x / 100) * 100 : round10(x); }   // 1,767 -> 1,800; 8,500 -> 8,500; 640 -> 640
 function rerollCost(shop, used, gsa) {
-  if (shop === 'market') return nice(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * gsa);   // 0.3x .. 1.5x one gold buy (v1533 balance C13; was 1x .. 5x)
+  if (shop === 'market') return nice(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * gsa);   // 0.5x .. 2.5x one gold buy (Phil 14 Dec 12:3x; was 1x .. 5x)
   if (shop === 'arena' || shop === 'spire') return 50 * (used + 1);   // 50 .. 250 coins
   return null; }                                            // the Shady Market has no re-roll
 function payOf(shop) { return shop === 'market' ? null : shop === 'shady' ? 'gems' : 'coins'; }
@@ -127,9 +127,12 @@ function pickW(r, w) {
   return ents.filter(e => e[1] > 0).pop()[0]; }
 /* a pool amount / price spec at the player's level: a number, or {gsa, res, L, stamMax} parts summed, then floor / min / nice */
 function amt(spec, cx) { if (typeof spec === 'number') return spec; if (!spec || typeof spec !== 'object') return 0;
-  let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax;
+  let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax + (+spec.shield || 0) * (cx.shieldGems || 0);
   if (Array.isArray(spec.lin)) { const [L0, v0, L1, v1] = spec.lin; v += v0 + (Math.max(L0, Math.min(L1, cx.L)) - L0) * (v1 - v0) / (L1 - L0); }   // a straight line from (L0, v0) to (L1, v1)
-  if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.max != null) v = Math.min(+spec.max, v); if (spec.nice) v = nice(v);
+  if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.max != null) v = Math.min(+spec.max, v);
+  if (Array.isArray(spec.minPts) && spec.minPts.length) { const p = spec.minPts, L = cx.L; let m = p[0][1];   // a level floor: straight lines between [L, min] points
+    for (let i = 0; i < p.length; i++) { if (L >= p[i][0]) m = p[i][1]; if (i + 1 < p.length && L >= p[i][0] && L < p[i + 1][0]) { m = p[i][1] + (L - p[i][0]) * (p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]); break; } }
+    if (L >= p[0][0]) v = Math.max(v, m); } if (spec.nice) v = nice(v);
   return Math.round(v); }
 /* your glyph tier, from the bracket's list: the highest listed tier your level allows */
 function tierIn(tiers, cx) { let q = tiers[0] | 0; for (const t of tiers) if ((cx.minLevels[t] | 0) <= cx.L && t > q) q = t; return q; }

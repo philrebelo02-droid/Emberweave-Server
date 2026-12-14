@@ -38,6 +38,10 @@ const GLYPH_BILL = (() => { const raw = JSON.parse(fs.readFileSync(path.join(ROO
 const marketFragQty = qi => Math.max(2, Math.min(30, Math.round(GLYPH_BILL[qi] / 8)));
 /* v1533 balance (C8): from L80 the Market's gold slot follows a straight line from its L80 price to 16,000 at L100 (the gold-buy curve
    outruns campaign gold there; half a gold buy at L100 was 28,000) */
+/* Phil 14 Dec 12:3x "we don't want these purchases to be too cheap": no Market gold slot under 0.03 days of free gold - 0.03 x the LOW end of
+   Ember's free-gold model (SHOP PITCH MATH 14DEC2026 sec 1: 35k / 75k / 110k / 210k / 350k a day at L10 / 30 / 50 / 70 / 100), the same model
+   tests/test_shop_value_1533.js holds every shop item to. Below L10 there is no model, so no floor. */
+const GOLD_SLOT_FLOOR = [[10, 1050], [30, 2250], [50, 3300], [70, 6300], [100, 10500]];
 const GOLD_FLAT_FROM = 80, GOLD_AT_100 = 16000;   // from L80: half a gold buy at 80 (12,600) on a straight line to 16,000 at 100 - no dip at 79 -> 80
 
 const BRACKETS = [1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(from => ({ from, to: from === 1 ? 9 : from === 100 ? 100 : from + 9 }));
@@ -45,7 +49,8 @@ const W = (...pairs) => { const o = {}; for (let i = 0; i < pairs.length; i += 2
 
 function market(b, i) {
   const tiers = []; for (let q = topTier(b.from); q <= topTier(b.to); q++) tiers.push(q);
-  const half = b.from >= GOLD_FLAT_FROM ? { lin: [GOLD_FLAT_FROM, D.nice(D.MARKET_GOLD_MUL * goldShopAmount(GOLD_FLAT_FROM)), 100, GOLD_AT_100], nice: true } : { gsa: D.MARKET_GOLD_MUL, nice: true };
+  const half = Object.assign(b.from >= GOLD_FLAT_FROM ? { lin: [GOLD_FLAT_FROM, D.nice(D.MARKET_GOLD_MUL * goldShopAmount(GOLD_FLAT_FROM)), 100, GOLD_AT_100] } : { gsa: D.MARKET_GOLD_MUL },
+    b.to >= 10 ? { minPts: GOLD_SLOT_FLOOR } : {}, { nice: true });
   const fragQty = {}; for (const q of tiers) fragQty[q] = marketFragQty(q);
   // slot 5: 1-3 fragments of a 1-2 star hero - 1-star leads early, 2-star later, 1-star drops out from 70 (it no longer matters there)
   const h1Stars = i <= 1 ? W(1, 3, 2, 1) : i <= 3 ? W(1, 1, 2, 1) : i <= 6 ? W(1, 1, 2, 3) : W(2, 1);
@@ -76,15 +81,16 @@ function coinEntry(shop, def, b, i) {
       break; }   // Phil 14 Dec 12:3x: 1/8 of a slot's bill (min 1), was 1/4
     case 'res': o.each = { res: shady ? 4 : 1 }; break;   // Phil 14 Dec 12:3x: Shady chest 4 resource buys (~40% of an Academy level), Arena / Spire crate 1 (were 12 / 3)
     case 'xp': o.tier = D.xpTier(b.from); o.qty = shady ? { L: 2, max: 60 } : { L: 0.5, floor: true, min: 1 }; break;   // Shady crate capped at 60 (v1533 balance C9)
-    case 'shield': o.qty = shady ? 3 : 1; break;
+    case 'shield': o.qty = shady ? 3 : 1;   // Phil 14 Dec 12:3x: both follow the Market's shield price (shieldGems = 70 x (1 + (L-1) x 0.04), 151 at L30)
+      o.price = shady ? { shield: 2.7, nice: true } : { shield: def.price / 151, nice: true }; break;   // Shady 3 x Market x 0.9; Arena 400 at L30
     case 'tele': o.qty = 5; break;
     case 'arenacoins': case 'spirecoins': o.amount = 3000; break;
     case 'acadscrolls': o.qty = 5; break;
-    case 'stamina': o.amount = { stamMax: 2 }; break;
+    case 'stamina': o.amount = { stamMax: 2 }; o.price = { stamMax: 2.8, min: def.price, nice: true }; break;   // Phil 14 Dec 12:3x: 250 at L30, rising with the bar (2.8 per point of max stamina; a HUD meal is a full bar from 50)
     default: throw new Error('unknown kind ' + def.kind); }
-  const wt = {   // early: gold + XP potions; later: glyph fragments; XP potions leave the Arena / Spire lists from 90
-    goldpouch: i <= 3 ? 3 : 2, diamonds: 1, glyphfrag: i <= 1 ? 1 : i <= 4 ? 2 : 3, rescrate: 2, shield: 1, xppot: i <= 2 ? 3 : i <= 5 ? 2 : i <= 8 ? 1 : 0,
-    shields3: 1, teleport5: 1, arenacoins: 1, spirecoins: 1, reschest: 2, acadscrolls: i <= 5 ? 2 : 1, xpcrate: i <= 2 ? 3 : i <= 5 ? 2 : 1, feast: 2 }[def.id];
+  const wt = {   // early: gold + XP potions; later: glyph fragments
+    goldpouch: i <= 3 ? 3 : 2, diamonds: 1, glyphfrag: i <= 1 ? 1 : i <= 4 ? 2 : 3, shield: 1, xppot: i <= 2 ? 3 : i <= 5 ? 2 : 1,   /* XP potions stay to L100 now: with the Resource Crate gone the Spire needs them to fill 4 rotating slots */
+    shields3: 1, teleport5: 1, arenacoins: 1, spirecoins: 1, acadscrolls: i <= 5 ? 2 : 1, xpcrate: i <= 2 ? 3 : i <= 5 ? 2 : 1, feast: 2 }[def.id];
   if (!(wt > 0)) return null;
   o.weight = wt; return o; }
 function rotating(shop, b, i) {

@@ -73,15 +73,12 @@ ok(!b5.arena && b75.arena && !b5.shady.some(x => x.id === 'shields3') && b75.sha
   ok(!bad.length, '600 Markets with Grosk and a mythical owned: neither ever rolls (' + bad.join(',') + ')'); }
 
 console.log('== 5. Phil 14 Dec 12:3x: resources and glyph fragments are not too generous ==');
-{ const ACAD = require(path.join(ROOT, 'server', 'academy-economy.js'));
-  const resBuy = L => Math.max(100, Math.round(ACAD.levelCost(Math.max(1, Math.min(120, L))) * 0.01) * 10);   // = server.js resShopAmount
-  let worst = 0, at = '';
-  for (const b of P.brackets) for (const shop of ['arena', 'spire', 'shady']) for (const it of (b[shop] || [])) { if (it.kind !== 'res') continue;
-    for (const L of [b.from, b.to]) { const got = D.amt(it.each, { L, gsa: 0, res: resBuy(L), stamMax: 0 }), lvl = ACAD.levelCost(L), f = got / lvl;
-      if (f > worst) { worst = f; at = shop + ' ' + it.id + ' L' + L + ': ' + got + ' of each vs an Academy level ' + lvl; }
-      assert(f <= 0.5 + 1e-9, shop + ' ' + it.id + ' L' + L + ' gives ' + got + ' of each = ' + (f * 100).toFixed(0) + '% of an Academy level (' + lvl + ')'); }
-    assert(it.day === 1, shop + ' ' + it.id + ' is 1 a day'); }
-  ok(worst > 0 && worst <= 0.5, 'no shop item gives more than half an Academy level of resources in one buy (most: ' + (worst * 100).toFixed(0) + '%, ' + at + '); each 1 a day');
+{ /* Phil 14 Dec 12:4x ("they will have no reason to mine or take cities"): no Market / Shady / Arena / Spire item gives Academy resources at all */
+  const resItems = [];
+  for (const b of P.brackets) { for (const shop of ['arena', 'spire', 'shady']) for (const it of (b[shop] || [])) if (it.kind === 'res' || it.each != null && it.each.res != null) resItems.push(b.from + ' ' + shop + ' ' + it.id);
+    for (const [id, m] of Object.entries(b.market)) if (m.kind === 'res') resItems.push(b.from + ' market ' + id); }
+  const cat = D.COIN_POOL.concat(D.SHADY_POOL).filter(d => d.kind === 'res').map(d => d.id);
+  ok(!resItems.length && !cat.length, 'no shop item (Market / Shady / Arena / Spire) gives Academy resources - none in any bracket, none in the catalogues (' + resItems.concat(cat).join(', ') + ')');
   let cheap = Infinity, where = '';
   for (const b of P.brackets) for (const shop of ['arena', 'spire']) { const g = (b[shop] || []).find(x => x.id === 'glyphfrag'); if (!g) continue;
     for (const q of g.tiers) { const buys = Math.ceil(GEN.GLYPH_BILL[q] / g.qtyByTier[q]), price = (g.priceByTier && g.priceByTier[q]) || g.price, cost = buys * price;

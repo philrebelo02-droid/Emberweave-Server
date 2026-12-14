@@ -10,14 +10,14 @@ ok(D.slotIds('shady',50).join()==='r1,r2,r3','Shady: 3 rotating offers (War Ches
 // fixed heroes
 ok(D.FIXED_HEROES.arena.join()==='grosk,zahri'&&D.FIXED_HEROES.spire.join()==='meridian,oakmir'&&D.FIXED_QTY===5&&D.FIXED_PRICE===500&&D.FIXED_DAY===10,'Grosk/Zahri (Arena), Meridian/Oakmir (Spire): 5 for 500, 10 a day');
 // re-roll costs (v2 #1)
-ok([0,1,2,3,4].map(i=>D.rerollCost('market',i,10000)).join()==='3000,6000,9000,12000,15000','Market re-roll 0.3x..1.5x one gold buy (v1533 balance; was 1x..5x)');
+ok([0,1,2,3,4].map(i=>D.rerollCost('market',i,10000)).join()==='5000,10000,15000,20000,25000','Market re-roll 0.5x..2.5x one gold buy (Phil 14 Dec 12:3x; was 1x..5x)');
 ok([0,1,2,3,4].map(i=>D.rerollCost('arena',i,0)).join()==='50,100,150,200,250'&&D.rerollCost('spire',2,0)===150&&D.rerollCost('shady',0,0)===null&&D.REROLL_MAX===5,'Arena / Spire re-roll 50..250 coins, Shady none, max 5');
 // Spire pay
 ok(D.spireStagePay(1)===25&&D.spireStagePay(10)===70&&D.SPIRE_FIRST_MUL===5&&D.SPIRE_DAY_CAP===1000&&D.SPIRE_SURVIVE_PER_MIN===10,'Spire: 20 + 5 x stage, first clear x5, Survive 10 a minute, 1,000 a day');
 ok(D.SPIRE_STORY_MIN_MS>=29*60000&&D.SPIRE_STORY_MIN_MS<30*60000,'a Story clear needs ~30:00 after its token ('+D.SPIRE_STORY_MIN_MS+' ms)');
 // pools
 const sh=Object.fromEntries(D.SHADY_POOL.map(d=>[d.id,d]));
-ok(sh.shields3.price===550&&sh.teleport5.price===500&&sh.arenacoins.price===600&&sh.spirecoins.price===600&&sh.reschest.price===250&&sh.reschest.day===1&&sh.acadscrolls.price===120&&sh.xpcrate.price===200&&sh.feast.price===250,'Shady pool prices = the pitch');
+ok(sh.shields3.price===550&&sh.teleport5.price===500&&sh.arenacoins.price===600&&sh.spirecoins.price===600&&!sh.reschest&&sh.acadscrolls.price===120&&sh.xpcrate.price===200&&sh.feast.price===250,'Shady pool prices = the pitch');
 const cp=Object.fromEntries(D.COIN_POOL.map(d=>[d.id,d]));
 ok(cp.diamonds.price===300&&cp.diamonds.day===1&&cp.diamonds.arenaOnly===true,'Arena diamonds 40 for 300 coins, 1 a day, never in the Spire shop');
 // a synthetic player
