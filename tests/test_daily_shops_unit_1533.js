@@ -18,7 +18,7 @@ ok(D.spireStagePay(1)===25&&D.spireStagePay(10)===70&&D.SPIRE_FIRST_MUL===5&&D.S
 ok(D.SPIRE_STORY_MIN_MS>=29*60000&&D.SPIRE_STORY_MIN_MS<30*60000,'a Story clear needs ~30:00 after its token ('+D.SPIRE_STORY_MIN_MS+' ms)');
 // pools
 const sh=Object.fromEntries(D.SHADY_POOL.map(d=>[d.id,d]));
-ok(sh.shields3.price===550&&sh.teleport5.price===500&&sh.arenacoins.price===600&&sh.spirecoins.price===600&&!sh.reschest&&sh.acadscrolls.price===120&&sh.xpcrate.price===200&&sh.feast.price===250,'Shady pool prices = the pitch');
+ok(sh.shields3.price===550&&sh.teleport5.price===500&&sh.arenacoins.price===600&&sh.spirecoins.price===600&&sh.reschest.price===120&&sh.reschest.day===1&&sh.acadscrolls.price===120&&sh.xpcrate.price===200&&sh.feast.price===250,'Shady pool prices = the pitch');
 const cp=Object.fromEntries(D.COIN_POOL.map(d=>[d.id,d]));
 ok(cp.diamonds.price===300&&cp.diamonds.day===1&&cp.diamonds.arenaOnly===true,'Arena diamonds 40 for 300 coins, 1 a day, never in the Spire shop');
 // a synthetic player

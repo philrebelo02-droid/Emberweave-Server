@@ -49,7 +49,7 @@ const COIN_POOL = Object.freeze([
   Object.freeze({ id: 'goldpouch', price: 250, day: 2, kind: 'gold' }),               // 3 x gsa: 10,600 / 51,000 at L30 / L70 (Phil 14 Dec 12:3x: 150 -> 250 coins)
   Object.freeze({ id: 'diamonds', price: 300, day: 1, kind: 'gems', arenaOnly: true }),  // 40 diamonds, Arena only (was 20 a day)
   Object.freeze({ id: 'glyphfrag', price: 700, day: 1, kind: 'glyph' }),              // 1/8 of a slot's bill at your top tier, 700 coins (v1533 balance C4 + Phil 14 Dec 12:3x; was a quarter slot for 250)
-  /* (Resource Crate removed - Phil 14 Dec 12:4x "they will have no reason to mine or take cities": no shop sells Academy resources) */
+  Object.freeze({ id: 'rescrate', price: 150, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 2 mine hauls in total, split over the 4 resources (Phil 14 Dec 13:4x)
   Object.freeze({ id: 'xppot', price: 150, day: 1, kind: 'xp' }),                     // L / 2 potions
   Object.freeze({ id: 'shield', price: 400, day: 1, kind: 'shield', minL: WORLD_LEVEL }),
 ]);
@@ -59,7 +59,7 @@ const SHADY_POOL = Object.freeze([
   Object.freeze({ id: 'teleport5', price: 500, day: 1, kind: 'tele', minL: WORLD_LEVEL }),
   Object.freeze({ id: 'arenacoins', price: 600, day: 1, kind: 'arenacoins', minL: OPEN_LEVEL.arena }),
   Object.freeze({ id: 'spirecoins', price: 600, day: 1, kind: 'spirecoins', minL: OPEN_LEVEL.spire }),
-  /* (Resource Chest removed - Phil 14 Dec 12:4x: no shop sells Academy resources) */
+  Object.freeze({ id: 'reschest', price: 120, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 4 mine hauls in total, split over the 4 resources (Phil 14 Dec 13:4x)
   Object.freeze({ id: 'acadscrolls', price: 120, day: 1, kind: 'acadscrolls', minL: ACADEMY_LEVEL }),
   Object.freeze({ id: 'xpcrate', price: 200, day: 1, kind: 'xp' }),                   // L x 2 potions
   Object.freeze({ id: 'feast', price: 250, day: 1, kind: 'stamina' }),                // 2 full stamina bars
@@ -130,8 +130,11 @@ function pickW(r, w) {
   let x = r() * tot; for (const [v, wt] of ents) { if (wt <= 0) continue; if (x < wt) return v; x -= wt; }
   return ents.filter(e => e[1] > 0).pop()[0]; }
 /* a pool amount / price spec at the player's level: a number, or {gsa, res, L, stamMax} parts summed, then floor / min / nice */
+/* one mine haul at a level: server.js mineHaulBase at the mine level a player of that level reaches (L / 10, 1..10) - Phil 14 Dec 13:4x sizes the
+   shop resource items in hauls so mining and cities stay the main source (tests/test_shop_pools_1533.js holds this = the server formula) */
+function mineHaul(L) { const m = Math.max(1, Math.min(10, Math.ceil((L | 0) / 10))); return Math.round((40 + m * 55) * (1 + (m - 1) * 0.18)); }
 function amt(spec, cx) { if (typeof spec === 'number') return spec; if (!spec || typeof spec !== 'object') return 0;
-  let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax + (+spec.shield || 0) * (cx.shieldGems || 0);
+  let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax + (+spec.shield || 0) * (cx.shieldGems || 0) + (+spec.haul || 0) * mineHaul(cx.L);
   if (Array.isArray(spec.lin)) { const [L0, v0, L1, v1] = spec.lin; v += v0 + (Math.max(L0, Math.min(L1, cx.L)) - L0) * (v1 - v0) / (L1 - L0); }   // a straight line from (L0, v0) to (L1, v1)
   if (spec.floor) v = Math.floor(v); if (spec.min != null) v = Math.max(+spec.min, v); if (spec.max != null) v = Math.min(+spec.max, v);
   if (Array.isArray(spec.minPts) && spec.minPts.length) { const p = spec.minPts, L = cx.L; let m = p[0][1];   // a level floor: straight lines between [L, min] points
@@ -220,5 +223,5 @@ module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, MARKET_REROLL_MUL, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
-  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, marketSlotGold, marketGoldFloor, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
+  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, mineHaul, marketSlotGold, marketGoldFloor, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };

@@ -79,7 +79,7 @@ function coinEntry(shop, def, b, i) {
          (1 an offer), so there the offer costs 4,000 / the buys a slot takes (Grey 2,000 ... Purple 800); 700 from Purple +1 up */
       if (!shady) { o.priceByTier = {}; for (const q of o.tiers) o.priceByTier[q] = Math.max(def.price, Math.ceil(4000 / Math.ceil(GLYPH_BILL[q] / o.qtyByTier[q]) / 10) * 10); }
       break; }   // Phil 14 Dec 12:3x: 1/8 of a slot's bill (min 1), was 1/4
-    case 'res': o.each = { res: shady ? 4 : 1 }; break;   // Phil 14 Dec 12:3x: Shady chest 4 resource buys (~40% of an Academy level), Arena / Spire crate 1 (were 12 / 3)
+    case 'res': o.each = { haul: shady ? 1 : 0.5 }; break;   // Phil 14 Dec 13:4x: in mine hauls, each of the 4 resources - Shady chest 4 hauls in all, Arena / Spire crate 2
     case 'xp': o.tier = D.xpTier(b.from); o.qty = shady ? { L: 2, max: 60 } : { L: 0.5, floor: true, min: 1 }; break;   // Shady crate capped at 60 (v1533 balance C9)
     case 'shield': o.qty = shady ? 3 : 1;   // Phil 14 Dec 12:3x: both follow the Market's shield price (shieldGems = 70 x (1 + (L-1) x 0.04), 151 at L30)
       o.price = shady ? { shield: 2.7, nice: true } : { shield: def.price / 151, nice: true }; break;   // Shady 3 x Market x 0.9; Arena 400 at L30
@@ -89,8 +89,8 @@ function coinEntry(shop, def, b, i) {
     case 'stamina': o.amount = { stamMax: 2 }; o.price = { stamMax: 2.8, min: def.price, nice: true }; break;   // Phil 14 Dec 12:3x: 250 at L30, rising with the bar (2.8 per point of max stamina; a HUD meal is a full bar from 50)
     default: throw new Error('unknown kind ' + def.kind); }
   const wt = {   // early: gold + XP potions; later: glyph fragments
-    goldpouch: i <= 3 ? 3 : 2, diamonds: 1, glyphfrag: i <= 1 ? 1 : i <= 4 ? 2 : 3, shield: 1, xppot: i <= 2 ? 3 : i <= 5 ? 2 : 1,   /* XP potions stay to L100 now: with the Resource Crate gone the Spire needs them to fill 4 rotating slots */
-    shields3: 1, teleport5: 1, arenacoins: 1, spirecoins: 1, acadscrolls: i <= 5 ? 2 : 1, xpcrate: i <= 2 ? 3 : i <= 5 ? 2 : 1, feast: 2 }[def.id];
+    goldpouch: i <= 3 ? 3 : 2, diamonds: 1, glyphfrag: i <= 1 ? 1 : i <= 4 ? 2 : 3, rescrate: 2, shield: 1, xppot: i <= 2 ? 3 : i <= 5 ? 2 : 1,   /* XP potions stay to L100 now: with the Resource Crate gone the Spire needs them to fill 4 rotating slots */
+    shields3: 1, teleport5: 1, arenacoins: 1, spirecoins: 1, reschest: 2, acadscrolls: i <= 5 ? 2 : 1, xpcrate: i <= 2 ? 3 : i <= 5 ? 2 : 1, feast: 2 }[def.id];
   if (!(wt > 0)) return null;
   o.weight = wt; return o; }
 function rotating(shop, b, i) {

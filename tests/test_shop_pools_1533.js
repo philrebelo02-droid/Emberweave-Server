@@ -73,12 +73,19 @@ ok(!b5.arena && b75.arena && !b5.shady.some(x => x.id === 'shields3') && b75.sha
   ok(!bad.length, '600 Markets with Grosk and a mythical owned: neither ever rolls (' + bad.join(',') + ')'); }
 
 console.log('== 5. Phil 14 Dec 12:3x: resources and glyph fragments are not too generous ==');
-{ /* Phil 14 Dec 12:4x ("they will have no reason to mine or take cities"): no Market / Shady / Arena / Spire item gives Academy resources at all */
-  const resItems = [];
-  for (const b of P.brackets) { for (const shop of ['arena', 'spire', 'shady']) for (const it of (b[shop] || [])) if (it.kind === 'res' || it.each != null && it.each.res != null) resItems.push(b.from + ' ' + shop + ' ' + it.id);
-    for (const [id, m] of Object.entries(b.market)) if (m.kind === 'res') resItems.push(b.from + ' market ' + id); }
-  const cat = D.COIN_POOL.concat(D.SHADY_POOL).filter(d => d.kind === 'res').map(d => d.id);
-  ok(!resItems.length && !cat.length, 'no shop item (Market / Shady / Arena / Spire) gives Academy resources - none in any bracket, none in the catalogues (' + resItems.concat(cat).join(', ') + ')');
+{ /* Phil 14 Dec 13:4x ("make it less valuable"): shop resources are sized in MINE hauls so mining and cities stay the main source -
+     no single item gives more than 4 hauls in total (all 4 resources), and no shop's resource items give more than 6 hauls a day */
+  const hb = (SRC.match(/function mineHaulBase\(level\)\{.*\}/) || [''])[0], srvHaul = hb ? Function(hb + '; return mineHaulBase;')() : null;
+  ok(!!srvHaul && [1, 9, 10, 20, 35, 70, 99, 100].every(L => D.mineHaul(L) === srvHaul(Math.min(10, Math.max(1, Math.ceil(L / 10))))), 'a mine haul = server mineHaulBase at mine level ceil(L/10) (L70: ' + D.mineHaul(70) + ')');
+  let most = 0, mostAt = '', perDay = 0, dayAt = '';
+  for (const b of P.brackets) for (const L of [b.from, b.to]) { const day = {};
+    for (const shop of ['arena', 'spire', 'shady']) for (const it of (b[shop] || [])) { if (it.kind !== 'res' || (it.minL && L < it.minL)) continue;
+      const tot = 4 * D.amt(it.each, { L, gsa: 0, res: 0, stamMax: 0 }), hauls = tot / D.mineHaul(L);
+      if (hauls > most) { most = hauls; mostAt = shop + ' ' + it.id + ' L' + L + ': ' + tot + ' in all'; }
+      assert(hauls <= 4 + 1e-9, shop + ' ' + it.id + ' L' + L + ' gives ' + hauls.toFixed(2) + ' mine hauls'); day[shop] = (day[shop] || 0) + hauls * it.day; }
+    for (const shop in day) { if (day[shop] > perDay) { perDay = day[shop]; dayAt = shop + ' L' + L; } assert(day[shop] <= 6 + 1e-9, shop + ' L' + L + ': ' + day[shop] + ' hauls of resources a day'); } }
+  ok(most > 0 && most <= 4, 'no shop item gives more than 4 mine hauls of resources in one buy (most ' + most.toFixed(2) + ': ' + mostAt + ')');
+  ok(perDay <= 6, 'no shop gives more than 6 mine hauls of resources a day (most ' + perDay.toFixed(2) + ', ' + dayAt + ')');
   let cheap = Infinity, where = '';
   for (const b of P.brackets) for (const shop of ['arena', 'spire']) { const g = (b[shop] || []).find(x => x.id === 'glyphfrag'); if (!g) continue;
     for (const q of g.tiers) { const buys = Math.ceil(GEN.GLYPH_BILL[q] / g.qtyByTier[q]), price = (g.priceByTier && g.priceByTier[q]) || g.price, cost = buys * price;
