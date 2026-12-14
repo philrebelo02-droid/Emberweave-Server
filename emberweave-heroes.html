@@ -3827,11 +3827,16 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#arenaShop,#spireShop).dshop-big :is(#arenaShopBody,#spireShopBody){max-width:none!important;flex-shrink:0;}
 /* v1533 (Phil 14 Dec 12:1x "these borders are really stretched"): no frame is smeared along a long edge any more, and the big-screen
    scale-up (dshopFit, --dshop-z) never thickens a frame - every frame size below is divided by the scale, so it draws at its phone size.
-   Arena + Spire: ChatGPT's Spire mock look - a thin crisp gold line, small diamond studs, dark teal panel (pure CSS, sharp at any size). */
-:is(#arenaShop,#spireShop){--ds-stud:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 .7 9.3 5 5 9.3.7 5z' fill='%23d6af62' stroke='%23fbe6ad' stroke-width='.6'/%3E%3C/svg%3E");--ds-gold:#c9a45b;}
-:is(#arenaShop,#spireShop) :is(#arenaShopBody,#spireShopBody)>.panel.panel{border-image:none!important;border:calc(2px / var(--dshop-z,1)) solid var(--ds-gold)!important;border-radius:calc(12px / var(--dshop-z,1))!important;outline:calc(1px / var(--dshop-z,1)) solid #c9a45b55;outline-offset:calc(-6px / var(--dshop-z,1));box-shadow:0 calc(6px / var(--dshop-z,1)) calc(22px / var(--dshop-z,1)) #000b!important;
-  background:var(--ds-stud) left calc(9px / var(--dshop-z,1)) top calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,var(--ds-stud) right calc(9px / var(--dshop-z,1)) top calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,var(--ds-stud) left calc(9px / var(--dshop-z,1)) bottom calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,var(--ds-stud) right calc(9px / var(--dshop-z,1)) bottom calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,linear-gradient(180deg,#11282fe8,#0a1b22f0)!important;}
-:is(#arenaShop,#spireShop) :is(#arenaShopBody,#spireShopBody)>.panel.dshop-head{background:var(--ds-stud) left calc(10px / var(--dshop-z,1)) center/calc(12px / var(--dshop-z,1)) no-repeat,var(--ds-stud) right calc(10px / var(--dshop-z,1)) center/calc(12px / var(--dshop-z,1)) no-repeat,linear-gradient(180deg,#11282fe8,#0a1b22f0)!important;}
+   Spire: ChatGPT's spire 9-slice frames (shop-panel-9slice: header 44 src px -> 22 CSS px, panel 56 -> 28, corners fixed, edges repeated,
+   no fill - the dark teal fill sits inset under the line). Arena: its own rich gold frame, cut at the true corner (256 of 1024 px), edges
+   repeated (round) not stretched, 40 px as before. */
+:is(#arenaShop,#spireShop) :is(#arenaShopBody,#spireShopBody)>.panel.panel{border:0!important;border-radius:0!important;box-shadow:0 calc(6px / var(--dshop-z,1)) calc(22px / var(--dshop-z,1)) #0009!important;}
+#arenaShop #arenaShopBody>.panel.panel{border-image:var(--as-panel) 256 fill / calc(40px / var(--dshop-z,1)) / 0 round!important;}
+@media(max-height:560px){#arenaShop #arenaShopBody>.panel.panel{border-image-width:32px!important;}}
+#spireShop #spireShopBody>.panel.panel{border-image:url('/assets/img/ui/spire-shop/spire-panel-9slice.webp?v=1') 56 / calc(28px / var(--dshop-z,1)) / 0 repeat!important;
+  background:linear-gradient(180deg,#11282fe8,#0a1b22f0) no-repeat center/calc(100% - 14px / var(--dshop-z,1)) calc(100% - 14px / var(--dshop-z,1))!important;}
+#spireShop #spireShopBody>.panel.dshop-head{border-image:url('/assets/img/ui/spire-shop/spire-header-9slice.webp?v=1') 44 / calc(22px / var(--dshop-z,1)) / 0 repeat!important;
+  background:linear-gradient(180deg,#11282fe8,#0a1b22f0) no-repeat center/calc(100% - 10px / var(--dshop-z,1)) calc(100% - 10px / var(--dshop-z,1))!important;}
 /* the slot cards: 9-slice cut at the art's real corner (36 px of 320, the corner brackets whole), edges repeated (round) not stretched,
    corner size divided by the scale. The fixed-hero frame without its top-centre diamond (a lone ornament can't repeat or stretch). */
 :is(#market,#shadymarket,#arenaShop,#spireShop) .merc-offer.dshop-card{border-image:url('/assets/img/ui/shops/shop-slot-rotating.webp?v=1') 36 fill / calc(28px / var(--dshop-z,1)) / 0 round!important;}

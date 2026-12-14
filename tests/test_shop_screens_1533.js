@@ -119,7 +119,8 @@ function audit([rootSel,shop,key]){
     /* frame thickness as drawn (game px): the Arena / Spire panel line, the Market / Shady holder frame, a slot card's frame - times the big-screen scale */
     if(shop&&pe){ const z=+(pe.dataset.z||1), px=v=>{ const n=parseFloat(v); return isFinite(n)?+(n*z).toFixed(2):null; }, card=root.querySelector('.merc-offer.dshop-card,.dshop-fx');
       const pn=(shop==='arena'||shop==='spire')?root.querySelector('.dshop-panel'):null;
-      out.frame={panel:pn?px(getComputedStyle(pn).borderTopWidth):px(getComputedStyle(pe,'::before').borderImageWidth),card:card?px(getComputedStyle(card).borderImageWidth):null,z}; }
+      const bw=cs=>cs.borderImageSource&&cs.borderImageSource!=='none'?cs.borderImageWidth:cs.borderTopWidth;
+      out.frame={panel:pn?px(bw(getComputedStyle(pn))):px(getComputedStyle(pe,'::before').borderImageWidth),card:card?px(getComputedStyle(card).borderImageWidth):null,z}; }
     if(pe&&vis(pe)){ const pr=GR(pe); out.cover={w:+(pr.width/gv.width).toFixed(3),h:+(Math.min(pr.bottom,gv.height)-Math.max(pr.top,0))/gv.height}; out.cover.h=+out.cover.h.toFixed(3); }
     /* the smallest price text as drawn (CSS px): its glyph box against the same font drawn unscaled at 100 px */
     let minPx=null, minWhat='';
