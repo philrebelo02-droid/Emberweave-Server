@@ -46,13 +46,14 @@ async function board(pg,S,how){
     {problems:r.bad.slice(0,8),counts:r.counts,scroll:r.scroll,body:r.body,doc:r.doc,view:r.view,boxes:r.boxes,shot:s});
 }
 
+/* v1533: the daily Arena Shop - 2 fixed hero cards (.dshop-fx) + the rotating cards (.dshop-card), every one in the painted market-item-frame */
 async function shop(pg,S){
   await press(pg,S.touch,'#arenaShopBtn');
-  await pg.waitForFunction(()=>document.getElementById('arenaShop').classList.contains('active')&&document.querySelectorAll('#arenaShopList>div').length>0,null,{timeout:30000}).catch(()=>{});
+  await pg.waitForFunction(()=>document.getElementById('arenaShop').classList.contains('active')&&document.querySelectorAll('#arenaShopBody :is(.dshop-card,.dshop-fx)').length>0,null,{timeout:30000}).catch(()=>{});
   await H.wait(1200); await H.prep(pg);
   const r=await pg.evaluate(async coins=>{ const h=document.querySelector('#arenaShop .titlebar h1'), cs=getComputedStyle(h), bg=await SL.bgLoaded(h);
     const bi=el=>((getComputedStyle(el).borderImageSource||'').match(/url\(["']?([^"')]+)/)||[])[1]||null, bib=el=>((getComputedStyle(el,'::before').borderImageSource||'').match(/url\(["']?([^"')]+)/)||[])[1]||null;
-    const rows=[...document.querySelectorAll('#arenaShopList>div')], fr=rows[0]&&bi(rows[0]), frOk=fr?(await SL.loadImg(fr)).ok:false;
+    const rows=[...document.querySelectorAll('#arenaShopBody :is(.dshop-card,.dshop-fx)')], fr=rows[0]&&bi(rows[0]), frOk=fr?(await SL.loadImg(fr)).ok:false;
     const btns=rows.map(x=>x.querySelector('.btn')), rail=btns[0]&&bib(btns[0]), railOk=rail?(await SL.loadImg(rail)).ok:false;
     const panel=document.querySelector('#arenaShopBody>.panel'), pf=panel&&bi(panel), pfOk=pf?(await SL.loadImg(pf)).ok:false;
     const rowsOut=[]; for(const [i,row] of rows.entries()){ row.scrollIntoView({block:'center'}); await new Promise(r=>setTimeout(r,60)); const b=btns[i], rr=SL.R(row), br=SL.R(b);

@@ -1,6 +1,6 @@
 'use strict';
 /* Lockdown audit 25 Nov 2026, round 2, building 02 - Market (market-shady-board-hut-egp.md, UNPROVEN-ON-SCREEN):
-   - Market screen: painted hall, painted title, framed offer cards, the wallet bar across the holder, subtitle "Hero fragments · shields" (3 sizes).
+   - Market screen: painted hall, painted title, framed offer cards, the wallet bar across the holder, subtitle "Fresh stock every day · one buy each" (v1533; was "Hero fragments · shields") (3 sizes).
    - Item cards stay inside their frame: phone, Fold, tablet, desktop, pop-out, full screen: offer cards, prices and holder inside the painted
      frames, no overflow.
    - Painted store window: the diamond store (HUD diamond +) at 3 sizes: the painted window, four tabs (Diamonds, Packs, Limited, Patron) on the
@@ -28,7 +28,7 @@ async function screen(pg,S){
   const s=await shot(pg,S.tag+' market');
   C.ok(r.hallOk,S.tag+' Market screen: the painted market hall is behind the screen (art loaded) [opened by '+how+']',{hall:r.hall,shot:s});
   C.ok(r.titleOk&&parseFloat(r.titleFont)===0&&r.titleOn&&r.titleFront,S.tag+' Market screen: the painted MARKET title art is loaded, on screen, not covered (no text title)',{title:r.title,box:r.titleBox,shot:s});
-  C.ok(r.sub==='Hero fragments · shields'&&r.sub===r.wantSub&&r.subOn&&r.subFront,S.tag+' Market screen: the subtitle "'+r.sub+'" is on screen and not covered',{box:r.subBox,shot:s});
+  C.ok(r.sub==='Fresh stock every day · one buy each'&&r.sub===r.wantSub&&r.subOn&&r.subFront,S.tag+' Market screen: the subtitle "'+r.sub+'" is on screen and not covered',{box:r.subBox,shot:s});
   C.ok(r.offers.length>0&&r.offers.every(o=>o.ok&&/market-item-frame/.test(o.frame||'')),S.tag+' Market screen: every offer card wears its painted frame ('+r.offers.length+' cards, frame art loaded)',{offers:r.offers.map(o=>o.frame+(o.ok?'':' NOT LOADED')),shot:s});
   const across=r.wallet&&r.panel&&r.wallet.w>=r.panel.w*0.95&&r.spansIn;
   C.ok(r.holderOk&&across&&r.walletOn&&/\d/.test(r.walletTxt),S.tag+' Market screen: the wallet bar runs across the painted holder (holder art loaded, bar '+(r.wallet&&r.wallet.w)+' of '+(r.panel&&r.panel.w)+' px)',
