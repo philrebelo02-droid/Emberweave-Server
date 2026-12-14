@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"आप शिखर सिक्कों की सीमा पर हैं।",
 "err.spire_opens_40":"झुंड का शिखर स्तर 40 पर खुलता है।",
 "err.spire_run_no_pay":"यह दौड़ शिखर सिक्के नहीं दे सकती।",
-"err.spire_run_unchecked":"उस दौड़ की जाँच नहीं हो सकी, इसलिए वह कुछ नहीं देती।"
+"err.spire_run_unchecked":"उस दौड़ की जाँच नहीं हो सकी, इसलिए वह कुछ नहीं देती।",
+"shops.fixed_heroes":"स्थायी नायक",
+"shops.never_reroll":"ये स्लॉट कभी फिर से नहीं निकलते",
+"shops.rotating":"घूमते ऑफ़र",
+"shops.resets_daily":"दुकान हर दिन रीस्टॉक होती है।",
+"shops.fixed_line":"{n} टुकड़े · आज {max} में से {left} बचे",
+"shops.spire_coins":"शिखर सिक्के"
 }

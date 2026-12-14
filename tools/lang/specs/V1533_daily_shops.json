@@ -26,6 +26,12 @@
     "shops.spire_shop": "Spire Shop",
     "shops.spire_paid": "+{n} Spire Coins",
     "shops.spire_first": "first clear x5",
-    "shops.spire_capped": "daily limit reached"
+    "shops.spire_capped": "daily limit reached",
+    "shops.fixed_heroes": "Fixed heroes",
+    "shops.never_reroll": "These slots never re-roll",
+    "shops.rotating": "Rotating offers",
+    "shops.resets_daily": "The shop resets daily.",
+    "shops.fixed_line": "{n} fragments · {left} of {max} left today",
+    "shops.spire_coins": "Spire Coins"
   }
 }

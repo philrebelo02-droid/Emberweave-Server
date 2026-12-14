@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"尖塔コインが上限に達しています。",
 "err.spire_opens_40":"群れの尖塔はレベル40で解放されます。",
 "err.spire_run_no_pay":"このプレイでは尖塔コインを獲得できません。",
-"err.spire_run_unchecked":"このプレイは確認できなかったため、報酬はありません。"
+"err.spire_run_unchecked":"このプレイは確認できなかったため、報酬はありません。",
+"shops.fixed_heroes":"固定の英雄",
+"shops.never_reroll":"この枠は再抽選されません",
+"shops.rotating":"日替わりの品",
+"shops.resets_daily":"ショップは毎日入荷します。",
+"shops.fixed_line":"かけら{n}個・本日残り{left}/{max}回",
+"shops.spire_coins":"尖塔コイン"
 }

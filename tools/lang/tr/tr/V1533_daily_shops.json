@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Kule Parası sınırına ulaştın.",
 "err.spire_opens_40":"Sürü Kulesi 40. seviyede açılır.",
 "err.spire_run_no_pay":"Bu koşu Kule Parası ödeyemez.",
-"err.spire_run_unchecked":"Bu koşu doğrulanamadı, bu yüzden hiçbir şey ödemiyor."
+"err.spire_run_unchecked":"Bu koşu doğrulanamadı, bu yüzden hiçbir şey ödemiyor.",
+"shops.fixed_heroes":"Sabit kahramanlar",
+"shops.never_reroll":"Bu yuvalar asla yenilenmez",
+"shops.rotating":"Dönen teklifler",
+"shops.resets_daily":"Mağaza her gün yenilenir.",
+"shops.fixed_line":"{n} parça · bugün {max} alımdan {left} kaldı",
+"shops.spire_coins":"Kule Parası"
 }

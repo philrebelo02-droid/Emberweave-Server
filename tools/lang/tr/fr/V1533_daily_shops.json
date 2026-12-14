@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Vous avez atteint la limite de Pièces de la Flèche.",
 "err.spire_opens_40":"La Flèche de l’Essaim ouvre au niveau 40.",
 "err.spire_run_no_pay":"Cette partie ne peut pas rapporter de Pièces de la Flèche.",
-"err.spire_run_unchecked":"Cette partie n’a pas pu être vérifiée, elle ne rapporte donc rien."
+"err.spire_run_unchecked":"Cette partie n’a pas pu être vérifiée, elle ne rapporte donc rien.",
+"shops.fixed_heroes":"Héros fixes",
+"shops.never_reroll":"Ces emplacements ne sont jamais renouvelés",
+"shops.rotating":"Offres tournantes",
+"shops.resets_daily":"La boutique se réassortit chaque jour.",
+"shops.fixed_line":"{n} fragments · {left} sur {max} restants aujourd'hui",
+"shops.spire_coins":"Pièces de la Flèche"
 }

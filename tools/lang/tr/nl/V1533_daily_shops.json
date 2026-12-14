@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Je hebt het maximum aan Torenmunten bereikt.",
 "err.spire_opens_40":"De Zwermtoren gaat open op level 40.",
 "err.spire_run_no_pay":"Deze run kan geen Torenmunten uitbetalen.",
-"err.spire_run_unchecked":"Die run kon niet worden gecontroleerd, dus hij betaalt niets uit."
+"err.spire_run_unchecked":"Die run kon niet worden gecontroleerd, dus hij betaalt niets uit.",
+"shops.fixed_heroes":"Vaste helden",
+"shops.never_reroll":"Deze plekken worden nooit opnieuw gerold",
+"shops.rotating":"Wisselende aanbiedingen",
+"shops.resets_daily":"De winkel vult elke dag aan.",
+"shops.fixed_line":"{n} fragmenten · vandaag nog {left} van {max}",
+"shops.spire_coins":"Torenmunten"
 }

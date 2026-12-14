@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Has llegado al límite de Monedas de la Aguja.",
 "err.spire_opens_40":"La Aguja del Enjambre se abre en el nivel 40.",
 "err.spire_run_no_pay":"Esta partida no puede pagar Monedas de la Aguja.",
-"err.spire_run_unchecked":"No se pudo comprobar esa partida, así que no paga nada."
+"err.spire_run_unchecked":"No se pudo comprobar esa partida, así que no paga nada.",
+"shops.fixed_heroes":"Héroes fijos",
+"shops.never_reroll":"Estos huecos nunca se renuevan",
+"shops.rotating":"Ofertas rotativas",
+"shops.resets_daily":"La tienda se reabastece cada día.",
+"shops.fixed_line":"{n} fragmentos · quedan {left} de {max} hoy",
+"shops.spire_coins":"Monedas de la Aguja"
 }

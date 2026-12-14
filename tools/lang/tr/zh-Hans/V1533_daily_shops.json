@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"尖塔币已达上限。",
 "err.spire_opens_40":"虫群尖塔在 40 级开放。",
 "err.spire_run_no_pay":"这局无法获得尖塔币。",
-"err.spire_run_unchecked":"无法核实这局，因此没有奖励。"
+"err.spire_run_unchecked":"无法核实这局，因此没有奖励。",
+"shops.fixed_heroes":"固定英雄",
+"shops.never_reroll":"这些栏位不会刷新",
+"shops.rotating":"轮换商品",
+"shops.resets_daily":"商店每天补货。",
+"shops.fixed_line":"{n} 个碎片 · 今日剩余 {left}/{max} 次",
+"shops.spire_coins":"尖塔币"
 }

@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Hai raggiunto il limite di Monete della Guglia.",
 "err.spire_opens_40":"La Guglia dello Sciame si apre al livello 40.",
 "err.spire_run_no_pay":"Questa partita non può pagare Monete della Guglia.",
-"err.spire_run_unchecked":"Non è stato possibile verificare quella partita, quindi non paga nulla."
+"err.spire_run_unchecked":"Non è stato possibile verificare quella partita, quindi non paga nulla.",
+"shops.fixed_heroes":"Eroi fissi",
+"shops.never_reroll":"Questi spazi non si rinnovano mai",
+"shops.rotating":"Offerte a rotazione",
+"shops.resets_daily":"Il negozio si rifornisce ogni giorno.",
+"shops.fixed_line":"{n} frammenti · {left} su {max} rimasti oggi",
+"shops.spire_coins":"Monete della Guglia"
 }

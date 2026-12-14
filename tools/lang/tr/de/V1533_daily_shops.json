@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Du hast das Limit an Turmmünzen erreicht.",
 "err.spire_opens_40":"Der Schwarmturm öffnet ab Stufe 40.",
 "err.spire_run_no_pay":"Dieser Lauf kann keine Turmmünzen auszahlen.",
-"err.spire_run_unchecked":"Dieser Lauf konnte nicht geprüft werden und zahlt daher nichts aus."
+"err.spire_run_unchecked":"Dieser Lauf konnte nicht geprüft werden und zahlt daher nichts aus.",
+"shops.fixed_heroes":"Feste Helden",
+"shops.never_reroll":"Diese Plätze werden nie neu gewürfelt",
+"shops.rotating":"Wechselnde Angebote",
+"shops.resets_daily":"Der Shop füllt jeden Tag neu auf.",
+"shops.fixed_line":"{n} Fragmente · heute noch {left} von {max}",
+"shops.spire_coins":"Turmmünzen"
 }

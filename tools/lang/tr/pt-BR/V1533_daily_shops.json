@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Você chegou ao limite de Moedas da Agulha.",
 "err.spire_opens_40":"A Agulha do Enxame abre no nível 40.",
 "err.spire_run_no_pay":"Esta partida não pode pagar Moedas da Agulha.",
-"err.spire_run_unchecked":"Não foi possível verificar essa partida, então ela não paga nada."
+"err.spire_run_unchecked":"Não foi possível verificar essa partida, então ela não paga nada.",
+"shops.fixed_heroes":"Heróis fixos",
+"shops.never_reroll":"Estes espaços nunca são renovados",
+"shops.rotating":"Ofertas rotativas",
+"shops.resets_daily":"A loja é reposta todo dia.",
+"shops.fixed_line":"{n} fragmentos · restam {left} de {max} hoje",
+"shops.spire_coins":"Moedas da Agulha"
 }

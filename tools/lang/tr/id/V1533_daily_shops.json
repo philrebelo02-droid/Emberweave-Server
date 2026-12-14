@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"Koin Menara kamu sudah mencapai batas.",
 "err.spire_opens_40":"Menara Kawanan terbuka di level 40.",
 "err.spire_run_no_pay":"Permainan ini tidak bisa membayar Koin Menara.",
-"err.spire_run_unchecked":"Permainan itu tidak bisa diperiksa, jadi tidak membayar apa pun."
+"err.spire_run_unchecked":"Permainan itu tidak bisa diperiksa, jadi tidak membayar apa pun.",
+"shops.fixed_heroes":"Pahlawan tetap",
+"shops.never_reroll":"Slot ini tidak pernah diacak ulang",
+"shops.rotating":"Penawaran bergilir",
+"shops.resets_daily":"Toko diisi ulang setiap hari.",
+"shops.fixed_line":"{n} fragmen · sisa {left} dari {max} hari ini",
+"shops.spire_coins":"Koin Menara"
 }

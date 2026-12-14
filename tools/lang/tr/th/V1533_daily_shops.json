@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"เหรียญหอคอยของคุณถึงขีดจำกัดแล้ว",
 "err.spire_opens_40":"หอคอยฝูงอสูรเปิดที่เลเวล 40",
 "err.spire_run_no_pay":"รอบนี้ไม่สามารถจ่ายเหรียญหอคอยได้",
-"err.spire_run_unchecked":"ตรวจสอบรอบนั้นไม่ได้ จึงไม่ได้รับอะไร"
+"err.spire_run_unchecked":"ตรวจสอบรอบนั้นไม่ได้ จึงไม่ได้รับอะไร",
+"shops.fixed_heroes":"ฮีโร่ประจำ",
+"shops.never_reroll":"ช่องเหล่านี้ไม่ถูกสุ่มใหม่",
+"shops.rotating":"สินค้าหมุนเวียน",
+"shops.resets_daily":"ร้านเติมสินค้าทุกวัน",
+"shops.fixed_line":"{n} ชิ้นส่วน · วันนี้เหลือ {left} จาก {max} ครั้ง",
+"shops.spire_coins":"เหรียญหอคอย"
 }

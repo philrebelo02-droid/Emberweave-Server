@@ -36,5 +36,11 @@
 "err.spire_coins_at_limit":"첨탑 코인 보유 한도에 도달했습니다.",
 "err.spire_opens_40":"군단의 첨탑은 레벨 40에 열립니다.",
 "err.spire_run_no_pay":"이 플레이는 첨탑 코인을 지급할 수 없습니다.",
-"err.spire_run_unchecked":"그 플레이를 확인할 수 없어 보상이 없습니다."
+"err.spire_run_unchecked":"그 플레이를 확인할 수 없어 보상이 없습니다.",
+"shops.fixed_heroes":"고정 영웅",
+"shops.never_reroll":"이 칸은 다시 뽑지 않습니다",
+"shops.rotating":"순환 상품",
+"shops.resets_daily":"상점은 매일 재입고됩니다.",
+"shops.fixed_line":"조각 {n}개 · 오늘 {max}회 중 {left}회 남음",
+"shops.spire_coins":"첨탑 코인"
 }
