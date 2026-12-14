@@ -42,12 +42,22 @@ function fixture(dir, extraEnv) {
     const ex = new Promise(r => { if (gone()) r(); else c.once('exit', r); }); c.kill(); await Promise.race([ex, sleep(60000)]); if (!gone()) { try { c.kill('SIGKILL'); } catch (_) {} await ex; } };
   return f;
 }
-/* the longest gap the game thread leaves a /health ping waiting, while fn runs */
+/* the longest gap the game thread leaves a /health ping waiting, while fn runs.
+   v1529 (the LOAD bell read 600 ms on some runs and 1200 ms on others of the SAME commit - 1610da65 1201 then 600, 2376a0d9 1201 then 600):
+   the pinger shared fetch's connection pool with the test's own calls, so a ping now and then went out on a NEW connection, and under the
+   SKY_TEST_BUSY_MS spin a new connection needs two loop turns (the accept in one, the request in the next) = 2 x BUSY, a cost of the
+   test's socket, not of the game thread. The pinger now keeps ONE warm keep-alive socket of its own (opened before fn), so every ping
+   measures the game thread's turns; reused=false pings are counted (newSock) so a reconnect can never hide in the number. */
+const http = require('node:http');
 async function stallDuring(f, fn) {
-  let stop = false, max = 0, n = 0;
-  const pinger = (async () => { while (!stop) { const t0 = Date.now(); try { await fetch(f.base + '/health'); } catch (_) {} const ms = Date.now() - t0; if (ms > max) max = ms; n++; await sleep(20); } })();
-  try { await fn(); } finally { stop = true; await pinger; }
-  return { max, n };
+  let stop = false, max = 0, n = 0, newSock = 0, maxNew = false;
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1, keepAliveMsecs: 1000 });
+  const ping = () => new Promise(res => { const t0 = Date.now(); const rq = http.get(f.base + '/health', { agent }, r => { r.resume(); r.on('end', () => res({ ms: Date.now() - t0, reused: !!rq.reusedSocket })); r.on('error', () => res({ ms: Date.now() - t0, reused: !!rq.reusedSocket })); });
+    rq.on('error', () => res({ ms: Date.now() - t0, reused: false })); rq.setTimeout(120000, () => rq.destroy()); });
+  await ping();   // open the socket before fn starts
+  const pinger = (async () => { while (!stop) { const p = await ping(); if (!p.reused) newSock++; if (p.ms > max) { max = p.ms; maxNew = !p.reused; } n++; await sleep(20); } })();
+  try { await fn(); } finally { stop = true; await pinger; agent.destroy(); }
+  return { max, n, newSock, maxNew };
 }
 /* v1526c: the kernel's accept-queue overflows (Linux, /proc/net/netstat TcpExt ListenOverflows) - a dropped handshake is resent after 1+2+4+8 s */
 function listenOverflows() { try { const L = fs.readFileSync('/proc/net/netstat', 'utf8').split('\n').filter(l => l.startsWith('TcpExt:')); const k = L[0].split(/\s+/), v = L[1].split(/\s+/); return +v[k.indexOf('ListenOverflows')]; } catch (_) { return null; } }
@@ -110,7 +120,7 @@ const boardKey = m => { const sides = [m.you, m.foe].filter(Boolean).map(s => ({
         const tLive = Date.now() - t0; let s1 = await sv();
         for (let i = 0; i < (env.SKY_BELL_NAMED === '0' ? 120 : 6); i++) { await sleep(1000); s1 = await sv(); if ((((s1.plans || {}).scan || {}).n | 0) > n0) break; }
         const w1 = s1.planWaits || { n: 0, ms: 0, maxMs: 0 }, fc = {}; for (const k of Object.keys(s1.fullCallers)) { const d = (s1.fullCallers[k] | 0) - ((s0.fullCallers || {})[k] | 0); if (d) fc[k] = d; }
-        return { stallMs: st.max, finishedAfterMs: tLive, scans: ((((s1.plans || {}).scan || {}).n) | 0) - n0, scanMs: ((s1.plans || {}).scan || {}).lastMs | 0, savesHeld: w1.n - w0.n, heldMaxMs: w1.maxMs, scanSteps: (s1.planSteps || {}).scan || null, wholeSaves: fc }; };
+        return { stallMs: st.max, newSock: st.newSock, maxOnNewSock: st.maxNew, finishedAfterMs: tLive, scans: ((((s1.plans || {}).scan || {}).n) | 0) - n0, scanMs: ((s1.plans || {}).scan || {}).lastMs | 0, savesHeld: w1.n - w0.n, heldMaxMs: w1.maxMs, scanSteps: (s1.planSteps || {}).scan || null, wholeSaves: fc }; };
       /* v1526c: the NEXT ROUND OPENS (R16 results -> QF planning) the way a player trips it: warp to 2 s before planningOpensAt and poll.
          Then the first planning views of both real members (each builds its guild's officer roster cold: every member's lines). The longest
          game-thread stall, the pass that opened the round (speed.skyLock.maxSyncMs), the whole-world saves it made, the scans it started. */

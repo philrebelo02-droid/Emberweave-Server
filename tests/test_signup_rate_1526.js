@@ -20,6 +20,7 @@ const L = 'abdefghk';   // letters only (no look-alike digits): name i
 const nm = (p, i) => { let s = ''; for (let k = 0; k < 4; k++) { s = L[i % 8] + s; i = Math.floor(i / 8); } return p + s; };
 async function freePort() { const s = net.createServer(); await new Promise(r => s.listen(0, '127.0.0.1', r)); const n = s.address().port; await new Promise(r => s.close(r)); return n; }
 
+let BURST = 30;   // the drill's burst; a machine too small for the drill gets the burst its slots hash in ~0.6 s (below)
 async function run(mode, rate, secs, cpus, rates) {
   const port = await freePort(), base = 'http://127.0.0.1:' + port, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-sur-'));
   const env = { ...process.env, PORT: String(port), DB_FILE: path.join(dir, 'db.json'), DB_STORE: 'split', NODE_ENV: 'test', SIM_WORKERS: '0', DATABASE_URL: '',
@@ -45,7 +46,7 @@ async function run(mode, rate, secs, cpus, rates) {
       stop = true; await pinging; return { mode, cpus: pin ? cpus : null, best, steps };
     }
     const all = [];
-    const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => reg(i, 'Sb')));   // 30 at the same moment
+    const burst = await Promise.all(Array.from({ length: BURST }, (_, i) => reg(i, 'Sb')));   // 30 at the same moment (BURST)
     all.push(...burst);
     const steady = [], gap = 1000 / rate, n = Math.round(rate * secs), t0 = Date.now();
     for (let i = 0; i < n; i++) { const due = t0 + i * gap; const w = due - Date.now(); if (w > 0) await sleep(w); steady.push(reg(i, 'Ss')); }
@@ -62,12 +63,19 @@ async function run(mode, rate, secs, cpus, rates) {
 (async () => {
   try {
     const t0 = Date.now(); crypto.pbkdf2Sync('password1526', crypto.randomBytes(16).toString('hex'), 210000, 32, 'sha256'); const hashMs = Math.max(1, Date.now() - t0);
-    const capOn = Math.floor(slotsOn * 1000 / hashMs), rate = capOn >= 48 ? 40 : Math.max(5, Math.floor(capOn * 0.8));
-    console.log('MEASURED machine: ' + JSON.stringify({ cores: CORES, hashMs, slotsOn, slotsOff, capOnPerS: capOn, capOffPerS: Math.floor(slotsOff * 1000 / hashMs), rate }));
+    const capOn = Math.floor(slotsOn * 1000 / hashMs), drill = capOn >= 48;
+    /* v1529 (cluster history 13 Dec: this check passed on every 16-core pc2 run and failed on every 4- and 6-core CT run, v1528's own commits
+       included - 30 at once on 3 slots x 104 ms is 1,040 ms of hashing before the last one even starts, so a small CT could never pass,
+       whatever the server code): a machine that cannot hold the live drill (40/s) runs the same shape scaled to itself - the burst its
+       slots hash in ~0.6 s and 60% of its hash rate (80% left no room for the other suite jobs sharing a CT) - and still has to answer
+       every sign-up under 1 s. A drill-size machine runs the drill unchanged (30 at once, then 40/s). */
+    BURST = drill ? 30 : Math.max(slotsOn, Math.min(30, slotsOn * Math.floor(600 / hashMs)));
+    const rate = drill ? 40 : Math.max(5, Math.floor(capOn * 0.6));
+    console.log('MEASURED machine: ' + JSON.stringify({ cores: CORES, hashMs, slotsOn, slotsOff, capOnPerS: capOn, capOffPerS: Math.floor(slotsOff * 1000 / hashMs), rate, burst: BURST, drill }));
     const on = await run('ON', rate, 8), off = await run('OFF', rate, 8);
     console.log('MEASURED ON:  ' + JSON.stringify(on)); console.log('MEASURED OFF: ' + JSON.stringify(off));
     ok(on.ok === on.n && off.ok === off.n, 'every sign-up made in both runs (' + on.ok + ' / ' + off.ok + ')');
-    ok(on.max < 1000 && on.over1s === 0, 'ON: 30 at once then ' + rate + '/s - every sign-up under 1 s (burst max ' + on.burstMax + ' ms, max ' + on.max + ' ms, p95 ' + on.p95 + ' ms)');
+    ok(on.max < 1000 && on.over1s === 0, 'ON: ' + BURST + ' at once then ' + rate + '/s - every sign-up under 1 s (burst max ' + on.burstMax + ' ms, max ' + on.max + ' ms, p95 ' + on.p95 + ' ms)');
     ok(on.pingP99 < 300, 'ON: the server answers during the sign-ups (/health p99 ' + on.pingP99 + ' ms, max ' + on.pingMax + ')');
     ok(on.backOk && off.backOk, 'an account made in the rush signs in with its password (the same hash)');
     if (slotsOff < slotsOn) ok(off.max > on.max, 'CONTROL HASH_WIDE=0 (' + slotsOff + ' slots vs ' + slotsOn + '): the same load waits longer - max ' + off.max + ' ms vs ' + on.max + ' ms (' + off.over1s + ' over 1 s)');
