@@ -56,10 +56,12 @@ async function editDB(fn){ await delay(300); await stop(); const db=JSON.parse(f
   ok(f2.data.ok===true,'CONTROL: a meal below full stamina sells ('+(f2.data.error||'ok')+')');
   // #1/#5 (v969): the War Chest is one server purchase; the legacy 'convert' earn is gone
   await editDB(u=>{ u.led.gems=10000; u.led.gold=0; });
+  const l0=await led(), wg=l0.st&&l0.st.shop&&l0.st.shop.warchestGold;   /* v1529: the War Chest's gold follows the level (12.5 Market gold buys) */
+  ok(wg>0&&wg===Math.round(l0.st.shop.goldAmount*250/20),'War Chest gold = 12.5 Market gold buys at this level ('+wg+')');
   const w1=await call('/api/shop/buy',{what:'warchest',requestId:'wc-1'}), l1=await led();
-  ok(w1.data.ok===true&&l1.gold===80000&&l1.gems===10000-250,'War Chest: -250 diamonds, +80,000 gold in one purchase ('+(w1.data.error||'gold '+l1.gold+' gems '+l1.gems)+')');
+  ok(w1.data.ok===true&&l1.gold===wg&&w1.data.gold===wg&&l1.gems===10000-250,'War Chest: -250 diamonds, +'+wg+' gold in one purchase ('+(w1.data.error||'gold '+l1.gold+' gems '+l1.gems)+')');
   const w1b=await call('/api/shop/buy',{what:'warchest',requestId:'wc-1'}), l1b=await led();
-  ok(l1b.gold===80000&&l1b.gems===10000-250,'the same requestId does not buy twice');
+  ok(l1b.gold===wg&&l1b.gems===10000-250,'the same requestId does not buy twice');
   const cv=await call('/api/tx/earn',{what:'gold',amount:80000,reason:'convert',requestId:'cv-1'});
   ok(cv.data.ok===false&&/No earn rule/.test(cv.data.error||''),'tx/earn gold/convert is refused ('+(cv.data.error||'')+')');
   await editDB(u=>{ u.led.shop=Object.assign(u.led.shop||{},{warchest:25}); u.led.gems=10000; });

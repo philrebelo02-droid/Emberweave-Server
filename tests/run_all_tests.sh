@@ -1016,6 +1016,8 @@ note "screen_notify_settings.js (vNEXT notifications, needs playwright: Settings
 node tests/screen_notify_settings.js || FAILED=1
 note "test_arena_fresh_1529.js (v1529 Phil 13 Dec 'Soul eater isn't updating': the Arena opponent card = the defender's CURRENT ledger levels + the sum of their hero cards (RULE 26), the ladder shows the same number, ?ids= re-reads the same board with no new pick)"
 node tests/test_arena_fresh_1529.js || FAILED=1
+note "test_war_chest_level_1529.js (v1529 Phil 13 Dec 'gold from those chests should change per level like gold purchase': a War Chest pays 12.5 Market gold buys at the player's level - 14,750 / 96,913 / 688,750 at levels 1 / 50 / 100 - and the client shows the same number)"
+node tests/test_war_chest_level_1529.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

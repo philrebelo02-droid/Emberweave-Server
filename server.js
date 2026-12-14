@@ -8701,7 +8701,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.
     shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0, warchest:sh.warchest|0, warchestMax:25,   /* v1505 smooth (Kimi friction F4): the Shady Market greys War Chest at the day's cap instead of refusing after the tap */
       foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'),
-      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
+      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), warchestGold:warChestGold(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled() }; }catch(e){ return null; } })() }; }
 // capped earn table for legacy client-resolved loops (each reason: per-grant max + per-day cap)
 /* v250 (audit P1): GENERIC tx/earn IS RETIRED for normal gameplay. Every loop now has its own
    server-verified route (elite/trial/quest/market/arena-daily/city-pvp/guild). Only a tiny 'misc'
@@ -8909,6 +8909,11 @@ function goldShopAmount(level){
   const lv=Math.max(1,Math.min(99,(level|0)-1));
   return SKILL_UP_BASE_SRV.reduce((sum,b)=>sum+Math.round(b*Math.pow(SKILL_COST_R_SRV,lv-1)),0);
 }
+/* v1529 (Phil 13 Dec: "the amount of gold from those chests should change per level like gold purchase"): a Shady Market War Chest
+   (250 diamonds) pays gold at the Market gold buy's first-buy rate (20 diamonds -> goldShopAmount) = 12.5 gold buys at the player's level.
+   The EGP Shady discount only lowers the diamond price, never the gold. The client shows shop.warchestGold, so both read this one helper. */
+const WAR_CHEST_DIAMONDS=250;
+function warChestGold(level){ return Math.round(goldShopAmount(level)*WAR_CHEST_DIAMONDS/SHOP_GOLD_COSTS[0]); }
 function resShopQuote(led,sh){
   const used=Math.max(0,sh.res|0), max=patronRow(led,'resBuys'), eligible=used<max;
   return {day:sh.day,used,max,eligible,cost:eligible?SHOP_RES_COSTS[used]:null,each:resShopAmount(ledPlayerLevel(led))};
@@ -12524,7 +12529,7 @@ async function api(req,res,url){
         led.gems-=c; me.coins=Math.min(ECON_CAP.arenaCoins,(me.coins|0)+n);
         ledTx(me,'shop:arenacoins',{gems:-c,arenaCoins:n});
         writeDB(); return {ok:true, arenaCoins:me.coins|0, cost:c, ledger:ledgerView(me)}; }
-      if(what==='warchest'){ const c=patronShadyPrice(me,led,'warchest',250), g=80000; sh.warchest=sh.warchest|0;
+      if(what==='warchest'){ const c=patronShadyPrice(me,led,'warchest',WAR_CHEST_DIAMONDS), g=warChestGold(ledPlayerLevel(led));   /* v1529: gold follows the player's level */ sh.warchest=sh.warchest|0;
         if(sh.warchest>=25) return {ok:false,error:'No more War Chests today.'};
         if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
         if(led.gold+g>ECON_CAP.gold) return {ok:false,error:'You are at the gold limit.'};

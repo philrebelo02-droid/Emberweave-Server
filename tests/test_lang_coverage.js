@@ -200,7 +200,7 @@ const ROOT=path.join(__dirname,'..');
           const walletText=wallet.textContent;
           if(!walletText.includes((G.gems||0).toLocaleString(x.locale))) return false;
           if(x.screen==='market') return walletText.includes((G.gold||0).toLocaleString(x.locale));
-          const chest=x.warChest.replace('{n}',(80000).toLocaleString(x.locale));
+          const chest=x.warChest.replace('{n}',warChestGold().toLocaleString(x.locale));   /* v1529: the War Chest's gold follows the level */
           return walletText.includes(x.diamondsOnly)&&root.querySelector('.merc-offer b')?.textContent===chest&&
             document.querySelector('#ftutBar .ftut-text')?.textContent===x.guide&&
             document.querySelector('#ftutBar .ftut-next')?.textContent===x.next&&
