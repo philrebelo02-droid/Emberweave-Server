@@ -3800,6 +3800,23 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 @media(max-width:860px){:is(#arenaShop,#spireShop) .dshop-grid{grid-template-columns:repeat(2,minmax(0,1fr));} .dshop-fixed{grid-template-columns:minmax(0,1fr);} .dshop-sec .dshop-restock{margin:0;flex-basis:100%;order:3;} .dshop-rr{margin-left:auto;}}
 @media(max-width:420px){.dshop-fxart{width:84px;height:96px;} .dshop-fxinfo b{font-size:17px;}}
 @media(max-width:560px){ :is(#arenaShop,#spireShop) #spireShopBody>.panel,#spireShop #spireShopBody>.panel{padding:26px 22px!important;}}
+/* v1533 screen sweep (test_shop_screens_1533, 14 Dec: every shop at phone portrait / phone landscape / tablet / desktop):
+   Market + Shady: the holder panel is still the old 2-column offer grid, so the stock row, the cards and the foot sat side by side and the 3 cards
+   got a third of half the panel (words broken mid-word, prices out of their buttons) - every part now spans the panel: 3 x 2 cards on a wide
+   view, 2 x 3 under 1100 px (JOB 10 MARKET-DESKTOP-PHONE). Names break between words, never inside one. Arena + Spire: the generic .panel cap
+   (560 px) held both panels under half their 1060 px layout (tabs stacked, fixed-hero buttons out of their cards, "2 / 5" wrapped digit by digit).
+   Diamond shop: the window was sized from the whole game width, wider than its own box on a phone (both ends cut, the row scrolled sideways). */
+:is(#market,#shadymarket)>.panel>*{grid-column:1/-1;}
+@media(min-width:1400px){#market>.panel,#shadymarket>.panel{max-width:780px!important;}}
+:is(#market,#shadymarket) .dshop-g3{grid-template-columns:repeat(3,minmax(0,1fr));}
+@media(max-width:1100px){:is(#market,#shadymarket) .dshop-g3,:is(#market,#shadymarket) .dshop-g4{grid-template-columns:repeat(2,minmax(0,1fr));}}
+:is(#market,#shadymarket,#arenaShop,#spireShop) :is(.merc-info b,.dshop-fxinfo b,.dshop-nm){overflow-wrap:break-word;word-break:normal;hyphens:manual;}
+#arenaShop #arenaShopBody>.panel,#spireShop #spireShopBody>.panel{max-width:none!important;width:100%;box-sizing:border-box;}
+.dshop-fxinfo .btn{min-width:min(132px,100%)!important;max-width:100%;box-sizing:border-box;}
+.dshop-tab{flex:1 1 0;min-width:0;max-width:260px;}
+.dshop-rankrow{flex-wrap:wrap;gap:4px 8px;} .dshop-rank{white-space:nowrap;} .dshop-pips{gap:3px;}
+#hudShop{container-type:size;}
+#hudShop.framed.st2 .st2-win{width:min(97cqw,calc(95cqh * 1870 / 841));}
 #guild{--gh-frame:url('/assets/img/ui/guild-main/guild-ornate-panel.webp?v=1');}
 #guild #guildBody :is(.gHead,.gTabStrip,.gTab,.gcol)::before{border-image-source:var(--gh-frame);border-image-slice:25% fill;}
 #guild #guildBody .gHead{--gh-y:24px;--gh-x:24px;padding-left:32px;padding-right:32px;}
