@@ -87,6 +87,7 @@ ok(!/AUTO PRAY at Temple 12/.test(server),'the stale "AUTO PRAY at Temple 12" co
 /* (5) patch note sources */
 { const s=JSON.parse(fs.readFileSync(path.join(ROOT,'patchnotes-sources.json'),'utf8')); const e=s.patches.find(p=>p.ver==='1.9.72');
   ok(e&&e.items.length>0&&e.items.every(x=>x.shipped==='SHIPPED-v1527-guild-duel-servers-notifications-13-12-2026.md'),'patchnotes-sources 1.9.72: every item names SHIPPED-v1527-guild-duel-servers-notifications-13-12-2026.md');
-  const n=JSON.parse(fs.readFileSync(path.join(ROOT,'patchnotes.json'),'utf8')).patches[0];
-  ok(n.ver==='1.9.73'&&s.patches[0].ver==='1.9.73','patch note 1.9.73 is the newest note and has its sources entry'); }
+  /* v1529: later notes sit above it now - the note must EXIST in the feed with its sources entry, not be first */
+  const n=JSON.parse(fs.readFileSync(path.join(ROOT,'patchnotes.json'),'utf8')).patches.find(p=>p.ver==='1.9.73');
+  ok(!!n&&!!s.patches.find(p=>p.ver==='1.9.73'),'patch note 1.9.73 is in the feed and has its sources entry'); }
 console.log('\n'+pass+' passed, '+fail+' failed'); process.exit(fail?1:0);
