@@ -30,6 +30,7 @@ async function stop(){ if(!child) return; child.kill(); for(let i=0;i<400&&child
 const J=async(p,b,tok)=>(await fetch(base+p,{method:b?'POST':'GET',headers:Object.assign({'content-type':'application/json'},tok?{'x-token':tok}:{}),body:b?JSON.stringify(b):undefined})).json();
 const srv=fs.readFileSync(path.join(ROOT,'server.js'),'utf8');
 const INC=JSON.parse(srv.match(/const D_TROOP_INC=(\[[^\]]*\])/)[1]);
+const TOS=(fs.readFileSync(path.join(ROOT,'emberweave-heroes.html'),'utf8').match(/const TOS_UPDATED='([^']+)'/)||[])[1]||'9999';   // the Terms this build asks for (accepted on this device)
 const pxFor=L=>{ let c=0; for(let i=2;i<=L;i++) c+=INC[i-2]; return c; };
 
 const LEVELS=[5,35,75];
@@ -115,7 +116,9 @@ async function settle(page,rootSel,shop){
     return [...root.querySelectorAll('img')].every(i=>i.complete); },[rootSel,shop],{timeout:30000,polling:200}).catch(()=>{});
   await delay(400); }
 async function home(page){ await page.evaluate(()=>{ try{ closeHudShop(); }catch(e){} try{ closePopout(); }catch(e){} show('home'); }); await delay(250); }
-async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.scrollIntoViewIfNeeded({timeout:5000}).catch(()=>{}); if(touch) await l.tap({timeout:8000}); else await l.click({timeout:8000}); }
+async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.scrollIntoViewIfNeeded({timeout:5000}).catch(()=>{});
+  try{ if(touch) await l.tap({timeout:8000}); else await l.click({timeout:8000}); return true; }
+  catch(e){ const L=String(e.message||e).split(String.fromCharCode(10)), m=L.filter(x=>/intercepts/.test(x)).pop()||L[0]; ok(false,'a real tap on '+sel+' lands ('+m.trim().slice(0,160)+')'); return false; } }
 
 (async()=>{ const t0=Date.now(); try{
   const port=await freePort(); base='http://127.0.0.1:'+port;
@@ -138,8 +141,8 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
   for(const [L,lang] of runs){ const A=ACC[L], row='L'+L+(lang==='en'?'':' '+lang);
     for(const [tag,w,h,touch] of SIZES){ const where=row+' '+tag;
       const ctx=await browser.newContext(Object.assign({viewport:{width:w,height:h},serviceWorkers:'block'},touch?{hasTouch:true,isMobile:true}:{}));
-      await ctx.addInitScript(([tok,id,name,lang])=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){}
-        try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,id,name})); localStorage.setItem('ew_tos_accepted','9999'); localStorage.setItem('ew_lang',lang); }catch(e){} },[A.token,A.id,A.name,lang]);
+      await ctx.addInitScript(([tok,id,name,lang,tos])=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){}
+        try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,id,name})); localStorage.setItem('ew_tos_accepted',tos); localStorage.setItem('ew_lang',lang); }catch(e){} },[A.token,A.id,A.name,lang,TOS]);
       const page=await ctx.newPage(); const errs=[]; page.on('pageerror',e=>errs.push(String(e.message||e).slice(0,160)));
       await page.goto(base+'/play?lang='+lang,{waitUntil:'load',timeout:120000});
       await page.waitForFunction(()=>typeof show==='function'&&typeof dshopRender==='function'&&typeof ACC!=='undefined'&&ACC.token&&typeof _cloudReady!=='undefined'&&_cloudReady,null,{timeout:120000});
@@ -155,7 +158,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           await page.evaluate(o=>(0,eval)(o),scr[1]); await settle(page,scr[2],shop); await clean(page);
           const pick=await page.evaluate(shop=>{ const v=dshopGet(shop); if(!v||v.locked||!v.slots) return null; const i=v.slots.findIndex(s=>!s.fixed&&s.left===1&&s.limit===1&&dshopBal(shop,s.pay)>=s.price&&!dshopCap(s)); return i<0?null:{i,s:v.slots[i].s}; },shop);
           if(!pick){ console.log('  (no one-time slot to buy in '+shop+' at L'+L+')'); await home(page); continue; }
-          await tap(page,scr[2]+' button[data-dslot="'+pick.i+'"]',touch);
+          if(!await tap(page,scr[2]+' button[data-dslot="'+pick.i+'"]',touch)){ await home(page); continue; }
           await page.waitForFunction(([sel,slot])=>{ const c=document.querySelector(sel+' [data-slot="'+slot+'"]'); return !!(c&&c.classList.contains('sold')); },[scr[2],pick.s],{timeout:15000}).catch(()=>{});
           bought[L][shop]=pick.s; await home(page); } }
       for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key;
