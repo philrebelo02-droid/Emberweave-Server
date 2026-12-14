@@ -218,7 +218,7 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
     const EN=JSON.parse(fs.readFileSync(path.join(root,'lang','en.json'),'utf8')), tok=s=>(String(s).match(/\{[^{}]*\}/g)||[]).sort().join();
     ok(used.size>=25,'the page and the Spire frame use '+used.size+' shops.* texts');
     for(const c of codes){ const L=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.json'),'utf8'));
-      const miss=[...used,...errs,'market.screen_sub','ftut.market.1','ftut.market.2','ftut.market.3','ftut.shadymarket.3'].filter(k=>typeof L[k]!=='string'||!L[k].trim()||tok(L[k])!==tok(EN[k])||(c!=='en'&&k.startsWith('shops.')&&L[k]===EN[k]&&/[a-z]{4}/i.test(EN[k])));
+      const miss=[...used,...errs,'market.screen_sub','ftut.market.1','ftut.market.2','ftut.market.3','ftut.shadymarket.3'].filter(k=>typeof L[k]!=='string'||!L[k].trim()||tok(L[k])!==tok(EN[k])||(c!=='en'&&k.startsWith('shops.')&&L[k]===EN[k]&&/[a-z]{4}/i.test(EN[k])&&!Object.keys(L).some(q=>q.startsWith('swarm.passive_')&&L[q]===L[k]))   /* a Run Upgrade may share the language's live in-run passive name (Ember strings check F2: de / id Magnet) */);
       ok(miss.length===0,c+': every new text is there, translated, with the same {vars}',miss.slice(0,5)); }
     ok(html.includes('const EW_LANG_EN='+fs.readFileSync(path.join(root,'lang','en.json'),'utf8')+';'),'the page\'s inline English pack = lang/en.json');
     const V=JSON.parse(html.match(/\nconst EW_LANG_V=(\{.*?\});/)[1]);
