@@ -8981,6 +8981,7 @@ function shopsGet(me,led,name){ const L=ledPlayerLevel(led); if(!DSHOP.SHOPS.inc
   const D=shopsDay(me,led); let st=D[name];
   if(!st||typeof st!=='object'||!Array.isArray(st.slots)){ st=D[name]={L,slots:[],n:{},ic:{},rr:0,x:{}}; shopsMigrate(me,led,name,st,D.k); }
   st.n=st.n||{}; st.ic=st.ic||{}; st.x=st.x||{};
+  if(name==='market'){ const ids=DSHOP.slotIds(name,L); if(st.slots.some(it=>it&&!ids.includes(it.s))) st.slots=st.slots.filter(it=>it&&ids.includes(it.s)); }   // v3: a stock rolled before the 6-slot Market keeps only those 6 ids
   const missing=DSHOP.slotIds(name,L).filter(id=>!st.slots.some(it=>it&&it.s===id)&&st.x[id]!==L);
   if(missing.length){ st.slots=DSHOP.rollSlots(name,shopsCtx(me,led),missing,st.slots,shopsSeedOf(me,name,D.k,0));
     for(const id of missing) if(!st.slots.some(it=>it&&it.s===id)) st.x[id]=L; }   // nothing this level can use in that slot today

@@ -26601,7 +26601,7 @@ function dshopShell(name,v,inner){
   if(name==='market'||name==='shady'){ const top=`<div class="merc-wallet dshop-wallet"><span>${wallet}</span></div>`;
     if(!v||v.locked||!Array.isArray(v.slots)) return top+`<div class="dshop-grid dshop-g4">${inner}</div>`;
     if(name==='market') return top+`<div class="dshop-sec"><span><span class="dshop-h">${t('shops.daily_stock')}</span><span class="dshop-hint dshop-sub2">${t('shops.one_per_slot')}</span></span>${rest}<span class="dshop-rr">${v.rerollMax>0?dshopRerollHTML(name,v):''}</span></div>
-      <div class="dshop-grid dshop-g4">${inner}</div><div class="dshop-foot"><span>${t('shops.sold_note')}</span>${note}</div>`;
+      <div class="dshop-grid dshop-g3">${inner}</div><div class="dshop-foot"><span>${t('shops.sold_note')}</span>${note}</div>`;
     return top+`<div class="dshop-sec"><span class="dshop-h">${t('shops.fixed_offer')}</span>${rest}</div><div class="dshop-fixed dshop-one">${shadyWarChestCard()}</div><div class="dshop-rule"></div>
       <div class="dshop-sec"><span class="dshop-h">${t('shops.rotating')}</span><span class="dshop-hint">${t('shops.changes_daily')}</span></div>
       <div class="dshop-grid dshop-g3">${inner}</div><div class="dshop-foot"><span>${t('shops.shady_no_reroll')}</span></div>`; }

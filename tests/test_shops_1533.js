@@ -2,7 +2,7 @@
 // moved by the test (clock.cjs: Date = real time + an offset the test sets over IPC), so a game day (09:00 ET) can pass in a second.
 //  1. per player, per day: two players get different stock; one player the same stock all day (and after a restart); a new stock after 09:00 ET
 //  2. Market one-time buys: SOLD (left 0) after one buy, a second buy is refused, nothing taken; the buy is idempotent (same requestId)
-//  3. level scaling at L1 / L30 / L70 / L100: Market slots 6/7/8, Arena / Spire rotating 2/3/4, prices = multipliers of the Market gold buy
+//  3. level scaling at L1 / L30 / L70 / L100: the v3 Market's same 6 slots (gold = half a gold buy, glyphs 200 / 350 and 3-star fragments 30 diamonds), Arena / Spire rotating 2/3/4
 //  4. Grosk / Zahri (Arena) and Meridian / Oakmir (Spire): 5 fragments for 500 coins, 10 a day each, then refused; the old Arena route shares the count
 //  5. re-rolls: rotating unsold slots only, fixed heroes and SOLD slots stay; Market 1x..5x one gold buy, Arena/Spire 50..250 coins; a 6th is refused
 //  6. Spire Coins: Story clear 20 + 5 x stage (first clear x5), Survive 10 a minute, 1,000 a day; a too-early clear, too many minutes, a reused or
@@ -53,7 +53,7 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
 
   console.log('== 1. per player, per day ==');
   const a1=await shop('A','market'), a2=await shop('A','market'), b1=await shop('B','market');
-  ok(a1.level===30&&a1.slots.length===7,'L30 Market has 7 slots ('+a1.slots.map(s=>s.s).join(',')+')');
+  ok(a1.level===30&&a1.slots.map(s=>s.s).join()==='g1,g2,fg,fn,h1,h3','L30 Market has the 6 v3 slots ('+a1.slots.map(s=>s.s).join(',')+')');
   ok(sigs(a1)===sigs(a2),'the same player sees the same Market twice');
   ok(sigs(a1)!==sigs(b1),'two players at the same level get different Markets');
   const aA=await shop('A','arena'), bA=await shop('B','arena');
@@ -86,14 +86,13 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
   for(const L of [1,30,70,100]){
     await editDB(us=>{ setL(us[P.C.id],L); }); await advance(24*3600000);
     const l=await ledger('C'), gsa=l.shop.goldAmount, v=await shop('C','market');
-    const want=L>=60?8:L>=30?7:6; ok(v.slots.length===want,'L'+L+': Market has '+want+' slots ('+v.slots.map(s=>s.s).join(',')+')');
-    for(const s of v.slots){
-      if(s.k==='hero'&&s.pay==='gold') ok(s.price===Math.max(10,Math.round(DS.HERO_GSA[s.stars]*gsa/10)*10)&&s.qty===DS.HERO_QTY[s.stars],'L'+L+' '+s.s+': '+s.stars+'-star x'+s.qty+' costs '+DS.HERO_GSA[s.stars]+'x a gold buy ('+s.price+' / '+gsa+')');
-      if(s.k==='glyph'&&s.pay==='gold') ok(s.price===Math.max(10,Math.round(1.5*gsa/10)*10)&&s.qty===DS.GLYPH_FRAG_QTY[s.qi],'L'+L+' '+s.s+': '+s.qty+' x '+s.key+' for 1.5x a gold buy ('+s.price+')');
-      if(s.k==='fullglyph') ok(s.price===250&&s.pay==='gems'&&s.qty>0,'L'+L+' fg: a full '+s.q+' glyph for 250 diamonds');
-      if(s.k==='xp') ok(s.qty===Math.max(1,Math.floor(L/5))&&s.tier===DS.xpTier(L),'L'+L+' wildcard XP potions x'+s.qty+' ('+s.tier+')');
-      if(s.k==='res') ok(s.each===3*l.shop.resAmount||s.each>0,'L'+L+' wildcard resources '+s.each+' each');
-    }
+    ok(v.slots.length===6&&v.slots.map(s=>s.s).join()==='g1,g2,fg,fn,h1,h3'&&!(v.locks||[]).length,'L'+L+': Market has the same 6 slots, no level locks ('+v.slots.map(s=>s.s+':'+s.k).join(',')+')');
+    const half=DS.nice(0.5*gsa), top=DS.glyphTopTier(L,[1,5,13,18,24,30,36,43,50,57,65,72,79,86,93,100]), by=Object.fromEntries(v.slots.map(s=>[s.s,s]));
+    ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty>=2&&by[s].qty<=3&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': 2-3 '+by.g1.q+' glyph fragments x2 families ('+by.g1.key+' / '+by.g2.key+'), '+half+' gold each');
+    ok(by.fg.k==='fullglyph'&&by.fg.qi===top&&by.fg.pay==='gems'&&by.fg.price===200&&by.fg.qty>0,'L'+L+': a completed '+by.fg.q+' glyph (your tier) for 200 diamonds');
+    ok(by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===350&&by.fn.qty>0,'L'+L+': a completed '+by.fn.q+' glyph (next tier) for 350 diamonds');
+    ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gold'&&by.h1.price===by.h1.qty*half,'L'+L+': '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero for '+by.h1.price+' gold');
+    ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===30*by.h3.qty,'L'+L+': '+by.h3.qty+' fragments of a 3-star hero for '+by.h3.price+' diamonds');
     if(L>=10){ const ar=await shop('C','arena'), rot=ar.slots.filter(s=>!s.fixed).length, wantR=DS.rotatingCount(L);
       ok(rot===wantR&&ar.slots.filter(s=>s.fixed).map(s=>s.hero).join()==='grosk,zahri','L'+L+': Arena = Grosk + Zahri + '+wantR+' rotating ('+ar.slots.map(s=>s.id||s.hero).join(',')+')');
       for(const s of ar.slots.filter(s=>!s.fixed)){ if(s.k==='gold') ok(s.amount===3*gsa,'L'+L+' Arena gold pouch = 3 gold buys ('+s.amount+')'); if(s.k==='gems') ok(s.amount===40&&s.price===300&&s.limit===1,'L'+L+' Arena diamonds 40 for 300, 1 a day'); } }
@@ -103,7 +102,7 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
   }
   { await editDB(us=>{ setL(us[P.C.id],29); }); await advance(24*3600000); const v29=await shop('C','market');
     await editDB(us=>{ setL(us[P.C.id],30); }); const v30=await shop('C','market');
-    ok(v29.slots.length===6&&v30.slots.length===7&&v29.slots.every(s=>v30.slots.some(x=>x.sig===s.sig)),'a level-up to 30 mid-day adds the 7th slot and keeps the 6 already rolled'); }
+    ok(v29.slots.length===6&&v30.slots.length===6&&sigs(v29)===sigs(v30),'a level-up mid-day keeps the 6 already rolled (the Market never grows)'); }
 
   console.log('== 4. Grosk / Zahri / Meridian / Oakmir: 10 a day each ==');
   await editDB(us=>{ setL(us[P.M.id],45); us[P.M.id].led.frags={}; }); await advance(24*3600000);
@@ -182,7 +181,7 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
       u.arenaShopDay={k:'__TODAY__',groskfrag:7,zahrifrag:12}; u.led.txs=(u.led.txs||[]).concat([{id:'x1',t:now0-60000,src:'shop:shields3',d:{gems:-550}},{id:'x2',t:now0-50000,src:'world:scrolls',d:{gems:-500}},{id:'x3',t:now0-40000,src:'world:scrolls',d:{gems:-120}}]); });
     const today=(await shop('A','market')).day;
     await editDB(us=>{ us[P.B.id].arenaShopDay.k=today; });
-    const m=await shop('B','market'); ok(m.slots.length===7&&m.slots.every(s=>s.left===1),'an old ledger with the hourly Market opens the daily Market (7 slots, none sold)');
+    const m=await shop('B','market'); ok(m.slots.length===6&&m.slots.every(s=>s.left===1),'an old ledger with the hourly Market opens the daily Market (6 slots, none sold)');
     const ar=await shop('B','arena'); ok(ar.slots.find(s=>s.s==='f1').left===3&&ar.slots.find(s=>s.s==='f2').left===0,'today\'s 7 Grosk / 12 Zahri buys from the old Arena shop count (3 / 0 left)');
     await shop('B','shady'); const db=await readDB(), u=db.users[P.B.id];
     const src=x=>(db.users[x].led.txs||[]).map(t=>String(t.src||''));

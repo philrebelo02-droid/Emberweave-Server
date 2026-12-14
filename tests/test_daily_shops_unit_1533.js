@@ -3,8 +3,8 @@
 const assert=require('assert'), path=require('path');
 const D=require(path.join(__dirname,'..','server','daily-shops.js'));
 let pass=0; const ok=(c,m)=>{ assert(c,m); pass++; console.log('  ok   '+m); };
-// slot counts (v2 #2)
-ok(D.marketSlotIds(1).length===6&&D.marketSlotIds(29).length===6&&D.marketSlotIds(30).length===7&&D.marketSlotIds(59).length===7&&D.marketSlotIds(60).length===8&&D.marketSlotIds(100).length===8,'Market 6 slots at L1, 7 at L30, 8 at L60');
+// slot counts (v3 Market: always 6 - Phil 14 Dec 09:50; v2 #2 for Arena / Spire)
+ok([1,29,30,59,60,100].every(L=>D.marketSlotIds(L).join()==='g1,g2,fg,fn,h1,h3')&&D.lockedSlots('market',1).length===0,'Market: the same 6 slots at every level (2 glyph-fragment, 2 completed-glyph, 2 hero), no level locks');
 ok(D.rotatingCount(9)===0&&D.rotatingCount(10)===2&&D.rotatingCount(39)===2&&D.rotatingCount(40)===3&&D.rotatingCount(69)===3&&D.rotatingCount(70)===4,'Arena / Spire rotating slots 2 at L10, 3 at L40, 4 at L70');
 ok(D.slotIds('shady',50).join()==='r1,r2,r3','Shady: 3 rotating offers (War Chest stays fixed beside them)');
 // fixed heroes
@@ -27,9 +27,16 @@ const cx=L=>({L,gsa:1000*L,res:100*L,stamMax:59+L,shieldGems:70,minLevels:[1,5,1
 const seed=s=>id=>{ let h=2166136261; for(const ch of s+id) h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0; return h; };
 for(const L of [1,30,70,100]){ const a=D.rollSlots('market',cx(L),D.marketSlotIds(L),[],seed('p1d1')), b=D.rollSlots('market',cx(L),D.marketSlotIds(L),[],seed('p1d1'));
   ok(JSON.stringify(a)===JSON.stringify(b)&&a.length===D.marketSlotIds(L).length,'L'+L+': the same seed rolls the same Market ('+a.map(x=>x.s+':'+(x.hero||x.key||x.k)).join(' ')+')');
-  ok(a.filter(x=>x.k==='hero'&&x.pay==='gold').every(x=>x.price===Math.max(10,Math.round(D.HERO_GSA[x.stars]*1000*L/10)*10)&&x.qty===D.HERO_QTY[x.stars]),'L'+L+': hero bundles 1x / 1.5x / 2x a gold buy, x10 / x8 / x5');
+  const by=Object.fromEntries(a.map(x=>[x.s,x])), half=D.nice(0.5*1000*L), top=a.find(x=>x.s==='fg').qi;
+  ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty>=2&&by[s].qty<=3&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': slots 1-2 = 2-3 fragments of your tier ('+top+'), two different families, '+half+' gold each');
+  ok(by.fg.k==='fullglyph'&&by.fg.pay==='gems'&&by.fg.price===200&&by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===350,'L'+L+': completed glyph of your tier 200 diamonds, of the next tier ('+by.fn.qi+') 350 diamonds');
+  ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gold'&&by.h1.price===by.h1.qty*half,'L'+L+': slot 5 = '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero, '+half+' gold each');
+  ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===30*by.h3.qty,'L'+L+': slot 6 = '+by.h3.qty+' fragments of a 3-star hero, 30 diamonds each');
   const heroIds=a.filter(x=>x.k==='hero'&&x.s[0]==='h').map(x=>x.hero); ok(new Set(heroIds).size===heroIds.length,'L'+L+': no hero twice on one Market'); }
 ok(JSON.stringify(D.rollSlots('market',cx(30),D.marketSlotIds(30),[],seed('p1d1')))!==JSON.stringify(D.rollSlots('market',cx(30),D.marketSlotIds(30),[],seed('p2d1'))),'another seed (player / day) rolls another Market');
+ok(D.nice(0.5*3533)===1800&&D.nice(0.5*17000)===8500,'v3 prices: half a gold buy = 1,800 at L30 / 8,500 at L70 (the pitch table)');
+{ const qs=new Set(), q6=new Set(); for(let i=0;i<300;i++){ const m=D.rollSlots('market',cx(50),D.marketSlotIds(50),[],seed('s'+i)); qs.add(m.find(x=>x.s==='h1').qty); q6.add(m.find(x=>x.s==='h3').qty); qs.add('g'+m.find(x=>x.s==='g1').qty); }
+  ok([1,2,3,'g2','g3'].every(v=>qs.has(v))&&q6.has(1)&&q6.has(2)&&q6.size===2,'300 rolls: 1-3 hero fragments, 2-3 glyph fragments, 1-2 three-star fragments all occur'); }
 { const useful=D.usefulHeroes(cx(30)).map(h=>h.k); ok(useful.join()==='a1,b1,b2,c1','useful heroes = owned or a third of the way to summoning ('+useful.join()+')'); }
 // rotating, caps, re-roll keeps
 { const a=D.rollSlots('arena',cx(70),D.slotIds('arena',70),[],seed('x')); ok(a.length===6&&a[0].hero==='grosk'&&a[1].hero==='zahri'&&new Set(a.slice(2).map(x=>x.id)).size===4,'L70 Arena: Grosk, Zahri + 4 different rotating items');

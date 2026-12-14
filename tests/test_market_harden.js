@@ -39,7 +39,7 @@ async function editDB(fn){ await delay(300); await stop(); const db=JSON.parse(f
   ok((await led()).gems===g0,'no diamond taken by the refused Hollow buy');
   const ms=(await call('/api/shops/state/market')).data.shop||{}, mslots=Array.isArray(ms.slots)?ms.slots:[];
   ok(mslots.length>0&&!mslots.some(x=>x.k==='hero'&&serverSet.includes(x.hero)),'the daily Market lists no not-sold hero ('+mslots.filter(x=>x.k==='hero').map(x=>x.hero)+')');
-  const offer=mslots.find(x=>x.k==='hero'&&!x.fixed);
+  const offer=mslots.find(x=>x.k==='hero'&&!x.fixed&&x.pay==='gold')||mslots.find(x=>x.k==='hero'&&!x.fixed);   // v3: slot 5 (gold) first
   const r2=offer?await call('/api/shops/buy',{shop:'market',slot:offer.s,sig:offer.sig,requestId:'mk-sold'}):{data:{ok:false,error:'no hero slot'}};
   ok(r2.data.ok===true,'CONTROL: a sold hero ('+(offer&&offer.hero)+') still buys ('+(r2.data.error||'ok')+')');
   const r3=await call('/api/tx/earn',{what:'frag',amount:5,reason:'arena',heroKey:'hollow',requestId:'ea-hollow'});   // 'arena' is the only fragment reason left (v972: Grosk only)

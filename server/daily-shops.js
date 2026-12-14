@@ -24,7 +24,15 @@ const GLYPH_GSA = 1.5;                        // glyph fragments 5,300 / 25,500 
    Orange = 65; the tiers between follow the same quarter-of-a-slot line (catalogue medians, SHOP INVENTORY part F). */
 const GLYPH_FRAG_QTY = Object.freeze([1, 1, 1, 1, 1, 2, 4, 7, 12, 17, 22, 26, 33, 43, 55, 65]);
 const FULL_GLYPH_GEMS = 250;                  // one empty slot's whole fragment bill, one tier below your top
-const WILD_FRAG3 = Object.freeze({ qty: 10, gems: 150 });
+const WILD_FRAG3 = Object.freeze({ qty: 10, gems: 150 });   // (v2 wildcard - the v3 Market has none; kept for the record)
+/* v3 MARKET (Phil 14 Dec 09:50 + 10:00, SHOP PITCH v3): exactly 6 one-time slots -
+   g1, g2: 2-3 glyph fragments of your tier (different families, for heroes you own)      0.5 x one Market gold buy (1,800 / 8,500 at L30 / L70)
+   fg:     1 completed glyph of your tier (one empty slot's whole fragment bill)          200 diamonds
+   fn:     1 completed glyph of your next tier (Orange stays Orange)                       350 diamonds
+   h1:     1-3 fragments of a 1-2 star hero                                                0.5 x one gold buy per fragment
+   h3:     1-2 fragments of a 3 star hero (never mythical, never the 4 shop heroes)        30 diamonds per fragment */
+const MARKET_IDS = Object.freeze(['g1', 'g2', 'fg', 'fn', 'h1', 'h3']);
+const MARKET_GOLD_MUL = 0.5, MARKET_FULL_GEMS = Object.freeze({ fg: 200, fn: 350 }), MARKET_HERO3_GEMS = 30;
 /* rotating items of the Arena and Spire shops (v2 #3: one price list - both coins earn about the same a day). L-scaled amounts:
    goldShopAmount (gsa) and resShopAmount (res). day = buys a day of that item. */
 const COIN_POOL = Object.freeze([
@@ -59,8 +67,7 @@ const SPIRE_SURVIVE_PER_MIN = 10;
 function spireStagePay(stage) { return 20 + 5 * (stage | 0); }
 
 /* ---- level rules ---- */
-function marketSlotIds(L) {   // v2 #2: 6 slots at L1, 7 at L30, 8 at L60
-  const o = ['h1', 'h2']; if (L >= 30) o.push('h3'); o.push('g1', 'g2'); if (L >= 60) o.push('g3'); o.push('fg', 'wc'); return o; }
+function marketSlotIds(L) { return MARKET_IDS.slice(); }   // v3: always the same 6 (the v2 growth to 7 / 8 and the wildcard are gone)
 function rotatingCount(L) { return L >= 70 ? 4 : L >= 40 ? 3 : L >= 10 ? 2 : 0; }   // v2 #2: Arena/Spire 2 at L10, 3 at L40, 4 at L70
 function slotIds(shop, L) {
   if (shop === 'market') return marketSlotIds(L);
@@ -73,6 +80,7 @@ function lockedSlots(shop, L) { const have = slotIds(shop, L), out = [];
 function glyphTopTier(L, minLevels) { let q = 0; for (let i = 0; i < minLevels.length; i++) if ((minLevels[i] | 0) <= L) q = i; return q; }
 function xpTier(L) { return L >= 60 ? 'major' : L >= 30 ? 'greater' : 'minor'; }
 function round10(x) { return Math.max(10, Math.round(x / 10) * 10); }
+function nice(x) { return x >= 1000 ? Math.round(x / 100) * 100 : round10(x); }   // 1,767 -> 1,800; 8,500 -> 8,500; 640 -> 640
 function rerollCost(shop, used, gsa) {
   if (shop === 'market') return (used + 1) * gsa;          // 1x .. 5x one gold buy
   if (shop === 'arena' || shop === 'spire') return 50 * (used + 1);   // 50 .. 250 coins
@@ -89,33 +97,27 @@ function pickOne(r, a) { return a.length ? a[Math.floor(r() * a.length) % a.leng
 function usefulHeroes(cx) {   // v2 #5: heroes you own, or are a third of the way to summoning
   return cx.heroes.filter(h => h.owned || (h.frags | 0) * 3 >= Math.max(1, h.cost | 0)); }
 function heroPick(cx, r, taken, stars) {
-  let pool = usefulHeroes(cx).filter(h => !taken.has(h.k) && (!stars || h.stars === stars));
-  if (pool.length < 2) pool = cx.heroes.filter(h => !taken.has(h.k) && (!stars || h.stars === stars));   // a new account: any hero it can summon
+  const ok = h => !taken.has(h.k) && (!stars || (Array.isArray(stars) ? stars.includes(h.stars) : h.stars === stars));
+  let pool = usefulHeroes(cx).filter(ok);
+  if (pool.length < 2) pool = cx.heroes.filter(ok);   // a new account: any hero it can summon
   return pickOne(r, pool); }
 function glyphItem(cx, r, qi, takenKeys) {
   let pairs = cx.glyphPairs(qi) || []; const fresh = pairs.filter(p => !takenKeys.has(cx.tierName(qi) + ' ' + p.fam)); if (fresh.length) pairs = fresh;
   const p = pickOne(r, pairs); if (!p) return null; const q = cx.tierName(qi);
   return { k: 'glyph', key: q + ' ' + p.fam, q, qi, fam: p.fam, art: p.slot, qty: GLYPH_FRAG_QTY[qi] | 0 || 1 }; }
 function marketItem(id, cx, r, kept) {
-  const top = glyphTopTier(cx.L, cx.minLevels);
-  if (id[0] === 'h') { const h = heroPick(cx, r, kept.heroes); if (!h) return null; const st = Math.min(3, Math.max(1, h.stars | 0));
-    return { s: id, k: 'hero', hero: h.k, stars: st, qty: HERO_QTY[st], pay: 'gold', price: round10(HERO_GSA[st] * cx.gsa) }; }
-  if (id[0] === 'g') { const qi = top > 0 && r() < 0.5 ? top - 1 : top;   // your glyph tier (or one below)
-    const g = glyphItem(cx, r, qi, kept.keys); return g ? Object.assign({ s: id, pay: 'gold', price: round10(GLYPH_GSA * cx.gsa) }, g) : null; }
-  if (id === 'fg') { const qi = Math.max(0, top - 1), fg = cx.fullGlyph(qi, r);
-    if (fg) return { s: id, k: 'fullglyph', hero: fg.hero, slot: fg.slot, name: fg.name, fam: fg.fam, art: fg.art, q: cx.tierName(qi), qi, list: fg.list,
-      qty: fg.list.reduce((a, x) => a + (x.quantity | 0), 0), pay: 'gems', price: FULL_GLYPH_GEMS };
-    const g = glyphItem(cx, r, qi, kept.keys); return g ? Object.assign({ s: id, pay: 'gold', price: round10(GLYPH_GSA * cx.gsa) }, g) : null; }
-  /* wc: the wildcard - 3-star fragments x10 (150 diamonds) · a Peace Shield (the Market's own price) · XP potions x(L/5) · resources 3 x res */
-  const opts = ['xp'];
-  if (heroPick(cx, () => 0, kept.heroes, 3)) opts.push('frag3');
-  if (cx.L >= WORLD_LEVEL) opts.push('shield');
-  if (cx.L >= ACADEMY_LEVEL) opts.push('res');
-  const w = pickOne(r, opts);
-  if (w === 'frag3') { const h = heroPick(cx, r, kept.heroes, 3); return { s: id, k: 'hero', hero: h.k, stars: 3, qty: WILD_FRAG3.qty, pay: 'gems', price: WILD_FRAG3.gems }; }
-  if (w === 'shield') return { s: id, k: 'shield', qty: 1, pay: 'gems', price: cx.shieldGems };
-  if (w === 'res') return { s: id, k: 'res', each: 3 * cx.res, pay: 'gold', price: round10(cx.gsa) };
-  return { s: id, k: 'xp', tier: xpTier(cx.L), qty: Math.max(1, Math.floor(cx.L / 5)), pay: 'gold', price: round10(cx.gsa) }; }
+  const top = glyphTopTier(cx.L, cx.minLevels), maxQ = cx.minLevels.length - 1, half = nice(MARKET_GOLD_MUL * cx.gsa);
+  if (id === 'g1' || id === 'g2') { const g = glyphItem(cx, r, top, kept.keys); if (!g) return null;
+    return Object.assign({ s: id, pay: 'gold', price: half }, g, { qty: 2 + (r() < 0.5 ? 1 : 0) }); }
+  if (id === 'fg' || id === 'fn') { const qi = id === 'fg' ? top : Math.min(maxQ, top + 1), fg = cx.fullGlyph(qi, r);
+    if (!fg) return null;   // no hero of yours has an empty slot at that tier today - the slot stays empty (st.x)
+    return { s: id, k: 'fullglyph', hero: fg.hero, slot: fg.slot, name: fg.name, fam: fg.fam, art: fg.art, q: cx.tierName(qi), qi, list: fg.list,
+      qty: fg.list.reduce((a, x) => a + (x.quantity | 0), 0), pay: 'gems', price: MARKET_FULL_GEMS[id] }; }
+  if (id === 'h1') { const h = heroPick(cx, r, kept.heroes, [1, 2]); if (!h) return null; const qty = 1 + Math.floor(r() * 3) % 3;
+    return { s: id, k: 'hero', hero: h.k, stars: h.stars, qty, pay: 'gold', price: qty * half }; }
+  if (id === 'h3') { const h = heroPick(cx, r, kept.heroes, 3); if (!h) return null; const qty = 1 + (r() < 0.5 ? 1 : 0);
+    return { s: id, k: 'hero', hero: h.k, stars: 3, qty, pay: 'gems', price: qty * MARKET_HERO3_GEMS }; }
+  return null; }
 function coinItem(shop, def, cx, r, keptKeys) {
   const o = { id: def.id, k: def.kind, pay: shop === 'shady' ? 'gems' : 'coins', price: def.price, day: def.day };
   if (def.kind === 'gold') o.amount = 3 * cx.gsa;
@@ -169,7 +171,7 @@ function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '',
 
 module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
-  GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
+  GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
   marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };
