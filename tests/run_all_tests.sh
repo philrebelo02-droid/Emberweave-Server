@@ -574,6 +574,8 @@ note "test_map_fight_fast_1528.js (v1528 MAP_FIGHT_FAST: a World Map landing's b
 node tests/test_map_fight_fast_1528.js || FAILED=1
 note "test_fast_replies_1530.js (v1530: a World Map fight goes to a free live helper FIRST, hedged here after 150 ms - helper refuses / hangs / none free = fought here, same fight as the engine; MAP_FIGHT_HELPER_FIRST=0 = v1528. /api/funnel saves without holding its reply on a slow disk and is still on disk after a hard kill - SAVE_NOHOLD=0 control)"
 node tests/test_fast_replies_1530.js || FAILED=1
+note "test_instant_windows_1531.js (v1531 INSTANT WINDOWS, needs playwright: every main window opened in the real page with 150 ms added to every request - first and second open, tap -> window up, tap -> its real content, tap -> its requests answered; no window content waits for the network; CONTROL IW_ROOT=<v1530 checkout> fails)"
+node tests/test_instant_windows_1531.js || FAILED=1
 note "test_helper_thermal_1528.js (v1528 helper thermal guard on fake sensors: hottest zone, 60 C close, 66 C kill + workers back at 55 C, no readable sensor = hot, thermal false / SIM_HELPER_THERMAL=0 off)"
 node tests/test_helper_thermal_1528.js || FAILED=1
 note "test_cht0018_admin_grant_1528.js (v1528 CHT-0018: dev-panel admin:* grants never count toward the 60 s / today gain windows - normal gains after a dev grant file no cheat case; the grant keeps its TEST case; control: the old detector flags them)"
