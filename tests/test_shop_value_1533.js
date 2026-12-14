@@ -46,11 +46,12 @@ ok(walked > 150, 'walked ' + walked + ' shop buys at L10 / 30 / 50 / 70 / 100: n
    diamonds for 12.5 gold buys). The Market's gold glyph slot (count / the tier's one-slot bill, a share of a glyph) must not beat that by more
    than POOL_MAX_X from L50 up; below L50 a tier's whole bill is 3-5 fragments, so even the minimum 2 is most of a glyph (exempt, Ember R1). */
 { const GEN = require(path.join(ROOT, 'tools', 'gen_shop_pools.js'));
-  const POOL = { price: 300, chance: +(SRC.match(/const GEM_ODDS=Object\.freeze\(\{[^}]*glyphFull:([0-9.]+)/) || [])[1] }, DIA_PER_GOLD_BUY = 250 / 12.5, POOL_MAX_X = 15;
+  const POOL = { price: 300, chance: +(SRC.match(/const GEM_ODDS=Object\.freeze\(\{[^}]*glyphFull:([0-9.]+)/) || [])[1] }, DIA_PER_GOLD_BUY = 250 / 12.5, POOL_MAX_X = 3, POOL_FROM_L = 20;   // STRICT (coordinator 14 Dec)
   assert(POOL.chance > 0, 'GEM_ODDS.glyphFull not found in server.js');
   const rows = [];
-  for (const L of [10, 30, 50, 60, 70, 80, 90, 100]) { const cx = cxOf(L), b = D.bracketOf(L), q = D.glyphTopTier(L, ML), qty = b.market.g1.qtyByTier[q],
+  let worst = 0, worstAt = 0;
+  for (let L = 1; L <= 100; L++) { const cx = cxOf(L), b = D.bracketOf(L), q = D.glyphTopTier(L, ML), qty = b.market.g1.qtyByTier[q],
       dia = D.amt(b.market.g1.price, cx) / cx.gsa * DIA_PER_GOLD_BUY, x = (qty / GEN.GLYPH_BILL[q] / dia) / (POOL.chance / POOL.price);
-    rows.push('L' + L + ' ' + x.toFixed(1) + 'x'); if (L >= 50) assert(x <= POOL_MAX_X, 'L' + L + ': the Market glyph slot returns ' + x.toFixed(1) + 'x the Diamond Pool (> ' + POOL_MAX_X + 'x)'); }
-  ok(true, 'the Market gold glyph slot vs the Diamond Pool, return per diamond: ' + rows.join(', ') + ' (L50+ at most ' + POOL_MAX_X + 'x)'); }
+    if (L % 10 === 0) rows.push('L' + L + ' ' + qty + ' @ ' + D.amt(b.market.g1.price, cx) + ' = ' + x.toFixed(2) + 'x'); if (L >= POOL_FROM_L && x > worst) { worst = x; worstAt = L; } if (L >= POOL_FROM_L) assert(qty >= 1 && (x <= POOL_MAX_X || (qty === 1 && x <= 15)), 'L' + L + ': the Market glyph slot returns ' + x.toFixed(1) + 'x the Diamond Pool (> ' + POOL_MAX_X + 'x)'); }
+  ok(true, 'the Market gold glyph slot vs the Diamond Pool, return per diamond: ' + rows.join(', ') + ' (L' + POOL_FROM_L + '+ at most ' + POOL_MAX_X + 'x; worst ' + worst.toFixed(2) + 'x at L' + worstAt + '; where even 1 fragment is over 3x the count is the floor of 1, at most 15x)'); }
 console.log('test_shop_value_1533.js: ' + pass + ' checks passed');

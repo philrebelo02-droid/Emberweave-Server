@@ -38,8 +38,8 @@ for (const b of P.brackets) {
     b.from + '-' + b.to + ': glyph tiers ' + m.g1.tiers.map(q => P.glyphTiers[q]).join(' / ') + ' - all allowed at this bracket');
   ok(m.fg.price === 500 && m.fn.price === 900 && m.fg.pay === 'gems' && JSON.stringify(m.h3.byStars) === '{"3":50}' && m.h3.pay === 'gems' && Object.keys(m.h3.stars).join() === '3' && (b.from < 80 ? m.g1.price.gsa === 0.5 : JSON.stringify(m.g1.price.lin) === '[80,12600,100,16000]') && m.h1.pay === 'gems' && JSON.stringify(m.h1.byStars) === '{"1":20,"2":30}' && m.h1.price === undefined && m.h1.each && m.h3.each,
     b.from + '-' + b.to + ': Market prices = v3 + Phil 14 Dec (half a gold buy glyph fragments - a line to 16,000 at L100 from 80 -, 500 / 900 diamonds glyphs, hero fragments 20 / 30 / 50 diamonds each by stars)');
-  ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qtyByTier).every(q => m.g1.qtyByTier[q] === GEN.marketFragQty(+q) && m.g1.qtyByTier[q] >= 2 && m.g1.qtyByTier[q] <= 30),
-    b.from + '-' + b.to + ': slot 5 = 1-3 fragments of a 1-2 star hero ' + JSON.stringify(m.h1.stars) + ', slot 6 = 1-2 of a 3-star ' + JSON.stringify(m.h3.qty) + ', glyph fragments 1/8 of the tier bill ' + JSON.stringify(m.g1.qtyByTier));
+  ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qtyByTier).every(q => m.g1.qtyByTier[q] === GEN.strictFragQty(+q, b, m.g1.price) && m.g1.qtyByTier[q] >= 1 && m.g1.qtyByTier[q] <= 30),
+    b.from + '-' + b.to + ': slot 5 = 1-3 fragments of a 1-2 star hero ' + JSON.stringify(m.h1.stars) + ', slot 6 = 1-2 of a 3-star ' + JSON.stringify(m.h3.qty) + ', glyph fragments (1/8 of the tier bill, cut to 3x the Diamond Pool from L20) ' + JSON.stringify(m.g1.qtyByTier));
   for (const shop of ['arena', 'spire', 'shady']) {
     const list = b[shop];
     if (b.to < D.OPEN_LEVEL[shop]) { ok(!list, b.from + '-' + b.to + ': no ' + shop + ' list (it opens at ' + D.OPEN_LEVEL[shop] + ')'); continue; }

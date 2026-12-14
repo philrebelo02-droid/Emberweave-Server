@@ -36,6 +36,15 @@ const GLYPH_BILL = (() => { const raw = JSON.parse(fs.readFileSync(path.join(ROO
     (by[d.quality] = by[d.quality] || []).push(n); }
   return GLYPH_LADDER.map(q => { const a = (by[q] || [0]).slice().sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }); })();
 const marketFragQty = qi => Math.max(2, Math.min(30, Math.round(GLYPH_BILL[qi] / 8)));
+/* STRICT (coordinator 14 Dec, Phil: no purchase too cheap, the Diamond Pool stays worth using): from L20 up the Market glyph slot returns at most
+   POOL_MAX_X times the Diamond Pool's glyph return per diamond - a 300-diamond wish = GEM_ODDS.glyphFull of a completed glyph; Market gold is
+   valued at the War Chest rate (250 diamonds for 12.5 gold buys = 20 diamonds a gold buy). So count <= X x chance/300 x bill x slot-diamonds,
+   checked at every level of the bracket where that tier is the slot's tier; min 1, never 0. Below L20 the 1/8 rule stays (a whole bill is 3-5). */
+const POOL_GLYPH_CHANCE = +grab(/const GEM_ODDS=Object\.freeze\(\{[^}]*glyphFull:([0-9.]+)/), POOL_WISH = 300, POOL_MAX_X = 3, POOL_FROM_L = 20, DIA_PER_GOLD_BUY = 250 / 12.5;
+function strictFragQty(qi, b, price) { let q = marketFragQty(qi);
+  for (let L = Math.max(b.from, POOL_FROM_L); L <= b.to; L++) { if (topTier(L) !== qi) continue; const gsa = goldShopAmount(L), dia = D.amt(price, { L, gsa, res: 0, stamMax: 0 }) / gsa * DIA_PER_GOLD_BUY;
+    q = Math.min(q, Math.max(1, Math.floor(POOL_MAX_X * POOL_GLYPH_CHANCE / POOL_WISH * GLYPH_BILL[qi] * dia))); }
+  return q; }
 /* v1533 balance (C8): from L80 the Market's gold slot follows a straight line from its L80 price to 16,000 at L100 (the gold-buy curve
    outruns campaign gold there; half a gold buy at L100 was 28,000) */
 /* Phil 14 Dec 12:3x "we don't want these purchases to be too cheap": no Market gold slot under 0.03 days of free gold - 0.03 x the LOW end of
@@ -51,15 +60,15 @@ function market(b, i) {
   const tiers = []; for (let q = topTier(b.from); q <= topTier(b.to); q++) tiers.push(q);
   const half = Object.assign(b.from >= GOLD_FLAT_FROM ? { lin: [GOLD_FLAT_FROM, D.nice(D.MARKET_GOLD_MUL * goldShopAmount(GOLD_FLAT_FROM)), 100, GOLD_AT_100] } : { gsa: D.MARKET_GOLD_MUL },
     b.to >= 10 ? { minPts: GOLD_SLOT_FLOOR } : {}, { nice: true });
-  const fragQty = {}; for (const q of tiers) fragQty[q] = marketFragQty(q);
+  const gPrice = Object.assign({}, half, { mul: 2 }), fragQty = {}; for (const q of tiers) fragQty[q] = strictFragQty(q, b, gPrice);
   // slot 5: 1-3 fragments of a 1-2 star hero - 1-star leads early, 2-star later, 1-star drops out from 70 (it no longer matters there)
   const h1Stars = i <= 1 ? W(1, 3, 2, 1) : i <= 3 ? W(1, 1, 2, 1) : i <= 6 ? W(1, 1, 2, 3) : W(2, 1);
   // slot 6: 1-2 fragments of a 3-star hero - two fragments get likelier as the level climbs
   const h3Qty = i <= 2 ? W(1, 3, 2, 1) : i <= 5 ? W(1, 1, 2, 1) : W(1, 1, 2, 3);
   return {
     /* Ember recheck R1 (coordinator 14 Dec): the glyph-fragment slots cost 1 x the Market gold slot (2 x the base half-buy line, its L80+ shape and floor) */
-    g1: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: Object.assign({}, half, { mul: 2 }) },
-    g2: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: Object.assign({}, half, { mul: 2 }) },
+    g1: { kind: 'glyph', tiers, qtyByTier: fragQty, pay: 'gold', price: gPrice },
+    g2: { kind: 'glyph', tiers, qtyByTier: Object.assign({}, fragQty), pay: 'gold', price: Object.assign({}, gPrice) },
     fg: { kind: 'fullglyph', tier: 'top', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fg },
     fn: { kind: 'fullglyph', tier: 'next', tiers, pay: 'gems', price: D.MARKET_FULL_GEMS.fn },
     h1: { kind: 'hero', stars: h1Stars, qty: W(1, 1, 2, 1, 3, 1), pay: 'gems', byStars: { 1: D.MARKET_HERO_GEMS[1], 2: D.MARKET_HERO_GEMS[2] }, each: true },   // Phil 14 Dec: diamonds by stars, flat
@@ -117,7 +126,7 @@ function build() {
   return out; }
 
 function text() { return JSON.stringify(build(), null, 1) + '\n'; }
-module.exports = { build, text, OUT, GLYPH_BILL, marketFragQty };
+module.exports = { build, text, OUT, GLYPH_BILL, marketFragQty, strictFragQty, POOL_MAX_X, POOL_FROM_L };
 if (require.main === module) {
   const t = text();
   if (process.argv.includes('--check')) { const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : '';

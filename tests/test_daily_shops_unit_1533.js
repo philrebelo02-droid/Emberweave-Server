@@ -29,7 +29,7 @@ const seed=s=>id=>{ let h=2166136261; for(const ch of s+id) h=Math.imul(h^ch.cha
 for(const L of [1,30,70,100]){ const a=D.rollSlots('market',cx(L),D.marketSlotIds(L),[],seed('p1d1')), b=D.rollSlots('market',cx(L),D.marketSlotIds(L),[],seed('p1d1'));
   ok(JSON.stringify(a)===JSON.stringify(b)&&a.length===D.marketSlotIds(L).length,'L'+L+': the same seed rolls the same Market ('+a.map(x=>x.s+':'+(x.hero||x.key||x.k)).join(' ')+')');
   const by=Object.fromEntries(a.map(x=>[x.s,x])), half=D.amt(D.bracketOf(L).market.g1.price,cx(L)), top=a.find(x=>x.s==='fg').qi, fq=D.bracketOf(L).market.g1.qtyByTier[top];
-  ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty===fq&&fq>=2&&fq<=30&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': slots 1-2 = '+fq+' fragments of your tier ('+top+'), two different families, '+half+' gold each');
+  ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty===fq&&fq>=1&&fq<=30&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': slots 1-2 = '+fq+' fragments of your tier ('+top+'), two different families, '+half+' gold each');
   ok(by.fg.k==='fullglyph'&&by.fg.pay==='gems'&&by.fg.price===500&&by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===900,'L'+L+': completed glyph of your tier 500 diamonds, of the next tier ('+by.fn.qi+') 900 diamonds');
   ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gems'&&by.h1.price===by.h1.qty*({1:20,2:30})[by.h1.stars],'L'+L+': slot 5 = '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero, '+({1:20,2:30})[by.h1.stars]+' diamonds each');
   ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===50*by.h3.qty,'L'+L+': slot 6 = '+by.h3.qty+' fragments of a 3-star hero, 50 diamonds each');
@@ -38,7 +38,7 @@ ok(JSON.stringify(D.rollSlots('market',cx(30),D.marketSlotIds(30),[],seed('p1d1'
 ok(D.nice(0.5*3533)===1800&&D.nice(0.5*17000)===8500,'v3 prices: half a gold buy = 1,800 at L30 / 8,500 at L70 (the pitch table)');
 { const qs=new Set(), q6=new Set(); for(let i=0;i<300;i++){ const m=D.rollSlots('market',cx(50),D.marketSlotIds(50),[],seed('s'+i)); qs.add(m.find(x=>x.s==='h1').qty); q6.add(m.find(x=>x.s==='h3').qty); qs.add('g'+m.find(x=>x.s==='g1').qty); }
   const gq=[...qs].filter(v=>String(v)[0]==='g'), fq='g'+D.bracketOf(50).market.g1.qtyByTier[D.glyphTopTier(50,cx(50).minLevels)];
-  ok([1,2,3].every(v=>qs.has(v))&&gq.length===1&&gq[0]===fq&&q6.has(1)&&q6.has(2)&&q6.size===2,'300 rolls: 1-3 hero fragments, always '+fq.slice(1)+' glyph fragments at L50 (1/8 of the tier bill), 1-2 three-star fragments all occur'); }
+  ok([1,2,3].every(v=>qs.has(v))&&gq.length===1&&gq[0]===fq&&q6.has(1)&&q6.has(2)&&q6.size===2,'300 rolls: 1-3 hero fragments, always '+fq.slice(1)+' glyph fragments at L50 (within 3x of the Diamond Pool), 1-2 three-star fragments all occur'); }
 { const useful=D.usefulHeroes(cx(30)).map(h=>h.k); ok(useful.join()==='a1,b1,b2,c1','useful heroes = owned or a third of the way to summoning ('+useful.join()+')'); }
 // rotating, caps, re-roll keeps
 { const a=D.rollSlots('arena',cx(70),D.slotIds('arena',70),[],seed('x')); ok(a.length===6&&a[0].hero==='grosk'&&a[1].hero==='zahri'&&new Set(a.slice(2).map(x=>x.id)).size===4,'L70 Arena: Grosk, Zahri + 4 different rotating items');
