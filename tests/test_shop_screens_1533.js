@@ -71,7 +71,12 @@ function audit([rootSel,shop,key]){
     // text inside the card, nothing cut
     const tw=document.createTreeWalker(card,NodeFilter.SHOW_TEXT); let n;
     while((n=tw.nextNode())){ if(!n.nodeValue.trim()||!vis(n.parentElement)) continue; const rg=document.createRange(); rg.selectNodeContents(n);
-      for(const r of rg.getClientRects()){ if(r.width<1) continue; if(r.left<cr.left-1.5||r.right>cr.right+1.5||r.top<cr.top-1.5||r.bottom>cr.bottom+1.5){ bad(id+': text "'+n.nodeValue.trim().slice(0,40)+'" runs outside its card'); break; } } }
+      for(const r of rg.getClientRects()){ if(r.width<1) continue; if(r.left<cr.left-1.5||r.right>cr.right+1.5||r.top<cr.top-1.5||r.bottom>cr.bottom+1.5){ bad(id+': text "'+n.nodeValue.trim().slice(0,40)+'" runs outside its card'); break; } }
+      // a word broken across two lines ("Lifebl / oom"): its pieces differ in both line position and start (also on the turned phone view)
+      const re=/[^\s\-·]{4,}/g; let m; while((m=re.exec(n.nodeValue))){ const wr=document.createRange(); wr.setStart(n,m.index); wr.setEnd(n,m.index+m[0].length);
+        const rs=[...wr.getClientRects()].filter(r=>r.width>0.5&&r.height>0.5); if(rs.length<2) continue;
+        const tops=rs.map(r=>r.top), lefts=rs.map(r=>r.left);
+        if(Math.max(...tops)-Math.min(...tops)>2&&Math.max(...lefts)-Math.min(...lefts)>2){ bad(id+': the word "'+m[0].slice(0,24)+'" is broken across lines'); break; } } }
     card.querySelectorAll('*').forEach(e=>{ if(!vis(e)||!txt(e)||e.tagName==='IMG') return; const cs=getComputedStyle(e);
       if(cs.overflowX!=='visible'&&e.scrollWidth>e.clientWidth+1) bad(id+': text cut sideways in '+nm(e)+' "'+txt(e).slice(0,40)+'" ('+e.scrollWidth+'>'+e.clientWidth+')');
       if(cs.overflowY!=='visible'&&cs.overflowY!=='auto'&&cs.overflowY!=='scroll'&&e.scrollHeight>e.clientHeight+2) bad(id+': text cut at the bottom in '+nm(e)+' "'+txt(e).slice(0,40)+'"');
@@ -106,6 +111,8 @@ function audit([rootSel,shop,key]){
     const msg=root.querySelector('.dshop-msg'); out.msg=msg&&vis(msg)?txt(msg):null;
     out.tabs=[...root.querySelectorAll('.dshop-tab')].filter(vis).map(e=>e.dataset.stab+(e.classList.contains('on')?'*':''));
     out.day=v&&v.day; }
+  { const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():R(e); const gc=[...root.querySelectorAll('.dshop-grid>.merc-offer')].filter(vis).map(GR);
+    const uniq=a=>a.sort((x,y)=>x-y).filter((x,i,arr)=>!i||x-arr[i-1]>4).length; out.grid={cols:uniq(gc.map(r=>r.left)),rows:uniq(gc.map(r=>r.top))}; out.gameW=Math.round((typeof ewGameView==='function'?ewGameView():{width:innerWidth}).width); }
   out.scroll={h:root.scrollHeight,c:root.clientHeight};
   return out; }
 
@@ -153,6 +160,24 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
       const lv=await page.evaluate(()=>{ try{ return playerLevel(); }catch(e){ return (typeof G!=='undefined'&&G.px)||null; } });
       if(tag===SIZES[0][0]) console.log('== '+row+' (the page says commander level '+lv+') ==');
       /* the first pass of each account: one real buy in every open shop (a one-time slot), so every size then shows a SOLD card */
+      const dots=async()=>page.evaluate(()=>{ const o={}; for(const n of ['market','shadymarket','arena']){ const l=document.querySelector('#townHots .townlbl[data-nav="'+n+'"]'); const d=l&&l.querySelector('.dshop-newdot'); o[n]=l?(d?(d.complete&&d.naturalWidth>0?'dot':'broken'):'none'):'nolabel'; } return o; });
+      const lobby=async(file)=>{ await page.evaluate(()=>{ show('home'); openSurvivors(); }); let fr=null;
+        for(let i=0;i<100&&!fr;i++){ fr=page.frames().find(f=>/\/survivors/.test(f.url())); if(!fr) await delay(200); }
+        if(!fr) return {missing:true};
+        await fr.waitForFunction(()=>{ const l=document.getElementById('lobby'), b=document.getElementById('lbShop'); return l&&!l.hidden&&!l.classList.contains('wait')&&b&&!b.hidden&&[...document.images].every(i=>i.complete); },null,{timeout:30000}).catch(()=>{});
+        await delay(500); await page.screenshot({path:path.join(OUT,file)});
+        const r=await fr.evaluate(()=>{ const b=document.getElementById('lbShop'), R=e=>e.getBoundingClientRect(), br=R(b), ic=b.querySelector('.lbShopIc'), d=b.querySelector('.lbDot');
+          const lab=(b.textContent||'').trim(), over=[...document.querySelectorAll('button')].filter(x=>x!==b&&x.offsetParent).filter(x=>{ const q=R(x); return q.left<br.right-1&&q.right>br.left+1&&q.top<br.bottom-1&&q.bottom>br.top+1; }).map(x=>x.id||x.className);
+          return {lab, ic:!!ic&&ic.complete&&ic.naturalWidth>0, dot:d?(d.complete&&d.naturalWidth>0?'dot':'broken'):'none', plate:getComputedStyle(b).backgroundImage.includes('entry-plate'), inView:br.left>=0&&br.top>=0&&br.right<=innerWidth+1&&br.bottom<=innerHeight+1, h:Math.round(br.height), over, cut:b.scrollWidth>b.clientWidth+1}; });
+        await page.evaluate(()=>{ const f=document.getElementById('survFrame'); if(f) f.remove(); }); await home(page); return r; };
+      if(lang==='en'&&!bought[L]){
+        await home(page); await delay(400); const d0=await dots(page); await page.screenshot({path:path.join(OUT,'town-dots_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png')});
+        ((shots['town-dots']=shots['town-dots']||{})[row]=shots['town-dots'][row]||{})[tag]=['town-dots_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
+        ok(d0.market==='dot'&&d0.shadymarket==='dot'&&d0.arena===(L>=10?'dot':'none'),where+': before any shop is opened today the town shows the new-stock dot on Market + Shady'+(L>=10?' + Arena':' (Arena not open at L'+L+')')+' ('+JSON.stringify(d0)+')');
+        if(L>=40){ const lb=await lobby('lobby-before_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png');
+          ok(!lb.missing&&lb.ic&&lb.plate&&lb.lab.length>2&&lb.inView&&!lb.over.length&&!lb.cut&&lb.h>=28,where+': the Swarm Spire lobby Spire Shop entry - icon, plate, live label "'+lb.lab+'", in view, '+lb.h+' px tall, overlaps '+JSON.stringify(lb.over));
+          ok(lb.dot==='dot',where+': the lobby entry shows the new-stock dot before the Spire Shop is opened today ('+lb.dot+')'); }
+      }
       if(lang==='en'&&!bought[L]){ bought[L]={};
         for(const shop of ['market','shady','arena','spire']){ const scr=SCREENS.find(s=>s[3]===shop);
           await page.evaluate(o=>(0,eval)(o),scr[1]); await settle(page,scr[2],shop); await clean(page);
@@ -161,6 +186,10 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           if(!await tap(page,scr[2]+' button[data-dslot="'+pick.i+'"]',touch)){ await home(page); continue; }
           await page.waitForFunction(([sel,slot])=>{ const c=document.querySelector(sel+' [data-slot="'+slot+'"]'); return !!(c&&c.classList.contains('sold')); },[scr[2],pick.s],{timeout:15000}).catch(()=>{});
           bought[L][shop]=pick.s; await home(page); } }
+      if(lang==='en'){ await home(page); await delay(400); const d1=await dots(page);
+        ok(d1.market==='none'&&d1.shadymarket==='none'&&d1.arena==='none',where+': no new-stock dot on a shop already opened today'+(tag===SIZES[0][0]?'':' (a new browser: the seen day is on the account)')+' ('+JSON.stringify(d1)+')');
+        if(L>=40){ const lb=await lobby('lobby_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'); ((shots['lobby']=shots['lobby']||{})[row]=shots['lobby'][row]||{})[tag]=['lobby_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
+          ok(!lb.missing&&lb.ic&&lb.plate&&lb.inView&&!lb.over.length&&!lb.cut&&lb.dot==='none',where+': lobby Spire Shop entry in view, no overlap, no dot once the shop was opened ('+lb.dot+', '+lb.h+' px, overlaps '+JSON.stringify(lb.over)+')'); } }
       for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key;
         await page.evaluate(o=>(0,eval)(o),open); await settle(page,sel,shop); await clean(page);
         if(key==='spireups'){ const has=await page.evaluate(()=>!!document.querySelector('#spireShop .dshop-tab[data-stab="ups"]')); if(has){ await tap(page,'#spireShop .dshop-tab[data-stab="ups"]',touch); await delay(500); await settle(page,sel,shop); } }
@@ -185,6 +214,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           ok(!!a.restock&&/\d{1,2}:\d{2}/.test(a.restock),what+': the restock timer ("'+(a.restock||'').slice(0,60)+'")');
           if(shop==='shady') ok(a.reroll==null,what+': no re-roll button (Shady never re-rolls)');
           else ok(!!a.reroll&&a.rerollMax>0,what+': the re-roll button ("'+(a.reroll||'').slice(0,50)+'")');
+          if(key==='market') ok(a.gameW>1100?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(a.gameW>1100?'3 x 2':'2 x 3')+' at game width '+a.gameW+' ('+a.grid.cols+' x '+a.grid.rows+')');
           if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
           const slot=(bought[L]||{})[shop];
           if(slot){ const s=a.sold.find(x=>x.slot===slot); ok(!!s&&s.stamp&&s.dis&&s.btn.length>0,what+': the slot bought earlier shows SOLD (stamp, disabled "'+(s?s.btn:'?')+'")'); }
@@ -195,7 +225,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
   /* one contact sheet per shop: a row per level, the four sizes side by side (top of the screen; the scrolled-down end under it) */
   const sheetCtx=await browser.newContext({viewport:{width:2400,height:1200}}); const sp=await sheetCtx.newPage();
   const uri=f=>'data:image/png;base64,'+fs.readFileSync(path.join(OUT,f)).toString('base64');
-  const TITLES={market:'Market',shady:'Shady Market',arena:'Arena Shop',spire:'Swarm Spire Shop - Items',spireups:'Swarm Spire Shop - Run Upgrades',diamond:'Diamond Shop - Diamonds',diamondpacks:'Diamond Shop - Packs'};
+  const TITLES={'town-dots':'Town - new-stock dots (first open of the day)',lobby:'Swarm Spire lobby - Spire Shop entry',market:'Market',shady:'Shady Market',arena:'Arena Shop',spire:'Swarm Spire Shop - Items',spireups:'Swarm Spire Shop - Run Upgrades',diamond:'Diamond Shop - Diamonds',diamondpacks:'Diamond Shop - Packs'};
   for(const key of Object.keys(shots)){ const rows=shots[key];
     const H=300, cell=(tag,files)=>{ const s=SIZES.find(x=>x[0]===tag); return `<td><div class="lab">${tag} ${s[1]}x${s[2]}</div>${files.map(f=>`<img src="${uri(f)}" style="height:${H}px">`).join('<br>')}</td>`; };
     const html=`<html><body style="margin:0;background:#15171c;color:#eee;font:16px sans-serif"><h2 style="margin:10px 14px">${TITLES[key]||key} - v1533 shops (${STAMP})</h2>
