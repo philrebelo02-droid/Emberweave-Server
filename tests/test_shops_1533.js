@@ -177,7 +177,7 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
     void low; }
 
   console.log('== 7. migration from old ledgers ==');
-  { await advance(24*3600000); const now0=Date.now();
+  { await advance(24*3600000); const now0=T0+clockAdd;   // the server's moved clock (tx times must fall in the server's game day)
     await editDB(us=>{ const u=us[P.B.id]; delete u.led.shops; u.led.market={ts:now0,offers:[{i:0,hero:'brannus',qty:2,pay:'gold',price:1100,bought:true}]}; u.led.marketDay={k:'old',n:3};
       u.arenaShopDay={k:'__TODAY__',groskfrag:7,zahrifrag:12}; u.led.txs=(u.led.txs||[]).concat([{id:'x1',t:now0-60000,src:'shop:shields3',d:{gems:-550}},{id:'x2',t:now0-50000,src:'world:scrolls',d:{gems:-500}},{id:'x3',t:now0-40000,src:'world:scrolls',d:{gems:-120}}]); });
     const today=(await shop('A','market')).day;
