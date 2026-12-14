@@ -3713,6 +3713,7 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 .dshop-ic>img,.dshop-ic>.stIc,.dshop-ic>.ascw,.dshop-ic>span>img{max-width:100%;max-height:100%;object-fit:contain;}
 .dshop-ic .ascw>img{width:100%;height:100%;object-fit:cover;border-radius:6px;}
 .dshop-ic.res{flex-wrap:wrap;gap:2px;}
+.dshop-ic>img[src*='/items/shop/offer-']{width:56px;height:56px;object-fit:contain;}
 .dshop-ic>img.stIc{width:52px!important;height:52px!important;margin:0!important;vertical-align:middle!important;}
 .dshop-ic.res>img{width:26px!important;height:26px!important;}
 .dshop-card.sold .dshop-ic{filter:brightness(.57) saturate(.51);}
@@ -26526,6 +26527,8 @@ function dshopBal(name,pay){ return pay==='gold'?(G.gold||0):pay==='gems'?(G.gem
 function dshopPriceIcon(name,pay){ return pay==='gold'?hudIcon('gold'):pay==='gems'?hudIcon('gem'):name==='spire'?spireCoinIcon():uiIcon('res-arena-coins'); }
 function dshopArt(html,cls){ return `<span class="dshop-ic${cls?' '+cls:''}">${html}</span>`; }
 function dshopHeroName(k){ return (HERO_TYPES[k]&&HERO_TYPES[k].name)||k; }
+/* ChatGPT offer icons (shops-1214 SHOP-OFFER-ICON-NOTES: 256 px masters, shown at the well size; quantity and cost stay live text) */
+function dshopOffer(n){ return dshopArt(`<img src="/assets/img/items/shop/offer-${n}.webp?v=1" alt="" draggable="false">`); }
 function dshopCard(name,it){ const n=x=>marketNumber(x|0); let ic='',nm='',sub='';
   switch(it.k){
     case 'hero': { const T=HERO_TYPES[it.hero]||{}; ic=dshopArt(heroIcon(it.hero,60),'hero'); nm=t('market.hero_frags',{n:n(it.qty),hero:dshopHeroName(it.hero)});
@@ -26536,15 +26539,15 @@ function dshopCard(name,it){ const n=x=>marketNumber(x|0); let ic='',nm='',sub='
     case 'fullglyph': ic=dshopArt(g2art('finished',it.q,it.art||'vitality',56,'display:block')); nm=escapeHTML(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}));
       sub=HERO_TYPES[it.hero]?t('wish.glyph_pieces_on',{hero:dshopHeroName(it.hero)}):t('wish.glyph_pieces'); break;
     case 'shield': ic=dshopArt(uiIcon('peace-shield')); nm=it.qty>1?t('shady.shields',{n:n(it.qty)}):t('market.peace_shield'); sub=it.qty>1?t('shady.shields_desc',{n:n(it.qty)}):t('market.shield_desc'); break;
-    case 'xp': { const per=(XP_POTION_LABELS.find(x=>x[0]===it.tier)||[0,0,0])[2]; ic=dshopArt(uiIcon('res-xp-potion')); nm=escapeHTML(stagePotionRewardName(it.tier))+' ×'+n(it.qty); sub=t('shops.xp_each',{n:n(per)}); break; }
-    case 'res': ic=dshopArt(resIconHtml('all',28),'res'); nm=name==='shady'?t('shops.res_chest'):t('gshop.resource_crate'); sub=t('shops.res_each',{n:n(it.each)}); break;
-    case 'gold': ic=dshopArt(hudIcon('gold')); nm=t('shops.gold_pouch'); sub=t('gshop.d_gold',{n:n(it.amount)}); break;
+    case 'xp': { const per=(XP_POTION_LABELS.find(x=>x[0]===it.tier)||[0,0,0])[2]; ic=it.id==='xpcrate'?dshopOffer('xp-potion-crate'):dshopArt(uiIcon('res-xp-potion')); nm=escapeHTML(stagePotionRewardName(it.tier))+' ×'+n(it.qty); sub=t('shops.xp_each',{n:n(per)}); break; }
+    case 'res': ic=dshopOffer((it.id==='reschest'||name==='shady')?'resource-chest':'resource-crate'); nm=name==='shady'?t('shops.res_chest'):t('gshop.resource_crate'); sub=t('shops.res_each',{n:n(it.each)}); break;
+    case 'gold': ic=dshopOffer('gold-pouch'); nm=t('shops.gold_pouch'); sub=t('gshop.d_gold',{n:n(it.amount)}); break;
     case 'gems': ic=dshopArt(hudIcon('gem')); nm=t('ashop.diamond_pouch'); sub=t('gshop.d_diamonds',{n:n(it.amount)}); break;
     case 'tele': ic=dshopArt('<img src="/assets/img/items/teleport-card-v1.webp?v=1" alt="" draggable="false">'); nm=t('shady.scrolls',{n:n(it.qty)}); sub=t('shady.scrolls_desc',{n:n(it.qty)}); break;
     case 'arenacoins': ic=dshopArt(uiIcon('res-arena-coins')); nm=t('shady.arena_coins',{n:n(it.amount)}); sub=t('shady.arena_coins_desc',{n:n(it.amount)}); break;
-    case 'spirecoins': ic=dshopArt(spireCoinIcon()); nm=t('shops.spire_coins_n',{n:n(it.amount)}); sub=t('shops.spire_coins_desc',{n:n(it.amount)}); break;
-    case 'acadscrolls': ic=dshopArt(uiIcon('quest-scroll')); nm=t('shops.acad_scrolls',{n:n(it.qty)}); sub=t('gshop.d_academy_scroll'); break;
-    case 'stamina': ic=dshopArt(hudIcon('food')); nm=t('shops.feast'); sub=t('shops.feast_desc',{n:n(it.amount)}); break;
+    case 'spirecoins': ic=dshopOffer('spire-coins-pack'); nm=t('shops.spire_coins_n',{n:n(it.amount)}); sub=t('shops.spire_coins_desc',{n:n(it.amount)}); break;
+    case 'acadscrolls': ic=dshopOffer('academy-scrolls'); nm=t('shops.acad_scrolls',{n:n(it.qty)}); sub=t('gshop.d_academy_scroll'); break;
+    case 'stamina': ic=dshopOffer('stamina-feast'); nm=t('shops.feast'); sub=t('shops.feast_desc',{n:n(it.amount)}); break;
     default: ic=dshopArt(uiIcon('shop')); nm=escapeHTML(String(it.k||''));
   }
   return {ic,nm,sub}; }
