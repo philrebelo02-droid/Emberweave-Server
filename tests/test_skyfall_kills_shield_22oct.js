@@ -27,15 +27,16 @@ if (lab && cap) for (let k = 0; k <= cap; k++) {
   if (shown !== k + '/' + cap + ' kills') { check(false, 'line with ' + k + ' kills shows "' + shown + '", want "' + k + '/' + cap + ' kills"'); break; }
 }
 
-// 2) Peace Shield: the shown price equals the server's charge at the CURRENT level, for every level 1-120
-const fix = /if\(ACC\.token\) for\(const o of \(G\.market\.offers\|\|\[\]\)\) if\(o\.kind==='shield'\) o\.cost=\{gems:(Math\.round\(70\*\(1\+\(playerLevel\(\)-1\)\*0\.04\)\))\};/;
-const shown = (html.match(fix) || [])[1];
-check(!!shown, 'renderMarket does not set the shield price from the current level');
-const charge = (srv.match(/if\(what==='shield_market'\)\{ const L=ledPlayerLevel\(led\), c=(Math\.round\(70\*\(1\+\(L-1\)\*0\.04\)\));/) || [])[1];
-check(!!charge, 'server shield_market price formula not found');
-if (shown && charge) for (let L = 1; L <= 120; L++) {
-  const a = Function('playerLevel', 'return ' + shown)(() => L), b = Function('L', 'return ' + charge)(L);
-  if (a !== b) { check(false, 'level ' + L + ': shows ' + a + ', server charges ' + b); break; }
+// 2) Peace Shield: the shown price equals the server's charge at the CURRENT level, for every level 1-120.
+//    v1533: the Peace Shield is a daily-shop item; its price is set by the server when the day's stock is rolled (shieldGems at the
+//    player's level), the card shows the server's own slot price (it.price) and the buy charges that same stored price (shopsPrice).
+const shown = /dshopPriceIcon\(name,it\.pay\)\+' '\+marketNumber\(it\.price\)/.test(html) && /k: 'shield', qty: 1, pay: 'gems', price: cx\.shieldGems/.test(fs.readFileSync(path.join(root, 'server', 'daily-shops.js'), 'utf8'));
+check(shown, 'the shop card does not show the server slot price for the Peace Shield');
+const charge = (srv.match(/shieldGems:(Math\.round\(70\*\(1\+\(L-1\)\*0\.04\)\))/) || [])[1];
+check(!!charge && /const price=shopsPrice\(me,led,name,it\), pay=it\.pay;/.test(srv), 'server daily-shop shield price formula / stored-price charge not found');
+if (charge) for (let L = 1; L <= 120; L++) {
+  const b = Function('L', 'return ' + charge)(L), want = Math.round(70 * (1 + (L - 1) * 0.04));
+  if (b !== want) { check(false, 'level ' + L + ': server prices ' + b + ', expected ' + want); break; }
 }
 console.log(fail ? 'FAIL ' + fail + ' of ' + n : 'PASS ' + n + ' checks (Skyfall kills label, Peace Shield price = server charge)');
 process.exit(fail ? 1 : 0);

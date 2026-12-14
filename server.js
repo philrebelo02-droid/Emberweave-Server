@@ -12402,14 +12402,18 @@ async function api(req,res,url){
       const age=now-(+run.t0||now), secs=Math.max(0,Number(b.t)||0);
       let due=0, first=false;
       if(run.mode==='story'){
-        if(b.won===true){ if(age<DSHOP.SPIRE_STORY_MIN_MS) return {ok:false,error:'That run could not be checked, so it pays nothing.',today:today()};
+        if(b.won===true){ if(age<DSHOP.SPIRE_STORY_MIN_MS) return {ok:false,_spend:run.tok,error:'That run could not be checked, so it pays nothing.',today:today()};
           first=!S.first[run.stage]; due=DSHOP.spireStagePay(run.stage)*(first?DSHOP.SPIRE_FIRST_MUL:1); }
-      } else { const mins=Math.floor(secs/60); if(mins*60000>age) return {ok:false,error:'That run could not be checked, so it pays nothing.',today:today()};
+      } else { const mins=Math.floor(secs/60); if(mins*60000>age) return {ok:false,_spend:run.tok,error:'That run could not be checked, so it pays nothing.',today:today()};
         due=mins*DSHOP.SPIRE_SURVIVE_PER_MIN; }
       const room=Math.max(0,Math.min(DSHOP.SPIRE_DAY_CAP-(S.day.n|0),ECON_CAP.spireCoins-(led.spireCoins|0))), paid=Math.min(due,room);
       if(first&&paid>=due) S.first[run.stage]=1;   // a first clear the day's cap cut short keeps its x5 for the next clear
       if(paid>0){ led.spireCoins=(led.spireCoins|0)+paid; S.day.n=(S.day.n|0)+paid; ledTx(me,'spire:'+run.mode,{spireCoins:paid,stage:run.mode==='story'?run.stage:undefined}); }
       writeDB(); return {ok:true, paid, due, capped:paid<due, first:first&&paid>=due, mode:run.mode, stage:run.stage, spireCoins:led.spireCoins|0, today:today(), ledger:ledgerView(me)}; });
+    /* a refused report still spends its token (a refused reply commits nothing, so the spend is its own durable step) - one report per run */
+    if(out&&out._spend){ const tok=out._spend; delete out._spend;
+      const sp=durableCommit(me,me.id+':spirespend:'+reqId,(me)=>{ const S=spireState(ensureLedger(me)); if(S.run&&S.run.tok===tok) delete S.run; writeDB(); return {ok:true}; });
+      if(sp&&sp.storageFailed) return send(res,503,sp); }
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   // v1435: the client's purchase recovery reports what Google Play says this phone still owns (item ids only, never tokens)
   if(p==='/api/shop/play-recover-log' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); const b=await body(req);

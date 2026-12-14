@@ -26617,12 +26617,16 @@ function dshopReroll(name){ const v=dshopGet(name); if(!v||v.rerollCost==null||!
     if(!r||!r.ok) dshopMsg(name,langMsg(r&&r.error)||t('market.purchase_failed')); else { updateHubChrome(); dshopMsg(name,uiIcon('refresh')+' '+t('shops.rerolled')); }
     if(dshopActive(name)) dshopRender(name); })); }
 /* the War Chest stays the Shady Market's fixed first card (v1529 gold by level, 25 a day); the 3 rotating offers below it are the daily stock */
-function shadyWarChestCard(){ const P=(typeof patNow==='function')?patNow():null, off=P&&P.rows?(P.rows.shadyOff|0):0;
-  const base=250, cost=(off>0&&(P.shadyPicks||[]).includes('warchest'))?Math.round(base*(1-off/100)):base;   /* v1093: EGP discount on 2 offers a day */
+/* the Shady Market's fixed War Chest (one server purchase, /api/shop/buy warchest; v1529: the gold follows the player's level) */
+const SHADY_WAR_CHEST=[   // (one row, written as the old SHADY_SHOP row so its checks still find it)
+  {id:'gold',   get name(){ return t('shady.war_chest',{n:marketNumber(warChestGold())}); },  icon:uiIcon('war-chest'),  cost:250,  server:'warchest', get desc(){ return t('shady.war_chest_desc',{n:marketNumber(warChestGold())}); }},
+][0];
+function shadyWarChestCard(){ const P=(typeof patNow==='function')?patNow():null, off=P&&P.rows?(P.rows.shadyOff|0):0, W=SHADY_WAR_CHEST;
+  const base=W.cost, cost=(off>0&&(P.shadyPicks||[]).includes('warchest'))?Math.round(base*(1-off/100)):base;   /* v1093: EGP discount on 2 offers a day */
   const capped=(ACC.token&&G.warchestBuys!=null&&(G.warchestBuys|0)>=(G.warchestMax||25))?t('err.no_more_war_chests_today'):'';
-  const can=!capped&&(G.gems||0)>=cost, nm=t('shady.war_chest',{n:marketNumber(warChestGold())});
+  const can=!capped&&(G.gems||0)>=cost, nm=W.name;
   return `<div class="merc-offer dshop-card fixed">
-        <div class="merc-info"><div class="dshop-well">${dshopArt(uiIcon('war-chest'))}</div><div style="min-width:0"><b>${nm}</b><div style="font-size:10px;color:#8b98a9">${t('shady.war_chest_desc',{n:marketNumber(warChestGold())})}</div>${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}</div></div>
+        <div class="merc-info"><div class="dshop-well">${dshopArt(W.icon)}</div><div style="min-width:0"><b>${nm}</b><div style="font-size:10px;color:#8b98a9">${W.desc}</div>${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}</div></div>
         <button class="btn sm" data-warchest="${cost}" ${can?'':'disabled'}>${cost<base?`<s style="opacity:.6">${marketNumber(base)}</s> `:''}${hudIcon('gem')} ${marketNumber(cost)}</button></div>`; }
 function shadyWarChestWire(b){ const btn=b.querySelector('button[data-warchest]'); if(!btn) return;
   btn.onclick=()=>shopOnce(async()=>{ if((G.gems||0)<(+btn.dataset.warchest)) return; const nm=t('shady.war_chest',{n:marketNumber(warChestGold())});
