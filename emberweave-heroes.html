@@ -3714,6 +3714,7 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 .dshop-ic .ascw>img{width:100%;height:100%;object-fit:cover;border-radius:6px;}
 .dshop-ic.res{flex-wrap:wrap;gap:2px;}
 .dshop-ic>img[src*='/items/shop/offer-']{width:56px;height:56px;object-fit:contain;}
+.dshop-ic>img.dshop-gdone{width:60px;height:60px;object-fit:contain;filter:drop-shadow(0 2px 4px #000a);}   /* v1533 completed-glyph icons: 256 px art drawn at 60 */
 .dshop-ic>img.stIc{width:52px!important;height:52px!important;margin:0!important;vertical-align:middle!important;}
 .dshop-ic.res>img{width:26px!important;height:26px!important;}
 .dshop-card.sold .dshop-ic{filter:brightness(.57) saturate(.51);}
@@ -26611,7 +26612,8 @@ function dshopCard(name,it){ const n=x=>marketNumber(x|0); let ic='',nm='',sub='
         :uiIcon('check')+' '+t('market.owned')+' · '+(heroStars(it.hero)<MAX_STARS?t('hero.frag_next_pip',{n:n(heroFrag(it.hero)),c:n(starNextCost(it.hero))}):t('hero.you_have_frags',{n:n(heroFrag(it.hero))}));
       if(it.fixed) sub+=' · '+t(name==='spire'?'shops.only_spire':'shops.only_arena'); break; }
     case 'glyph': ic=dshopArt(g2art('fragment',it.q,it.art||'vitality',56,'display:block')); nm=n(it.qty)+'× '+escapeHTML(t('wish2.key_fragment',{name:it.key})); sub=t('wish.banked_glyph'); break;
-    case 'fullglyph': ic=dshopArt(g2art('finished',it.q,it.art||'vitality',56,'display:block')); nm=escapeHTML(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}));
+    case 'fullglyph': ic=name==='market'?dshopArt(`<img class="dshop-gdone" src="/assets/img/items/shop/glyph-done/${encodeURIComponent(g2qdir(it.q))}.webp?v=2" alt="" title="${escAttr(it.q+' · '+(typeof langDesc==='function'?langDesc(it.name):it.name))}" draggable="false">`)   /* v1533 ChatGPT completed-glyph-market (256 px, shown ~60): the Market's completed glyph of your tier / the next; the tier + glyph stay in the live name */
+      :dshopArt(g2art('finished',it.q,it.art||'vitality',56,'display:block')); nm=escapeHTML(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}));
       sub=HERO_TYPES[it.hero]?t('wish.glyph_pieces_on',{hero:dshopHeroName(it.hero)}):t('wish.glyph_pieces'); break;
     case 'shield': ic=dshopArt(uiIcon('peace-shield')); nm=it.qty>1?t('shady.shields',{n:n(it.qty)}):t('market.peace_shield'); sub=it.qty>1?t('shady.shields_desc',{n:n(it.qty)}):t('market.shield_desc'); break;
     case 'xp': { const per=(XP_POTION_LABELS.find(x=>x[0]===it.tier)||[0,0,0])[2]; ic=it.id==='xpcrate'?dshopOffer('xp-potion-crate'):dshopArt(uiIcon('res-xp-potion')); nm=escapeHTML(stagePotionRewardName(it.tier))+' ×'+n(it.qty); sub=t('shops.xp_each',{n:n(per)}); break; }

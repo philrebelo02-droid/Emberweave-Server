@@ -127,6 +127,7 @@ function audit([rootSel,shop,key]){
         const drawn=Math.min(...rr.map(q=>q.height)), px=drawn/(refH/100);
         if(minPx==null||px<minPx){ minPx=px; minWhat=tn.nodeValue.trim().slice(0,20); } } }
     out.minPrice=minPx==null?null:{px:+minPx.toFixed(1),what:minWhat}; }
+  out.gdone=[...root.querySelectorAll('.merc-offer[data-slot="fg"],.merc-offer[data-slot="fn"]')].map(c=>{ const i=c.querySelector('.dshop-well img'); return i?(/\/glyph-done\/[A-Za-z0-9]+\.webp/.test(i.src)&&i.complete&&i.naturalWidth>0?'ok':'bad '+i.src.slice(-50)):'none'; });
   out.scroll={h:root.scrollHeight,c:root.clientHeight};
   return out; }
 
@@ -233,7 +234,8 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           ok(!!a.restock&&/\d{1,2}:\d{2}/.test(a.restock),what+': the restock timer ("'+(a.restock||'').slice(0,60)+'")');
           if(shop==='shady') ok(a.reroll==null,what+': no re-roll button (Shady never re-rolls)');
           else ok(!!a.reroll&&a.rerollMax>0,what+': the re-roll button ("'+(a.reroll||'').slice(0,50)+'")');
-          { const big=a.gameW>=1000&&a.gameH>=600; if(key==='market') ok(big?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(big?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
+          { const big=a.gameW>=1000&&a.gameH>=600; if(key==='market') ok(a.gdone.length===2&&a.gdone.every(x=>x==='ok'),what+': both completed-glyph slots show the completed-glyph icon of their tier ('+a.gdone.join(', ')+')');
+            if(key==='market') ok(big?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(big?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
           if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
           const slot=(bought[L]||{})[shop];
           if(slot){ const s=a.sold.find(x=>x.slot===slot); ok(!!s&&s.stamp&&s.dis&&s.btn.length>0,what+': the slot bought earlier shows SOLD (stamp, disabled "'+(s?s.btn:'?')+'")'); }
