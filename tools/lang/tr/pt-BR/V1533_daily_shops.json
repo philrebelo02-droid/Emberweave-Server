@@ -42,5 +42,6 @@
 "shops.rotating":"Ofertas rotativas",
 "shops.resets_daily":"A loja é reposta todo dia.",
 "shops.fixed_line":"{n} fragmentos · restam {left} de {max} hoje",
-"shops.spire_coins":"Moedas da Agulha"
+"shops.spire_coins":"Moedas da Agulha",
+"shops.extra_offer":"Oferta extra"
 }

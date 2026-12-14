@@ -66,6 +66,10 @@ function slotIds(shop, L) {
   if (shop === 'market') return marketSlotIds(L);
   if (shop === 'shady') return ['r1', 'r2', 'r3'];
   const o = ['f1', 'f2']; for (let i = 1; i <= Math.max(2, rotatingCount(L)); i++) o.push('r' + i); return o; }
+/* the slots this level does not hold yet, each with the level that opens it (shown as locked cards: SHOP-SLOT-NOTES level lock) */
+function lockedSlots(shop, L) { const have = slotIds(shop, L), out = [];
+  for (const id of slotIds(shop, 100)) if (!have.includes(id)) { let at = L + 1; while (at < 100 && !slotIds(shop, at).includes(id)) at++; out.push({ s: id, L: at }); }
+  return out; }
 function glyphTopTier(L, minLevels) { let q = 0; for (let i = 0; i < minLevels.length; i++) if ((minLevels[i] | 0) <= L) q = i; return q; }
 function xpTier(L) { return L >= 60 ? 'major' : L >= 30 ? 'greater' : 'minor'; }
 function round10(x) { return Math.max(10, Math.round(x / 10) * 10); }
@@ -167,5 +171,5 @@ module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
-  marketSlotIds, rotatingCount, slotIds, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
+  marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };

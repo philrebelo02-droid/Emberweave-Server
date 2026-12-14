@@ -32,6 +32,7 @@
     "shops.rotating": "Rotating offers",
     "shops.resets_daily": "The shop resets daily.",
     "shops.fixed_line": "{n} fragments · {left} of {max} left today",
-    "shops.spire_coins": "Spire Coins"
+    "shops.spire_coins": "Spire Coins",
+    "shops.extra_offer": "Extra offer"
   }
 }

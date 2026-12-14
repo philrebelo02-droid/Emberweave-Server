@@ -42,5 +42,6 @@
 "shops.rotating":"Dönen teklifler",
 "shops.resets_daily":"Mağaza her gün yenilenir.",
 "shops.fixed_line":"{n} parça · bugün {max} alımdan {left} kaldı",
-"shops.spire_coins":"Kule Parası"
+"shops.spire_coins":"Kule Parası",
+"shops.extra_offer":"Ek teklif"
 }

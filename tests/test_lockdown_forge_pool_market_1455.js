@@ -69,7 +69,7 @@ const run = (async () => {
       ok(!/Ember Roast|17|23/.test(s) && ['{h3}', '{h2}', '{f3}', '{f2}', '{gf}', '{gn}', '{star}'].every(x => s.includes(x)) && crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8) === V[c], c + ': no Ember Roast, no typed odds, pack hash matches EW_LANG_V'); } }
 
   console.log('== 4. Market restock countdown ticks (v1533: every daily shop, one 09:00 ET reset) ==');
-  { ok(/<span class="dshop-restock" id="dshopRestock_\$\{name\}">\$\{uiIcon\('timer'\)\} \$\{dshopRestockText\(v\)\}<\/span>/.test(html), 'the countdown has its own element');
+  { ok(/<span class="dshop-restock" id="dshopRestock_\$\{name\}">\$\{uiIcon\('shop-restock-timer','dshop-ctl'\)\} \$\{dshopRestockText\(v\)\}<\/span>/.test(html), 'the countdown has its own element');
     ok(/function dshopRender\(name,fetch\)\{[^\n]*\n[^\n]*\n  dshopTickStart\(\);/.test(html), 'opening a shop starts the 1 s timer');
     const r = J(`(function(){ const realDoc=globalThis.document, realApi=api, realTok=ACC.token, realR=dshopRender; let shown=true, txt='', calls=0;
         const els={ market:{classList:{contains:c=>c==='active'&&shown}}, dshopRestock_market:{set textContent(v){ txt=v; }} };

@@ -42,5 +42,6 @@
 "shops.rotating":"घूमते ऑफ़र",
 "shops.resets_daily":"दुकान हर दिन रीस्टॉक होती है।",
 "shops.fixed_line":"{n} टुकड़े · आज {max} में से {left} बचे",
-"shops.spire_coins":"शिखर सिक्के"
+"shops.spire_coins":"शिखर सिक्के",
+"shops.extra_offer":"अतिरिक्त ऑफ़र"
 }

@@ -42,5 +42,6 @@
 "shops.rotating":"순환 상품",
 "shops.resets_daily":"상점은 매일 재입고됩니다.",
 "shops.fixed_line":"조각 {n}개 · 오늘 {max}회 중 {left}회 남음",
-"shops.spire_coins":"첨탑 코인"
+"shops.spire_coins":"첨탑 코인",
+"shops.extra_offer":"추가 상품"
 }

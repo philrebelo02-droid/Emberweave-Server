@@ -42,5 +42,6 @@
 "shops.rotating":"日替わりの品",
 "shops.resets_daily":"ショップは毎日入荷します。",
 "shops.fixed_line":"かけら{n}個・本日残り{left}/{max}回",
-"shops.spire_coins":"尖塔コイン"
+"shops.spire_coins":"尖塔コイン",
+"shops.extra_offer":"追加の品"
 }

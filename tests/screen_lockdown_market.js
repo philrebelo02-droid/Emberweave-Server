@@ -29,7 +29,7 @@ async function screen(pg,S){
   C.ok(r.hallOk,S.tag+' Market screen: the painted market hall is behind the screen (art loaded) [opened by '+how+']',{hall:r.hall,shot:s});
   C.ok(r.titleOk&&parseFloat(r.titleFont)===0&&r.titleOn&&r.titleFront,S.tag+' Market screen: the painted MARKET title art is loaded, on screen, not covered (no text title)',{title:r.title,box:r.titleBox,shot:s});
   C.ok(r.sub==='Fresh stock every day · one buy each'&&r.sub===r.wantSub&&r.subOn&&r.subFront,S.tag+' Market screen: the subtitle "'+r.sub+'" is on screen and not covered',{box:r.subBox,shot:s});
-  C.ok(r.offers.length>0&&r.offers.every(o=>o.ok&&/market-item-frame/.test(o.frame||'')),S.tag+' Market screen: every offer card wears its painted frame ('+r.offers.length+' cards, frame art loaded)',{offers:r.offers.map(o=>o.frame+(o.ok?'':' NOT LOADED')),shot:s});
+  C.ok(r.offers.length>0&&r.offers.every(o=>o.ok&&/shop-slot-(rotating|fixed-hero|locked-level)/.test(o.frame||'')),S.tag+' Market screen: every offer card wears its painted frame ('+r.offers.length+' cards, frame art loaded)',{offers:r.offers.map(o=>o.frame+(o.ok?'':' NOT LOADED')),shot:s});
   const across=r.wallet&&r.panel&&r.wallet.w>=r.panel.w*0.95&&r.spansIn;
   C.ok(r.holderOk&&across&&r.walletOn&&/\d/.test(r.walletTxt),S.tag+' Market screen: the wallet bar runs across the painted holder (holder art loaded, bar '+(r.wallet&&r.wallet.w)+' of '+(r.panel&&r.panel.w)+' px)',
     {holder:r.holder,wallet:r.wallet,walletPaint:r.wpaint,textRuns:r.spans,panel:r.panel,text:r.walletTxt,shot:s});

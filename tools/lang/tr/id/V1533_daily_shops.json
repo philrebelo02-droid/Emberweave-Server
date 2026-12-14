@@ -42,5 +42,6 @@
 "shops.rotating":"Penawaran bergilir",
 "shops.resets_daily":"Toko diisi ulang setiap hari.",
 "shops.fixed_line":"{n} fragmen · sisa {left} dari {max} hari ini",
-"shops.spire_coins":"Koin Menara"
+"shops.spire_coins":"Koin Menara",
+"shops.extra_offer":"Penawaran tambahan"
 }

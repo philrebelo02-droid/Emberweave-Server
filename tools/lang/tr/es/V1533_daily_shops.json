@@ -42,5 +42,6 @@
 "shops.rotating":"Ofertas rotativas",
 "shops.resets_daily":"La tienda se reabastece cada día.",
 "shops.fixed_line":"{n} fragmentos · quedan {left} de {max} hoy",
-"shops.spire_coins":"Monedas de la Aguja"
+"shops.spire_coins":"Monedas de la Aguja",
+"shops.extra_offer":"Oferta extra"
 }

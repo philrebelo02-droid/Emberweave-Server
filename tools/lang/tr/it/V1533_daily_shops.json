@@ -42,5 +42,6 @@
 "shops.rotating":"Offerte a rotazione",
 "shops.resets_daily":"Il negozio si rifornisce ogni giorno.",
 "shops.fixed_line":"{n} frammenti · {left} su {max} rimasti oggi",
-"shops.spire_coins":"Monete della Guglia"
+"shops.spire_coins":"Monete della Guglia",
+"shops.extra_offer":"Offerta extra"
 }

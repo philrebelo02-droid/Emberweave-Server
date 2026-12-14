@@ -42,5 +42,6 @@
 "shops.rotating":"Wisselende aanbiedingen",
 "shops.resets_daily":"De winkel vult elke dag aan.",
 "shops.fixed_line":"{n} fragmenten · vandaag nog {left} van {max}",
-"shops.spire_coins":"Torenmunten"
+"shops.spire_coins":"Torenmunten",
+"shops.extra_offer":"Extra aanbieding"
 }

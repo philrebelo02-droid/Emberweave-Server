@@ -42,5 +42,6 @@
 "shops.rotating":"Wechselnde Angebote",
 "shops.resets_daily":"Der Shop füllt jeden Tag neu auf.",
 "shops.fixed_line":"{n} Fragmente · heute noch {left} von {max}",
-"shops.spire_coins":"Turmmünzen"
+"shops.spire_coins":"Turmmünzen",
+"shops.extra_offer":"Zusatzangebot"
 }

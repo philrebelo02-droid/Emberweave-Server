@@ -42,5 +42,6 @@
 "shops.rotating":"轮换商品",
 "shops.resets_daily":"商店每天补货。",
 "shops.fixed_line":"{n} 个碎片 · 今日剩余 {left}/{max} 次",
-"shops.spire_coins":"尖塔币"
+"shops.spire_coins":"尖塔币",
+"shops.extra_offer":"额外商品"
 }

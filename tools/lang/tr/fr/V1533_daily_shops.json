@@ -42,5 +42,6 @@
 "shops.rotating":"Offres tournantes",
 "shops.resets_daily":"La boutique se réassortit chaque jour.",
 "shops.fixed_line":"{n} fragments · {left} sur {max} restants aujourd'hui",
-"shops.spire_coins":"Pièces de la Flèche"
+"shops.spire_coins":"Pièces de la Flèche",
+"shops.extra_offer":"Offre en plus"
 }

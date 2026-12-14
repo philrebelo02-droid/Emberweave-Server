@@ -42,5 +42,6 @@
 "shops.rotating":"Сменные предложения",
 "shops.resets_daily":"Магазин обновляется каждый день.",
 "shops.fixed_line":"{n} фрагментов · сегодня осталось {left} из {max}",
-"shops.spire_coins":"Монеты Шпиля"
+"shops.spire_coins":"Монеты Шпиля",
+"shops.extra_offer":"Доп. предложение"
 }

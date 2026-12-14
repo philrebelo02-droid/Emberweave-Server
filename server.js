@@ -8991,7 +8991,7 @@ function shopsView(me,led,name){ const L=ledPlayerLevel(led), base={shop:name, d
   const st=shopsGet(me,led,name); if(!st) return Object.assign(base,{locked:DSHOP.OPEN_LEVEL[name]||1,slots:[]});
   const slots=st.slots.map(it=>{ const v=Object.assign({},it,{price:shopsPrice(me,led,name,it), base:it.price, left:DSHOP.slotLeft(name,st,it), limit:DSHOP.slotLimit(name,it), sig:DSHOP.sig(it)}); delete v.list; return v; });
   const rr=st.rr|0, cost=DSHOP.rerollCost(name,rr,goldShopAmount(L)), can=shopsRerollable(name,st).length;
-  return Object.assign(base,{slots, rr, rerollMax:name==='shady'?0:DSHOP.REROLL_MAX, rerollCost:(name!=='shady'&&rr<DSHOP.REROLL_MAX)?cost:null, rerollPay:name==='market'?'gold':name==='shady'?null:'coins', canReroll:can>0}); }
+  return Object.assign(base,{slots, rr, rerollMax:name==='shady'?0:DSHOP.REROLL_MAX, rerollCost:(name!=='shady'&&rr<DSHOP.REROLL_MAX)?cost:null, rerollPay:name==='market'?'gold':name==='shady'?null:'coins', canReroll:can>0, locks:DSHOP.lockedSlots(name,L)}); }   /* locks: the slots a higher level opens ({s, L}) - shown, never sold */
 /* the grant: refuse BEFORE anything moves when the goods cannot all land (caps), then credit */
 function shopsGrantCheck(me,led,it){
   if(it.k==='hero'&&((led.frags[it.hero]|0)+it.qty>9999)) return 'You are at the hero fragment limit.';

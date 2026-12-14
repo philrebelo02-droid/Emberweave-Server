@@ -56,7 +56,7 @@ async function frames(pg,S){
     const hu=((getComputedStyle(panel,'::before').borderImageSource||'').match(/url\(["']?([^"')]+)/)||[])[1], holder=hu?await SL.loadImg(hu):null;
     const offers=[]; let i=0; for(const o of panel.querySelectorAll('.merc-offer')){ i++; const or=SL.R(o), btn=o.querySelector('button'), br=SL.R(btn), info=o.querySelector('.merc-info'), ir=SL.R(info), name=o.querySelector('b');
       const fu=((getComputedStyle(o).borderImageSource||'').match(/url\(["']?([^"')]+)/)||[])[1], f=fu?await SL.loadImg(fu):null;
-      const bad=[]; if(!(f&&f.ok&&/market-item-frame/.test(fu))) bad.push('no painted card frame'); if(!ins(or,pr)) bad.push('card outside the holder'); if(!ins(br,or)) bad.push('price outside the card'); if(!ins(ir,or)) bad.push('picture/name outside the card');
+      const bad=[]; if(!(f&&f.ok&&/shop-slot-(rotating|fixed-hero|locked-level)/.test(fu))) bad.push('no painted card frame'); if(!ins(or,pr)) bad.push('card outside the holder'); if(!ins(br,or)) bad.push('price outside the card'); if(!ins(ir,or)) bad.push('picture/name outside the card');
       if(name&&name.scrollWidth>name.clientWidth+1) bad.push('name overflows'); if(btn.scrollWidth>btn.clientWidth+1) bad.push('price overflows');
       if(o.scrollWidth>o.clientWidth+1||o.scrollHeight>o.clientHeight+1) bad.push('card content overflows');
       offers.push({i,name:name?SL.txt(name).slice(0,30):'',price:SL.txt(btn),card:or,bad}); }

@@ -42,5 +42,6 @@
 "shops.rotating":"สินค้าหมุนเวียน",
 "shops.resets_daily":"ร้านเติมสินค้าทุกวัน",
 "shops.fixed_line":"{n} ชิ้นส่วน · วันนี้เหลือ {left} จาก {max} ครั้ง",
-"shops.spire_coins":"เหรียญหอคอย"
+"shops.spire_coins":"เหรียญหอคอย",
+"shops.extra_offer":"ข้อเสนอเพิ่ม"
 }

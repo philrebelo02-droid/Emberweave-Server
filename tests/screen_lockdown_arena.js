@@ -46,7 +46,7 @@ async function board(pg,S,how){
     {problems:r.bad.slice(0,8),counts:r.counts,scroll:r.scroll,body:r.body,doc:r.doc,view:r.view,boxes:r.boxes,shot:s});
 }
 
-/* v1533: the daily Arena Shop - 2 fixed hero cards (.dshop-fx) + the rotating cards (.dshop-card), every one in the painted market-item-frame */
+/* v1533: the daily Arena Shop - 2 fixed hero cards (.dshop-fx) + the rotating cards (.dshop-card), every one in its painted shop slot frame (v1533 ChatGPT: gold fixed-hero, bronze rotating, slate level lock) */
 async function shop(pg,S){
   await press(pg,S.touch,'#arenaShopBtn');
   await pg.waitForFunction(()=>document.getElementById('arenaShop').classList.contains('active')&&document.querySelectorAll('#arenaShopBody :is(.dshop-card,.dshop-fx)').length>0,null,{timeout:30000}).catch(()=>{});
@@ -57,7 +57,7 @@ async function shop(pg,S){
     const btns=rows.map(x=>x.querySelector('.btn')), rail=btns[0]&&bib(btns[0]), railOk=rail?(await SL.loadImg(rail)).ok:false;
     const panel=document.querySelector('#arenaShopBody>.panel'), pf=panel&&bi(panel), pfOk=pf?(await SL.loadImg(pf)).ok:false;
     const rowsOut=[]; for(const [i,row] of rows.entries()){ row.scrollIntoView({block:'center'}); await new Promise(r=>setTimeout(r,60)); const b=btns[i], rr=SL.R(row), br=SL.R(b);
-      rowsOut.push({i,name:(row.querySelector('b')||{}).textContent,framed:bi(row)===fr,btnInRow:br.x>=rr.x-1&&br.r<=rr.r+1&&br.y>=rr.y-1&&br.b<=rr.b+1,price:/\d/.test(b.textContent),btnOn:SL.inView(b)&&SL.front(b),rowOn:SL.inView(row),rail:bib(b)===rail}); }
+      rowsOut.push({i,name:(row.querySelector('b')||{}).textContent,framed:/shop-slot-(rotating|fixed-hero|locked-level)/.test(bi(row)||''),btnInRow:br.x>=rr.x-1&&br.r<=rr.r+1&&br.y>=rr.y-1&&br.b<=rr.b+1,price:/\d/.test(b.textContent),btnOn:SL.inView(b)&&SL.front(b),rowOn:SL.inView(row),rail:bib(b)===rail}); }
     panel.scrollIntoView({block:'center'}); document.getElementById('arenaShop').scrollTop=0; await new Promise(r=>setTimeout(r,100));
     const bal=panel.querySelector('b'), balTxt=bal?bal.textContent.replace(/[^0-9]/g,''):'';
     return {art:bg.map(x=>x.url.replace(location.origin,'')+(x.ok?' '+x.w+'x'+x.h:' NOT LOADED')),ok:bg.length>0&&bg.every(x=>x.ok)&&bg.some(x=>/arena-shop-title/.test(x.url)),font:cs.fontSize,
@@ -66,8 +66,8 @@ async function shop(pg,S){
   const s=await shot(pg,S.tag+' Arena Shop screen');
   C.ok(r.ok&&parseFloat(r.font)===0&&r.titleOn,S.tag+' Arena Shop screen: the painted ARENA SHOP title (arena-shop-title.webp, loaded) on screen, no text title',{art:r.art,box:r.titleBox,font:r.font,shot:s});
   const badRows=r.rows.filter(x=>!(x.framed&&x.btnInRow&&x.price&&x.btnOn&&x.rowOn&&x.rail));
-  C.ok(r.frOk&&/market-item-frame/.test(r.frame||'')&&r.railOk&&/market-price-rail/.test(r.rail||'')&&r.rows.length>0&&!badRows.length,
-    S.tag+' Arena Shop screen: all '+r.rows.length+' items in their painted frame (market-item-frame), each with its price button (painted price rail) inside the frame, on screen when scrolled to',
+  C.ok(r.frOk&&/shop-slot-(rotating|fixed-hero|locked-level)/.test(r.frame||'')&&r.railOk&&/market-price-rail/.test(r.rail||'')&&r.rows.length>0&&!badRows.length,
+    S.tag+' Arena Shop screen: all '+r.rows.length+' items in their painted shop slot frame, each with its price button (painted price rail) inside the frame, on screen when scrolled to',
     {frame:r.frame,rail:r.rail,panelFrame:r.panelFrame,bad:badRows,items:r.rows.map(x=>x.name),shot:s});
   const s2=await shot(pg,S.tag+' Arena Shop coin balance');
   C.ok(r.balance===String(COINS)&&r.balOn&&r.coinIcon,S.tag+' Arena Shop screen: the coin balance shows '+r.balance+' arena coins (seeded '+COINS+') with the coin icon, on screen',{shown:r.balance,G:r.gc,icon:r.coinIcon,shot:s2});
