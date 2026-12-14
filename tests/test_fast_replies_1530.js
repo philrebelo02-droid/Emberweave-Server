@@ -46,7 +46,7 @@ function stubHelper(mode) {   // fast: fights and answers at once; busy: 503; ha
 }
 async function mapFight(mode, extra) {
   const stub = await stubHelper(mode);
-  const pool = POOL.create(GAME, { size: 1, maxSize: 1, fp: FP, key: KEY, helperTimeoutMs: 2000, helpers: [{ url: stub.url, tier: 1, role: 'live' }], mapFast: true, ...(extra || {}) });
+  const pool = POOL.create(GAME, { size: 1, maxSize: 1, fp: FP, key: KEY, helperTimeoutMs: 20000, helpers: [{ url: stub.url, tier: 1, role: 'live' }], mapFast: true, ...(extra || {}) });
   try {
     for (let i = 0; i < 600 && !(pool.stats.ready > 0 && pool.stats.helper.helpers[0] && pool.stats.helper.helpers[0].why !== 'not checked'); i++) await sleep(100);
     ok(pool.stats.ready > 0, mode + ': the battle worker here is ready (helper ' + (pool.stats.helper.helpers[0].ok ? 'up' : 'not usable: ' + pool.stats.helper.helpers[0].why) + ')');
@@ -101,7 +101,7 @@ async function funnelRun(noHold) {
     const hang = await mapFight('hang');
     console.log('MEASURED hung helper: ' + hang.ms + ' ms ' + JSON.stringify(hang.M));
     ok(hang.same && hang.liveSeen === 1 && hang.M.hedged === 1 && hang.M.hedgeLocalWon === 1, 'helper never answers: hedged here after ' + hang.M.hedgeMs + ' ms and this server\'s answer won - same fight (' + hang.ms + ' ms)');
-    ok(hang.ms < 2000, 'hung helper: the landing did not wait for the helper\'s 2 s timeout (' + hang.ms + ' ms)');
+    ok(hang.ms < 10000, 'hung helper: the landing did not wait for the helper\'s 20 s timeout (' + hang.ms + ' ms; a fight here on this host: ' + v1528.ms + ' ms)');   // full suite 14 Dec: a loaded CT took 2.7 s for one fight here - the bound is the timeout, not the host's speed
     const other = await mapFight('otherfp');
     ok(other.same && other.liveSeen === 0 && other.M.noHelperFree === 1 && other.M.local === 1, 'no helper free (other engine): fought here at once, the helper never asked - same fight');
     // (b)
