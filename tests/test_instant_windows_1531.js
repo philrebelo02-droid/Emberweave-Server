@@ -51,6 +51,7 @@ const WINDOWS=[
   ['Mail',            "popoutScreen('mail')",                   '#mail'],
   ['Settings',        "popoutScreen('settings')",               '#settings'],
   ['Profile',         "openProfile()",                          '#profileModal'],
+  ['Stage 1-1 card',  "show('campaign'); openStageModal(1,'normal')", '#stageModal'],
 ];
 const LOADING=/Loading|loading…|Downloading/;
 
@@ -78,7 +79,7 @@ async function measure(page,open,sel){
   },[open,sel,LOADING.source]);
 }
 async function home(page){ await page.evaluate(()=>{ try{ const w=document.getElementById('wlMap'); if(w) w.remove(); }catch(e){} try{ if(typeof wsClose==='function'&&document.getElementById('wsMap')) wsClose(); }catch(e){}
-  try{ document.getElementById('profileModal').classList.remove('active'); }catch(e){} try{ closePopout(); }catch(e){} show('home'); }); await delay(400); }
+  try{ document.getElementById('profileModal').classList.remove('active'); }catch(e){} try{ document.getElementById('stageModal').classList.remove('active'); }catch(e){} try{ closePopout(); }catch(e){} show('home'); }); await delay(400); }
 
 (async()=>{ try{
   const port=await freePort(); base='http://127.0.0.1:'+port;

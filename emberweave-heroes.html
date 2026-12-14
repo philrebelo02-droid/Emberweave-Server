@@ -27315,6 +27315,9 @@ function openStageModal(i,mode,_srvRedraw){   /* _srvRedraw: v1455 lockdown - th
   if(i>portalCleared(mode)+1) return;   // locked
   const _smKey=mode+':'+i; window.SM_KEY=_smKey;   // v328: stamp the stage this modal instance is for — must clear the previous stage first
   // v232 (audit): the stage's AUTHORED named fragment target is visible BEFORE farming
+  /* v1531 INSTANT WINDOWS: the first open of a stage after a reload said "Loading stage details" for a round trip. The last 20 stages read on this
+     device (this account) are kept and drawn at once; the server's reading still replaces them a moment later, as below. */
+  if(!STAGE_CACHE[mode+':'+i]&&ACC.token){ const K=iwcGet('stages'), e=K&&K[mode+':'+i]; if(e&&e.s){ STAGE_CACHE[mode+':'+i]=e.s; if(STAGE_POWER[i]==null&&e.p!=null) STAGE_POWER[i]=e.p|0; } }
   const _stg=STAGE_CACHE[mode+':'+i];
   // v257: always refresh — the stage data is static but YOUR power changes every time you level,
   // ascend a glyph or temper gear, and the panel must never show a stale reading.
@@ -27322,7 +27325,7 @@ function openStageModal(i,mode,_srvRedraw){   /* _srvRedraw: v1455 lockdown - th
   if(ACC.token&&!_srvRedraw){ api('/api/campaign/stage?mode='+mode+'&node='+i).then(r=>{
     /* A stage key alone also matches a reopened card. Do not apply an older visit's reply or account values. */
     if(window._smVisit!==_smVisit||ACC.token!==_smVisit.token||!document.getElementById('stageModal')?.classList.contains('active')) return;
-    if(r&&r.stage){ STAGE_CACHE[mode+':'+i]=r.stage;
+    if(r&&r.stage){ STAGE_CACHE[mode+':'+i]=r.stage; try{ const K=Object.assign({},iwcGet('stages')||{}); delete K[mode+':'+i]; K[mode+':'+i]={s:r.stage,p:r.yourPower|0}; const ks=Object.keys(K); for(let j=0;j<ks.length-20;j++) delete K[ks[j]]; iwcPut('stages',K); }catch(e){}
     STAGE_POWER[i]=r.yourPower|0; if(r.ladderMinLevel) window.GLYPH_MIN_LEVEL=r.ladderMinLevel;
     STAGE_GATE[i]={gate:r.bossLevelGate|0, lvl:r.playerLevel|0};
     if(r.runsLeft!=null){ try{ const sd=stageDaily(); sd.n[mode+':'+i]=Math.max(0,ELITE_BOSS_DAILY-(r.runsLeft|0)); }catch(e){} }   /* v1015 (re-audit Arena N7): the server's count of today's rewarded runs wins */
@@ -38639,7 +38642,7 @@ function wsFlWire(ov){
   p.querySelectorAll('[data-wsfl]').forEach(r=>r.onclick=()=>{ WS_FL.sel=WS_FL.sel===r.dataset.wsfl?null:r.dataset.wsfl; WS_FL.msg=''; wsDraw(); });
   const s=p.querySelector('[data-wsflsend]'); if(s) s.onclick=async()=>{ s.disabled=true; const id=s.dataset.wsflsend, nm=((wsFlState().held.find(e=>e.id===id))||{}).name||'';
     const r=await api('/api/shrine/flame/send','POST',{id,requestId:uid8()});
-    if(r&&r.ok){ WS.S.shrine=r.shrine; WS.S.tears=r.tears|0; WS_FL.sel=null; WS_FL.msg=ewT('flame.sent',{name:nm}); }
+    if(r&&r.ok){ WS.S.shrine=r.shrine; WS.S.tears=r.tears|0; WS_FL.sel=null; WS_FL.msg=ewT('flame.sent',{name:nm}); wsKeep(); }
     else WS_FL.msg=langMsg(r&&r.error)||ewT('flame.send_failed');
     wsDraw(); }; }
 /* a plate's words stay on ONE line: shrink the font (down to 7 px) until they fit the plate */
@@ -38672,10 +38675,12 @@ function wsDraw(){ const ov=document.getElementById('wsMap'); if(!ov||!WS.S) ret
   wsFlWire(ov);   /* v1513 Shrine Flame plate + panel */
   const buy=host.querySelector('#wsBuy'); if(buy) buy.onclick=async()=>{ buy.disabled=true; const id=WS.sel; WS.msg='';
     const r=await api('/api/shrine/learn','POST',{node:id,requestId:uid8()});
-    if(r&&r.ok){ WS.S.shrine=r.shrine; WS.S.tears=r.tears|0; try{ if(r.ledger) adoptLedger(r.ledger); }catch(e){} }
+    if(r&&r.ok){ WS.S.shrine=r.shrine; WS.S.tears=r.tears|0; try{ if(r.ledger) adoptLedger(r.ledger); }catch(e){} wsKeep(); }
     else WS.msg=langMsg(r&&r.error)||ewT('shrine.buy_failed');
     wsDraw(); };
 }
+/* v1531: the Shrine state the server last answered (a read or an action) is the next open's first picture - never its trickle message */
+function wsKeep(S){ try{ S=S||WS.S; if(!S||!S.ok) return; const k=Object.assign({},S); delete k.ledger; k.trickled=0; k.flameTears=0; iwcPut('shrine',k); }catch(e){} }
 async function openShrine(){
   let ov=document.getElementById('wsMap'); if(ov) wsClose();
   ov=document.createElement('div'); ov.id='wsMap'; ov.className='wlMap wsMap'; document.body.appendChild(ov);
@@ -38692,7 +38697,7 @@ async function openShrine(){
   const S=await api('/api/shrine','GET');
   if(document.getElementById('wsMap')!==ov) return;
   if(!S||!S.ok){ if(keptJ) return; ov.querySelector('.wsBoard').innerHTML='<div class="wsLocked">'+escapeHTML(langMsg(S&&S.error)||ewT('shrine.fetch_failed'))+'</div>'; return; }
-  { const k=Object.assign({},S); delete k.ledger; k.trickled=0; k.flameTears=0; iwcPut('shrine',k); }
+  wsKeep(S);
   try{ if(keptJ&&JSON.stringify(WS.S)!==keptJ) keptJ=''; }catch(e){ keptJ=''; }   /* an action answered while the read was on its way: draw the read */
   const same=!!(keptJ&&!(S.trickled>0)&&!(S.flameTears>0)&&JSON.stringify(Object.assign({},S,{ledger:undefined}))===keptJ);
   WS.S=S; WS.msg='';
@@ -38713,7 +38718,6 @@ async function openWell(){
   let S=null; try{ S=await wellRefresh(); } finally{ WELL._kept=false; }
   if(document.getElementById('wlMap')!==ov) return;   /* v1355 (audit): closed or reopened while the state was loading - this reply is stale */
   if(!S){ if(WELL.state&&WELL.state._at) WELL.state=null; if(!ov.querySelector('.wlMsg')) ov.insertAdjacentHTML('beforeend','<div class="wlMsg">'+ewT('isle.well_connect',{name:ewT('bld.starless_well')})+'</div>'); return; }
-  { const k=Object.assign({},S); delete k.ledger; k._at=Date.now(); iwcPut('well',k); }
   wellDraw(S); try{ setTimeout(()=>ftutCheck('well'),400); }catch(e){}
   { const q=WELL._tapAfter; WELL._tapAfter=null; if(q){ const b=ov.querySelector('.wlSq[data-c="'+q[0]+'"][data-r="'+q[1]+'"]'); if(b&&!b.disabled) wellTap(q[0],q[1]); } } }
 /* THE MAP LAYOUT (Phil 25 Sep ~16:0x: "The boss should be a center tile seperate from the end ones, all 3 end tiles should connect
@@ -38768,6 +38772,7 @@ function wellBoonEffect(b){
   return b.label;
 }
 function wellDraw(S){ const ov=document.getElementById('wlMap'); if(!ov) return; WELL.state=S;
+  if(!WELL._kept&&S&&S.ok){ try{ const k=Object.assign({},S); delete k.ledger; k._at=Date.now(); iwcPut('well',k); }catch(e){} }   /* v1531: every server state drawn is the next open's first picture */
   const kind=S.map===1?'standard':(S.path==='hard'?'hard':'normal');
   ov.className='wlMap wl_'+kind;
   /* v1507 - 'resets in' counts on the server's clock (serverNow in the view), so a phone with the wrong time still shows the right hours */
