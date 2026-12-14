@@ -262,6 +262,69 @@
   }
   function nearest(S, x, y, rad) { var best = null, bd = 1e18; near(S, x, y, rad, function (m, dx, dy) { var d = dx * dx + dy * dy; if (d < bd) { bd = d; best = m; } }); return best; }
 
+  // First touch of a swept disc and a stationary disc, as a fraction of the
+  // tick. Returning -1 distinguishes a miss from overlap at the start.
+  function sweepTouch(x, y, vx, vy, cx, cy, radius) {
+    var dx = x - cx, dy = y - cy, c = dx * dx + dy * dy - radius * radius;
+    if (c <= 0) return 0;
+    var a = vx * vx + vy * vy, b = dx * vx + dy * vy;
+    if (a <= 1e-12 || b >= 0) return -1;
+    var hb = b * b - a * c;
+    if (hb < 0) return -1;
+    var t = (-b - Math.sqrt(hb)) / a;
+    return t >= 0 && t <= 1 ? t : -1;
+  }
+
+  // Earlier auras can move enemies across grid cells. Bucket their current
+  // positions once before the shot phase. Include the largest target radius
+  // in the broadphase, then order exact first touches along the segment.
+  function shotStep(S, dt) {
+    if (!S.shots.length) return;
+    buildGrid(S);
+    var largest = 0;
+    for (var i = 0; i < S.monsters.length; i++) if (S.monsters[i].hp > 0) largest = Math.max(largest, S.monsters[i].r);
+    for (var s = S.shots.length - 1; s >= 0; s--) {
+      var sh = S.shots[s], x0 = sh.x, y0 = sh.y, span = Math.min(dt, sh.life);
+      if (span <= 0) { S.shots.splice(s, 1); continue; }
+      var vx = sh.vx * span, vy = sh.vy * span, touches = [];
+      var range = Math.hypot(vx, vy) * 0.5 + sh.r + largest;
+      near(S, x0 + vx * 0.5, y0 + vy * 0.5, range, function (m) {
+        if (sh.hit[m.id]) return;
+        var t = sweepTouch(x0, y0, vx, vy, m.x, m.y, sh.r + m.r);
+        if (t >= 0) touches.push({ m: m, t: t });
+      });
+      touches.sort(function (a, b) { return a.t - b.t || a.m.id - b.m.id; });
+      sh.x = x0 + vx; sh.y = y0 + vy; sh.life -= dt;
+      var spent = false;
+      for (var j = 0; j < touches.length; j++) {
+        var h = touches[j], m = h.m;
+        // An earlier shot effect can have moved a target. Recheck the
+        // overlap before using the contact fraction captured for ordering.
+        var t = sweepTouch(x0, y0, vx, vy, m.x, m.y, sh.r + m.r);
+        if (t < 0 || m.hp <= 0 || sh.hit[m.id]) continue;
+        sh.hit[m.id] = 1;
+        hit(S, m, sh.dmg, sh.fk, sh.fp || 1);
+        if (sh.bounce > 0) {
+          var nb = null, bd = 1e9;
+          near(S, m.x, m.y, 5 + largest, function (o, dx, dy) {
+            if (sh.hit[o.id]) return;
+            var dd = dx * dx + dy * dy, lim = 5 + o.r;
+            if (dd <= lim * lim && (dd < bd || (dd === bd && nb && o.id < nb.id))) { bd = dd; nb = o; }
+          });
+          if (nb) {
+            // Bounce from the impact, not from the overshot endpoint.
+            sh.x = x0 + vx * t; sh.y = y0 + vy * t;
+            var bx = nb.x - sh.x, by = nb.y - sh.y, bl = Math.hypot(bx, by) || 1, sp = Math.hypot(sh.vx, sh.vy);
+            sh.vx = bx / bl * sp; sh.vy = by / bl * sp; sh.bounce--;
+            break;
+          }
+        }
+        if (sh.pierce-- <= 0) { spent = true; break; }
+      }
+      if (spent || sh.life <= 0) S.shots.splice(s, 1);
+    }
+  }
+
   /* ---- damage and effects ---------------------------------------------------------------------------------------------------- */
   function hit(S, m, amount, kind, power) {
     if (!m || m.hp <= 0) return;
@@ -1250,18 +1313,9 @@
     } else
     if (S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
       base(); echo(S, base); }
-    // shots
-    for (var s = S.shots.length - 1; s >= 0; s--) {
-      var sh = S.shots[s]; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.life -= dt;
-      var spent = false;
-      near(S, sh.x, sh.y, sh.r, function (m) {
-        if (spent || sh.hit[m.id]) return; sh.hit[m.id] = 1; hit(S, m, sh.dmg, sh.fk, sh.fp || 1);
-        if (sh.bounce > 0) { var nb = null, bd = 1e9; near(S, m.x, m.y, 5, function (o, dx, dy) { if (!sh.hit[o.id]) { var dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; nb = o; } } });
-          if (nb) { var bx = nb.x - sh.x, by = nb.y - sh.y, bl = Math.sqrt(bx * bx + by * by) || 1, sp2 = Math.sqrt(sh.vx * sh.vx + sh.vy * sh.vy); sh.vx = bx / bl * sp2; sh.vy = by / bl * sp2; sh.bounce--; return; } }
-        if (sh.pierce-- <= 0) spent = true;
-      });
-      if (spent || sh.life <= 0) S.shots.splice(s, 1);
-    }
+    // A fast shot cannot skip through a target, and the first target is
+    // chosen by contact time rather than spatial-grid iteration order.
+    shotStep(S, dt);
     // zones (rings, drops, puddles)
     for (var z = S.zones.length - 1; z >= 0; z--) {
       var zn = S.zones[z];
@@ -1322,15 +1376,21 @@
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
       }
-      if (d <= m.r + 0.45 && h.iframes <= 0) {
+      // Movement and neighbour separation above can cross either side of
+      // the contact radius this tick. Do not reuse the steering distance.
+      var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
+      if (chx * chx + chy * chy <= cr * cr && h.iframes <= 0) {
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
         else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
     }
     for (var ei = S.eshots.length - 1; ei >= 0; ei--) {
-      var es = S.eshots[ei]; es.x += es.vx * dt; es.y += es.vy * dt; es.life -= dt;
-      var ex = h.x - es.x, ey = h.y - es.y;
-      if (ex * ex + ey * ey <= (es.r + 0.45) * (es.r + 0.45)) {
+      var es = S.eshots[ei], lifeStep = Math.min(es.life, dt);
+      if (lifeStep <= 0) { S.eshots.splice(ei, 1); continue; }
+      var evx = es.vx * lifeStep, evy = es.vy * lifeStep;
+      var contact = sweepTouch(es.x, es.y, evx, evy, h.x, h.y, es.r + 0.45);
+      es.x += evx; es.y += evy; es.life -= dt;
+      if (contact >= 0) {
         if (h.iframes <= 0) { if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
           else { var ed = absorb(S, es.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= ed; S.taken += ed; S.shotTaken = (S.shotTaken || 0) + ed; h.iframes = 0.3; if (h.wardT > 0 && h.hp < 1) h.hp = 1; } }
         S.eshots.splice(ei, 1); continue;
