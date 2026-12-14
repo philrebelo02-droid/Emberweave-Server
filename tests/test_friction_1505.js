@@ -16,7 +16,8 @@ ck('a full-glyph row names the tier and the glyph', fu.includes('wish.full_glyph
 ck('older rows without a name still read as before', ctx.L('glyphFrag')==='wish.glyph_fragments'&&ctx.L('glyphFull')==='hero.glyph'&&ctx.L('hero:vael').includes('Vael'));
 ck('the server writes the glyph after | in the history', /r\.type==='glyphFull'\?'\|'\+\(r\.tier\|\|''\)\+'\|'\+\(r\.name\|\|''\):r\.type==='glyphFrag'\?'\|'\+\(r\.displayName\|\|r\.key\|\|''\)/.test(srv));
 ck('a failed pool read is remembered (_poolFailAt) and cleared on success', /_poolFailAt=Date\.now\(\); return null; \}/.test(src)&&/_poolAt=Date\.now\(\); _poolFailAt=0;/.test(src));
-{ const w=src.indexOf("${poolReady?'':`<div class=\"wpsWait\""), seg=w<0?'':src.slice(w,w+700);
+{ /* v1531: the pill also stays away while the pool is drawn from its kept state (its buttons are off until the server answers) */
+  const w=Math.max(src.indexOf("${poolReady?'':`<div class=\"wpsWait\""),src.indexOf("${(poolReady||(POOLSRV&&POOLSRV._kept&&!_poolFailAt))?'':`<div class=\"wpsWait\"")), seg=w<0?'':src.slice(w,w+700);
   ck('the pool shows Loading or could-not-reach + Try again while its state is missing', w>0&&seg.includes("_poolFailAt?escapeHTML(t('auth2.err_no_server_retry'))")&&seg.includes('id="wpsRetry"')&&seg.includes("escapeHTML(t('common.loading'))"), seg.slice(0,120)); }
 ck('Try again clears the wait and asks again', /#wpsRetry'\); if\(wr\) wr\.onclick=\(\)=>\{ _poolFailAt=0; renderWishing\(\); \}/.test(src));
 ck('Temper buttons grey with the Forge Dust reason when dust is short', /short=\(FORGE\.st\.dust\|\|0\)<cost/.test(src)&&/data-tu="1"\$\{short\?' disabled':''\}/.test(src)&&/data-tu="10"\$\{short\?' disabled':''\}/.test(src)&&/short\?`[^`]*err\.gear_dust_cost',\{dust:cost\}/.test(src));

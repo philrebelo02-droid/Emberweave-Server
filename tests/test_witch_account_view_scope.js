@@ -7,7 +7,8 @@ function node(){const opts=new Map();return {isConnected:true,children:[],datase
   appendChild(c){this.children.push(c);},remove(){this.isConnected=false;},
   querySelector(k){if(k!=='[data-witch-buy]')return null;if(!opts.has(k))opts.set(k,node());return opts.get(k);},
   querySelectorAll(k){return k==='.panel'?this.children:[];}};}
-const c=vm.createContext({state:'wall',ACC:{id:'one',token:'old'},G:{res:{iron:20}},
+const c=vm.createContext({iwcGet:()=>null,iwcPut(){},   /* v1531: no Hut answer kept on this device */
+  state:'wall',ACC:{id:'one',token:'old'},G:{res:{iron:20}},
   document:{createElement:node},api:(p,m,v)=>new Promise(resolve=>(m==='POST'?buys:loads).push({p,m,v,resolve})),
   adoptLedger(){adopted++;},t:k=>k,ewT:k=>k,fmtDur:()=>'',statusIcon:()=>'',hudIcon:()=>'',heroIcon:()=>'',langMsg:x=>x,escapeHTML:x=>x,
   bannerMsg:m=>notices.push(m),uid8:()=>String(++seq),setInterval:()=>1,clearInterval(){}});

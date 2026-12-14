@@ -4,7 +4,8 @@ const src=fs.readFileSync(process.argv[2]||'emberweave-heroes.html','utf8');
 const a=src.indexOf('async function bbFetch('),b=src.indexOf('async function renderRankings()',a);
 assert(a>=0&&b>a);
 let draws=0;const calls=[];
-const c=vm.createContext({ACC:{token:'a',id:1},state:'rankings',BB_IDS:['arena','power'],bbMode:0,bbLoad:1,bbData:{},
+const c=vm.createContext({iwcGet:()=>null,iwcPut(){},   /* v1531: no rows kept on this device */
+  ACC:{token:'a',id:1},state:'rankings',BB_IDS:['arena','power'],bbMode:0,bbLoad:1,bbData:{},
   api:path=>new Promise(resolve=>calls.push({path,resolve})),bbDraw(){draws++;}});
 vm.runInContext(src.slice(a,b),c);
 (async()=>{
