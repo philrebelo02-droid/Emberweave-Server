@@ -3817,6 +3817,13 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 .dshop-rankrow{flex-wrap:wrap;gap:4px 8px;} .dshop-rank{white-space:nowrap;} .dshop-pips{gap:3px;}
 #hudShop{container-type:size;}
 #hudShop.framed.st2 .st2-win{width:min(97cqw,calc(95cqh * 1870 / 841));}
+/* v1533 big shops (dshopFit): the title above, the panel 84% wide under it, 3 x 2 Market; the panel's width + scale come from dshopFit */
+:is(#market,#shadymarket).dshop-big .titlebar{left:50%!important;top:16px!important;width:40%!important;transform:translateX(-50%);}
+:is(#market,#shadymarket).dshop-big h1.merc-title-art{height:clamp(70px,9vh,110px)!important;}
+:is(#market,#shadymarket).dshop-big>.sub{left:50%!important;top:calc(18px + clamp(70px,9vh,110px))!important;width:60%!important;transform:translateX(-50%);font-size:15px!important;}
+:is(#market,#shadymarket).dshop-big>.panel{top:0!important;margin-left:auto!important;margin-right:auto!important;margin-bottom:18px!important;max-width:none!important;}
+:is(#market,#shadymarket).dshop-big .dshop-g3{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+:is(#arenaShop,#spireShop).dshop-big :is(#arenaShopBody,#spireShopBody){max-width:none!important;flex-shrink:0;}
 #arenaShopBtn{position:relative;} .dshop-newdot{position:absolute;right:-5px;top:-5px;width:13px;height:13px;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);z-index:2;}   /* v1533 new-stock dot: upper right of the entry, 10-14 px (notes) */
 #guild{--gh-frame:url('/assets/img/ui/guild-main/guild-ornate-panel.webp?v=1');}
 #guild #guildBody :is(.gHead,.gTabStrip,.gTab,.gcol)::before{border-image-source:var(--gh-frame);border-image-slice:25% fill;}
@@ -26706,7 +26713,26 @@ function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(n
         <div class="dshop-fxline">${(T.locked&&!(G.unlocked||{})[it.hero])?t('market.to_unlock',{n:marketNumber(heroFrag(it.hero))+'/'+marketNumber(summonCost(it.hero))}):t('hero.you_have_frags',{n:marketNumber(heroFrag(it.hero))})}</div>
         ${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}
         <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}>${sold?t('market.sold'):dshopPriceIcon(name,it.pay)+' '+marketNumber(it.price)}</button></div></div>`; }
-function dshopRender(name,fetch){ const b=document.getElementById(DSHOP_BODY[name]); if(!b) return;
+/* v1533 BIG SHOPS (coordinator review of the 14 Dec contact sheets: on a 1920 x 1080 desktop the shops filled a third of the screen, text
+   and prices tiny; ChatGPT's 1920 x 1080 mocks fill ~80% of it). On a big game view (tablet / desktop: at least 1000 x 600 game px) the
+   shop's panel takes 84% of the width under its title and is drawn larger to fill the height left, the way the Temple of Ash stage scales
+   with the view (a scale, so every card keeps its phone-tested proportions). Phone views keep their layout. Market + Shady: the title
+   moves above the panel (the painted hall stays the backdrop). */
+function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), el=document.getElementById(DSHOP_BODY[name]); if(!scr||!el) return;
+  if(el.dataset.w0==null) el.dataset.w0=el.style.width||'';   // the body's own inline width (Arena / Spire: 100%)
+  const clear=()=>{ el.style.width=el.dataset.w0; el.style.transform=''; el.style.transformOrigin=''; el.style.marginTop=''; delete el.dataset.z; };
+  if(!scr.classList.contains('active')){ return; }
+  const v=ewGameView(), big=v.width>=1000&&v.height>=600; scr.classList.toggle('dshop-big',big); if(!big){ clear(); return; }
+  const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect(), merc=name==='market'||name==='shady';
+  clear(); const sr=GR(scr); let top;
+  if(merc){ const sub=scr.querySelector(':scope>.sub'), tb=scr.querySelector(':scope>.titlebar'); top=Math.round(Math.max(sub?GR(sub).bottom:0,tb?GR(tb).bottom:0)-sr.top+12); el.style.marginTop=top+'px'; }
+  else top=Math.round(GR(el).top-sr.top);
+  const W=v.width*0.84, H=Math.max(200,v.height-top-18); let z=1;
+  for(let i=0;i<6;i++){ el.style.width=(W/z)+'px'; const h=el.offsetHeight||1, nz=Math.max(1,Math.min(1.9,H/h)); if(Math.abs(nz-z)<0.01){ z=nz; break; } z=nz; }
+  el.style.width=(W/z)+'px'; { const h=el.offsetHeight||1; if(h*z>H+1) z=Math.max(1,H/h); el.style.width=(W/z)+'px'; }
+  el.style.transformOrigin='top center'; el.style.transform=z>1.001?'scale('+z.toFixed(3)+')':''; el.dataset.z=z.toFixed(3); }
+window.addEventListener('resize',()=>{ try{ Object.keys(DSHOP_SCREEN).forEach(n=>{ if(dshopActive(n)) dshopFit(n); }); }catch(e){} });
+function dshopRender(name,fetch){ const b=document.getElementById(DSHOP_BODY[name]); if(!b) return; requestAnimationFrame(()=>dshopFit(name)); setTimeout(()=>dshopFit(name),300);
   if(name==='market'||name==='shady'){ const h=document.querySelector('#'+DSHOP_SCREEN[name]+' h1'); if(h) h.classList.add('merc-title-art'); }
   dshopTickStart();
   const v=dshopGet(name);

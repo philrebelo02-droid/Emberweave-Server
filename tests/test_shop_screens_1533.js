@@ -112,7 +112,21 @@ function audit([rootSel,shop,key]){
     out.tabs=[...root.querySelectorAll('.dshop-tab')].filter(vis).map(e=>e.dataset.stab+(e.classList.contains('on')?'*':''));
     out.day=v&&v.day; }
   { const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():R(e); const gc=[...root.querySelectorAll('.dshop-grid>.merc-offer')].filter(vis).map(GR);
-    const uniq=a=>a.sort((x,y)=>x-y).filter((x,i,arr)=>!i||x-arr[i-1]>4).length; out.grid={cols:uniq(gc.map(r=>r.left)),rows:uniq(gc.map(r=>r.top))}; out.gameW=Math.round((typeof ewGameView==='function'?ewGameView():{width:innerWidth}).width); }
+    const uniq=a=>a.sort((x,y)=>x-y).filter((x,i,arr)=>!i||x-arr[i-1]>4).length; out.grid={cols:uniq(gc.map(r=>r.left)),rows:uniq(gc.map(r=>r.top))}; const gv=(typeof ewGameView==='function'?ewGameView():{width:innerWidth,height:innerHeight}); out.gameW=Math.round(gv.width); out.gameH=Math.round(gv.height);
+    /* how much of the view the shop's panel covers (game px) */
+    const pe=shop?document.getElementById({market:'marketBody',shady:'shadyBody',arena:'arenaShopBody',spire:'spireShopBody'}[shop]):root.querySelector('.st2-win');
+    if(pe&&vis(pe)){ const pr=GR(pe); out.cover={w:+(pr.width/gv.width).toFixed(3),h:+(Math.min(pr.bottom,gv.height)-Math.max(pr.top,0))/gv.height}; out.cover.h=+out.cover.h.toFixed(3); }
+    /* the smallest price text as drawn (CSS px): its glyph box against the same font drawn unscaled at 100 px */
+    let minPx=null, minWhat='';
+    const prices=[...root.querySelectorAll('button[data-dslot],button[data-sup],.st2-price')].filter(vis);
+    for(const b of prices){ const tw2=document.createTreeWalker(b,NodeFilter.SHOW_TEXT); let tn; while((tn=tw2.nextNode())){ if(!/\d/.test(tn.nodeValue)) continue;
+        const rg=document.createRange(); rg.selectNodeContents(tn); const rr=[...rg.getClientRects()].filter(q=>q.height>0); if(!rr.length) continue;
+        const cs=getComputedStyle(tn.parentElement), ref=document.createElement('span'); ref.textContent=tn.nodeValue.trim();
+        ref.style.cssText='position:fixed;left:0;top:0;visibility:hidden;white-space:nowrap;line-height:normal;font-family:'+cs.fontFamily+';font-weight:'+cs.fontWeight+';font-size:100px';
+        document.body.appendChild(ref); const r2=document.createRange(); r2.selectNodeContents(ref.firstChild); const refH=r2.getClientRects()[0].height; ref.remove();
+        const drawn=Math.min(...rr.map(q=>q.height)), px=drawn/(refH/100);
+        if(minPx==null||px<minPx){ minPx=px; minWhat=tn.nodeValue.trim().slice(0,20); } } }
+    out.minPrice=minPx==null?null:{px:+minPx.toFixed(1),what:minWhat}; }
   out.scroll={h:root.scrollHeight,c:root.clientHeight};
   return out; }
 
@@ -205,6 +219,9 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
         ((shots[key]=shots[key]||{})[row]=shots[key][row]||{})[tag]=files;
         if(a.missing){ ok(false,what+': the screen exists'); continue; }
         ok(a.issues.length===0,what+': '+a.cards+' cards, text inside, nothing cut, icons + prices shown, no overlapping / covered tap targets'+(a.issues.length?'\n         - '+a.issues.slice(0,12).join('\n         - '):''));
+        if(tag==='desktop'||tag==='tablet'){ const locked=shop&&a.locked;
+          if(!locked) ok(!!a.cover&&a.cover.w>=0.6,what+': the shop panel covers at least 60% of the view width ('+(a.cover?Math.round(a.cover.w*100)+'% wide, '+Math.round(a.cover.h*100)+'% of the height':'no panel')+')');
+          if(tag==='desktop'&&!locked) ok(!!a.minPrice&&a.minPrice.px>=14,what+': the smallest price text is at least 14 px ('+(a.minPrice?a.minPrice.px+' px "'+a.minPrice.what+'"':'no price')+')'); }
         if(shop){ const lockAt=key==='arena'?10:(key==='spire'||key==='spireups')?40:0;
           if(lockAt&&L<lockAt){ ok(a.locked===lockAt&&!!a.msg&&/\d/.test(a.msg),what+': closed below level '+lockAt+' and says so ("'+(a.msg||'').slice(0,60)+'")'); continue; }
           ok(!a.locked,what+': open at level '+L);
@@ -216,7 +233,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           ok(!!a.restock&&/\d{1,2}:\d{2}/.test(a.restock),what+': the restock timer ("'+(a.restock||'').slice(0,60)+'")');
           if(shop==='shady') ok(a.reroll==null,what+': no re-roll button (Shady never re-rolls)');
           else ok(!!a.reroll&&a.rerollMax>0,what+': the re-roll button ("'+(a.reroll||'').slice(0,50)+'")');
-          if(key==='market') ok(a.gameW>1100?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(a.gameW>1100?'3 x 2':'2 x 3')+' at game width '+a.gameW+' ('+a.grid.cols+' x '+a.grid.rows+')');
+          { const big=a.gameW>=1000&&a.gameH>=600; if(key==='market') ok(big?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(big?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
           if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
           const slot=(bought[L]||{})[shop];
           if(slot){ const s=a.sold.find(x=>x.slot===slot); ok(!!s&&s.stamp&&s.dis&&s.btn.length>0,what+': the slot bought earlier shows SOLD (stamp, disabled "'+(s?s.btn:'?')+'")'); }
