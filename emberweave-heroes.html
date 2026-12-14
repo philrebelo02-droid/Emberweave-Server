@@ -3825,6 +3825,21 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#market,#shadymarket).dshop-big>.panel{top:0!important;margin-left:auto!important;margin-right:auto!important;margin-bottom:18px!important;max-width:none!important;}
 :is(#market,#shadymarket).dshop-big .dshop-g3{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 :is(#arenaShop,#spireShop).dshop-big :is(#arenaShopBody,#spireShopBody){max-width:none!important;flex-shrink:0;}
+/* v1533 (Phil 14 Dec 12:1x "these borders are really stretched"): no frame is smeared along a long edge any more, and the big-screen
+   scale-up (dshopFit, --dshop-z) never thickens a frame - every frame size below is divided by the scale, so it draws at its phone size.
+   Arena + Spire: ChatGPT's Spire mock look - a thin crisp gold line, small diamond studs, dark teal panel (pure CSS, sharp at any size). */
+:is(#arenaShop,#spireShop){--ds-stud:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 .7 9.3 5 5 9.3.7 5z' fill='%23d6af62' stroke='%23fbe6ad' stroke-width='.6'/%3E%3C/svg%3E");--ds-gold:#c9a45b;}
+:is(#arenaShop,#spireShop) :is(#arenaShopBody,#spireShopBody)>.panel.panel{border-image:none!important;border:calc(1.5px / var(--dshop-z,1)) solid var(--ds-gold)!important;border-radius:calc(12px / var(--dshop-z,1))!important;outline:calc(1px / var(--dshop-z,1)) solid #c9a45b55;outline-offset:calc(-6px / var(--dshop-z,1));box-shadow:0 calc(6px / var(--dshop-z,1)) calc(22px / var(--dshop-z,1)) #000b!important;
+  background:var(--ds-stud) left calc(9px / var(--dshop-z,1)) top calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,var(--ds-stud) right calc(9px / var(--dshop-z,1)) top calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,var(--ds-stud) left calc(9px / var(--dshop-z,1)) bottom calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,var(--ds-stud) right calc(9px / var(--dshop-z,1)) bottom calc(9px / var(--dshop-z,1))/calc(9px / var(--dshop-z,1)) no-repeat,linear-gradient(180deg,#11282fe8,#0a1b22f0)!important;}
+:is(#arenaShop,#spireShop) :is(#arenaShopBody,#spireShopBody)>.panel.dshop-head{background:var(--ds-stud) left calc(10px / var(--dshop-z,1)) center/calc(12px / var(--dshop-z,1)) no-repeat,var(--ds-stud) right calc(10px / var(--dshop-z,1)) center/calc(12px / var(--dshop-z,1)) no-repeat,linear-gradient(180deg,#11282fe8,#0a1b22f0)!important;}
+/* the slot cards: 9-slice cut at the art's real corner (36 px of 320, the corner brackets whole), edges repeated (round) not stretched,
+   corner size divided by the scale. The fixed-hero frame without its top-centre diamond (a lone ornament can't repeat or stretch). */
+:is(#market,#shadymarket,#arenaShop,#spireShop) .merc-offer.dshop-card{border-image:url('/assets/img/ui/shops/shop-slot-rotating.webp?v=1') 36 fill / calc(28px / var(--dshop-z,1)) / 0 round!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .merc-offer.dshop-card.fixed,:is(#arenaShop,#spireShop) .dshop-fx{border-image:url('/assets/img/ui/shops/shop-slot-fixed-hero-9s.webp?v=1') 36 fill / calc(28px / var(--dshop-z,1)) / 0 round!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .merc-offer.dshop-card.locked{border-image:url('/assets/img/ui/shops/shop-slot-locked-level.webp?v=1') 36 fill / calc(28px / var(--dshop-z,1)) / 0 stretch round!important;}
+/* Market / Shady: the gold holder frame repeats its rope along the edges; on big screens its corners stay the phone size */
+:is(#market,#shadymarket)>.panel::before{border-image-repeat:round;}
+:is(#market,#shadymarket).dshop-big>.panel::before{border-image-width:calc(44px / var(--dshop-z,1));}
 #arenaShopBtn{position:relative;} .dshop-newdot{position:absolute;right:-5px;top:-5px;width:13px;height:13px;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);z-index:2;}   /* v1533 new-stock dot: upper right of the entry, 10-14 px (notes) */
 #guild{--gh-frame:url('/assets/img/ui/guild-main/guild-ornate-panel.webp?v=1');}
 #guild #guildBody :is(.gHead,.gTabStrip,.gTab,.gcol)::before{border-image-source:var(--gh-frame);border-image-slice:25% fill;}
@@ -26722,7 +26737,7 @@ function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(n
    moves above the panel (the painted hall stays the backdrop). */
 function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), el=document.getElementById(DSHOP_BODY[name]); if(!scr||!el) return;
   if(el.dataset.w0==null) el.dataset.w0=el.style.width||'';   // the body's own inline width (Arena / Spire: 100%)
-  const clear=()=>{ el.style.width=el.dataset.w0; el.style.transform=''; el.style.transformOrigin=''; el.style.marginTop=''; delete el.dataset.z; };
+  const clear=()=>{ el.style.width=el.dataset.w0; el.style.transform=''; el.style.transformOrigin=''; el.style.marginTop=''; el.style.removeProperty('--dshop-z'); delete el.dataset.z; };
   if(!scr.classList.contains('active')){ return; }
   const v=ewGameView(), big=v.width>=1000&&v.height>=600; scr.classList.toggle('dshop-big',big); if(!big){ clear(); return; }
   const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect(), merc=name==='market'||name==='shady';
@@ -26732,7 +26747,7 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
   const W=v.width*0.84, H=Math.max(200,v.height-top-18); let z=1;
   for(let i=0;i<6;i++){ el.style.width=(W/z)+'px'; const h=el.offsetHeight||1, nz=Math.max(1,Math.min(1.9,H/h)); if(Math.abs(nz-z)<0.01){ z=nz; break; } z=nz; }
   el.style.width=(W/z)+'px'; { const h=el.offsetHeight||1; if(h*z>H+1) z=Math.max(1,H/h); el.style.width=(W/z)+'px'; }
-  el.style.transformOrigin='top center'; el.style.transform=z>1.001?'scale('+z.toFixed(3)+')':''; el.dataset.z=z.toFixed(3); }
+  el.style.transformOrigin='top center'; el.style.transform=z>1.001?'scale('+z.toFixed(3)+')':''; el.dataset.z=z.toFixed(3); el.style.setProperty('--dshop-z',z>1.001?z.toFixed(3):'1'); }   // frames divide by --dshop-z: the scale never thickens them
 window.addEventListener('resize',()=>{ try{ Object.keys(DSHOP_SCREEN).forEach(n=>{ if(dshopActive(n)) dshopFit(n); }); }catch(e){} });
 function dshopRender(name,fetch){ const b=document.getElementById(DSHOP_BODY[name]); if(!b) return; requestAnimationFrame(()=>dshopFit(name)); setTimeout(()=>dshopFit(name),300);
   if(name==='market'||name==='shady'){ const h=document.querySelector('#'+DSHOP_SCREEN[name]+' h1'); if(h) h.classList.add('merc-title-art'); }

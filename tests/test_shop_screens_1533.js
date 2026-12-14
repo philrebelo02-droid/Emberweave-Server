@@ -34,6 +34,7 @@ const TOS=(fs.readFileSync(path.join(ROOT,'emberweave-heroes.html'),'utf8').matc
 const pxFor=L=>{ let c=0; for(let i=2;i<=L;i++) c+=INC[i-2]; return c; };
 
 const LEVELS=[5,35,75];
+const FRAMES={};   // frame thickness by screen|row, then size (v1533 'borders are really stretched')
 const SIZES=[['phoneP',390,844,true],['phoneL',844,390,true],['tablet',768,1024,true],['desktop',1920,1080,false]];
 /* key, how the game opens it, the element that is the screen, the daily-shop name (null = the Diamond shop) */
 const SCREENS=[
@@ -115,6 +116,10 @@ function audit([rootSel,shop,key]){
     const uniq=a=>a.sort((x,y)=>x-y).filter((x,i,arr)=>!i||x-arr[i-1]>4).length; out.grid={cols:uniq(gc.map(r=>r.left)),rows:uniq(gc.map(r=>r.top))}; const gv=(typeof ewGameView==='function'?ewGameView():{width:innerWidth,height:innerHeight}); out.gameW=Math.round(gv.width); out.gameH=Math.round(gv.height);
     /* how much of the view the shop's panel covers (game px) */
     const pe=shop?document.getElementById({market:'marketBody',shady:'shadyBody',arena:'arenaShopBody',spire:'spireShopBody'}[shop]):root.querySelector('.st2-win');
+    /* frame thickness as drawn (game px): the Arena / Spire panel line, the Market / Shady holder frame, a slot card's frame - times the big-screen scale */
+    if(shop&&pe){ const z=+(pe.dataset.z||1), px=v=>{ const n=parseFloat(v); return isFinite(n)?+(n*z).toFixed(2):null; }, card=root.querySelector('.merc-offer.dshop-card,.dshop-fx');
+      const pn=(shop==='arena'||shop==='spire')?root.querySelector('.dshop-panel'):null;
+      out.frame={panel:pn?px(getComputedStyle(pn).borderTopWidth):px(getComputedStyle(pe,'::before').borderImageWidth),card:card?px(getComputedStyle(card).borderImageWidth):null,z}; }
     if(pe&&vis(pe)){ const pr=GR(pe); out.cover={w:+(pr.width/gv.width).toFixed(3),h:+(Math.min(pr.bottom,gv.height)-Math.max(pr.top,0))/gv.height}; out.cover.h=+out.cover.h.toFixed(3); }
     /* the smallest price text as drawn (CSS px): its glyph box against the same font drawn unscaled at 100 px */
     let minPx=null, minWhat='';
@@ -220,6 +225,9 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
         ((shots[key]=shots[key]||{})[row]=shots[key][row]||{})[tag]=files;
         if(a.missing){ ok(false,what+': the screen exists'); continue; }
         ok(a.issues.length===0,what+': '+a.cards+' cards, text inside, nothing cut, icons + prices shown, no overlapping / covered tap targets'+(a.issues.length?'\n         - '+a.issues.slice(0,12).join('\n         - '):''));
+        if(a.frame){ (FRAMES[key+'|'+row]=FRAMES[key+'|'+row]||{})[tag]=a.frame;
+          const ph=FRAMES[key+'|'+row].phoneL; if(tag==='desktop'&&ph){ const r=(x,y)=>x==null||y==null||!y?null:+(x/y).toFixed(2), rp=r(a.frame.panel,ph.panel), rc=r(a.frame.card,ph.card);
+            ok((rp==null||rp<=1.5)&&(rc==null||rc<=1.5)&&(a.frame.panel!=null||a.frame.card!=null),what+': the frames are no thicker than 1.5x the phone ones (panel '+a.frame.panel+' vs '+ph.panel+' px = '+rp+'x, card '+a.frame.card+' vs '+ph.card+' px = '+rc+'x, scale '+a.frame.z+')'); } }
         if(tag==='desktop'||tag==='tablet'){ const locked=shop&&a.locked;
           if(!locked) ok(!!a.cover&&a.cover.w>=0.6,what+': the shop panel covers at least 60% of the view width ('+(a.cover?Math.round(a.cover.w*100)+'% wide, '+Math.round(a.cover.h*100)+'% of the height':'no panel')+')');
           if(tag==='desktop'&&!locked) ok(!!a.minPrice&&a.minPrice.px>=14,what+': the smallest price text is at least 14 px ('+(a.minPrice?a.minPrice.px+' px "'+a.minPrice.what+'"':'no price')+')'); }
