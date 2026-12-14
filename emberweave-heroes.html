@@ -3842,7 +3842,7 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #spireShop #spireShopBody>.panel.panel{border-image:var(--as-panel) 256 / calc(40px / var(--dshop-z,1)) / 0 round!important;background:linear-gradient(180deg,#11282f,#0a1b22) padding-box!important;}   /* the Arena's rich gold frame, no fill: the dark teal shows inside */
 @media(max-height:560px){#spireShop #spireShopBody>.panel.panel{border-image-width:32px!important;}}
 /* price buttons: on big screens no wider than 210 px (before the scale), so the laurel rail is never smeared sideways */
-:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big .merc-offer :is(button[data-dslot],button.btn){max-width:210px!important;margin-left:auto!important;margin-right:auto!important;align-self:center;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big :is(.merc-offer,.dshop-up) :is(button[data-dslot],button.btn){max-width:210px!important;margin-left:auto!important;margin-right:auto!important;align-self:center;}
 /* the slot cards: 9-slice cut at the art's real corner (36 px of 320, the corner brackets whole), edges repeated (round) not stretched,
    corner size divided by the scale. The fixed-hero frame without its top-centre diamond (a lone ornament can't repeat or stretch). */
 :is(#market,#shadymarket,#arenaShop,#spireShop) .merc-offer.dshop-card{border-image:url('/assets/img/ui/shops/shop-slot-rotating.webp?v=1') 36 fill / calc(28px / var(--dshop-z,1)) / 0 round!important;}
