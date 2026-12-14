@@ -41,4 +41,16 @@ for (const L of [10, 30, 50, 70, 100]) {
     for (const shop of ['arena', 'spire']) if (L >= D.OPEN_LEVEL[shop]) check(L, shop, 're-roll ' + (n + 1), shop, D.rerollCost(shop, n, 0, L)); }
   if (L >= D.OPEN_LEVEL.spire) for (const u of D.SPIRE_UPS) u.cost.forEach((c, i) => check(L, 'spire', 'upgrade ' + u.id + ' ' + (i + 1), 'spire', c)); }
 ok(walked > 150, 'walked ' + walked + ' shop buys at L10 / 30 / 50 / 70 / 100: none under ' + MIN_DAYS + ' days of free play (cheapest ' + low.d.toFixed(3) + ' days: ' + low.at + ')');
+/* ---- THE DIAMOND POOL ANCHOR (Ember SHOP MATH RECHECK 14DEC2026 R1): a 300-diamond wish gives a completed glyph of your tier 20% of the time
+   (server GEM_ODDS.glyphFull), so it returns 0.2 glyph per 300 diamonds; Market gold is valued at 20 diamonds per gold buy (the War Chest: 250
+   diamonds for 12.5 gold buys). The Market's gold glyph slot (count / the tier's one-slot bill, a share of a glyph) must not beat that by more
+   than POOL_MAX_X from L50 up; below L50 a tier's whole bill is 3-5 fragments, so even the minimum 2 is most of a glyph (exempt, Ember R1). */
+{ const GEN = require(path.join(ROOT, 'tools', 'gen_shop_pools.js'));
+  const POOL = { price: 300, chance: +(SRC.match(/const GEM_ODDS=Object\.freeze\(\{[^}]*glyphFull:([0-9.]+)/) || [])[1] }, DIA_PER_GOLD_BUY = 250 / 12.5, POOL_MAX_X = 15;
+  assert(POOL.chance > 0, 'GEM_ODDS.glyphFull not found in server.js');
+  const rows = [];
+  for (const L of [10, 30, 50, 60, 70, 80, 90, 100]) { const cx = cxOf(L), b = D.bracketOf(L), q = D.glyphTopTier(L, ML), qty = b.market.g1.qtyByTier[q],
+      dia = D.amt(b.market.g1.price, cx) / cx.gsa * DIA_PER_GOLD_BUY, x = (qty / GEN.GLYPH_BILL[q] / dia) / (POOL.chance / POOL.price);
+    rows.push('L' + L + ' ' + x.toFixed(1) + 'x'); if (L >= 50) assert(x <= POOL_MAX_X, 'L' + L + ': the Market glyph slot returns ' + x.toFixed(1) + 'x the Diamond Pool (> ' + POOL_MAX_X + 'x)'); }
+  ok(true, 'the Market gold glyph slot vs the Diamond Pool, return per diamond: ' + rows.join(', ') + ' (L50+ at most ' + POOL_MAX_X + 'x)'); }
 console.log('test_shop_value_1533.js: ' + pass + ' checks passed');
