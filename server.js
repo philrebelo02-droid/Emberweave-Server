@@ -2588,7 +2588,7 @@ function acadApply(R,XT,AC){ if(!AC) return;
   R.healPow=(R.healPow||0)+(AC.healRating||0); R.shieldStr=(R.shieldStr||0)+(AC.healRating||0);   /* Academy v2 (11 Oct): Healing & Shielding */
   XT.armorRating=(XT.armorRating||0)+AC.armorRating; XT.mrRating=(XT.mrRating||0)+AC.mrRating; }
 /* ---- v250: per-loop server authorities (audit P1 — generic tx/earn retired) ---- */
-const ELITE_SEQ_SRV=["tick","sylthaine","vireo","vael","fritz","rhukk","bloatus","umbris","oakmir"];
+const ELITE_SEQ_SRV=["tick","sylthaine","vireo","vael","fritz","rhukk","bloatus","umbris","mirelle"];   /* v1532 (Phil 14 Dec 2026: "these 4 heroes need to be removed from diamonds wish and campaign sweeps"): Oakmir is a Swarm Spire shop hero now - Mirelle (the other non-mythic 3-star Support healer) takes his reward slot on every Normal, Elite and Veteran stage */
 function isEliteStageSrv(g){ const st=((g-1)%10)+1; return st===3||st===6||st===9; }
 function isHeroRewardStageSrv(g){ return isEliteStageSrv(g)||campIsBoss(g); }
 /* v1097 (sweep 9 Oct P0 #5): ONE answer to "does this stage have 3 rewarded runs a day" for the fight, the sweep and the stage card -
@@ -8807,7 +8807,11 @@ function tutorialStepMet(u,led,step){ const c=((led.camp||{}).cleared)|0, q=((le
    without a way to earn it (31 of 61 were before - tester report 5 Nov). Mythicals stay in POOL_MYTHIC; Grosk and Zahri only in the
    Arena shop. A new hero joins its pool by its stars. */
 const ARENA_ONLY_HEROES=['grosk','zahri'];
-const _POOL_SKIP=new Set(['konwu','vulmar','aureth','hurne','hollow','hero61'].concat(ARENA_ONLY_HEROES));
+/* v1532 (Phil 14 Dec 2026: the Arena shop sells Grosk + Zahri fragments, the new Swarm Spire shop Meridian + Oakmir - "these 4 heroes need to be removed
+   from diamonds wish and campaign sweeps"): the shop heroes never come out of the Diamond Pool (full hero, fragments or pity). Owned fragments stay. */
+const SPIRE_SHOP_HEROES=['meridian','oakmir'];
+const SHOP_ONLY_HEROES=ARENA_ONLY_HEROES.concat(SPIRE_SHOP_HEROES);
+const _POOL_SKIP=new Set(['konwu','vulmar','aureth','hurne','hollow','hero61'].concat(SHOP_ONLY_HEROES));
 const _poolByStars=n=>Object.keys((SIM&&SIM.HERO_BASE)||{}).filter(k=>!_POOL_SKIP.has(k)&&((SIM.HERO_BASE[k]||{}).stars|0)===n);
 const POOL_P2=_poolByStars(2);
 const POOL_P3=_poolByStars(3);

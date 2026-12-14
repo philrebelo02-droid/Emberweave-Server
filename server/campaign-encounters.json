@@ -3384,7 +3384,7 @@
           "dmgMul": 3.4858
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 15,
           "hpMul": 2.9037,
           "dmgMul": 3.4858,
@@ -3407,7 +3407,7 @@
     "realEngineTuned": true,
     "chapterName": "Frostspire Reach",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true
   },
   {
@@ -7004,7 +7004,7 @@
           "dmgMul": 5.5674
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 28,
           "hpMul": 6.3127,
           "dmgMul": 5.5674,
@@ -7027,7 +7027,7 @@
     "realEngineTuned": true,
     "chapterName": "Duskwood Hollows",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true,
     "wallFixes": [
       {
@@ -10836,7 +10836,7 @@
           "dmgMul": 6.7413
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 42,
           "hpMul": 6.8617,
           "dmgMul": 6.7413,
@@ -10859,7 +10859,7 @@
     "realEngineTuned": true,
     "chapterName": "Stormcrag Summit",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true,
     "wallFixes": [
       {
@@ -14271,7 +14271,7 @@
           "boss": true
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 57,
           "hpMul": 6.6148,
           "dmgMul": 4.3653,
@@ -14294,7 +14294,7 @@
     "realEngineTuned": true,
     "chapterName": "Voidmere Depths",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true,
     "wallFixes": [
       {
@@ -18281,7 +18281,7 @@
           "dmgMul": 11.3234
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 74,
           "hpMul": 6.2642,
           "dmgMul": 11.3234,
@@ -18304,7 +18304,7 @@
     "realEngineTuned": true,
     "chapterName": "The Drowned Bloom",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true,
     "wallFixes": [
       {
@@ -22343,7 +22343,7 @@
           "dmgMul": 8.0368
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 90,
           "hpMul": 6.3832,
           "dmgMul": 8.0368,
@@ -22366,7 +22366,7 @@
     "realEngineTuned": true,
     "chapterName": "Thornveil Grove",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true,
     "wallFixes": [
       {
@@ -26335,7 +26335,7 @@
           "dmgMul": 10.6336
         },
         {
-          "key": "oakmir",
+          "key": "mirelle",
           "lvl": 100,
           "hpMul": 5.6287,
           "dmgMul": 10.6336,
@@ -26358,7 +26358,7 @@
     "realEngineTuned": true,
     "chapterName": "The World-Tree Crown",
     "comps": "v337",
-    "rewardHero": "oakmir",
+    "rewardHero": "mirelle",
     "curveV820": true,
     "wallFixes": [
       {

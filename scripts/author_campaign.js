@@ -110,7 +110,7 @@ const C=JSON.parse(fs.readFileSync(P,'utf8'));
 const all=Object.values(C).sort((a,b)=>a.node-b.node);
 const stages=all.filter(e=>e.node<=100);            // blueprint: NO chapters 11+
 
-const REWARD_HEROES=['tick','sylthaine','vireo','vael','fritz','rhukk','bloatus','umbris','oakmir'];
+const REWARD_HEROES=['tick','sylthaine','vireo','vael','fritz','rhukk','bloatus','umbris','mirelle'];   // v1532: Oakmir is a Swarm Spire shop hero
 function rewardHeroForNode(node){ const st=((node-1)%10)+1, slot=({3:0,6:1,9:2,10:3})[st];
   return slot==null?null:REWARD_HEROES[((Math.floor((node-1)/10)*4)+slot)%REWARD_HEROES.length]; }
 for(const e of stages){ const key=rewardHeroForNode(e.node); if(!key) continue;

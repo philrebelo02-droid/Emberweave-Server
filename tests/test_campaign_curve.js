@@ -23,7 +23,7 @@ ck('every stage has three fixed authored waves', S.every(e=>e.waves.length===3),
   JSON.stringify([...new Set(S.map(e=>e.waves.length))]));
 ck('every stage-10 puts a distinct boss in wave 3',
   S.filter(e=>e.node%10===0).every(e=>e.waves[2].some(m=>m.boss)));
-const REWARD_HEROES=['tick','sylthaine','vireo','vael','fritz','rhukk','bloatus','umbris','oakmir'];
+const REWARD_HEROES=['tick','sylthaine','vireo','vael','fritz','rhukk','bloatus','umbris','mirelle'];   // v1532: Mirelle took Oakmir's slot (Oakmir = Swarm Spire shop hero)
 const rewardSlot=s=>({3:0,6:1,9:2,10:3})[((s-1)%10)+1];
 const rewardHero=s=>REWARD_HEROES[((Math.floor((s-1)/10)*4)+rewardSlot(s))%REWARD_HEROES.length];
 const rewardStages=S.filter(e=>[3,6,9,0].includes(e.node%10));

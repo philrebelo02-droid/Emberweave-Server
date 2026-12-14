@@ -41,12 +41,12 @@ for(const [m,S] of Object.entries(D)){
   ok(b&&b.key==='irix'&&!('tuneHp' in b),'the Bonus stage boss borrowed from 16-10 stays the untuned Irix'); }
 
 console.log('== 2. a tank instead of the hero at his side ==');
-const WAS={normal:'tick',elite:'oakmir',veteran:'oakmir'};
+const WAS={normal:'tick',elite:'mirelle',veteran:'mirelle'};   // v1532 (Phil 14 Dec): Oakmir is a Swarm Spire shop hero - Mirelle, the other 3-star Support healer, stands at Irix's side on Elite / Veteran (tests/test_shop_heroes_1532.js measures it)
 /* Normal only. On Elite / Veteran the hero at Irix's side is Oakmir, a HEALER: measured with the v1372 ruler team (40 fights per probe, Affinities
    on), Elite 16-10 with Irix x1.5 and Rhukk instead of Oakmir was 0.81x as hard as the original stage - easier, because Oakmir's healing on Irix
    is worth more than a tank. Elite x1.5 with Oakmir is 1.46x; Normal x1.5 with Rhukk 1.59x (x1.5 with Tick 1.26x). So Elite and Veteran keep Oakmir. */
 for(const m of ['elite','veteran']){ const st=D[m].find(s=>s.id==='16-10'), fin=st.waves[st.waves.length-1];
-  ok(fin.some(u=>u.key==='oakmir'&&u.isHero&&u.rewardHero)&&!fin.some(u=>u.key==='rhukk')&&!st.companionSwap&&!D[m].some(s=>s.companionSwap),m+' 16-10 keeps Oakmir (the healer at Irix\'s side makes it harder than a tank would) - no swap anywhere in '+m); }
+  ok(fin.some(u=>u.key===WAS[m]&&u.isHero&&u.rewardHero)&&!fin.some(u=>u.key==='rhukk')&&!st.companionSwap&&!D[m].some(s=>s.companionSwap),m+' 16-10 keeps its healer reward hero ('+WAS[m]+', v1532 - was Oakmir) (the healer at Irix\'s side makes it harder than a tank would) - no swap anywhere in '+m); }
 for(const [m,S] of Object.entries({normal:D.normal})){
   const st=S.find(s=>s.id==='16-10'), fin=st.waves[st.waves.length-1];
   ok(!fin.some(u=>u.key===WAS[m]),m+' 16-10: '+WAS[m]+' no longer fights beside Irix');
@@ -64,7 +64,7 @@ ok(/const _hk=st\.rewardHero\|\|eliteHeroForSrv\(a\.node\)/.test(srv)&&/function
 { const src=srv.match(/function rewardHeroFoughtSrv\(e,final,key\)\{[\s\S]*?\n  return [^\n]*\}/); ok(!!src,'server.js has rewardHeroFoughtSrv');
   const f=vm.runInNewContext('('+src[0]+')');
   for(const [m,S] of Object.entries(D)){ const st=S.find(s=>s.id==='16-10');
-    if(m!=='normal'){ ok(f(st,st.waves[st.waves.length-1],st.rewardHero)===true,m+' 16-10 passes the boot check with Oakmir as before'); continue; }
+    if(m!=='normal'){ ok(f(st,st.waves[st.waves.length-1],st.rewardHero)===true,m+' 16-10 passes the boot check with its healer reward hero ('+st.rewardHero+')'); continue; }
     ok(f(st,st.waves[st.waves.length-1],st.rewardHero)===true,m+' 16-10 passes the server\'s "fights its reward hero" boot check through its swap');
     const bare=JSON.parse(JSON.stringify(st)); delete bare.companionSwap;
     ok(f(bare,bare.waves[bare.waves.length-1],bare.rewardHero)===false,'CONTROL '+m+': without the companionSwap record the boot check fails');
