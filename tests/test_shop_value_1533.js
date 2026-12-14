@@ -1,7 +1,7 @@
 'use strict';
 /* v1533 (Phil 14 Dec 12:3x "we don't want these purchases to be too cheap"): walks every item of the Market, the Shady Market, the Arena
    Shop and the Spire Shop (both tabs) at commander levels 10 / 30 / 50 / 70 / 100 and fails if one buy costs under 0.03 days of free play.
-   Pure data test: server/shop-pools.json + server/daily-shops.js, no server. (Re-rolls are a cost, not an item, so they are not walked.) */
+   Pure data test: server/shop-pools.json + server/daily-shops.js, no server. Re-rolls are walked too. */
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const D = require(path.join(ROOT, 'server', 'daily-shops.js'));
@@ -37,6 +37,8 @@ for (const L of [10, 30, 50, 70, 100]) {
       if (it.priceByTier) for (const q of Object.keys(it.priceByTier)) check(L, shop, it.id + ' tier ' + q, cur, it.priceByTier[q]);
       else check(L, shop, it.id, cur, D.amt(it.price, cx)); }
     if (shop !== 'shady') check(L, shop, 'fixed hero ' + D.FIXED_QTY + ' fragments', cur, D.FIXED_PRICE); }
+  for (let n = 0; n < D.REROLL_MAX; n++) { check(L, 'market', 're-roll ' + (n + 1), 'gold', D.rerollCost('market', n, cx.gsa, L));
+    for (const shop of ['arena', 'spire']) if (L >= D.OPEN_LEVEL[shop]) check(L, shop, 're-roll ' + (n + 1), shop, D.rerollCost(shop, n, 0, L)); }
   if (L >= D.OPEN_LEVEL.spire) for (const u of D.SPIRE_UPS) u.cost.forEach((c, i) => check(L, 'spire', 'upgrade ' + u.id + ' ' + (i + 1), 'spire', c)); }
 ok(walked > 150, 'walked ' + walked + ' shop buys at L10 / 30 / 50 / 70 / 100: none under ' + MIN_DAYS + ' days of free play (cheapest ' + low.d.toFixed(3) + ' days: ' + low.at + ')');
 console.log('test_shop_value_1533.js: ' + pass + ' checks passed');

@@ -110,8 +110,12 @@ function glyphTopTier(L, minLevels) { let q = 0; for (let i = 0; i < minLevels.l
 function xpTier(L) { return L >= 60 ? 'major' : L >= 30 ? 'greater' : 'minor'; }
 function round10(x) { return Math.max(10, Math.round(x / 10) * 10); }
 function nice(x) { return x >= 1000 ? Math.round(x / 100) * 100 : round10(x); }   // 1,767 -> 1,800; 8,500 -> 8,500; 640 -> 640
-function rerollCost(shop, used, gsa) {
-  if (shop === 'market') return nice(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * gsa);   // 0.5x .. 2.5x one gold buy (Phil 14 Dec 12:3x; was 1x .. 5x)
+/* the Market's gold slot price at a level (the bracket's spec: half a gold buy, flattened from L80, floored) and that floor alone */
+function marketSlotGold(L, gsa) { const p = bracketOf(L).market.g1.price; return amt(p, { L, gsa, res: 0, stamMax: 0 }); }
+function marketGoldFloor(L) { const p = bracketOf(L).market.g1.price; return p && p.minPts ? amt({ minPts: p.minPts, nice: true }, { L, gsa: 0, res: 0, stamMax: 0 }) : 0; }
+function rerollCost(shop, used, gsa, L) {
+  if (shop === 'market') { if (L == null) return nice(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * gsa);   // (no level: the old gold-buy base)
+    return nice(Math.max(MARKET_REROLL_MUL[Math.min(used, MARKET_REROLL_MUL.length - 1)] * marketSlotGold(L, gsa), marketGoldFloor(L))); }   // 0.5x .. 2.5x the Market's gold SLOT, never under the 0.03-day floor (coordinator 14 Dec)
   if (shop === 'arena' || shop === 'spire') return 50 * (used + 1);   // 50 .. 250 coins
   return null; }                                            // the Shady Market has no re-roll
 function payOf(shop) { return shop === 'market' ? null : shop === 'shady' ? 'gems' : 'coins'; }
@@ -216,5 +220,5 @@ module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, MARKET_REROLL_MUL, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
-  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
+  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, marketSlotGold, marketGoldFloor, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
 };

@@ -9011,7 +9011,7 @@ function shopsView(me,led,name){ const L=ledPlayerLevel(led), base={shop:name, d
   if(name==='spire'){ const S=spireState(led); base.spireToday={n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP}; base.ups=DSHOP.spireUpsView(led.spireUps); }
   const st=shopsGet(me,led,name); if(!st) return Object.assign(base,{locked:DSHOP.OPEN_LEVEL[name]||1,slots:[]});
   const slots=st.slots.map(it=>{ const v=Object.assign({},it,{price:shopsPrice(me,led,name,it), base:it.price, left:DSHOP.slotLeft(name,st,it), limit:DSHOP.slotLimit(name,it), sig:DSHOP.sig(it)}); delete v.list; return v; });
-  const rr=st.rr|0, cost=DSHOP.rerollCost(name,rr,goldShopAmount(L)), can=shopsRerollable(name,st).length;
+  const rr=st.rr|0, cost=DSHOP.rerollCost(name,rr,goldShopAmount(L),L), can=shopsRerollable(name,st).length;
   return Object.assign(base,{slots, rr, rerollMax:name==='shady'?0:DSHOP.REROLL_MAX, rerollCost:(name!=='shady'&&rr<DSHOP.REROLL_MAX)?cost:null, rerollPay:name==='market'?'gold':name==='shady'?null:'coins', canReroll:can>0, locks:DSHOP.lockedSlots(name,L)}); }   /* locks: the slots a higher level opens ({s, L}) - shown, never sold */
 /* the grant: refuse BEFORE anything moves when the goods cannot all land (caps), then credit */
 function shopsGrantCheck(me,led,it){
@@ -9067,7 +9067,7 @@ function shopsReroll(me,name,expectRr){ const led=ensureLedger(me);
   if(expectRr!=null&&(expectRr|0)!==(st.rr|0)) return {ok:false,error:SHOP_CHANGED,shop:shopsView(me,led,name)};
   if((st.rr|0)>=DSHOP.REROLL_MAX) return {ok:false,error:'No re-rolls left today.',shop:shopsView(me,led,name)};
   const ids=shopsRerollable(name,st); if(!ids.length) return {ok:false,error:'Nothing left to re-roll today.',shop:shopsView(me,led,name)};
-  const L=ledPlayerLevel(led), cost=DSHOP.rerollCost(name,st.rr|0,goldShopAmount(L)); let paid;
+  const L=ledPlayerLevel(led), cost=DSHOP.rerollCost(name,st.rr|0,goldShopAmount(L),L); let paid;
   if(name==='market'){ if(led.gold<cost) return {ok:false,error:'Not enough gold.'}; led.gold-=cost; paid={gold:-cost}; }
   else if(name==='arena'){ if((me.coins|0)<cost) return {ok:false,error:'Not enough arena coins.'}; me.coins=(me.coins|0)-cost; paid={arenaCoins:-cost}; }
   else { if((led.spireCoins|0)<cost) return {ok:false,error:'Not enough Spire Coins.'}; led.spireCoins=(led.spireCoins|0)-cost; paid={spireCoins:-cost}; }

@@ -4,7 +4,7 @@
 //  2. Market one-time buys: SOLD (left 0) after one buy, a second buy is refused, nothing taken; the buy is idempotent (same requestId)
 //  3. level scaling at L1 / L30 / L70 / L100: the v3 Market's same 6 slots (gold = half a gold buy, glyphs 500 / 900, hero fragments 20 / 30 / 50 diamonds), Arena / Spire rotating 2/3/4
 //  4. Grosk / Zahri (Arena) and Meridian / Oakmir (Spire): 5 fragments for 500 coins, 10 a day each, then refused; the old Arena route shares the count
-//  5. re-rolls: rotating unsold slots only, fixed heroes and SOLD slots stay; Market 0.5x..2.5x one gold buy, Arena/Spire 50..250 coins; a 6th is refused
+//  5. re-rolls: rotating unsold slots only, fixed heroes and SOLD slots stay; Market 0.5x..2.5x the gold slot, Arena/Spire 50..250 coins; a 6th is refused
 //  6. Spire Coins: Story clear 20 + 5 x stage (first clear x5), Survive 10 a minute, 1,000 a day; a too-early clear, too many minutes, a reused or
 //     unknown token pay nothing
 //  7. migration: an old ledger (hourly led.market, arenaShopDay, today's Shady buys) opens without a crash and nothing can be bought twice today
@@ -124,7 +124,8 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
     await call('A','/api/shops/buy',{shop:'market',slot:bought.s,sig:bought.sig,requestId:rid('rr')});
     const gsa=(await ledger('A')).shop.goldAmount; let prev=await shop('A','market');
     for(let i=0;i<5;i++){ const g0=(await ledger('A')).gold, cost=prev.rerollCost;
-      ok(cost===DS.nice([0.5,1,1.5,2,2.5][i]*gsa)&&prev.rerollPay==='gold','Market re-roll '+(i+1)+' costs '+[0.5,1,1.5,2,2.5][i]+'x a gold buy ('+cost+')');
+      const want=DS.rerollCost('market',i,gsa,30), slot=DS.marketSlotGold(30,gsa);
+      ok(cost===want&&want===DS.nice(Math.max((i+1)*0.5*slot,DS.marketGoldFloor(30)))&&prev.rerollPay==='gold','Market re-roll '+(i+1)+' costs '+(i+1)*0.5+'x the '+slot+'-gold slot ('+cost+')');
       const r=await call('A','/api/shops/reroll',{shop:'market',rr:i,requestId:rid('rr')});
       ok(r.data.ok===true&&g0-(await ledger('A')).gold===cost,'re-roll '+(i+1)+' takes '+cost+' gold',r.data);
       const nv=r.data.shop, keep=nv.slots.find(s=>s.s===bought.s);

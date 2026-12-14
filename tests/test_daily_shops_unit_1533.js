@@ -10,7 +10,8 @@ ok(D.slotIds('shady',50).join()==='r1,r2,r3','Shady: 3 rotating offers (War Ches
 // fixed heroes
 ok(D.FIXED_HEROES.arena.join()==='grosk,zahri'&&D.FIXED_HEROES.spire.join()==='meridian,oakmir'&&D.FIXED_QTY===5&&D.FIXED_PRICE===500&&D.FIXED_DAY===10,'Grosk/Zahri (Arena), Meridian/Oakmir (Spire): 5 for 500, 10 a day');
 // re-roll costs (v2 #1)
-ok([0,1,2,3,4].map(i=>D.rerollCost('market',i,10000)).join()==='5000,10000,15000,20000,25000','Market re-roll 0.5x..2.5x one gold buy (Phil 14 Dec 12:3x; was 1x..5x)');
+{ const sl=D.marketSlotGold(70,16988), f=D.marketGoldFloor(10); ok([0,1,2,3,4].map(i=>D.rerollCost('market',i,16988,70)).join()===[1,2,3,4,5].map(n=>D.nice(Math.max(n*0.5*sl,D.marketGoldFloor(70)))).join()&&D.rerollCost('market',0,55100,100)===D.nice(Math.max(8000,D.marketGoldFloor(100)))&&D.rerollCost('market',0,1615,10)===f&&f>=1050,
+  'Market re-roll n = n x 0.5 x the gold slot ('+[0,1,2,3,4].map(i=>D.rerollCost('market',i,16988,70)).join('/')+' at L70; '+D.rerollCost('market',0,55100,100)+' first at L100 (slot 16,000); never under the 0.03-day floor - '+f+' at L10)'); }
 ok([0,1,2,3,4].map(i=>D.rerollCost('arena',i,0)).join()==='50,100,150,200,250'&&D.rerollCost('spire',2,0)===150&&D.rerollCost('shady',0,0)===null&&D.REROLL_MAX===5,'Arena / Spire re-roll 50..250 coins, Shady none, max 5');
 // Spire pay
 ok(D.spireStagePay(1)===25&&D.spireStagePay(10)===70&&D.SPIRE_FIRST_MUL===5&&D.SPIRE_DAY_CAP===1000&&D.SPIRE_SURVIVE_PER_MIN===10,'Spire: 20 + 5 x stage, first clear x5, Survive 10 a minute, 1,000 a day');
