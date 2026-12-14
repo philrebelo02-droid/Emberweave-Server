@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "撤退 — 部隊が帰還しました",
+  "mine.retreat_hauled": "{mine}：部隊は撤退し、{amt} {res}を持ち帰りました。",
+  "mine.retreat_empty": "{mine}：部隊は何も採掘しないまま撤退しました。持ち帰ったものはありません。",
+  "mine.retreat_held": "{mine}：部隊は撤退しましたが、守護者に追い払われました。採掘はできませんでした。",
+  "mine.gone": "鉱山が枯渇 — 部隊が帰還しました",
+  "mine.gone_body": "{mine}は残りわずかとなり、部隊が着く前に別の場所へ移りました。採掘はできませんでした。",
+  "mine.hp_lost": "失った英雄のHP：{list}。",
+  "march.retreat_war_body": "部隊は{name}との戦闘の前に引き返しました。戦闘は行われませんでした。"
+}

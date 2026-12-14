@@ -86,4 +86,14 @@ function nodeById(id,now){
   if(!Number.isInteger(index)||index<0||index>=COUNT||id!==prefix+index) return null;
   return field(ep)[index]||null;
 }
-module.exports={EPOCH_MS,COUNT,REGION_QUOTA,WILD_QUOTA,GRID_COLS,GRID_ROWS,GRID_CELL,FOOT,COAST_BAND,NEAR_REGION,RESOURCES,MAX_LEVEL,epochAt,mineRand,field,nodeById};
+/* v1536 (Phil 14 Dec: "If the mine has 15% or less ore left it disappears and another mine spawns another spot in the world of that level"):
+   a spot for a mine that moves - the same zone and the same level band field() uses (region: level 6 on the coast band, 1-5 inland; wild: 7
+   near a home region, 8-10 further out), its four cells free of occupied (keys "cx,cy"), never its own old intersection. */
+function cellKeys(gx,gy){ return GEO.mineCellsAt(gx,gy).map(p=>p[0]+','+p[1]); }
+function respawnSpot(node,occupied,rnd){ rnd=rnd||Math.random; const L=node.level|0;
+  const fits=c=>c.zone===node.region&&!(c.gx===node.gx&&c.gy===node.gy)&&(c.region?((L===6)===(c.coast<=COAST_BAND)):((L===7)===(c.near<=NEAR_REGION)));
+  const cells=eligibleCells().filter(fits); if(!cells.length) return null;
+  for(let i=0;i<400;i++){ const c=cells[Math.floor(rnd()*cells.length)]; if(cellKeys(c.gx,c.gy).some(k=>occupied&&occupied.has(k))) continue; return {gx:c.gx,gy:c.gy,x:GEO.mineX(c.gx),y:GEO.mineY(c.gy)}; }
+  for(const c of cells) if(!cellKeys(c.gx,c.gy).some(k=>occupied&&occupied.has(k))) return {gx:c.gx,gy:c.gy,x:GEO.mineX(c.gx),y:GEO.mineY(c.gy)};
+  return null; }
+module.exports={EPOCH_MS,COUNT,REGION_QUOTA,WILD_QUOTA,GRID_COLS,GRID_ROWS,GRID_CELL,FOOT,COAST_BAND,NEAR_REGION,RESOURCES,MAX_LEVEL,epochAt,mineRand,field,nodeById,cellKeys,respawnSpot};

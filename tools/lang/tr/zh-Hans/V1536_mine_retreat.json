@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "已撤退 — 部队已返回",
+  "mine.retreat_hauled": "{mine}：你的小队撤退并带回了 {amt} {res}。",
+  "mine.retreat_empty": "{mine}：你的小队在开采前就撤退了，没有带回任何东西。",
+  "mine.retreat_held": "{mine}：你的小队撤退了，但被守卫击退。没有开采到任何东西。",
+  "mine.gone": "矿脉枯竭 — 部队已返回",
+  "mine.gone_body": "{mine} 储量过低，在你的小队到达前已迁往新的地点。没有开采到任何东西。",
+  "mine.hp_lost": "英雄损失的生命值：{list}。",
+  "march.retreat_war_body": "你的小队在与 {name} 交战前撤回。没有发生战斗。"
+}

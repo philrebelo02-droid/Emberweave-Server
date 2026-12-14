@@ -6917,7 +6917,7 @@ function worldLocation(u){
   if(WORLD_LOCATION.valid(u.worldLocation)
     &&!WORLD_LOCATION.footBlocked(WORLD_TERRAIN_BLOCKED,u.worldLocation.x,u.worldLocation.y)) return u.worldLocation;   /* v1227: every cell of the castle square */
   const taken=Object.values(DB.users).filter(v=>v.id!==u.id).map(v=>v.worldLocation);
-  const mines=WORLD_MINES.field(WORLD_MINES.epochAt(Date.now()));
+  const mines=mineFieldLive(WORLD_MINES.epochAt(Date.now()));   /* v1536: where the mines stand now (a low mine moves) */
   const old=u.worldLocation;
   /* v1226 realm map: a castle the new map puts in the sea (or on another region's land) moves to the nearest land of its OWN
      region, never to a random region; only a castle with no home region yet is placed by the balancer */
@@ -8507,7 +8507,54 @@ function worldTravelDay(now){ return nyDayKey(now); }   // v1065: nyDayKey is th
 const MINE_HAULS=3;
 function mineHaulBase(level){ return MINE_HAUL.haul(level); }   /* v1535 (Phil 14 Dec): the haul table in server/mine-haul.js (was (40+55L)(1+0.18(L-1)): 95 ... 1,546) */
 function mineStockState(epoch){ let s=DB.mineStock; if(!s||s.epoch!==epoch){ s=DB.mineStock={epoch,used:{}}; } if(!s.used||typeof s.used!=='object') s.used={}; return s; }
-function mineLeft(node,epoch){ const s=mineStockState(epoch); return Math.max(0,mineHaulBase(node.level)*MINE_HAULS-(s.used[node.id]|0)); }
+/* v1536 MINING PER SECOND (Phil 14 Dec: "No it doesn't need to be full.." / "It's mining done per second" / "This cannot be correct" - the mine
+   still read 1,200 of 1,200 while his miners worked it): a field mine march RESERVES its take when it leaves (DB.mineStock.mining[marchId] =
+   {n: node id, at: when they reach the mine, g: the full gather time, haul: one haul, take: what it may take - never more than is free}) and
+   mines haul/g per millisecond from `at` until it holds `take`. "Left" = stock - used - what every march has mined so far (live), so it drops
+   second by second. The trip home (or a retreat) turns what was mined into `used` and drops the reservation - never counted twice; a retreat
+   before they reach the mine takes nothing. A new send is refused when nothing is free (stock - used - every reservation). */
+function mineTotal(node){ return mineHaulBase(node.level)*MINE_HAULS; }
+function mineMiningOf(s){ if(!s.mining||typeof s.mining!=='object') s.mining={}; return s.mining; }
+function mineMinedAt(r,now){ if(!r) return 0; const t=now-(+r.at||0); if(t<=0) return 0; return Math.max(0,Math.min(r.take|0,Math.floor((r.haul||r.take||0)*t/Math.max(1,+r.g||1)))); }
+function mineNodeDrain(s,id,now){ let d=0; for(const r of Object.values(mineMiningOf(s))) if(r&&r.n===id) d+=mineMinedAt(r,now); return d; }
+function mineNodeReserved(s,id){ let d=0; for(const r of Object.values(mineMiningOf(s))) if(r&&r.n===id) d+=(r.take|0); return d; }
+function mineLeft(node,epoch,now=Date.now()){ const s=mineStockState(epoch); return Math.max(0,mineTotal(node)-(s.used[node.id]|0)-mineNodeDrain(s,node.id,now)); }
+function mineFree(node,epoch){ const s=mineStockState(epoch); return Math.max(0,mineTotal(node)-(s.used[node.id]|0)-mineNodeReserved(s,node.id)); }
+function mineSharedDel(obj,key){ if(!obj||!Object.prototype.hasOwnProperty.call(obj,key)) return; const old=obj[key]; if(_mineUndo) _mineUndo.push(()=>{ obj[key]=old; }); delete obj[key]; }
+/* where / when a field mine march reaches its mine and how long it mines (marches from before v1536 carry only the route) */
+function mineReachAt(m){ if(Number.isFinite(+m.reachAt)&&+m.reachAt>0) return +m.reachAt; const r=m.route; return (r&&Number.isFinite(r.travelMs))?(+m.depart)+r.travelMs:null; }
+function mineGatherOf(m){ if(Number.isFinite(+m.gatherFullMs)&&+m.gatherFullMs>0) return +m.gatherFullMs; const r=m.route; return (r&&Number.isFinite(r.gatherMs)&&r.gatherMs>0)?r.gatherMs:Math.max(1,(+m.arriveAt)-(mineReachAt(m)||+m.depart)); }
+/* v1536 (Phil 14 Dec: "If the mine has 15% or less ore left it disappears and another mine spawns another spot in the world of that level" /
+   "If you retreat" / "You can mine until its zero"): when the LAST squad mining a field mine leaves (retreat or trip done) and 15 % or less of
+   its stock is left, it moves: DB.mineStock.moved[index] = {gen, gx, gy, x, y, ats} - the same field slot (same level, same ore) on a free
+   spot of the same zone and level band, a new id (mn<epoch>_<i>r<gen>) so it starts full. Squads still on the way to the old one turn back
+   (worldMineMarches, from ats). The epoch's new field clears it all with the stock. Guild Quarry mines keep their own stock (not moved). */
+const MINE_MOVE_AT=0.15; let _mineMoveSeq=0;
+function mineMarchMined(m,now,cap=Infinity){ const reach=mineReachAt(m); if(reach==null||now<=reach) return 0;
+  const haul=(m.haul|0)||mineHaulBase(m.node&&m.node.level), take=Number.isFinite(m.take)?(m.take|0):haul, g=mineGatherOf(m);
+  return Math.max(0,Math.min(take,cap,Math.floor(haul*(now-reach)/Math.max(1,g)))); }
+function mineMarchRelease(m){ const s=DB.mineStock; if(!s||!s.mining||!Object.prototype.hasOwnProperty.call(s.mining,m.id)) return; mineSharedDel(s.mining,m.id); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+function mineMovedOf(s){ if(!s.moved||typeof s.moved!=='object') s.moved={}; return s.moved; }
+function mineIdParts(id){ const m=/^mn(\d+)_(\d+)(?:r(\d+))?$/.exec(String(id||'')); return m?{ep:+m[1],idx:+m[2],gen:m[3]?+m[3]:0,base:'mn'+m[1]+'_'+m[2]}:null; }
+function mineFieldLive(epoch){ const s=mineStockState(epoch), mv=s.moved||{};
+  return WORLD_MINES.field(epoch).map((n,i)=>{ const m=mv[i]; return m?{...n,id:n.id+'r'+m.gen,gx:m.gx,gy:m.gy,x:m.x,y:m.y}:n; }); }
+function mineNodeLive(id,now){ const q=mineIdParts(id); if(!q) return null; const base=WORLD_MINES.nodeById(q.base,now); if(!base) return null;
+  const s=mineStockState(WORLD_MINES.epochAt(now)), m=(s.moved||{})[q.idx]; if((m?m.gen:0)!==q.gen) return null;
+  return m?{...base,id:base.id+'r'+m.gen,gx:m.gx,gy:m.gy,x:m.x,y:m.y}:base; }
+function mineGoneAt(node){ const q=node&&node.res!=='all'?mineIdParts(node.id):null; if(!q) return null; const s=DB.mineStock; if(!s||s.epoch!==q.ep) return null;
+  const m=(s.moved||{})[q.idx]; if(!m||m.gen<=q.gen) return null; return +((m.ats||{})[q.gen])||null; }
+function mineMoveIfLow(node,now){ const q=node&&node.res!=='all'?mineIdParts(node.id):null; if(!q) return false; const s=DB.mineStock; if(!s||s.epoch!==q.ep) return false;
+  if(!mineNodeLive(node.id,now)) return false;
+  const mining=mineMiningOf(s), doneAt=r=>(+r.at||0)+Math.ceil((+r.g||0)*(r.take|0)/Math.max(1,r.haul|0||1));
+  if(Object.values(mining).some(r=>r&&r.n===node.id&&(+r.at||0)<=now&&now<doneAt(r))) return false;   // a squad still mines it: it stays until the last one leaves
+  const total=mineTotal(node); if(total-(s.used[node.id]|0)-mineNodeDrain(s,node.id,now)>total*MINE_MOVE_AT) return false;
+  let occ; try{ occ=worldBlockedKeys({id:null},now); }catch(e){ occ=new Set(); }
+  const spot=WORLD_MINES.respawnSpot(node,occ); if(!spot) return false;
+  const mv=mineMovedOf(s), prev=mv[q.idx], gen=(prev?prev.gen:0)+1, ats=Object.assign({},prev&&prev.ats); ats[gen-1]=now;
+  mineShared(mv,String(q.idx),{gen,gx:spot.gx,gy:spot.gy,x:spot.x,y:spot.y,ats}); _mineMoveSeq++;
+  for(const [k,r] of Object.entries(mining)) if(r&&r.n===node.id&&(+r.at||0)>now) mineSharedDel(mining,k);   // squads on the way: their reservations go (they turn back); a squad done mining keeps its take
+  try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){}
+  return true; }
 function worldView(u,now){
   const loc=worldLocation(u); if(!loc) return {ok:true,locked:true,needLevel:WITCH.UNLOCK_LEVEL};
   const t=worldTravelState(u),day=worldTravelDay(now);
@@ -8519,7 +8566,7 @@ function worldBlockedKeys(u,now){
   const blocked=new Set();   /* v1227: castles + mines only - sea and city cells are refused by WORLD_LOCATION from the realm (600k terrain keys are not copied per call) */
   for(const key of Object.values(DB.users).filter(v=>v.id!==u.id&&WORLD_LOCATION.valid(v.worldLocation))
     .flatMap(v=>WORLD_LOCATION.footKeys(v.worldLocation.x,v.worldLocation.y))) blocked.add(key);   /* v1227: a castle covers FOOT x FOOT cells */
-  for(const n of WORLD_MINES.field(WORLD_MINES.epochAt(now))) for(const key of WORLD_LOCATION.GEO.mineKeys(n.x,n.y)) blocked.add(key);   /* v1227: a mine on an intersection holds its 4 cells */
+  for(const n of mineFieldLive(WORLD_MINES.epochAt(now))) for(const key of WORLD_LOCATION.GEO.mineKeys(n.x,n.y)) blocked.add(key);   /* v1227: a mine on an intersection holds its 4 cells (v1536: where it stands now) */
   for(const key of GUILD_BLD.blockedKeys(DB.guilds)) blocked.add(key);   /* v1510: guild buildings hold their square */
   for(const key of GUILD_BLD.guildMineKeys(DB.guilds,now)) blocked.add(key);   /* v1510: Guild Quarry mines hold their 4 cells */
   return blocked;
@@ -8705,6 +8752,13 @@ function worldMineMarches(u,now=Date.now()){
      march is kept 2 days - past the 24 h receipt, so a late retry still meets it and cannot be paid twice - then dropped. Was
      only trimmed above 100 marches, so nearly every player kept every march forever. Unfinished marches are always kept. */
   u.worldMineMarches=marchListTrim(u.worldMineMarches,now,true);   /* v1515: an uncollected report is kept past the 2 days (rolling 100) - REPORTS block */
+  /* v1536: a squad still on its way when its mine moved turns back from where it was then - nothing mined (worked out from the move time,
+     so it reads the same after a restart) */
+  for(const m of u.worldMineMarches){ if(!m||m.resolved||!m.node) continue; const gone=mineGoneAt(m.node), reach=mineReachAt(m);
+    if(gone==null||reach==null||gone>=reach) continue;
+    const back=Math.max(1000,Math.min(reach-(+m.depart),gone-(+m.depart)));
+    m.homeAt=Math.min(+m.homeAt||Infinity,gone+back); m.arriveAt=Math.min(+m.arriveAt,gone); m.resolved=true; m.resolvedAt=gone; m.recalled=true; m.mineGone=true; delete m.snaps; delete m.academy;
+    m.receipt={ok:true,recalled:true,mineGone:true,won:false,granted:0,marchId:m.id}; }
   return u.worldMineMarches;
 }
 function worldHeroReturnAt(u,key,now=Date.now()){
@@ -8816,7 +8870,7 @@ function worldBotRoster(u,regionKey){
 }
 // v1229: bots keep off this epoch's mine cells (the 4 around each mine's intersection)
 let _botMineEpoch=-1,_botMineKeyList=[];
-function worldBotMineKeys(){ const e=WORLD_MINES.epochAt(Date.now()); if(e!==_botMineEpoch){ _botMineEpoch=e; _botMineKeyList=WORLD_MINES.field(e).flatMap(n=>WORLD_LOCATION.GEO.mineKeys(n.x,n.y)); } return _botMineKeyList; }
+function worldBotMineKeys(){ const e=WORLD_MINES.epochAt(Date.now())+':'+_mineMoveSeq; if(e!==_botMineEpoch){ _botMineEpoch=e; _botMineKeyList=mineFieldLive(WORLD_MINES.epochAt(Date.now())).flatMap(n=>WORLD_LOCATION.GEO.mineKeys(n.x,n.y)); } return _botMineKeyList; }
 function worldBotTarget(u,id){
   const match=/^bot_([a-z]+)_(\d{1,3})$/.exec(String(id||''));
   if(!match) return null;
@@ -12770,21 +12824,11 @@ async function api(req,res,url){
   }
 
   /* v1249 (Phil: "When I retreated it depleted the mine"): a retreat tells the server - the march is settled with nothing mined, the mine's
-     stock is untouched, and the player can march to it again at once */
-  if(p==='/api/world/mine/recall' && req.method==='POST'){
-    if(!me) return send(res,401,{error:'auth'});
-    const b=await body(req), rid=String(b.requestId||'').slice(0,48);
-    if(!rid) return send(res,400,{error:'requestId required'});
-    const out=worldMineDurable(me,me.id+':worldmine:recall:'+rid,(me)=>{ const now=Date.now(); worldMineMarches(me,now);
-      const march=(me.worldMineMarches||[]).find(m=>m.id===String(b.marchId||''));
-      if(!march) return {ok:false,error:'Unknown mine march.'};
-      if(march.resolved) return march.receipt?marchReceiptOut(me,march.receipt,now):{ok:true,recalled:true};
-      { const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)), back=Math.max(1000,Math.min(travel,now-(+march.depart))); march.homeAt=now+back; }   // home after the trip back from where they are
-      march.resolved=true; march.resolvedAt=now; march.recalled=true; delete march.snaps;
-      march.receipt={ok:true,recalled:true,won:false,granted:0,marchId:march.id}; return march.receipt; });
-    return send(res,out.storageFailed?503:(out.ok?200:400),out);
-  }
-  if((p==='/api/world/mine/start'||p==='/api/world/mine/resolve') && req.method==='POST'){
+     stock is untouched, and the player can march to it again at once.
+     v1536 (Phil 14 Dec: "It's mining done per second"): a retreat once the squad is AT the mine fights the guardians then (as the trip's end
+     would) and, if they win, brings home what was mined up to that second (floor) - the mine keeps the rest. A retreat on the way out still
+     takes nothing. The route moved into the start/resolve handler below (same fight code). */
+  if((p==='/api/world/mine/start'||p==='/api/world/mine/resolve'||p==='/api/world/mine/recall') && req.method==='POST'){
     if(!me) return send(res,401,{error:'auth'});
     const b=await body(req), rid=String(b.requestId||'').slice(0,48);
     if(!rid) return send(res,400,{error:'requestId required'});
@@ -12796,13 +12840,13 @@ async function api(req,res,url){
         const castle=worldLocation(me);
         if(!castle) return {ok:false,error:'The World Map opens at level '+WITCH.UNLOCK_LEVEL+'.'};
         const gmine=GUILD_BLD.guildMineById(DB.guilds,String(b.mineId||''),now);   /* v1510: a Guild Quarry mine */
-        const node=gmine||WORLD_MINES.nodeById(String(b.mineId||''),now);
+        const node=gmine||mineNodeLive(String(b.mineId||''),now);   /* v1536: a moved mine has a new id */
         if(!node) return {ok:false,error:'That mine is not in the current field.'};
         if(gmine&&me.guildId!==gmine.guild) return {ok:false,error:'Only members of that guild can mine there.'};
         if(gmine&&gmine.openAt>now) return {ok:false,error:'That guild mine is not open yet.'};
         const epoch=WORLD_MINES.epochAt(now);
         if(!me.mineClaims||me.mineClaims.epoch!==epoch) me.mineClaims={epoch,ids:[]};
-        if(gmine?GUILD_BLD.guildMineLeft(DB.guilds[gmine.guild],gmine,now)<=0:mineLeft(node,epoch)<=0) return {ok:false,error:'That mine is empty - a new field comes in the next cycle.'};   /* v1249: stock, not one claim a cycle */
+        if(gmine?GUILD_BLD.guildMineLeft(DB.guilds[gmine.guild],gmine,now)<=0:mineFree(node,epoch)<=0) return {ok:false,error:'That mine is empty - a new field comes in the next cycle.'};   /* v1536: what other squads already hold is not free */   /* v1249: stock, not one claim a cycle */
         if((me.worldMineMarches||[]).some(m=>m&&!m.resolved&&m.node&&m.node.id===node.id)) return {ok:false,error:'Your miners are already working that mine.'};
         const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
         if(!ids.length||ids.some(k=>!SIM.HERO_BASE[k]||!ownsHeroK(led,k)))
@@ -12837,17 +12881,34 @@ async function api(req,res,url){
         const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now,sh));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
         const travel=fixtureMs||timing.travelMs, gather=fixtureMs||kingGatherMs(me,Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100)),now);   /* v1547: World Tree Harvester (farm speed = gathering) */   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
         const back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
-        const march={id:uid(),...(sh.shF<1?{shF:sh.shF}:{}),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
-          homeAt:now+travel+gather+back,resolved:false,power,recPower,   /* v1535: the odds the guardians are met with */
-          route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing,back)};
+        /* v1536: a field mine squad reserves what it may take (one haul, or what is free) and mines it at one haul per full gather time -
+           with less than a haul free it is done sooner and heads home ("You can mine until its zero") */
+        const haul=mineHaulBase(node.level), take=gmine?haul:Math.min(haul,mineFree(node,epoch)), gatherFull=gather, gatherHere=gmine?gather:Math.max(1000,Math.ceil(gather*take/Math.max(1,haul)));
+        const march={id:uid(),...(sh.shF<1?{shF:sh.shF}:{}),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gatherHere,
+          homeAt:now+travel+gatherHere+back,resolved:false,power,recPower,reachAt:now+travel,gatherFullMs:gatherFull,haul,take,   /* v1535: the odds the guardians are met with */
+          route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gatherHere,timing?.pacing,back)};
+        if(!gmine){ mineShared(mineMiningOf(mineStockState(epoch)),march.id,{n:node.id,at:now+travel,g:gatherFull,haul,take}); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
         return {ok:true,marchId:march.id,mineId:node.id,heroIds:ids,depart:now,
-          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather,power,recPower};
+          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather:gatherHere,gatherFull,haul,take,power,recPower};
       }
       const march=me.worldMineMarches.find(m=>m.id===String(b.marchId||''));
       if(!march) return {ok:false,error:'Unknown mine march.'};
-      if(march.resolved) return marchReceiptOut(me,march.receipt,now);
-      if(now<march.arriveAt) return {ok:false,error:'The miners have not reached the guardians.',arriveAt:march.arriveAt};
+      let partial=false;
+      if(p==='/api/world/mine/recall'){
+        if(march.resolved) return march.receipt?marchReceiptOut(me,march.receipt,now):{ok:true,recalled:true};
+        const reach=mineReachAt(march), field=!!(march.node&&march.node.res!=='all');
+        if(now<march.arriveAt&&(!field||reach==null||now<reach)){   // still on the way (or a Guild Quarry mine): nothing mined, as before
+          { const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)), back=Math.max(1000,Math.min(travel,now-(+march.depart))); march.homeAt=now+back; }   // home after the trip back from where they are
+          march.resolved=true; march.resolvedAt=now; march.recalled=true; delete march.snaps;
+          if(field){ mineMarchRelease(march); mineMoveIfLow(march.node,now); }
+          march.receipt={ok:true,recalled:true,won:false,granted:0,mined:0,marchId:march.id}; return march.receipt; }
+        partial=now<march.arriveAt;   // at the mine: fight now, bring home what was mined so far (a finished trip settles in full)
+      }
+      else{
+        if(march.resolved) return marchReceiptOut(me,march.receipt,now);
+        if(now<march.arriveAt) return {ok:false,error:'The miners have not reached the guardians.',arriveAt:march.arriveAt};
+      }
       const host=simHost();
       if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
       const baseGarrison=host.mineGarrison(march.node);
@@ -12895,13 +12956,17 @@ async function api(req,res,url){
           +kingHaulPct(me,now)/100;   /* v1547: World Tree Treasurer +15% / Golden Fields +10% of the haul */   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const _gm=march.node.res==='all'&&march.node.guild?DB.guilds[march.node.guild]:null, _gmLive=!!(_gm&&_gm.guildMines&&_gm.guildMines.nodes&&_gm.guildMines.nodes.some(n=>n.id===march.node.id));   /* v1510: a Guild Quarry mine keeps its own stock */
-        const take=march.node.res==='all'?(_gmLive?Math.min(mineHaulBase(mineLv),Math.max(0,march.node.total-((_gm.guildMines.used[march.node.id])|0))):mineHaulBase(mineLv))
+        const _res=(march.node.res!=='all'&&_st.epoch===_ep)?mineMiningOf(_st)[march.id]:null;   /* v1536: this squad's reservation */
+        const take=partial?mineMarchMined(march,now,(march.node.res!=='all'&&_st.epoch===_ep&&!_res)?mineLeft(march.node,_ep,now):Infinity)   /* v1536: a retreat brings what was mined so far */
+          :_res?(_res.take|0)
+          :march.node.res==='all'?(_gmLive?Math.min(mineHaulBase(mineLv),Math.max(0,march.node.total-((_gm.guildMines.used[march.node.id])|0))):mineHaulBase(mineLv))
           :(_st.epoch===_ep)?Math.min(mineHaulBase(mineLv),mineLeft(march.node,_ep)):mineHaulBase(mineLv);   /* v1249: a haul takes from the mine's stock (an old cycle's mine pays its haul) */
         if(_gmLive){ mineShared(_gm.guildMines.used,march.node.id,(_gm.guildMines.used[march.node.id]|0)+take); }   /* v1513: undone if the save fails */
         else if(march.node.res!=='all'&&_st.epoch===_ep){ mineShared(_st.used,march.node.id,(_st.used[march.node.id]|0)+take); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
-        granted=(take>=mineHaulBase(mineLv))?Math.round(mineHaulBase(mineLv)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once) */
-        if(granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul */
-        { const sh=shrineOf(me); if(granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
+        march.mined=take;
+        granted=partial?Math.floor(take*minerMul):(take>=mineHaulBase(mineLv))?Math.round(mineHaulBase(mineLv)*minerMul):Math.round(take*minerMul);   /* a full haul = exactly what the client shows (round once); v1536: a retreat floors what was mined */
+        if(!partial&&granted>0&&(srvSeed('shrinegold',me.id,march.id)%100)<WAR_SHRINE.pct(ensureLedger(me).shrine,'doubleHaulPct')){ granted*=2; march.goldenHaul=true; }   /* v1509: War Shrine Golden Haul (a whole trip only) */
+        { const sh=shrineOf(me); if(!partial&&granted>0&&WAR_SHRINE.pct(sh,'harvestMoon',now)>=1&&sh.moonDay!==dk){ sh.moonDay=dk; granted*=2; march.harvestMoon=true; } }   /* v1509: War Shrine Harvest Moon - one won mine march a game day returns double */
         for(const r of (march.node.res==='all'?GUILD_BLD.MINE_RES:[march.node.res])){   /* v1510: a guild mine pays all four materials */
           A.mineDay[r]=(A.mineDay[r]|0)+granted; A.res[r]=(A.res[r]|0)+granted; }
         const _gmCred=!!(_gm&&((((_gm.guildMines||{}).nodes||[]).find(n=>n.id===march.node.id)||march.node).cred));   /* Phil 8 Dec: only 1 in 3 guild mines carries credentials (rolled when it spawns) */
@@ -12911,7 +12976,9 @@ async function api(req,res,url){
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       if(battle.won){ const _js=JF.endSummary(digest,fightSnaps.map(s=>s&&s.key)); if(_js&&_js.won&&_js.n>0&&_js.down===0) achEarn(me,['clean_haul'],'mine'); }   /* v1556 Journal: every hero still standing at the end of the server's fight */
       march.resolved=true; march.resolvedAt=now;
-      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
+      if(partial){ const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)); march.homeAt=now+Math.max(1000,travel); march.arriveAt=now; march.recalled=true; }   /* v1536: the retreat leaves from the mine: one trip home */
+      if(march.node.res!=='all'){ mineMarchRelease(march); mineMoveIfLow(march.node,now); }   /* v1536: the reservation goes (what was mined is in used); the last squad out may move a low mine */
+      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,mined:battle.won?(march.mined|0):0,...(partial?{recalled:true,partial:true}:{}),credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
       const _rc=march.receipt; march.receipt=marchStoreReceipt(_rc);   /* v1520: stored without the Witches Hut copy */
@@ -15490,7 +15557,8 @@ async function api(req,res,url){
     if(!worldLocation(me)) return send(res,200,{ok:false,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
     const serverNow=Date.now(), epoch=WORLD_MINES.epochAt(serverNow);
     const _mg=me.guildId&&DB.guilds[me.guildId], _gq=GUILD_BLD.quarryLevel(_mg);   /* v1510: your guild's Quarry mines (only members see them) */
-    return send(res,200,{ok:true,epoch,nodes:WORLD_MINES.field(epoch).map(n=>({...n,left:mineLeft(n,epoch),total:mineHaulBase(n.level)*MINE_HAULS})),   /* v1249: stock */
+    const _mst=mineStockState(epoch), _drain={}; for(const r of Object.values(mineMiningOf(_mst))) if(r&&r.n) (_drain[r.n]=_drain[r.n]||[]).push([+r.at,+r.g,r.haul|0,r.take|0]);
+    return send(res,200,{ok:true,epoch,nodes:mineFieldLive(epoch).map(n=>({...n,left:mineLeft(n,epoch,serverNow),total:mineTotal(n),...(_drain[n.id]?{drain:_drain[n.id]}:{})})),   /* v1249: stock; v1536: live (drain = [reach, gather, haul, take] of each squad on it, so the map counts down each second) */
       guildMines:GUILD_BLD.guildMines(_mg,serverNow).map(n=>({...n,left:GUILD_BLD.guildMineLeft(_mg,n,serverNow)})),   /* v1510: kept apart - the client's field check takes only the epoch's own mn ids */
       quarry:_gq?{level:_gq,speedPct:_gq*GUILD_BLD.QUARRY_SPEED_PCT,readyAt:GUILD_BLD.openMinesReadyAt(_mg),cooldownH:GUILD_BLD.openMinesCooldownMs(_gq)/3600000,
         credentials:_mg.credentials|0,mines:GUILD_BLD.guildMineCount(_gq),until:(_mg.guildMines&&_mg.guildMines.until)||0,coming:GUILD_BLD.guildMines(_mg,serverNow,true).filter(n=>n.openAt>serverNow).length}:null,

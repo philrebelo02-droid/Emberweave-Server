@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Ritirata — le truppe sono tornate a casa",
+  "mine.retreat_hauled": "{mine}: la tua squadra si è ritirata e ha portato a casa {amt} {res}.",
+  "mine.retreat_empty": "{mine}: la tua squadra si è ritirata prima di estrarre qualcosa. Non ha portato a casa nulla.",
+  "mine.retreat_held": "{mine}: la tua squadra si è ritirata, ma i guardiani l'hanno respinta. Non è stato estratto nulla.",
+  "mine.gone": "La miniera si è esaurita — le truppe sono tornate a casa",
+  "mine.gone_body": "{mine} era quasi vuota e si è spostata altrove prima che arrivasse la tua squadra. Non è stato estratto nulla.",
+  "mine.hp_lost": "PS degli eroi persi: {list}.",
+  "march.retreat_war_body": "La tua squadra è tornata indietro da {name} prima della battaglia. Nessuno scontro è avvenuto."
+}

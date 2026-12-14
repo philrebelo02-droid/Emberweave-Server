@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Mundur — pasukan kembali ke rumah",
+  "mine.retreat_hauled": "{mine}: pasukanmu mundur dan membawa pulang {amt} {res}.",
+  "mine.retreat_empty": "{mine}: pasukanmu mundur sebelum menambang apa pun. Tidak ada yang dibawa pulang.",
+  "mine.retreat_held": "{mine}: pasukanmu mundur, tetapi para penjaga mengusir mereka. Tidak ada yang ditambang.",
+  "mine.gone": "Tambang habis — pasukan kembali ke rumah",
+  "mine.gone_body": "{mine} hampir habis dan pindah ke tempat baru sebelum pasukanmu tiba. Tidak ada yang ditambang.",
+  "mine.hp_lost": "HP pahlawan yang hilang: {list}.",
+  "march.retreat_war_body": "Pasukanmu berbalik dari {name} sebelum pertempuran. Tidak ada pertempuran."
+}

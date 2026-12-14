@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Recuou — as tropas voltaram para casa",
+  "mine.retreat_hauled": "{mine}: seu esquadrão recuou e trouxe para casa {amt} {res}.",
+  "mine.retreat_empty": "{mine}: seu esquadrão recuou antes de minerar algo. Nada foi trazido para casa.",
+  "mine.retreat_held": "{mine}: seu esquadrão recuou, mas os guardiões o expulsaram. Nada foi minerado.",
+  "mine.gone": "A mina se esgotou — as tropas voltaram para casa",
+  "mine.gone_body": "{mine} ficou quase vazia e mudou de lugar antes de seu esquadrão chegar. Nada foi minerado.",
+  "mine.hp_lost": "PV de heróis perdidos: {list}.",
+  "march.retreat_war_body": "Seu esquadrão recuou de {name} antes da batalha. Nenhuma batalha foi travada."
+}

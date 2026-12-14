@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Geri çekildi — birlikler eve döndü",
+  "mine.retreat_hauled": "{mine}: ekibin geri çekildi ve eve {amt} {res} getirdi.",
+  "mine.retreat_empty": "{mine}: ekibin hiçbir şey kazmadan geri çekildi. Eve bir şey getirilmedi.",
+  "mine.retreat_held": "{mine}: ekibin geri çekildi ama muhafızlar onları kovdu. Hiçbir şey kazılmadı.",
+  "mine.gone": "Maden tükendi — birlikler eve döndü",
+  "mine.gone_body": "{mine} neredeyse boşaldı ve ekibin varmadan yeni bir yere taşındı. Hiçbir şey kazılmadı.",
+  "mine.hp_lost": "Kaybedilen kahraman CP: {list}.",
+  "march.retreat_war_body": "Ekibin savaştan önce {name} hedefinden geri döndü. Savaş yapılmadı."
+}

@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Rückzug — Truppen sind heimgekehrt",
+  "mine.retreat_hauled": "{mine}: Dein Trupp hat sich zurückgezogen und {amt} {res} heimgebracht.",
+  "mine.retreat_empty": "{mine}: Dein Trupp hat sich zurückgezogen, bevor er etwas abgebaut hat. Nichts wurde heimgebracht.",
+  "mine.retreat_held": "{mine}: Dein Trupp hat sich zurückgezogen, aber die Wächter haben ihn vertrieben. Nichts wurde abgebaut.",
+  "mine.gone": "Die Mine ist erschöpft — Truppen sind heimgekehrt",
+  "mine.gone_body": "{mine} war fast leer und ist an einen neuen Ort gezogen, bevor dein Trupp ankam. Nichts wurde abgebaut.",
+  "mine.hp_lost": "Verlorene Helden-LP: {list}.",
+  "march.retreat_war_body": "Dein Trupp ist vor dem Kampf um {name} umgekehrt. Es gab keinen Kampf."
+}

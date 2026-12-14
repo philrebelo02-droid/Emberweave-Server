@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Teruggetrokken — troepen zijn thuis",
+  "mine.retreat_hauled": "{mine}: je squad trok zich terug en bracht {amt} {res} mee naar huis.",
+  "mine.retreat_empty": "{mine}: je squad trok zich terug voordat er iets gedolven was. Er is niets meegebracht.",
+  "mine.retreat_held": "{mine}: je squad trok zich terug, maar de bewakers verdreven hen. Er is niets gedolven.",
+  "mine.gone": "De mijn is uitgeput — troepen zijn thuis",
+  "mine.gone_body": "{mine} was bijna leeg en verhuisde naar een nieuwe plek voordat je squad er was. Er is niets gedolven.",
+  "mine.hp_lost": "Verloren held-HP: {list}.",
+  "march.retreat_war_body": "Je squad keerde om bij {name} voor de strijd. Er is niet gevochten."
+}

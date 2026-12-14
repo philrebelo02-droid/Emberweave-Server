@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "Retraite — les troupes sont rentrées",
+  "mine.retreat_hauled": "{mine} : ton escouade s'est retirée et a rapporté {amt} {res}.",
+  "mine.retreat_empty": "{mine} : ton escouade s'est retirée avant d'extraire quoi que ce soit. Rien n'a été rapporté.",
+  "mine.retreat_held": "{mine} : ton escouade s'est retirée, mais les gardiens l'ont repoussée. Rien n'a été extrait.",
+  "mine.gone": "La mine s'est épuisée — les troupes sont rentrées",
+  "mine.gone_body": "{mine} était presque vide et a changé de place avant l'arrivée de ton escouade. Rien n'a été extrait.",
+  "mine.hp_lost": "PV des héros perdus : {list}.",
+  "march.retreat_war_body": "Ton escouade a fait demi-tour avant la bataille contre {name}. Aucun combat n'a eu lieu."
+}

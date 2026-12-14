@@ -1,0 +1,13 @@
+{
+  "keys": {
+    "mine.retreated": "Retreated — troops returned home",
+    "mine.retreat_hauled": "{mine}: your squad retreated and brought home {amt} {res}.",
+    "mine.retreat_empty": "{mine}: your squad retreated before mining anything. Nothing was brought home.",
+    "mine.retreat_held": "{mine}: your squad retreated, but the guardians drove them off. Nothing was mined.",
+    "mine.gone": "The mine ran dry — troops returned home",
+    "mine.gone_body": "{mine} ran low and moved to a new spot before your squad got there. Nothing was mined.",
+    "mine.hp_lost": "Hero HP lost: {list}.",
+    "march.retreat_war_body": "Your squad turned back from {name} before the battle. No battle was fought."
+  },
+  "edits": []
+}

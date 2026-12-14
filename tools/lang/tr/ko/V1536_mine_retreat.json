@@ -1,0 +1,10 @@
+{
+  "mine.retreated": "후퇴 — 부대가 귀환했습니다",
+  "mine.retreat_hauled": "{mine}: 부대가 후퇴하며 {amt} {res}을(를) 가져왔습니다.",
+  "mine.retreat_empty": "{mine}: 부대가 아무것도 채굴하지 못하고 후퇴했습니다. 가져온 것이 없습니다.",
+  "mine.retreat_held": "{mine}: 부대가 후퇴했지만 수호자에게 쫓겨났습니다. 채굴한 것이 없습니다.",
+  "mine.gone": "광산이 고갈됨 — 부대가 귀환했습니다",
+  "mine.gone_body": "{mine}이(가) 거의 비어 부대가 도착하기 전에 다른 곳으로 옮겨졌습니다. 채굴한 것이 없습니다.",
+  "mine.hp_lost": "잃은 영웅 HP: {list}.",
+  "march.retreat_war_body": "부대가 전투 전에 {name}에서 돌아섰습니다. 전투는 없었습니다."
+}

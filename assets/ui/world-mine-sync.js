@@ -9,11 +9,11 @@
       !Array.isArray(data.nodes)||data.nodes.length<1||data.nodes.length>COUNT*4)throw Error('Unavailable field');   /* v1393 (Phil 16 Nov: "think you broke mines in region" / "i have zero within 20 minutes of me"): v1392 raised the field 240 -> 1560 and every client still holding the old exact-count check threw the whole field away. The count is the server's; each node is still validated below. */
     const positions=new Set(),G=geo();
     const nodes=data.nodes.map((n,i)=>{
-      if(!n||n.id!=='mn'+data.epoch+'_'+i||!RES.includes(n.res)||!Number.isInteger(n.level)||n.level<1||n.level>MAX_LEVEL||
+      if(!n||(n.id!=='mn'+data.epoch+'_'+i&&!(String(n.id).startsWith('mn'+data.epoch+'_'+i+'r')&&/^[1-9][0-9]*$/.test(String(n.id).slice(('mn'+data.epoch+'_'+i+'r').length))))||!RES.includes(n.res)||!Number.isInteger(n.level)||n.level<1||n.level>MAX_LEVEL||
         !Number.isInteger(n.gx)||!Number.isInteger(n.gy)||n.gx<2||n.gy<2||n.gx>G.COLS-2||n.gy>G.ROWS-2||
         n.x!==G.mineX(n.gx)||n.y!==G.mineY(n.gy)||typeof n.region!=='string')throw Error('Invalid node');   // v1227: a mine is ON an intersection
       const key=n.gx+','+n.gy;if(positions.has(key))throw Error('Duplicate node');positions.add(key);
-      return {id:n.id,res:n.res,level:n.level,gx:n.gx,gy:n.gy,x:n.x,y:n.y,region:n.region,left:Number.isFinite(n.left)?n.left:null,total:Number.isFinite(n.total)?n.total:null};   // v1249: the mine's stock
+      return {id:n.id,res:n.res,level:n.level,gx:n.gx,gy:n.gy,x:n.x,y:n.y,region:n.region,left:Number.isFinite(n.left)?n.left:null,total:Number.isFinite(n.total)?n.total:null,...(Array.isArray(n.drain)&&n.drain.length?{seen:data.serverNow,drain:n.drain.filter(d=>Array.isArray(d)&&d.length===4&&d.every(Number.isFinite)).slice(0,50).map(d=>d.slice())}:{})};   // v1249: the mine's stock; v1536: + the squads mining it (left counts down each second)
     });
     /* v1510: your guild's Quarry mines (id gm_<guild>_<press>_<n>, all four materials) - a bad one is dropped, never the field */
     const guildMines=(Array.isArray(data.guildMines)?data.guildMines:[]).filter(n=>n&&/^gm_/.test(String(n.id))&&n.res==='all'&&Number.isInteger(n.level)&&n.level>=1&&n.level<=MAX_LEVEL&&
