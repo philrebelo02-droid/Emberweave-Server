@@ -124,7 +124,7 @@
   #lbPlay { font:800 min(4vh,20px) Georgia,serif; letter-spacing:.12em; color:#1a0d05; background:linear-gradient(#ffb15a,#ff7a2a 55%,#c2481a); border:1px solid #ffd9a0;
             border-radius:10px; padding:1.2vh 3.4vw; box-shadow:0 0 22px #ff7a2a88, inset 0 1px 0 #fff6; }
   #endPay { font:600 15px Georgia,serif; color:#b8e6ff; min-height:20px; display:flex; align-items:center; gap:6px; } #endPay img { width:24px; height:24px; }   /* v1533 Spire Coins paid for the run */
-  .lbShop { display:inline-flex; align-items:center; gap:6px; } .lbShop img { width:min(3.2vh,18px); height:min(3.2vh,18px); }
+  .lbShop { display:inline-flex; align-items:center; gap:8px; position:relative; min-height:min(9vh,44px); padding:3px 18px 3px 5px; border:0; border-radius:0; background:url('/assets/img/ui/spire-shop/entry-plate-256x72.webp?v=1') center/100% 100% no-repeat; box-shadow:none; filter:drop-shadow(0 2px 6px #0009); } .lbShop .lbShopIc { width:min(7vh,36px); height:min(7vh,36px); flex-shrink:0; } .lbShop .lbDot { position:absolute; right:-4px; top:-4px; width:13px; height:13px; pointer-events:none; }   /* v1533 ChatGPT spire-shop-entry + plate (label stays live text) + the new-stock dot */
   #end { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:8px; background:#000c; }
 </style>
 </head>
@@ -439,13 +439,14 @@
         if (h.playable) b.onclick = () => { pick = h.key; show(); }; g.appendChild(b); }); show(); };
     L.classList.add('wait'); let got = false;
     const ready = list => { got = true; saveLoaded.then(() => { build(list); offerContinue(); L.classList.remove('wait'); }); };
-    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) ready(e.data.heroes); });
+    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) { shopDot(!!e.data.shopNew, e.data.shopNewLabel); ready(e.data.heroes); } });
     setTimeout(() => { if (!got) ready([{ key: 'linnet', name: 'Linnet', sub: t('swarm.linnet_subtitle', 'The Threadseer'), cls: 'Support', img: '/assets/img/hero-cards/card-linnet.webp', playable: true }]); }, 1500);   // no game around it (or no answer)
     try { parent.postMessage('survivors-ready', location.origin); } catch (e) {}
     document.querySelectorAll('#lbMode button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#lbMode button').forEach(x => x.classList.toggle('on', x === b)); lbS.disabled = mode === 'survive'; });
     const post = m => { try { parent.postMessage(m, location.origin); } catch (e) {} };
+    function shopDot(on, label) { const sb = document.getElementById('lbShop'), d = sb.querySelector('.lbDot'); if (on && !d) { const i = document.createElement('img'); i.className = 'lbDot'; i.src = '/assets/img/ui/shops/shop-new-stock-dot.webp?v=1'; i.alt = String(label || 'New'); i.draggable = false; sb.appendChild(i); } else if (!on && d) d.remove(); }   // v1533 the game says when the Spire Shop has new stock
     document.getElementById('lbLeave').onclick = () => post('survivors-close');
-    { const sb = document.getElementById('lbShop'); sb.hidden = window.parent === window; sb.insertAdjacentHTML('afterbegin', '<img src="/assets/img/icons/ui/res-spire-coins-v1.webp?v=1" alt="">'); sb.onclick = () => post('survivors-shop'); }   // v1533 the Spire Shop (the game page shows it)
+    { const sb = document.getElementById('lbShop'); sb.hidden = window.parent === window; sb.insertAdjacentHTML('afterbegin', '<img class="lbShopIc" src="/assets/img/ui/spire-shop/entry-128.webp?v=1" alt="" draggable="false">'); sb.onclick = () => post('survivors-shop'); }   // v1533 the Spire Shop (the game page shows it)
     /* 25 Oct (Phil): the old Ascendant Spire button is gone - Hero Survivors replaces the old tower */
     const begin = resume => { document.getElementById('mode').value = mode; stS.value = lbS.value; HERO_PICK = resume ? resume.hero : pick;
       const hh = heroes.find(x => x.key === HERO_PICK); window._heroKit = hh && hh.kit && hh.kit.skills && hh.kit.skills.length ? hh.kit : null; window._heroCls = hh && hh.cls;

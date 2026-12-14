@@ -3817,6 +3817,7 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 .dshop-rankrow{flex-wrap:wrap;gap:4px 8px;} .dshop-rank{white-space:nowrap;} .dshop-pips{gap:3px;}
 #hudShop{container-type:size;}
 #hudShop.framed.st2 .st2-win{width:min(97cqw,calc(95cqh * 1870 / 841));}
+#arenaShopBtn{position:relative;} .dshop-newdot{position:absolute;right:-5px;top:-5px;width:13px;height:13px;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);z-index:2;}   /* v1533 new-stock dot: upper right of the entry, 10-14 px (notes) */
 #guild{--gh-frame:url('/assets/img/ui/guild-main/guild-ornate-panel.webp?v=1');}
 #guild #guildBody :is(.gHead,.gTabStrip,.gTab,.gcol)::before{border-image-source:var(--gh-frame);border-image-slice:25% fill;}
 #guild #guildBody .gHead{--gh-y:24px;--gh-x:24px;padding-left:32px;padding-right:32px;}
@@ -22341,6 +22342,7 @@ function renderHome(){
     if(h.locked) inner+='<span class="lockwrap"><img class="lkIc" src="/assets/img/ui/hud-lock.webp?v=2" alt="'+t('common.locked')+'"><span class="locktip">'+t('hub.unlocks_at',{n:h.lockLv})+'</span></span>';
     if(h.academy){ const nl=nextLearn(); if(nl) inner+='<span class="lockwrap acatimer" data-academy-timer="1">'+uiIcon('timer')+'<span class="acaleft" data-end="'+nl+'">'+fmtClock(nl-Date.now())+'</span><span class="locktip">'+t('hub.research',{t:fmtDur(nl-Date.now())})+'</span></span>'; }   /* v1395 (Soul Eater 16 Nov: "If the remaining time counter could be displayed here as well"): the time shows on the label, not only in the tip */
     if(h.nav==='guild')inner+='<span class="rally-badge" data-rally-building hidden>!</span>';
+    const _dk={market:'market',shadymarket:'shady',arena:'arena'}[h.nav]; if(_dk&&!h.locked){ lab.dataset.dshopDot=_dk; if(dshopNewStock(_dk)){ inner+=dshopDotHTML(); lab.classList.add('dshop-hasdot'); } }   /* v1533 new-stock dot */
     lab.innerHTML=inner;
     const wrapEl=lab.querySelector('.lockwrap');
     if(wrapEl && !wrapEl.classList.contains('acatimer')) townLockHold(lab, wrapEl);   // hold the name (not just the lock) to see the level
@@ -26556,6 +26558,17 @@ const DSHOP_BODY={market:'marketBody',arena:'arenaShopBody',spire:'spireShopBody
 const DSHOP_V={}, _dshopReq={}, _dshopAsked={};
 function spireCoinIcon(cls){ return uiIcon('res-spire-coins',cls); }   /* ChatGPT's Spire Coin (shops-1214, approved 14 Dec) */
 function dshopActive(name){ return !!document.getElementById(DSHOP_SCREEN[name])?.classList.contains('active'); }
+/* v1533 NEW STOCK dot (ChatGPT shop-new-stock-dot, SHOP-ENTRY-NEW-STOCK-NOTES, approved 14 Dec): after the 09:00 ET restock a shop's entry (the
+   Market / Shady Market / Arena town plates, the Arena's Shop button, the Swarm Spire lobby's Spire Shop) carries the dot until that account opens
+   that shop. The day it last opened each shop is kept in the save (G.shopSeen, synced with the cloud save), so it follows the account, not the
+   browser. A decoration, never its own tap target; its alt text ("New") is part of the entry's name. A shop not open yet at the level shows none. */
+const DSHOP_OPEN_AT={market:0,shady:0,arena:10,spire:40};
+function dshopNewStock(name){ if(!ACC.token) return false; let L=0; try{ L=playerLevel(); }catch(e){} if(L<(DSHOP_OPEN_AT[name]|0)) return false; return ((G.shopSeen||{})[name]||'')!==arenaDayKey(); }
+function dshopDotHTML(){ return `<img class="dshop-newdot" src="/assets/img/ui/shops/shop-new-stock-dot.webp?v=1" alt="${escAttr(t('stage.new'))}" draggable="false">`; }
+function dshopDotsPaint(){ document.querySelectorAll('[data-dshop-dot]').forEach(el=>{ const on=dshopNewStock(el.dataset.dshopDot), d=el.querySelector(':scope>.dshop-newdot');
+  if(on&&!d) el.insertAdjacentHTML('beforeend',dshopDotHTML()); else if(!on&&d) d.remove(); el.classList.toggle('dshop-hasdot',on); }); }
+function dshopSeen(name,day){ if(!day||!ACC.token) return; const seen=G.shopSeen&&typeof G.shopSeen==='object'?G.shopSeen:{}; if(seen[name]===day) return;
+  G.shopSeen=Object.assign({},seen,{[name]:day}); try{ saveG(); }catch(e){} dshopDotsPaint(); }
 /* the stock belongs to the account (and save) that fetched it: a sign-out / account switch never shows or buys the previous account's stock,
    and a new account fetches at once even while the old account's request is still out (v1097 Market rule, kept) */
 function dshopSet(name,s){ if(s&&typeof s==='object'){ s._tok=ACC.token; s._g=G; DSHOP_V[name]=s; } }
@@ -26702,6 +26715,7 @@ function dshopRender(name,fetch){ const b=document.getElementById(DSHOP_BODY[nam
   if(!ACC.token){ b.innerHTML=dshopShell(name,null,`<div class="dshop-msg">${t('shops.offline')}</div>`); return; }
   if(!v){ b.innerHTML=dshopShell(name,null,`<div class="dshop-msg">${t('shops.loading')}</div>`); return; }
   if(v.locked){ b.innerHTML=dshopShell(name,v,`<div class="dshop-msg">${t('shops.locked',{n:v.locked})}</div>`); return; }
+  if(dshopActive(name)) dshopSeen(name,v.day);   // v1533: opening the shop clears its new-stock dot
   let cards=(name==='arena'||name==='spire')?'':v.slots.map((it,i)=>dshopCardHTML(name,it,i)).join('')+(v.locks||[]).map(dshopLockHTML).join('');
   b.innerHTML=dshopShell(name,v,cards);
   b.querySelectorAll('button[data-dslot]').forEach(btn=>btn.onclick=()=>dshopBuy(name,+btn.dataset.dslot));
@@ -31219,7 +31233,7 @@ function renderArena(){ arenaViewer(); const b=document.getElementById('arenaBod
           <button id="arenaTopPick">${t('arena.top_pick')}</button>
           <button id="arenaRankings">${t('arena.ranking')}</button>
           <button id="arenaReportsBtn">${t('arena.record')}</button>
-          <button id="arenaShopBtn">${t('arena.shop')}</button>
+          <button id="arenaShopBtn" data-dshop-dot="arena">${t('arena.shop')}${dshopNewStock('arena')?dshopDotHTML():''}</button>
         </div>
       </div>
     </div>
@@ -39416,7 +39430,7 @@ function openSurvivors(){ if(document.getElementById('survFrame')) return;
   f.setAttribute('allow','fullscreen'); f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20000;background:#120d0a';
   const shut=()=>{ f.remove(); removeEventListener('message',onMsg); try{ muteBtnPlace(true); }catch(_){} };
   const onMsg=e=>{ if(e.origin!==location.origin) return;
-    if(e.data==='survivors-ready'){ try{ f.contentWindow.postMessage({ type:'survivors-roster', heroes:survivorsRoster() }, location.origin); }catch(_){} }
+    if(e.data==='survivors-ready'){ try{ f.contentWindow.postMessage({ type:'survivors-roster', heroes:survivorsRoster(), shopNew:dshopNewStock('spire'), shopNewLabel:t('stage.new') }, location.origin); }catch(_){} }
     else if(e.data==='survivors-close') shut();
     else if(e.data==='survivors-spire'){ shut(); openTower(); }
     else if(e.data==='survivors-shop'){ shut(); openSpireShop(); }   /* v1533 the Spire Shop button in the Swarm Spire lobby */
