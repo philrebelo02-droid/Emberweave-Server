@@ -1022,10 +1022,14 @@ note "test_arena_fresh_1529.js (v1529 Phil 13 Dec 'Soul eater isn't updating': t
 node tests/test_arena_fresh_1529.js || FAILED=1
 note "test_war_chest_level_1529.js (v1529 Phil 13 Dec 'gold from those chests should change per level like gold purchase': a War Chest pays 12.5 Market gold buys at the player's level - 14,750 / 96,913 / 688,750 at levels 1 / 50 / 100 - and the client shows the same number)"
 node tests/test_war_chest_level_1529.js || FAILED=1
+note "test_shop_heroes_1532.js (v1532 Phil 14 Dec: Grosk, Zahri, Meridian, Oakmir out of the Diamond wish and campaign rewards - 2000 Diamond rolls + pity with every other hero owned pay none of them; every hero stage of Normal/Elite/Veteran swept pays its named hero, never a shop hero; the old Oakmir stages pay and fight Mirelle and stay about as hard (real engine); owned fragments kept)"
+node tests/test_shop_heroes_1532.js || FAILED=1
 note "test_daily_shops_unit_1533.js (v1533 daily shops rules: Market 6/7/8 slots, Arena/Spire 2/3/4 rotating, 10 a day shop heroes, re-roll 1x..5x gold / 50..250 coins, Spire pay, deterministic roll)"
 node tests/test_daily_shops_unit_1533.js || FAILED=1
 note "test_shops_1533.js (v1533 daily shops on a real server with a moved clock: per player + per day stock, SOLD one-time buys, level scaling L1/30/70/100, 10 a day caps, re-rolls, Spire Coin earn + cap + cheat rejects, old ledger migration, idempotent replays, no mythical, old routes refused, 16 languages)"
 node tests/test_shops_1533.js || FAILED=1
+note "test_shop_only_heroes_1533.js (v1533 Phil 14 Dec: Grosk, Zahri, Meridian, Oakmir only from their shops - star chest, quest fragments, sign-in Saturday hero, daily shops, client random picks; owned fragments kept)"
+node tests/test_shop_only_heroes_1533.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

@@ -69,7 +69,7 @@ async function specsAt(levels) {   // {level: {hero: spec}} from a real server o
   ck('1-5 still needs its ultimate (with ' + R['1-5'].ult + ', without ' + R['1-5'].no + ')', R['1-5'].ult >= 10 && R['1-5'].no <= 3);
   // data: only 1-3 / 1-4 carry the tune, on every enemy, the same in all three portals; nothing else in any stage moved
   for (const f of ['campaign-encounters.json', 'elite-campaign-encounters.json', 'veteran-campaign-encounters.json']) {
-    const C = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')), B = Object.fromEntries(JSON.parse(cp.execSync('git show ' + BASE + ':server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString()).map(s => [s.id, s])), bad = [];
+    const C = require('./helpers/shop-heroes-1532').undoShop1532(JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'))), B = Object.fromEntries(JSON.parse(cp.execSync('git show ' + BASE + ':server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString()).map(s => [s.id, s])), bad = [];
     const want = { '1-3': [1.9, 1.567], '1-4': [1.3, 1.202] };
     for (const s of C) { const t = want[s.id], strip = x => JSON.stringify(x, (k, v) => (k === 'recommendedPower' || (t && (k === 'tuneHp' || k === 'tuneDmg'))) ? undefined : v);
       if (strip(s) !== strip(B[s.id])) bad.push(s.id + ' moved');

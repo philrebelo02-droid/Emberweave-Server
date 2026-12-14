@@ -18,7 +18,7 @@ let P = 0, F = 0;
 const ck = (n, c, x) => { if (c) { P++; console.log('  ok   ' + n); } else { F++; console.log('  FAIL ' + n + (x !== undefined ? ' - ' + JSON.stringify(x) : '')); } };
 const FILES = { normal: 'campaign-encounters.json', elite: 'elite-campaign-encounters.json', veteran: 'veteran-campaign-encounters.json' };
 const MUL = { normal: 1, elite: 1.5, veteran: 2 };
-const cur = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'));
+const cur = f => require('./helpers/shop-heroes-1532').undoShop1532(JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')));   // v1532: Oakmir -> Mirelle is pinned by test_shop_heroes_1532.js
 const old = f => JSON.parse(cp.execSync('git show ' + BASE + ':server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
 const NEW = { '1-1': 463, '1-2': 555, '1-3': 666, '1-5': 958, '1-6': 1149, '1-7': 1378, '1-8': 1653, '1-9': 1983, '10-1': 22930, '10-2': 27516, '10-3': 33019 };   // Normal stored recommendedPower of every moved stage
 const sorted = T => T.slice().sort((a, b) => a.node - b.node);

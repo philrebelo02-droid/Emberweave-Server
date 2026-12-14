@@ -2694,6 +2694,10 @@ const ACAD_SPEED_HOUR_MS=3600000, ACAD_SPEED_GEMS_PER_HOUR=30;
 function acadGrantScrolls(u,n){ const A=ensureAcad(u); A.scrolls=Math.max(0,(A.scrolls|0)+Math.max(0,n|0)); return A.scrolls; }   // event rewards call this
 const GUILD_SHOP_SRV={15:{cost:300,acadScroll:1},12:{cost:1200,tele:1},13:{cost:600,wild:1},14:{cost:1000,attackCard:1},0:{cost:800,shields:1},9:{cost:2000,shields:3},1:{cost:300,gold:5000},2:{cost:600,gems:50},3:{cost:200,refill:true},4:{cost:500,arenaCoins:2000},6:{cost:700,gold:15000},7:{cost:350,res:100},8:{cost:1500,gems:150},10:{cost:1200,arenaCoins:6000},11:{cost:2500,gold:50000}};   /* v1079: 4 and 10 (arena coins) were client grants - now the server credits its own arena coins */   /* 7: v1008 (re-audit Guild #1) - the Resource Crate's +100 of each map resource lands in the Academy store (it was granted in the browser and the next Academy sync erased it) */
 function heroNotSold(k){ return HERO_NOT_SOLD.has(k); }
+/* v1533 (Phil 14 Dec 2026: Grosk, Zahri, Meridian, Oakmir come ONLY from their shops - Arena Shop / Spire Shop): one test for every random or
+   free hero source (sign-in Saturday hero, campaign star chest, quest fragments, tx/earn, daily shops) - never a shop hero, never a mythical,
+   never a not-sold hero. Fragments players already own stay. SHOP_ONLY_HEROES is the one shared list (below, with the wish pools). */
+function heroNoFreeDrop(k){ return HERO_NOT_SOLD.has(k)||SHOP_ONLY_HEROES.includes(k)||POOL_MYTHIC.includes(k)||!!((SIM&&SIM.HERO_BASE&&SIM.HERO_BASE[k])||{}).myth; }
 /* 3 Oct: the daily sign-in calendar, server side. SIGNIN_HERO_POOL = the client's HERO_KEYS order without mythical or purchase/arena heroes
    (tests/test_signin.js keeps it equal to the client); the monthly hero is pool[(year*12+month0) % length], as monthlyHeroKey() does. */
 const SIGNIN_HERO_POOL=['tick','sylthaine','bloatus','vireo','fritz','umbris','vael','oakmir','rhukk','meridian','gruel','astra','quorrel','korvux','maren','lumi','veyr','mirelle','pellucid','orryn','hobb','tharl','askel','deepcleft','brannus','sorrel','yenna','kharos','zahri','vaelora','seyla','nox','nerisse','lysara','calypsa','linnet','rivet','carn','vesper','tessit','vex','grimsby','dandra','pyroclast','iver','sloe','absalie','joss','ambrel','tolley','mellan','aldren','rafe','ceraline'];
@@ -2701,7 +2705,7 @@ const SIGNIN_DAILY=[{gold:300},{stamina:60},{gems:20},{gold:400},{gold:600},{gem
 function signinCalendarDay(now){ const t=now-9*3600000, g={}; for(const pt of _etFmt.formatToParts(new Date(t))) g[pt.type]=pt.value;
   const y=+g.year, m0=+g.month-1, day=+g.day, dow=new Date(Date.UTC(y,m0,day)).getUTCDay(), dim=new Date(Date.UTC(y,m0+1,0)).getUTCDate();
   return {y,m0,day,dow,dim}; }
-function signinReward(c){ if(c.dow===6){ let _si=(c.y*12+c.m0)%SIGNIN_HERO_POOL.length; while(ARENA_ONLY_HEROES.includes(SIGNIN_HERO_POOL[_si])) _si=(_si+1)%SIGNIN_HERO_POOL.length; const hero=SIGNIN_HERO_POOL[_si];   /* v1287 (Phil 5 Nov: "sign in rotation should never contain a mythic or shop hero"): mythicals are not in the list; an Arena-only hero keeps its slot (no other month moves) but is never paid - its month goes to the next hero */ return {frag:(c.day+7>c.dim)?15:5, hero}; }
+function signinReward(c){ if(c.dow===6){ let _si=(c.y*12+c.m0)%SIGNIN_HERO_POOL.length; while(SHOP_ONLY_HEROES.includes(SIGNIN_HERO_POOL[_si])) _si=(_si+1)%SIGNIN_HERO_POOL.length; const hero=SIGNIN_HERO_POOL[_si];   /* v1287 (Phil 5 Nov: "sign in rotation should never contain a mythic or shop hero"): mythicals are not in the list; an Arena-only hero keeps its slot (no other month moves) but is never paid - its month goes to the next hero */ return {frag:(c.day+7>c.dim)?15:5, hero}; }
   return SIGNIN_DAILY[(c.day-1)%SIGNIN_DAILY.length]; }
 function parseSaveOf(u){ try{ return (u.roster&&typeof u.roster.__save==='string')?JSON.parse(u.roster.__save):{}; }catch(e){ return {}; } }
 // glyph v2 flat stat bridge for the sim (same mapping the client uses)
@@ -8955,7 +8959,7 @@ function shopsCtx(me,led){ const L=ledPlayerLevel(led), gc={}; let heroes=null;
   return { L, gsa:goldShopAmount(L), res:resShopAmount(L), stamMax:ledStamMax(led), shieldGems:Math.round(70*(1+(L-1)*0.04)), minLevels:GLYPH_MIN_LEVEL,
     tierName:qi=>GLYPH_LADDER[Math.max(0,Math.min(GLYPH_LADDER.length-1,qi|0))],
     get heroes(){ if(heroes) return heroes; heroes=[];   /* never a mythical (POOL_MYTHIC), never the 4 shop-only heroes (Grosk, Zahri, Meridian, Oakmir) */
-      for(const k of Object.keys((SIM&&SIM.HERO_BASE)||{})){ const hb=SIM.HERO_BASE[k]||{}; if(POOL_MYTHIC.includes(k)||SHOP_ONLY_HEROES.includes(k)||heroNotSold(k)||hb.myth) continue;
+      for(const k of Object.keys((SIM&&SIM.HERO_BASE)||{})){ const hb=SIM.HERO_BASE[k]||{}; if(heroNoFreeDrop(k)) continue;
         heroes.push({k, stars:Math.min(3,Math.max(1,hb.stars|0)), owned:ownsHeroK(led,k), frags:(led.frags&&led.frags[k])|0, cost:summonSpecSrv(k).cost}); }
       return heroes; },
     glyphPairs:qi=>shopsGlyphPairs(me,led,qi,gc), fullGlyph:(qi,r)=>shopsFullGlyph(me,led,qi,r) }; }
@@ -12572,7 +12576,7 @@ async function api(req,res,url){
       if(cyc===0){ got.gold=creditGold(me,led,2000*tier,'stars:'+idx); }
       else if(cyc===1){ got.stamina=creditStamina(me,led,60*tier,'stars:'+idx); }
       else if(cyc===2){ got.gems=creditGems(me,led,100*tier,'stars:'+idx); }
-      else { const all=Object.keys(SIM.HERO_BASE).filter(k=>!HERO_NOT_SOLD.has(k)), locked=all.filter(k=>!(led.unlocked||{})[k]), pool=locked.length?locked:all;
+      else { const all=Object.keys(SIM.HERO_BASE).filter(k=>!heroNoFreeDrop(k)), locked=all.filter(k=>!(led.unlocked||{})[k]), pool=locked.length?locked:all;
         const cnt={}; for(let i=0;i<5*tier;i++){ const hk=pool[crypto.randomInt(pool.length)]; cnt[hk]=(cnt[hk]|0)+1; }
         got.frags={};
         for(const hk in cnt) got.frags[hk]=creditFrags(me,led,hk,cnt[hk],'stars:'+idx); }
@@ -13131,7 +13135,7 @@ async function api(req,res,url){
       const used=(earnDay[what+':'+reason]|0);
       if(used+amt>rules.day) return {ok:false,error:'Daily '+reason+' cap reached.'};
       if(what==='frag' && !validHero(String(b.heroKey||''))) return {ok:false,error:'Unknown hero.'};
-      if(what==='frag' && reason!=='arena' && heroNotSold(String(b.heroKey||''))) return {ok:false,error:'That hero\'s fragments are not sold or earned here.'};   /* 3 Oct Market audit #2 */
+      if(what==='frag' && reason!=='arena' && heroNoFreeDrop(String(b.heroKey||''))) return {ok:false,error:'That hero\'s fragments are not sold or earned here.'};   /* 3 Oct Market audit #2 */
       if(what==='frag' && reason==='arena' && !ARENA_ONLY_HEROES.includes(String(b.heroKey||''))) return {ok:false,error:'The arena shop sells only Grosk fragments.'};   /* 3 Oct 23:2x: the arena frag rule was the last open fragment door - any hero, incl. purchase heroes */
       led.earnDay=earnDay; earnDay[what+':'+reason]=used+amt;
       if(what==='gold'){ const before=led.gold; led.gold=Math.min(ECON_CAP.gold,led.gold+amt);
@@ -13935,7 +13939,7 @@ async function api(req,res,url){
         if(rw.hero){ if(ownsHeroK(led,rw.hero)){ const f=creditFrags(me,led,rw.hero,POOL_DUPE_FRAG[POOL_START_STARS[rw.hero]||1]||7,'quest:'+id+':duplicate'); got.heroFrags=f;   /* v1455: the 9,999 fragment cap holds here too */ got.heroDup=rw.hero; }
           else { led.unlocked[rw.hero]=true; led.hero[rw.hero]=led.hero[rw.hero]||{xp:0,stars:(SIM.HERO_BASE[rw.hero]||{}).stars||1,pips:0}; got.hero=rw.hero; } }
         /* v1360 (night audit, unlocks): the pool had no not-sold filter - 10 of 12 fresh accounts were paid a single fragment of a Mythical or Arena-only hero they can never finish (80 needed). Same filter as the Market, the star track and the sign-in calendar. */
-        if(rw.randFrags){ const pool=Object.keys(SIM.HERO_BASE).filter(k=>!ownsHeroK(led,k)&&!heroNotSold(k)); const n=rw.randFrags; let granted=0;
+        if(rw.randFrags){ const pool=Object.keys(SIM.HERO_BASE).filter(k=>!ownsHeroK(led,k)&&!heroNoFreeDrop(k)); const n=rw.randFrags; let granted=0;
           for(let i=0;i<n;i++){ const hk=pool.length?pool[SIM.seedFrom('qf:'+me.id+':'+i)%pool.length]:'vex'; granted+=creditFrags(me,led,hk,1,'quest:'+id); } got.frags=granted; }
         ledTx(me,'quest:'+id,got);
         writeDB(); return {ok:true, id, got, ledger:ledgerView(me)};

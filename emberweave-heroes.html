@@ -5210,10 +5210,10 @@ const HERO_TYPES = {
   fritz:  {name:'Fritz',     emoji:'⚡',role:'Mage', swing:1.8, stars:2,hp:320,dmg:22,apow:30,range:150,speed:72,atkSpeed:1.0, armor:60, mr:90, color:0xf2d84a,abilityName:'Thunder Shower',ability:'thundershower',locked:true,start:2},
   umbris: {name:'Umbris',    emoji:'🌑',role:'Mage',    swing:2.0, stars:3,hp:170,dmg:22,apow:32,range:210,speed:65,atkSpeed:0.85,color:0x6d4aa3,abilityName:'Umbral Cataclysm',ability:'umbralcata',locked:true,start:3},
    vael:   {name:'Vael',      emoji:'🗡️',role:'Bruiser', swing:2.3, stars:1,hp:400,dmg:30,range:28, speed:70,atkSpeed:0.95,color:0x4a4e5a,abilityName:'Last Stand',ability:'laststand',locked:true,enemyHpMul:0.9,enemyDmgMul:0.9},   /* v1232: as a campaign wave enemy, max HP and attack -10% (Phil 31 Oct: "slightly weaker"); a player's / Arena Vael unchanged */
-   oakmir: {name:'Oakmir',    emoji:'🌳',role:'Support', swing:2.0, stars:3,hp:230,dmg:16,apow:32,range:190,speed:65,atkSpeed:0.85,color:0x6aa84a,abilityName:'First Spring',ability:'firstspring',healer:true,locked:true,start:3,source:'spire',signinSlot:true},   /* v1532 (Phil 14 Dec): Swarm Spire shop hero - not in the Diamond Pool, no campaign stage pays him; keeps his sign-in month (= server) */
+   oakmir: {name:'Oakmir',    emoji:'🌳',role:'Support', swing:2.0, stars:3,hp:230,dmg:16,apow:32,range:190,speed:65,atkSpeed:0.85,color:0x6aa84a,abilityName:'First Spring',ability:'firstspring',healer:true,locked:true,start:3},
    rhukk:  {name:'Rhukk',     emoji:'🪲',role:'Bruiser', swing:2.4, stars:2,hp:430,dmg:26,range:28, speed:67,atkSpeed:0.9, color:0x7a5fb0,abilityName:'Impale Rush',ability:'charge',locked:true,start:2},
    hurne:   {name:'Hurne',emoji:'\u26D3\uFE0F',role:'Bruiser',swing:2.5,stars:3,hp:520,dmg:32,range:30,speed:68,atkSpeed:0.9,color:0x6b5230,abilityName:'Feed Them',ability:'devourpack',locked:true,myth:true,armorPct:0.10,mrPct:0.10,critRes0:0.05,source:'purchase'},
-   meridian:{name:'Meridian',emoji:'🧭',role:'Marksman',swing:2.0,stars:3,hp:200,dmg:34,range:210,speed:68,atkSpeed:1.0,color:0xd9b26a,abilityName:'Final Expedition',ability:'finalsurvey',locked:true,start:3,source:'spire',signinSlot:true},   /* v1532 (Phil 14 Dec): Swarm Spire shop hero - not in the Diamond Pool; keeps his sign-in month (= server) */
+   meridian:{name:'Meridian',emoji:'🧭',role:'Marksman',swing:2.0,stars:3,hp:200,dmg:34,range:210,speed:68,atkSpeed:1.0,color:0xd9b26a,abilityName:'Final Expedition',ability:'finalsurvey',locked:true,start:3},
    gruel:  {name:'Gruel',emoji:'🪙',role:'Tank',swing:2.6,stars:1,hp:560,dmg:26,range:30,speed:55,atkSpeed:0.85,color:0xb9a06a,abilityName:'The Reckoning',ability:'taunt',locked:true,start:1},
    astra:   {name:'Astra',emoji:'🌌',role:'Mage',swing:2.0,stars:2,hp:180,dmg:16,apow:34,range:230,speed:65,atkSpeed:0.85,color:0x6fe3d4,abilityName:'Collapsing Star',ability:'gravcrush',locked:true,start:2},
    quorrel:{name:'Quorrel',emoji:'⚖️',role:'Bruiser',swing:2.2,stars:2,hp:450,dmg:28,range:28,speed:74,atkSpeed:1.0,color:0x2f2f38,abilityName:'Contempt Storm',ability:'volley',locked:true,start:2},
@@ -9483,7 +9483,11 @@ function stageCode(g){ return chapterOf(g)+'-'+stageInChapter(g); }   // e.g. "3
 const CHAPTER_NAMES=["Emberfall Vale", "The Ashen Marsh", "Frostspire Reach", "The Sunken Bastion", "Duskwood Hollows", "The Molten Keep", "Stormcrag Summit", "The Shattered Expanse", "Voidmere Depths", "The Ossuary March", "The Mirrorspire", "The Drowned Bloom", "The Hourless Wastes", "Thornveil Grove", "The Emberweave Heart", "The World-Tree Crown"];   /* v821: the World-Tree Crown is chapter 16 */
 // Stages 3/6/9 are Guardian stages; stage 10 is the chapter boss. All four reward one specific
 // hero's fragments, and that exact hero appears in the final wave (the boss joins them on stage 10).
-const ELITE_HERO_POOL=HERO_KEYS.filter(k=>HERO_TYPES[k].locked && !HERO_TYPES[k].myth && !HERO_TYPES[k].wip && HERO_TYPES[k].source!=='purchase');   // wip = wired but no art yet — never award one   // elite stages never award mythical/shop heroes
+/* v1533 (Phil 14 Dec 2026): Grosk, Zahri (Arena Shop), Meridian, Oakmir (Spire Shop) come ONLY from their shops - no random or free hero
+   source on the client picks them (= server SHOP_ONLY_HEROES / heroNoFreeDrop). Owned fragments stay. */
+const SHOP_ONLY_HERO_KEYS=['grosk','zahri','meridian','oakmir'];
+function shopOnlyHero(k){ return SHOP_ONLY_HERO_KEYS.includes(k); }
+const ELITE_HERO_POOL=HERO_KEYS.filter(k=>HERO_TYPES[k].locked && !HERO_TYPES[k].myth && !HERO_TYPES[k].wip && HERO_TYPES[k].source!=='purchase' && !shopOnlyHero(k));   // wip = wired but no art yet — never award one   // elite stages never award mythical/shop heroes
 function isEliteStage(g){ const s=stageInChapter(g); return s===3||s===6||s===9; }
 function isBossStage(g){ return stageInChapter(g)===STAGES_PER_CH; }   // stage 10 of every chapter is a boss
 function isHeroRewardStage(g){ return isEliteStage(g)||isBossStage(g); }
@@ -9496,7 +9500,7 @@ function stageCountRun(i,k,mode){ mode=mode||PORTAL||'normal'; if(!(mode==='elit
 // shop/arena-exclusive or wip heroes) and dealt one hero per elite stage in campaign order. Each hero
 // appears exactly once before the sequence cycles, so early chapters drop 1★ heroes and later chapters
 // climb to 3★ — and as more heroes are finished (wip removed) the unique run automatically extends.
-function eliteTierPool(stars){ return HERO_KEYS.filter(k=>{ const t=HERO_TYPES[k]; return t.locked && !t.myth && !t.wip && !t.source && t.stars===stars && k!=='grosk'; }); }
+function eliteTierPool(stars){ return HERO_KEYS.filter(k=>{ const t=HERO_TYPES[k]; return t.locked && !t.myth && !t.wip && !t.source && t.stars===stars && !shopOnlyHero(k); }); }
 const ELITE_SEQ_CLIENT=["tick","sylthaine","vireo","vael","fritz","rhukk","bloatus","umbris","mirelle"];   // MUST stay identical to ELITE_SEQ_SRV in server.js — the server owns the node -> hero mapping
 function eliteSequence(){ const s=ELITE_SEQ_CLIENT.filter(k=>HERO_TYPES[k]); if(s.length===ELITE_SEQ_CLIENT.length) return s; const seq=[1,2,3].flatMap(st=>eliteTierPool(st)); return seq.length?seq:['vex']; }
 // lowest campaign reward node (Guardian or boss) that pays THIS hero's fragments and is already cleared
@@ -26485,7 +26489,7 @@ function startElite(key){
   const pool=HERO_KEYS.slice(), team=[]; for(let i=0;i<5;i++) team.push({key:pool[(i*3+lv)%pool.length],level:lv,rank});
   CUR={mode:'elite',eliteKey:key,node:_enode,oppName:ewT('elite.guard',{hero:HERO_TYPES[key].name})}; startVersus(team,true);
 }
-function randLockedHero(){ let pool=HERO_KEYS.filter(k=>HERO_TYPES[k].locked&&!HERO_TYPES[k].source&&!HERO_TYPES[k].wip&&!G.unlocked[k]); if(!pool.length)pool=HERO_KEYS.filter(k=>HERO_TYPES[k].locked&&!HERO_TYPES[k].source&&!HERO_TYPES[k].wip); return pool[Math.floor(Math.random()*pool.length)]||'grosk'; }   // exclude shop/purchase-exclusive heroes (e.g. Grosk = arena only)
+function randLockedHero(){ const ok=k=>HERO_TYPES[k].locked&&!HERO_TYPES[k].source&&!HERO_TYPES[k].wip&&!HERO_TYPES[k].myth&&!shopOnlyHero(k); let pool=HERO_KEYS.filter(k=>ok(k)&&!G.unlocked[k]); if(!pool.length)pool=HERO_KEYS.filter(ok); return pool[Math.floor(Math.random()*pool.length)]||'tick'; }   // exclude shop/purchase-exclusive heroes (e.g. Grosk = arena only)
 // ===== SHADY MARKET — a shady dealer's premium stock, diamonds only =====
 function marketNumber(n){ return n.toLocaleString(LANG.cur==='qps'?'en':LANG.cur); }
 /* v1529 (Phil 13 Dec: War Chest gold changes per level like the gold purchase): the server pays warChestGold(level) = the Market gold buy's
@@ -37598,8 +37602,11 @@ function wishRiggedHeroes(){ const p=wishStarPool(2); return p.length?p:['fritz'
 // GOLD well carries the three 1★ heroes only. DIAMOND well carries the 2★ and 3★ ladders
 // (mythicals and shop/arena-exclusive heroes are excluded from both), plus a 0.1% KonWu.
 const GOLD_WELL_HEROES=['tick','dandra','carn','vael','vex','sylthaine','vireo'];   // v1144: every 1-star hero (server POOL_GOLD_HEROES)
+/* v1532 (Phil 14 Dec 2026: "these 4 heroes need to be removed from diamonds wish and campaign sweeps"): the Swarm Spire shop sells Meridian + Oakmir,
+   so they leave the Diamond lists like the Arena-shop heroes (source:'arena') - = server SPIRE_SHOP_HEROES. Their hero lines are untouched. */
+const SPIRE_SHOP_HEROES=['meridian','oakmir'];
 function wishStarPool(n){ return HERO_KEYS.filter(k=>{ const t=HERO_TYPES[k];
-  return t && t.locked && !t.myth && !t.source && heroStartStars(k)===n; }); }
+  return t && t.locked && !t.myth && !t.source && !SPIRE_SHOP_HEROES.includes(k) && heroStartStars(k)===n; }); }
 function pickFrom(a,fb){ return a.length?a[Math.floor(Math.random()*a.length)]:fb; }
 const WISH_GOLD_HERO_CHANCE=0.05, WISH_GOLD_FRAG_CHANCE=0.198, WISH_GOLD_GLYPH_PREV=0.368, WISH_GOLD_GLYPH_TOP=0.208;   // gold: 5% full hero, 19.8% 2-3 fragments, glyph fragments 36.8% + 20.8%, the rest (17.6%) gold - no diamonds (v1525, Phil 11 Dec: "Remove the diamonds add its percentage to hero fragments"; = server GOLD_ODDS)
 const WISH_GEM_KONWU=0, WISH_GEM_FULL3=0.03, WISH_GEM_FULL2=0.10, WISH_GEM_FRAG2=0.32, WISH_GEM_FRAG3=0.25, WISH_GEM_GLYPH_FULL=0.20, WISH_GEM_GLYPH_NEXT=0.10;   /* v1142 Phil's table (the server rolls; /api/pool/state publishes it). v1455 lockdown (forge-academy-pool "Odds on cards"): = server GEM_ODDS (frag3 0.25, frag2 0.32; no Ember Roast since v1432) */
@@ -38161,7 +38168,7 @@ function signinEnsure(){ const d=signinNow(), mk=signinMonthKey(d);
   if(G.signinMonth!==mk){ G.signinMonth=mk; G.signinClaimed=[]; }        // new month → fresh calendar
   if(!Array.isArray(G.signinClaimed)) G.signinClaimed=[]; }
 function monthlyHeroKey(){ const d=signinNow(); const pool=HERO_KEYS.filter(k=>!HERO_TYPES[k].myth && (!HERO_TYPES[k].source || HERO_TYPES[k].signinSlot));   // never a mythical or an exclusive-source hero (e.g. Grosk = arena only)
-  let i=(d.getFullYear()*12+d.getMonth())%pool.length; while(HERO_TYPES[pool[i]]&&HERO_TYPES[pool[i]].source==='arena') i=(i+1)%pool.length;   /* v1287: Zahri (Arena only since 5 Nov) keeps his slot, his month goes to the next hero - same as the server */
+  let i=(d.getFullYear()*12+d.getMonth())%pool.length; while(HERO_TYPES[pool[i]]&&(HERO_TYPES[pool[i]].source==='arena'||shopOnlyHero(pool[i]))) i=(i+1)%pool.length;   /* v1287: Zahri (Arena only since 5 Nov) keeps his slot, his month goes to the next hero - same as the server */
   return pool[i]||HERO_KEYS[0]; }
 function isLastSaturday(y,m,day){ return day+7 > new Date(y,m+1,0).getDate(); }
 /* 30 Aug — THE DAILY SIGN-IN PAID A SIGNED-IN PLAYER NOTHING, AND BURNED THE DAY ANYWAY.
