@@ -629,11 +629,21 @@ process.on('SIGTERM',()=>{ if(!PG_BOOT_PENDING && _booted) writeDBSync(); proces
 /* v1184 SIGN-UP GATE: the sign-up / sign-in routes save with the group save instead of a whole-world writeDB() each: inside an API
    request the reply waits until these players' shards and the shared world are on disk (503 "Save failed" if that save failed - no
    ack before it is on disk); outside a request (unit tests that run spans) the durable write happens at once. */
-function saveSoon(ids, failMsg){
+/* v1530 NO-HOLD SAVES (10k drill 13 Dec 2026: one slow journal fsync held every reply behind it; Phil's bar: no reply over 1 s).
+   saveSoon(ids, failMsg, {noHold:true}) joins the same group save - same batch, same journal line, same order - but the reply does not
+   wait for it. ONLY for changes that hold nothing of value: no currency, ledger, receipt / idempotency, token or account (those keep
+   holding: blueprint 26 "every journal line is fsynced before its save is answered"). A crash in the gap loses at most that group's
+   no-hold changes; a failed save undoes nothing of them (no undo is recorded) and the recovery full save writes them. Today: the
+   first-session funnel event (/api/funnel). SAVE_NOHOLD=0 = every saveSoon holds (v1529). save-stats noHold = how many. */
+const SAVE_NOHOLD=process.env.SAVE_NOHOLD!=='0';
+GROUP_SAVE_STATS.noHold=0;
+function saveSoon(ids, failMsg, o){
   if(_worldSettlementPlanning||_durableIdemActive) return true;
   if(PG_BOOT_PENDING){ _bootDirty=true; return true; }
   if(typeof _reqCtx!=='undefined'&&_reqCtx.getStore()){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }
-    _holdReply(_joinBatch(null, (ids||[]).filter(x=>typeof x==='string'&&x)), failMsg||'Save failed - try again.'); return true; }
+    const _b=_joinBatch(null, (ids||[]).filter(x=>typeof x==='string'&&x));
+    if(SAVE_NOHOLD&&o&&o.noHold){ GROUP_SAVE_STATS.noHold++; return true; }   // v1530: see NO-HOLD SAVES
+    _holdReply(_b, failMsg||'Save failed - try again.'); return true; }
   return writeDBNow(); }
 
 /* ------------------------------- helpers ---------------------------------- */
@@ -10580,7 +10590,7 @@ async function api(req,res,url){
   if(p==='/api/funnel' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); const b=await body(req); const ev=String(b.ev||'').slice(0,40);
     if(!/^(tut-open|coach-wait|coach-auto|go:[A-Za-z0-9_-]{1,30})$/.test(ev)) return send(res,400,{error:'bad event'});
     me.funnel=Array.isArray(me.funnel)?me.funnel:[];
-    if(me.funnel.length<40 && !me.funnel.some(x=>x&&x.e===ev)){ me.funnel.push({e:ev,t:Date.now()}); saveSoon([me.id]); }
+    if(me.funnel.length<40 && !me.funnel.some(x=>x&&x.e===ev)){ me.funnel.push({e:ev,t:Date.now()}); saveSoon([me.id],null,{noHold:true}); }   // v1530: analytics only - the reply does not wait for the disk
     return send(res,200,{ok:true}); }
   if(p==='/api/report' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     if(rateLimited(req,'report',12,60000)) return send(res,429,{error:'Too many reports — wait a minute.'});

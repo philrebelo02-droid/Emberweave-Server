@@ -54,7 +54,14 @@ function create(gameFile, opts = {}) {
      keeps its cores. MAP_FIGHT_FAST=0 = v1527 (opts.mapFast overrides). stats.mapFast: where each was fought and the slowest. */
   const mapFast = opts.mapFast !== undefined ? !!opts.mapFast : process.env.MAP_FIGHT_FAST !== '0';
   const hedgeMs = Math.max(0, opts.hedgeMs !== undefined ? +opts.hedgeMs : +(process.env.MAP_FIGHT_HEDGE_MS || 150));
-  stats.mapFast = { on: mapFast, hedgeMs, asked: 0, local: 0, helper: 0, hedged: 0, hedgeLocalWon: 0, hedgeHelperWon: 0, hedgeDropped: 0, queuedFirst: 0, jumped: 0, failed: 0, lastMs: 0, maxMs: 0, over1s: 0 };
+  /* v1530 MAP FIGHTS ON A HELPER FIRST (10k load drill 13 Dec 2026, S2-S5 copies: 56-100% of every reply over 1 s was a World Map
+     landing - one castle battle costs 1-3 s of CPU on the i5 server boxes, and v1528 fought 96-99% of them there because a worker was
+     free; PC 2's helper won every one of the 26 races it was given). Now, when a live helper has room (pick(), role live), the map
+     fight goes to it FIRST and this server puts the same battle at the front of its own queue after hedgeMs - first answer wins, the
+     engine is deterministic, the result is the same fight. No helper free = this server's worker at once, as v1528.
+     MAP_FIGHT_HELPER_FIRST=0 (opts.mapHelperFirst) = v1528 (a free local worker first). stats.mapFast.helperFirst / noHelperFree. */
+  const helperFirst = opts.mapHelperFirst !== undefined ? !!opts.mapHelperFirst : process.env.MAP_FIGHT_HELPER_FIRST !== '0';
+  stats.mapFast = { on: mapFast, helperFirstOn: helperFirst, helperFirst: 0, noHelperFree: 0, hedgeMs, asked: 0, local: 0, helper: 0, hedged: 0, hedgeLocalWon: 0, hedgeHelperWon: 0, hedgeDropped: 0, queuedFirst: 0, jumped: 0, failed: 0, lastMs: 0, maxMs: 0, over1s: 0 };
   const helperMode = !!((opts.helpers && opts.helpers.length) || opts.helpersFile);
   const helpers = [];   // {url, key, tier, ok, why, disabled, limit, mine}
   function setHelpers(list) {
@@ -310,7 +317,11 @@ function create(gameFile, opts = {}) {
     const M = stats.mapFast, t0 = Date.now(); M.asked++;
     const done = p => p.then(r => { const ms = Date.now() - t0; M.lastMs = ms; if (ms > M.maxMs) M.maxMs = ms; if (ms > 1000) M.over1s++; return r; }, e => { M.failed++; throw e; });
     const freeHere = () => !closed && stats.ready > 0 && workers.some(s => s.ready && !s.busy) && !waiting.some(j => j.first);
-    if (!(helperMode && helpers.length) || freeHere()) { M.local++; return done(local(method, args, true)); }
+    /* v1530 HELPER FIRST: a live helper with room takes the fight first, this server hedges after hedgeMs (below); only with no
+       helper free does it start here at once. MAP_FIGHT_HELPER_FIRST=0 = v1528 (a free worker here first). */
+    const goLocal = !(helperMode && helpers.length) || (helperFirst ? (stats.ready > 0 && !pick(new Set(), role)) : freeHere());
+    if (helperFirst && helperMode && helpers.length) { if (goLocal) M.noHelperFree++; else M.helperFirst++; }
+    if (goLocal) { M.local++; return done(local(method, args, true)); }
     if (!stats.ready) { M.helper++; const tried = new Set();   // no workers here: helpers only (as before, then the same refusal)
       const attempt = () => { const h = pick(tried, role); if (!h) { stats.helper.fellBack++; return local(method, args); }
         tried.add(h); return remote(h, method, args, role).catch(() => { stats.helper.nextHelper++; return attempt(); }); };

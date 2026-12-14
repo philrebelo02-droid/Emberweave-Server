@@ -78,8 +78,8 @@ async function scenario(on, mode, n) {
       else ok(on.stats.queuedFirst === 1 && on.stats.jumped > 0, 'busy helper: ON the refused battle went to the FRONT of this server\'s queue (ahead of ' + on.stats.jumped + ' async fights)');
       results.push(off, on);
     }
-    // 3. a free worker here: fought here, the helper never asked
-    { const stub = await stubHelper(); const pool = POOL.create(GAME, { size: 1, maxSize: 1, fp: FP, key: KEY, helpers: [{ url: stub.url, tier: 1, role: 'live' }], mapFast: true });
+    // 3. a free worker here: fought here, the helper never asked (v1528 routing - v1530 MAP_FIGHT_HELPER_FIRST=0; helper-first is tests/test_fast_replies_1530.js)
+    { const stub = await stubHelper(); const pool = POOL.create(GAME, { size: 1, maxSize: 1, fp: FP, key: KEY, helpers: [{ url: stub.url, tier: 1, role: 'live' }], mapFast: true, mapHelperFirst: false });
       try { for (let i = 0; i < 600 && !(pool.stats.ready > 0 && pool.stats.helper.helpers[0] && pool.stats.helper.helpers[0].ok); i++) await sleep(100);
         const t1 = Date.now(), r = await pool.run('auto', liveArgs(), { mode: 'map' }), ms = Date.now() - t1;
         ok(JSON.stringify(r) === mainResult && pool.stats.mapFast.local === 1 && stub.liveSeen === 0, 'free worker here: the battle is fought here (' + ms + ' ms), the helper is never asked');
