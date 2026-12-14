@@ -43,5 +43,15 @@
 "shops.resets_daily":"商店每天补货。",
 "shops.fixed_line":"{n} 个碎片 · 今日剩余 {left}/{max} 次",
 "shops.spire_coins":"尖塔币",
-"shops.extra_offer":"额外商品"
+"shops.extra_offer":"额外商品",
+"shops.daily_stock":"今日库存",
+"shops.one_per_slot":"每个栏位限购一次",
+"shops.sold_note":"已售栏位会显示到补货为止。",
+"shops.fixed_offer":"固定商品",
+"shops.changes_daily":"库存在每日补货时变化",
+"shops.shady_no_reroll":"暗市库存无法刷新。",
+"shops.extra_hero":"额外英雄商品",
+"shops.extra_glyph":"额外雕文商品",
+"shops.opens_with_level":"随等级开启",
+"shops.always_available":"常驻供应"
 }

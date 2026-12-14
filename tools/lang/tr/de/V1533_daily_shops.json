@@ -43,5 +43,15 @@
 "shops.resets_daily":"Der Shop füllt jeden Tag neu auf.",
 "shops.fixed_line":"{n} Fragmente · heute noch {left} von {max}",
 "shops.spire_coins":"Turmmünzen",
-"shops.extra_offer":"Zusatzangebot"
+"shops.extra_offer":"Zusatzangebot",
+"shops.daily_stock":"Tagesbestand",
+"shops.one_per_slot":"Ein Kauf pro Platz",
+"shops.sold_note":"Verkaufte Plätze bleiben bis zum Auffüllen sichtbar.",
+"shops.fixed_offer":"Festes Angebot",
+"shops.changes_daily":"Der Bestand wechselt beim täglichen Auffüllen",
+"shops.shady_no_reroll":"Der Bestand des Schattenmarkts kann nicht neu gewürfelt werden.",
+"shops.extra_hero":"Zusätzliches Heldenangebot",
+"shops.extra_glyph":"Zusätzliches Glyphenangebot",
+"shops.opens_with_level":"Öffnet sich mit deiner Stufe",
+"shops.always_available":"Immer verfügbar"
 }

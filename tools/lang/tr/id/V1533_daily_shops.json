@@ -43,5 +43,15 @@
 "shops.resets_daily":"Toko diisi ulang setiap hari.",
 "shops.fixed_line":"{n} fragmen · sisa {left} dari {max} hari ini",
 "shops.spire_coins":"Koin Menara",
-"shops.extra_offer":"Penawaran tambahan"
+"shops.extra_offer":"Penawaran tambahan",
+"shops.daily_stock":"Stok harian",
+"shops.one_per_slot":"Satu pembelian per slot",
+"shops.sold_note":"Slot yang terjual tetap terlihat sampai diisi ulang.",
+"shops.fixed_offer":"Penawaran tetap",
+"shops.changes_daily":"Stok berganti saat pengisian ulang harian",
+"shops.shady_no_reroll":"Stok Pasar Gelap tidak dapat diacak ulang.",
+"shops.extra_hero":"Penawaran pahlawan tambahan",
+"shops.extra_glyph":"Penawaran glif tambahan",
+"shops.opens_with_level":"Terbuka sesuai levelmu",
+"shops.always_available":"Selalu tersedia"
 }

@@ -43,5 +43,15 @@
 "shops.resets_daily":"De winkel vult elke dag aan.",
 "shops.fixed_line":"{n} fragmenten · vandaag nog {left} van {max}",
 "shops.spire_coins":"Torenmunten",
-"shops.extra_offer":"Extra aanbieding"
+"shops.extra_offer":"Extra aanbieding",
+"shops.daily_stock":"Dagvoorraad",
+"shops.one_per_slot":"Eén aankoop per plek",
+"shops.sold_note":"Verkochte plekken blijven zichtbaar tot het aanvullen.",
+"shops.fixed_offer":"Vaste aanbieding",
+"shops.changes_daily":"De voorraad wisselt bij het dagelijks aanvullen",
+"shops.shady_no_reroll":"De voorraad van de Schaduwmarkt kan niet opnieuw gerold worden.",
+"shops.extra_hero":"Extra heldenaanbieding",
+"shops.extra_glyph":"Extra glyph-aanbieding",
+"shops.opens_with_level":"Gaat open met jouw level",
+"shops.always_available":"Altijd beschikbaar"
 }

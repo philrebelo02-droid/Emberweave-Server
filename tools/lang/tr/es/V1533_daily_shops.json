@@ -43,5 +43,15 @@
 "shops.resets_daily":"La tienda se reabastece cada día.",
 "shops.fixed_line":"{n} fragmentos · quedan {left} de {max} hoy",
 "shops.spire_coins":"Monedas de la Aguja",
-"shops.extra_offer":"Oferta extra"
+"shops.extra_offer":"Oferta extra",
+"shops.daily_stock":"Existencias del día",
+"shops.one_per_slot":"Una compra por hueco",
+"shops.sold_note":"Los huecos vendidos siguen visibles hasta la reposición.",
+"shops.fixed_offer":"Oferta fija",
+"shops.changes_daily":"Las existencias cambian en la reposición diaria",
+"shops.shady_no_reroll":"Las existencias del Mercado Sombrío no se pueden renovar.",
+"shops.extra_hero":"Oferta extra de héroe",
+"shops.extra_glyph":"Oferta extra de glifo",
+"shops.opens_with_level":"Se abre con tu nivel",
+"shops.always_available":"Siempre disponible"
 }

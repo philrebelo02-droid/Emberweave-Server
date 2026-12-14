@@ -43,5 +43,15 @@
 "shops.resets_daily":"A loja é reposta todo dia.",
 "shops.fixed_line":"{n} fragmentos · restam {left} de {max} hoje",
 "shops.spire_coins":"Moedas da Agulha",
-"shops.extra_offer":"Oferta extra"
+"shops.extra_offer":"Oferta extra",
+"shops.daily_stock":"Estoque do dia",
+"shops.one_per_slot":"Uma compra por espaço",
+"shops.sold_note":"Espaços vendidos ficam visíveis até a reposição.",
+"shops.fixed_offer":"Oferta fixa",
+"shops.changes_daily":"O estoque muda na reposição diária",
+"shops.shady_no_reroll":"O estoque do Mercado Sombrio não pode ser renovado.",
+"shops.extra_hero":"Oferta extra de herói",
+"shops.extra_glyph":"Oferta extra de glifo",
+"shops.opens_with_level":"Abre com o seu nível",
+"shops.always_available":"Sempre disponível"
 }

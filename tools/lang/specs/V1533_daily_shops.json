@@ -33,6 +33,16 @@
     "shops.resets_daily": "The shop resets daily.",
     "shops.fixed_line": "{n} fragments · {left} of {max} left today",
     "shops.spire_coins": "Spire Coins",
-    "shops.extra_offer": "Extra offer"
+    "shops.extra_offer": "Extra offer",
+    "shops.daily_stock": "Daily stock",
+    "shops.one_per_slot": "One purchase per slot",
+    "shops.sold_note": "Sold slots stay visible until the restock.",
+    "shops.fixed_offer": "Fixed offer",
+    "shops.changes_daily": "Stock changes at the daily restock",
+    "shops.shady_no_reroll": "Shady Market stock cannot be re-rolled.",
+    "shops.extra_hero": "Extra hero offer",
+    "shops.extra_glyph": "Extra glyph offer",
+    "shops.opens_with_level": "Opens with your level",
+    "shops.always_available": "Always available"
   }
 }

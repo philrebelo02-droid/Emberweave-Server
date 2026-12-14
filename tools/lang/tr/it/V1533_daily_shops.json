@@ -43,5 +43,15 @@
 "shops.resets_daily":"Il negozio si rifornisce ogni giorno.",
 "shops.fixed_line":"{n} frammenti · {left} su {max} rimasti oggi",
 "shops.spire_coins":"Monete della Guglia",
-"shops.extra_offer":"Offerta extra"
+"shops.extra_offer":"Offerta extra",
+"shops.daily_stock":"Scorte del giorno",
+"shops.one_per_slot":"Un acquisto per spazio",
+"shops.sold_note":"Gli spazi venduti restano visibili fino al rifornimento.",
+"shops.fixed_offer":"Offerta fissa",
+"shops.changes_daily":"Le scorte cambiano al rifornimento giornaliero",
+"shops.shady_no_reroll":"Le scorte del Mercato losco non si possono rinnovare.",
+"shops.extra_hero":"Offerta eroe extra",
+"shops.extra_glyph":"Offerta glifo extra",
+"shops.opens_with_level":"Si apre con il tuo livello",
+"shops.always_available":"Sempre disponibile"
 }

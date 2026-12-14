@@ -43,5 +43,15 @@
 "shops.resets_daily":"상점은 매일 재입고됩니다.",
 "shops.fixed_line":"조각 {n}개 · 오늘 {max}회 중 {left}회 남음",
 "shops.spire_coins":"첨탑 코인",
-"shops.extra_offer":"추가 상품"
+"shops.extra_offer":"추가 상품",
+"shops.daily_stock":"오늘의 재고",
+"shops.one_per_slot":"칸마다 1회 구매",
+"shops.sold_note":"판매된 칸은 재입고 전까지 보입니다.",
+"shops.fixed_offer":"고정 상품",
+"shops.changes_daily":"재고는 매일 재입고 때 바뀝니다",
+"shops.shady_no_reroll":"암시장 재고는 다시 뽑을 수 없습니다.",
+"shops.extra_hero":"추가 영웅 상품",
+"shops.extra_glyph":"추가 글리프 상품",
+"shops.opens_with_level":"레벨에 따라 열림",
+"shops.always_available":"항상 구매 가능"
 }

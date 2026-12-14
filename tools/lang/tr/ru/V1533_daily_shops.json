@@ -43,5 +43,15 @@
 "shops.resets_daily":"Магазин обновляется каждый день.",
 "shops.fixed_line":"{n} фрагментов · сегодня осталось {left} из {max}",
 "shops.spire_coins":"Монеты Шпиля",
-"shops.extra_offer":"Доп. предложение"
+"shops.extra_offer":"Доп. предложение",
+"shops.daily_stock":"Товары дня",
+"shops.one_per_slot":"Одна покупка на место",
+"shops.sold_note":"Проданные места видны до обновления.",
+"shops.fixed_offer":"Постоянное предложение",
+"shops.changes_daily":"Товары меняются при ежедневном обновлении",
+"shops.shady_no_reroll":"Товары Теневого рынка нельзя обновить.",
+"shops.extra_hero":"Доп. предложение героя",
+"shops.extra_glyph":"Доп. предложение глифа",
+"shops.opens_with_level":"Открывается с вашим уровнем",
+"shops.always_available":"Всегда в наличии"
 }

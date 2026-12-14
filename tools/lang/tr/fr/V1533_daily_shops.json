@@ -43,5 +43,15 @@
 "shops.resets_daily":"La boutique se réassortit chaque jour.",
 "shops.fixed_line":"{n} fragments · {left} sur {max} restants aujourd'hui",
 "shops.spire_coins":"Pièces de la Flèche",
-"shops.extra_offer":"Offre en plus"
+"shops.extra_offer":"Offre en plus",
+"shops.daily_stock":"Stock du jour",
+"shops.one_per_slot":"Un achat par emplacement",
+"shops.sold_note":"Les emplacements vendus restent visibles jusqu'au réassort.",
+"shops.fixed_offer":"Offre fixe",
+"shops.changes_daily":"Le stock change au réassort quotidien",
+"shops.shady_no_reroll":"Le stock du Marché louche ne peut pas être renouvelé.",
+"shops.extra_hero":"Offre de héros en plus",
+"shops.extra_glyph":"Offre de glyphe en plus",
+"shops.opens_with_level":"S'ouvre avec votre niveau",
+"shops.always_available":"Toujours disponible"
 }
