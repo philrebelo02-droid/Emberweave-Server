@@ -56,8 +56,8 @@ async function editDB(fn){ await delay(300); await stop(); const db=JSON.parse(f
   ok(f2.data.ok===true,'CONTROL: a meal below full stamina sells ('+(f2.data.error||'ok')+')');
   // #1/#5 (v969): the War Chest is one server purchase; the legacy 'convert' earn is gone
   await editDB(u=>{ u.led.gems=10000; u.led.gold=0; });
-  const l0=await led(), wg=l0.st&&l0.st.shop&&l0.st.shop.warchestGold;   /* v1529: the War Chest's gold follows the level (12.5 Market gold buys) */
-  ok(wg>0&&wg===Math.round(l0.st.shop.goldAmount*250/20),'War Chest gold = 12.5 Market gold buys at this level ('+wg+')');
+  const l0=await led(), wg=l0.shop&&l0.shop.warchestGold;   /* v1529: the War Chest's gold follows the level (12.5 Market gold buys) */
+  ok(wg>0&&wg===Math.round(l0.shop.goldAmount*250/20),'War Chest gold = 12.5 Market gold buys at this level ('+wg+')');
   const w1=await call('/api/shop/buy',{what:'warchest',requestId:'wc-1'}), l1=await led();
   ok(w1.data.ok===true&&l1.gold===wg&&w1.data.gold===wg&&l1.gems===10000-250,'War Chest: -250 diamonds, +'+wg+' gold in one purchase ('+(w1.data.error||'gold '+l1.gold+' gems '+l1.gems)+')');
   const w1b=await call('/api/shop/buy',{what:'warchest',requestId:'wc-1'}), l1b=await led();

@@ -43,11 +43,11 @@ function clientChest(shop,level){
   const g=await call('/api/guest',{deviceId:'wchest-'+Date.now()}); token=g.data.token; id=g.data.profile.id; await call('/api/ledger');
   for(const L of [1,50,100]){
     await editDB(u=>{ u.led.px=cum[L]; u.led.gems=1000; u.led.gold=0; u.led.shop=Object.assign(u.led.shop||{},{warchest:0}); });
-    const l0=await led(), sh=l0.st&&l0.st.shop;
+    const l0=await led(), sh=l0.shop;
     ok(sh&&sh.warchestGold===EXPECT[L]&&sh.warchestGold===Math.round(sh.goldAmount*250/20),'level '+L+': shop.warchestGold = 12.5 Market gold buys = '+EXPECT[L]+' (got '+(sh&&sh.warchestGold)+', gold buy '+(sh&&sh.goldAmount)+')');
     const r=await call('/api/shop/buy',{what:'warchest',requestId:'wc-L'+L}), l1=await led();
     ok(r.data.ok===true&&r.data.gold===EXPECT[L]&&l1.gold===EXPECT[L]&&l1.gems===1000-250,'level '+L+': a War Chest costs 250 diamonds and pays '+EXPECT[L]+' gold ('+(r.data.error||'paid '+r.data.gold+', gold '+l1.gold+', gems '+l1.gems)+')');
-    const on=clientChest(l1.st.shop,L), off=clientChest(null,L), want=EXPECT[L].toLocaleString('en');
+    const on=clientChest(l1.shop,L), off=clientChest(null,L), want=EXPECT[L].toLocaleString('en');
     ok(on.n===EXPECT[L]&&on.name==='shady.war_chest|'+want&&on.desc==='shady.war_chest_desc|'+want&&on.cost===250,'level '+L+': the client War Chest shows the server amount ('+on.name+' / '+on.desc+')');
     ok(off.n===EXPECT[L],'level '+L+': offline, the client sums the same amount from goldPerBuy() ('+off.n+')');
   }
