@@ -110,7 +110,7 @@
   };
   // CASTERS (Phil 24 Oct: "projectiles you can dodge if they are casters"): a caster holds ~8 m off and, every 3-4.5 s, fires one
   // slow bolt at where the hero IS - keep moving and it misses. The stage boss fires a 5-bolt fan every 4 s.
-  var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60 };
+  var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60, windup: 0.50, bossWindup: 0.83, recovery: 0.27, fanAngle: 0.32 };
   /* ROSTERS: which of OUR monsters wear each role on a stage (in-game keys, as in MONSTER_TYPES). Stage 1 = Emberfall Vale, the
    * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters (the Mage-role flyers) = Sootwing Imp /
    * Vexmite / Skarrn, heavies =
@@ -1262,6 +1262,38 @@
     if (input.reroll && S.choice && (S.rerolls | 0) > 0) S.inputs.push([S.tick, "r"]);
     return { mx: qx / 100, my: qy / 100 };
   }
+  // Windups are simulation state, not animation timers. The aim locks when
+  // its projected lane appears, and neither a frozen nor a stunned enemy
+  // can finish an attack after its tell vanished.
+  function cancelCast(m) {
+    if (!m.cast) return;
+    m.cast = null;
+    m.cdT = Math.max(m.cdT || 0, 0.3);
+  }
+  function enemyCastStep(S, m, h, dt) {
+    if (m.cdT == null) return;
+    var boss = m.type === "boss", wind = boss ? CAST.bossWindup : CAST.windup;
+    m.cdT -= dt;
+    if (m.cast) {
+      m.cast.left = Math.max(0, m.cast.left - dt);
+      if (m.cast.left > 1e-9) return;
+      var aim = m.cast.angle, n = boss ? 5 : 1;
+      for (var q = 0; q < n && S.eshots.length < CAST.maxShots; q++) {
+        var aq = aim + (q - (n - 1) / 2) * CAST.fanAngle;
+        S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed,
+          r: CAST.r * (boss ? 1.6 : 1), life: CAST.life * (boss ? 1.6 : 1),
+          dmg: m.dmg * CAST.dmgMul, skin: m.skin, boss: boss });
+      }
+      m.facingCast = aim; m.cast = null; m.castRecovery = CAST.recovery;
+      m.cdT = boss ? 4 : CAST.cd + S.rng() * CAST.cdRand;
+      return;
+    }
+    var dx = h.x - m.x, dy = h.y - m.y, range = boss ? 16 : CAST.range + 1.5;
+    if (m.cdT <= wind && S.eshots.length < CAST.maxShots && dx * dx + dy * dy <= range * range) {
+      m.cast = { angle: Math.atan2(dy, dx), left: wind, wind: wind };
+    }
+  }
+
   function step(S, input) {
     if (S.ended) return S;
     input = input || {};
@@ -1337,6 +1369,8 @@
       if (m.hp <= 0) { S.monsters.splice(mi, 1); continue; }
       if (m.dotT > 0) { m.dotT -= dt; m.hp -= m.dot * dt; S.dealt += m.dot * dt; if (m.hp <= 0) { kill(S, m); S.monsters.splice(mi, 1); continue; } }
       if (m.vuln > 0) m.vuln -= dt;
+      if (m.castRecovery > 0) m.castRecovery = Math.max(0, m.castRecovery - dt);
+      if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
       if (m.pullT > 0) { m.pullT -= dt; var px0 = h.x - m.x, py0 = h.y - m.y, pd = Math.sqrt(px0 * px0 + py0 * py0) || 1;
         if (pd > 1.4 + m.r) { var pv = Math.min(pd - 1.4 - m.r, 16 * dt); m.x += px0 / pd * pv; m.y += py0 / pd * pv; }
         if (m.pullT <= 0) { m.stunT = m.pullStun || 1; hit(S, m, m.pullDmg || 0, "none"); }
@@ -1357,21 +1391,16 @@
       if (m.slowT > 0) m.slowT -= dt;
       // left behind: a wave monster 8 m past the view's edge is recycled (the wave refills near the hero). Bosses and wave elites never are.
       if (!m.ev && !m.wb && m.type !== "boss" && (Math.abs(dx) > VIEW.w / 2 + 8 || Math.abs(dy) > VIEW.h / 2 + 8)) { S.monsters.splice(mi, 1); continue; }
-      if (m.vx != null) { m.x += m.vx * (m.slowT > 0 ? 0.5 : 1) * dt; m.y += m.vy * (m.slowT > 0 ? 0.5 : 1) * dt; }   // swarm: straight on
+      var plantedCast = !!m.cast || m.castRecovery > 0;
+      if (plantedCast) { /* hold the telegraphed attack origin */ }
+      else if (m.vx != null) { m.x += m.vx * (m.slowT > 0 ? 0.5 : 1) * dt; m.y += m.vy * (m.slowT > 0 ? 0.5 : 1) * dt; }   // swarm: straight on
       else if (m.type === "caster") {                      // hold the range: close in, back off, or drift sideways
         var dir = d > CAST.range ? 1 : d < CAST.range - 2.5 ? -0.6 : 0, side = (m.id & 1) ? 0.35 : -0.35;
         m.x += (dx / d * dir - dy / d * side) * sp3 * dt; m.y += (dy / d * dir + dx / d * side) * sp3 * dt;
       }
       else { m.x += dx / d * sp3 * dt; m.y += dy / d * sp3 * dt; }
-      if (m.cdT != null) { m.cdT -= dt;
-        if (m.cdT <= 0 && S.eshots.length < CAST.maxShots && d <= (m.type === "boss" ? 16 : CAST.range + 1.5)) {
-          var n = m.type === "boss" ? 5 : 1, a0 = Math.atan2(dy, dx);
-          for (var q = 0; q < n; q++) { var aq = a0 + (q - (n - 1) / 2) * 0.32;
-            S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed, r: CAST.r * (m.type === "boss" ? 1.6 : 1),
-                            life: CAST.life * (m.type === "boss" ? 1.6 : 1), dmg: m.dmg * CAST.dmgMul, skin: m.skin }); }
-          m.cdT = m.type === "boss" ? 4 : CAST.cd + S.rng() * CAST.cdRand;
-        } }
-      if ((mi & 1) === (S.tick & 1)) {                     // half the horde per tick: a light push away from overlapping neighbours
+      enemyCastStep(S, m, h, dt);
+      if (!plantedCast && !m.cast && !m.castRecovery && (mi & 1) === (S.tick & 1)) { // preserve the warned origins while casting
         var px = 0, py = 0; near(S, m.x, m.y, m.r * 2, function (o, ex, ey) { if (o === m) return; var dd = ex * ex + ey * ey, rr = m.r + o.r;
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
