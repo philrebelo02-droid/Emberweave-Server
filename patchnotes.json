@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.76","date":"14 December 2026","time":"00:00 ET","title":"Windows open instantly","items":["Many windows now open at once, showing what you saw last time, and update by themselves a moment later."]},
     {"ver":"1.9.75","date":"14 December 2026","time":"04:04 ET","title":"Faster World Map battles","items":["Castle attacks, mine attacks and sieges on the World Map now finish faster when the servers are busy."]},
     {"ver":"1.9.74","date":"14 December 2026","time":"01:18 ET","title":"Arena opponents show their real power","items":["Arena opponents now show their real power, the same number as their hero cards, and refresh while you look.","The Arena ladder now shows the power of each player's defense team.","War Chests in the Shady Market now give more gold as your level rises, at the same rate as buying gold in the Market."]},
     {"ver":"1.9.73","date":"13 December 2026","time":"13:15 ET","title":"Chat and sign-up text in your language","items":["Signing up with a name over 10 letters now tells you the limit at once, in your language.","The chat box title, hint text and Send button now switch to your language.","A few more game messages now show in your language."]},
