@@ -146,6 +146,86 @@ function audit([rootSel,shop,key]){
   out.scroll={h:root.scrollHeight,c:root.clientHeight};
   return out; }
 
+/* NO SCROLL sizes: Phil's phone, the other phones (landscape + upright - the game turns itself), the tablet both ways, the small pop-out,
+   desktop and full screen */
+const NS_SIZES=[['phil-857x396',857,396,true],['phone-844x390',844,390,true],['phone-780x360',780,360,true],['upright-390x844',390,844,true],['upright-360x780',360,780,true],
+  ['tablet-1024x768',1024,768,true],['tablet-768x1024',768,1024,true],['popout-960x540',960,540,false],['desktop-1280x720',1280,720,false],['full-1920x1080',1920,1080,false]];
+const NS_OUT=process.env.SHOP_NOSCROLL_DIR||path.join(OUT,'noscroll');
+function nsAudit(rootSel){
+  const root=document.querySelector(rootSel); if(!root) return {missing:true};
+  const V=(typeof ewGameView==='function')?ewGameView():{width:innerWidth,height:innerHeight}, rot=!!(window.EWViewport&&EWViewport.state&&EWViewport.state.rotated);
+  const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
+  const vis=e=>{ if(!e||!e.isConnected) return false; for(let p=e;p&&p.nodeType===1;p=p.parentElement){ const cs=getComputedStyle(p); if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0) return false; } const r=e.getBoundingClientRect(); return r.width>0.5&&r.height>0.5; };
+  const nm=e=>(e.id?'#'+e.id:e.tagName.toLowerCase())+(e.className&&typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,2).join('.'):'');
+  const txt=e=>(e.innerText||e.textContent||'').replace(/\s+/g,' ').trim();
+  const out={scroll:[],clip:[],n:0};
+  /* 1. no scroll box: the screen, anything in it, the page */
+  const boxes=[root,...root.querySelectorAll('*'),document.scrollingElement,document.body].filter(Boolean);
+  for(const e of boxes){ if(e!==document.scrollingElement&&e!==document.body&&!vis(e)) continue; const cs=getComputedStyle(e), pg=e===document.scrollingElement||e===document.body;
+    const canY=pg?!/hidden|clip/.test(cs.overflowY):/auto|scroll|overlay/.test(cs.overflowY), canX=pg?!/hidden|clip/.test(cs.overflowX):/auto|scroll|overlay/.test(cs.overflowX);
+    if(canY&&e.scrollHeight>e.clientHeight+1) out.scroll.push(nm(e)+' scrolls down ('+e.scrollHeight+' > '+e.clientHeight+')');
+    if(canX&&e.scrollWidth>e.clientWidth+1) out.scroll.push(nm(e)+' scrolls sideways ('+e.scrollWidth+' > '+e.clientWidth+')'); }
+  /* 2. nothing clipped: the parts a player needs, each whole inside the view and inside every box that cuts it */
+  const parts=[...root.querySelectorAll('h1,.dshop-wallet,.dshop-bal,.dshop-restock,.dshop-reroll,.dshop-rrleft,.dshop-tab,.dshop-sec,.merc-offer,.dshop-fx,.dshop-up,.st2-card,.st2-tab,.st2-close,button,.dshop-soldout')].filter(vis);
+  out.n=parts.length;
+  for(const e of parts){ const r=GR(e); if(r.left<-1||r.top<-1||r.right>V.width+1||r.bottom>V.height+1){ out.clip.push(nm(e)+' "'+txt(e).slice(0,24)+'" past the view ('+[r.left,r.top,r.right,r.bottom].map(Math.round).join(',')+' of '+Math.round(V.width)+'x'+Math.round(V.height)+')'); continue; }
+    const nr=e.getBoundingClientRect();
+    for(let p=e.parentElement;p&&p!==document.documentElement;p=p.parentElement){ const cs=getComputedStyle(p); if(cs.overflowX==='visible'&&cs.overflowY==='visible') continue; const q=p.getBoundingClientRect();
+      const cx=cs.overflowX!=='visible'&&(nr.left<q.left-1||nr.right>q.right+1), cy=cs.overflowY!=='visible'&&(nr.top<q.top-1||nr.bottom>q.bottom+1);
+      if(cx||cy){ out.clip.push(nm(e)+' "'+txt(e).slice(0,24)+'" cut by '+nm(p)); break; } } }
+  /* 3. the text size: the median visible line (game px; a turned game reads the line's width) */
+  const hs=[]; const tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  for(let n=tw.nextNode();n;n=tw.nextNode()){ if(!n.nodeValue.trim()||!n.parentElement||!vis(n.parentElement)) continue; const rg=document.createRange(); rg.selectNodeContents(n);
+    const rs=[...rg.getClientRects()].filter(q=>q.width>0&&q.height>0); if(!rs.length) continue; hs.push(Math.min(...rs.map(q=>rot?q.width:q.height))); }
+  hs.sort((a,b)=>a-b); out.lineMed=+(hs[hs.length>>1]||0).toFixed(1); out.lineMin=+(hs[0]||0).toFixed(1); out.lines=hs.length;
+  out.view=Math.round(V.width)+'x'+Math.round(V.height); out.z=(root.querySelector('[data-z]')||{dataset:{}}).dataset.z||null;
+  out.mode=[...root.classList].filter(c=>/^dshop-/.test(c)).join(' ');
+  return out; }
+async function templeBar(page){ await page.evaluate(()=>{ try{ show('temple'); }catch(e){} }); await delay(1800); await clean(page);
+  return page.evaluate(()=>{ const body=document.getElementById('templeBody'), V=(typeof ewGameView==='function')?ewGameView():{width:innerWidth,height:innerHeight}, rot=!!(window.EWViewport&&EWViewport.state&&EWViewport.state.rotated), hs=[];
+    if(!body) return 0; const vis=e=>{ for(let p=e;p&&p.nodeType===1;p=p.parentElement){ const cs=getComputedStyle(p); if(cs.display==='none'||cs.visibility==='hidden'||+cs.opacity===0) return false; } return true; };
+    const tw=document.createTreeWalker(body,NodeFilter.SHOW_TEXT); for(let n=tw.nextNode();n;n=tw.nextNode()){ if(!n.nodeValue.trim()||!n.parentElement||!vis(n.parentElement)) continue;
+      const rg=document.createRange(); rg.selectNodeContents(n); const rs=[...rg.getClientRects()].filter(q=>q.width>0&&q.height>0).map(q=>({h:rot?q.width:q.height,r:q.ewGameRect?q:q})); if(!rs.length) continue;
+      hs.push(Math.min(...rs.map(q=>q.h))); }
+    hs.sort((a,b)=>a-b); return +(hs[hs.length>>1]||0).toFixed(1); }); }
+async function nsShot(page,file){ try{ fs.mkdirSync(NS_OUT,{recursive:true}); const buf=await page.screenshot({type:'jpeg',quality:62,scale:'css',timeout:30000}); fs.writeFileSync(path.join(NS_OUT,file),buf); console.log('SHOT64 noscroll/'+file+' '+buf.toString('base64')); }catch(e){ console.log('  (screenshot failed: '+String(e.message||e).slice(0,120)+')'); } }
+async function noScrollPass(ACC){
+  const runs=[[75,'en'],[75,'de'],[5,'en'],[35,'en']];
+  for(const [L,lang] of runs){ const A=ACC[L];
+    for(const [tag,w,h,touch] of NS_SIZES){ const where='NOSCROLL L'+L+' '+lang+' '+tag;
+      const ctx=await browser.newContext(Object.assign({viewport:{width:w,height:h},serviceWorkers:'block'},touch?{hasTouch:true,isMobile:true}:{}));
+      await ctx.addInitScript(([tok,id,name,lang,tos])=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){}
+        try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,id,name})); localStorage.setItem('ew_tos_accepted',tos); localStorage.setItem('ew_lang',lang); }catch(e){} },[A.token,A.id,A.name,lang,TOS]);
+      const page=await ctx.newPage(); const errs=[]; page.on('pageerror',e=>errs.push(String(e.message||e).slice(0,160)));
+      try{
+        await page.goto(base+'/play?lang='+lang,{waitUntil:'load',timeout:120000});
+        await page.waitForFunction(()=>typeof show==='function'&&typeof dshopRender==='function'&&typeof ACC!=='undefined'&&ACC.token&&typeof _cloudReady!=='undefined'&&_cloudReady,null,{timeout:120000});
+        await page.evaluate(()=>{ const p=document.querySelector('.splashPlay'); if(p) p.click(); }); await delay(1200);
+        await page.evaluate(async()=>{ G.tutStarted=true; G.tutDone=true; G.tutSkipped=true; G.ftutOff=true; try{_whatsNewDone=true;}catch(e){} document.body.classList.remove('gated');
+          document.querySelectorAll('.gmodal-ov').forEach(e=>e.remove()); try{ document.querySelectorAll('#rotateGate').forEach(e=>e.style.display='none'); }catch(e){} try{ await ledgerSync(); }catch(e){} show('home'); });
+        await delay(1200);
+        await page.evaluate(async lang=>{ try{ if(LANG.cur!==lang) await langSet(lang,{save:true}); }catch(e){} },lang); await delay(300);
+        const bar=await templeBar(page); await home(page);
+        for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key;
+          if(L<75&&(key==='diamond'||key==='diamondpacks'||key==='spireups')) continue;   // the same at every level
+          await home(page); await page.evaluate(o=>(0,eval)(o),open); await settle(page,sel,shop); await clean(page);
+          if(key==='spireups'){ const has=await page.evaluate(()=>!!document.querySelector('#spireShop .dshop-tab[data-stab="ups"]')); if(has){ await tap(page,'#spireShop .dshop-tab[data-stab="ups"]',touch); await delay(500); await settle(page,sel,shop); } }
+          if(key==='diamondpacks'){ await tap(page,'#hudShop .st2-tab[data-tab="packs"]',touch); await delay(500); await settle(page,sel,null); }
+          await delay(450);   // dshopFit's second pass (300 ms)
+          const a=await page.evaluate(nsAudit,sel);
+          const file=('L'+L+'-'+lang+'_'+key+'_'+tag).toLowerCase()+'.jpg';
+          if(lang==='en'&&(L===75||key==='market')||a.scroll.length||a.clip.length) await nsShot(page,file);
+          if(a.missing){ ok(false,what+': the screen exists'); continue; }
+          ok(!a.scroll.length,what+': no scroll anywhere'+(a.scroll.length?' - '+a.scroll.slice(0,4).join('; '):'')+' ['+a.view+(a.z?' z '+a.z:'')+(a.mode?' '+a.mode:'')+']');
+          ok(!a.clip.length,what+': all '+a.n+' parts whole in view, nothing clipped'+(a.clip.length?' - '+a.clip.slice(0,4).join('; '):''));
+          const landscape=w>h;   // (the upright phones turn the game: the same game view as a landscape phone, its text measured the same way)
+          ok(!(bar>0)||a.lineMed>=bar-0.5,what+': text as readable as the Temple of Ash here - typical line '+a.lineMed+' px (Temple '+bar+', smallest '+a.lineMin+', '+a.lines+' lines)'+(landscape?'':' (turned)'));
+          await home(page); }
+        ok(errs.length===0,where+': no page errors ('+errs.slice(0,3).join(' | ')+')');
+      }catch(e){ ok(false,where+': the run finished ('+String(e.message||e).slice(0,200)+')'); }
+      await ctx.close(); } }
+  console.log('noscroll shots: host='+os.hostname()+' dir='+NS_OUT); }
+
 async function clean(page){ await page.evaluate(()=>{ document.querySelectorAll('.gmodal-ov,#tutOffer').forEach(e=>e.remove()); try{ G.tutDone=true; }catch(e){} }); }
 async function settle(page,rootSel,shop){
   await page.waitForFunction(([rootSel,shop])=>{ const root=document.querySelector(rootSel); if(!root) return false;
@@ -172,6 +252,13 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
   for(const L of LEVELS){ const r=await J('/api/login',{name:ACC[L].name,pass:'password1'}); if(!r.token) throw new Error('login '+JSON.stringify(r).slice(0,200)); ACC[L].token=r.token; ACC[L].id=r.profile.id; }
   browser=await chromium.launch({args:['--disable-audio-output','--use-gl=swiftshader','--enable-unsafe-swiftshader'],ignoreDefaultArgs:['--mute-audio']});
   console.log('shop screens 1533: levels '+LEVELS.join('/')+', sizes '+SIZES.map(s=>s[0]+' '+s[1]+'x'+s[2]).join(', ')+', out '+OUT);
+  /* ===== NO SCROLL (Phil 15 Dec, the Market on his phone: "I dont want to scroll") =====
+     Every shop at every size shows the whole screen at once: no scroll box anywhere in it (down or sideways, the page itself included),
+     nothing clipped (every card, button, tab, the currency line, the restock / re-roll row inside the view and inside every box that cuts),
+     and the text no smaller than the Temple of Ash at the same size (the UI bar: the median height of the visible text lines, game px).
+     A JPEG of every screen prints as a SHOT64 line (the cluster slot is wiped after the run). */
+  /* (after the full sweep below: its first pass checks the new-stock dots before any shop is opened today) */
+  if(fs.existsSync(path.join(__dirname,'.shop_noscroll_only'))){ await noScrollPass(ACC); console.log('(noscroll-only iteration flag: the full sweep skipped)'); console.log(`shop screens 1533: ${checks-fails}/${checks} checks passed, ${fails} failed`); if(fails) process.exitCode=1; return; }
   const shots={};   // screen key -> row label -> size tag -> [files]
   const bought={};  // level -> shop -> slot id (a real buy on the first pass)
   const runs=[]; for(const L of LEVELS) runs.push([L,'en']); runs.push([75,'de']);
@@ -277,6 +364,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
         await home(page); }
       ok(errs.length===0,where+': no page errors ('+errs.slice(0,3).join(' | ')+')');
       await ctx.close(); } }
+  await noScrollPass(ACC);
   /* one contact sheet per shop: a row per level, the four sizes side by side (top of the screen; the scrolled-down end under it) */
   const sheetCtx=await browser.newContext({viewport:{width:2400,height:1200}}); const sp=await sheetCtx.newPage();
   const uri=f=>'data:image/png;base64,'+fs.readFileSync(path.join(OUT,f)).toString('base64');
