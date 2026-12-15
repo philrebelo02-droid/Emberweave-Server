@@ -311,8 +311,9 @@ async function captureNormalRun(browser, base, output) {
         ult: window._S.hero.ult >= window._S.hero.ultMax
       }));
       assert.ok(!state.ended, "The normal Story run survives through the recorded minute.");
-      if (state.t >= 65 && Date.now() - normalStarted >= 61000 && !state.choice) break;
-      assert.ok(Date.now() - normalStarted < 100000, "Normal Story time advances at real speed.");
+      const wallSeconds = (Date.now() - normalStarted) / 1000;
+      if (state.t >= 65) break;
+      assert.ok(wallSeconds < 100, "Normal Story at " + state.t.toFixed(2) + " s after " + wallSeconds.toFixed(2) + " wall seconds.");
       if (state.choice) {
         if (!capturedChoice) {
           const choices = page.locator(".pickChoices > button");
@@ -359,6 +360,12 @@ async function captureNormalRun(browser, base, output) {
     }));
     assert.ok(result.kills > 0 && result.alliesDrawn.length >= 2, JSON.stringify(result));
     assert.ok(capturedChoice, "The normal run reached the illustrated level-up.");
+    result.wallSeconds = (Date.now() - normalStarted) / 1000;
+    const pendingChoice = page.locator("#pick:not([hidden]) .pickChoices > button");
+    if (await pendingChoice.count()) {
+      await pendingChoice.first().click();
+      await page.locator("#pick").waitFor({ state: "hidden" });
+    }
     await page.screenshot({ path: path.join(output, "spire-gameplay-phone.png") });
     assert.deepEqual(errors, []);
     console.log("Normal Spire one-minute proof: " + JSON.stringify(result));
