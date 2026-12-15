@@ -254,6 +254,7 @@
   });
   document.getElementById('hudHealthIcon').alt = t('hero.stat_health', 'Health');
   const hudXpIcon = document.getElementById('hudXpIcon');
+  let shownXp = -1, shownXpNext = -1;
   const ultimateButton = document.getElementById('ult');
   const ultimateLabel = t('codex.ultimate', 'Ultimate');
   const ultLabel = document.createElement('span');
@@ -2086,8 +2087,12 @@
     document.getElementById('time').textContent = fmt(S.t);
     document.querySelector('#hp i').style.width = (100 * h.hp / h.maxHp) + '%';
     document.querySelector('#xp i').style.width = (100 * h.xp / h.xpNext) + '%';
-    const xpLabel = t('profile.xp_to_next', '{a} / {b} XP to next', { a: Math.floor(h.xp).toLocaleString(locale), b: h.xpNext.toLocaleString(locale) });
-    if (hudXpIcon.alt !== xpLabel) hudXpIcon.alt = xpLabel;
+    const xp = Math.floor(h.xp);
+    if (xp !== shownXp || h.xpNext !== shownXpNext) {
+      shownXp = xp;
+      shownXpNext = h.xpNext;
+      hudXpIcon.alt = t('profile.xp_to_next', '{a} / {b} XP to next', { a: xp.toLocaleString(locale), b: h.xpNext.toLocaleString(locale) });
+    }
     document.getElementById('lvl').textContent = t('stage.lv', 'Lv {n}', {n: h.level}); document.getElementById('kills').textContent = S.kills.toLocaleString(locale);
     ultimateButton.classList.toggle('ready', h.ult >= h.ultMax);
     const ultimateArt = window._heroKit?.ult?.fx?.[0]?.d || window._heroArt2d?.ult;
