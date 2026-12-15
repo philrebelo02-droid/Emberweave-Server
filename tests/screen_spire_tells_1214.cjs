@@ -50,6 +50,19 @@ function capturePage(reference) {
   ].join("\n"));
 }
 
+const captureSheets = [
+  ...["idle", "walk", "green", "blue", "ult"].map(state => hero.art2d[state]),
+  ...hero.kit.skills.flatMap(skill => skill.fx.map(effect => effect.d)),
+  ...hero.kit.ult.fx.map(effect => effect.d)
+];
+const captureAssets = new Map(captureSheets.map(sheet => {
+  const pathname = new URL(sheet.u, "https://capture.invalid").pathname;
+  assert.match(pathname, /^\/assets\/anim\/(?:rhukk|fx)\/rhukk[\w-]+\.webp$/);
+  const file = path.join(root, pathname.slice(1));
+  assert.ok(fs.statSync(file).isFile(), "Campaign asset exists in the staged revision: " + pathname);
+  return [pathname, file];
+}));
+
 async function pageReady(page, base, reference) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -59,23 +72,31 @@ async function pageReady(page, base, reference) {
   }
   const html = capturePage(reference);
   await page.route(/\/survivors\?lab=Tank$/, route => route.fulfill({ contentType: "text/html", body: html }));
+  await page.route(url => captureAssets.has(url.pathname), route =>
+    route.fulfill({ path: captureAssets.get(new URL(route.request().url()).pathname), contentType: "image/webp" }));
   await page.addInitScript(() => { window.spireManualClock = true; Math.random = () => 0.1426; });
   await page.goto(base + "/survivors?lab=Tank", { waitUntil: "load", timeout: 120000 });
   await page.waitForFunction(() => document.querySelectorAll("#stage option").length > 0);
-  await page.evaluate(async ({ art2d, kit, cls }) => {
-    const assets = [...Object.values(art2d), ...kit.skills.flatMap(skill => skill.fx.map(effect => effect.d)),
-      ...kit.ult.fx.map(effect => effect.d)];
-    await Promise.all([...new Set(assets.map(asset => asset.u))].map(async url => {
+  await page.evaluate(async ({ art2d, kit, cls, urls }) => {
+    // Decode one sheet at a time. The software-rendered browser can reject
+    // several full campaign sheets decoded at once.
+    for (const url of urls) {
       const image = new Image();
       image.src = url;
-      await image.decode();
-    }));
+      try {
+        await image.decode();
+      } catch (error) {
+        throw new Error("Cannot decode campaign capture sheet " + url + ": " + error.message);
+      } finally {
+        image.removeAttribute("src");
+      }
+    }
     window._heroArt2d = art2d;
     window._heroKit = kit;
     window._heroCls = cls;
     document.getElementById("use3d").checked = false;
     document.getElementById("go").click();
-  }, hero);
+  }, { ...hero, urls: [...captureAssets.keys()] });
   await page.waitForFunction(() => window._S && window.spireCaptureDraw);
   return errors;
 }
