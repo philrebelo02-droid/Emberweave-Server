@@ -46,6 +46,7 @@ function capturePage(reference) {
   assert.ok(page.includes(anchor), "Find the shared animation loop on both revisions.");
   return page.replace(anchor, [
     "window.spireCaptureDraw = draw;",
+    "window.spireCaptureReset = () => { ART_NOW.length = 0; if (typeof SKILL_CONTACTS !== 'undefined') SKILL_CONTACTS.length = 0; };",
     anchor + " if (window.spireManualClock) return;"
   ].join("\n"));
 }
@@ -105,12 +106,14 @@ async function fixture(page, role) {
   await page.evaluate(type => {
     const state = window._S;
     const core = window.SurvivorsCore;
-    const abilityScene = type === "skills";
+    const abilityScene = type.startsWith("skills-");
+    window.spireCaptureReset();
     const stats = core.MONSTERS[abilityScene ? "brute" : type];
     state.noSpawn = true;
     state._baseT = 1e9;
     state.t = type === "boss" ? 1790 : abilityScene ? 125 : 65;
     state.tick = 0;
+    state.dealt = 0;
     state.hero.hp = state.hero.maxHp;
     state.hero.x = 0;
     state.hero.y = 0;
@@ -124,9 +127,9 @@ async function fixture(page, role) {
       state.hero.dirx = -1;
       state.hero.diry = 0;
       for (const skill of state.hero.kit) skill.cdLeft = 0;
-      state.monsters = [-1.6, 0, 1.6].map((y, index) => ({
+      state.monsters = [-2.6, 0, 2.6].map((y, index) => ({
         ...stats, id: 60 + index, type: "brute", skin: "grushak",
-        x: -3.7, y, spd: 0, hp: stats.hp * 80, maxHp: stats.hp * 80
+        x: -3.1, y, spd: 0, hp: stats.hp * 80, maxHp: stats.hp * 80
       }));
       return window.spireCaptureDraw();
     }
@@ -146,7 +149,7 @@ async function advance(page, count, direction) {
     for (let tick = 0; tick < count; tick++) core.step(state, direction);
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
-    return { hp: state.hero.hp, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length,
+    return { dealt: state.dealt, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length,
       boltAge: state.eshots[0] ? core.CAST.life * 1.6 - state.eshots[0].life : -1,
       green: state.fx.find(fx => fx.kind === "cast" && fx.slot === 0)?.t ?? -1,
       blue: state.fx.find(fx => fx.kind === "cast" && fx.slot === 1)?.t ?? -1,
@@ -161,53 +164,46 @@ async function capture(browser, base, output, label, reference) {
   try {
     const errors = await pageReady(page, base, reference);
     const tick = await page.evaluate(() => window.SurvivorsCore.TICK);
-    for (const role of ["elite", "boss", "skills"]) {
+    for (const role of ["elite", "boss", "skills-green", "skills-blue", "skills-ultimate"]) {
       await fixture(page, role);
       await delay(250);
-      const duration = role === "elite" ? 1.45 : role === "boss" ? 2.3 : 2.6;
+      const skill = role.startsWith("skills-") ? role.slice("skills-".length) : null;
+      const duration = role === "elite" ? 1.45 : role === "boss" ? 2.3 : 1.3;
       const frameTicks = 2;
       const count = Math.ceil(duration / (tick * frameTicks));
       let warned = false, released = false, peakSaved = false;
       const actionStills = new Set();
-      let green = false, blue = false, ultimate = false;
+      let hitTarget = false;
       for (let frame = 0; frame < count; frame++) {
         const elapsed = frame * frameTicks * tick;
         const moving = role === "elite" ? elapsed >= 0.08 && elapsed < 0.72 : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
         const input = moving ? { mx: 0, my: 1 } : {};
-        if (role === "skills") {
-          if (frame === 3) input.skill = 0;
-          if (frame === 12) input.skill = 1;
-          if (frame === 26) input.ult = true;
+        if (skill && frame === 3) {
+          if (skill === "ultimate") input.ult = true;
+          else input.skill = skill === "green" ? 0 : 1;
         }
         const now = await advance(page, frameTicks, input);
-        green ||= now.green >= 0;
-        blue ||= now.blue >= 0;
-        ultimate ||= now.ultimate >= 0;
+        hitTarget ||= now.dealt > 0;
         warned ||= now.strike || now.cast;
         released ||= now.bolts > 0;
-        const referenceTime = role === "elite" ? 0.23 : role === "boss" ? 0.67 : 0.91;
-        if (!peakSaved && elapsed >= referenceTime) {
+        const referenceTime = role === "elite" ? 0.23 : 0.67;
+        if (!skill && !peakSaved && elapsed >= referenceTime) {
           await page.locator("#cv").screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
-        const activeAction = role === "boss" && now.boltAge >= 0.46 ? "release"
-          : role === "skills" && now.ultimate >= 0.17 ? "ultimate"
-          : role === "skills" && now.blue >= 0.17 ? "blue"
-          : role === "skills" && now.green >= 0.17 ? "green" : null;
-        if (activeAction && !actionStills.has(activeAction)) {
+        const actionFrame = role === "boss" && now.boltAge >= 0.46 ? "boss-release"
+          : skill && now[skill] >= 0.17 && hitTarget ? role : null;
+        if (actionFrame && !actionStills.has(actionFrame)) {
           await page.locator("#cv").screenshot({
-            type: "jpeg", quality: 92, path: path.join(output, label + "-" + role + "-" + activeAction + ".jpg")
+            type: "jpeg", quality: 92, path: path.join(output, label + "-" + actionFrame + ".jpg")
           });
-          actionStills.add(activeAction);
+          actionStills.add(actionFrame);
         }
         await delay(Math.round(frameTicks * tick * 1000));
       }
-      if (role === "skills") {
-        assert.ok(green && blue && ultimate, label + " rendered all three campaign skills");
-        assert.deepEqual([...actionStills], ["green", "blue", "ultimate"], label + " captured each active skill");
-      }
+      if (skill) assert.ok(hitTarget && actionStills.has(role), label + " captured the actual " + skill + " hit");
       else assert.ok(warned, label + " " + role + " warning");
-      if (role === "boss") assert.ok(released && actionStills.has("release"), label + " captured the boss projectile release");
+      if (role === "boss") assert.ok(released && actionStills.has("boss-release"), label + " captured the boss projectile release");
     }
     assert.deepEqual(errors, []);
   } finally {
