@@ -76,5 +76,7 @@
 "shops.ups_only":"Solo afecta a las partidas de la Aguja del Enjambre",
 "shops.up_btn":"Mejorar · {cost}",
 "shops.up_max_rank":"Rango máximo",
-"shops.up_rank":"Rango {n} de {max}"
+"shops.up_rank":"Rango {n} de {max}",
+"shops.restock_short":"Reabastece {t}",
+"shops.reroll_left_short":"Quedan {n}/{max}"
 }

@@ -1,6 +1,8 @@
 {
   "keys": {
     "shops.restock_in": "Restock in {t} (at {at} your time)",
+    "shops.restock_short": "Restock {t}",
+    "shops.reroll_left_short": "{n}/{max} left",
     "shops.only_arena": "Only sold in the Arena Shop",
     "shops.only_spire": "Only sold in the Spire Shop",
     "shops.xp_each": "{n} XP each",

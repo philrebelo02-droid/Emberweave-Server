@@ -76,5 +76,7 @@
 "shops.ups_only":"Só afeta as partidas da Agulha do Enxame",
 "shops.up_btn":"Melhorar · {cost}",
 "shops.up_max_rank":"Nível máximo",
-"shops.up_rank":"Nível {n} de {max}"
+"shops.up_rank":"Nível {n} de {max}",
+"shops.restock_short":"Reposição {t}",
+"shops.reroll_left_short":"Restam {n}/{max}"
 }

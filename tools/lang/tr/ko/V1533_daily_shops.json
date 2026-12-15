@@ -76,5 +76,7 @@
 "shops.ups_only":"군단의 첨탑 도전에만 적용",
 "shops.up_btn":"강화 · {cost}",
 "shops.up_max_rank":"최대 랭크",
-"shops.up_rank":"랭크 {n}/{max}"
+"shops.up_rank":"랭크 {n}/{max}",
+"shops.restock_short":"재입고 {t}",
+"shops.reroll_left_short":"{n}/{max} 남음"
 }

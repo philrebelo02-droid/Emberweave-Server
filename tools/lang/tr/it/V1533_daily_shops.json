@@ -76,5 +76,7 @@
 "shops.ups_only":"Vale solo nelle partite della Guglia dello Sciame",
 "shops.up_btn":"Potenzia · {cost}",
 "shops.up_max_rank":"Grado massimo",
-"shops.up_rank":"Grado {n} di {max}"
+"shops.up_rank":"Grado {n} di {max}",
+"shops.restock_short":"Rifornimento {t}",
+"shops.reroll_left_short":"{n}/{max} rimasti"
 }

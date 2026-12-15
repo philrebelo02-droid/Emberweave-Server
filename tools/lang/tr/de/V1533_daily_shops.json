@@ -76,5 +76,7 @@
 "shops.ups_only":"Wirkt nur in Läufen im Schwarmturm",
 "shops.up_btn":"Verbessern · {cost}",
 "shops.up_max_rank":"Höchster Rang",
-"shops.up_rank":"Rang {n} von {max}"
+"shops.up_rank":"Rang {n} von {max}",
+"shops.restock_short":"Nachschub {t}",
+"shops.reroll_left_short":"{n}/{max} übrig"
 }

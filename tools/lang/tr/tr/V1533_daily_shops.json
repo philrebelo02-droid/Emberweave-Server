@@ -76,5 +76,7 @@
 "shops.ups_only":"Yalnızca Sürü Kulesi koşularını etkiler",
 "shops.up_btn":"Geliştir · {cost}",
 "shops.up_max_rank":"Azami rütbe",
-"shops.up_rank":"Rütbe {n}/{max}"
+"shops.up_rank":"Rütbe {n}/{max}",
+"shops.restock_short":"Yenileme {t}",
+"shops.reroll_left_short":"{n}/{max} kaldı"
 }

@@ -76,5 +76,7 @@
 "shops.ups_only":"Ne compte que dans les parties de la Flèche de l’Essaim",
 "shops.up_btn":"Améliorer · {cost}",
 "shops.up_max_rank":"Rang max",
-"shops.up_rank":"Rang {n} sur {max}"
+"shops.up_rank":"Rang {n} sur {max}",
+"shops.restock_short":"Réassort {t}",
+"shops.reroll_left_short":"{n}/{max} restants"
 }

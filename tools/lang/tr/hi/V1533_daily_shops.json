@@ -76,5 +76,7 @@
 "shops.ups_only":"सिर्फ़ झुंड का शिखर की दौड़ों पर असर",
 "shops.up_btn":"अपग्रेड · {cost}",
 "shops.up_max_rank":"अधिकतम रैंक",
-"shops.up_rank":"रैंक {n} / {max}"
+"shops.up_rank":"रैंक {n} / {max}",
+"shops.restock_short":"रीस्टॉक {t}",
+"shops.reroll_left_short":"{n}/{max} बाकी"
 }

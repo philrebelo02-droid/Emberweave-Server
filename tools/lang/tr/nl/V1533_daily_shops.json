@@ -76,5 +76,7 @@
 "shops.ups_only":"Werkt alleen in runs in de Zwermtoren",
 "shops.up_btn":"Verbeteren · {cost}",
 "shops.up_max_rank":"Hoogste rang",
-"shops.up_rank":"Rang {n} van {max}"
+"shops.up_rank":"Rang {n} van {max}",
+"shops.restock_short":"Aanvulling {t}",
+"shops.reroll_left_short":"{n}/{max} over"
 }

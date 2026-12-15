@@ -76,5 +76,7 @@
 "shops.ups_only":"群れの尖塔の挑戦にのみ効果",
 "shops.up_btn":"強化 · {cost}",
 "shops.up_max_rank":"最大ランク",
-"shops.up_rank":"ランク {n}/{max}"
+"shops.up_rank":"ランク {n}/{max}",
+"shops.restock_short":"入荷まで{t}",
+"shops.reroll_left_short":"残り{n}/{max}"
 }

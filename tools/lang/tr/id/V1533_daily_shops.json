@@ -76,5 +76,7 @@
 "shops.ups_only":"Hanya berlaku di lari Menara Kawanan",
 "shops.up_btn":"Tingkatkan · {cost}",
 "shops.up_max_rank":"Peringkat maks",
-"shops.up_rank":"Peringkat {n} dari {max}"
+"shops.up_rank":"Peringkat {n} dari {max}",
+"shops.restock_short":"Isi ulang {t}",
+"shops.reroll_left_short":"Sisa {n}/{max}"
 }

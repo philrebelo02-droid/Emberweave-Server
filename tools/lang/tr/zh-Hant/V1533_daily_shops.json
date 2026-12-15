@@ -76,5 +76,7 @@
 "shops.ups_only":"僅在蟲群尖塔挑戰中生效",
 "shops.up_btn":"強化 · {cost}",
 "shops.up_max_rank":"已滿級",
-"shops.up_rank":"等級 {n}/{max}"
+"shops.up_rank":"等級 {n}/{max}",
+"shops.restock_short":"{t} 後補貨",
+"shops.reroll_left_short":"剩餘 {n}/{max}"
 }

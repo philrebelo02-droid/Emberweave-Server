@@ -190,9 +190,11 @@ async function templeBar(page){ await page.evaluate(()=>{ try{ show('temple'); }
     hs.sort((a,b)=>a-b); return +(hs[hs.length>>1]||0).toFixed(1); }); }
 async function nsShot(page,file){ try{ fs.mkdirSync(NS_OUT,{recursive:true}); const buf=await page.screenshot({type:'jpeg',quality:62,scale:'css',timeout:30000}); fs.writeFileSync(path.join(NS_OUT,file),buf); console.log('SHOT64 noscroll/'+file+' '+buf.toString('base64')); }catch(e){ console.log('  (screenshot failed: '+String(e.message||e).slice(0,120)+')'); } }
 async function noScrollPass(ACC){
-  const runs=[[75,'en'],[75,'de'],[5,'en'],[35,'en']];
+  /* (iteration only: the flag file may hold {"runs":[[75,"en"]],"sizes":["phil-857x396"],"screens":["market"]} to run a slice) */
+  let F={}; try{ F=JSON.parse(fs.readFileSync(path.join(__dirname,'.shop_noscroll_only'),'utf8')); }catch(e){}
+  const runs=[[75,'en'],[75,'de'],[5,'en'],[35,'en']].filter(r=>!F.runs||F.runs.some(x=>x[0]===r[0]&&x[1]===r[1]));
   for(const [L,lang] of runs){ const A=ACC[L];
-    for(const [tag,w,h,touch] of NS_SIZES){ const where='NOSCROLL L'+L+' '+lang+' '+tag;
+    for(const [tag,w,h,touch] of NS_SIZES.filter(z=>!F.sizes||F.sizes.includes(z[0]))){ const where='NOSCROLL L'+L+' '+lang+' '+tag;
       const ctx=await browser.newContext(Object.assign({viewport:{width:w,height:h},serviceWorkers:'block'},touch?{hasTouch:true,isMobile:true}:{}));
       await ctx.addInitScript(([tok,id,name,lang,tos])=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){}
         try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,id,name})); localStorage.setItem('ew_tos_accepted',tos); localStorage.setItem('ew_lang',lang); }catch(e){} },[A.token,A.id,A.name,lang,TOS]);
@@ -206,7 +208,7 @@ async function noScrollPass(ACC){
         await delay(1200);
         await page.evaluate(async lang=>{ try{ if(LANG.cur!==lang) await langSet(lang,{save:true}); }catch(e){} },lang); await delay(300);
         const bar=await templeBar(page); await home(page);
-        for(const [key,open,sel,shop] of SCREENS){ const what=where+' '+key;
+        for(const [key,open,sel,shop] of SCREENS.filter(x=>!F.screens||F.screens.includes(x[0]))){ const what=where+' '+key;
           if(L<75&&(key==='diamond'||key==='diamondpacks'||key==='spireups')) continue;   // the same at every level
           await home(page); await page.evaluate(o=>(0,eval)(o),open); await settle(page,sel,shop); await clean(page);
           if(key==='spireups'){ const has=await page.evaluate(()=>!!document.querySelector('#spireShop .dshop-tab[data-stab="ups"]')); if(has){ await tap(page,'#spireShop .dshop-tab[data-stab="ups"]',touch); await delay(500); await settle(page,sel,shop); } }
