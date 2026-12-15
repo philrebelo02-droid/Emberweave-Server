@@ -4036,6 +4036,9 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #shadymarket.dshop-big.dshop-short>.panel>.dshop-fixed{grid-column:1!important;grid-row:2;display:grid;}
 #shadymarket.dshop-big.dshop-short>.panel>.dshop-grid{grid-column:2 / 5!important;grid-row:2;grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 #shadymarket.dshop-big.dshop-short .merc-offer.dshop-wide>.merc-info{flex-direction:column!important;}
+#shadymarket.dshop-big.dshop-short>.panel:has(>.dshop-grid>:nth-child(2):last-child){grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+#shadymarket.dshop-big.dshop-short>.panel:has(>.dshop-grid>:nth-child(2):last-child)>.merc-wallet+.dshop-sec{grid-column:3!important;}
+#shadymarket.dshop-big.dshop-short>.panel>.dshop-grid:has(>:nth-child(2):last-child){grid-column:2 / 4!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;}
 /* Arena + Spire: [fixed heroes | rotating 2 x 2] as one 3 x 2, the rows as tall as each other */
 :is(#arenaShop,#spireShop).dshop-big.dshop-short{--dsw:56px;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short :is(#arenaShopBody,#spireShopBody)>.panel.dshop-panel{padding:14px 18px 14px!important;}
@@ -26946,7 +26949,7 @@ function dshopShell(name,v,inner){
   const earned=today?t('shops.spire_today',{n:marketNumber(today.n),cap:marketNumber(today.cap)}):'';
   const coinTip=name==='spire'?dshopTip(t('shops.spire_sub')+(earned?' '+earned:'')):'';
   const head=`<div class="dshop-plate"><div class="dshop-ttl">${name==='spire'?`<div class="dshop-eyebrow">${escapeHTML(t('swarm.title'))}</div><div class="dshop-name">${t('shops.spire_shop')}</div>`:''}</div>
-      <div class="dshop-bal"${coinTip?` title="${coinTip}"`:''}>${coin}<div><b>${marketNumber(bal)}</b><span>${name==='spire'?t('shops.spire_coins'):t('mail.comp_arena_coins')}</span>${today?`<span class="dshop-earned" aria-label="${dshopTip(earned)}">${marketNumber(today.n)}/${marketNumber(today.cap)}</span>`:''}</div></div></div>`;
+      <div class="dshop-bal"${coinTip?` title="${coinTip}"`:''}>${coin}<div><b>${marketNumber(bal)}</b><span>${name==='spire'?t('shops.spire_coins'):t('mail.comp_arena_coins')}</span>${today?` <span class="dshop-earned" aria-label="${dshopTip(earned)}">&middot; ${marketNumber(today.n)}/${marketNumber(today.cap)}</span>`:''}</div></div></div>`;
   if(!v||v.locked||!Array.isArray(v.slots)) return `<div class="panel dshop-head">${head}</div><div class="panel dshop-panel">${inner}</div><div id="${name}ShopMsg" class="dshop-msgline"></div>`;
   const tabs=name==='spire'?`<div class="dshop-tabs" role="tablist">${[['items',t('shops.tab_items')],['ups',t('shops.tab_upgrades')]].map(([id,lab])=>`<button class="dshop-tab${SPIRE_TAB===id?' on':''}" role="tab" aria-selected="${SPIRE_TAB===id}" data-stab="${id}">${lab}</button>`).join('')}</div>`:'';
   if(name==='spire'&&SPIRE_TAB==='ups') return `<div class="panel dshop-head">${head}</div><div class="panel dshop-panel">${tabs}
