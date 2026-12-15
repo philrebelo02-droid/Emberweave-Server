@@ -26644,6 +26644,8 @@ function dshopPriceIcon(name,pay){ return pay==='gold'?hudIcon('gold'):pay==='ge
 function dshopArt(html,cls){ return `<span class="dshop-ic${cls?' '+cls:''}">${html}</span>`; }
 function dshopHeroName(k){ return (HERO_TYPES[k]&&HERO_TYPES[k].name)||k; }
 /* ChatGPT offer icons (shops-1214 SHOP-OFFER-ICON-NOTES: 256 px masters, shown at the well size; quantity and cost stay live text) */
+/* a glyph offer's art slot: its family's slot as the glyph board draws it (g2artDef), else the slot the server sent (it.art) */
+function dshopGlyphSlot(it){ try{ const sf=typeof RUNE2!=='undefined'&&RUNE2.cat&&RUNE2.cat.slotFamilies; if(sf&&it.fam) for(const k in sf) if((sf[k]||[]).includes(it.fam)) return k; }catch(e){} return /^[a-z]+$/.test(it.art||'')?it.art:'vitality'; }
 function dshopOffer(n){ return dshopArt(`<img src="/assets/img/items/shop/offer-${n}.webp?v=2" alt="" draggable="false">`); }
 function dshopCard(name,it){ const n=x=>marketNumber(x|0); let ic='',nm='',sub='';
   switch(it.k){
@@ -26651,9 +26653,9 @@ function dshopCard(name,it){ const n=x=>marketNumber(x|0); let ic='',nm='',sub='
       sub=(T.locked&&!(G.unlocked||{})[it.hero])?t('market.to_unlock',{n:n(heroFrag(it.hero))+'/'+n(summonCost(it.hero))})
         :uiIcon('check')+' '+t('market.owned')+' · '+(heroStars(it.hero)<MAX_STARS?t('hero.frag_next_pip',{n:n(heroFrag(it.hero)),c:n(starNextCost(it.hero))}):t('hero.you_have_frags',{n:n(heroFrag(it.hero))}));
       if(it.fixed) sub+=' · '+t(name==='spire'?'shops.only_spire':'shops.only_arena'); break; }
-    case 'glyph': ic=dshopArt(g2art('fragment',it.q,it.art||'vitality',56,'display:block')); nm=n(it.qty)+'× '+escapeHTML(t('wish2.key_fragment',{name:it.key})); sub=t('wish.banked_glyph'); break;
-    case 'fullglyph': ic=name==='market'?dshopArt(`<img class="dshop-gdone" src="/assets/img/items/shop/glyph-done/${encodeURIComponent(g2qdir(it.q))}.webp?v=2" alt="" title="${escAttr(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}))}" draggable="false">`)   /* v1533 ChatGPT completed-glyph-market (256 px, shown ~60): the Market's completed glyph of your tier / the next; the tier + glyph stay in the live name */
-      :dshopArt(g2art('finished',it.q,it.art||'vitality',56,'display:block')); nm=escapeHTML(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}));
+    case 'glyph': ic=dshopArt(g2art('fragment',it.q,dshopGlyphSlot(it),56,'display:block')); nm=n(it.qty)+'× '+escapeHTML(t('wish2.key_fragment',{name:it.key})); sub=t('wish.banked_glyph'); break;
+    case 'fullglyph': ic=name==='market'?dshopArt(`<img class="dshop-gdone" src="/assets/img/glyphs-v3/${encodeURIComponent(g2qdir(it.q))}/finished-${dshopGlyphSlot(it)}.webp?v=1" alt="" title="${escAttr(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}))}" draggable="false" onerror="g2miss(this)">`)   /* v1533 (Phil 15 Dec "Minerva crown and neried why do they look the same"): the glyph's OWN finished art (its family's slot, as the glyph board draws it) - the one-picture-per-tier glyph-done art made every full glyph of a tier alike; the tier + glyph stay in the live name */
+      :dshopArt(g2art('finished',it.q,dshopGlyphSlot(it),56,'display:block')); nm=escapeHTML(t('wish.full_glyph',{tier:it.q,name:(typeof langDesc==='function'?langDesc(it.name):it.name)}));
       sub=HERO_TYPES[it.hero]?t('wish.glyph_pieces_on',{hero:dshopHeroName(it.hero)}):t('wish.glyph_pieces'); break;
     case 'shield': ic=dshopArt(uiIcon('peace-shield')); nm=it.qty>1?t('shady.shields',{n:n(it.qty)}):t('market.peace_shield'); sub=it.qty>1?t('shady.shields_desc',{n:n(it.qty)}):t('market.shield_desc'); break;
     case 'xp': { const per=(XP_POTION_LABELS.find(x=>x[0]===it.tier)||[0,0,0])[2]; ic=it.id==='xpcrate'?dshopOffer('xp-potion-crate'):dshopArt(uiIcon('res-xp-potion')); nm=escapeHTML(stagePotionRewardName(it.tier))+' ×'+n(it.qty); sub=t('shops.xp_each',{n:n(per)}); break; }

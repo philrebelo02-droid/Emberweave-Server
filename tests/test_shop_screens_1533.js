@@ -136,7 +136,13 @@ function audit([rootSel,shop,key]){
         const drawn=Math.min(...rr.map(q=>q.height)), px=drawn/(refH/100);
         if(minPx==null||px<minPx){ minPx=px; minWhat=tn.nodeValue.trim().slice(0,20); } } }
     out.minPrice=minPx==null?null:{px:+minPx.toFixed(1),what:minWhat}; }
-  out.gdone=[...root.querySelectorAll('.merc-offer[data-slot="fg"],.merc-offer[data-slot="fn"]')].map(c=>{ const i=c.querySelector('.dshop-well img'); return i?(/\/glyph-done\/[A-Za-z0-9]+\.webp/.test(i.src)&&i.complete&&i.naturalWidth>0?'ok':'bad '+i.src.slice(-50)):'none'; });
+  /* Phil 15 Dec ("Minerva crown and neried why do they look the same"): every glyph card (completed glyph or fragments, any shop) draws ITS
+     glyph's art - the quality folder + the slot of its family (as the glyph board does), so two glyphs of different families never look alike */
+  { const v=shop?dshopGet(shop):null, sf=(typeof RUNE2!=='undefined'&&RUNE2.cat&&RUNE2.cat.slotFamilies)||null, slotOf=f=>{ if(sf) for(const k in sf) if((sf[k]||[]).includes(f)) return k; return null; };
+    out.gart=[]; if(v&&Array.isArray(v.slots)) v.slots.forEach(it=>{ if(it.k!=='glyph'&&it.k!=='fullglyph') return; const c=root.querySelector('[data-slot="'+it.s+'"]'), i=c&&c.querySelector('.dshop-well img');
+      const want=(it.k==='glyph'?'fragment-':'finished-')+(slotOf(it.fam)||it.art), src=i?decodeURIComponent(i.src):'';
+      out.gart.push({s:it.s,k:it.k,fam:it.fam,name:it.name||it.key,src:src.replace(/^.*\/glyphs-v3\//,''),ok:!!i&&src.includes('/glyphs-v3/'+String(it.q).replace(' +','')+'/'+want+'.webp')&&i.complete&&i.naturalWidth>0}); }); }
+  out.gdone=[...root.querySelectorAll('.merc-offer[data-slot="fg"],.merc-offer[data-slot="fn"]')].map(c=>{ const i=c.querySelector('.dshop-well img'); return i?(/\/glyphs-v3\/[A-Za-z0-9]+\/finished-[a-z]+\.webp/.test(i.src)&&i.complete&&i.naturalWidth>0?'ok':'bad '+i.src.slice(-50)):'none'; });
   out.scroll={h:root.scrollHeight,c:root.clientHeight};
   return out; }
 
@@ -248,9 +254,12 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
             if(L===75){ const m=a.max.map(x=>x.up).sort().join(); ok(m==='secondwind,vitality'&&a.max.every(x=>x.badge&&x.dis&&x.btn.length>0),what+': Vitality + Second Wind show the MAX badge and a disabled "'+((a.max[0]||{}).btn||'')+'" button ('+m+')'); }
             continue; }
           ok(!!a.restock&&/\d{1,2}:\d{2}/.test(a.restock),what+': the restock timer ("'+(a.restock||'').slice(0,60)+'")');
+          if(a.gart&&a.gart.length){ ok(a.gart.every(x=>x.ok),what+': every glyph card draws the art of its own glyph (quality + the slot of its family): '+a.gart.map(x=>x.s+' '+x.fam+' -> '+x.src+(x.ok?'':' WRONG')).join('; '));
+            const fams={}; a.gart.filter(x=>x.k==='fullglyph').forEach(x=>{ (fams[x.src]=fams[x.src]||new Set()).add(x.fam); });
+            const fg=a.gart.filter(x=>x.k==='fullglyph'); if(fg.length===2&&fg[0].fam!==fg[1].fam) console.log('  INFO '+what+': completed glyphs '+fg.map(x=>x.name+' ('+x.fam+') '+x.src).join(' / ')); }
           if(shop==='shady') ok(a.reroll==null,what+': no re-roll button (Shady never re-rolls)');
           else ok(!!a.reroll&&a.rerollMax>0,what+': the re-roll button ("'+(a.reroll||'').slice(0,50)+'")');
-          { const big=a.gameW>=1000&&a.gameH>=600; if(key==='market') ok(a.gdone.length===2&&a.gdone.every(x=>x==='ok'),what+': both completed-glyph slots show the completed-glyph icon of their tier ('+a.gdone.join(', ')+')');
+          { const big=a.gameW>=1000&&a.gameH>=600; if(key==='market') ok(a.gdone.length===2&&a.gdone.every(x=>x==='ok'),what+': both completed-glyph slots show a finished-glyph picture ('+a.gdone.join(', ')+')');
             if(key==='market'&&(tag==='desktop'||tag==='phoneL')&&L===75){   /* v1533 JOB 17: the all-sold Market (client render of today's stock with every slot bought) */
               const so=await page.evaluate(async()=>{ const v=dshopGet('market'); if(!v||!v.slots) return {none:true}; const keep=v.slots.map(s=>s.left); v.slots.forEach(s=>s.left=0); dshopRender('market');
                 await new Promise(r=>setTimeout(r,600)); const img=document.querySelector('#market .dshop-soldart'), pl=document.getElementById('dshopRestockPlate_market'), R=e=>e.getBoundingClientRect();
