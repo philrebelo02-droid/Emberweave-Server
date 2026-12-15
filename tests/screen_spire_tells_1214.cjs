@@ -274,6 +274,20 @@ async function captureNormalRun(browser, base, output) {
         return drawImage.call(this, source, ...args);
       };
       window.spireSeenAllySheets = seen;
+      const frameTimes = [];
+      window.spireFrameTimes = frameTimes;
+      let previous = null;
+      function measureFrame(now) {
+        const run = window._S;
+        if (run && !run.choice && !run.ended && run.t >= 1) {
+          if (previous !== null) frameTimes.push(now - previous);
+          previous = now;
+        } else {
+          previous = null;
+        }
+        requestAnimationFrame(measureFrame);
+      }
+      requestAnimationFrame(measureFrame);
       Math.random = () => 0.1426;
     }, { filenames });
     await page.goto(base + "/survivors?game=1", { waitUntil: "load", timeout: 120000 });
@@ -336,7 +350,12 @@ async function captureNormalRun(browser, base, output) {
       kills: window._S.kills,
       mode: window._S.mode,
       elapsed: window._S.t,
-      alliesDrawn: [...window.spireSeenAllySheets]
+      alliesDrawn: [...window.spireSeenAllySheets],
+      frameTimingMs: (() => {
+        const sorted = window.spireFrameTimes.slice().sort((a, b) => a - b);
+        const at = q => Math.round(sorted[Math.floor((sorted.length - 1) * q)] * 10) / 10;
+        return { samples: sorted.length, median: at(0.5), p95: at(0.95), p99: at(0.99) };
+      })()
     }));
     assert.ok(result.kills > 0 && result.alliesDrawn.length >= 2, JSON.stringify(result));
     assert.ok(capturedChoice, "The normal run reached the illustrated level-up.");
