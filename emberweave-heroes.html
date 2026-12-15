@@ -3857,6 +3857,7 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#market,#shadymarket).dshop-big:not(.dshop-wide) h1.merc-title-art{height:clamp(52px,13vh,96px)!important;}
 :is(#market,#shadymarket).dshop-big:not(.dshop-wide)>.sub{top:calc(8px + clamp(52px,13vh,96px))!important;width:80%!important;font-size:12px!important;}
 :is(#market,#shadymarket).dshop-big:not(.dshop-wide)>.panel{width:96%;margin-right:auto!important;}
+:is(#arenaShop,#spireShop).dshop-big:not(.dshop-wide){padding-left:2vw!important;padding-right:2vw!important;}
 @media(max-width:700px){:is(#market,#shadymarket).dshop-big .titlebar{width:80%!important;}:is(#market,#shadymarket).dshop-big .dshop-g3{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
 :is(#market,#shadymarket) .dshop-wallet{font:700 22px Georgia!important;padding-top:12px!important;padding-bottom:12px!important;color:#ffe7ad;}
 :is(#market,#shadymarket) .dshop-wallet :is(img,svg,.hud-ic,.ui-ic){width:30px!important;height:30px!important;vertical-align:-7px;}
@@ -26771,7 +26772,8 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
   clear(); const sr=GR(scr); let top;
   if(merc){ const sub=scr.querySelector(':scope>.sub'), tb=scr.querySelector(':scope>.titlebar'); top=Math.round(Math.max(sub?GR(sub).bottom:0,tb?GR(tb).bottom:0)-sr.top+12); el.style.marginTop=top+'px'; }
   else top=Math.round(GR(el).top-sr.top);
-  const W=v.width*(wide?0.84:0.96), H=Math.max(200,v.height-top-18); let z=1;
+  const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
+  const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), H=Math.max(200,v.height-top-18); let z=1;
   if(wide) for(let i=0;i<6;i++){ el.style.width=(W/z)+'px'; const h=el.offsetHeight||1, nz=Math.max(1,Math.min(1.9,H/h)); if(Math.abs(nz-z)<0.01){ z=nz; break; } z=nz; }
   el.style.width=(W/z)+'px'; if(wide){ const h=el.offsetHeight||1; if(h*z>H+1) z=Math.max(1,H/h); el.style.width=(W/z)+'px'; }
   el.style.transformOrigin='top center'; el.style.transform=z>1.001?'scale('+z.toFixed(3)+')':''; el.dataset.z=z.toFixed(3); el.style.setProperty('--dshop-z',z>1.001?z.toFixed(3):'1'); }   // frames divide by --dshop-z: the scale never thickens them
