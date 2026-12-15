@@ -231,6 +231,13 @@ async function noScrollPass(ACC){
             return [...root.querySelectorAll('.dshop-card b,.dshop-fxinfo>b,.dshop-up>.dshop-nm')].filter(e=>
               e.getClientRects().length&&e.scrollWidth>e.clientWidth+2).map(e=>e.textContent.trim().slice(0,48));
           },sel); ok(!labels.length,what+': translated card titles fit'+(labels.length?' - '+labels.slice(0,4).join('; '):'')); }
+          if(key==='shady'&&['de','fr'].includes(lang)){
+            const chest=await page.locator(sel+' .dshop-chest-name').evaluate(e=>{
+              const css=getComputedStyle(e), line=parseFloat(css.lineHeight)||parseFloat(css.fontSize)*1.25;
+              return {lines:e.offsetHeight/line,fits:e.scrollWidth<=e.clientWidth+2};
+            });
+            ok(chest.fits&&chest.lines<=2.1,what+': War Chest title fits in two lines ('+chest.lines.toFixed(1)+')');
+          }
           const landscape=w>h;   // (the upright phones turn the game: the same game view as a landscape phone, its text measured the same way)
           { const msg=what+': text as readable as the Temple of Ash here - typical line '+a.lineMed+' px (Temple '+bar+', smallest '+a.lineMin+', '+a.lines+' lines)'+(landscape?'':' (turned)'), good=!(bar>0)||a.lineMed>=bar-0.5;
             /* the bar is required on the phones and the small pop-out (as screen_hut_tabs_1536, coordinator 15 Dec); tablet / desktop print a WATCH line */

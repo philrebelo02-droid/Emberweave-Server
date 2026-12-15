@@ -4064,6 +4064,23 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#market,#arenaShop,#spireShop).dshop-big.dshop-short.dshop-low :is(.dshop-grid>.merc-offer,.dshop-fixed>.merc-offer,.dshop-fx){
   padding-top:7px!important;padding-bottom:8px!important;gap:4px!important;
 }
+/* Keep the source art large within each rarity frame. The card already supplies the border. */
+:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-well,
+:is(#arenaShop,#spireShop) .dshop-fxart{background:none;padding:0!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big:not(.dshop-short) .merc-info>.dshop-well{width:96px!important;height:96px!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-well .dshop-ic>img:only-child{width:100%!important;height:100%!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-well .dshop-ic.res>img:not(:only-child){width:42%!important;height:42%!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-well .dshop-ic>.ascw{width:100%!important;height:100%!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .locked .dshop-well .dshop-ic>img:only-child{width:55%!important;height:55%!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short:not(.dshop-low){--dsw:68px;}
+#shadymarket.dshop-big.dshop-short{--dsw:94px;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .dshop-well{padding:0!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxart{width:var(--dsw)!important;padding:0!important;}
+:is(#arenaShop,#spireShop) .dshop-fxart>.ascw{width:100%!important;height:100%!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) :is(.merc-offer.dshop-card,.dshop-fx)[data-rar].sold{filter:saturate(.45) brightness(.65);}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-stamp{z-index:4;width:120%;height:100%;filter:brightness(1.45) drop-shadow(0 2px 3px #000);}
+#arenaShop .dshop-panel>.dshop-sec:has(+.dshop-fixed)>.dshop-h{font-size:16px;letter-spacing:.07em;}
+#spireShop .dshop-bal .dshop-earned{font-variant-numeric:tabular-nums;white-space:nowrap;color:#e5d6ad;}
 /* Diamond shop: every offer in the frame at once (the cards shrink to fit side by side - no sideways scroll) */
 .st2-body{--st2-n:4;}
 .st2-body.st2-many{left:5.2%;width:89.6%;gap:.8%;--st2-bw:88.8cqw;--st2-gw:.72cqw;}
@@ -26890,12 +26907,13 @@ function dshopLockHTML(lk){ const n=marketNumber(lk.L|0), nm=lk.s[0]==='h'?t('sh
 /* v1533 LOOK 2: a card's rarity (its glow + frame): glyphs by their tier (Gold / Mythic / Silver), heroes by theirs, the rest common */
 function dshopRar(it){ try{ if(it.k==='glyph'||it.k==='fullglyph'){ const q=String(it.q||''); return /myth/i.test(q)?'mythic':/gold/i.test(q)?'gold':/silver/i.test(q)?'rare':'common'; }
     if(it.k==='hero'){ const r=heroRarity(it.hero); return r==='mythical'?'mythic':r==='rare'?'gold':r==='uncommon'?'rare':'common'; } }catch(e){} return 'common'; }
+const DSHOP_SOLD_STAMP='<img class="dshop-stamp" src="/assets/img/ui/merchant-main/market-sold-stamp.webp?v=1" alt="" aria-hidden="true" draggable="false">';
 const dshopTip=h=>escAttr(String(h||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim());
 function dshopCardHTML(name,it,i){ const c=dshopCard(name,it), sold=it.left<=0, afford=dshopBal(name,it.pay)>=it.price, capped=sold?'':dshopCap(it);
   const price=(it.base>it.price?`<s style="opacity:.6">${marketNumber(it.base)}</s> `:'')+dshopPriceIcon(name,it.pay)+' '+marketNumber(it.price);
   const left=((!sold&&it.limit>1)?`<div class="dshop-left">${t('gshop.left_today',{n:marketNumber(it.left)})}</div>`:'')+(capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:'');
   return `<div class="merc-offer dshop-card${sold?' sold':''}${it.fixed?' fixed':''}" data-slot="${it.s}" data-rar="${dshopRar(it)}" data-pay="${escAttr(String(it.pay||''))}"${c.sub?` title="${dshopTip(c.sub)}"`:''}>
-        <div class="merc-info"><div class="dshop-well">${c.ic}${sold?'<img class="dshop-stamp" src="/assets/img/ui/merchant-main/market-sold-stamp.webp?v=1" alt="" aria-hidden="true" draggable="false">':''}</div><div style="min-width:0"><b>${c.nm}</b>${c.sub?`<div class="dshop-cs" style="font-size:10px;color:#8b98a9">${c.sub}</div>`:''}${left}</div></div>
+        <div class="merc-info"><div class="dshop-well">${c.ic}${sold?DSHOP_SOLD_STAMP:''}</div><div style="min-width:0"><b>${c.nm}</b>${c.sub?`<div class="dshop-cs" style="font-size:10px;color:#8b98a9">${c.sub}</div>`:''}${left}</div></div>
         <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}>${sold?t('market.sold'):price}</button></div>`; }
 function dshopRerollHTML(name,v){ const left=Math.max(0,(v.rerollMax|0)-(v.rr|0)), cost=v.rerollCost;
   const can=cost!=null&&v.canReroll&&dshopBal(name,v.rerollPay==='gold'?'gold':'coins')>=cost;
@@ -26924,9 +26942,11 @@ function dshopShell(name,v,inner){
   /* Arena + Spire (ChatGPT JOB 3 layout, shops-1214 spire-shop-layout: header plate with the coin balance; FIXED HEROES row; ROTATING OFFERS row
      with the restock time and the re-roll; the rotating cards; the shop-only note and "resets daily" at the foot) */
   const coin=name==='spire'?spireCoinIcon('dshop-coin'):uiIcon('res-arena-coins','dshop-coin'), bal=name==='spire'?dshopSpireCoins():(G.arenaCoins||0);
+  const today=name==='spire'&&v&&v.spireToday;
+  const earned=today?t('shops.spire_today',{n:marketNumber(today.n),cap:marketNumber(today.cap)}):'';
+  const coinTip=name==='spire'?dshopTip(t('shops.spire_sub')+(earned?' '+earned:'')):'';
   const head=`<div class="dshop-plate"><div class="dshop-ttl">${name==='spire'?`<div class="dshop-eyebrow">${escapeHTML(t('swarm.title'))}</div><div class="dshop-name">${t('shops.spire_shop')}</div>`:''}</div>
-      <div class="dshop-bal">${coin}<div><b>${marketNumber(bal)}</b><span>${name==='spire'?t('shops.spire_coins'):t('mail.comp_arena_coins')}</span></div></div></div>
-    ${name==='spire'?`<div class="dshop-sub">${t('shops.spire_sub')}${v&&v.spireToday?' · '+t('shops.spire_today',{n:marketNumber(v.spireToday.n),cap:marketNumber(v.spireToday.cap)}):''}</div>`:''}`;
+      <div class="dshop-bal"${coinTip?` title="${coinTip}"`:''}>${coin}<div><b>${marketNumber(bal)}</b><span>${name==='spire'?t('shops.spire_coins'):t('mail.comp_arena_coins')}</span>${today?`<span class="dshop-earned" aria-label="${dshopTip(earned)}">${marketNumber(today.n)}/${marketNumber(today.cap)}</span>`:''}</div></div></div>`;
   if(!v||v.locked||!Array.isArray(v.slots)) return `<div class="panel dshop-head">${head}</div><div class="panel dshop-panel">${inner}</div><div id="${name}ShopMsg" class="dshop-msgline"></div>`;
   const tabs=name==='spire'?`<div class="dshop-tabs" role="tablist">${[['items',t('shops.tab_items')],['ups',t('shops.tab_upgrades')]].map(([id,lab])=>`<button class="dshop-tab${SPIRE_TAB===id?' on':''}" role="tab" aria-selected="${SPIRE_TAB===id}" data-stab="${id}">${lab}</button>`).join('')}</div>`:'';
   if(name==='spire'&&SPIRE_TAB==='ups') return `<div class="panel dshop-head">${head}</div><div class="panel dshop-panel">${tabs}
@@ -26968,7 +26988,7 @@ function spireUpBuy(id){ return shopOnce(async()=>{ const v=dshopGet('spire'), u
 function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(name,it.pay)>=it.price, capped=sold?'':dshopCap(it), T=HERO_TYPES[it.hero]||{};
   const l2=(T.locked&&!(G.unlocked||{})[it.hero])?t('market.to_unlock',{n:marketNumber(heroFrag(it.hero))+'/'+marketNumber(summonCost(it.hero))}):t('hero.you_have_frags',{n:marketNumber(heroFrag(it.hero))});
   /* v1533 LOOK 2: compact - the name says what you get ("5× Grosk fragments"), the stars on the portrait's foot, the second line as the tooltip */
-  return `<div class="dshop-fx${sold?' sold':''}" data-slot="${it.s}" data-rar="${dshopRar({k:'hero',hero:it.hero})}" title="${dshopTip(l2)}"><div class="dshop-fxart dshop-ic">${heroIcon(it.hero,112)}</div>
+  return `<div class="dshop-fx${sold?' sold':''}" data-slot="${it.s}" data-rar="${dshopRar({k:'hero',hero:it.hero})}" title="${dshopTip(l2)}"><div class="dshop-fxart dshop-ic">${heroIcon(it.hero,112)}${sold?DSHOP_SOLD_STAMP:''}</div>
       <div class="dshop-fxinfo"><b><span class="dshop-fxnl">${escapeHTML(dshopHeroName(it.hero))}</span><span class="dshop-fxns">${t('market.hero_frags',{n:marketNumber(it.qty),hero:dshopHeroName(it.hero)})}</span></b><div class="dshop-stars">${uiIcon('star-filled').repeat(Math.max(1,Math.min(3,it.stars|0)))}</div>
         <div class="dshop-fxline">${t('shops.fixed_line',{n:marketNumber(it.qty),left:marketNumber(it.left),max:marketNumber(it.limit)})}</div>
         <div class="dshop-fxline dshop-cs">${l2}</div>
@@ -27005,6 +27025,11 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
       if(b.clientWidth>0&&b.scrollWidth>b.clientWidth){
         const size=parseFloat(getComputedStyle(b).fontSize);
         b.style.setProperty('--ds-fit-name',Math.max(9.5,size*(b.clientWidth-1)/b.scrollWidth).toFixed(2)+'px');
+      }
+      if(b.classList.contains('dshop-chest-name')){
+        for(let size=parseFloat(getComputedStyle(b).fontSize);size>9.5&&b.offsetHeight>2*parseFloat(getComputedStyle(b).lineHeight)+1;size-=0.5){
+          b.style.setProperty('--ds-fit-name',Math.max(9.5,size-0.5)+'px');
+        }
       }
     });
   };
@@ -27088,7 +27113,7 @@ function shadyWarChestCard(){ const P=(typeof patNow==='function')?patNow():null
   const can=!capped&&(G.gems||0)>=cost, nm=W.name;
   const left=G.warchestBuys!=null?Math.max(0,(G.warchestMax||25)-(G.warchestBuys|0)):null;
   return `<div class="merc-offer dshop-card fixed dshop-wide" data-rar="gold" data-pay="gems" title="${dshopTip(t('shops.always_available')+' · '+W.desc)}">
-        <div class="merc-info"><div class="dshop-well">${dshopArt(W.icon)}</div><div style="min-width:0"><b>${nm}</b><div class="dshop-tag">${t('shops.always_available')}</div><div class="dshop-cs" style="font-size:11px;color:#c9c2b0">${W.desc}</div>${left!=null&&!capped?`<div class="dshop-left">${t('gshop.left_today',{n:marketNumber(left)})}</div>`:''}${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}</div></div>
+        <div class="merc-info"><div class="dshop-well">${dshopArt(W.icon)}</div><div style="min-width:0"><b class="dshop-chest-name">${nm}</b><div class="dshop-tag">${t('shops.always_available')}</div><div class="dshop-cs" style="font-size:11px;color:#c9c2b0">${W.desc}</div>${left!=null&&!capped?`<div class="dshop-left">${t('gshop.left_today',{n:marketNumber(left)})}</div>`:''}${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}</div></div>
         <button class="btn sm" data-warchest="${cost}" ${can?'':'disabled'}>${cost<base?`<s style="opacity:.6">${marketNumber(base)}</s> `:''}${hudIcon('gem')} ${marketNumber(cost)}</button></div>`; }
 function shadyWarChestWire(b){ const btn=b.querySelector('button[data-warchest]'); if(!btn) return;
   btn.onclick=()=>shopOnce(async()=>{ if((G.gems||0)<(+btn.dataset.warchest)) return; const nm=t('shady.war_chest',{n:marketNumber(warChestGold())});
