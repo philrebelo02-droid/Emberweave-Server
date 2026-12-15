@@ -188,15 +188,17 @@ async function capture(browser, base, output, label, reference) {
       const melee = role === "elite" || role === "cindertusk";
       await delay(250);
       const skill = role.startsWith("skills-") ? role.slice("skills-".length) : null;
-      const duration = melee ? 1.45 : role === "boss" ? 2.3 : 1.3;
+      const duration = melee ? 2.2 : role === "boss" ? 2.3 : 1.3;
       const frameTicks = 2;
       const count = Math.ceil(duration / (tick * frameTicks));
       let warned = false, released = false, peakSaved = false;
+      let windupAt = null;
       const actionStills = new Set();
       let hitTarget = false;
       for (let frame = 0; frame < count; frame++) {
         const elapsed = frame * frameTicks * tick;
-        const moving = melee ? elapsed >= 0.08 && elapsed < 0.72 : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
+        const moving = melee ? windupAt !== null && elapsed < windupAt + 0.42
+          : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
         const input = moving ? { mx: 0, my: 1 } : {};
         if (skill && frame === 3) {
           if (skill === "ultimate") input.ult = true;
@@ -204,10 +206,12 @@ async function capture(browser, base, output, label, reference) {
         }
         const now = await advance(page, frameTicks, input);
         hitTarget ||= now.dealt > 0;
+        if (now.strike && windupAt === null) windupAt = elapsed;
         warned ||= now.strike || now.cast;
         released ||= now.bolts > 0;
         const referenceTime = melee ? 0.23 : 0.67;
-        if (!skill && !peakSaved && elapsed >= referenceTime) {
+        const warningVisible = melee ? now.strike : elapsed >= referenceTime;
+        if (!skill && !peakSaved && warningVisible) {
           await page.screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
