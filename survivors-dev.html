@@ -47,7 +47,8 @@
   #stick { position:fixed; left:30px; bottom:calc(30px + env(safe-area-inset-bottom,0)); width:120px; height:120px; border-radius:50%; background:#ffffff10; border:2px solid #ffffff22; }
   #stick { opacity:.45; transition:opacity .18s ease-out; touch-action:none; } #stick.live { opacity:1; transition:none; } #stick.fading { opacity:0; }   /* v1498 floating stick: a faint hint at rest */
   #knob { position:absolute; left:40px; top:40px; width:40px; height:40px; border-radius:50%; background:#ffffff40; }
-  #pick { position:fixed; inset:0; z-index:8; display:none; place-items:center; background:#0c0a14a8; padding:10px; }
+  #pick { position:fixed; inset:0; z-index:8; display:grid; place-items:center; background:#0c0a14a8; padding:10px; }
+  #pick[hidden] { display:none; }
   .pickPanel { box-sizing:border-box; width:min(780px,96vw); max-height:calc(100dvh - 20px); overflow:auto; touch-action:pan-y;
                padding:clamp(12px,3vh,24px); border:3px double #e0b875; border-radius:9px; background:radial-gradient(ellipse at top,#332840,#151221 70%);
                box-shadow:inset 0 0 0 3px #79583559,0 12px 36px #080610c9; text-align:center; }
@@ -165,7 +166,7 @@
 <div id="stick"><div id="knob"></div></div>
 <button id="ult"></button>
 <div id="skills"></div>
-<div id="pick"><div class="pickPanel"><h2 data-spire-label="swarm.level_up">Level up</h2><div class="pickChoices"></div></div></div>
+<div id="pick" hidden><div class="pickPanel"><h2 data-spire-label="swarm.level_up">Level up</h2><div class="pickChoices"></div></div></div>
 <div id="end"><h2 id="endT"></h2><div id="endS"></div><div id="endPay"></div><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
 <button id="quit" hidden data-spire-label="swarm.pause">Pause</button>
 <!-- the pause (in the game): Resume, Save and quit (the run is kept on this device; Continue in the lobby brings it back), Quit (the run is lost) -->
@@ -574,12 +575,12 @@
       }
       copy.innerHTML = label(o);
       b.append(art, copy);
-      b.onclick = () => { pickReq = i; box.style.display = 'none'; };
+      b.onclick = () => { pickReq = i; box.hidden = true; };
       choices.appendChild(b);
     });
     if ((S.rerolls | 0) > 0) { const b = document.createElement('button'); b.className = 'reroll';   // v1533 Spire Run Upgrade: Reroll
-      b.textContent = t('shops.up_reroll_btn', 'Re-roll the choices ({n} left)', { n: S.rerolls | 0 }); b.onclick = () => { rerollReq = true; box.style.display = 'none'; }; panel.appendChild(b); }
-    box.style.display = 'grid';
+      b.textContent = t('shops.up_reroll_btn', 'Re-roll the choices ({n} left)', { n: S.rerolls | 0 }); b.onclick = () => { rerollReq = true; box.hidden = true; }; panel.appendChild(b); }
+    box.hidden = false;
   }
   /* ---- the hero's real spell art (sheets from the game: /assets/anim/fx/...) ----
      kinds: up / fx16* / tip / above = an upright plate standing on the spot; disc / disc22 / flat / reap / ring = flat on the ground at its
@@ -651,7 +652,7 @@
     input.mx = sid != null ? smx : kx; input.my = sid != null ? smy : ky;
     while (acc >= C.TICK && !S.ended) {
       acc -= C.TICK;
-      if (S.choice) { if (pickReq == null && !rerollReq) { if (document.getElementById('pick').style.display !== 'flex') showPick(); acc = 0; break; } C.step(S, rerollReq ? { mx: input.mx, my: input.my, reroll: true } : { mx: input.mx, my: input.my, pick: pickReq }); pickReq = null; rerollReq = false; continue; }
+      if (S.choice) { if (pickReq == null && !rerollReq) { if (document.getElementById('pick').hidden) showPick(); acc = 0; break; } C.step(S, rerollReq ? { mx: input.mx, my: input.my, reroll: true } : { mx: input.mx, my: input.my, pick: pickReq }); pickReq = null; rerollReq = false; continue; }
       if (window._lab) { S.hero.hp = S.hero.maxHp; S.hero.xp = 0; S.hero.xpNext = 1e12; S.choice = null; if (!window._labEcho) S._baseT = 1e9; else { if (S.tick % 120 === 0) S.hero.ult = S.hero.ultMax; const rk = S.hero.kit.findIndex(k => k.cdLeft === 0 && k.kind !== 'heal' && k.kind !== 'ward'); if (rk >= 0 && S.tick % 45 === 0) skillReq = rk; if (S.hero.ult >= S.hero.ultMax && S.tick % 120 === 60) ultReq = true; } }   // lab: only the spell under test fires (echo=1: your attacks + skills + ult too, for Shadow Clone), no level-ups                    // lab: never dies, never levels (the set stays)
       C.step(S, { mx: input.mx, my: input.my, ult: ultReq, skill: skillReq == null ? undefined : skillReq }); ultReq = false; skillReq = null;
     }
