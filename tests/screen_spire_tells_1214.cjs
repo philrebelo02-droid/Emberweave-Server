@@ -78,7 +78,7 @@ async function pageReady(page, base, reference) {
   await page.addInitScript(() => { window.spireManualClock = true; Math.random = () => 0.1426; });
   await page.goto(base + "/survivors?lab=Tank", { waitUntil: "load", timeout: 120000 });
   await page.waitForFunction(() => document.querySelectorAll("#stage option").length > 0);
-  await page.evaluate(async ({ art2d, kit, cls, urls }) => {
+  await page.evaluate(async ({ art2d, kit, cls, img, urls }) => {
     // Decode one sheet at a time. The software-rendered browser can reject
     // several full campaign sheets decoded at once.
     for (const url of urls) {
@@ -95,6 +95,7 @@ async function pageReady(page, base, reference) {
     window._heroArt2d = art2d;
     window._heroKit = kit;
     window._heroCls = cls;
+    window._heroPortrait = img;
     document.getElementById("use3d").checked = false;
     document.getElementById("go").click();
   }, { ...hero, urls: [...captureAssets.keys()] });
@@ -163,6 +164,16 @@ async function capture(browser, base, output, label, reference) {
   const clip = page.video();
   try {
     const errors = await pageReady(page, base, reference);
+    if (!reference) {
+      await page.waitForFunction(() => {
+        window.spireCaptureDraw();
+        const ult = document.querySelector("#ult.art img.abilityArt");
+        return !!ult?.naturalWidth && document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
+      }, null, { timeout: 10000 });
+      assert.equal(await page.locator("#ult").getAttribute("aria-label"), "Impale Rush");
+      assert.equal(await page.locator("#sk0").getAttribute("aria-label"), "Carapace");
+      assert.equal(await page.locator("#sk1").getAttribute("aria-label"), "Dig In");
+    }
     const tick = await page.evaluate(() => window.SurvivorsCore.TICK);
     for (const role of ["elite", "boss", "skills-green", "skills-blue", "skills-ultimate"]) {
       await fixture(page, role);
@@ -188,13 +199,13 @@ async function capture(browser, base, output, label, reference) {
         released ||= now.bolts > 0;
         const referenceTime = role === "elite" ? 0.23 : 0.67;
         if (!skill && !peakSaved && elapsed >= referenceTime) {
-          await page.locator("#cv").screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
+          await page.screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
         const actionFrame = role === "boss" && now.boltAge >= 0.46 ? "boss-release"
           : skill && now[skill] >= 0.17 && hitTarget ? role : null;
         if (actionFrame && !actionStills.has(actionFrame)) {
-          await page.locator("#cv").screenshot({
+          await page.screenshot({
             type: "jpeg", quality: 92, path: path.join(output, label + "-" + actionFrame + ".jpg")
           });
           actionStills.add(actionFrame);
