@@ -196,7 +196,8 @@
   "rally.minutes",
   "skyreward.champion",
   "duel.tab",
-  "duel.fight"
+  "duel.fight",
+  "shops.up_max"
  ],
  "de": [
   "arena.league_bronze",
@@ -318,7 +319,9 @@
   "mcard.element",
   "swarm.passive_magnet_name",
   "swarm.pause",
-  "skyreward.finalist"
+  "skyreward.finalist",
+  "shops.up_max",
+  "shops.up_magnet"
  ],
  "it": [
   "battle.boss",
@@ -383,7 +386,8 @@
   "bb.v_guild",
   "hud.zoom",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "shops.up_max"
  ],
  "nl": [
   "arena.npc",
@@ -485,7 +489,8 @@
   "patch.update",
   "duel.tab",
   "duel.fight",
-  "seen.w_one"
+  "seen.w_one",
+  "shops.up_max"
  ],
  "ru": [
   "arena.npc",
@@ -687,7 +692,8 @@
   "bb.mode_skyfall",
   "bb.track_veteran_short",
   "duel.tab",
-  "duel.fight"
+  "duel.fight",
+  "shops.up_magnet"
  ],
  "hi": [
   "arena.npc",
