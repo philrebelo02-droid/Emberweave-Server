@@ -26863,7 +26863,8 @@ function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(n
 /* v1533 NO SCROLL (Phil 15 Dec, the Market on his phone: "I dont want to scroll"): the whole shop - title, currency line, restock / re-roll,
    every card with its button - fits the view at every size. Phones and the small pop-out (and any big view the full layout overflows) take
    the COMPACT layout (.dshop-short: a slim title strip, the currency + restock + re-roll on one row, cards with the art on the left and the
-   name / line / buy button beside it); the panel is then drawn to fill the room left (scale 0.8 - 1.9), so nothing is cut and no box scrolls. */
+   name / line / buy button beside it); the panel is then drawn to fill the room left (scale 0.8 - 1.9; the compact one never laid out narrower than 720 px, so long
+   German words stay inside their cards), so nothing is cut and no box scrolls. */
 function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), el=document.getElementById(DSHOP_BODY[name]); if(!scr||!el) return;
   if(el.dataset.w0==null) el.dataset.w0=el.style.width||'';   // the body's own inline width (Arena / Spire: 100%)
   const clear=()=>{ el.style.width=el.dataset.w0; el.style.transform=''; el.style.transformOrigin=''; el.style.marginTop=''; ['margin-bottom','margin-left','margin-right'].forEach(k=>el.style.removeProperty(k)); el.style.removeProperty('--dshop-z'); delete el.dataset.z; };
@@ -26879,7 +26880,7 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
     const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
     const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), gap=short?8:18, foot=gap+(merc?0:parseFloat(scs.paddingBottom)||0);   // (the gap under the panel + the screen's own bottom padding)
     const H=Math.max(160,Math.min(v.height,scr.clientHeight||v.height)-top-foot);   // the screen's own height (a tablet letterboxes the 16:9 stage)
-    const lo=short?0.8:1, hi=(wide||short)?1.9:1, tall=z=>{ el.style.width=(W/z)+'px'; return (el.offsetHeight||1)*z; };
+    const lo=short?0.8:1, hi=short?Math.max(1,Math.min(1.9,W/720)):wide?1.9:1, tall=z=>{ el.style.width=(W/z)+'px'; return (el.offsetHeight||1)*z; };
     /* the largest scale whose drawn height fits (drawn height grows with the scale: a narrower layout box is taller, then drawn larger) */
     let z=lo; if(hi>lo){ if(tall(hi)<=H) z=hi; else if(tall(lo)<H){ let a=lo,b=hi; for(let i=0;i<9;i++){ const m=(a+b)/2; if(tall(m)<=H) a=m; else b=m; } z=a; } }
     el.style.width=(W/z)+'px';
