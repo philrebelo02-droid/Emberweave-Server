@@ -12007,10 +12007,10 @@ async function api(req,res,url){
       /* v1535 RECOMMENDED POWER (Phil 15 Dec 2026: "If you are less than 5% [power] than it, it should be pretty hard to take the mine. 5% more
          should be easier"): a server-seeded roll on the squad's power vs the mine's recommended power (server/mine-haul.js winChance) says
          whether the guardians fall. The fight the player can watch ends the same way: when the usual guardians' fight disagrees, the same
-         squad and seed meet weaker (won) or stronger (lost) guardians (guardSteps) until it agrees, and the receipt carries that fight. */
+         squad and seed meet weaker (won) or stronger (lost) guardians (guardSteps: the mine's own guardian level, a stat factor) until it agrees, and the receipt carries that fight. */
       const odds=mineOdds(march,me);
-      if(odds&&battle.won!==odds.won){ for(const st of MINE_HAUL.guardSteps(baseGarrison[0].level,odds.won)){
-        const g2=baseGarrison.map(g=>({...g,level:st.level,rank:st.rank!=null?st.rank:g.rank})), b2=host.auto(JSON.parse(JSON.stringify(fightSnaps)),g2,seed);
+      if(odds&&battle.won!==odds.won){ for(const st of MINE_HAUL.guardSteps(odds.won)){
+        const g2=baseGarrison.map(g=>MINE_HAUL.guardAt(g,st)), b2=host.auto(JSON.parse(JSON.stringify(fightSnaps)),g2,seed);
         garrison=g2; battle=b2; if(b2.won===odds.won) break; } }
       let digest;
       try{ digest=JSON.parse(battle.digest); }catch(e){ return {ok:false,error:'Mine battle result was incomplete.'}; }

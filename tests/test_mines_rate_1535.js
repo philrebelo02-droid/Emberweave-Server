@@ -67,7 +67,7 @@ ok(startSrc.length > 500 && !/needLevel|needPower|card power\.|ledHeroLevel/.tes
 ok(/const power=mineSquadPower\(me,ids\);/.test(startSrc) && /resolved:false,power,recPower,/.test(SRC) && /arriveAt:march\.arriveAt,homeAt:march\.homeAt,travel,gather,power,recPower\}/.test(SRC), 'the route freezes the talent-less squad power and the recommended power on the march (and replies with both)');
 ok(/function mineSquadPower\(u,ids\)\{ return ids\.reduce\(\(sum,k\)=>sum\+heroGatePower\(u,k\),0\); \}/.test(SRC), 'squad power = the talent-less card (heroGatePower) - the number the page shows in the send panel');
 ok(/const MINE_ODDS_ON=!\(process\.env\.NODE_ENV==='test'&&process\.env\.WORLD_MINE_ODDS!=='roll'\);/.test(SRC) && /power=\(\+march\.power>0\)\?\+march\.power:mineSquadPower\(u,march\.heroIds\|\|\[\]\)/.test(SRC) && /won:MINE_HAUL\.rollWon\(power,lv,srvSeed\('world-mine-odds',u\.id,march\.id\)\)/.test(SRC), 'the resolve rolls winChance on the frozen power, seeded from the server secret (off only for NODE_ENV=test fixtures)');
-ok(/const odds=mineOdds\(march,me\);\r?\n\s*if\(odds&&battle\.won!==odds\.won\)\{ for\(const st of MINE_HAUL\.guardSteps\(baseGarrison\[0\]\.level,odds\.won\)\)\{/.test(SRC) && /garrison=g2; battle=b2; if\(b2\.won===odds\.won\) break; \} \}/.test(SRC) && /replay:\{seed,snaps:fightSnaps,foe:garrison,/.test(SRC), 'a fight that disagrees with the roll is fought again with weaker / stronger guardians; the receipt replays the fight that agreed');
+ok(/const odds=mineOdds\(march,me\);\r?\n\s*if\(odds&&battle\.won!==odds\.won\)\{ for\(const st of MINE_HAUL\.guardSteps\(odds\.won\)\)\{\r?\n\s*const g2=baseGarrison\.map\(g=>MINE_HAUL\.guardAt\(g,st\)\)/.test(SRC) && /garrison=g2; battle=b2; if\(b2\.won===odds\.won\) break; \} \}/.test(SRC) && /replay:\{seed,snaps:fightSnaps,foe:garrison,/.test(SRC), 'a fight that disagrees with the roll is fought again with weaker / stronger guardians; the receipt replays the fight that agreed');
 const LANGS = ['en', 'es', 'pt-BR', 'fr', 'de', 'it', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'th', 'id', 'hi'];
 const NEWK = { 'mine.rec_power': ['{p}'], 'mine.send_up_rec': ['{res}', '{p}'], 'mine.odds_very_hard': [], 'mine.odds_hard': [], 'mine.odds_even': [], 'mine.odds_easier': [], 'mine.odds_easy': [] };
 const EN = JSON.parse(rd('lang/en.json'));
@@ -122,14 +122,16 @@ console.log('== 6. the watchable fight agrees with the roll (the real battle eng
   const scaled = f => base.map(s => { const o = JSON.parse(JSON.stringify(s)); for (const k of ['maxHp', 'hp', 'worldEntryHpCap']) if (typeof o[k] === 'number') o[k] *= f; for (const k of ['dmg', 'apow']) if (typeof o[k] === 'number') o[k] *= f; return o; });
   /* = server.js /api/world/mine/resolve: the usual guardians first, then guardSteps until the fight ends the way the roll said */
   const resolve = (snaps, node, want, seed) => { const g0 = host.mineGarrison(node); let garrison = g0, b = host.auto(snaps, garrison, seed), fights = 1;
-    if (b.won !== want) for (const st of M.guardSteps(g0[0].level, want)) { const g2 = g0.map(g => ({ ...g, level: st.level, rank: st.rank != null ? st.rank : g.rank })); b = host.auto(JSON.parse(JSON.stringify(snaps)), g2, seed); garrison = g2; fights++; if (b.won === want) break; }
+    if (b.won !== want) for (const st of M.guardSteps(want)) { const g2 = g0.map(g => M.guardAt(g, st)); b = host.auto(JSON.parse(JSON.stringify(snaps)), g2, seed); garrison = g2; fights++; if (b.won === want) break; }
     return { won: b.won, fights, garrison }; };
-  let agree = 0, total = 0, maxF = 0, replayOk = true; const misses = [];
+  let agree = 0, total = 0, maxF = 0, replayOk = true, levelOk = true; const misses = [], shown = {};
   for (const f of [0.5, 1, 4, 16, 40]) for (const lv of [1, 4, 7, 10]) for (const want of [true, false]) {
     const node = { id: 'mn1_' + lv, level: lv }, seed = 1000 + lv * 7 + (want ? 1 : 0), sq = scaled(f), r = resolve(sq, node, want, seed); total++; maxF = Math.max(maxF, r.fights);
+    const g0 = host.mineGarrison(node); shown[lv] = Math.max(shown[lv] || 0, ...r.garrison.map(g => g.level)); if (r.garrison.some((g, i) => g.level !== g0[i].level || g.key !== g0[i].key)) levelOk = false;
     if (r.won === want) agree++; else misses.push('x' + f + ' mine ' + lv + ' ' + (want ? 'win' : 'loss'));
     if (host.auto(JSON.parse(JSON.stringify(sq)), r.garrison, seed).won !== r.won) replayOk = false; }
   ok(agree === total, 'every roll gets a fight that ends its way (' + agree + '/' + total + ', at most ' + maxF + ' fights; squads x0.5 to x40 of a level-1 line, mines 1 / 4 / 7 / 10)', misses);
+  ok(levelOk, 'a rewatched mine fight always shows the usual guardians of the mine at their usual level (highest shown: ' + Object.entries(shown).map(([l, v]) => 'mine ' + l + ' L' + v).join(', ') + ')');
   ok(replayOk, 'the receipt fight replays to the same result (same squad, guardians and seed)');
   /* the measured curve: a strong squad (x16, far above the usual guardians) at mine 10, many marches, the full resolve at the five points */
   const sq = scaled(16), node = { id: 'mn1_10', level: 10 }, rec = M.recPower(10), secret = crypto.randomBytes(32), K = 60, out = [];

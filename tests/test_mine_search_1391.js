@@ -35,7 +35,9 @@ Object.assign(ctx,{
   embassyMineMul:()=>1.25, mineIsActive:()=>false, mineSignedIn:()=>true, mineGatherMs:()=>60000,
   statusIcon:()=>'', uiIcon:()=>'', escapeHTML:value=>value, fmtDur:ms=>String(ms),
 });
-vm.runInContext(['openMineInfo','mineYieldShown','mineYield'].map(grab).join('\n')+';this.openMineInfo=openMineInfo;',ctx);
+// v1535: the haul is the page's MINE_HAUL_TABLE x mineCityMul (Embassy + city bonus); the popup title icon is mineIconHtml (a plain mine = resIconHtml)
+ctx.mineIconHtml=(m,px)=>ctx.resIconHtml(m&&m.res,px);
+vm.runInContext(page.match(/\nconst MINE_HAUL_TABLE=\[[^\]]+\];/)[0]+';this.MINE_HAUL_TABLE=MINE_HAUL_TABLE;\n'+['openMineInfo','mineYieldShown','mineYield','mineCityMul'].map(grab).join('\n')+';this.openMineInfo=openMineInfo;',ctx);
 let search, results;
 ctx.document.body={appendChild(el){ search=el; }};
 ctx.document.createElement=()=>{

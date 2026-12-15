@@ -13513,6 +13513,9 @@ function setupMarchTeams(allySnaps, foeTeam, render){
     const isSnap = f && typeof f.maxHp === 'number' && f.maxHp > 0;
     const u = isSnap ? buildUnitFromSnapshot(f,'enemy',sl.x,sl.y)
                      : makeUnit(f.key,'enemy',sl.x,sl.y,f.level||1,{owned:false,rank:f.rank||0});
+    /* v1535: a mine guardian the server re-fought to match the odds roll keeps the mine's own level and carries a stat factor
+       (server/mine-haul.js guardSteps) - the fight and its rewatch read the same field */
+    if(!isSnap&&f.statMul>0&&f.statMul!==1){ u.maxHp=Math.max(1,Math.round(u.maxHp*f.statMul)); u.hp=u.maxHp; u.dmg*=f.statMul; u.apow=(u.apow||0)*f.statMul; }
     u.homeX=sl.x;u.homeY=sl.y;u.laneX=sl.x; units.push(u); if(render)buildFigure(u); });
 }
 /* v269 — replay a recorded INPUT LOG against a seed and return the same end-state digest.

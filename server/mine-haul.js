@@ -37,18 +37,16 @@ function hint(power, mineLevel) {
 /* the server's roll: u32 is a server-seeded 32-bit number (server.js srvSeed) - won when it falls under the chance */
 function rollWon(power, mineLevel, u32) { return ((u32 >>> 0) / 4294967296) < winChance(power, mineLevel); }
 /* The fight the player can watch must end the way the roll said. When the real fight with the mine's usual guardians ends the other way,
-   the server fights again with weaker (roll won) or stronger (roll lost) guardians, at these levels, until the fight agrees. A monster's
-   stats grow 5% a level (the page's lvlScale), so each step is /3 or x3 of the guardians' stat scale (8 steps reach x6,561 - a level-100
-   squad far above the usual guardians is still met); the last weaker step also drops their quality to 0. A fight costs ~10-80 ms. */
-function guardSteps(baseLevel, wantWin) {
-  const L0 = Math.max(1, baseLevel | 0), s0 = 1 + 0.05 * (L0 - 1), out = [];
-  for (let i = 1; i <= GUARD_STEPS; i++) {
-    const s = s0 * Math.pow(wantWin ? 1 / GUARD_STEP : GUARD_STEP, i), L = Math.max(1, Math.round((s - 1) / 0.05 + 1));
-    if ((out.length ? out[out.length - 1].level : L0) === L) continue;
-    out.push({ level: L });
-    if (wantWin && L === 1) break;
-  }
-  if (wantWin) out.push({ level: 1, rank: 0 });
+   the server fights again with weaker (roll won) or stronger (roll lost) guardians until the fight agrees. The guardians KEEP the mine's
+   own level (the page's mineReqLevel: 1 / 8 / 16 / 26 / 36 / 44 / 52 / 58 / 66 / 74 - a rewatch never shows an odd monster level);
+   each step is a stat factor statMul /3 or x3 on their HP, damage and ability power (the page's setupMarchTeams reads it), 8 steps reach
+   x6,561 or /6,561; the last weaker step also drops their quality to 0. A fight costs ~10-80 ms. */
+function guardSteps(wantWin) {
+  const out = [];
+  for (let i = 1; i <= GUARD_STEPS; i++) out.push({ statMul: Math.pow(wantWin ? 1 / GUARD_STEP : GUARD_STEP, i) });
+  if (wantWin) out.push({ statMul: Math.pow(1 / GUARD_STEP, GUARD_STEPS), rank: 0 });
   return out;
 }
-module.exports = { HAUL, POWER, MINE_HAULS, ACTIVE_DAY_TRIPS, ODDS_SLOPE, haul, recPower, fitMine, winChance, hint, rollWon, guardSteps };
+/* one re-fought guardian: the usual one (same key and level) with the step's stat factor */
+function guardAt(g, st) { return { ...g, statMul: st.statMul, rank: st.rank != null ? st.rank : g.rank }; }
+module.exports = { HAUL, POWER, MINE_HAULS, ACTIVE_DAY_TRIPS, ODDS_SLOPE, haul, recPower, fitMine, winChance, hint, rollWon, guardSteps, guardAt };
