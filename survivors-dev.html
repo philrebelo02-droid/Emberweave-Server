@@ -35,6 +35,7 @@
   .sk.art::before { content:''; position:absolute; inset:2px; border-radius:50%; pointer-events:none;
                    background:conic-gradient(#080812dc calc(var(--cd,0) * 1turn), transparent 0),
                               linear-gradient(transparent 45%, #090811e0); z-index:-1; }
+  .sk.summonArt::before { background:conic-gradient(#08081283 calc(var(--cd,0) * 1turn), transparent 0); }
   .sk.art small { text-shadow:0 1px 3px #000; }
   #ult.art:not(.ready) .abilityArt { filter:brightness(.68); }
   #ult.art.ready .abilityArt { box-shadow:inset 0 0 10px #ffc47b; }
@@ -1060,7 +1061,7 @@
   Object.keys(SKIN).forEach(k => { const d = SKIN[k], im = new Image(); im.onload = () => {
     const want = Math.ceil((MAXM[k] || 2.6) * renderScale(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio) * 1.25);
     const sc2 = Math.min(1, Math.max(64, want) / (d.h || d.fh)), c = document.createElement('canvas'); c.width = Math.round(d.fw * 6 * sc2); c.height = Math.round(d.fh * 2 * sc2);
-    const cx2 = c.getContext('2d'); cx2.imageSmoothingQuality = 'high'; cx2.filter = ENEMY_FILL; cx2.drawImage(im, 0, 0, c.width, c.height); SPR[k] = { c, fw: c.width / 6, fh: c.height / 2, h: d.h && d.h * c.height / (d.fh * 2),
+    const cx2 = c.getContext('2d'); cx2.imageSmoothingQuality = 'high'; cx2.filter = k === 'ooznik' ? 'brightness(0.84) saturate(0.72)' : ENEMY_FILL; cx2.drawImage(im, 0, 0, c.width, c.height); SPR[k] = { c, fw: c.width / 6, fh: c.height / 2, h: d.h && d.h * c.height / (d.fh * 2),
       foot: d.foot && d.foot * c.height / (d.fh * 2), cx: d.cx && d.cx * c.width / (d.fw * 6) }; im.src = ''; };
     im.src = '/assets/anim/mon/' + d.f + '.webp?v=1'; });
   // Contact/cast animation comes from the matching main-game sheet. Keep
@@ -1697,7 +1698,7 @@
         }
         g.save();
         g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1);
-        if (al.unit === 'boar warrior' || al.unit === 'boar shaman') g.filter = 'brightness(0.78) saturate(0.73)';
+        if (al.unit === 'boar warrior' || al.unit === 'boar shaman') g.filter = 'brightness(1.04) saturate(0.73)';
         g.translate(x, y);
         if (mir) g.scale(-1, 1);
         g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, w, hh); g.restore(); }); }
@@ -1731,7 +1732,11 @@
         else fr = Math.min(n - 1, Math.floor(u * n));
         const figureHeight = h.key === 'hurne' ? HERO_2D_M * 1.12 : HERO_2D_M;
         const cols = d.cols || 1, pxm = figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
-        g.save(); if (h.iframes > 0) g.globalAlpha = 0.65; g.translate(W / 2, H / 2 + 0.3 * sc); if (mir) g.scale(-1, 1);
+        g.save();
+        if (h.iframes > 0) g.globalAlpha = 0.65;
+        if (h.key === 'hurne') g.filter = 'brightness(1.16)';
+        g.translate(W / 2, H / 2 + 0.3 * sc);
+        if (mir) g.scale(-1, 1);
         g.drawImage(im, (fr % cols) * d.fw, Math.floor(fr / cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, d.fw * pxm, d.fh * pxm); g.restore(); }
       else { g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(W / 2, H / 2, 0.5 * sc, 0, 7); g.fill(); }
       window._dbg = { dirx: h.dirx, diry: h.diry, st, fr2d: u, faceL: H2.faceL, paused: !!S.choice };   // dev probe

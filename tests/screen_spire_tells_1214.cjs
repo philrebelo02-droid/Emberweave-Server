@@ -295,7 +295,7 @@ async function captureNormalRun(browser, base, output) {
         ult: window._S.hero.ult >= window._S.hero.ultMax
       }));
       assert.ok(!state.ended, "The normal Story run survives through the recorded minute.");
-      if (state.t >= 60) break;
+      if (state.t >= 65 && Date.now() - normalStarted >= 61000) break;
       assert.ok(Date.now() - normalStarted < 100000, "Normal Story time advances at real speed.");
       if (state.choice) {
         await page.locator("#pick button:not(.reroll)").first().click();
