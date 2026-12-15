@@ -19,10 +19,12 @@ const step = (S, n, input = {}) => { for (let i = 0; i < n; i++) C.step(S, input
   step(S, 6, { mx: 0, my: 1 });
   assert.ok(m.cast, "wind-up lasts long enough to read");
   assert.equal(m.cast.angle, a, "aim locks when the ground lane first appears");
-  assert.equal(m.x, x);
-  assert.equal(m.y, y, "telegraphed caster stays planted");
-  step(S, Math.ceil(C.CAST.windup / C.TICK));
+  assert.ok(Math.hypot(m.x - x, m.y - y) > 0.05, "ordinary casters carry the warning as they steer");
+  step(S, Math.ceil(C.CAST.windup / C.TICK) - 6);
   assert.equal(S.eshots.length, 1);
+  const shot = S.eshots[0];
+  assert.ok(Math.hypot(shot.x - shot.vx * C.TICK - m.x, shot.y - shot.vy * C.TICK - m.y) < 1e-8,
+    "the bolt originates from the updated warning position");
   assert.ok(Math.abs(Math.atan2(S.eshots[0].vy, S.eshots[0].vx) - a) < 1e-8, "projectile follows exactly the warned direction");
 }
 for (const condition of ["stunT", "frozenT", "charmT", "blindT"]) {
@@ -38,8 +40,11 @@ for (const condition of ["stunT", "frozenT", "charmT", "blindT"]) {
   const { S, m } = scenario("boss");
   C.step(S, {});
   assert.ok(m.cast.wind > C.CAST.windup, "boss fan gives a longer warning");
+  const { x, y } = m;
   step(S, Math.floor(C.CAST.windup / C.TICK));
   assert.equal(S.eshots.length, 0);
+  assert.equal(m.x, x, "the boss remains planted until its fan releases");
+  assert.equal(m.y, y, "the boss warning keeps a fixed origin");
   step(S, Math.ceil(C.CAST.bossWindup / C.TICK) - Math.floor(C.CAST.windup / C.TICK));
   assert.equal(S.eshots.length, 5);
   assert.ok(S.eshots.every(s => s.boss), "boss lanes release as one fan");

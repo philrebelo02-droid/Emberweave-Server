@@ -1394,7 +1394,10 @@
       if (m.slowT > 0) m.slowT -= dt;
       // left behind: a wave monster 8 m past the view's edge is recycled (the wave refills near the hero). Bosses and wave elites never are.
       if (!m.ev && !m.wb && m.type !== "boss" && (Math.abs(dx) > VIEW.w / 2 + 8 || Math.abs(dy) > VIEW.h / 2 + 8)) { S.monsters.splice(mi, 1); continue; }
-      var plantedAttack = !!m.cast || m.castRecovery > 0 || !!m.strike || m.strikeRecovery > 0;
+      // The boss holds the fan origin; ranged mobs keep their normal pursuit
+      // and spacing so cast poses do not strand the horde around the hero.
+      var plantedBossCast = m.type === "boss" && (!!m.cast || m.castRecovery > 0);
+      var plantedAttack = plantedBossCast || !!m.strike || m.strikeRecovery > 0;
       if (plantedAttack) { /* hold the telegraphed attack origin */ }
       else if (m.vx != null) { m.x += m.vx * (m.slowT > 0 ? 0.5 : 1) * dt; m.y += m.vy * (m.slowT > 0 ? 0.5 : 1) * dt; }   // swarm: straight on
       else if (m.type === "caster") {                      // hold the range: close in, back off, or drift sideways
@@ -1402,12 +1405,12 @@
         m.x += (dx / d * dir - dy / d * side) * sp3 * dt; m.y += (dy / d * dir + dx / d * side) * sp3 * dt;
       }
       else { m.x += dx / d * sp3 * dt; m.y += dy / d * sp3 * dt; }
-      enemyCastStep(S, m, h, dt);
-      if (!plantedAttack && !m.cast && !m.castRecovery && (mi & 1) === (S.tick & 1)) { // preserve the warned origins while casting
+      if (!plantedAttack && (mi & 1) === (S.tick & 1)) { // half the horde separates each tick
         var px = 0, py = 0; near(S, m.x, m.y, m.r * 2, function (o, ex, ey) { if (o === m) return; var dd = ex * ex + ey * ey, rr = m.r + o.r;
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
       }
+      enemyCastStep(S, m, h, dt); // mobile casts use the same current origin as their ground tell
       // Movement and neighbour separation above can cross either side of
       // the contact radius this tick. Do not reuse the steering distance.
       var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
