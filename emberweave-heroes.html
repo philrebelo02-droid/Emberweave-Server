@@ -3907,7 +3907,8 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #shadymarket.dshop-big.dshop-short .merc-offer.dshop-wide{padding:10px 18px!important;gap:14px!important;}
 #shadymarket.dshop-big.dshop-short .dshop-fixed>.merc-offer.dshop-wide>button{min-height:36px!important;width:auto!important;min-width:180px!important;max-width:260px!important;justify-self:start;}
 /* Arena + Spire: the header plate becomes the title strip (title, [the Spire's line], the coin balance as big as before), right of the back button */
-:is(#arenaShop,#spireShop).dshop-big.dshop-short{padding-top:6px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short{padding-top:6px!important;padding-bottom:2px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-msgline:empty{display:none;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short>.hdrbox{display:none!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .backbtn{top:6px!important;left:8px!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short :is(#arenaShopBody,#spireShopBody)>.panel.panel.dshop-head{display:flex!important;align-items:center;gap:14px;border-image:none!important;background:none!important;box-shadow:none!important;padding:0 0 0 var(--dshop-back,150px)!important;margin:0 0 6px!important;min-height:44px;}
@@ -3916,8 +3917,8 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #arenaShop.dshop-big.dshop-short .dshop-head .dshop-ttl{width:190px;height:46px;margin:0 auto;background:var(--as-title) center/contain no-repeat;}
 #spireShop.dshop-big.dshop-short .dshop-head .dshop-name{font-size:22px!important;}
 #spireShop.dshop-big.dshop-short .dshop-head .dshop-eyebrow{font-size:10px!important;}
-:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head>.dshop-sub{flex:1 1 0;min-width:0;margin:0!important;font-size:11px!important;line-height:1.3;text-align:left;}
-:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head .dshop-bal{flex:0 0 auto;margin-left:auto;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head>.dshop-sub{order:1;flex:1 1 0;min-width:0;margin:0!important;font-size:11px!important;line-height:1.3;text-align:left;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head .dshop-bal{order:2;flex:0 0 auto;margin-left:auto;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head .dshop-bal .dshop-coin{width:38px!important;height:38px!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short :is(#arenaShopBody,#spireShopBody)>.panel.dshop-panel{padding:16px 20px 16px!important;border-image-width:26px!important;}
 /* the panel: [fixed heroes | rotating 2 x 2], each with its own head row (Spire: the Items / Run Upgrades tabs over the fixed heroes) */
@@ -3932,8 +3933,8 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-rule{display:none!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-rule+.dshop-sec{grid-column:2;grid-row:1;min-height:32px;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-rule+.dshop-sec>.dshop-h{display:none;}
-:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-grid{grid-column:2;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;}
-:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-grid:has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-grid:not(.dshop-ups){grid-column:2;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-grid:not(.dshop-ups):has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))!important;}
 /* the fixed hero card: portrait left, name + stars on one line, its two lines, the buy button */
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fx{padding:10px 14px!important;gap:10px!important;align-items:center;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxart{width:66px!important;height:78px!important;padding:4px!important;}
@@ -3957,6 +3958,7 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #spireShop.dshop-big.dshop-short .dshop-up>.dshop-upbtn{grid-column:1 / -1;grid-row:4;width:100%!important;max-width:none!important;margin:4px 0 0!important;min-height:30px!important;font-size:13px!important;padding:4px 10px!important;}
 /* Diamond shop: every offer in the frame at once (the cards shrink to fit side by side - no sideways scroll) */
 .st2-body{--st2-n:4;}
+.st2-body.st2-many .st2-what{font-size:5.4cqh;} .st2-body.st2-many .st2-base{margin-bottom:.2em;} .st2-body.st2-many .st2-price{font-size:7cqh;}   /* 5+ offers drawn smaller: their lines a size up */
 .st2-body>.st2-card{height:min(100%,calc((87.6cqw - (var(--st2-n) - 1) * 1.24cqw) / var(--st2-n) * 1484 / 1060));align-self:center;}
 #guild{--gh-frame:url('/assets/img/ui/guild-main/guild-ornate-panel.webp?v=1');}
 #guild #guildBody :is(.gHead,.gTabStrip,.gTab,.gcol)::before{border-image-source:var(--gh-frame);border-image-slice:25% fill;}
@@ -26873,11 +26875,12 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
       top=Math.round(Math.max(vis(sub)?GR(sub).bottom:0,tb?GR(tb).bottom:0)-sr.top+(short?6:12)); el.style.marginTop=top+'px'; }
     else top=Math.round(GR(el).top-sr.top);
     const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
-    const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), foot=short?8:18, H=Math.max(160,v.height-top-foot);
-    const lo=short?0.85:1, hi=(wide||short)?1.9:1; let z=1;
-    if(lo<1||hi>1) for(let i=0;i<8;i++){ el.style.width=(W/z)+'px'; const h=el.offsetHeight||1, nz=Math.max(lo,Math.min(hi,H/h)); if(Math.abs(nz-z)<0.005){ z=nz; break; } z=nz; }
-    el.style.width=(W/z)+'px'; { const h=el.offsetHeight||1; if(h*z>H+1&&z>lo){ z=Math.max(lo,H/h); el.style.width=(W/z)+'px'; } }
-    if(z<1){ z=Math.max(lo,Math.min(z,H/(el.offsetHeight||1))); el.style.width=(W/z)+'px'; }
+    const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), foot=(short?8:18)+(merc?0:parseFloat(scs.paddingBottom)||0);
+    const H=Math.max(160,Math.min(v.height,scr.clientHeight||v.height)-top-foot);   // the screen's own height (a tablet letterboxes the 16:9 stage)
+    const lo=short?0.85:1, hi=(wide||short)?1.9:1, tall=z=>{ el.style.width=(W/z)+'px'; return (el.offsetHeight||1)*z; };
+    /* the largest scale whose drawn height fits (drawn height grows with the scale: a narrower layout box is taller, then drawn larger) */
+    let z=lo; if(hi>lo){ if(tall(hi)<=H) z=hi; else if(tall(lo)<H){ let a=lo,b=hi; for(let i=0;i<9;i++){ const m=(a+b)/2; if(tall(m)<=H) a=m; else b=m; } z=a; } }
+    el.style.width=(W/z)+'px';
     return {z,h:el.offsetHeight||1,H,W,top,foot}; };
   /* Arena / Spire compact: the title strip starts right of the back button (its width is the language's) */
   const back=(short,f)=>{ if(merc||!short) return false; const bb=scr.querySelector(':scope>.backbtn'); if(!bb) return false; const er=GR(el), left=er.left+er.width/2-f.W/2;   // (the panel as drawn: centred, W wide)
@@ -42732,7 +42735,7 @@ function renderGemShop(){ document.getElementById('hudShopTitle').innerHTML='';
       <div class="st2-back"></div><img class="st2-frame" src="${STORE2_WIN}" alt="" draggable="false">
       ${ST2_TABS.map(([id,lab,l,w])=>`<button class="st2-tab${id===st2Tab?' on':''}" data-tab="${id}" style="left:${l}%;width:${w}%" aria-pressed="${id===st2Tab}">${({diamonds:t('shop.tab_diamonds'),packs:t('shop.tab_packs'),limited:t('shop.tab_limited'),patron:t('patron.title')})[id]||lab}</button>`).join('')}
       <button class="st2-close" id="sfClose" aria-label="${t('common.close')}">${uiIcon('close')}</button>
-      <div class="st2-body" style="--st2-n:${Math.max(1,list.length)}">${list.length?list.map(card).join(''):`<div class="st2-soon">${t('shop.coming_soon')}<small>${st2Tab==='patron'?t('shop.patron_later'):t('shop.limited_later')}</small></div>`}</div>
+      <div class="st2-body${list.length>=5?' st2-many':''}" style="--st2-n:${Math.max(1,list.length)}">${list.length?list.map(card).join(''):`<div class="st2-soon">${t('shop.coming_soon')}<small>${st2Tab==='patron'?t('shop.patron_later'):t('shop.limited_later')}</small></div>`}</div>
     </div>`;
   body.querySelectorAll('.st2-card').forEach(el=>{ el.addEventListener('click',()=>buyGemOffer(+el.dataset.i));
     el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); buyGemOffer(+el.dataset.i); } }); });

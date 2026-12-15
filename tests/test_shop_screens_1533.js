@@ -219,7 +219,9 @@ async function noScrollPass(ACC){
           ok(!a.scroll.length,what+': no scroll anywhere'+(a.scroll.length?' - '+a.scroll.slice(0,4).join('; '):'')+' ['+a.view+(a.z?' z '+a.z:'')+(a.mode?' '+a.mode:'')+']');
           ok(!a.clip.length,what+': all '+a.n+' parts whole in view, nothing clipped'+(a.clip.length?' - '+a.clip.slice(0,4).join('; '):''));
           const landscape=w>h;   // (the upright phones turn the game: the same game view as a landscape phone, its text measured the same way)
-          ok(!(bar>0)||a.lineMed>=bar-0.5,what+': text as readable as the Temple of Ash here - typical line '+a.lineMed+' px (Temple '+bar+', smallest '+a.lineMin+', '+a.lines+' lines)'+(landscape?'':' (turned)'));
+          { const msg=what+': text as readable as the Temple of Ash here - typical line '+a.lineMed+' px (Temple '+bar+', smallest '+a.lineMin+', '+a.lines+' lines)'+(landscape?'':' (turned)'), good=!(bar>0)||a.lineMed>=bar-0.5;
+            /* the bar is required on the phones and the small pop-out (as screen_hut_tabs_1536, coordinator 15 Dec); tablet / desktop print a WATCH line */
+            if(/^(phil|phone|upright|popout)/.test(tag)) ok(good,msg); else console.log('  '+(good?'ok   ':'WATCH ')+msg); }
           await home(page); }
         ok(errs.length===0,where+': no page errors ('+errs.slice(0,3).join(' | ')+')');
       }catch(e){ ok(false,where+': the run finished ('+String(e.message||e).slice(0,200)+')'); }
