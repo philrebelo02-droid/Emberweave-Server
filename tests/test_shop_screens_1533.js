@@ -122,6 +122,7 @@ function audit([rootSel,shop,key]){
       const bw=cs=>cs.borderImageSource&&cs.borderImageSource!=='none'?cs.borderImageWidth:cs.borderTopWidth;
       out.frame={panel:pn?px(bw(getComputedStyle(pn))):px(getComputedStyle(pe,'::before').borderImageWidth),card:card?px(getComputedStyle(card).borderImageWidth):null,z}; }
     if(pe&&vis(pe)){ const pr=GR(pe); out.cover={w:+(pr.width/gv.width).toFixed(3),h:+(Math.min(pr.bottom,gv.height)-Math.max(pr.top,0))/gv.height}; out.cover.h=+out.cover.h.toFixed(3); }
+    if(pe){ const sc=root, cs=getComputedStyle(sc), chain=[]; for(let p=pe;p&&p.nodeType===1&&chain.length<4;p=p.parentElement){ const r=p.getBoundingClientRect(), c=getComputedStyle(p); chain.push((p.id||p.className.toString().split(' ')[0])+':'+Math.round(r.left)+'+'+Math.round(r.width)+' pad '+c.paddingLeft+'/'+c.paddingRight+' maxw '+c.maxWidth); } out.diag=chain.join(' < ')+' | view '+gv.width+' | client '+sc.clientWidth; }
     /* Phil 14 Dec: no foot notes; the currency line as big as the price buttons */
     if(shop){ out.feet=root.querySelectorAll('.dshop-foot,.dshop-note').length; const wl=root.querySelector('.dshop-wallet,.dshop-bal b'); if(wl&&vis(wl)){ const r=GR(wl), cs=getComputedStyle(wl), z=+(pe&&pe.dataset.z||1); out.wallet={px:+(parseFloat(cs.fontSize)*z).toFixed(1),h:+r.height.toFixed(1)}; } }
     /* the smallest price text as drawn (CSS px): its glyph box against the same font drawn unscaled at 100 px */
@@ -232,7 +233,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
           const ph=FRAMES[key+'|'+row].phoneL; if(tag==='desktop'&&ph){ const r=(x,y)=>x==null||y==null||!y?null:+(x/y).toFixed(2), rp=r(a.frame.panel,ph.panel), rc=r(a.frame.card,ph.card);
             ok((rp==null||rp<=1.5)&&(rc==null||rc<=1.5)&&(a.frame.panel!=null||a.frame.card!=null),what+': the frames are no thicker than 1.5x the phone ones (panel '+a.frame.panel+' vs '+ph.panel+' px = '+rp+'x, card '+a.frame.card+' vs '+ph.card+' px = '+rc+'x, scale '+a.frame.z+')'); } }
         if(shop&&!a.locked&&key!=='diamond'&&key!=='diamondpacks'){ const cw=a.gameW>=1000&&a.gameH>=600?0.8:0.9;
-          ok(!!a.cover&&a.cover.w>=cw,what+': the shop panel nearly fills the view ('+(a.cover?Math.round(a.cover.w*100):'-')+'% wide, at least '+Math.round(cw*100)+'%)');
+          ok(!!a.cover&&a.cover.w>=cw,what+': the shop panel nearly fills the view ('+(a.cover?Math.round(a.cover.w*100):'-')+'% wide, at least '+Math.round(cw*100)+'%)'+(a.cover&&a.cover.w<cw?' ['+a.diag+']':''));
           ok(a.feet===0,what+': no foot notes ('+a.feet+')');
           ok(!!a.wallet&&a.wallet.px>=20,what+': the currency line is big ('+(a.wallet?a.wallet.px+' px':'missing')+', at least 20)'); }
         if(tag==='desktop'||tag==='tablet'){ const locked=shop&&a.locked;
