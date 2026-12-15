@@ -12883,7 +12883,7 @@ async function api(req,res,url){
         const back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
         /* v1536: a field mine squad reserves what it may take (one haul, or what is free) and mines it at one haul per full gather time -
            with less than a haul free it is done sooner and heads home ("You can mine until its zero") */
-        const haul=mineHaulBase(node.level), take=gmine?haul:Math.min(haul,mineFree(node,epoch)), gatherFull=gather, gatherHere=gmine?gather:Math.max(1000,Math.ceil(gather*take/Math.max(1,haul)));
+        const haul=mineHaulBase(node.level), take=gmine?haul:Math.min(haul,mineFree(node,epoch)), gatherFull=gather, gatherHere=gmine?gather:Math.max(Math.min(1000,gather),Math.ceil(gather*take/Math.max(1,haul)));   /* the 1 s floor never stretches a shorter (test) gather */
         const march={id:uid(),...(sh.shF<1?{shF:sh.shF}:{}),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gatherHere,
           homeAt:now+travel+gatherHere+back,resolved:false,power,recPower,reachAt:now+travel,gatherFullMs:gatherFull,haul,take,   /* v1535: the odds the guardians are met with */
           route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gatherHere,timing?.pacing,back)};
