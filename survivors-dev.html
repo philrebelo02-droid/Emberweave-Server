@@ -570,7 +570,17 @@
     canvas.hidden = false;
     button.classList.add('art');
   }
-  function preloadSheets(kit) { [].concat(...kit.skills.map(s => s.fx || []), kit.ult.fx || []).forEach(e => sheetIm(e.d)); if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d); }
+  const allyArt = new Map();
+  function preloadSheets(kit) {
+    allyArt.clear();
+    [].concat(...kit.skills.map(s => s.fx || []), kit.ult.fx || []).forEach(e => sheetIm(e.d));
+    if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d);
+    for (const entry of [...kit.skills, kit.ult.summon]) {
+      if (!entry?.unit || !entry.unitArt) continue;
+      allyArt.set(entry.unit, entry.unitArt);
+      Object.values(entry.unitArt).forEach(sheetIm);
+    }
+  }
   // a heal / ward is on herself in the Spire (in a team fight it lands on an ally): it stays on her, unturned
   function startSpellArt(list, f, kind) { if (!list || !S) return; const h = S.hero, now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward';
     let tg = null, bd = 81; S.monsters.forEach(m => { const d = (m.x - h.x) ** 2 + (m.y - h.y) ** 2; if (d < bd && m.hp > 0) { bd = d; tg = m; } });
@@ -1291,17 +1301,32 @@
         if (age > 0.16) continue;
         const radius = (mob.r + 0.45) * sc, angle = mob.strikeFacing;
         const fade = 1 - age / 0.16;
+        const tusk = mob.skin === 'cindertusk';
+        const heat = tusk ? '#f3763d' : '#b99f82';
+        const edge = tusk ? '#ffd098' : '#ead4b2';
         g.save();
         g.beginPath();
         g.moveTo(x, y);
         g.arc(x, y, radius, angle - C.STRIKE.halfAngle, angle + C.STRIKE.halfAngle);
         g.closePath();
         g.clip();
-        el(contactArt('fx_shock_ring', ASH_COLOR.heat), x, y, radius * 2 / ART_SCALE, angle, fade * 0.72);
+        if (tusk) {
+          for (const side of [-1, 1]) {
+            const sweep = angle + side * C.STRIKE.halfAngle * 0.52;
+            const reach = radius * (0.3 + 0.55 * age / 0.16);
+            el(contactArt('fx_wake', heat), x + Math.cos(sweep) * reach,
+              y + Math.sin(sweep) * reach, radius * 0.82, sweep, fade * 0.95);
+          }
+        } else {
+          el(contactArt('fx_shock_ring', heat), x, y, radius * 2 / ART_SCALE, angle, fade * 0.85);
+          const impact = radius * 0.64;
+          el(contactArt('fx_scorch', heat), x + Math.cos(angle) * impact,
+            y + Math.sin(angle) * impact, radius * (0.58 + age * 2.8), angle, fade * 0.87);
+        }
         for (let piece = -1; piece <= 1; piece++) {
           const spread = angle + piece * C.STRIKE.halfAngle * 0.72;
           const offset = radius * (0.5 + age * 2.9);
-          el(contactArt('fx_spark', ASH_COLOR.core), x + Math.cos(spread) * offset,
+          el(contactArt('fx_spark', edge), x + Math.cos(spread) * offset,
             y + Math.sin(spread) * offset, sc * 0.27, spread + Math.PI / 2, fade);
         }
         g.restore();
@@ -1342,7 +1367,27 @@
         el(contactArt('fx_spark', color.heat), x - c * distance - s * spread, y - s * distance + c * spread,
           radius * (1.6 - i * 0.17), angle, 1 - i * 0.1);
       }
-      el(contactArt('fx_flash', color.core), x, y, radius * 2.25, angle, 0.91);
+      // A dark irregular clinker inside the wake keeps each of Brukk's five
+      // embers readable as a separate piece, even over a bright floor.
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      g.beginPath();
+      g.moveTo(radius, 0);
+      g.lineTo(radius * 0.44, -radius * 0.64);
+      g.lineTo(-radius * 0.48, -radius * 0.76);
+      g.lineTo(-radius * 0.87, -radius * 0.04);
+      g.lineTo(-radius * 0.36, radius * 0.72);
+      g.lineTo(radius * 0.55, radius * 0.57);
+      g.closePath();
+      g.fillStyle = '#713120';
+      g.fill();
+      g.strokeStyle = '#ffc579';
+      g.lineWidth = Math.max(1, radius * 0.23);
+      g.stroke();
+      g.restore();
+      el(contactArt('fx_spark', color.core), x, y, radius * 0.85, angle, 0.92);
+      return;
     }
     el(contactArt('fx_spark', color.core), x, y, radius * 1.64, angle + Math.PI / 2, 0.96);
   }
@@ -1627,13 +1672,19 @@
       g.drawImage(sp.c, (fr % 6) * sp.fw, Math.floor(fr / 6) * sp.fh, sp.fw, sp.fh, -(sp.cx || sp.fw / 2) * scale, -(sp.foot || sp.fh) * scale, sp.fw * scale, sp.fh * scale); g.restore();
       if (m.type === 'elite' || m.type === 'boss') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
     // summoned allies (26 Oct): their own game sheets - rise out of the ground, then walk, strike when they hit; feet on their spot
-    if (S.allies && S.allies.length && window._heroKit) { const UA = {}; window._heroKit.skills.concat(window._heroKit.ult && window._heroKit.ult.summon ? [window._heroKit.ult.summon] : []).forEach(k => { if (k.unit && k.unitArt) UA[k.unit] = k.unitArt; });
-      S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const art = UA[al.unit]; if (!art) return;
+    if (S.allies?.length) {
+      S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const art = allyArt.get(al.unit); if (!art) return;
         const st = al.rise > 0 && art.rise ? 'rise' : al.hitT > 0 && art.attack ? 'attack' : 'walk', d = art[st], im = sheetIm(d); if (!im) return;
         const n = d.n || 1, tt = st === 'rise' ? (0.5 - al.rise) : st === 'attack' ? (0.4 - al.hitT) : tnow + al.id * 0.31, fps = d.fps || 12;
         const fr = st === 'walk' ? Math.floor(tt * fps) % n : Math.min(n - 1, Math.floor(tt / (st === 'rise' ? 0.5 : 0.4) * n));
-        const pxm = 3.15 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
-        g.drawImage(ENEMY_SHADOW, X(al.x) - sc * 0.76, Y(al.y) - sc * 0.24, sc * 1.52, sc * 0.48);
+        const pxm = 3.65 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
+        const x = X(al.x), y = Y(al.y);
+        g.drawImage(ENEMY_SHADOW, x - sc * 0.85, y - sc * 0.25, sc * 1.7, sc * 0.5);
+        el(contactArt('fx_shock_ring', '#8ebca9'), x, y, sc * 1.04, 0, Math.min(1, al.life / 0.5) * 0.52, 0.55);
+        if (al.rise > 0) {
+          const rise = 1 - al.rise / 0.5;
+          el(contactArt('fx_scorch', '#789c89'), x, y, sc * (1.45 + rise), 0, (1 - rise) * 0.8);
+        }
         g.save(); g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1); g.translate(X(al.x), Y(al.y)); if (mir) g.scale(-1, 1);
         g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, w, hh); g.restore(); }); }
     S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));

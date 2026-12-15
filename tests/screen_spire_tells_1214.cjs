@@ -21,6 +21,9 @@ const viewport = { width: 1100, height: 620 };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const game = require(path.join(root, "server", "sim-host.js")).load(path.join(root, "emberweave-heroes.html"));
 const hero = JSON.parse(vm.runInContext('JSON.stringify(survivorsRoster().find(hero => hero.key === "rhukk"))', game.ctx));
+const hurne = JSON.parse(vm.runInContext('JSON.stringify(survivorsRoster().find(hero => hero.key === "hurne"))', game.ctx));
+assert.ok(hurne?.art2d?.idle && hurne.kit.skills.every(skill => skill.unit && skill.unitArt?.walk),
+  "The main game roster supplies Hurne and his original summon art.");
 assert.ok(hero?.art2d?.green && hero.art2d.blue && hero.art2d.ult && hero.kit?.skills.length === 2,
   "The main game roster supplies Rhukk's three action sheets and his kit.");
 
@@ -109,7 +112,8 @@ async function fixture(page, role) {
     const core = window.SurvivorsCore;
     const abilityScene = type.startsWith("skills-");
     window.spireCaptureReset();
-    const stats = core.MONSTERS[abilityScene ? "brute" : type];
+    const isCindertusk = type === "cindertusk";
+    const stats = core.MONSTERS[abilityScene ? "brute" : isCindertusk ? "elite" : type];
     state.noSpawn = true;
     state._baseT = 1e9;
     state.t = type === "boss" ? 1790 : abilityScene ? 125 : 65;
@@ -135,7 +139,8 @@ async function fixture(page, role) {
       return window.spireCaptureDraw();
     }
     state.monsters = [{
-      ...stats, id: 50, type, maxHp: stats.hp, skin: type === "boss" ? "brukk" : "grushak",
+      ...stats, id: 50, type: isCindertusk ? "elite" : type, maxHp: stats.hp,
+      skin: type === "boss" ? "brukk" : isCindertusk ? "cindertusk" : "grushak",
       x: type === "boss" ? -8.5 : -2.6, y: 0,
       ...(type === "boss" ? { cdT: 0.92 } : {})
     }];
@@ -150,7 +155,8 @@ async function advance(page, count, direction) {
     for (let tick = 0; tick < count; tick++) core.step(state, direction);
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
-    return { dealt: state.dealt, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length,
+    return { dealt: state.dealt, strike: !!enemy?.strike, strikeRecovery: enemy?.strikeRecovery || 0,
+      cast: !!enemy?.cast, bolts: state.eshots.length,
       boltAge: state.eshots[0] ? core.CAST.life * 1.6 - state.eshots[0].life : -1,
       green: state.fx.find(fx => fx.kind === "cast" && fx.slot === 0)?.t ?? -1,
       blue: state.fx.find(fx => fx.kind === "cast" && fx.slot === 1)?.t ?? -1,
@@ -175,11 +181,14 @@ async function capture(browser, base, output, label, reference) {
       assert.equal(await page.locator("#sk1").getAttribute("aria-label"), "Dig In");
     }
     const tick = await page.evaluate(() => window.SurvivorsCore.TICK);
-    for (const role of ["elite", "boss", "skills-green", "skills-blue", "skills-ultimate"]) {
+    const scenes = ["elite", "boss", "skills-green", "skills-blue", "skills-ultimate"];
+    if (!reference) scenes.splice(1, 0, "cindertusk");
+    for (const role of scenes) {
       await fixture(page, role);
+      const melee = role === "elite" || role === "cindertusk";
       await delay(250);
       const skill = role.startsWith("skills-") ? role.slice("skills-".length) : null;
-      const duration = role === "elite" ? 1.45 : role === "boss" ? 2.3 : 1.3;
+      const duration = melee ? 1.45 : role === "boss" ? 2.3 : 1.3;
       const frameTicks = 2;
       const count = Math.ceil(duration / (tick * frameTicks));
       let warned = false, released = false, peakSaved = false;
@@ -187,7 +196,7 @@ async function capture(browser, base, output, label, reference) {
       let hitTarget = false;
       for (let frame = 0; frame < count; frame++) {
         const elapsed = frame * frameTicks * tick;
-        const moving = role === "elite" ? elapsed >= 0.08 && elapsed < 0.72 : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
+        const moving = melee ? elapsed >= 0.08 && elapsed < 0.72 : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
         const input = moving ? { mx: 0, my: 1 } : {};
         if (skill && frame === 3) {
           if (skill === "ultimate") input.ult = true;
@@ -197,12 +206,13 @@ async function capture(browser, base, output, label, reference) {
         hitTarget ||= now.dealt > 0;
         warned ||= now.strike || now.cast;
         released ||= now.bolts > 0;
-        const referenceTime = role === "elite" ? 0.23 : 0.67;
+        const referenceTime = melee ? 0.23 : 0.67;
         if (!skill && !peakSaved && elapsed >= referenceTime) {
           await page.screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
         const actionFrame = role === "boss" && now.boltAge >= 0.46 ? "boss-release"
+          : !reference && melee && now.strikeRecovery > 0 ? role + "-impact"
           : skill && now[skill] >= 0.17 && hitTarget ? role : null;
         if (actionFrame && !actionStills.has(actionFrame)) {
           await page.screenshot({
@@ -214,6 +224,7 @@ async function capture(browser, base, output, label, reference) {
       }
       if (skill) assert.ok(hitTarget && actionStills.has(role), label + " captured the actual " + skill + " hit");
       else assert.ok(warned, label + " " + role + " warning");
+      if (!reference && melee) assert.ok(actionStills.has(role + "-impact"), label + " captured " + role + " strike recovery");
       if (role === "boss") assert.ok(released && actionStills.has("boss-release"), label + " captured the boss projectile release");
     }
     assert.deepEqual(errors, []);
@@ -221,6 +232,98 @@ async function capture(browser, base, output, label, reference) {
     await context.close();
   }
   const destination = path.join(output, label + ".webm");
+  await clip.saveAs(destination);
+  const recordedPath = await clip.path();
+  if (recordedPath !== destination) fs.unlinkSync(recordedPath);
+}
+
+async function captureNormalRun(browser, base, output) {
+  const context = await browser.newContext({ viewport, recordVideo: { dir: output, size: viewport }, serviceWorkers: "block" });
+  const page = await context.newPage();
+  const clip = page.video();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const unitSheets = hurne.kit.skills.flatMap(skill => Object.values(skill.unitArt));
+  const filenames = unitSheets.map(sheet => new URL(sheet.u, "https://capture.invalid").pathname);
+  const sheets = [...Object.values(hurne.art2d), ...unitSheets].filter(sheet => sheet?.u);
+  const assets = new Map(sheets.map(sheet => {
+    const url = new URL(sheet.u, "https://capture.invalid").pathname;
+    assert.match(url, /^\/assets\/anim\/[\w/-]+\.webp$/);
+    const file = path.join(root, url.slice(1));
+    assert.ok(fs.statSync(file).isFile(), "Campaign sheet exists: " + url);
+    return [url, file];
+  }));
+  try {
+    await page.route(url => assets.has(url.pathname), route =>
+      route.fulfill({ path: assets.get(new URL(route.request().url()).pathname), contentType: "image/webp" }));
+    await page.addInitScript(({ filenames }) => {
+      // Instrument only rendering. All inputs and game time use the normal UI.
+      const seen = new Set();
+      const allySheets = new Set(filenames);
+      const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+        if (source instanceof HTMLImageElement) {
+          const url = new URL(source.currentSrc || source.src, location.href).pathname;
+          if (allySheets.has(url)) seen.add(url);
+        }
+        return drawImage.call(this, source, ...args);
+      };
+      window.spireSeenAllySheets = seen;
+      Math.random = () => 0.1426;
+    }, { filenames });
+    await page.goto(base + "/survivors?game=1", { waitUntil: "load", timeout: 120000 });
+    await page.locator("#lobby").waitFor({ state: "visible" });
+    await page.evaluate(hero => window.postMessage({ type: "survivors-roster", heroes: [hero] }, location.origin), hurne);
+    await page.locator(".lbT[data-k=hurne]").click();
+    await page.locator("#lbPlay").click();
+    await page.waitForFunction(() => window._S?.mode === "story" && window._S.t < 2);
+    let lastMovement = -1;
+    let lastCast = -1;
+    const movement = ["s", "d", "w", "a"];
+    const normalStarted = Date.now();
+    for (;;) {
+      const state = await page.evaluate(() => ({
+        t: window._S.t,
+        ended: window._S.ended,
+        choice: !!window._S.choice,
+        ult: window._S.hero.ult >= window._S.hero.ultMax
+      }));
+      assert.ok(!state.ended, "The normal Story run survives through the recorded minute.");
+      if (state.t >= 60) break;
+      assert.ok(Date.now() - normalStarted < 100000, "Normal Story time advances at real speed.");
+      if (state.choice) {
+        await page.locator("#pick button:not(.reroll)").first().click();
+        continue;
+      }
+      const move = Math.floor(state.t / 4);
+      if (move !== lastMovement) {
+        lastMovement = move;
+        const key = movement[move % movement.length];
+        await page.keyboard.down(key);
+        await delay(380);
+        await page.keyboard.up(key);
+      }
+      const cast = Math.floor(state.t);
+      if (cast !== lastCast) {
+        lastCast = cast;
+        if (state.ult) await page.keyboard.press("Space");
+        await page.keyboard.press(cast % 2 ? "2" : "1");
+      }
+      await delay(120);
+    }
+    const result = await page.evaluate(() => ({
+      kills: window._S.kills,
+      mode: window._S.mode,
+      elapsed: window._S.t,
+      alliesDrawn: [...window.spireSeenAllySheets]
+    }));
+    assert.ok(result.kills > 0 && result.alliesDrawn.length >= 2, JSON.stringify(result));
+    assert.deepEqual(errors, []);
+    console.log("Normal Spire one-minute proof: " + JSON.stringify(result));
+  } finally {
+    await context.close();
+  }
+  const destination = path.join(output, "hurne-story-first-minute.webm");
   await clip.saveAs(destination);
   const recordedPath = await clip.path();
   if (recordedPath !== destination) fs.unlinkSync(recordedPath);
@@ -247,6 +350,7 @@ async function capture(browser, base, output, label, reference) {
     browser = await chromium.launch({ args: ["--disable-audio-output", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
     await capture(browser, base, output, "before", baseline);
     await capture(browser, base, output, "after");
+    await captureNormalRun(browser, base, output);
     console.log("PASS Spire capture. Media saved at " + output);
   } finally {
     try { await browser?.close(); } finally { server.kill(); }
