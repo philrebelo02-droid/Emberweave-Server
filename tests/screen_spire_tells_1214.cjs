@@ -185,6 +185,12 @@ async function capture(browser, base, output, label, reference) {
     if (!reference) scenes.splice(1, 0, "cindertusk");
     for (const role of scenes) {
       await fixture(page, role);
+      if (!reference && role === "boss") {
+        assert.equal(await page.locator("#bossName").textContent(), "Brukk Blackkiln");
+        assert.equal(await page.locator("#bossHealth").getAttribute("aria-valuenow"), "100");
+      } else if (!reference) {
+        assert.ok(await page.locator("#bossHud").isHidden(), "The boss HUD only tracks the live boss.");
+      }
       const melee = role === "elite" || role === "cindertusk";
       await delay(250);
       const skill = role.startsWith("skills-") ? role.slice("skills-".length) : null;

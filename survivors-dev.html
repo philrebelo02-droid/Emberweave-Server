@@ -21,6 +21,13 @@
                       font-weight:700; font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; box-shadow:0 2px 5px #140b0bc4; }
   #time { min-width:42px; font-family:Georgia,serif; }
   #kills { color:#f1c981; }
+  #bossHud { position:fixed; z-index:1; top:calc(env(safe-area-inset-top,0px) + 37px); left:50%; transform:translateX(-50%);
+             box-sizing:border-box; width:min(55vw,338px); padding:4px 10px 6px; border:3px double #bc8659; border-radius:5px;
+             background:linear-gradient(#34202a,#1a131e); box-shadow:0 3px 9px #100b12aa; color:#ffe3b0; text-align:center; pointer-events:none; }
+  #bossHud[hidden] { display:none; }
+  #bossName { margin:0 0 4px; font:700 clamp(13px,3.8vh,18px)/1.12 Georgia,serif; overflow-wrap:anywhere; }
+  #bossHealth { height:8px; padding:1px; border:1px solid #c79566; border-radius:2px; background:#1a131c; overflow:hidden; }
+  #bossHealth i { display:block; height:100%; background:linear-gradient(#eb8a5c,#932e40); box-shadow:inset 0 1px #ffd9a486; }
   #ult { position:fixed; right:22px; bottom:calc(22px + env(safe-area-inset-bottom,0)); width:84px; height:84px; border-radius:50%;
          border:3px solid var(--gold); background:radial-gradient(#3a2414,#1a100a); color:var(--gold); font-weight:800; font-size:16px; }
   #ult { overflow-wrap:anywhere; }
@@ -185,6 +192,10 @@
   <div class="hudVital"><img src="/assets/img/icons/ui/fx-heart-v1.webp?v=1" alt="HP"><div class="bar" id="hp"><i></i></div></div>
   <div class="hudVital"><img src="/assets/img/icons/ui/res-hero-xp-v1.webp?v=1" alt="XP"><div class="bar" id="xp"><i></i></div></div>
   <span id="lvl">Lv 1</span><span id="kills">0</span>
+</div>
+<div id="bossHud" hidden>
+  <div id="bossName"></div>
+  <div id="bossHealth" role="progressbar" aria-labelledby="bossName" aria-valuemin="0" aria-valuemax="100"><i></i></div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 <button id="ult"></button>
@@ -1839,6 +1850,25 @@
   }
   const HERO_M = 4.2;   // the hero's 3D model height in world metres: bigger than life and than the fodder, so the hero reads first
   const COL = { swarmer: '#7a8a4a', runner: '#a0703a', brute: '#6a4a8a', elite: '#c23a3a', boss: '#ff2a6a', wall: '#3a7a5a' };
+  const bossHud = document.getElementById('bossHud'), bossName = document.getElementById('bossName');
+  const bossHealth = document.getElementById('bossHealth'), bossFill = bossHealth.firstElementChild;
+  let shownBoss = null, shownBossHp = -1;
+  function updateBossHud(boss) {
+    if (boss !== shownBoss) {
+      shownBoss = boss;
+      shownBossHp = -1;
+      bossHud.hidden = !boss;
+      if (boss) bossName.textContent = boss.skin === 'brukk' ? 'Brukk Blackkiln' : t('gloss.kind_boss', 'Boss');
+    }
+    if (!boss) return;
+    const percent = Math.max(0, Math.min(100, Math.round(boss.hp / boss.maxHp * 1000) / 10));
+    if (shownBossHp !== percent) {
+      bossFill.style.width = percent + '%';
+      bossHealth.setAttribute('aria-valuenow', Math.round(percent));
+      shownBossHp = percent;
+    }
+  }
+
   const GRADED_FRAMES = new WeakMap();
   function drawGradedFrame(im, d, fr, x, y, width, height, filter, padding = 0) {
     const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
@@ -1884,6 +1914,7 @@
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g = G_ART; drawGroundSpells(X, Y, sc, performance.now() / 1000); g = G0;
     const tnow = performance.now() / 1000, ord = S.monsters.slice().sort((a, b) => a.y - b.y);
+    updateBossHud(ord.find(m => m.type === 'boss' && m.hp > 0) || null);
     for (const mob of ord) {
       const radius = (mob.r + 0.30) * sc, x = X(mob.x), y = Y(mob.y) + mob.r * sc * 0.5;
       if (x + radius < 0 || x - radius > W || y + radius < 0 || y - radius > H) continue;
@@ -1919,7 +1950,7 @@
       if (m.stunT > 0 || m.vuln > 0) g.filter = 'brightness(1.6)';
       else if (m.skin === 'cindertusk') g.filter = boarLight;
       g.drawImage(sp.c, (fr % 6) * sp.fw, Math.floor(fr / 6) * sp.fh, sp.fw, sp.fh, -(sp.cx || sp.fw / 2) * scale, -(sp.foot || sp.fh) * scale, sp.fw * scale, sp.fh * scale); g.restore();
-      if (m.type === 'elite' || m.type === 'boss') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
+      if (m.type === 'elite') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
     // summoned allies (26 Oct): their own game sheets - rise out of the ground, then walk, strike when they hit; feet on their spot
     if (S.allies?.length) {
       S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const art = allyArt.get(al.unit); if (!art) return;
