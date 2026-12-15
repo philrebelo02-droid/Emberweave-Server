@@ -180,6 +180,18 @@ async function capture(browser, base, output, label, reference) {
       assert.equal(await page.locator("#sk0").getAttribute("aria-label"), "Carapace");
       assert.equal(await page.locator("#sk1").getAttribute("aria-label"), "Dig In");
     }
+    if (!reference) {
+      const pickup = await page.evaluate(() => {
+        const run = window._S, core = window.SurvivorsCore;
+        const before = run.hero.xp;
+        run.gems.push({ x: run.hero.x, y: run.hero.y, v: 1 });
+        core.step(run, {});
+        window.spireCaptureDraw();
+        return { before, after: run.hero.xp, remaining: run.gems.length };
+      });
+      assert.ok(pickup.after > pickup.before && pickup.remaining === 0, "Real gem collection adds XP.");
+      await page.screenshot({ path: path.join(output, "after-xp-pickup.png") });
+    }
     const tick = await page.evaluate(() => window.SurvivorsCore.TICK);
     const scenes = ["elite", "boss", "skills-green", "skills-blue", "skills-ultimate"];
     if (!reference) scenes.splice(1, 0, "cindertusk");
