@@ -63,7 +63,7 @@
   .pickChoices > button:is(:hover,:focus-visible), #pick .reroll:is(:hover,:focus-visible) { border-color:#ffe2a1; outline:1px solid #ffe2a1; }
   .pickChoices b { color:#ffe1aa; font:700 clamp(16px,4vh,22px)/1.15 Georgia,serif; }
   .pickChoices small { display:block; margin-top:6px; color:#e1d5cb; font:400 13px/1.28 system-ui,sans-serif; }
-  .pickArt { display:grid; place-items:center; width:clamp(38px,14vh,66px); aspect-ratio:1; border:1px solid #ba975d; border-radius:50%;
+  .pickArt { display:grid; place-items:center; width:clamp(38px,14vh,66px); aspect-ratio:1; overflow:hidden; border:1px solid #ba975d; border-radius:50%;
              background:radial-gradient(#674b60,#211a2b 72%); color:#ffdf91; font:700 24px Georgia,serif; }
   .pickArt img { width:92%; height:92%; object-fit:contain; }
   #pick .reroll { margin-top:10px; padding:7px 18px; border:1px solid #b08d54; border-radius:4px; background:#362a31; color:#ffe1a4; font-weight:700; }
@@ -1839,6 +1839,31 @@
   }
   const HERO_M = 4.2;   // the hero's 3D model height in world metres: bigger than life and than the fodder, so the hero reads first
   const COL = { swarmer: '#7a8a4a', runner: '#a0703a', brute: '#6a4a8a', elite: '#c23a3a', boss: '#ff2a6a', wall: '#3a7a5a' };
+  const GRADED_FRAMES = new WeakMap();
+  function drawGradedFrame(im, d, fr, x, y, width, height, filter, padding = 0) {
+    const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
+    const cols = d.cols || 1;
+    const version = [d.fw, d.fh, cols, w, h, filter, padding].join(':');
+    let cache = GRADED_FRAMES.get(im);
+    if (!cache || cache.version !== version) {
+      cache = { version, frames: [] };
+      GRADED_FRAMES.set(im, cache);
+    }
+    let frame = cache.frames[fr];
+    if (!frame) {
+      frame = document.createElement('canvas');
+      frame.width = w + padding * 2;
+      frame.height = h + padding * 2;
+      const ctx = frame.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.filter = filter;
+      ctx.drawImage(im, (fr % cols) * d.fw, Math.floor(fr / cols) * d.fh,
+        d.fw, d.fh, padding, padding, w, h);
+      cache.frames[fr] = frame;
+    }
+    g.drawImage(frame, x - padding, y - padding, width + padding * 2, height + padding * 2);
+  }
+
   function draw() {
     const W = cv.width, H = cv.height, sc = renderScale(W, H), h = S.hero;
     const rim = Math.max(1, sc * 0.08);
@@ -1917,10 +1942,15 @@
         }
         g.save();
         g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1);
-        if (boar) g.filter = boarLight;
         g.translate(x, y);
         if (mir) g.scale(-1, 1);
-        g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, w, hh); g.restore(); }); }
+        const left = -(d.cx != null ? d.cx : d.fw / 2) * pxm;
+        const top = -(d.feet != null ? d.feet : d.fh) * pxm;
+        if (boar) drawGradedFrame(im, d, fr, left, top, w, hh, boarLight, Math.ceil(rim * 3));
+        else g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, left, top, w, hh);
+        g.restore();
+      });
+    }
     S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));
     // the basic attack and any shot without spell art (FX kit): a light mote with a short wake
     const AK = window._heroKit && window._heroKit.atk, aim = AK && (AK.img ? sheetIm({ u: AK.img }) : sheetIm(AK.d));   // the hero's own attack art (Linnet: her needle bolt)
@@ -1953,10 +1983,14 @@
         const cols = d.cols || 1, pxm = figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
         g.save();
         if (h.iframes > 0) g.globalAlpha = 0.65;
-        if (h.key === 'hurne') g.filter = 'brightness(1.16)';
         g.translate(W / 2, H / 2 + 0.3 * sc);
         if (mir) g.scale(-1, 1);
-        g.drawImage(im, (fr % cols) * d.fw, Math.floor(fr / cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, d.fw * pxm, d.fh * pxm); g.restore(); }
+        const left = -(d.cx != null ? d.cx : d.fw / 2) * pxm;
+        const top = -(d.feet != null ? d.feet : d.fh) * pxm;
+        if (h.key === 'hurne') drawGradedFrame(im, d, fr, left, top, d.fw * pxm, d.fh * pxm, 'brightness(1.16)');
+        else g.drawImage(im, (fr % cols) * d.fw, Math.floor(fr / cols) * d.fh, d.fw, d.fh, left, top, d.fw * pxm, d.fh * pxm);
+        g.restore();
+      }
       else { g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(W / 2, H / 2, 0.5 * sc, 0, 7); g.fill(); }
       window._dbg = { dirx: h.dirx, diry: h.diry, st, fr2d: u, faceL: H2.faceL, paused: !!S.choice };   // dev probe
     }
