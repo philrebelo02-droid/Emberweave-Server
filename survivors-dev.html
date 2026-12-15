@@ -1703,7 +1703,8 @@
     tile.width = tile.height = 240;
     const ctx = tile.getContext('2d');
     const tint = ctx.createRadialGradient(122, 113, 8, 122, 113, 116);
-    tint.addColorStop(0, ['#be8f503a', '#25182759', '#a8a49838', '#2c20286b'][index]);
+    tint.addColorStop(0, ['#ba8c514f', '#2518277a', '#a8a49842', '#2c20287b'][index]);
+    tint.addColorStop(0.52, ['#bd98542b', '#30252d48', '#9e97822c', '#2b1c2a3a'][index]);
     tint.addColorStop(1, '#22191d00');
     ctx.fillStyle = tint;
     ctx.fillRect(0, 0, 240, 240);
@@ -1723,11 +1724,14 @@
       ctx.strokeStyle = '#20172282';
       ctx.lineWidth = 1.6;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y + 1.8);
+      ctx.lineTo(x + dx * 0.45, y + 6.8);
+      ctx.lineTo(x + dx * 0.65, y + 0.8);
+      ctx.lineTo(x + dx, y + 7.8);
       ctx.strokeStyle = '#cfab7d52';
       ctx.lineWidth = 0.7;
-      ctx.translate(0, 1.3);
       ctx.stroke();
-      ctx.translate(0, -1.3);
       for (let j = 0; j < 4; j++) {
         const rx = x + random() * 22, ry = y + 8 + random() * 15;
         ctx.fillStyle = '#1e16294f';
@@ -1739,6 +1743,19 @@
     return tile;
   }
   const FLOOR_WEAR = Array.from({ length: 4 }, (_, i) => makeFloorWear(i));
+  const ARENA_WARMTH = (() => {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 160;
+    const ctx = tile.getContext('2d');
+    const light = ctx.createRadialGradient(80, 80, 6, 80, 80, 78);
+    light.addColorStop(0, '#efb57445');
+    light.addColorStop(0.46, '#d09a5340');
+    light.addColorStop(1, '#bd8d4a00');
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, 160, 160);
+    return tile;
+  })();
+  let arenaVignette = null;
 
   function makePickupGem([edge, face, light]) {
     const gem = document.createElement('canvas');
@@ -1803,14 +1820,21 @@
     const y0 = originY + Math.ceil((hero.y - H / (2 * sc) - radius - originY) / interval) * interval;
     for (let x = x0; X(x) - extent < W; x += interval) {
       for (let y = y0; Y(y) - extent < H; y += interval) {
-        g.drawImage(ARENA_INLAY, X(x) - extent, Y(y) - extent, extent * 2, extent * 2);
+        const px = X(x), py = Y(y);
+        g.drawImage(ARENA_INLAY, px - extent, py - extent, extent * 2, extent * 2);
+        // Keep each light pool anchored to the stone as the camera follows the hero.
+        const side = ((Math.round((x - originX) / interval) + Math.round((y - originY) / interval)) & 1) ? -1 : 1;
+        g.drawImage(ARENA_WARMTH, px - extent * 1.25 + side * sc * 6, py - extent * 0.82 - sc * 3, extent * 2.5, extent * 1.64);
       }
     }
-    const light = g.createRadialGradient(W * 0.46, H * 0.38, Math.min(W, H) * 0.10, W * 0.46, H * 0.38, Math.hypot(W, H) * 0.57);
-    light.addColorStop(0, '#e0b2851a');
-    light.addColorStop(0.55, '#7d614708');
-    light.addColorStop(1, '#1718204a');
-    g.fillStyle = light;
+    if (!arenaVignette || arenaVignette.w !== W || arenaVignette.h !== H) {
+      const shade = g.createRadialGradient(W * 0.46, H * 0.38, Math.min(W, H) * 0.10, W * 0.46, H * 0.38, Math.hypot(W, H) * 0.57);
+      shade.addColorStop(0, '#e0b28514');
+      shade.addColorStop(0.55, '#7d614708');
+      shade.addColorStop(1, '#1718204a');
+      arenaVignette = { w: W, h: H, shade };
+    }
+    g.fillStyle = arenaVignette.shade;
     g.fillRect(0, 0, W, H);
   }
   const HERO_M = 4.2;   // the hero's 3D model height in world metres: bigger than life and than the fodder, so the hero reads first
