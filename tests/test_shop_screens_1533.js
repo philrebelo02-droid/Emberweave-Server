@@ -192,9 +192,14 @@ async function nsShot(page,file){ try{ fs.mkdirSync(NS_OUT,{recursive:true}); co
 async function noScrollPass(ACC){
   /* (iteration only: the flag file may hold {"runs":[[75,"en"]],"sizes":["phil-857x396"],"screens":["market"]} to run a slice) */
   let F={}; try{ F=JSON.parse(fs.readFileSync(path.join(__dirname,'.shop_noscroll_only'),'utf8')); }catch(e){}
-  const runs=[[75,'en'],[75,'de'],[5,'en'],[35,'en']].filter(r=>!F.runs||F.runs.some(x=>x[0]===r[0]&&x[1]===r[1]));
-  for(const [L,lang] of runs){ const A=ACC[L];
-    for(const [tag,w,h,touch] of NS_SIZES.filter(z=>!F.sizes||F.sizes.includes(z[0]))){ const where='NOSCROLL L'+L+' '+lang+' '+tag;
+  const viewportMatrix=[[75,'en'],[75,'de'],[5,'en'],[35,'en']];
+  // The complete viewport matrix covers English and long German labels. Stress
+  // each other production language on the narrowest supported landscape phone.
+  const locales=fs.readdirSync(path.join(ROOT,'lang')).filter(file=>/^[a-z]{2}(?:-[A-Za-z]{2,4})?\.json$/.test(file))
+    .map(file=>file.slice(0,-5)).filter(lang=>lang!=='en'&&lang!=='de');
+  const runs=[...viewportMatrix,...locales.map(lang=>[75,lang,true])].filter(r=>!F.runs||F.runs.some(x=>x[0]===r[0]&&x[1]===r[1]));
+  for(const [L,lang,localeOnly] of runs){ const A=ACC[L];
+    for(const [tag,w,h,touch] of NS_SIZES.filter(z=>(!localeOnly||z[0]==='phone-780x360')&&(!F.sizes||F.sizes.includes(z[0])))){ const where='NOSCROLL L'+L+' '+lang+' '+tag;
       const ctx=await browser.newContext(Object.assign({viewport:{width:w,height:h},serviceWorkers:'block'},touch?{hasTouch:true,isMobile:true}:{}));
       await ctx.addInitScript(([tok,id,name,lang,tos])=>{ try{ window.AudioContext=undefined; window.webkitAudioContext=undefined; }catch(e){}
         try{ localStorage.setItem('ew_acc',JSON.stringify({token:tok,id,name})); localStorage.setItem('ew_tos_accepted',tos); localStorage.setItem('ew_lang',lang); }catch(e){} },[A.token,A.id,A.name,lang,TOS]);
@@ -207,8 +212,9 @@ async function noScrollPass(ACC){
           document.querySelectorAll('.gmodal-ov').forEach(e=>e.remove()); try{ document.querySelectorAll('#rotateGate').forEach(e=>e.style.display='none'); }catch(e){} try{ await ledgerSync(); }catch(e){} show('home'); });
         await delay(1200);
         await page.evaluate(async lang=>{ try{ if(LANG.cur!==lang) await langSet(lang,{save:true}); }catch(e){} },lang); await delay(300);
+        ok(await page.evaluate(lang=>LANG.cur===lang,lang),where+': requested language is active');
         const bar=await templeBar(page); await home(page);
-        for(const [key,open,sel,shop] of SCREENS.filter(x=>!F.screens||F.screens.includes(x[0]))){ const what=where+' '+key;
+        for(const [key,open,sel,shop] of SCREENS.filter(x=>(!localeOnly||x[3])&&(!F.screens||F.screens.includes(x[0])))){ const what=where+' '+key;
           if(L<75&&(key==='diamond'||key==='diamondpacks'||key==='spireups')) continue;   // the same at every level
           await home(page); await page.evaluate(o=>(0,eval)(o),open); await settle(page,sel,shop); await clean(page);
           if(key==='spireups'){ const has=await page.evaluate(()=>!!document.querySelector('#spireShop .dshop-tab[data-stab="ups"]')); if(has){ await tap(page,'#spireShop .dshop-tab[data-stab="ups"]',touch); await delay(500); await settle(page,sel,shop); } }
@@ -220,6 +226,11 @@ async function noScrollPass(ACC){
           if(a.missing){ ok(false,what+': the screen exists'); continue; }
           ok(!a.scroll.length,what+': no scroll anywhere'+(a.scroll.length?' - '+a.scroll.slice(0,4).join('; '):'')+' ['+a.view+(a.z?' z '+a.z:'')+(a.mode?' '+a.mode:'')+']');
           ok(!a.clip.length,what+': all '+a.n+' parts whole in view, nothing clipped'+(a.clip.length?' - '+a.clip.slice(0,4).join('; '):''));
+          if(localeOnly){ const labels=await page.evaluate(sel=>{
+            const root=document.querySelector(sel);
+            return [...root.querySelectorAll('.dshop-card b,.dshop-fxinfo>b,.dshop-up>.dshop-nm')].filter(e=>
+              e.getClientRects().length&&e.scrollWidth>e.clientWidth+2).map(e=>e.textContent.trim().slice(0,48));
+          },sel); ok(!labels.length,what+': translated card titles fit'+(labels.length?' - '+labels.slice(0,4).join('; '):'')); }
           const landscape=w>h;   // (the upright phones turn the game: the same game view as a landscape phone, its text measured the same way)
           { const msg=what+': text as readable as the Temple of Ash here - typical line '+a.lineMed+' px (Temple '+bar+', smallest '+a.lineMin+', '+a.lines+' lines)'+(landscape?'':' (turned)'), good=!(bar>0)||a.lineMed>=bar-0.5;
             /* the bar is required on the phones and the small pop-out (as screen_hut_tabs_1536, coordinator 15 Dec); tablet / desktop print a WATCH line */
