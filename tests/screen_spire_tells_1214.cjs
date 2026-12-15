@@ -297,7 +297,7 @@ async function captureNormalRun(browser, base, output) {
         ult: window._S.hero.ult >= window._S.hero.ultMax
       }));
       assert.ok(!state.ended, "The normal Story run survives through the recorded minute.");
-      if (state.t >= 65 && Date.now() - normalStarted >= 61000) break;
+      if (state.t >= 65 && Date.now() - normalStarted >= 61000 && !state.choice) break;
       assert.ok(Date.now() - normalStarted < 100000, "Normal Story time advances at real speed.");
       if (state.choice) {
         if (!capturedChoice) {
@@ -309,6 +309,7 @@ async function captureNormalRun(browser, base, output) {
             const rect = card.getBoundingClientRect();
             return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
           }));
+          await page.waitForFunction(() => [...document.querySelectorAll(".pickArt img")].some(img => img.complete && img.naturalWidth > 0));
           await page.screenshot({ path: path.join(output, "spire-level-up-phone.png") });
           capturedChoice = true;
         }
@@ -342,6 +343,13 @@ async function captureNormalRun(browser, base, output) {
     await page.screenshot({ path: path.join(output, "spire-gameplay-phone.png") });
     assert.deepEqual(errors, []);
     console.log("Normal Spire one-minute proof: " + JSON.stringify(result));
+    // End the run on the next real game tick after recording untouched gameplay.
+    await page.evaluate(() => { window._S.hero.hp = 0; });
+    await page.locator("#end").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#endS span").count(), 3);
+    assert.ok(await page.locator("#end .endActions button").first().isVisible());
+    await page.screenshot({ path: path.join(output, "spire-run-recap-phone.png") });
+    await delay(750);
   } finally {
     await context.close();
   }
