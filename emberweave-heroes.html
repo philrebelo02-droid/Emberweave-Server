@@ -3888,9 +3888,9 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 /* Market + Shady: the title strip (the painted word ~40 px, the tag line off), the holder right under it */
 :is(#market,#shadymarket).dshop-big.dshop-short .backbtn{top:6px!important;left:8px!important;width:96px!important;height:34px!important;}
 :is(#market,#shadymarket).dshop-big.dshop-short .titlebar{top:3px!important;left:50%!important;width:min(34%,300px)!important;transform:translateX(-50%)!important;}
-:is(#market,#shadymarket).dshop-big.dshop-short h1.merc-title-art{height:42px!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short h1.merc-title-art{height:clamp(42px,8vh,72px)!important;}
 :is(#market,#shadymarket).dshop-big.dshop-short>.sub{display:none!important;}
-:is(#market,#shadymarket).dshop-big.dshop-short>.panel{padding:0 16px 18px!important;gap:8px!important;grid-template-columns:auto minmax(0,1fr)!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel{padding:0 16px 18px!important;gap:8px 0!important;grid-template-columns:auto minmax(0,1fr)!important;}
 :is(#market,#shadymarket).dshop-big.dshop-short>.panel::before{border-image-width:calc(28px / var(--dshop-z,1))!important;}
 :is(#market,#shadymarket).dshop-big.dshop-short>.panel>*{grid-column:1 / -1;}
 :is(#market,#shadymarket).dshop-big.dshop-short>.panel>.merc-wallet{grid-column:1!important;grid-row:1;margin:0 0 0 -16px!important;padding:6px 14px 6px 26px!important;flex-wrap:nowrap!important;white-space:nowrap;}
