@@ -1,3 +1,10 @@
 {
-"mine.need_power":"需要战力 {n}"
+"mine.need_power":"需要战力 {n}",
+"mine.rec_power":"推荐战力 {p}",
+"mine.send_up_rec":"最多派遣5名英雄开采{res}。他们返回前无法防守或再次行军。推荐战力：{p}。",
+"mine.odds_very_hard":"非常困难",
+"mine.odds_hard":"困难",
+"mine.odds_even":"势均力敌",
+"mine.odds_easier":"较容易",
+"mine.odds_easy":"容易"
 }

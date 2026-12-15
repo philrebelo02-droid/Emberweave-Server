@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Нужна мощь {n}"
+"mine.need_power":"Нужна мощь {n}",
+"mine.rec_power":"Рекомендуемая сила {p}",
+"mine.send_up_rec":"Отправьте до 5 героев добывать {res}. Пока они не вернутся, они не могут защищать или идти в поход. Рекомендуемая сила: {p}.",
+"mine.odds_very_hard":"Очень сложно",
+"mine.odds_hard":"Сложно",
+"mine.odds_even":"На равных",
+"mine.odds_easier":"Проще",
+"mine.odds_easy":"Легко"
 }

@@ -29,7 +29,7 @@ function loadServer(src,flag){
   const log=console.log; console.log=()=>{};
   try{ const wrap=vm.runInThisContext('(function(exports,require,module,__filename,__dirname,setInterval,setTimeout){'+src+
       '\n;return {'+EXPORTS.map(n=>JSON.stringify(n)+':(typeof '+n+'!=="undefined"?'+n+':null)').join(',')+
-      ',getDB:()=>DB,poisonSim:()=>{ _SIMHOST=null; _SIMHOST_ERR=new Error("powergates test: no battle engine"); }};})',{filename:'server.js'});
+      ',getDB:()=>DB,poisonSim:()=>{ _SIMHOST=null; _SIMHOST_ERR=new Error("powergates test: no battle engine"); },healSim:()=>{ _SIMHOST=null; _SIMHOST_ERR=null; }};})',{filename:'server.js'});
     const m={exports:{}}; return wrap(m.exports,myReq,m,path.join(root,'server.js'),root,noop,noop); }
   finally{ console.log=log; delete process.env.TALENTS_ENABLED; } }
 const SRC=fs.readFileSync(path.join(root,'server.js'),'utf8');
@@ -147,23 +147,28 @@ test('witch: the Witches Hut heal cost, heal and heal-all are priced on the tale
     return ((r.body&&r.body.results)||[]).map(x=>({key:x.key,before:x.before,after:x.after,spent:x.spent})); });
 });
 
-test('mine: the world mine march gate reads the talent-less squad',async()=>{
-  /* v1399 (Phil 17 Nov 02:2x: rescale fixed power gates and recommended power "by the average factor" so they feel the same as today): the HP rule raises a typical card x1.096, so the gate is x1.096 too (server.js mineNeedPower, the page's POWER_SCALE=1.4276*1.096) */
-  const need=L=>require('../server/mine-haul.js').needPower(L), now=Date.now(), field=NEW_ON.WORLD_MINES.field(NEW_ON.WORLD_MINES.epochAt(now));
-  /* the smallest squad (first n of FIVE) with a mine level whose need lies between its two numbers, and a level it clears either way */
-  let plan=null;
-  for(let n=1;n<=5&&!plan;n++){ const hs=FIVE.slice(0,n), ks=hs.map(h=>h.key);
-    const g=cards(NEW_ON,mkUser(NEW_ON,hs,{talents:false}),ks), f=cards(NEW_ON,mkUser(NEW_ON,hs),ks);
-    const mid=field.find(x=>need(x.level)>g&&need(x.level)<=f), low=field.find(x=>need(x.level)<=g);
-    if(mid&&low) plan={hs,ks,mid:mid.id,low:low.id}; }
-  assert.ok(plan,'a mine level lies between the talent-less and the full squad');
-  let rid=0;
-  const r=await fourWay('mine gate',async(S,tal)=>{ const out=[];
-    for(const id of [plan.low,plan.mid]){ const u=mkUser(S,plan.hs,{talents:tal?undefined:false});
-      const x=await call(S,u,'/api/world/mine/start',{mineId:id,heroIds:plan.ks,requestId:'mn'+(++rid)}); out.push({id,ok:!!(x.body&&x.body.ok),error:(x.body&&x.body.error)||null}); }
-    return out; });
-  assert.match(r.newOnT[1].error||'',/card power/,'the mid mine is refused at the gate: '+J(r.newOnT[1]));
-  assert.match(r.baseOnT[1].error||'',/engine unavailable/,'on BASE the talents carried the squad past the gate');
+test('mine: the world mine odds read the talent-less squad (no gate)',async()=>{
+  /* v1535 RECOMMENDED POWER (Phil 15 Dec 2026: "None of it should be level locked. It should all be power locked. You dont need the power to
+     do it, that's the recommended power"): no mine refuses a squad any more. The power-only decision is the guardians' odds - server/mine-haul.js
+     winChance(power, recommended) on the power the march route freezes (march.power, also in the reply). That power must be the talent-less
+     card: the same squad with and without talents marches with the same number. NEW only (BASE had a gate, not odds); the battle engine is on. */
+  const M=require('../server/mine-haul.js'), now=Date.now(), field=NEW_ON.WORLD_MINES.field(NEW_ON.WORLD_MINES.epochAt(now));
+  const top=field.reduce((a,x)=>x.level>a.level?x:a,field[0]), low=field.find(x=>x.level===1);
+  NEW_ON.healSim(); let rid=0;
+  try{
+    for(const n of [1,5]){ const hs=FIVE.slice(0,n), ks=hs.map(h=>h.key), uT=mkUser(NEW_ON,hs), uN=mkUser(NEW_ON,hs,{talents:false});
+      const g=cards(NEW_ON,uN,ks), f=cards(NEW_ON,uT,ks);
+      assert.ok(f>g,n+' heroes: the talents raise the card ('+g+' -> '+f+')');
+      for(const node of [top,low]){
+        const rT=await call(NEW_ON,uT,'/api/world/mine/start',{mineId:node.id,heroIds:ks,requestId:'mo'+(++rid)});
+        const rN=await call(NEW_ON,uN,'/api/world/mine/start',{mineId:node.id,heroIds:ks,requestId:'mo'+(++rid)});
+        for(const [w,r] of [['talents',rT],['no talents',rN]]) assert.ok(r.body&&r.body.ok,n+' heroes, '+w+', level-'+node.level+' mine: the march is accepted (no gate): '+J(r.body).slice(0,300));
+        assert.equal(rT.body.power,g,n+' heroes, level-'+node.level+' mine: the odds read the talent-less card ('+g+'), not the card ('+f+')');
+        assert.equal(rN.body.power,g,n+' heroes: the same squad without talents has the same odds power');
+        assert.equal(rT.body.recPower,M.recPower(node.level),'the reply carries the recommended power of the mine');
+        const DBU=NEW_ON.getDB().users, mT=(DBU[uT.id].worldMineMarches||[]).find(m=>m.id===rT.body.marchId); assert.equal(mT&&mT.power,g,'the march freezes that power for the guardians');
+        for(const u of [uT,uN]) DBU[u.id].worldMineMarches=[]; } }
+  } finally { NEW_ON.poisonSim(); }
 });
 
 test('vault: the Aether Vault underpower review compares the talent-less squad with the recommendation',async()=>{
@@ -280,5 +285,5 @@ test('page: the page gate number is the card with nothing learned (= the server 
     assert.ok(p1>p0,k+': the build raises the card'); assert.equal(p1again,p1,k+': the gate call leaves the card as it was');
     const su=mkUser(NEW_ON,[{key:k,level:100,build:b}]); assert.equal(NEW_ON.heroGatePower(su,k),g1,k+': page gate = server gate (one power)'); }
   const fnSrc=HTML.slice(HTML.indexOf('function openMineSelect('),HTML.indexOf('function openMineSelect(')+3000);
-  assert.match(fnSrc,/const pow=marchGatePower\(\[\.\.\.sel\]\)\|\|0, okP=pow>=reqP/,'the mine panel compares the talent-less squad with the mine');
+  assert.match(fnSrc,/const pow=marchGatePower\(\[\.\.\.sel\]\)\|\|0, hint=mineOddsHint\(pow,m\.level\)/,'the mine panel rates the talent-less squad against the mine (v1535: a hint, no lock)');
 });

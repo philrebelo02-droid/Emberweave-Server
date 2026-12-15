@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Precisa de {n} de poder"
+"mine.need_power":"Precisa de {n} de poder",
+"mine.rec_power":"Poder recomendado {p}",
+"mine.send_up_rec":"Envie até 5 heróis para minerar {res}. Eles não podem defender nem marchar de novo até voltarem. Poder recomendado: {p}.",
+"mine.odds_very_hard":"Muito difícil",
+"mine.odds_hard":"Difícil",
+"mine.odds_even":"Equilibrado",
+"mine.odds_easier":"Mais fácil",
+"mine.odds_easy":"Fácil"
 }

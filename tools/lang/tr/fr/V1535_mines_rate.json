@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Puissance requise : {n}"
+"mine.need_power":"Puissance requise : {n}",
+"mine.rec_power":"Puissance recommandée {p}",
+"mine.send_up_rec":"Envoyez jusqu’à 5 héros extraire du {res}. Ils ne peuvent ni défendre ni marcher avant leur retour. Puissance recommandée : {p}.",
+"mine.odds_very_hard":"Très difficile",
+"mine.odds_hard":"Difficile",
+"mine.odds_even":"Équilibré",
+"mine.odds_easier":"Plus facile",
+"mine.odds_easy":"Facile"
 }

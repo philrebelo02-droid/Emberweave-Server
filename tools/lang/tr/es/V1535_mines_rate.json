@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Necesita {n} de poder"
+"mine.need_power":"Necesita {n} de poder",
+"mine.rec_power":"Poder recomendado {p}",
+"mine.send_up_rec":"Envía hasta 5 héroes a minar {res}. No pueden defender ni marchar de nuevo hasta que vuelvan. Poder recomendado: {p}.",
+"mine.odds_very_hard":"Muy difícil",
+"mine.odds_hard":"Difícil",
+"mine.odds_even":"Igualado",
+"mine.odds_easier":"Más fácil",
+"mine.odds_easy":"Fácil"
 }

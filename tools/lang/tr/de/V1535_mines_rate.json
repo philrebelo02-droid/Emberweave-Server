@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Benötigt {n} Truppmacht"
+"mine.need_power":"Benötigt {n} Truppmacht",
+"mine.rec_power":"Empfohlene Macht {p}",
+"mine.send_up_rec":"Schick bis zu 5 Helden zum Abbau von {res}. Sie können erst wieder verteidigen oder marschieren, wenn sie zurück sind. Empfohlene Macht: {p}.",
+"mine.odds_very_hard":"Sehr schwer",
+"mine.odds_hard":"Schwer",
+"mine.odds_even":"Ausgeglichen",
+"mine.odds_easier":"Leichter",
+"mine.odds_easy":"Leicht"
 }

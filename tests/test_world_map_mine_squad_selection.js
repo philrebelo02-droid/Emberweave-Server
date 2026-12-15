@@ -19,7 +19,7 @@ function makeOverlay(){return {
 const ctx=vm.createContext({
   document:{createElement:makeOverlay,body:{appendChild:x=>{overlay=x;}}},
   G:{team:keys,unlocked:Object.fromEntries(keys.map(k=>[k,true]))},HERO_KEYS:keys,
-  mineReqPower:()=>1,mineReqLevel:()=>1,committedHeroes:()=>new Set(),
+  mineReqPower:()=>1,mineReqLevel:()=>1,mineOddsHint:()=>'even',mineOddsText:()=>'',committedHeroes:()=>new Set(),
   marchGatePower:k=>k.length,heroLevel:()=>1,myHeroPower:()=>1,
   worldHeroHp:()=>new Promise(resolve=>reads.push(resolve)),
   uiIcon:()=>'',statusIcon:()=>'',ewT:k=>k,escapeHTML:s=>s,mineLabel:m=>m.id,

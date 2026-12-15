@@ -1,3 +1,10 @@
 {
-"mine.need_power":"戦力{n}が必要"
+"mine.need_power":"戦力{n}が必要",
+"mine.rec_power":"推奨戦力 {p}",
+"mine.send_up_rec":"最大5人のヒーローを送って{res}を採掘します。帰還するまで防衛や進軍はできません。推奨戦力：{p}。",
+"mine.odds_very_hard":"非常に困難",
+"mine.odds_hard":"困難",
+"mine.odds_even":"互角",
+"mine.odds_easier":"やや有利",
+"mine.odds_easy":"有利"
 }

@@ -1,21 +1,54 @@
 'use strict';
 /* v1535 MINE RATE (Phil 14 Dec 2026: mining must not be pointless next to the top-bar resource buy; a higher mine needs a stronger team).
-   One home for a mine trip's haul and the squad power a mine needs, both set by the MINE's level (1-10). The client carries copies
-   (emberweave-heroes.html MINE_HAUL_TABLE / MINE_POWER_TABLE) that tests/test_mines_rate_1535.js holds equal to these.
+   One home for a mine trip's haul and the RECOMMENDED squad power of a mine, both set by the MINE's level (1-10). The client carries copies
+   (emberweave-heroes.html MINE_HAUL_TABLE / MINE_POWER_TABLE / mineOddsHint) that tests/test_mines_rate_1535.js holds equal to these.
 
    HAUL[m-1] = what one won trip to a level-m mine pays of its resource (before the guild Embassy / city bonus). Sized so one active
    mining day (ACTIVE_DAY_TRIPS = 8 trips) at mine m equals the full day of top-bar buys (8 buys x 4 resources x server.js resShopAmount,
    UNCHANGED) at commander level 10m - the top of the band whose fitting mine is m = ceil(L/10). So HAUL[m-1] = 4 x resShopAmount(10m);
    lower in a band the same mine beats the buy day. A mine holds MINE_HAULS hauls of stock (server.js mineLeft), so its stock follows.
 
-   POWER[m-1] = the talent-less squad card power the server's mine march gate asks (server.js mineNeedPower). Mines 1-3 keep their
-   v1399 floors; from mine 4 the floor is the plain five-hero card at the hero level that opens the band, x1.15 - a team must have grown
-   into a mine before it can take it. The shop Resource Crate / Chest do NOT read this file (server/daily-shops.js mineHaul keeps v1533). */
+   POWER[m-1] = the RECOMMENDED talent-less squad card power (server.js mineSquadPower) of a level-m mine. Phil 15 Dec 2026: "None of it
+   should be level locked. It should all be power locked. You dont need the power to do it, that's the recommended power. If you are less
+   than 5% [power] than it, it should be pretty hard to take the mine. 5% more should be easier to take." So there is NO gate: any squad
+   can march to any mine, and winChance(power, POWER) decides how likely the guardians fall - 50% at the recommended power, about 21% at
+   -5% and 78% at +5%, 6% at -10% and 92% at +10% (ODDS_SLOPE). The numbers are 90% of the average player's gate power at the commander
+   level that opens the mine's band (1 / 11 / 21 / ... / 91), rounded to 500 - "POWER BY LEVEL 15DEC2026.md" (5 Crew/Claude/mines-rate-1535).
+   Phil tunes a mine's difficulty here (and the client copy). The shop Resource Crate / Chest do NOT read this file (server/daily-shops.js). */
 const HAUL = Object.freeze([600, 1760, 2880, 4680, 7960, 13320, 21760, 37800, 68400, 152800]);
-const POWER = Object.freeze([469, 821, 1438, 22500, 25500, 31500, 34500, 37500, 40500, 43000]);
+const POWER = Object.freeze([7500, 15000, 25000, 36500, 50500, 70000, 90000, 130000, 177500, 216500]);
 const MINE_HAULS = 3, ACTIVE_DAY_TRIPS = 8;
+const ODDS_SLOPE = 26;
+const GUARD_STEP = 3, GUARD_STEPS = 8;   // chance = 1 / (1 + (rec/power)^26): -10% 6%, -5% 21%, even 50%, +5% 78%, +10% 92%, +20% 99%
 const clampMine = m => Math.max(1, Math.min(HAUL.length, m | 0));
 function haul(mineLevel) { return HAUL[clampMine(mineLevel) - 1]; }
-function needPower(mineLevel) { return POWER[clampMine(mineLevel) - 1]; }
+function recPower(mineLevel) { return POWER[clampMine(mineLevel) - 1]; }
 function fitMine(L) { return clampMine(Math.ceil(Math.max(1, L | 0) / 10)); }
-module.exports = { HAUL, POWER, MINE_HAULS, ACTIVE_DAY_TRIPS, haul, needPower, fitMine };
+/* the chance (0..1) that a squad of this power takes a mine of this level */
+function winChance(power, mineLevel) {
+  const p = +power || 0; if (!(p > 0)) return 0;
+  return 1 / (1 + Math.pow(recPower(mineLevel) / p, ODDS_SLOPE));
+}
+/* the plain hint the send panel shows (the client's mineOddsHint is the same): power / recommended */
+function hint(power, mineLevel) {
+  const r = (+power || 0) / recPower(mineLevel);
+  return r <= 0.90 ? 'very_hard' : r < 0.97 ? 'hard' : r <= 1.03 ? 'even' : r < 1.10 ? 'easier' : 'easy';
+}
+/* the server's roll: u32 is a server-seeded 32-bit number (server.js srvSeed) - won when it falls under the chance */
+function rollWon(power, mineLevel, u32) { return ((u32 >>> 0) / 4294967296) < winChance(power, mineLevel); }
+/* The fight the player can watch must end the way the roll said. When the real fight with the mine's usual guardians ends the other way,
+   the server fights again with weaker (roll won) or stronger (roll lost) guardians, at these levels, until the fight agrees. A monster's
+   stats grow 5% a level (the page's lvlScale), so each step is /3 or x3 of the guardians' stat scale (8 steps reach x6,561 - a level-100
+   squad far above the usual guardians is still met); the last weaker step also drops their quality to 0. A fight costs ~10-80 ms. */
+function guardSteps(baseLevel, wantWin) {
+  const L0 = Math.max(1, baseLevel | 0), s0 = 1 + 0.05 * (L0 - 1), out = [];
+  for (let i = 1; i <= GUARD_STEPS; i++) {
+    const s = s0 * Math.pow(wantWin ? 1 / GUARD_STEP : GUARD_STEP, i), L = Math.max(1, Math.round((s - 1) / 0.05 + 1));
+    if ((out.length ? out[out.length - 1].level : L0) === L) continue;
+    out.push({ level: L });
+    if (wantWin && L === 1) break;
+  }
+  if (wantWin) out.push({ level: 1, rank: 0 });
+  return out;
+}
+module.exports = { HAUL, POWER, MINE_HAULS, ACTIVE_DAY_TRIPS, ODDS_SLOPE, haul, recPower, fitMine, winChance, hint, rollWon, guardSteps };

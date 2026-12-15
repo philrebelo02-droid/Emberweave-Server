@@ -1,3 +1,10 @@
 {
-"mine.need_power":"ต้องการพลัง {n}"
+"mine.need_power":"ต้องการพลัง {n}",
+"mine.rec_power":"พลังที่แนะนำ {p}",
+"mine.send_up_rec":"ส่งฮีโร่ได้สูงสุด 5 ตัวไปขุด {res} พวกเขาจะป้องกันหรือเดินทัพไม่ได้จนกว่าจะกลับมา พลังที่แนะนำ: {p}",
+"mine.odds_very_hard":"ยากมาก",
+"mine.odds_hard":"ยาก",
+"mine.odds_even":"สูสี",
+"mine.odds_easier":"ง่ายขึ้น",
+"mine.odds_easy":"ง่าย"
 }

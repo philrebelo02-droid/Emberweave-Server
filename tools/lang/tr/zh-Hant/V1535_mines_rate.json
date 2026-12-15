@@ -1,3 +1,10 @@
 {
-"mine.need_power":"需要戰力 {n}"
+"mine.need_power":"需要戰力 {n}",
+"mine.rec_power":"建議戰力 {p}",
+"mine.send_up_rec":"派出最多 5 名英雄開採{res}。他們返回前無法防守或再次出征。建議戰力：{p}。",
+"mine.odds_very_hard":"非常困難",
+"mine.odds_hard":"困難",
+"mine.odds_even":"勢均力敵",
+"mine.odds_easier":"較容易",
+"mine.odds_easy":"容易"
 }

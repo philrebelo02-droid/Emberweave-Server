@@ -1,5 +1,12 @@
 {
   "keys": {
-    "mine.need_power": "Needs {n} power"
+    "mine.need_power": "Needs {n} power",
+    "mine.rec_power": "Recommended power {p}",
+    "mine.send_up_rec": "Send up to 5 heroes to mine {res}. They can't defend or march again until they return. Recommended power: {p}.",
+    "mine.odds_very_hard": "Very hard",
+    "mine.odds_hard": "Hard",
+    "mine.odds_even": "Even",
+    "mine.odds_easier": "Easier",
+    "mine.odds_easy": "Easy"
   }
 }

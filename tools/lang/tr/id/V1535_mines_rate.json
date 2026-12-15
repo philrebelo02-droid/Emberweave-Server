@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Butuh kekuatan {n}"
+"mine.need_power":"Butuh kekuatan {n}",
+"mine.rec_power":"Kekuatan disarankan {p}",
+"mine.send_up_rec":"Kirim hingga 5 pahlawan untuk menambang {res}. Mereka tidak bisa bertahan atau berbaris lagi sampai kembali. Kekuatan disarankan: {p}.",
+"mine.odds_very_hard":"Sangat sulit",
+"mine.odds_hard":"Sulit",
+"mine.odds_even":"Seimbang",
+"mine.odds_easier":"Lebih mudah",
+"mine.odds_easy":"Mudah"
 }

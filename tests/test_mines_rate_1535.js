@@ -1,14 +1,20 @@
 'use strict';
 /* v1535 MINE RATE (Phil 14 Dec 2026): ONLY (1) the resources a mine trip gives scale with the MINE's level, so mining is not pointless next
-   to the top-bar resource buy, and (2) a minimum team power to take higher mines. Nothing else changes.
+   to the top-bar resource buy, and (2) a RECOMMENDED team power per mine (Phil 15 Dec: "None of it should be level locked. It should all be
+   power locked. You dont need the power to do it, that's the recommended power. If you are less than 5% [power] than it, it should be pretty
+   hard to take the mine. 5% more should be easier to take."). Nothing else changes.
    1. the mine-level table (1-10): haul + power floor, server = client, rising; a mine holds 3 hauls of the new size
    2. mines vs buy, commander levels 10 / 20 / ... / 100 and every level 1-100: one active mining day (8 won trips at the fitting mine
       ceil(L/10)) = the full day of top-bar buys (8 buys x 4 resources x the UNCHANGED resShopAmount) at L10..L100 (1x, not more there),
       and never below it inside a band. CONTROL: the v1533 haul is a small fraction of the buy day.
    3. what must not change: the top-bar buy (amount, prices, buys a day), city garrison pay, the shop Resource Crate / Chest (shop-pools.json
       and the shop haul are byte-for-byte v1533)
-   4. the power floor: the server's existing march gate reads the table and refuses under it; the send panel disables Send 1 power under the
-      floor with the translated "Needs X power" line, and sends at the floor (mines 4 / 8 / 10); the line is in all 16 language files */
+   4. recommended power, no lock: the march route has no hero-level lock and no power gate, it freezes the talent-less squad power; the
+      resolve rolls winChance on it (server-seeded) and re-fights with weaker / stronger guardians until the watchable fight agrees; the send
+      panel never disables Send for power or level and shows power / recommended + Very hard / Hard / Even / Easier / Easy (16 language files)
+   5. the win-rate curve: measured over many server-style seeds at -10 / -5 / 0 / +5 / +10 % of the recommended power, every mine level
+   6. the watchable fight agrees with the roll: the real battle engine (server/sim-host.js, the page's own fight code), squads from weak to
+      far above the usual guardians, mines 1 / 4 / 7 / 10, both roll results; and the full resolve (roll + fight) measured at the five points */
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const M = require('../server/mine-haul.js'), ACAD = require('../server/academy-economy.js'), D = require('../server/daily-shops.js');
@@ -30,9 +36,9 @@ ok(JSON.stringify(cHaul) === JSON.stringify(M.HAUL) && JSON.stringify(cPow) === 
 ok(M.HAUL.length === 10 && M.HAUL.every((h, i) => i === 0 || h > M.HAUL[i - 1]) && M.POWER.every((p, i) => i === 0 || p > M.POWER[i - 1]), 'haul and power floor rise with every mine level');
 ok(M.HAUL.every((h, i) => h === 4 * resShopAmount(10 * (i + 1))), 'haul at mine m = 4 x the top-bar buy amount at commander level 10m (8 trips = 8 buys x 4 resources)', M.HAUL);
 ok(M.HAUL[9] / M.HAUL[5] > 10, 'the curve is steep: a level-10 mine pays ' + (M.HAUL[9] / M.HAUL[5]).toFixed(1) + 'x a level-6 mine');
-ok(JSON.stringify(M.POWER.slice(0, 3)) === JSON.stringify([469, 821, 1438]), 'mines 1-3 keep their v1399 floors (469 / 821 / 1,438)');
-console.log('   mine | haul v1533 -> v1535 | stock (3 hauls) | power floor (was)');
-for (let m = 1; m <= 10; m++) console.log('   ' + String(m).padStart(4) + ' | ' + fmt(oldHaul(m)).padStart(6) + ' -> ' + fmt(M.haul(m)).padStart(8) + ' | ' + fmt(3 * M.haul(m)).padStart(9) + ' | ' + fmt(M.needPower(m)).padStart(7) + ' (' + fmt(300 * Math.pow(1.75, m - 1) * 1.4276 * 1.096) + ')');
+ok(JSON.stringify(M.POWER) === JSON.stringify([7500, 15000, 25000, 36500, 50500, 70000, 90000, 130000, 177500, 216500]), 'recommended power (15 Dec, 90% of the average gate power where the band opens: L1 / L11 / ... / L91): 7,500 / 15,000 / 25,000 / 36,500 / 50,500 / 70,000 / 90,000 / 130,000 / 177,500 / 216,500');
+console.log('   mine | haul v1533 -> v1535 | stock (3 hauls) | recommended power (v1399 floor)');
+for (let m = 1; m <= 10; m++) console.log('   ' + String(m).padStart(4) + ' | ' + fmt(oldHaul(m)).padStart(6) + ' -> ' + fmt(M.haul(m)).padStart(8) + ' | ' + fmt(3 * M.haul(m)).padStart(9) + ' | ' + fmt(M.recPower(m)).padStart(7) + ' (' + fmt(300 * Math.pow(1.75, m - 1) * 1.4276 * 1.096) + ')');
 
 console.log('== 2. mines vs buy: one active mining day vs the full day of top-bar buys ==');
 console.log('   L    | mine | mining day (8 trips) | buy day (8 x 4 res) | ratio | v1533 ratio');
@@ -52,34 +58,86 @@ ok(h('server/world-city-pay.js') === '1fc515051663', 'city garrison pay (server/
 ok(h('server/shop-pools.json') === 'b75a8e26288a', 'the shop lists (server/shop-pools.json, Resource Crate / Chest sizes) are byte-for-byte a7b917097', h('server/shop-pools.json'));
 ok(Array.from({ length: 100 }, (_, i) => i + 1).every(L => D.mineHaul(L) === oldHaul(Math.ceil(L / 10))), 'the shop crates still read the v1533 haul (daily-shops mineHaul), not the new mine trip haul');
 
-console.log('== 4. the power floor ==');
+console.log('== 4. recommended power, no lock ==');
 ok(/const MINE_HAUL=require\('\.\/server\/mine-haul\.js'\)/.test(SRC), 'server.js loads server/mine-haul.js');
 ok(/function mineHaulBase\(level\)\{ return MINE_HAUL\.haul\(level\); \}/.test(SRC) && /\nconst MINE_HAULS=3;/.test(SRC) && /function mineLeft\(node,epoch\)\{[^\n]*mineHaulBase\(node\.level\)\*MINE_HAULS/.test(SRC), 'a trip pays the table and a mine holds 3 hauls of it');
 ok(/granted=\(take>=mineHaulBase\(mineLv\)\)\?Math\.round\(mineHaulBase\(mineLv\)\*minerMul\)/.test(SRC), 'a won full haul = mineHaulBase x the guild / city / shrine multiplier (what the client shows)');
-ok(/function mineNeedPower\(level\)\{ return MINE_HAUL\.needPower\(level\); \}/.test(SRC) && /const needPower=mineNeedPower\(node\.level\);\s*\r?\n\s*if\(power<needPower\) return \{ok:false,error:'The squad needs '\+needPower\+' card power\.'\}/.test(SRC), 'the existing march route refuses a squad under the floor (mine and Guild Quarry marches share it)');
+const startSrc = SRC.slice(SRC.indexOf("if(p==='/api/world/mine/start'){"), SRC.indexOf("const host=simHost();", SRC.indexOf("if(p==='/api/world/mine/start'){")));
+ok(startSrc.length > 500 && !/needLevel|needPower|card power\.|ledHeroLevel/.test(startSrc) && !/const needLevel=\[/.test(SRC), 'the march route asks no hero level and no power (mine and Guild Quarry marches share it)');
+ok(/const power=mineSquadPower\(me,ids\);/.test(startSrc) && /resolved:false,power,recPower,/.test(SRC) && /arriveAt:march\.arriveAt,homeAt:march\.homeAt,travel,gather,power,recPower\}/.test(SRC), 'the route freezes the talent-less squad power and the recommended power on the march (and replies with both)');
+ok(/function mineSquadPower\(u,ids\)\{ return ids\.reduce\(\(sum,k\)=>sum\+heroGatePower\(u,k\),0\); \}/.test(SRC), 'squad power = the talent-less card (heroGatePower) - the number the page shows in the send panel');
+ok(/const MINE_ODDS_ON=!\(process\.env\.NODE_ENV==='test'&&process\.env\.WORLD_MINE_ODDS!=='roll'\);/.test(SRC) && /power=\(\+march\.power>0\)\?\+march\.power:mineSquadPower\(u,march\.heroIds\|\|\[\]\)/.test(SRC) && /won:MINE_HAUL\.rollWon\(power,lv,srvSeed\('world-mine-odds',u\.id,march\.id\)\)/.test(SRC), 'the resolve rolls winChance on the frozen power, seeded from the server secret (off only for NODE_ENV=test fixtures)');
+ok(/const odds=mineOdds\(march,me\);\r?\n\s*if\(odds&&battle\.won!==odds\.won\)\{ for\(const st of MINE_HAUL\.guardSteps\(baseGarrison\[0\]\.level,odds\.won\)\)\{/.test(SRC) && /garrison=g2; battle=b2; if\(b2\.won===odds\.won\) break; \} \}/.test(SRC) && /replay:\{seed,snaps:fightSnaps,foe:garrison,/.test(SRC), 'a fight that disagrees with the roll is fought again with weaker / stronger guardians; the receipt replays the fight that agreed');
 const LANGS = ['en', 'es', 'pt-BR', 'fr', 'de', 'it', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'th', 'id', 'hi'];
-const missing = LANGS.filter(c => { const d = JSON.parse(rd('lang/' + c + '.json')); return !(typeof d['mine.need_power'] === 'string' && d['mine.need_power'].includes('{n}')); });
-ok(!missing.length && /"mine\.need_power":"Needs \{n\} power"/.test(HTML), '"Needs {n} power" is in all 16 language files and the page', missing);
+const NEWK = { 'mine.rec_power': ['{p}'], 'mine.send_up_rec': ['{res}', '{p}'], 'mine.odds_very_hard': [], 'mine.odds_hard': [], 'mine.odds_even': [], 'mine.odds_easier': [], 'mine.odds_easy': [] };
+const EN = JSON.parse(rd('lang/en.json'));
+const missing = []; for (const c of LANGS) { const d = JSON.parse(rd('lang/' + c + '.json')); for (const [k, vars] of Object.entries(NEWK)) { const v = d[k]; if (!(typeof v === 'string' && v && vars.every(x => v.includes(x)) && (c === 'en' || v !== EN[k]))) missing.push(c + ' ' + k); } }
+ok(!missing.length && /"mine\.rec_power":"Recommended power \{p\}"/.test(HTML) && /"mine\.odds_even":"Even"/.test(HTML), 'the 7 new lines (Recommended power, the send line, 5 hints) are in all 16 language files (translated) and the page', missing);
 const V = JSON.parse((HTML.match(/\nconst EW_LANG_V=(\{.*?\});\r?\n/) || [0, '{}'])[1]);
 ok(LANGS.every(c => crypto.createHash('sha1').update(rd('lang/' + c + '.json')).digest('hex').slice(0, 8) === V[c]), 'EW_LANG_V matches every language file');
-{ /* the send panel: Send disabled 1 power under the floor with the "Needs X power" line, enabled and sent at it */
+const CV = JSON.parse((HTML.match(/\nconst EW_LANG_CV=(\{.*?\});/) || [0, '{}'])[1]);
+ok(LANGS.slice(1).concat(['en-XA']).every(c => crypto.createHash('sha1').update(rd('lang/' + c + '.content.json')).digest('hex').slice(0, 8) === CV[c === 'en-XA' ? 'qps' : c]), 'EW_LANG_CV matches every content pack (the patch note lines)');
+const popup = HTML.slice(HTML.indexOf('function openMineInfo('), HTML.indexOf('async function worldHeroHp('));
+ok(/ewT\('mine\.rec_power',/.test(popup) && !/mine\.needs|mineReqLevel/.test(popup), 'the mine card says "Recommended power X" (no hero level)');
+{ /* the client hint = the server hint */
+  const hintSrc = (HTML.match(/function mineOddsHint\(pow,level\)\{[^\n]+/) || [''])[0], tbl = (HTML.match(/const MINE_POWER_TABLE=[^\n]+/) || [''])[0] + '\n' + (HTML.match(/function mineReqPower\(level\)\{[^\n]+/) || [''])[0];
+  const cx = vm.createContext({}); vm.runInContext(tbl + '\n' + hintSrc, cx); let same = true;
+  for (let lv = 1; lv <= 10; lv++) for (let r = 0.5; r <= 1.5; r += 0.0025) { const p = Math.round(M.recPower(lv) * r); if (cx.mineOddsHint(p, lv) !== M.hint(p, lv)) same = false; }
+  ok(same && M.hint(M.recPower(4) * 0.9, 4) === 'very_hard' && M.hint(M.recPower(4) * 0.95, 4) === 'hard' && M.hint(M.recPower(4), 4) === 'even' && M.hint(M.recPower(4) * 1.05, 4) === 'easier' && M.hint(M.recPower(4) * 1.1, 4) === 'easy', 'the page hint = server/mine-haul.js hint at every mine level (-10% Very hard, -5% Hard, even Even, +5% Easier, +10% Easy)'); }
+{ /* the send panel: never disabled for power or level, it sends at any power and names the odds */
   const start = HTML.indexOf('function rsPickerWire('), end = HTML.indexOf('// send a squad to mine:', start);
-  const tables = (HTML.match(/const MINE_POWER_TABLE=[^\n]+/) || [''])[0] + '\n' + (HTML.match(/function mineReqPower\(level\)\{[^\n]+/) || [''])[0];
+  const tables = (HTML.match(/const MINE_POWER_TABLE=[^\n]+/) || [''])[0] + '\n' + (HTML.match(/function mineReqPower\(level\)\{[^\n]+/) || [''])[0] + '\n' + (HTML.match(/function mineOddsHint\(pow,level\)\{[^\n]+/) || [''])[0] + '\n' + (HTML.match(/function mineOddsText\(h\)\{[^\n]+/) || [''])[0];
   const keys = ['a', 'b', 'c', 'd', 'e'], sends = []; let ov = null, POW = 0;
   const mk = () => ({ style: {}, isConnected: true, b: {}, innerHTML: '', remove() { this.isConnected = false; }, querySelector(k) { return this.b[k] || (this.b[k] = {}); }, querySelectorAll() { return []; } });
   const ctx = vm.createContext({ document: { createElement: mk, body: { appendChild: x => { ov = x; } } }, G: { team: keys, unlocked: Object.fromEntries(keys.map(k => [k, true])) }, HERO_KEYS: keys,
-    mineReqLevel: () => 1, committedHeroes: () => new Set(), marchGatePower: () => POW, heroLevel: () => 99, myHeroPower: () => 1, worldHeroHp: () => new Promise(() => {}),
+    mineReqLevel: () => 99, committedHeroes: () => new Set(), marchGatePower: () => POW, heroLevel: () => 1, myHeroPower: () => 1, worldHeroHp: () => new Promise(() => {}),
     uiIcon: () => '', statusIcon: () => '', ewT: (k, o) => k + JSON.stringify(o || {}), escapeHTML: s => s, mineLabel: m => m.id, mnResColor: () => '', resIconHtml: () => '', mineYieldShown: () => 1, mnResName: () => '', pickerHpLine: () => '',
     rsPickerHTML: () => '', rsPickerWire: () => {}, startMine: (m, s) => sends.push(m.id) });
   vm.runInContext(tables + '\n' + HTML.slice(start, end), ctx);
-  let good = true;
-  for (const lv of [4, 8, 10]) { const need = M.needPower(lv);
-    POW = need - 1; ctx.openMineSelect({ id: 'u' + lv, level: lv }); const under = ov.innerHTML; ov.b['#mcGo'].onclick();
-    POW = need; ctx.openMineSelect({ id: 'a' + lv, level: lv }); const atF = ov.innerHTML; ov.b['#mcGo'].onclick();
-    const says = under.includes('mine.need_power{"n":"' + need.toLocaleString() + '"}') && !atF.includes('mine.need_power');
-    const dis = /id="mcGo"[^>]*disabled/.test(under) && !/id="mcGo"[^>]*disabled/.test(atF);
-    if (!(says && dis && sends.includes('a' + lv) && !sends.includes('u' + lv))) { good = false; console.log('   mine ' + lv + ': says ' + says + ', disabled under / enabled at ' + dis + ', sends ' + sends.join(',')); } }
-  ok(good, 'the send panel: 1 power under the floor Send is disabled and says "Needs X power"; at the floor it sends (mines 4 / 8 / 10)'); }
+  let good = true; const seen = [];
+  for (const lv of [1, 4, 8, 10]) for (const [r, want] of [[0.01, 'very_hard'], [0.95, 'hard'], [1, 'even'], [1.05, 'easier'], [1.5, 'easy']]) {
+    POW = Math.round(M.recPower(lv) * r); const id = lv + ':' + r; ctx.openMineSelect({ id, level: lv }); const h = ov.innerHTML; ov.b['#mcGo'].onclick();
+    const fine = !/id="mcGo"[^>]*disabled/.test(h) && sends.includes(id) && h.includes('data-hint="' + want + '"') && h.includes('mine.odds_' + want + '{}') && h.includes(M.recPower(lv).toLocaleString()) && h.includes(POW.toLocaleString()) && !/mine\.need_power|mine\.need_lv/.test(h) && h.includes('mine.send_up_rec');
+    if (!fine) { good = false; console.log('   mine ' + lv + ' at ' + r + ': ' + h.slice(0, 400)); } else seen.push(want); }
+  ok(good && new Set(seen).size === 5, 'the send panel (mines 1 / 4 / 8 / 10, heroes far under the old level lock): Send always works; it shows squad power / recommended and Very hard / Hard / Even / Easier / Easy'); }
+
+console.log('== 5. the win-rate curve (server roll, many seeds) ==');
+{ const secret = crypto.randomBytes(32), seed = (...p) => crypto.createHmac('sha256', secret).update(['world-mine-odds', ...p].join('|')).digest().readUInt32BE(0) >>> 0;   // = server.js srvSeed
+  const N = 20000, PTS = [-0.10, -0.05, 0, 0.05, 0.10], rate = {};
+  console.log('   mine | ' + PTS.map(d => ((d > 0 ? '+' : '') + Math.round(d * 100) + '%').padStart(6)).join(' | ') + '   (won trips of ' + N + ')');
+  for (let lv = 1; lv <= 10; lv++) { const row = PTS.map(d => { const p = Math.round(M.recPower(lv) * (1 + d)); let w = 0; for (let i = 0; i < N; i++) if (M.rollWon(p, lv, seed('u' + lv, 'march' + d + ':' + i))) w++; return w / N; });
+    rate[lv] = row; console.log('   ' + String(lv).padStart(4) + ' | ' + row.map(x => (x * 100).toFixed(1).padStart(5) + '%').join(' | ')); }
+  const all = Object.values(rate), band = (i, lo, hi) => all.every(r => r[i] >= lo && r[i] <= hi);
+  ok(band(0, 0.03, 0.10), '-10%: very likely to lose (3-10% won)');
+  ok(band(1, 0.16, 0.27), '-5%: pretty hard (16-27% won)');
+  ok(band(2, 0.47, 0.53), 'at the recommended power: about a coin flip (47-53%)');
+  ok(band(3, 0.73, 0.84), '+5%: easier (73-84% won)');
+  ok(band(4, 0.89, 0.96), '+10%: near-certain (89-96% won)');
+  ok(all.every(r => r.every((x, i) => i === 0 || x > r[i - 1])), 'more power always wins more often');
+  ok(M.winChance(M.recPower(10) * 1.3, 10) > 0.998 && M.winChance(M.recPower(10) * 0.7, 10) < 0.0002 && M.winChance(0, 3) === 0, 'far above: a sure win (+30% > 99.8%); far below: a sure loss (-30% < 0.02%); no squad: 0'); }
+
+console.log('== 6. the watchable fight agrees with the roll (the real battle engine) ==');
+{ const SH = require('../server/sim-host.js'), SIM = require('../server/sim.js'), host = SH.load(path.join(ROOT, 'emberweave-heroes.html'));
+  const keys = Object.keys(SIM.HERO_BASE).slice(0, 5), base = host.snapSquad(keys);
+  const scaled = f => base.map(s => { const o = JSON.parse(JSON.stringify(s)); for (const k of ['maxHp', 'hp', 'worldEntryHpCap']) if (typeof o[k] === 'number') o[k] *= f; for (const k of ['dmg', 'apow']) if (typeof o[k] === 'number') o[k] *= f; return o; });
+  /* = server.js /api/world/mine/resolve: the usual guardians first, then guardSteps until the fight ends the way the roll said */
+  const resolve = (snaps, node, want, seed) => { const g0 = host.mineGarrison(node); let garrison = g0, b = host.auto(snaps, garrison, seed), fights = 1;
+    if (b.won !== want) for (const st of M.guardSteps(g0[0].level, want)) { const g2 = g0.map(g => ({ ...g, level: st.level, rank: st.rank != null ? st.rank : g.rank })); b = host.auto(JSON.parse(JSON.stringify(snaps)), g2, seed); garrison = g2; fights++; if (b.won === want) break; }
+    return { won: b.won, fights, garrison }; };
+  let agree = 0, total = 0, maxF = 0, replayOk = true; const misses = [];
+  for (const f of [0.5, 1, 4, 16, 40]) for (const lv of [1, 4, 7, 10]) for (const want of [true, false]) {
+    const node = { id: 'mn1_' + lv, level: lv }, seed = 1000 + lv * 7 + (want ? 1 : 0), sq = scaled(f), r = resolve(sq, node, want, seed); total++; maxF = Math.max(maxF, r.fights);
+    if (r.won === want) agree++; else misses.push('x' + f + ' mine ' + lv + ' ' + (want ? 'win' : 'loss'));
+    if (host.auto(JSON.parse(JSON.stringify(sq)), r.garrison, seed).won !== r.won) replayOk = false; }
+  ok(agree === total, 'every roll gets a fight that ends its way (' + agree + '/' + total + ', at most ' + maxF + ' fights; squads x0.5 to x40 of a level-1 line, mines 1 / 4 / 7 / 10)', misses);
+  ok(replayOk, 'the receipt fight replays to the same result (same squad, guardians and seed)');
+  /* the measured curve: a strong squad (x16, far above the usual guardians) at mine 10, many marches, the full resolve at the five points */
+  const sq = scaled(16), node = { id: 'mn1_10', level: 10 }, rec = M.recPower(10), secret = crypto.randomBytes(32), K = 60, out = [];
+  for (const d of [-0.10, -0.05, 0, 0.05, 0.10]) { const p = Math.round(rec * (1 + d)); let w = 0;
+    for (let i = 0; i < K; i++) { const u = crypto.createHmac('sha256', secret).update('world-mine-odds|u|m' + d + ':' + i).digest().readUInt32BE(0) >>> 0; if (resolve(sq, node, M.rollWon(p, 10, u), 5000 + i).won) w++; }
+    out.push(w / K); }
+  console.log('   full resolve (roll + watchable fight), ' + K + ' marches each: ' + ['-10%', '-5%', '0%', '+5%', '+10%'].map((l, n) => l + ' ' + (out[n] * 100).toFixed(0) + '%').join(' | '));
+  ok(out[0] < 0.2 && out[1] < 0.42 && out[2] > 0.3 && out[2] < 0.7 && out[3] > 0.6 && out[4] > 0.8 && out[0] <= out[2] && out[2] <= out[4], 'the fights the players watch follow the curve (' + out.map(x => (x * 100).toFixed(0) + '%').join(' / ') + ')'); }
 
 console.log('test_mines_rate_1535.js: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

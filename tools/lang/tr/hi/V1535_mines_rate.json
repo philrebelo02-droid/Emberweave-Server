@@ -1,3 +1,10 @@
 {
-"mine.need_power":"{n} शक्ति चाहिए"
+"mine.need_power":"{n} शक्ति चाहिए",
+"mine.rec_power":"सुझाई गई शक्ति {p}",
+"mine.send_up_rec":"{res} खनन के लिए 5 तक नायक भेजें। लौटने तक वे रक्षा या कूच नहीं कर सकते। सुझाई गई शक्ति: {p}।",
+"mine.odds_very_hard":"बहुत कठिन",
+"mine.odds_hard":"कठिन",
+"mine.odds_even":"बराबरी",
+"mine.odds_easier":"थोड़ा आसान",
+"mine.odds_easy":"आसान"
 }

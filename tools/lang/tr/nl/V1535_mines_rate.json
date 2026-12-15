@@ -1,3 +1,10 @@
 {
-"mine.need_power":"{n} teamkracht nodig"
+"mine.need_power":"{n} teamkracht nodig",
+"mine.rec_power":"Aanbevolen kracht {p}",
+"mine.send_up_rec":"Stuur tot 5 helden om {res} te mijnen. Ze kunnen niet verdedigen of opnieuw marcheren tot ze terug zijn. Aanbevolen kracht: {p}.",
+"mine.odds_very_hard":"Zeer moeilijk",
+"mine.odds_hard":"Moeilijk",
+"mine.odds_even":"Gelijkwaardig",
+"mine.odds_easier":"Makkelijker",
+"mine.odds_easy":"Makkelijk"
 }

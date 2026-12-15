@@ -1,3 +1,10 @@
 {
-"mine.need_power":"Servono {n} di potenza"
+"mine.need_power":"Servono {n} di potenza",
+"mine.rec_power":"Potenza consigliata {p}",
+"mine.send_up_rec":"Invia fino a 5 eroi a estrarre {res}. Non possono difendere né marciare finché non tornano. Potenza consigliata: {p}.",
+"mine.odds_very_hard":"Molto difficile",
+"mine.odds_hard":"Difficile",
+"mine.odds_even":"Equilibrato",
+"mine.odds_easier":"Più facile",
+"mine.odds_easy":"Facile"
 }

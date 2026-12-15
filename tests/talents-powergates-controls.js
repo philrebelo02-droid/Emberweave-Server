@@ -15,7 +15,7 @@ const C=[
   ['the Hut shows a heal cost on the full card',SRV,"healCost:Math.ceil(witchHealPower(u,key)*0.1","healCost:Math.ceil(power*0.1",'witch'],
   ['the Hut heal charges on the full card',SRV,"WITCH.heal(w.state,key,witchHealPower(me,key),w.capacity,now)","WITCH.heal(w.state,key,heroCardPower(me,key),w.capacity,now)",'witch'],
   ['the Hut heal-all charges and orders on the full card',SRV,".map(key=>({key,power:witchHealPower(me,key)}));",".map(key=>({key,power:heroCardPower(me,key)}));",'witch'],
-  ['the mine gate compares the full card',SRV,"const power=mineSquadPower(me,ids);","const power=ids.reduce((sum,k)=>sum+heroCardPower(me,k),0);",'mine'],
+  ['the mine odds read the full card',SRV,"const power=mineSquadPower(me,ids);","const power=ids.reduce((sum,k)=>sum+heroCardPower(me,k),0);",'mine'],
   ['the Vault review sums the full card',SRV,"squad=vaultReviewSquadPower(pw);","squad=pw&&Array.isArray(pw.fighters)?pw.fighters.reduce((t,h)=>t+(h.power|0),0):null;",'vault'],
   ['the Vault row stores the full card as its gate number',SRV,"gate:Math.round(cardPower(u,k,true,NO_TALENTS)||0)","gate:Math.round(cardPower(u,k,true)||0)",'vault'],
   ['the automatic deal sorts by the full card',SRV,"all.sort((a,b)=>heroGatePower(u,b&&b.key)-heroGatePower(u,a&&a.key));","all.sort((a,b)=>heroCardPower(u,b&&b.key)-heroCardPower(u,a&&a.key));",'skyfall deal'],
@@ -28,7 +28,7 @@ const C=[
   ['the answering defender is the weakest by the shown power',SRV,"    const t=tot[d.memberId]||0, p=warPickPower(d), id=String(d.memberId||''), ln=d.line|0;","    const t=tot[d.memberId]||0, p=d.power|0, id=String(d.memberId||''), ln=d.line|0;",'skyfall march'],
   ['the assault route picks its own line again (inline, by the shown power)',SRV,"      const attacker=warAttackerLine(mine,me.id);","      const attacker=mine.defenders.filter(d=>d.memberId===me.id&&d.alive!==false).sort((x,y)=>((x.power|0)-(y.power|0)))[0];",'skyfall march'],
   ['the page gate number keeps the talent term',HTML,"const _tl=_powerNoTalent?null:talentListLocal(key);","const _tl=talentListLocal(key);",'page'],
-  ['the page mine panel compares the full card',HTML,"const pow=marchGatePower([...sel])||0, okP=pow>=reqP,","const pow=marchPower([...sel])||0, okP=pow>=reqP,",'page'],
+  ['the page mine panel compares the full card',HTML,"const pow=marchGatePower([...sel])||0, hint=mineOddsHint(pow,m.level),","const pow=marchPower([...sel])||0, hint=mineOddsHint(pow,m.level),",'page'],
 ];
 const SKIP=new Set(['.logs','.base','.bin','.git','node_modules','assets','backups','.remote-logs']);
 function copyTo(dir){ fs.cpSync(root,dir,{recursive:true,filter:s=>{ const r=path.relative(root,s); return !r||!SKIP.has(r.split(path.sep)[0]); }});

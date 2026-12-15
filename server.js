@@ -8766,7 +8766,13 @@ function towerBenchPower(u,opt){ const led=u.led||{}; const ps=Object.keys(led.u
 function towerSquadPower(u){ return ledgerTeamPower(u,NO_TALENTS); }
 /* 14 Nov 2026 (WIRING/41d): the world mine march gate (/api/world/mine/start) - refuses a squad below this, before the real fight.
    = the page's mineReqPower (POWER_SCALE 1.4276); the page's gate reads its talent-less card too (heroGatePower). */
-function mineNeedPower(level){ return MINE_HAUL.needPower(level); }   /* v1535: server/mine-haul.js POWER (was 300 x 1.75^(L-1) x 1.4276 x 1.096: 469 ... 72,257) */   /* v1399: x1.096 with the client's POWER_SCALE (the HP rule) - L1-L5 469/821/1438/2516/4402 */
+function mineRecPower(level){ return MINE_HAUL.recPower(level); }   /* v1535 (Phil 15 Dec): the RECOMMENDED power - no gate */
+/* v1535: the mine fight's odds - the squad power frozen at the march (a march from before v1535: its squad now), a server-seeded roll.
+   Off only for test fixtures (NODE_ENV=test without WORLD_MINE_ODDS=roll): their mine fights keep the plain fight result. */
+const MINE_ODDS_ON=!(process.env.NODE_ENV==='test'&&process.env.WORLD_MINE_ODDS!=='roll');
+function mineOdds(march,u){ if(!MINE_ODDS_ON) return null;
+  const lv=march.node.level, power=(+march.power>0)?+march.power:mineSquadPower(u,march.heroIds||[]), chance=MINE_HAUL.winChance(power,lv);
+  return {power,recPower:MINE_HAUL.recPower(lv),chance,won:MINE_HAUL.rollWon(power,lv,srvSeed('world-mine-odds',u.id,march.id))}; }
 function mineSquadPower(u,ids){ return ids.reduce((sum,k)=>sum+heroGatePower(u,k),0); }
 /* Getting Started rewards are AUTHORED HERE and granted once per step by the server — the client
    used to add them to its own wallet. */
@@ -11955,12 +11961,11 @@ async function api(req,res,url){
           return {ok:false,error:'A selected hero is already marching.'};
         { const cap=patronRow(led,'marches')+Math.floor(WAR_SHRINE.pct(led.shrine,'mineMarches',now)+1e-9);   /* v1509: War Shrine Caravan Master / MIDAS: +1 mine march each */
           if(patronOpenMarches(me,now)>=cap) return {ok:false,error:'All your armies are out ('+cap+' at your patron level).'}; }   /* v1093 */
-        const needLevel=[1,8,16,26,36,44,52,58,66,74][node.level-1]||1;   // levels 9-10: Phil 3 Oct (wild 7-10)
-        if(!ids.some(k=>ledHeroLevel(led,k)>=needLevel))
-          return {ok:false,error:'One hero must be level '+needLevel+' for this mine.'};
-        const power=mineSquadPower(me,ids);   /* 41d: the gate reads the talent-less card */
-        const needPower=mineNeedPower(node.level);
-        if(power<needPower) return {ok:false,error:'The squad needs '+needPower+' card power.'};
+        /* v1535 RECOMMENDED POWER (Phil 15 Dec 2026: "None of it should be level locked. It should all be power locked. You dont need the power
+           to do it, that's the recommended power"): no hero-level lock and no power gate - any squad marches to any mine. The squad's power
+           (41d: the talent-less card) is frozen here and, at the guardians, server/mine-haul.js winChance(power, recommended) decides the fight. */
+        const power=mineSquadPower(me,ids);   /* 41d: the odds read the talent-less card */
+        const recPower=mineRecPower(node.level);
         const host=simHost();
         if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
         const wallPct=academyWallPct(me,now), specs=ids.map(k=>campaignHeroSpec(me,k,{wallPct,shrine:'mine',at:node}));
@@ -11982,11 +11987,11 @@ async function api(req,res,url){
         const travel=fixtureMs||timing.travelMs, gather=fixtureMs||Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100));   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
         const back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
         const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
-          homeAt:now+travel+gather+back,resolved:false,
+          homeAt:now+travel+gather+back,resolved:false,power,recPower,   /* v1535: the odds the guardians are met with */
           route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing,back)};
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
         return {ok:true,marchId:march.id,mineId:node.id,heroIds:ids,depart:now,
-          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather};
+          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather,power,recPower};
       }
       const march=me.worldMineMarches.find(m=>m.id===String(b.marchId||''));
       if(!march) return {ok:false,error:'Unknown mine march.'};
@@ -11994,11 +11999,19 @@ async function api(req,res,url){
       if(now<march.arriveAt) return {ok:false,error:'The miners have not reached the guardians.',arriveAt:march.arriveAt};
       const host=simHost();
       if(!host) return {ok:false,error:'Mine battle engine unavailable.'};
-      const garrison=host.mineGarrison(march.node);
-      if(garrison.length!==5) return {ok:false,error:'Mine garrison is incomplete.'};
+      const baseGarrison=host.mineGarrison(march.node);
+      if(baseGarrison.length!==5) return {ok:false,error:'Mine garrison is incomplete.'};
       const seed=srvSeed('world-mine',me.id,march.id);
       const fightSnaps=worldFightSnaps(march,me,host,now);
-      const battle=host.auto(fightSnaps,garrison,seed);
+      let garrison=baseGarrison, battle=host.auto(fightSnaps,garrison,seed);
+      /* v1535 RECOMMENDED POWER (Phil 15 Dec 2026: "If you are less than 5% [power] than it, it should be pretty hard to take the mine. 5% more
+         should be easier"): a server-seeded roll on the squad's power vs the mine's recommended power (server/mine-haul.js winChance) says
+         whether the guardians fall. The fight the player can watch ends the same way: when the usual guardians' fight disagrees, the same
+         squad and seed meet weaker (won) or stronger (lost) guardians (guardSteps) until it agrees, and the receipt carries that fight. */
+      const odds=mineOdds(march,me);
+      if(odds&&battle.won!==odds.won){ for(const st of MINE_HAUL.guardSteps(baseGarrison[0].level,odds.won)){
+        const g2=baseGarrison.map(g=>({...g,level:st.level,rank:st.rank!=null?st.rank:g.rank})), b2=host.auto(JSON.parse(JSON.stringify(fightSnaps)),g2,seed);
+        garrison=g2; battle=b2; if(b2.won===odds.won) break; } }
       let digest;
       try{ digest=JSON.parse(battle.digest); }catch(e){ return {ok:false,error:'Mine battle result was incomplete.'}; }
       if(!digest||!Array.isArray(digest.u)||digest.won!==battle.won)
@@ -12011,7 +12024,7 @@ async function api(req,res,url){
       });
       const injuries=WITCH.applyBattle(w.state,outcomes,march.heroIds);
       { const sh=shrineOf(me), wt=Math.min(1,WAR_SHRINE.pct(sh,'mineTears',now));   /* v1509: War Shrine Weeping Stones - Tears from mine fights */
-        if(wt>0){ const hp=garrison.reduce((t,g)=>{ const row=digest.u.find(u=>u[0]===g.key&&u[1]==='enemy'), b=host.monsterBase(g.key);   /* a guardian's HP = its base x the fight's level scale (1 + 5 % a level) */ return t+((battle.won||!row||!row[2])&&b?Math.round(b.hp*(1+0.05*((g.level|0)-1))):0); },0), lv=ledPlayerLevel(ensureLedger(me));
+        if(wt>0){ const hp=garrison.reduce((t,g,i)=>{ const row=digest.u.find(u=>u[0]===g.key&&u[1]==='enemy'), b=host.monsterBase(g.key);   /* a guardian's HP = its base x the mine's guardian level scale (1 + 5 % a level; v1535: the usual guardians' level, not a re-fought one) */ return t+((battle.won||!row||!row[2])&&b?Math.round(b.hp*(1+0.05*(((baseGarrison[i]||g).level|0)-1))):0); },0), lv=ledPlayerLevel(ensureLedger(me));
           const n=Math.round(WAR_SHRINE.tearsForHp(hp,lv,lv)*wt*(1+WAR_SHRINE.pct(sh,'tearsPct',now)/100)); if(n>0){ shrineGive(me,n); march.tears=n; } } }
       const A=ensureAcad(me); acadCollect(A);
       const dk=nyDayKey(now);
@@ -12045,7 +12058,7 @@ async function api(req,res,url){
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       march.resolved=true; march.resolvedAt=now;
-      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
+      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
       const _rc=march.receipt; march.receipt=marchStoreReceipt(_rc);   /* v1520: stored without the Witches Hut copy */

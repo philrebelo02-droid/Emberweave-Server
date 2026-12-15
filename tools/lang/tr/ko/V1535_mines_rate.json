@@ -1,3 +1,10 @@
 {
-"mine.need_power":"전투력 {n} 필요"
+"mine.need_power":"전투력 {n} 필요",
+"mine.rec_power":"권장 전투력 {p}",
+"mine.send_up_rec":"최대 5명의 영웅을 보내 {res}을(를) 채굴합니다. 돌아올 때까지 방어나 진군을 할 수 없습니다. 권장 전투력: {p}.",
+"mine.odds_very_hard":"매우 어려움",
+"mine.odds_hard":"어려움",
+"mine.odds_even":"대등",
+"mine.odds_easier":"조금 쉬움",
+"mine.odds_easy":"쉬움"
 }

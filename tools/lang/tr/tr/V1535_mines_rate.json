@@ -1,3 +1,10 @@
 {
-"mine.need_power":"{n} güç gerekli"
+"mine.need_power":"{n} güç gerekli",
+"mine.rec_power":"Önerilen güç {p}",
+"mine.send_up_rec":"{res} kazmak için en fazla 5 kahraman gönder. Dönene kadar savunamaz veya yeniden yürüyemezler. Önerilen güç: {p}.",
+"mine.odds_very_hard":"Çok zor",
+"mine.odds_hard":"Zor",
+"mine.odds_even":"Dengeli",
+"mine.odds_easier":"Daha kolay",
+"mine.odds_easy":"Kolay"
 }
