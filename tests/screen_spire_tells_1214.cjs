@@ -1,0 +1,174 @@
+// Cluster-only controlled before/after capture for the Swarm Spire combat pass.
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawn } = require("node:child_process");
+
+if (process.env.SUITE_SIDE !== "cluster") {
+  console.log("SKIP Spire capture: requires the approved cluster.");
+  process.exit(0);
+}
+const root = path.resolve(process.env.EW_ROOT || process.env.SUITE_ROOT);
+const { chromium } = require(require.resolve("playwright", { paths: [root] }));
+const outputParent = path.resolve(process.env.SPIRE_SHOTS_DIR || "/var/tmp/ew-spire-1214");
+const baseline = "a7b917097411a25a6ac6aa82174ffca42b8be52c";
+const viewport = { width: 1100, height: 620 };
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const socket = net.createServer();
+    socket.once("error", reject);
+    socket.listen(0, "127.0.0.1", () => {
+      const port = socket.address().port;
+      socket.close(error => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+function revisionFile(file, reference) {
+  if (reference) return execFileSync("git", ["show", reference + ":" + file], { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+  return fs.readFileSync(path.join(root, file), "utf8");
+}
+
+function capturePage(reference) {
+  const page = revisionFile("survivors-dev.html", reference);
+  const anchor = "function frame(now) {";
+  assert.ok(page.includes(anchor), "Find the shared animation loop on both revisions.");
+  return page.replace(anchor, [
+    "window.spireCaptureDraw = draw;",
+    anchor + " if (window.spireManualClock) return;"
+  ].join("\n"));
+}
+
+async function pageReady(page, base, reference) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  if (reference) {
+    const core = revisionFile("server/survivors-core.js", reference);
+    await page.route(/\/server\/survivors-core\.js\?/, route => route.fulfill({ contentType: "application/javascript", body: core }));
+  }
+  const html = capturePage(reference);
+  await page.route(/\/survivors\?lab=Tank$/, route => route.fulfill({ contentType: "text/html", body: html }));
+  await page.addInitScript(() => { window.spireManualClock = true; Math.random = () => 0.1426; });
+  await page.goto(base + "/survivors?lab=Tank", { waitUntil: "load", timeout: 120000 });
+  await page.waitForFunction(() => document.querySelectorAll("#stage option").length > 0);
+  await page.evaluate(() => {
+    document.getElementById("use3d").checked = false;
+    document.getElementById("cls").value = "Tank";
+    document.getElementById("go").click();
+  });
+  await page.waitForFunction(() => window._S && window.spireCaptureDraw);
+  return errors;
+}
+
+async function fixture(page, role) {
+  await page.evaluate(type => {
+    const state = window._S;
+    const core = window.SurvivorsCore;
+    const stats = core.MONSTERS[type];
+    state.noSpawn = true;
+    state._baseT = 1e9;
+    state.t = type === "boss" ? 1790 : 65;
+    state.tick = 0;
+    state.hero.hp = state.hero.maxHp;
+    state.hero.x = 0;
+    state.hero.y = 0;
+    state.hero.auras = {};
+    state.hero.iframes = 0;
+    state.shots = [];
+    state.eshots = [];
+    state.fx = [];
+    state.monsters = [{
+      ...stats, id: 50, type, maxHp: stats.hp, skin: type === "boss" ? "brukk" : "grushak",
+      x: type === "boss" ? -5 : -1.45, y: 0,
+      ...(type === "boss" ? { cdT: 0.92 } : {})
+    }];
+    window.spireCaptureDraw();
+  }, role);
+}
+
+async function advance(page, count, direction) {
+  return page.evaluate(({ count, direction }) => {
+    const core = window.SurvivorsCore;
+    const state = window._S;
+    for (let tick = 0; tick < count; tick++) core.step(state, direction);
+    window.spireCaptureDraw();
+    const enemy = state.monsters[0];
+    return { hp: state.hero.hp, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length };
+  }, { count, direction });
+}
+
+async function capture(browser, base, output, label, reference) {
+  const context = await browser.newContext({ viewport, recordVideo: { dir: output, size: viewport }, serviceWorkers: "block" });
+  const page = await context.newPage();
+  const clip = page.video();
+  try {
+    const errors = await pageReady(page, base, reference);
+    const tick = await page.evaluate(() => window.SurvivorsCore.TICK);
+    for (const role of ["elite", "boss"]) {
+      await fixture(page, role);
+      await delay(250);
+      const duration = role === "elite" ? 1.45 : 2.3;
+      const frameTicks = 2;
+      const count = Math.ceil(duration / (tick * frameTicks));
+      let warned = false, released = false, peakSaved = false;
+      for (let frame = 0; frame < count; frame++) {
+        const elapsed = frame * frameTicks * tick;
+        const moving = role === "elite" ? elapsed >= 0.08 && elapsed < 0.72 : elapsed >= 0.48 && elapsed < 1.3;
+        const now = await advance(page, frameTicks, moving ? { mx: 0, my: 1 } : {});
+        warned ||= now.strike || now.cast;
+        released ||= now.bolts > 0;
+        const referenceTime = role === "elite" ? 0.23 : 0.67;
+        if (!peakSaved && elapsed >= referenceTime) {
+          await page.locator("#cv").screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
+          peakSaved = true;
+        }
+        await delay(Math.round(frameTicks * tick * 1000));
+      }
+      assert.equal(warned, !reference, label + " " + role + " warning");
+      if (role === "boss") assert.ok(released, label + " boss released its projectiles");
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+  const destination = path.join(output, label + ".webm");
+  await clip.saveAs(destination);
+  const recordedPath = await clip.path();
+  if (recordedPath !== destination) fs.unlinkSync(recordedPath);
+}
+
+(async () => {
+  fs.mkdirSync(outputParent, { recursive: true });
+  const output = fs.mkdtempSync(path.join(outputParent, "capture-"));
+  const database = fs.mkdtempSync(path.join(os.tmpdir(), "spire-capture-db-"));
+  console.log("Spire capture host: " + os.hostname() + ". Media path: " + output);
+  const port = await freePort(), base = "http://127.0.0.1:" + port;
+  const server = spawn(process.execPath, ["server.js"], {
+    cwd: root,
+    env: { ...process.env, PORT: String(port), DB_FILE: path.join(database, "test-db.json"), ALLOW_NEW_GUESTS: "1" },
+    stdio: "ignore"
+  });
+  let browser;
+  try {
+    for (let i = 0; i < 180; i++) {
+      try { if ((await fetch(base + "/api/health")).ok) break; } catch {}
+      if (i === 179) throw new Error("The cluster capture server did not become healthy.");
+      await delay(200);
+    }
+    browser = await chromium.launch({ args: ["--disable-audio-output", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+    await capture(browser, base, output, "before", baseline);
+    await capture(browser, base, output, "after");
+    console.log("PASS Spire capture. Media saved at " + output);
+  } finally {
+    try { await browser?.close(); } finally { server.kill(); }
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
