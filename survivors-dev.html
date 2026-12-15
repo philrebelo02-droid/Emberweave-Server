@@ -299,7 +299,7 @@
   /* v1319 (Phil 9 Nov 2026: "swap all heroes in spire to 2d"): the hero plays in 2D with the game's own battle sheets - idle standing,
      walk moving, attack / crit on a blow, green / blue on a skill, ult on the ult - feet on the hero's spot, mirrored to face its way.
      The 3D path stays for the side project (the game sends a model only when SURV_3D_ON). */
-  let H2 = null; const HERO_2D_M = 4.2;   // figure height in metres: bigger than the fodder (1.5-1.8 m) so the hero reads first
+  let H2 = null; const HERO_2D_M = 4.8;   // figure height in metres at the normal Spire camera
   function mk2d(art) { Object.keys(art).forEach(k => sheetIm(art[k])); let act = null, t0 = 0, dur = 1;
     return { art, faceL: false,
       act(st, d2) { const s2 = art[st] ? st : !st ? null : art.green ? 'green' : art.blue ? 'blue' : art.attack ? 'attack' : null;   // Fritz has no cast sheets: his skills play his attack if (!s2) return;
@@ -480,8 +480,8 @@
     if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
     window._resumeTok = null;
     SKILL_CONTACTS.length = 0;
-    S._onSkillContact = (key, x, y, radius) => {
-      if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, at: S.t });
+    S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY) => {
+      if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
     };
     window._S = S;   // read by the rig tests (controls, lobby) - never written from outside
     if (labCls) { const set = +(LAB.get('set') || 0), lv = +(LAB.get('lv') || 1);   // spell lab: five spells of a class at one level
@@ -506,7 +506,7 @@
   /* ---- the hero's real spell art (sheets from the game: /assets/anim/fx/...) ----
      kinds: up / fx16* / tip / above = an upright plate standing on the spot; disc / disc22 / flat / reap / ring = flat on the ground at its
      radius; proj / fx16glide = flies hero -> target; drop = falls onto the target. 'target' = the nearest monster in 9 m, else 4 m ahead. */
-  const SHEETS = {}, ART_NOW = [], FXS = 1.5, FXK2 = 3.6 * 1.2 / (4.6 * 1.5);   // FXK2: 2D hero (HERO_2D_M 3.6 m) - the plates were sized for the far 3D camera   // FXS: the Spire camera is far out (72 m across) - the game's plates read 1.5x bigger here
+  const SHEETS = {}, ART_NOW = [], FXS = 1.5, FXK2 = HERO_2D_M * 1.2 / (4.6 * 1.5);   // adapt the authored plates to the 2D hero height   // FXS: the Spire camera is far out (72 m across) - the game's plates read 1.5x bigger here
   function sheetIm(d) { if (SHEETS[d.u] !== undefined) return SHEETS[d.u]; SHEETS[d.u] = null; const im = new Image(); im.onload = () => SHEETS[d.u] = im; im.src = d.u; return null; }
   function preloadSheets(kit) { [].concat(...kit.skills.map(s => s.fx || []), kit.ult.fx || []).forEach(e => sheetIm(e.d)); if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d); }
   // a heal / ward is on herself in the Spire (in a team fight it lands on an ally): it stays on her, unturned
@@ -1282,6 +1282,90 @@
     }
     el(contactArt('fx_spark', color.core), x, y, radius * 1.64, angle + Math.PI / 2, 0.96);
   }
+  const RHUKK_CONTACT_COLORS = { rhukk_green: '#80ffe4', rhukk_blue: '#ffb051', ult: '#d492ff' };
+  function rhukkCastKey(event, hero) {
+    if (event.key === 'rhukk_green' || event.key === 'rhukk_blue') return event.key;
+    return event.kind === 'ult' && hero.kit[0]?.key === 'rhukk_green' ? 'ult' : null;
+  }
+
+  function drawRhukkCast(key, x, y, sc, phase, direction) {
+    const fade = 1 - phase, tint = RHUKK_CONTACT_COLORS[key];
+    const spark = contactArt('fx_spark', tint);
+    g.save();
+    g.translate(x, y);
+    g.globalAlpha = fade;
+    if (key === 'rhukk_green') {
+      // Six curved carapace plates separate to reveal a bright edge.
+      g.translate(0, -sc * 0.65);
+      const spread = (1.25 + phase * 2.4) * sc;
+      for (let i = 0; i < 6; i++) {
+        const angle = i * Math.PI / 3 - phase * 0.24;
+        g.save();
+        g.rotate(angle);
+        g.beginPath();
+        g.moveTo(spread * 0.52, -sc * 0.42);
+        g.quadraticCurveTo(spread * 0.98, -sc * 0.84, spread, 0);
+        g.quadraticCurveTo(spread * 0.96, sc * 0.85, spread * 0.52, sc * 0.42);
+        g.quadraticCurveTo(spread * 0.76, 0, spread * 0.52, -sc * 0.42);
+        g.fillStyle = '#127b75aa';
+        g.fill();
+        g.lineWidth = Math.max(1, sc * 0.15);
+        g.strokeStyle = tint;
+        g.stroke();
+        g.restore();
+      }
+    } else if (key === 'rhukk_blue') {
+      // Branching seams stay on the ground while dust rises off their tips.
+      for (let i = 0; i < 7; i++) {
+        const angle = i * Math.PI * 2 / 7;
+        const length = sc * (1.75 + 2.25 * phase) * (0.82 + (i % 3) * 0.13);
+        g.save();
+        g.rotate(angle);
+        g.beginPath();
+        g.moveTo(sc * 0.35, 0);
+        g.lineTo(length * 0.38, -sc * 0.22);
+        g.lineTo(length * 0.65, sc * 0.18);
+        g.lineTo(length, -sc * 0.14);
+        g.moveTo(length * 0.65, sc * 0.18);
+        g.lineTo(length * 0.76, sc * 0.52);
+        g.lineCap = 'round';
+        g.lineWidth = Math.max(2, sc * 0.32);
+        g.strokeStyle = '#4e2519';
+        g.stroke();
+        g.lineWidth = Math.max(1, sc * 0.13);
+        g.strokeStyle = tint;
+        g.stroke();
+        g.restore();
+        el(contactArt('fx_glow', '#af7857'), Math.cos(angle) * length, Math.sin(angle) * length - phase * sc,
+          sc * (1.1 + phase), 0, fade * 0.84);
+      }
+    } else {
+      // Fan out the charge's three serrated trails along its real aim.
+      for (let i = -1; i <= 1; i++) {
+        g.save();
+        g.rotate(direction + i * 0.44);
+        const reach = sc * (1.8 + phase * 5.2);
+        const belly = sc * (0.26 + 0.28 * (1 - phase));
+        g.beginPath();
+        g.moveTo(sc * 0.25, belly * 1.25);
+        g.quadraticCurveTo(reach * 0.5, -belly * 1.95, reach, -belly * 0.65);
+        g.lineTo(reach * 0.72, 0);
+        g.lineTo(reach * 0.79, belly * 0.74);
+        g.lineTo(reach * 0.46, belly * 0.66);
+        g.lineTo(reach * 0.54, belly * 1.2);
+        g.closePath();
+        g.fillStyle = '#6936b9bc';
+        g.fill();
+        g.strokeStyle = tint;
+        g.lineWidth = Math.max(1, sc * 0.16);
+        g.stroke();
+        el(spark, reach, -belly * 0.5, sc * 0.9, 0, fade);
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+
   function drawSkillContact(X, Y, sc) {
     const hero = S.hero;
     for (const event of S.fx) {
@@ -1293,6 +1377,12 @@
       const authored = window._heroKit && !ultimate && window._heroKit.skills[event.slot]?.fx?.length;
       const progress = Math.max(0, Math.min(1, event.t / event.life));
       const fade = (1 - progress) * (event.echo ? 0.55 : 1);
+      const rhukk = rhukkCastKey(event, hero);
+      if (rhukk) {
+        drawRhukkCast(rhukk, X(event.x), Y(event.y), sc, progress,
+          ultimate ? Math.atan2(event.dy, event.dx) : 0);
+        continue;
+      }
 
       if (!ultimate) {
         const atX = X(event.x), atY = Y(event.y) - sc * 0.8;
@@ -1346,20 +1436,35 @@
     }
   }
   function drawResolvedSkillContacts(X, Y, sc) {
-    const life = 0.36;
+    const life = 0.82, impactLife = 0.36;
     for (let i = SKILL_CONTACTS.length - 1; i >= 0; i--) {
       const impact = SKILL_CONTACTS[i], age = S.t - impact.at;
       if (age >= life || age < 0) { SKILL_CONTACTS.splice(i, 1); continue; }
-      const phase = age / life, fade = 1 - phase;
+      const phase = Math.min(1, age / impactLife), fade = 1 - phase;
       const x = X(impact.x), y = Y(impact.y) - sc * impact.radius * 0.7;
-      const tint = impact.key === 'ult' ? '#fff0c1' : impact.key === 'rhukk_blue' ? '#ffe0a4' : '#bfdfff';
-      el(contactArt('fx_glow', tint), x, y, sc * (1.6 + phase), 0, fade);
-      el(contactArt('fx_flash', tint), x, y, sc * 1.9, phase, fade);
-      for (let j = 0; j < 7; j++) {
+      const tint = RHUKK_CONTACT_COLORS[impact.key] || '#b3dfff';
+      el(contactArt('fx_flash', tint), x, y, sc * 1.6, phase, fade * 0.72);
+      for (let j = 0; j < 9 && fade > 0; j++) {
         const angle = j * Math.PI * 2 / 7 + impact.x * 0.3;
         const spread = sc * (0.35 + 1.25 * phase);
         el(contactArt('fx_spark', tint), x + Math.cos(angle) * spread,
-          y + Math.sin(angle) * spread - Math.sin(phase * Math.PI) * sc * 0.4, sc * 0.44, angle, fade);
+          y + Math.sin(angle) * spread - Math.sin(phase * Math.PI) * sc * 0.4, sc * 0.72, angle, fade);
+      }
+      if (impact.damage >= 0.5) {
+        const textX = x + ((impact.id % 3) - 1) * sc * 0.5;
+        const textY = y - (0.72 + age * 2.7) * sc;
+        g.save();
+        g.globalAlpha = Math.min(1, (life - age) * 4);
+        g.font = 'bold ' + Math.max(13, sc * 0.98) + 'px sans-serif';
+        g.textAlign = 'center';
+        g.lineJoin = 'round';
+        g.lineWidth = Math.max(2, sc * 0.15);
+        g.strokeStyle = '#241923';
+        g.fillStyle = '#ffe4bd';
+        const text = '−' + Math.round(impact.damage).toLocaleString(locale);
+        g.strokeText(text, textX, textY);
+        g.fillText(text, textX, textY);
+        g.restore();
       }
     }
   }
@@ -1405,6 +1510,13 @@
     drawEnemyRecovery(ord, X, Y, sc);
     drawEnemyCastTells(ord, X, Y, sc);
     drawEnemyStrikeTells(ord, X, Y, sc);
+    const knocked = new Map();
+    for (const impact of SKILL_CONTACTS) {
+      const rest = 1 - (S.t - impact.at) / 0.23;
+      if (rest > 0 && rest <= 1 && Math.hypot(impact.knockX, impact.knockY) > 0.05) {
+        knocked.set(impact.id, Math.max(-0.18, Math.min(0.18, impact.knockX * 0.18)) * rest);
+      }
+    }
     ord.forEach(m => {
       const windup = m.cast || m.strike;
       const recovery = m.castRecovery || m.strikeRecovery || 0;
@@ -1418,7 +1530,10 @@
       const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing) : null;
       const left = angle != null ? Math.cos(angle) < 0 : m.vx != null ? m.vx < 0 : h.x < m.x;
       const x = X(m.x), y = Y(m.y) + m.r * sc * 0.6;
-      g.save(); g.translate(x, y); if (left) g.scale(-1, 1);
+      g.save(); g.translate(x, y);
+      const lean = knocked.get(m.id);
+      if (lean) g.rotate(lean);
+      if (left) g.scale(-1, 1);
       if (m.stunT > 0 || m.vuln > 0) g.filter = 'brightness(1.6)';
       g.drawImage(sp.c, (fr % 6) * sp.fw, Math.floor(fr / 6) * sp.fh, sp.fw, sp.fh, -(sp.cx || sp.fw / 2) * scale, -(sp.foot || sp.fh) * scale, sp.fw * scale, sp.fh * scale); g.restore();
       if (m.type === 'elite' || m.type === 'boss') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
@@ -1428,7 +1543,8 @@
         const st = al.rise > 0 && art.rise ? 'rise' : al.hitT > 0 && art.attack ? 'attack' : 'walk', d = art[st], im = sheetIm(d); if (!im) return;
         const n = d.n || 1, tt = st === 'rise' ? (0.5 - al.rise) : st === 'attack' ? (0.4 - al.hitT) : tnow + al.id * 0.31, fps = d.fps || 12;
         const fr = st === 'walk' ? Math.floor(tt * fps) % n : Math.min(n - 1, Math.floor(tt / (st === 'rise' ? 0.5 : 0.4) * n));
-        const pxm = 1.9 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
+        const pxm = 3.15 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
+        g.drawImage(ENEMY_SHADOW, X(al.x) - sc * 0.76, Y(al.y) - sc * 0.24, sc * 1.52, sc * 0.48);
         g.save(); g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1); g.translate(X(al.x), Y(al.y)); if (mir) g.scale(-1, 1);
         g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, w, hh); g.restore(); }); }
     S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));
