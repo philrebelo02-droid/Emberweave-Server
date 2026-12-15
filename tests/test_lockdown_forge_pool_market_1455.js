@@ -3,7 +3,7 @@
 //  1. Forge "Unlock at level 25" - every Forge action route refuses below player level 25 (same answer as the Academy lock).
 //  2. Forge "Hero loadouts" - /api/gear/equip refuses an item that is not one of that hero's own nine (server/hero-gear.json).
 //  3. Wishing Pool "Odds on cards" - the Diamond card's numbers come from the server's odds table (25% / 32%, no Ember Roast), 16 languages.
-//  4. Market "Hourly restock" - the countdown ticks every second while the Market is open, redraws once at zero, stops when it closes.
+//  4. Market "Hourly restock" (v1533: the daily restock of every shop) - the countdown ticks every second while the shop is open, asks once at the reset, stops when it closes.
 // CONTROL: LF_HTML=<v1454 page> LF_SERVER=<v1454 server.js> LF_SOFT=1 lists the checks the old code fails. Exit 0 = all passed.
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
@@ -68,21 +68,22 @@ const run = (async () => {
     for (const c of CODES) { const raw = fs.readFileSync(path.join(root, 'lang', c + '.json'), 'utf8'), s = JSON.parse(raw)['wish.diamond_odds'] || '';
       ok(!/Ember Roast|17|23/.test(s) && ['{h3}', '{h2}', '{f3}', '{f2}', '{gf}', '{gn}', '{star}'].every(x => s.includes(x)) && crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8) === V[c], c + ': no Ember Roast, no typed odds, pack hash matches EW_LANG_V'); } }
 
-  console.log('== 4. Market restock countdown ticks ==');
-  { ok(/<span id="mercRestock">\$\{t\('market\.restock',\{t:fmtDur\(left\)\}\)\}<\/span>/.test(html), 'the countdown has its own element');
-    ok(/function renderMarket\(refreshStock=true\)\{\r?\n  const b=document\.getElementById\('marketBody'\); if\(!b\) return;\r?\n  marketTickStart\(\);/.test(html), 'opening the Market starts the 1 s timer');
-    const r = J(`(function(){ const realDoc=globalThis.document, realG=G.market, realRM=renderMarket; let shown=true, txt='', redraws=0;
-        const els={ market:{classList:{contains:c=>c==='active'&&shown}}, mercRestock:{set textContent(v){ txt=v; }} };
+  console.log('== 4. Market restock countdown ticks (v1533: every daily shop, one 09:00 ET reset) ==');
+  { ok(/<span class="dshop-restock" id="dshopRestock_\$\{name\}">\$\{uiIcon\('shop-restock-timer','dshop-ctl'\)\} \$\{dshopRestockText\(v\)\}<\/span>/.test(html), 'the countdown has its own element');
+    ok(/function dshopRender\(name,fetch\)\{[^\n]*\n[^\n]*\n  dshopTickStart\(\);/.test(html), 'opening a shop starts the 1 s timer');
+    const r = J(`(function(){ const realDoc=globalThis.document, realApi=api, realTok=ACC.token, realR=dshopRender; let shown=true, txt='', calls=0;
+        const els={ market:{classList:{contains:c=>c==='active'&&shown}}, dshopRestock_market:{set textContent(v){ txt=v; }} };
         globalThis.document=new Proxy(realDoc,{get:(o,k)=>k==='getElementById'?(id=>els[id]||null):o[k]});
-        renderMarket=function(){ redraws++; };
-        try{ const out=[]; G.market={ts:Date.now()-MARKET_REFRESH_MS+65000,offers:[]};
-          out.push(marketTickStep(), txt);
-          G.market.ts=Date.now()-MARKET_REFRESH_MS-1; out.push(marketTickStep(), marketTickStep(), redraws);
-          G.market.ts=Date.now(); out.push(marketTickStep());
-          shown=false; out.push(marketTickStep(), _marketTick);
-          return out; } finally { globalThis.document=realDoc; G.market=realG; renderMarket=realRM; marketTickStop(); } })()`) || [];
-    ok(r[0] === 'tick' && /1:0[45]/.test(String(r[1] || '')), 'a tick rewrites the countdown ("' + r[1] + '")');
-    ok(r[2] === 'restock' && r[3] === 'waiting' && r[4] === 1, 'at zero the Market redraws once (fresh stock), not every second');
+        api=function(){ calls++; return new Promise(()=>{}); }; dshopRender=function(){}; ACC.token='lock1455';
+        try{ const out=[]; _dshopAsked.market=0; _dshopReq.market=null;
+          dshopSet('market',{shop:'market',day:'d',nextReset:Date.now()+65000,slots:[]});
+          out.push(dshopTickStep(), txt);
+          DSHOP_V.market.nextReset=Date.now()-1; out.push(dshopTickStep(), dshopTickStep(), calls);
+          DSHOP_V.market.nextReset=Date.now()+3600000; out.push(dshopTickStep());
+          shown=false; out.push(dshopTickStep(), _dshopTick);
+          return out; } finally { globalThis.document=realDoc; api=realApi; ACC.token=realTok; dshopRender=realR; _dshopReq.market=null; delete DSHOP_V.market; } })()`) || [];
+    ok(r[0] === 'tick' && /00:02/.test(String(r[1] || '')), 'a tick rewrites the countdown ("' + r[1] + '")');
+    ok(r[2] === 'restock' && r[3] === 'waiting' && r[4] === 1, 'at the reset the shop asks for the new stock once, not every second (' + JSON.stringify(r) + ')');
     ok(r[5] === 'tick', 'after the new stock arrives it counts down again');
     ok(r[6] === 'stopped' && r[7] === 0, 'the timer stops once the Market is closed'); }
 })();

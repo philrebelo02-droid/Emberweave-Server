@@ -203,13 +203,34 @@
       inputs: [],                                   // the run's input log - replayed by the server
       _state: {},                                   // per-aura timers
     };
+    if (opts.ups) applyUps(S, opts.ups);
     return S;
+  }
+  /* ---- v1533 SPIRE RUN UPGRADES (Phil 14 Dec: "buy upgrades for future spire runs") ------------------------------------------------------
+   * Bought in the Spire Shop with Spire Coins, kept on the account, handed to the run with its server token (/api/spire/run/start -> ups).
+   * Levels: vitality +5% max health, might +4% damage, insight +5% gem XP, swiftness +3% move speed, magnet +15% pickup range, reroll +1
+   * re-roll of the level-up choices, headstart +1 starting level (with its picks), secondwind: once a run, back at 50% health instead of
+   * dying. Applied once per run (a Continue keeps S.ups in the save). Upgrades never touch run time: the boss still comes at STORY_SECONDS. */
+  var UP_MAX = { vitality: 5, might: 5, insight: 5, swiftness: 3, magnet: 3, reroll: 3, headstart: 2, secondwind: 1 };
+  var UP_PER = { vitality: 0.05, might: 0.04, insight: 0.05, swiftness: 0.03, magnet: 0.15 };
+  function upsNorm(o) { var out = {}; o = o && typeof o === "object" ? o : {};
+    Object.keys(UP_MAX).forEach(function (k) { out[k] = clamp(Math.floor(+o[k] || 0), 0, UP_MAX[k]); }); return out; }
+  function up(S, k) { return S.ups ? (S.ups[k] | 0) * (UP_PER[k] || 0) : 0; }
+  function applyUps(S, o) {
+    if (!S || S.ups) return false;                   // once per run
+    var u = S.ups = upsNorm(o), h = S.hero;
+    var hpMul = 1 + up(S, "vitality"), frac = h.maxHp > 0 ? h.hp / h.maxHp : 1;
+    h.baseHp = h.baseHp * hpMul; h.maxHp = h.baseHp * (1 + pas(S, "vigor")); h.hp = Math.max(1, h.maxHp * frac);
+    S.rerolls = u.reroll | 0; S.wind = u.secondwind | 0;
+    for (var i = 0; i < (u.headstart | 0); i++) { h.level++; S.picksDue = (S.picksDue | 0) + 1; }
+    if (u.headstart) h.xpNext = Math.round(5 + h.level * 4 + h.level * h.level * 0.35);
+    return true;
   }
 
   /* ---- derived stats from passives -------------------------------------------------------------------------------------------- */
   function pas(S, k) { return (S.hero.passives[k] | 0) * PASSIVES[k].per; }
   function heroDmg(S, mul) {
-    var h = S.hero, d = h.atk * mul * (1 + pas(S, "might"));
+    var h = S.hero, d = h.atk * mul * (1 + pas(S, "might")) * (1 + up(S, "might"));
     if (S.rng() < h.crit + pas(S, "keen")) d *= 1 + h.critDmg;
     return S._echo ? d * S._echo : d;
   }
@@ -1175,18 +1196,20 @@
     if (input.ult) S.inputs.push([S.tick, "u"]);
     if (input.skill != null && !S.choice) S.inputs.push([S.tick, "s", input.skill | 0]);
     if (input.pick != null && S.choice) S.inputs.push([S.tick, "c", input.pick | 0]);
+    if (input.reroll && S.choice && (S.rerolls | 0) > 0) S.inputs.push([S.tick, "r"]);
     return { mx: qx / 100, my: qy / 100 };
   }
   function step(S, input) {
     if (S.ended) return S;
     input = input || {};
     var mv = record(S, input), h = S.hero, dt = TICK;
-    if (S.choice) { if (input.pick != null) choose(S, input.pick); S.tick++; return S; }     // the run pauses while a pick is open
+    if (!S.choice && (S.picksDue | 0) > 0) { S.picksDue--; S.choice = offers(S); }            // v1533 Head Start: the starting levels' picks
+    if (S.choice) { if (input.reroll && (S.rerolls | 0) > 0) { S.rerolls--; S.choice = offers(S); } else if (input.pick != null) choose(S, input.pick); S.tick++; return S; }     // the run pauses while a pick is open (v1533: a Run Upgrade re-roll redraws it)
     // move + facing (aim = the way you move; standing still keeps the last facing)
     var ml = Math.sqrt(mv.mx * mv.mx + mv.my * mv.my);
     h.mvx = 0; h.mvy = 0;
     if (ml > 0.05) {
-      var nx = mv.mx / Math.max(1, ml), ny = mv.my / Math.max(1, ml), sp = h.speed * (1 + pas(S, "swift")) * (h.haste > 0 ? 1.25 : 1);
+      var nx = mv.mx / Math.max(1, ml), ny = mv.my / Math.max(1, ml), sp = h.speed * (1 + pas(S, "swift")) * (1 + up(S, "swiftness")) * (h.haste > 0 ? 1.25 : 1);
       h.x += nx * sp * dt; h.y += ny * sp * dt; h.mvx = nx; h.mvy = ny; h.dirx = nx / (Math.min(1, ml) || 1); h.diry = ny / (Math.min(1, ml) || 1);
       var dl = Math.sqrt(h.dirx * h.dirx + h.diry * h.diry) || 1; h.dirx /= dl; h.diry /= dl;
     }
@@ -1317,16 +1340,17 @@
     if (h.iframes > 0) h.iframes -= dt;
     if (pas(S, "renewal")) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * pas(S, "renewal") * dt);
     // gems -> XP -> level-up
-    var pick = 1.6 * (1 + pas(S, "magnet"));
+    var pick = 1.6 * (1 + pas(S, "magnet")) * (1 + up(S, "magnet"));
     for (var gi = S.gems.length - 1; gi >= 0; gi--) {
       var gm = S.gems[gi], gx = h.x - gm.x, gy = h.y - gm.y, gd = Math.sqrt(gx * gx + gy * gy);
-      if (gd <= pick) { h.xp += gm.v * (1 + pas(S, "growth")); if (gm.heal) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * gm.heal); S.gems.splice(gi, 1); }
+      if (gd <= pick) { h.xp += gm.v * (1 + pas(S, "growth")) * (1 + up(S, "insight")); if (gm.heal) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * gm.heal); S.gems.splice(gi, 1); }
       else if (gd <= pick * 2.2) { gm.x += gx / gd * 9 * dt; gm.y += gy / gd * 9 * dt; }
     }
     if (h.xp >= h.xpNext) { h.xp -= h.xpNext; h.level++; h.xpNext = Math.round(5 + h.level * 4 + h.level * h.level * 0.35); S.choice = offers(S); }
     // fx life
     for (var fi = S.fx.length - 1; fi >= 0; fi--) { S.fx[fi].t += dt; if (S.fx[fi].t >= S.fx[fi].life) S.fx.splice(fi, 1); }
     S.tick++; S.t += dt;                          // sim time only moves outside a pick (a paused tick is an input tick, not game time)
+    if (h.hp <= 0 && (S.wind | 0) > 0) { S.wind--; S.windUsed = (S.windUsed | 0) + 1; h.hp = h.maxHp * 0.5; h.iframes = Math.max(h.iframes, 2); S.fx.push({ kind: "secondwind", x: h.x, y: h.y, t: 0, life: 1.2 }); }   // v1533 Second Wind
     if (h.hp <= 0) { h.hp = 0; S.ended = true; S.won = false; }
     if (S.mode === "survive") S.score = Math.floor(S.t) * 10 + S.kills;
     return S;
@@ -1339,7 +1363,7 @@
     var cur = { mx: 0, my: 0 }, limit = maxTicks || Math.ceil((STORY_SECONDS + 600) / TICK);
     while (!S.ended && S.tick < limit) {
       var evs = byTick[S.tick], inp = { mx: cur.mx, my: cur.my };
-      if (evs) evs.forEach(function (e) { if (e[1] === "m") { cur = { mx: e[2] / 100, my: e[3] / 100 }; inp.mx = cur.mx; inp.my = cur.my; } else if (e[1] === "u") inp.ult = true; else if (e[1] === "s") inp.skill = e[2]; else if (e[1] === "c") inp.pick = e[2]; });
+      if (evs) evs.forEach(function (e) { if (e[1] === "m") { cur = { mx: e[2] / 100, my: e[3] / 100 }; inp.mx = cur.mx; inp.my = cur.my; } else if (e[1] === "u") inp.ult = true; else if (e[1] === "s") inp.skill = e[2]; else if (e[1] === "c") inp.pick = e[2]; else if (e[1] === "r") inp.reroll = true; });
       if (S.choice && inp.pick == null && !evs) break;                                              // a log that stops at an open pick ends there
       step(S, inp);
     }
@@ -1385,7 +1409,7 @@
     TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
     PASSIVES: PASSIVES, LADDER: LADDER, MONSTERS: MONSTERS, fxKind: fxKind,
     SKILL_KINDS: Object.keys(SKILL_KINDS), useSkill: useSkill,
-    create: create, step: step, choose: choose, offers: offers, replay: replay, digest: digest, stageScale: stageScale, snapshot: snapshot, restore: restore,
+    create: create, step: step, choose: choose, offers: offers, applyUps: applyUps, upsNorm: upsNorm, UP_MAX: UP_MAX, UP_PER: UP_PER, replay: replay, digest: digest, stageScale: stageScale, snapshot: snapshot, restore: restore,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = global.SurvivorsCore;
 })(typeof window !== "undefined" ? window : globalThis);

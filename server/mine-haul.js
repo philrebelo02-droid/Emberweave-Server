@@ -14,7 +14,7 @@
    can march to any mine, and winChance(power, POWER) decides how likely the guardians fall - 50% at the recommended power, about 21% at
    -5% and 78% at +5%, 6% at -10% and 92% at +10% (ODDS_SLOPE). The numbers are 90% of the average player's gate power at the commander
    level that opens the mine's band (1 / 11 / 21 / ... / 91), rounded to 500 - "POWER BY LEVEL 15DEC2026.md" (5 Crew/Claude/mines-rate-1535).
-   Phil tunes a mine's difficulty here (and the client copy). No shop reads this file (v1535 ships without the daily shops). */
+   Phil tunes a mine's difficulty here (and the client copy). The shop Resource Crate / Chest do NOT read this file (server/daily-shops.js). */
 const HAUL = Object.freeze([600, 1760, 2880, 4680, 7960, 13320, 21760, 37800, 68400, 152800]);
 const POWER = Object.freeze([7500, 15000, 25000, 36500, 50500, 70000, 90000, 130000, 177500, 216500]);
 const MINE_HAULS = 3, ACTIVE_DAY_TRIPS = 8;

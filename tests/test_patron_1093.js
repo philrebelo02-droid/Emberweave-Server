@@ -49,8 +49,15 @@ const setEgp=base=>editDB(u=>{ u.led.patron={v:1,base,prestiged:false,edpBase:0}
   await setEgp(1400); L=await led();
   const picks=L.patron.shadyPicks||[];
   ok(L.patron.rows.shadyOff===10&&picks.length===2,'EGP 9: 10 % off 2 Shady items today ('+picks.join(',')+')');
-  const pick=picks.find(x=>x!=='targeted5'); if(pick){ const before=(await led()).gems; const r=await call('/api/shop/buy',{what:pick,requestId:R()}); const after=(await led()).gems;
-    const full={warchest:250,shields3:550,arenacoins:600}[pick]; ok(r.data.ok===true&&before-after===Math.round(full*0.9),'a picked item costs 10 % less ('+pick+': '+(before-after)+' of '+full+')'); }
+  /* v1533: the picks come from the War Chest + the day's 3 rotating Shady offers (daily shops); the War Chest buys on /api/shop/buy, a rotating
+     offer on /api/shops/buy by its slot - either way the picked item costs 10 % less */
+  const pick=picks[0]; if(pick){ const before=(await led()).gems; let r, full;
+    if(pick==='warchest'){ r=await call('/api/shop/buy',{what:pick,requestId:R()}); full=250; }
+    else { const sh=(await call('/api/shops/state/shady')).data.shop||{}, it=(sh.slots||[]).find(x=>x.id===pick)||{}; full=it.base;
+      ok(it.price===Math.round(full*0.9),'the Shady Market shows the picked offer at 10 % off ('+pick+': '+it.price+' of '+full+')');
+      r=await call('/api/shops/buy',{shop:'shady',slot:it.s,sig:it.sig,requestId:R()}); }
+    const after=(await led()).gems;
+    ok(r.data.ok===true&&before-after===Math.round(full*0.9),'a picked item costs 10 % less ('+pick+': '+(before-after)+' of '+full+(r.data.error?' - '+r.data.error:'')+')'); }
   // static: march cap + speed wired, chart served, chat tags
   ok((src.match(/patronOpenMarches\(me,now\)>=patronRow\(/g)||[]).length+((/const cap=patronRow\(led,'marches'\)[^;]*;[^\n]*\n\s*if\(patronOpenMarches\(me,now\)>=cap\)/.test(src))?1:0)===7,   /* v1509: the mine start adds War Shrine marches to the cap (const cap=patronRow(...)+...); v1510: the Embassy/guild-building guard march is the 6th start; v1513: the Embassy attack start is the 7th */
   'all seven march starts (mine, city attack, v1097 city defend, v1235 city siege, v1237 city garrison, v1510 guild-building guard, v1513 Embassy attack) check the armies-out cap');

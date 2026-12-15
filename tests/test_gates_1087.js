@@ -30,16 +30,20 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   ok(gt.data.ok===false&&/retired/.test(gt.data.error||''),'#2 the retired Gauntlet pays nothing ('+(gt.data.error||'')+')');
   const pr=await call('/api/trial/resolve',{kind:'toString',floor:1,win:true,requestId:'g1087-pr'});
   ok(pr.data.ok===false&&/Unknown trial|Invalid request/.test(pr.data.error||''),'#2 a prototype key is an unknown trial ('+JSON.stringify(pr.data).slice(0,120)+')');
-  const as=await call('/api/arena/shop',{item:'gold1',requestId:'g1087-as'});
-  ok(as.data.ok===false&&/level 10/.test(as.data.error||''),'#4 a level-1 account cannot spend in the arena shop ('+(as.data.error||'')+')');
+  /* v1533: the Arena Shop is a daily shop (/api/shops/state|buy arena) - closed below level 10, the old /api/arena/shop items are gone */
+  const asv=(await call('/api/shops/state/arena')).data.shop||{};
+  const as=await call('/api/shops/buy',{shop:'arena',slot:'f1',sig:'x',requestId:'g1087-as'});
+  ok(asv.locked===10&&as.data.ok===false&&/not open/.test(as.data.error||''),'#4 a level-1 account cannot spend in the arena shop ('+(as.data.error||'')+', opens at '+asv.locked+')');
   // CONTROL: level 13+ (806 px) opens the hall and the arena shop
   await editDB((db,u)=>{ u.led.px=1000; });
   const c2=await call('/api/guild/create',{name:'Gate Test'});
   ok(c2.status===200&&c2.data.guild,'CONTROL: at level 13 the guild is founded ('+c2.status+' '+(c2.data.error||'')+')');
-  const as2=await call('/api/arena/shop',{item:'gold1',requestId:'g1087-as2'});
+  const sv=(await call('/api/shops/state/arena')).data.shop||{}, f1=(sv.slots||[]).find(x=>x.s==='f1')||{};
+  const as2=await call('/api/shops/buy',{shop:'arena',slot:'f1',sig:f1.sig,requestId:'g1087-as2'});
   ok(as2.data.ok===true,'CONTROL: at level 13 the arena shop sells ('+(as2.data.error||'ok')+')');
   // #7 static
-  ok(/Math\.floor\(Date\.now\(\)\/3600000\)===Math\.floor\(\(\+me\.marketShieldAt\|\|0\)\/3600000\)/.test(src),'#7 the market shield limit is per clock hour');
+  /* v1533: the hourly Market shield is gone - a Peace Shield is a daily-shop slot, sold once a day (the old route refuses) */
+  ok(/what==='shield_market'[^\n]*return \{ok:false,error:SHOP_CHANGED\}/.test(src),'#7 the hourly market shield route no longer sells');
   ok((src.match(/<13\) return send\(res,400,\{error:'The Guild Hall opens at level 13\.'\}\);/g)||[]).length===5,'#1 all five guild entry routes carry the level-13 gate');
   if(missed.length){ missed.forEach(m=>console.error('FAIL',m)); process.exitCode=1; }
   console.log('test_gates_1087.js: '+pass+' checks passed, '+missed.length+' failed (server '+srvFile+')');

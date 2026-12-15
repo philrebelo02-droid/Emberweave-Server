@@ -49,7 +49,7 @@ const VETERAN=['Stoneheart','Ironwall','Veilward','Ravager','Starfire','Windstep
   'Shadepath','Sunder','Voidbind','Bastion','Tidecall','Bloodroot','Keenmind','Dawnshield','Worldheart','Cataclysm'];
 const ELITE_ONE_STAR=['tick','sylthaine','vireo','vael'];
 const ELITE_TWO_STAR=['fritz','rhukk'];
-const ELITE_THREE_STAR=['bloatus','umbris','oakmir'];
+const ELITE_THREE_STAR=['bloatus','umbris','mirelle'];   // v1532: Oakmir is a Swarm Spire shop hero
 const eliteHeroStage=n=>[1,4,7,10].includes(((n-1)%10)+1);
 function eliteRewardHero(n){ if(!eliteHeroStage(n)) return null;
   const ordinal=Math.floor((n-1)/10)*4+[1,4,7,10].indexOf(((n-1)%10)+1);

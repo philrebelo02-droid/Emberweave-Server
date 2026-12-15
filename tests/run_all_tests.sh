@@ -1024,6 +1024,28 @@ note "test_war_chest_level_1529.js (v1529 Phil 13 Dec 'gold from those chests sh
 node tests/test_war_chest_level_1529.js || FAILED=1
 note "test_mines_rate_1535.js (v1535 Phil 14 Dec: a mine trip pays by the MINE level - 8 trips at mine ceil(L/10) = the full day of 8 top-bar buys at L10..L100, never below it; Phil 15 Dec: no level or power lock - a recommended power per mine, a server-seeded roll -5% ~21% / even 50% / +5% ~78% and the watchable fight agrees with it; top-bar buy, city pay and shop crates unchanged; CONTROL v1533 haul)"
 node tests/test_mines_rate_1535.js || FAILED=1
+note "test_shop_heroes_1532.js (v1532 Phil 14 Dec: Grosk, Zahri, Meridian, Oakmir out of the Diamond wish and campaign rewards - 2000 Diamond rolls + pity with every other hero owned pay none of them; every hero stage of Normal/Elite/Veteran swept pays its named hero, never a shop hero; the old Oakmir stages pay and fight Mirelle and stay about as hard (real engine); owned fragments kept)"
+node tests/test_shop_heroes_1532.js || FAILED=1
+note "test_daily_shops_unit_1533.js (v1533 daily shops rules: Market 6/7/8 slots, Arena/Spire 2/3/4 rotating, 10 a day shop heroes, re-roll 1x..5x gold / 50..250 coins, Spire pay, deterministic roll)"
+node tests/test_daily_shops_unit_1533.js || FAILED=1
+note "test_shops_1533.js (v1533 daily shops on a real server with a moved clock: per player + per day stock, SOLD one-time buys, level scaling L1/30/70/100, 10 a day caps, re-rolls, Spire Coin earn + cap + cheat rejects, old ledger migration, idempotent replays, no mythical, old routes refused, 16 languages)"
+node tests/test_shops_1533.js || FAILED=1
+note "test_shop_only_heroes_1533.js (v1533 Phil 14 Dec: Grosk, Zahri, Meridian, Oakmir only from their shops - star chest, quest fragments, sign-in Saturday hero, daily shops, client random picks; owned fragments kept)"
+node tests/test_shop_only_heroes_1533.js || FAILED=1
+note "test_shop_pools_1533.js (v1533 v5 Phil 14 Dec: one random shop list per commander-level bracket in server/shop-pools.json - generator == file, every bracket valid, L5 vs L75 lists differ)"
+node tests/test_shop_pools_1533.js || FAILED=1
+note "test_shop_value_1533.js (v1533 Phil 14 Dec 12:3x: every Market / Shady / Arena / Spire buy at L10-100 costs at least 0.03 days of free play, earn model in the test)"
+node tests/test_shop_value_1533.js || FAILED=1
+note "test_spire_upgrades_1533.js (v1533 v4 Phil 14 Dec: Spire Run Upgrades - the run numbers, buy to max / refusals / idempotent / tx, token carries the levels, run checks hold, old ledgers, 16 languages)"
+node tests/test_spire_upgrades_1533.js || FAILED=1
+note "test_shop_deals_1215.js (Phil 15 Dec: Market + Shady deals - 10% of rolled items, d6 = 10-60% off, never Arena/Spire, deal price charged, re-roll re-rolls the deal, Patron once; Teleport Scrolls 300 each)"
+node tests/test_shop_deals_1215.js || FAILED=1
+note "test_shop_stepdown_1215.js (coordinator 15 Dec: no shop amount ever steps down at a level edge - Market glyph + hero slots, every Arena / Spire / Shady item; Diamond Pool limit kept)"
+node tests/test_shop_stepdown_1215.js || FAILED=1
+note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs playwright: Market, Shady, Arena, Spire Items + Run Upgrades, Diamond shop at L5/35/75 (+ L75 German) x phone portrait / phone landscape / tablet / desktop - text inside cards, no cut text, no overlapping or covered tap targets, icons, prices, SOLD after a real buy, restock timer, re-roll, MAX; screenshots + a contact sheet per shop)"
+node tests/test_shop_screens_1533.js || FAILED=1
+note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exactly what the server credits - client GEM_OFFERS run against server SHOP_OFFERS)"
+node tests/test_gem_packs_1297.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

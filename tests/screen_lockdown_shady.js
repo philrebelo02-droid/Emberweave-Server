@@ -33,12 +33,18 @@ async function screen(pg,S){
 
 async function teleport(pg,S){
   await openShady(pg,S);
-  const r=await pg.evaluate(async()=>{ const i=SHADY_SHOP.findIndex(x=>x.id==='tele'), btn=document.querySelector('#shadyBody button[data-si="'+i+'"]'), row=btn&&btn.closest('.merc-offer');
+  /* v1533: the Shady Market's teleport scrolls are a rotating daily item (the player's stock may not hold them today) - the check puts one
+     teleport card into the shown stock (display only, no buy) so the card art is checked on every size */
+  const r=await pg.evaluate(async()=>{ const v=dshopGet('shady'); if(!v||!Array.isArray(v.slots)) return {found:false,why:'no stock'};
+    let i=v.slots.findIndex(x=>x.k==='tele'); if(i<0){ v.slots.push({s:'rt',id:'teleport5',k:'tele',pay:'gems',price:500,qty:5,left:1,limit:1,sig:'screen'}); i=v.slots.length-1; dshopRender('shady',false); }
+    const btn=document.querySelector('#shadyBody button[data-dslot="'+i+'"]'), row=btn&&btn.closest('.merc-offer');
     if(!row) return {found:false}; row.scrollIntoView({block:'center'}); await new Promise(r=>setTimeout(r,300));
-    const info=row.querySelector('.merc-info'), img=info.querySelector(':scope>img'), ok=img?await SL.imgOk(img):{ok:false}, emojiSpan=info.querySelector(':scope>span');
-    const iconTxt=[...info.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
-    return {found:true,name:SL.txt(row.querySelector('b')),img:ok,box:img?SL.R(img):null,on:img?SL.inView(img):false,front:img?SL.front(img):false,emojiSpan:!!emojiSpan,iconTxt}; });
+    const info=row.querySelector('.merc-info'), img=info.querySelector('.dshop-well .dshop-ic>img'), ok=img?await SL.imgOk(img):{ok:false}, emojiSpan=!!info.querySelector('.dshop-well .dshop-ic>span:not(:has(img))');
+    const iconTxt=[...info.querySelector('.dshop-well .dshop-ic').childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+    const out={found:true,name:SL.txt(row.querySelector('b')),img:ok,box:img?SL.R(img):null,on:img?SL.inView(img):false,front:img?SL.front(img):false,emojiSpan,iconTxt};
+    return out; });
   const s=await shot(pg,S.tag+' teleport row');
+  await pg.evaluate(()=>{ const v=dshopGet('shady'), k=v&&v.slots?v.slots.findIndex(x=>x.sig==='screen'):-1; if(k>=0){ v.slots.splice(k,1); dshopRender('shady',false); } });   // the shown stock goes back to the server's
   C.ok(r.found&&r.img.ok&&/teleport-card-v1/.test(r.img.src||'')&&r.box&&r.box.w>=20&&r.box.h>=20&&r.on&&r.front&&!r.emojiSpan&&!r.iconTxt,S.tag+' Teleport item card art: the "'+r.name+'" row shows the teleport card picture (loaded, '+(r.box&&r.box.w)+'x'+(r.box&&r.box.h)+' px, on screen), not an emoji',
     {...r,shot:s});
 }
@@ -50,7 +56,7 @@ async function frames(pg,S){
     const hu=((getComputedStyle(panel,'::before').borderImageSource||'').match(/url\(["']?([^"')]+)/)||[])[1], holder=hu?await SL.loadImg(hu):null;
     const offers=[]; let i=0; for(const o of panel.querySelectorAll('.merc-offer')){ i++; const or=SL.R(o), btn=o.querySelector('button'), br=SL.R(btn), info=o.querySelector('.merc-info'), ir=SL.R(info), name=o.querySelector('b');
       const fu=((getComputedStyle(o).borderImageSource||'').match(/url\(["']?([^"')]+)/)||[])[1], f=fu?await SL.loadImg(fu):null;
-      const bad=[]; if(!(f&&f.ok&&/market-item-frame/.test(fu))) bad.push('no painted card frame'); if(!ins(or,pr)) bad.push('card outside the holder'); if(!ins(br,or)) bad.push('price outside the card'); if(!ins(ir,or)) bad.push('picture/name outside the card');
+      const bad=[]; if(!(f&&f.ok&&/shop-slot-(rotating|fixed-hero|locked-level)/.test(fu))) bad.push('no painted card frame'); if(!ins(or,pr)) bad.push('card outside the holder'); if(!ins(br,or)) bad.push('price outside the card'); if(!ins(ir,or)) bad.push('picture/name outside the card');
       if(name&&name.scrollWidth>name.clientWidth+1) bad.push('name overflows'); if(btn.scrollWidth>btn.clientWidth+1) bad.push('price overflows');
       if(o.scrollWidth>o.clientWidth+1||o.scrollHeight>o.clientHeight+1) bad.push('card content overflows');
       offers.push({i,name:name?SL.txt(name).slice(0,30):'',price:SL.txt(btn),card:or,bad}); }

@@ -62,7 +62,7 @@ async function run() {
     const foe=await request('POST','/api/register',{name:'witchFoe',pass:'password1'});
     assert.ok(foe.token && foe.profile.id);
     const grant=await request('POST','/api/admin/led-grant',{
-      userId:admin.profile.id,unlock:['vael','sylthaine','vireo'],heroKeys:['vael','sylthaine','vireo'],px:900000,heroXp:200000,gems:200
+      userId:admin.profile.id,unlock:['vael','sylthaine','vireo'],heroKeys:['vael','sylthaine','vireo'],px:900000,heroXp:200000,gems:400   /* Phil 15 Dec: a teleport scroll is 300 diamonds (was 120) */
     },admin.token);
     assert.equal(grant.ok,true);
     const grantFoe=await request('POST','/api/admin/led-grant',{

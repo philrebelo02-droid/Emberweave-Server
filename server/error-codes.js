@@ -600,6 +600,19 @@ const EXACT=[
   ["not_enough_tears","Not enough Tears of Blood."],
   ["pick_a_contribution","Pick a contribution."],
   ["contributions_changed","These contributions changed - pick again."],
+  /* v1533 the daily shops + Spire Coins (Phil 14 Dec 2026, SHOP PITCH) */
+  ["shop_unknown","Unknown shop."],
+  ["shop_not_open","That shop is not open yet."],
+  ["shop_changed","The shop has changed. Reopen it to see today's stock."],
+  ["shop_no_rerolls","No re-rolls left today."],
+  ["shop_nothing_to_reroll","Nothing left to re-roll today."],
+  ["glyphs_unavailable","Glyphs are not available right now."],
+  ["not_enough_spire_coins","Not enough Spire Coins."],
+  ["spire_coins_at_limit","You are at the Spire Coin limit."],
+  ["spire_opens_40","The Swarm Spire opens at level 40."],
+  ["spire_run_no_pay","This run cannot pay Spire Coins."],
+  ["spire_run_unchecked","That run could not be checked, so it pays nothing."],
+  ["spire_upgrade_max","That upgrade is already at its highest level."],
 ];
 const PATTERNS=[
   ["names_cannot_use_letters_numbers_spaces","Names cannot use {bad} - letters, numbers, spaces and _ - . ! ? # @ $ % * + = ~ ( ) [ ] : , ^ only.","^Names cannot use ([\\s\\S]*?) - letters, numbers, spaces and _ - \\. ! \\? # @ \\$ % \\* \\+ = ~ \\( \\) \\[ \\] : , \\^ only\\.$",["bad"]],

@@ -18,9 +18,10 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
 (async()=>{ try{
   port=await freePort(); base='http://127.0.0.1:'+port; await start();
   const g=await call('/api/guest',{deviceId:'cap1082-'+Date.now()}); token=g.data.token; id=g.data.profile.id; await call('/api/ledger');
-  await editDB(u=>{ u.led.gems=50000; u.shields=98; u.coins=100000; u.led.frags=Object.assign({},u.led.frags,{grosk:9998}); u.led.stam={v:950,t:Date.now()}; });
+  const day=(await call('/api/shops/state/shady')).data.shop.day;   // v1533: Shields x3 is a rotating Shady offer - put it on slot r1 today
+  await editDB(u=>{ u.led.shops={k:day,shady:{L:1,slots:[{s:'r1',id:'shields3',k:'shield',pay:'gems',price:550,day:1,qty:3}],n:{},ic:{},rr:0,x:{}}}; u.led.gems=50000; u.shields=98; u.coins=100000; u.led.frags=Object.assign({},u.led.frags,{grosk:9998}); u.led.stam={v:950,t:Date.now()}; });
   const g0=(await L()).gems;
-  const sh=await call('/api/shop/buy',{what:'shields3',requestId:'c-sh'});
+  const sh=await call('/api/shops/buy',{shop:'shady',slot:'r1',requestId:'c-sh'});
   ok(sh.data.ok===false&&/99/.test(sh.data.error||'')&&(await L()).gems===g0,'3 shields at 98 are refused and nothing is charged ('+(sh.data.error||'')+')');
   // (a meal near the 999 stamina cap is left as is - refusing it would block meals for any player above 879 stamina)
   const c0=(await L()).arenaCoins;

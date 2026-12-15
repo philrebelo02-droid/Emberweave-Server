@@ -26,7 +26,10 @@ async function editDB(fn){ await delay(400); await stop(); const db=disk(); fn(d
   // C must be under level 30 for beginner peace; find its level and keep it world-eligible
   const lc=await L(C.tok);
   // shields: buy, activate
-  const buy=await call('/api/shop/buy',{what:'shields3',requestId:'sh-buy'},B.tok); const lb=await L(B.tok);
+  /* v1533: Shields x3 is a rotating Shady offer (/api/shops/buy) - put it on B's slot r1 today */
+  const day=(await call('/api/shops/state/shady',null,B.tok)).data.shop.day;
+  await editDB(db=>{ db.users[B.id].led.shops={k:day,shady:{L:1,slots:[{s:'r1',id:'shields3',k:'shield',pay:'gems',price:550,day:1,qty:3}],n:{},ic:{},rr:0,x:{}}}; });
+  const buy=await call('/api/shops/buy',{shop:'shady',slot:'r1',requestId:'sh-buy'},B.tok); const lb=await L(B.tok);
   ok(buy.data.ok===true&&lb.shields===3,'the Shady pack credits 3 server shields ('+(buy.data.error||lb.shields)+')');
   const act=await call('/api/world/shield',{requestId:'sh-act'},B.tok); const lb2=await L(B.tok);
   ok(act.data.ok===true&&lb2.shields===2&&lb2.shieldUntil>Date.now()+11*3600000,'activating spends one and shields for 12 h ('+(act.data.error||lb2.shieldUntil)+')');

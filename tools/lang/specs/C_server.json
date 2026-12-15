@@ -695,7 +695,19 @@
   "err.group_attack_no_leader": "Group Attack has no leader account.",
   "err.unknown_arrival": "Unknown arrival.",
   "err.no_picture": "No picture.",
-  "err.names_max_chars": "Names are {n} characters at most."
+  "err.names_max_chars": "Names are {n} characters at most.",
+  "err.shop_unknown": "Unknown shop.",
+  "err.shop_not_open": "That shop is not open yet.",
+  "err.shop_changed": "The shop has changed. Reopen it to see today's stock.",
+  "err.shop_no_rerolls": "No re-rolls left today.",
+  "err.shop_nothing_to_reroll": "Nothing left to re-roll today.",
+  "err.glyphs_unavailable": "Glyphs are not available right now.",
+  "err.not_enough_spire_coins": "Not enough Spire Coins.",
+  "err.spire_coins_at_limit": "You are at the Spire Coin limit.",
+  "err.spire_opens_40": "The Swarm Spire opens at level 40.",
+  "err.spire_run_no_pay": "This run cannot pay Spire Coins.",
+  "err.spire_upgrade_max": "That upgrade is already at its highest level.",
+  "err.spire_run_unchecked": "That run could not be checked, so it pays nothing."
  },
  "edits": []
 }

@@ -1,59 +1,61 @@
 'use strict';
+/* v1533: the hourly Market is gone - every daily shop (Market, Arena, Spire, Shady) reads its stock through dshopSync(). The v1097 rules
+   this test guarded still hold there: one request per account and save; a new account fetches at once even while the old one waits; an
+   answer for a previous account (or a signed-out page) is dropped; only the visible shop is redrawn; a stock is never shown to another account. */
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(process.argv[2]||'emberweave-heroes.html','utf8');
-const start=html.indexOf('let _marketFetch='), end=html.indexOf('function ensureMarket()',start);
-assert(start>=0&&end>start);
-let shown=true, redraws=0, saves=0;
+const start=html.indexOf('const DSHOP_SCREEN='), end=html.indexOf('let _dshopTick=0;',start);
+assert(start>=0&&end>start,'the daily shop sync code is in the page');
+let shown=true, redraws=0, adopted=0;
 const requests=[];
 const ctx=vm.createContext({
-  ACC:{token:'old'},G:{},state:'home',MARKET_REFRESH_MS:3600000,
+  ACC:{token:'old'},G:{},
   document:{getElementById:id=>id==='market'?{classList:{contains:k=>k==='active'&&shown}}:null},
   api(route,method){return new Promise((resolve,reject)=>requests.push({route,method,resolve,reject}));},
-  rollMarket(){ctx.G.market={offers:[{kind:'shield'}]};},
-  playerLevel:()=>10,
-  saveG(){saves++;},
-  renderMarket(){redraws++;}
+  adoptLedger(){adopted++;},
+  uiIcon:()=>'',
+  dshopRender(){redraws++;}
 });
-vm.runInContext(html.slice(start,end),ctx);
+vm.runInContext(html.slice(start,end)+';this.dshopGet=dshopGet;this.dshopSync=dshopSync;',ctx);
 const tick=()=>new Promise(setImmediate);
-const stock=(hero,used)=>({ok:true,hour:2,today:{used,max:10},offers:[{i:0,hero,qty:1,pay:'gold',price:5}]});
+const stock=hero=>({ok:true,shop:{shop:'market',day:'2026-12-15',nextReset:Date.now()+3600000,slots:[{s:'h1',k:'hero',hero,qty:10,pay:'gold',price:5,left:1,limit:1,sig:'h1:'+hero}]},ledger:{}});
 (async()=>{
-  ctx.marketSync();
-  ctx.marketSync();
+  ctx.dshopSync('market');
+  ctx.dshopSync('market');
   assert.equal(requests.length,1,'one request per account and save');
   const old=ctx.G;
   ctx.ACC.token='new';
   ctx.G={};
-  ctx.marketSync();
+  ctx.dshopSync('market');
   assert.equal(requests.length,2,'new account can fetch even while the old one waits');
-  assert.deepEqual([requests[1].route,requests[1].method],['/api/market/offers','GET']);
+  assert.deepEqual([requests[1].route,requests[1].method],['/api/shops/state/market','GET']);
   requests[0].reject(new Error('old timeout'));
   await tick();
-  ctx.marketSync();
+  ctx.dshopSync('market');
   assert.equal(requests.length,2,'old failure does not clear the new account request');
-  requests[1].resolve(stock('fresh',1));
-  await tick();
-  assert.equal(ctx.G.market.offers[0].hero,'fresh');
-  assert.equal(ctx.G.market.offers[1].kind,'shield');
-  assert.equal(redraws,1,'repaint an active Market even over a different base screen');
-  assert.equal(old.market,undefined);
-  ctx.marketSync();
+  requests[1].resolve(stock('fresh'));
+  await tick(); await tick();
+  assert.equal(ctx.dshopGet('market').slots[0].hero,'fresh');
+  assert.equal(redraws,1,'repaint an active shop');
+  assert.equal(adopted,1,'the ledger that came with the stock is adopted');
+  void old;
+  ctx.dshopSync('market');
   shown=false;
   ctx.ACC.token='';
   ctx.G={};
-  requests[2].resolve(stock('logged-out stale',9));
-  await tick();
-  assert.equal(ctx.G.market,undefined,'signed-out state never gets the previous account stock');
-  assert.equal(ctx.G.marketToday,undefined);
-  assert.equal(saves,1);
+  requests[2].resolve(stock('logged-out stale'));
+  await tick(); await tick();
+  assert.equal(ctx.dshopGet('market'),null,'signed-out state never gets the previous account stock');
+  assert.equal(adopted,1);
+  ctx.ACC.token='other';
+  assert.equal(ctx.dshopGet('market'),null,'another account never sees the stock fetched for the first');
   ctx.ACC.token='new';
-  ctx.marketSync();
-  requests[3].resolve(stock('background',2));
-  await tick();
-  assert.equal(ctx.G.market.offers[0].hero,'background');
-  assert.equal(redraws,1,'do not draw or reopen a closed Market');
-  assert.equal(saves,2);
-  console.log('Market stock refresh follows the current account and visible Market');
+  ctx.dshopSync('market');
+  requests[3].resolve(stock('background'));
+  await tick(); await tick();
+  assert.equal(ctx.dshopGet('market').slots[0].hero,'background');
+  assert.equal(redraws,1,'do not draw or reopen a closed shop');
+  console.log('Daily shop stock refresh follows the current account and visible shop');
 })().catch(e=>{console.error(e);process.exitCode=1;});

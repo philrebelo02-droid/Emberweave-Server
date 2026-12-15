@@ -2724,7 +2724,7 @@
      "dmgMul": 6.9716
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 15,
      "hpMul": 5.8074,
      "dmgMul": 6.9716,
@@ -5565,7 +5565,7 @@
      "dmgMul": 11.1348
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 28,
      "hpMul": 12.6254,
      "dmgMul": 11.1348,
@@ -5664,7 +5664,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 28,
      "hpMul": 23.2136,
      "dmgMul": 18.315,
@@ -5692,7 +5692,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -6570,7 +6570,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 32,
      "hpMul": 31.1496,
      "dmgMul": 22.8364,
@@ -6592,7 +6592,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -7466,7 +7466,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 37,
      "hpMul": 35.661,
      "dmgMul": 26.051,
@@ -7500,7 +7500,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -8498,7 +8498,7 @@
      "dmgMul": 13.4826
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 42,
      "hpMul": 13.7234,
      "dmgMul": 13.4826,
@@ -8622,7 +8622,7 @@
      "boss": true
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 43,
      "hpMul": 14.0854,
      "dmgMul": 10.5412,
@@ -8632,7 +8632,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -9461,7 +9461,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 48,
      "hpMul": 27.4202,
      "dmgMul": 22.2374,
@@ -9495,7 +9495,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -10367,7 +10367,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 53,
      "hpMul": 43.4102,
      "dmgMul": 29.3184,
@@ -10395,7 +10395,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -11331,7 +11331,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 58,
      "hpMul": 41.3248,
      "dmgMul": 30.1204,
@@ -11365,7 +11365,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -12557,7 +12557,7 @@
      "boss": true
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 65,
      "hpMul": 13.3458,
      "dmgMul": 10.6846,
@@ -12567,7 +12567,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -13470,7 +13470,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 70,
      "hpMul": 22.3114,
      "dmgMul": 54.835,
@@ -13504,7 +13504,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -14315,7 +14315,7 @@
      "dmgMul": 22.6468
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 74,
      "hpMul": 12.5284,
      "dmgMul": 22.6468,
@@ -14408,7 +14408,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 75,
      "hpMul": 48.9704,
      "dmgMul": 48.802,
@@ -14436,7 +14436,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -15372,7 +15372,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 80,
      "hpMul": 34.1772,
      "dmgMul": 24.004,
@@ -15406,7 +15406,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -16598,7 +16598,7 @@
      "boss": true
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 86,
      "hpMul": 16.7076,
      "dmgMul": 10.5888,
@@ -16608,7 +16608,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -17362,7 +17362,7 @@
      "dmgMul": 16.0736
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 90,
      "hpMul": 12.7664,
      "dmgMul": 16.0736,
@@ -17455,7 +17455,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 91,
      "hpMul": 26.4508,
      "dmgMul": 29.8578,
@@ -17489,7 +17489,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -18337,7 +18337,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 96,
      "hpMul": 62.0534,
      "dmgMul": 40.2932,
@@ -18365,7 +18365,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -19225,7 +19225,7 @@
    ],
    [
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 100,
      "hpMul": 15.3506,
      "dmgMul": 33.7418,
@@ -19259,7 +19259,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",
@@ -20227,7 +20227,7 @@
      "dmgMul": 21.2672
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 100,
      "hpMul": 11.2574,
      "dmgMul": 21.2672,
@@ -20353,7 +20353,7 @@
      "tuneDmg": 1.5
     },
     {
-     "key": "oakmir",
+     "key": "mirelle",
      "lvl": 100,
      "hpMul": 11.847,
      "dmgMul": 18.083,
@@ -20363,7 +20363,7 @@
     }
    ]
   ],
-  "rewardHero": "oakmir",
+  "rewardHero": "mirelle",
   "veteranRebalance": {
    "v": "v1148",
    "date": "2026-10-15",

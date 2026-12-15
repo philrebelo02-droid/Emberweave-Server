@@ -130,14 +130,13 @@ ck "food meal: gems debited, stamina granted" '"stamina"' "$SH"
 # HERO progression endpoints (exact published rules)
 G0=$(curl -s -X POST $B/api/tx/earn -H "$H" -H 'content-type: application/json' -d '{"what":"frag","amount":3,"reason":"elite","heroKey":"fritz","requestId":"fr1"}')
 ck "RETIRED: 'elite' fragment earn refused (use /api/elite/resolve)" 'No earn rule' "$G0"
-MO=$(curl -s $B/api/market/offers -H "$H")   # v1097 (sweep #19): the Market sells the server's offers of the hour
-MOH=$(printf '%s' "$MO" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{process.stdout.write(JSON.parse(s).offers[0].hero)}catch(e){process.stdout.write('fritz')}})")
-# v1098: buy the cheapest offer this account can afford (prices grow with level; the hour's offers are random)
+MS=$(curl -s $B/api/shops/state/market -H "$H")   # v1533: the daily Market (one stock a game day per player, one-time buys) replaces the hourly offers
 LG=$(curl -s $B/api/ledger -H "$H")
-MOP=$(MO="$MO" LG="$LG" node -e "try{const o=JSON.parse(process.env.MO).offers,l=JSON.parse(process.env.LG),L=l.ledger||l;const ok=o.filter(x=>!x.bought&&(x.pay==='gems'?(L.gems|0):(L.gold|0))>=x.price);const c=(ok.length?ok:o).slice().sort((p,q)=>p.price-q.price)[0];process.stdout.write(c.i+' '+c.hero)}catch(e){process.stdout.write('0 fritz')}")
-MOI=${MOP%% *}; MOH=${MOP#* }
-G1=$(curl -s -X POST $B/api/market/frag -H "$H" -H 'content-type: application/json' -d '{"offer":'"$MOI"',"heroKey":"'"$MOH"'","requestId":"fr1m"}')
-ck "market fragment purchase is one atomic SERVER transaction" '"paid"' "$G1"
+# buy the cheapest slot this account can afford (prices follow the level; the day's stock is random per player)
+MOP=$(MS="$MS" LG="$LG" node -e "try{const o=JSON.parse(process.env.MS).shop.slots,l=JSON.parse(process.env.LG),L=l.ledger||l;const ok=o.filter(x=>x.left>0&&(x.pay==='gems'?(L.gems|0):(L.gold|0))>=x.price);const c=(ok.length?ok:o).slice().sort((p,q)=>p.price-q.price)[0];process.stdout.write(c.s+' '+c.sig)}catch(e){process.stdout.write('h1 x')}")
+MOS=${MOP%% *}; MOG=${MOP#* }
+G1=$(curl -s -X POST $B/api/shops/buy -H "$H" -H 'content-type: application/json' -d '{"shop":"market","slot":"'"$MOS"'","sig":"'"$MOG"'","requestId":"fr1m"}')
+ck "daily Market purchase is one atomic SERVER transaction" '"got"' "$G1"
 SS=$(curl -s -X POST $B/api/hero/star-step -H "$H" -H 'content-type: application/json' -d '{"heroKey":"vael","requestId":"ss1"}')
 ck "star step consumes fragments by the pip table" '' "$SS"
 

@@ -67,7 +67,7 @@ const AUTO=[[1,'auto',-1,1,null,null]];
 /* Campaign reward encounter contract: in every chapter, stages 3/6/9/10 put the exact hero whose
    fragments that stage pays into wave 3. We replace one ordinary enemy so encounter size stays
    stable; stage 10's authored boss is never replaced. */
-const REWARD_HEROES=['tick','sylthaine','vireo','vael','fritz','rhukk','bloatus','umbris','oakmir'];
+const REWARD_HEROES=['tick','sylthaine','vireo','vael','fritz','rhukk','bloatus','umbris','mirelle'];   // v1532: Oakmir is a Swarm Spire shop hero
 function rewardHeroForNode(node){ const st=((node-1)%10)+1, slot=({3:0,6:1,9:2,10:3})[st];
   return slot==null?null:REWARD_HEROES[((Math.floor((node-1)/10)*4)+slot)%REWARD_HEROES.length]; }
 function applyRewardHero(stage){ const key=rewardHeroForNode(stage.node); if(!key) return stage;

@@ -7,8 +7,9 @@
    2. mines vs buy, commander levels 10 / 20 / ... / 100 and every level 1-100: one active mining day (8 won trips at the fitting mine
       ceil(L/10)) = the full day of top-bar buys (8 buys x 4 resources x the UNCHANGED resShopAmount) at L10..L100 (1x, not more there),
       and never below it inside a band. CONTROL: the v1533 haul is a small fraction of the buy day.
-   3. what must not change: the top-bar buy (amount, prices, buys a day), city garrison pay, and no shop reads the mine haul
-      (v1535 ships on v1531, which has no daily shops: only server.js loads server/mine-haul.js)
+   3. what must not change: the top-bar buy (amount, prices, buys a day), city garrison pay, the shop Resource Crate / Chest (their
+      shop-pools.json entries are the a7b917097 ones; the shop haul is byte-for-byte v1533), and no shop reads server/mine-haul.js
+      (v1536: the daily shops are back on top of the v1535 mines)
    4. recommended power, no lock: the march route has no hero-level lock and no power gate, it freezes the talent-less squad power; the
       resolve rolls winChance on it (server-seeded) and re-fights with weaker / stronger guardians until the watchable fight agrees; the send
       panel never disables Send for power or level and shows power / recommended + Very hard / Hard / Even / Easier / Easy (16 language files)
@@ -17,7 +18,7 @@
       far above the usual guardians, mines 1 / 4 / 7 / 10, both roll results; and the full resolve (roll + fight) measured at the five points */
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
-const M = require('../server/mine-haul.js'), ACAD = require('../server/academy-economy.js');
+const M = require('../server/mine-haul.js'), ACAD = require('../server/academy-economy.js'), D = require('../server/daily-shops.js');
 const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const SRC = rd('server.js'), HTML = rd('emberweave-heroes.html');
 let pass = 0, fail = 0; const ok = (c, n, x) => { if (c) { pass++; console.log('  ok   ' + n); } else { fail++; console.log('  FAIL ' + n + (x !== undefined ? ' - ' + JSON.stringify(x) : '')); } };
@@ -55,9 +56,15 @@ ok(/\nconst SHOP_RES_COSTS=\[20,20,30,30,50,50,100,100\];/.test(SRC) && /resBuys
 ok(/return \{day:sh\.day,used,max,eligible,cost:eligible\?SHOP_RES_COSTS\[used\]:null,each:resShopAmount\(ledPlayerLevel\(led\)\)\};/.test(SRC), 'the top-bar quote still pays resShopAmount of each resource');
 const h = f => crypto.createHash('sha1').update(rd(f).replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
 ok(h('server/world-city-pay.js') === '1fc515051663', 'city garrison pay (server/world-city-pay.js) is byte-for-byte v1533', h('server/world-city-pay.js'));
-{ /* v1535 ships on v1531 (no daily shops): no server module other than server.js loads the mine haul table */
+{ /* the Resource Crate / Chest entries (every shop-pools.json item with a haul) are the a7b917097 ones - deals (7833cc65f) and the step-down fix
+     (f86b12275) changed only teleport prices and glyph amounts */
+  const hauls = []; (function walk(o, p) { if (Array.isArray(o)) o.forEach((x, i) => walk(x, p + '/' + i)); else if (o && typeof o === 'object') { if ('haul' in o) hauls.push(p + '=' + JSON.stringify(o)); else for (const k of Object.keys(o)) walk(o[k], p + '/' + k); } })(JSON.parse(rd('server/shop-pools.json')), '');
+  const fp = crypto.createHash('sha1').update(hauls.join('\n')).digest('hex').slice(0, 12);
+  ok(hauls.length === 25 && fp === '35c12cb66ea0', 'the shop Resource Crate / Chest entries (server/shop-pools.json) are the a7b917097 ones', [hauls.length, fp]); }
+ok(Array.from({ length: 100 }, (_, i) => i + 1).every(L => D.mineHaul(L) === oldHaul(Math.ceil(L / 10))), 'the shop crates still read the v1533 haul (daily-shops mineHaul), not the new mine trip haul');
+{ /* no shop reads the new mine haul table: only server.js loads server/mine-haul.js */
   const users = []; (function walk(d) { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const p = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (/\.c?js$/.test(e.name) && p !== 'server/mine-haul.js' && /require\([^)]*mine-haul/.test(rd(p))) users.push(p); } })('server');
-  ok(!users.length && (SRC.match(/require\('\.\/server\/mine-haul\.js'\)/g) || []).length === 1 && !fs.existsSync(path.join(ROOT, 'server/daily-shops.js')), 'no shop reads the mine haul: only server.js loads server/mine-haul.js (no daily shops on this build)', users); }
+  ok(!users.length && (SRC.match(/require\('\.\/server\/mine-haul\.js'\)/g) || []).length === 1 && !/mine-haul/.test(rd('server/daily-shops.js')), 'no shop reads the mine haul: only server.js loads server/mine-haul.js (server/daily-shops.js keeps its own v1533 haul)', users); }
 
 console.log('== 4. recommended power, no lock ==');
 ok(/const MINE_HAUL=require\('\.\/server\/mine-haul\.js'\)/.test(SRC), 'server.js loads server/mine-haul.js');
