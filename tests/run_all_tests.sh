@@ -722,6 +722,10 @@ note "test_well_carry_bounds_22oct.js (v1214: Starless Well carried HP is a fini
 node tests/test_well_carry_bounds_22oct.js || FAILED=1
 note "test_survivors_core.js (v1221 Swarm Spire core: determinism, replay, the 60 auras at L1/L10, 30-min Story run, skill buttons)"
 node tests/test_survivors_core.js || FAILED=1
+note "test_spire_contact_1214.js (Spire swept hits and committed heavy strikes)"
+node tests/test_spire_contact_1214.js || FAILED=1
+note "test_spire_cast_tells_1214.js (Spire cast warning, aim locking and interruptions)"
+node tests/test_spire_cast_tells_1214.js || FAILED=1
 note "test_survivors_kinds_26oct.js (Spire spells work mechanically: own effect per hit, chain jumps, summons rise/chase/strike/expire; control nova)"
 node tests/test_survivors_kinds_26oct.js || FAILED=1
 note "test_survivors_melee_26oct.js (Phil 26 Oct: melee heroes swing in a front arc at 0.45 s - no shots; ranged still shoot; level-up passives are the hero class)"
