@@ -78,5 +78,7 @@
 "shops.up_max_rank":"Grado massimo",
 "shops.up_rank":"Grado {n} di {max}",
 "shops.restock_short":"Rifornimento {t}",
-"shops.reroll_left_short":"{n}/{max} rimasti"
+"shops.reroll_left_short":"{n}/{max} rimasti",
+"shops.deal_off":"-{n}%",
+"shops.deal_tip":"Affare: {n}% di sconto oggi"
 }

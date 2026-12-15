@@ -78,5 +78,7 @@
 "shops.up_max_rank":"Peringkat maks",
 "shops.up_rank":"Peringkat {n} dari {max}",
 "shops.restock_short":"Isi ulang {t}",
-"shops.reroll_left_short":"Sisa {n}/{max}"
+"shops.reroll_left_short":"Sisa {n}/{max}",
+"shops.deal_off":"-{n}%",
+"shops.deal_tip":"Promo: diskon {n}% hari ini"
 }

@@ -78,5 +78,7 @@
 "shops.up_max_rank":"已滿級",
 "shops.up_rank":"等級 {n}/{max}",
 "shops.restock_short":"{t} 後補貨",
-"shops.reroll_left_short":"剩餘 {n}/{max}"
+"shops.reroll_left_short":"剩餘 {n}/{max}",
+"shops.deal_off":"-{n}%",
+"shops.deal_tip":"特惠：今日減價{n}%"
 }

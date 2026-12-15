@@ -78,5 +78,7 @@
 "shops.up_max_rank":"최대 랭크",
 "shops.up_rank":"랭크 {n}/{max}",
 "shops.restock_short":"재입고 {t}",
-"shops.reroll_left_short":"{n}/{max} 남음"
+"shops.reroll_left_short":"{n}/{max} 남음",
+"shops.deal_off":"{n}% 할인",
+"shops.deal_tip":"특가: 오늘 {n}% 할인"
 }

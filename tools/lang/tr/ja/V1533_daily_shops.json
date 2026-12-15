@@ -78,5 +78,7 @@
 "shops.up_max_rank":"最大ランク",
 "shops.up_rank":"ランク {n}/{max}",
 "shops.restock_short":"入荷まで{t}",
-"shops.reroll_left_short":"残り{n}/{max}"
+"shops.reroll_left_short":"残り{n}/{max}",
+"shops.deal_off":"{n}%オフ",
+"shops.deal_tip":"お得：本日{n}%オフ"
 }

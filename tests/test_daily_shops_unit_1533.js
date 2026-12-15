@@ -18,7 +18,7 @@ ok(D.spireStagePay(1)===25&&D.spireStagePay(10)===70&&D.SPIRE_FIRST_MUL===5&&D.S
 ok(D.SPIRE_STORY_MIN_MS>=29*60000&&D.SPIRE_STORY_MIN_MS<30*60000,'a Story clear needs ~30:00 after its token ('+D.SPIRE_STORY_MIN_MS+' ms)');
 // pools
 const sh=Object.fromEntries(D.SHADY_POOL.map(d=>[d.id,d]));
-ok(sh.shields3.price===550&&sh.teleport5.price===500&&sh.arenacoins.price===600&&sh.spirecoins.price===600&&sh.reschest.price===120&&sh.reschest.day===1&&sh.acadscrolls.price===120&&sh.xpcrate.price===200&&sh.feast.price===250,'Shady pool prices = the pitch');
+ok(sh.shields3.price===550&&sh.teleport5.price===1500&&sh.arenacoins.price===600&&sh.spirecoins.price===600&&sh.reschest.price===120&&sh.reschest.day===1&&sh.acadscrolls.price===120&&sh.xpcrate.price===200&&sh.feast.price===250,'Shady pool prices = the pitch');
 const cp=Object.fromEntries(D.COIN_POOL.map(d=>[d.id,d]));
 ok(cp.diamonds.price===300&&cp.diamonds.day===1&&cp.diamonds.arenaOnly===true,'Arena diamonds 40 for 300 coins, 1 a day, never in the Spire shop');
 // a synthetic player
@@ -28,7 +28,7 @@ const cx=L=>({L,gsa:1000*L,res:100*L,stamMax:59+L,shieldGems:70,minLevels:[1,5,1
 const seed=s=>id=>{ let h=2166136261; for(const ch of s+id) h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0; return h; };
 for(const L of [1,30,70,100]){ const a=D.rollSlots('market',cx(L),D.marketSlotIds(L),[],seed('p1d1')), b=D.rollSlots('market',cx(L),D.marketSlotIds(L),[],seed('p1d1'));
   ok(JSON.stringify(a)===JSON.stringify(b)&&a.length===D.marketSlotIds(L).length,'L'+L+': the same seed rolls the same Market ('+a.map(x=>x.s+':'+(x.hero||x.key||x.k)).join(' ')+')');
-  const by=Object.fromEntries(a.map(x=>[x.s,x])), half=D.amt(D.bracketOf(L).market.g1.price,cx(L)), top=a.find(x=>x.s==='fg').qi, fq=D.bracketOf(L).market.g1.qtyByTier[top];
+  const by=Object.fromEntries(a.map(x=>[x.s,Object.assign({},x,{price:x.off>0?x.full:x.price})])), half=D.amt(D.bracketOf(L).market.g1.price,cx(L)), top=a.find(x=>x.s==='fg').qi, fq=D.bracketOf(L).market.g1.qtyByTier[top];
   ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty===fq&&fq>=1&&fq<=30&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': slots 1-2 = '+fq+' fragments of your tier ('+top+'), two different families, '+half+' gold each');
   ok(by.fg.k==='fullglyph'&&by.fg.pay==='gems'&&by.fg.price===500&&by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===900,'L'+L+': completed glyph of your tier 500 diamonds, of the next tier ('+by.fn.qi+') 900 diamonds');
   ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gems'&&by.h1.price===by.h1.qty*({1:20,2:30})[by.h1.stars],'L'+L+': slot 5 = '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero, '+({1:20,2:30})[by.h1.stars]+' diamonds each');

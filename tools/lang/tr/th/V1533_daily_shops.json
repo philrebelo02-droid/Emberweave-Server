@@ -78,5 +78,7 @@
 "shops.up_max_rank":"ขั้นสูงสุด",
 "shops.up_rank":"ขั้น {n} จาก {max}",
 "shops.restock_short":"เติมสินค้า {t}",
-"shops.reroll_left_short":"เหลือ {n}/{max}"
+"shops.reroll_left_short":"เหลือ {n}/{max}",
+"shops.deal_off":"-{n}%",
+"shops.deal_tip":"ดีล: ลด {n}% วันนี้"
 }

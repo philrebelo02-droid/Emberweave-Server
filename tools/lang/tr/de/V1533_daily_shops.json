@@ -78,5 +78,7 @@
 "shops.up_max_rank":"Höchster Rang",
 "shops.up_rank":"Rang {n} von {max}",
 "shops.restock_short":"Nachschub {t}",
-"shops.reroll_left_short":"{n}/{max} übrig"
+"shops.reroll_left_short":"{n}/{max} übrig",
+"shops.deal_off":"-{n} %",
+"shops.deal_tip":"Angebot: heute {n} % günstiger"
 }

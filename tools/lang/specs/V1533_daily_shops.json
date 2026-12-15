@@ -67,6 +67,8 @@
     "shops.ups_only": "Only affects Swarm Spire runs",
     "shops.up_btn": "Upgrade · {cost}",
     "shops.up_max_rank": "Max rank",
-    "shops.up_rank": "Rank {n} of {max}"
+    "shops.up_rank": "Rank {n} of {max}",
+    "shops.deal_off": "-{n}%",
+    "shops.deal_tip": "Deal: {n}% off today"
   }
 }

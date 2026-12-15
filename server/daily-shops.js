@@ -56,7 +56,7 @@ const COIN_POOL = Object.freeze([
 /* the Shady Market's rotating offers (diamonds). The War Chest stays fixed beside them (/api/shop/buy warchest, unchanged). */
 const SHADY_POOL = Object.freeze([
   Object.freeze({ id: 'shields3', price: 550, day: 1, kind: 'shield', minL: WORLD_LEVEL }),
-  Object.freeze({ id: 'teleport5', price: 500, day: 1, kind: 'tele', minL: WORLD_LEVEL }),
+  Object.freeze({ id: 'teleport5', price: 1500, day: 1, kind: 'tele', minL: WORLD_LEVEL }),   // 5 scrolls, 300 diamonds each (Phil 15 Dec: was 500 for 5)
   Object.freeze({ id: 'arenacoins', price: 600, day: 1, kind: 'arenacoins', minL: OPEN_LEVEL.arena }),
   Object.freeze({ id: 'spirecoins', price: 600, day: 1, kind: 'spirecoins', minL: OPEN_LEVEL.spire }),
   Object.freeze({ id: 'reschest', price: 120, day: 1, kind: 'res', minL: ACADEMY_LEVEL }),   // 4 mine hauls in total, split over the 4 resources (Phil 14 Dec 13:4x)
@@ -200,14 +200,31 @@ function rollSlots(shop, cx, ids, slots, seedOf) {
   const out = slots.slice();
   for (const id of ids) {
     const at = out.findIndex(x => x && x.s === id); if (at >= 0) out.splice(at, 1);
-    const kept = keptOf(out), r = rng(seedOf(id));
+    const kept = keptOf(out), seed = seedOf(id), r = rng(seed);
     let it = null;
     if (shop === 'market') it = marketItem(id, cx, r, kept);
     else if (id[0] === 'f') it = fixedItem(shop, id);
     else it = rotatingItem(shop, id, cx, r, kept.ids, kept.keys);
-    if (it) out.push(it); }
+    if (it) out.push(applyDeal(shop, it, seed)); }
   const order = slotIds(shop, 100).concat(['r4']);
   return out.sort((a, b) => order.indexOf(a.s) - order.indexOf(b.s)); }
+/* DEALS (Phil 15 Dec): every time a Market or Shady Market item is rolled (the 09:00 ET restock and each paid Market re-roll) it has a
+   10 % chance to be a deal; a deal then rolls a 6-sided die: 1 = 10 % off ... 6 = 60 % off. Never the Arena or Spire shops (Phil 15 Dec).
+   Its own stream: the deal seed is a mix of the slot's seed, so the item choice itself is exactly what it was without deals. A deal slot
+   keeps full (the old price) and off (10-60); price is the deal price, so the buy charges it like any slot. Old ledgers: no off = no deal. */
+const DEAL_SHOPS = Object.freeze(['market', 'shady']);
+const DEAL_CHANCE = 0.1, DEAL_STEP = 10;
+function dealSeed(seed) { let h = ((seed >>> 0) ^ 0x6d2b79f5) >>> 0;   // murmur3 fmix32 of the slot seed, salted - a separate stream
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0; h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0; return (h ^ (h >>> 16)) >>> 0; }
+function dealRoll(seed) { const r = rng(dealSeed(seed)); if (r() >= DEAL_CHANCE) return 0; return (1 + Math.floor(r() * 6) % 6) * DEAL_STEP; }   // 0 = no deal, else 10..60
+/* the deal price: rounded like the shop rounds (nice) from 100 up, to the unit below; always at least 1 and always under the full price */
+function dealPrice(full, off) { full = full | 0; off = off | 0; if (!(off > 0) || full <= 1) return full;
+  const raw = full * (100 - off) / 100; let p = full >= 100 ? nice(raw) : Math.round(raw);
+  if (p >= full) p = Math.round(raw); if (p >= full) p = full - 1; return Math.max(1, p); }
+/* set a slot's price from its full price, keeping its deal (used by the roll and by an in-place re-price of today's stock) */
+function priceWithDeal(it, full) { if (it.off > 0) { it.full = full; it.price = dealPrice(full, it.off); } else { delete it.full; delete it.off; it.price = full; } return it; }
+function applyDeal(shop, it, seed) { if (!it || !DEAL_SHOPS.includes(shop) || !(it.price > 1)) return it; const off = dealRoll(seed);
+  if (off > 0) { it.off = off; priceWithDeal(it, it.price | 0); } return it; }
 function isRotating(shop, it) { return !it.fixed; }
 /* how many more of a slot can be bought today: Market one-time; fixed heroes 10 a day; a rotating item its own day cap, counted by item id
    (so a re-roll can never reset an item's daily cap) */
@@ -219,11 +236,11 @@ function slotLeft(shop, st, it) {
 function slotLimit(shop, it) { return shop === 'market' ? 1 : (it.day | 0); }
 /* a stable signature of what a slot sells: the client sends it with a buy, so a buy can never land on a different item (after a re-roll
    or a new day) than the one the player tapped */
-function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '', it.qty | 0, it.amount | 0, it.each | 0, it.pay, it.price | 0].join(':'); }
+function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '', it.qty | 0, it.amount | 0, it.each | 0, it.pay, it.price | 0].join(':') + (it.off > 0 ? ':-' + (it.off | 0) : ''); }
 
 module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, MARKET_REROLL_MUL, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
   SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
-  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, mineHaul, marketSlotGold, marketGoldFloor, payOf, rng, usefulHeroes, rollSlots, isRotating, slotLeft, slotLimit, sig,
+  pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, mineHaul, marketSlotGold, marketGoldFloor, payOf, rng, usefulHeroes, rollSlots, DEAL_SHOPS, DEAL_CHANCE, dealSeed, dealRoll, dealPrice, priceWithDeal, applyDeal, isRotating, slotLeft, slotLimit, sig,
 };

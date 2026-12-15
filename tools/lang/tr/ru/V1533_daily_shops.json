@@ -78,5 +78,7 @@
 "shops.up_max_rank":"Макс. ранг",
 "shops.up_rank":"Ранг {n} из {max}",
 "shops.restock_short":"Обновление {t}",
-"shops.reroll_left_short":"Осталось {n}/{max}"
+"shops.reroll_left_short":"Осталось {n}/{max}",
+"shops.deal_off":"-{n}%",
+"shops.deal_tip":"Выгодно: скидка {n}% сегодня"
 }

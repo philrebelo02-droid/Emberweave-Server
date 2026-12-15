@@ -87,12 +87,13 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
     await editDB(us=>{ setL(us[P.C.id],L); }); await advance(24*3600000);
     const l=await ledger('C'), gsa=l.shop.goldAmount, v=await shop('C','market');
     ok(v.slots.length===6&&v.slots.map(s=>s.s).join()==='g1,g2,fg,fn,h1,h3'&&!(v.locks||[]).length,'L'+L+': Market has the same 6 slots, no level locks ('+v.slots.map(s=>s.s+':'+s.k).join(',')+')');
+    const fp=x=>x.off>0?(x.price===DS.dealPrice(x.full,x.off)?x.full:-1):x.price;   /* Phil 15 Dec deals: the full price, a deal at exactly its deal price */
     const half=DS.amt(DS.bracketOf(L).market.g1.price,{L,gsa,res:0,stamMax:0}), top=DS.glyphTopTier(L,[1,5,13,18,24,30,36,43,50,57,65,72,79,86,93,100]), fq=DS.bracketOf(L).market.g1.qtyByTier[top], by=Object.fromEntries(v.slots.map(s=>[s.s,s]));
-    ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty===fq&&fq>=1&&fq<=30&&by[s].pay==='gold'&&by[s].price===half)&&by.g1.key!==by.g2.key,'L'+L+': '+fq+' '+by.g1.q+' glyph fragments (within 3x of the Diamond Pool) x2 families ('+by.g1.key+' / '+by.g2.key+'), '+half+' gold each');
-    ok(by.fg.k==='fullglyph'&&by.fg.qi===top&&by.fg.pay==='gems'&&by.fg.price===500&&by.fg.qty>0,'L'+L+': a completed '+by.fg.q+' glyph (your tier) for 500 diamonds');
-    ok(by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&by.fn.price===900&&by.fn.qty>0,'L'+L+': a completed '+by.fn.q+' glyph (next tier) for 900 diamonds');
-    ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gems'&&by.h1.price===by.h1.qty*({1:20,2:30})[by.h1.stars],'L'+L+': '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero for '+by.h1.price+' diamonds (20 / 30 each by stars, Phil 14 Dec)');
-    ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&by.h3.price===50*by.h3.qty,'L'+L+': '+by.h3.qty+' fragments of a 3-star hero for '+by.h3.price+' diamonds (50 each)');
+    ok(['g1','g2'].every(s=>by[s].k==='glyph'&&by[s].qi===top&&by[s].qty===fq&&fq>=1&&fq<=30&&by[s].pay==='gold'&&fp(by[s])===half)&&by.g1.key!==by.g2.key,'L'+L+': '+fq+' '+by.g1.q+' glyph fragments (within 3x of the Diamond Pool) x2 families ('+by.g1.key+' / '+by.g2.key+'), '+half+' gold each');
+    ok(by.fg.k==='fullglyph'&&by.fg.qi===top&&by.fg.pay==='gems'&&fp(by.fg)===500&&by.fg.qty>0,'L'+L+': a completed '+by.fg.q+' glyph (your tier) for 500 diamonds');
+    ok(by.fn.k==='fullglyph'&&by.fn.qi===Math.min(15,top+1)&&by.fn.pay==='gems'&&fp(by.fn)===900&&by.fn.qty>0,'L'+L+': a completed '+by.fn.q+' glyph (next tier) for 900 diamonds');
+    ok(by.h1.k==='hero'&&[1,2].includes(by.h1.stars)&&by.h1.qty>=1&&by.h1.qty<=3&&by.h1.pay==='gems'&&fp(by.h1)===by.h1.qty*({1:20,2:30})[by.h1.stars],'L'+L+': '+by.h1.qty+' fragments of a '+by.h1.stars+'-star hero for '+by.h1.price+' diamonds (20 / 30 each by stars, Phil 14 Dec)');
+    ok(by.h3.k==='hero'&&by.h3.stars===3&&by.h3.qty>=1&&by.h3.qty<=2&&by.h3.pay==='gems'&&fp(by.h3)===50*by.h3.qty,'L'+L+': '+by.h3.qty+' fragments of a 3-star hero for '+by.h3.price+' diamonds (50 each)');
     if(L>=10){ const ar=await shop('C','arena'), rot=ar.slots.filter(s=>!s.fixed).length, wantR=DS.rotatingCount(L);
       ok(rot===wantR&&ar.slots.filter(s=>s.fixed).map(s=>s.hero).join()==='grosk,zahri','L'+L+': Arena = Grosk + Zahri + '+wantR+' rotating ('+ar.slots.map(s=>s.id||s.hero).join(',')+')');
       for(const s of ar.slots.filter(s=>!s.fixed)){ if(s.k==='gold') ok(s.amount===3*gsa,'L'+L+' Arena gold pouch = 3 gold buys ('+s.amount+')'); if(s.k==='gems') ok(s.amount===40&&s.price===300&&s.limit===1,'L'+L+' Arena diamonds 40 for 300, 1 a day'); } }
@@ -194,12 +195,23 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
 
   console.log('== 8. never a mythical hero, never a shop hero on the Market ==');
   { await editDB(us=>{ setL(us[P.A.id],100); setL(us[P.B.id],60); for(const id of [P.A.id,P.B.id]){ us[id].led.frags=us[id].led.frags||{}; for(const k of MYTHIC.concat(SHOP4)) us[id].led.frags[k]=500; } });
-    let seen=0, heroes=new Set();
+    let seen=0, heroes=new Set(), dealable=0, deals=0, badDeal=[];
     for(let d=0;d<40;d++){ await advance(24*3600000);
       for(const who of ['A','B']){ for(const name of ['market','arena','spire','shady']){ const v=await shop(who,name);
-        for(const s of v.slots){ seen++; if(s.k==='hero'){ heroes.add(s.hero); assert(!MYTHIC.includes(s.hero),'mythical '+s.hero+' on '+name);
+        for(const s of v.slots){ seen++;
+          if(name==='market'||name==='shady'){ dealable++; if(s.off>0){ deals++; if(!([10,20,30,40,50,60].includes(s.off)&&s.full>s.base&&s.base>=1&&s.base===DS.dealPrice(s.full,s.off))) badDeal.push(name+' '+s.s+' '+s.full+'->'+s.base+' -'+s.off); } }
+          else if(s.off||s.full) badDeal.push(name+' '+s.s+' has a deal (Arena / Spire never)'); if(s.k==='hero'){ heroes.add(s.hero); assert(!MYTHIC.includes(s.hero),'mythical '+s.hero+' on '+name);
           if(name==='market') assert(!SHOP4.includes(s.hero),'shop hero '+s.hero+' on the Market'); else assert(s.fixed&&(name==='arena'?['grosk','zahri']:['meridian','oakmir']).includes(s.hero),'hero '+s.hero+' on '+name); } } } } }
-    ok(seen>800&&heroes.size>=10,'40 days x 2 players x 4 shops: '+seen+' items, '+heroes.size+' heroes, no mythical, the 4 shop heroes only on their own shop'); }
+    ok(seen>800&&heroes.size>=10,'40 days x 2 players x 4 shops: '+seen+' items, '+heroes.size+' heroes, no mythical, the 4 shop heroes only on their own shop');
+    ok(!badDeal.length&&deals/dealable>=0.04&&deals/dealable<=0.18,'deals (Phil 15 Dec): '+deals+' of '+dealable+' Market / Shady offers are deals ('+(100*deals/dealable).toFixed(1)+' %, about 10 %), each 10-60 % off at its deal price; never in the Arena or Spire shop',badDeal.slice(0,5)); }
+
+  console.log('== 8b. a deal is sold at its deal price ==');
+  { await editDB(us=>{ const st=us[P.A.id].led.shops.market, it=st.slots.find(x=>x.pay==='gold');
+      st.n={}; it.off=30; it.full=it.full||it.price; it.price=DS.dealPrice(it.full,30); });
+    const v=await shop('A','market'), it=v.slots.find(s=>s.off===30), g0=(await ledger('A')).gold;
+    ok(it&&it.full>it.price&&it.price===DS.dealPrice(it.full,30)&&/:-30$/.test(it.sig),'the Market shows the 30 % deal ('+(it&&it.full)+' -> '+(it&&it.price)+' gold)',it);
+    const r=await call('A','/api/shops/buy',{shop:'market',slot:it.s,sig:it.sig,requestId:rid('deal')});
+    ok(r.data.ok===true&&r.data.cost===it.price&&g0-(await ledger('A')).gold===it.price,'the buy takes the deal price, not the full price ('+(r.data.error||r.data.cost)+')',r.data); }
 
   console.log('== 9. old routes ==');
   { const g0=(await ledger('A')).gold, gm0=(await ledger('A')).gems;

@@ -635,7 +635,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -926,7 +926,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -1282,7 +1282,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -1646,7 +1646,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -2010,7 +2010,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -2385,7 +2385,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -2758,7 +2758,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -3131,7 +3131,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
@@ -3492,7 +3492,7 @@
     {
      "id": "teleport5",
      "kind": "tele",
-     "price": 500,
+     "price": 1500,
      "day": 1,
      "qty": 5,
      "weight": 1
