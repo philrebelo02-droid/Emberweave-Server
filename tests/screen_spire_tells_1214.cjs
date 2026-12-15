@@ -15,7 +15,7 @@ if (process.env.SUITE_SIDE !== "cluster") {
 const root = path.resolve(process.env.EW_ROOT || process.env.SUITE_ROOT);
 const { chromium } = require(require.resolve("playwright", { paths: [root] }));
 const outputParent = path.resolve(process.env.SPIRE_SHOTS_DIR || "/var/tmp/ew-spire-1214");
-const baseline = "a7b917097411a25a6ac6aa82174ffca42b8be52c";
+const baseline = "7eaa44b6dd760250c00ae71c5fcc95cb4bb5a9ce";
 const viewport = { width: 1100, height: 620 };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -58,11 +58,23 @@ async function pageReady(page, base, reference) {
   await page.goto(base + "/survivors?lab=Tank", { waitUntil: "load", timeout: 120000 });
   await page.waitForFunction(() => document.querySelectorAll("#stage option").length > 0);
   await page.evaluate(() => {
+    const rhukk = "/assets/anim/rhukk/rhukk_";
+    window._heroArt2d = {
+      idle: { u: rhukk + "idle_1155.webp?v=1158", n: 24, fw: 510, fh: 427, cols: 5, figH: 294, feet: 367, cx: 285, fps: 12 },
+      walk: { u: rhukk + "walk_1155.webp?v=1158", n: 36, fw: 548, fh: 449, cols: 6, figH: 294, feet: 387, cx: 301, fps: 17.28 }
+    };
     document.getElementById("use3d").checked = false;
     document.getElementById("cls").value = "Tank";
     document.getElementById("go").click();
   });
   await page.waitForFunction(() => window._S && window.spireCaptureDraw);
+  await page.evaluate(async () => {
+    await Promise.all(Object.values(window._heroArt2d).map(art => {
+      const image = new Image();
+      image.src = art.u;
+      return image.decode();
+    }));
+  });
   return errors;
 }
 
@@ -130,7 +142,7 @@ async function capture(browser, base, output, label, reference) {
         }
         await delay(Math.round(frameTicks * tick * 1000));
       }
-      assert.equal(warned, !reference, label + " " + role + " warning");
+      assert.ok(warned, label + " " + role + " warning");
       if (role === "boss") assert.ok(released, label + " boss released its projectiles");
     }
     assert.deepEqual(errors, []);

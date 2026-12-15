@@ -968,12 +968,12 @@
     'grushak': { f: 'grushak_walk_hd', fw: 212, fh: 300 }, 'cindertusk': { f: 'cindertusk_walk_hd', fw: 300, fh: 253 },
     'shellwark': { f: 'shellwark_walk_hd', fw: 300, fh: 250 }, 'brukk': { f: 'brukkblackkiln_walk_2k', fw: 717, fh: 900, px: 220 },
   };
-  const HM = { swarmer: 1.7, runner: 1.5, caster: 1.8, brute: 2.6, wall: 2.2, elite: 3.4, boss: 6.5 };
+  const HM = { swarmer: 2.0, runner: 1.8, caster: 2.15, brute: 3.0, wall: 2.55, elite: 3.9, boss: 7.1 };
   const SPR = {};
   // each sheet keeps the detail it is DRAWN at on this screen (1.25x headroom), never more than the source: the largest
   // size a skin can appear at (elite / big elite / boss) x this screen's pixels per metre. Phil 24 Oct: "the detail on the
   // monsters ... is low" - a fixed 110 px cache was being drawn bigger than itself.
-  const MAXM = { 'grushak': 3.4 * 1.35, 'cindertusk': 3.4 * 1.35, 'brukk': 6.5 };
+  const MAXM = { grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
   Object.keys(SKIN).forEach(k => { const d = SKIN[k], im = new Image(); im.onload = () => {
     const want = Math.ceil((MAXM[k] || 2.6) * Math.min(innerWidth * devicePixelRatio / C.VIEW.w, innerHeight * devicePixelRatio / C.VIEW.h) * 1.25);
     const sc2 = Math.min(1, Math.max(64, want) / d.fh), c = document.createElement('canvas'); c.width = Math.round(d.fw * 6 * sc2); c.height = Math.round(d.fh * 2 * sc2);
@@ -1019,49 +1019,186 @@
       const progress = 1 - left / wind, x = X(m.x), y = Y(m.y);
       const radius = (m.r + 0.45) * sc, halfAngle = C.STRIKE.halfAngle;
       g.save();
-      g.beginPath(); g.moveTo(x, y);
-      g.arc(x, y, radius, angle - halfAngle, angle + halfAngle); g.closePath();
-      g.globalAlpha = 0.12 + progress * 0.22; g.fillStyle = '#b84d2e'; g.fill();
-      g.globalAlpha = 0.5 + progress * 0.4; g.strokeStyle = '#ffd49c';
-      g.lineWidth = Math.max(1, sc * 0.07); g.stroke();
+      g.translate(x, y);
+      g.rotate(angle);
+      const heat = g.createRadialGradient(0, 0, 0, 0, 0, radius);
+      heat.addColorStop(0, '#4e171810');
+      heat.addColorStop(0.72, '#ad382742');
+      heat.addColorStop(1, '#f294525c');
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.arc(0, 0, radius, -halfAngle, halfAngle);
+      g.closePath();
+      g.globalAlpha = 0.60 + progress * 0.40;
+      g.fillStyle = heat;
+      g.fill();
+      g.strokeStyle = '#27191c';
+      g.lineWidth = Math.max(2, sc * 0.15);
+      g.stroke();
+      g.strokeStyle = '#d2895e';
+      g.lineWidth = Math.max(1, sc * 0.068);
+      g.stroke();
+      g.beginPath();
+      g.arc(0, 0, radius, -halfAngle, -halfAngle + halfAngle * 2 * progress);
+      g.strokeStyle = '#ffe4ad';
+      g.lineWidth = Math.max(1.5, sc * 0.10);
+      g.stroke();
       g.restore();
     }
   }
+
   function drawEnemyCastTells(ord, X, Y, sc) {
     for (const m of ord) {
       if (!m.cast) continue;
-      const boss = m.type === 'boss', q = 1 - m.cast.left / m.cast.wind;
-      const xx = X(m.x), yy = Y(m.y), n = boss ? 5 : 1, reach = C.CAST.speed * C.CAST.life * (boss ? 1.6 : 1);
-      const width = C.CAST.r * (boss ? 1.6 : 1) * 2 * sc;
-      g.save(); g.lineCap = 'round';
-      for (let i = 0; i < n; i++) {
-        const a = m.cast.angle + (i - (n - 1) / 2) * C.CAST.fanAngle;
-        const dx = Math.cos(a), dy = Math.sin(a), tx = X(m.x + dx * reach), ty = Y(m.y + dy * reach);
-        g.globalAlpha = 0.10 + 0.15 * q; g.lineWidth = width; g.strokeStyle = '#bd3928';
-        g.beginPath(); g.moveTo(xx, yy); g.lineTo(tx, ty); g.stroke();
-        g.globalAlpha = 0.36 + 0.40 * q; g.lineWidth = Math.max(1, sc * 0.065); g.strokeStyle = '#ffb17a';
-        g.setLineDash([Math.max(2, sc * 0.42), Math.max(2, sc * 0.31)]);
-        g.beginPath(); g.moveTo(xx, yy); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+      const boss = m.type === 'boss', progress = 1 - m.cast.left / m.cast.wind;
+      const distance = C.CAST.speed * C.CAST.life * (boss ? 1.6 : 1) * sc;
+      const halfWidth = C.CAST.r * (boss ? 1.6 : 1) * sc;
+      const x = X(m.x), y = Y(m.y);
+      const count = boss ? 5 : 1;
+      g.save();
+      g.translate(x, y);
+      for (let lane = 0; lane < count; lane++) {
+        const angle = m.cast.angle + (lane - (count - 1) / 2) * C.CAST.fanAngle;
+        g.save();
+        g.rotate(angle);
+        g.fillStyle = boss ? '#98372060' : '#ad3f5057';
+        g.fillRect(0, -halfWidth, distance, halfWidth * 2);
+        g.strokeStyle = boss ? '#e2995da0' : '#efa1aca0';
+        g.lineWidth = Math.max(1, sc * 0.06);
+        g.beginPath();
+        g.moveTo(0, -halfWidth);
+        g.lineTo(distance, -halfWidth);
+        g.lineTo(distance, halfWidth);
+        g.lineTo(0, halfWidth);
+        g.stroke();
+
+        // A single travelling crest signals time to release. The lane itself
+        // stays at the full projectile width from the first warning frame.
+        const crest = distance * progress;
+        g.beginPath();
+        g.moveTo(Math.max(0, crest - halfWidth * 1.75), -halfWidth * 0.78);
+        g.lineTo(crest, 0);
+        g.lineTo(Math.max(0, crest - halfWidth * 1.75), halfWidth * 0.78);
+        g.strokeStyle = boss ? '#ffd192' : '#ffe2df';
+        g.globalAlpha = 0.65 + progress * 0.35;
+        g.lineWidth = Math.max(1.5, sc * 0.095);
+        g.stroke();
+        g.restore();
       }
-      g.globalAlpha = 0.42 + q * 0.45; g.strokeStyle = '#ffe1b4'; g.lineWidth = Math.max(1.1, sc * 0.075);
-      const rad = (m.r + 0.21) * sc;
-      g.beginPath(); g.arc(xx, yy, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.06, q)); g.stroke();
+      const radius = (m.r + 0.16) * sc;
+      g.beginPath();
+      g.arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+      g.strokeStyle = boss ? '#ffc887' : '#f4a7bd';
+      g.lineWidth = Math.max(1.2, sc * 0.08);
+      g.stroke();
       g.restore();
     }
   }
-  /* THE GROUND: one seamless tile repeated forever (Phil 24 Oct: "a very basic green grassy area, seamless so that you can loop
-     it"). The tile is tasked (in the Hero Survivors art folder); until it lands, a flat grass green stands in. */
-  const TILE_M = 8;                                          // one tile = 8 x 8 m of ground
-  let groundPat = null; { const gi = new Image(); gi.onload = () => { groundPat = gi; }; gi.src = '/assets/survivors/maps/stage1-grass.webp?v=1'; }
+
+  const ENEMY_SHADOW = (() => {
+    const surface = document.createElement('canvas');
+    surface.width = 96; surface.height = 48;
+    const context = surface.getContext('2d');
+    context.scale(1, 0.5);
+    const shade = context.createRadialGradient(48, 48, 2, 48, 48, 47);
+    shade.addColorStop(0, '#09070ac9');
+    shade.addColorStop(0.5, '#110d1282');
+    shade.addColorStop(1, '#110d1200');
+    context.fillStyle = shade;
+    context.fillRect(0, 0, 96, 96);
+    return surface;
+  })();
+  const ARENA_TILE_M = 16;
+  const ARENA_PAVING = new Image();
+  ARENA_PAVING.src = '/assets/survivors/maps/spire-flagstone.webp?v=1';
+
+  function makeArenaInlay() {
+    const surface = document.createElement('canvas');
+    surface.width = surface.height = 768;
+    const context = surface.getContext('2d'), mid = surface.width / 2;
+    context.translate(mid, mid);
+    const shade = context.createRadialGradient(0, 0, 55, 0, 0, mid);
+    shade.addColorStop(0, '#c48b4a24');
+    shade.addColorStop(0.57, '#925e3010');
+    shade.addColorStop(0.8, '#160f0d54');
+    shade.addColorStop(1, '#160f0d00');
+    context.fillStyle = shade;
+    context.fillRect(-mid, -mid, mid * 2, mid * 2);
+
+    for (const [radius, width, color] of [
+      [357, 27, '#382824b8'], [358, 4, '#b4885e90'], [343, 2, '#cda97770'],
+      [322, 4, '#9a734e89'], [251, 2, '#93694351'], [77, 3, '#a77a5788'],
+      [69, 1.5, '#cc9a6380']
+    ]) {
+      context.beginPath();
+      context.arc(0, 0, radius, 0, Math.PI * 2);
+      context.lineWidth = width;
+      context.strokeStyle = color;
+      context.stroke();
+    }
+
+    for (let index = 0; index < 48; index++) {
+      context.save();
+      context.rotate(index * Math.PI / 24);
+      context.fillStyle = index % 6 === 0 ? '#c19a6aad' : '#966d4581';
+      context.fillRect(346, -1.5, index % 6 === 0 ? 14 : 9, 3);
+      if (index % 6 === 0) {
+        context.beginPath();
+        context.moveTo(337, 0);
+        context.lineTo(325, -8);
+        context.lineTo(313, 0);
+        context.lineTo(325, 8);
+        context.closePath();
+        context.strokeStyle = '#b38b61ad';
+        context.lineWidth = 1.8;
+        context.stroke();
+      }
+      context.restore();
+    }
+
+    context.beginPath();
+    for (let index = 0; index < 16; index++) {
+      const angle = index * Math.PI / 8, radius = index % 2 === 0 ? 67 : 29;
+      const x = Math.cos(angle) * radius, y = Math.sin(angle) * radius;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    context.fillStyle = '#8c65413d';
+    context.fill();
+    context.strokeStyle = '#c2916599';
+    context.lineWidth = 2.2;
+    context.stroke();
+    return surface;
+  }
+
+  const ARENA_INLAY = makeArenaInlay();
+  function drawArenaFloor(X, Y, sc, W, H, hero) {
+    g.fillStyle = '#4b3e34';
+    g.fillRect(0, 0, W, H);
+    const size = ARENA_TILE_M * sc;
+    if (ARENA_PAVING.naturalWidth > 0) {
+      const startX = X(Math.floor((hero.x - W / (2 * sc)) / ARENA_TILE_M) * ARENA_TILE_M);
+      const startY = Y(Math.floor((hero.y - H / (2 * sc)) / ARENA_TILE_M) * ARENA_TILE_M);
+      for (let x = startX; x < W; x += size) {
+        for (let y = startY; y < H; y += size) g.drawImage(ARENA_PAVING, x, y, size + 0.5, size + 0.5);
+      }
+    }
+    const interval = 42, radius = 14, extent = radius * sc;
+    const x0 = Math.ceil((hero.x - W / (2 * sc) - radius) / interval) * interval;
+    const y0 = Math.ceil((hero.y - H / (2 * sc) - radius) / interval) * interval;
+    for (let x = x0; X(x) - extent < W; x += interval) {
+      for (let y = y0; Y(y) - extent < H; y += interval) {
+        g.drawImage(ARENA_INLAY, X(x) - extent, Y(y) - extent, extent * 2, extent * 2);
+      }
+    }
+  }
   const HERO_M = 4.2;   // the hero's 3D model height in world metres: bigger than life and than the fodder, so the hero reads first
   const COL = { swarmer: '#7a8a4a', runner: '#a0703a', brute: '#6a4a8a', elite: '#c23a3a', boss: '#ff2a6a', wall: '#3a7a5a' };
   function draw() {
     const W = cv.width, H = cv.height, sc = Math.min(W / C.VIEW.w, H / C.VIEW.h), h = S.hero;   // px per metre: the core's fixed view
     const X = x => W / 2 + (x - h.x) * sc, Y = y => H / 2 + (y - h.y) * sc;
-    // first tile column/row at or left of / above the screen edge, so the tiles cover the whole screen
-    const tp = TILE_M * sc, md = (v, m) => ((v % m) + m) % m, gx0 = md(W / 2 - h.x * sc, tp) - tp, gy0 = md(H / 2 - h.y * sc, tp) - tp;
-    if (groundPat) { for (let x = gx0; x < W; x += tp) for (let y = gy0; y < H; y += tp) g.drawImage(groundPat, x, y, tp + 1, tp + 1); }   // the same tile, edge to edge
-    else { g.fillStyle = '#3d6a2e'; g.fillRect(0, 0, W, H); }
+    drawArenaFloor(X, Y, sc, W, H, h);
     S.zones.forEach(z => { if (z.delay > 0 || artFor(z.key) || z.kind === 'ripple' || z.kind === 'crack' || z.kind === 'roar') return; g.globalAlpha = 0.35; g.fillStyle = z.kind === 'puddle' ? '#ff6a2a' : '#ffd27a';
       const r = z.kind === 'ring' ? z.r0 + (z.r1 - z.r0) * Math.min(1, z.t / z.life) : (z.r || z.r1); g.beginPath(); g.arc(X(z.x), Y(z.y), r * sc, 0, 7); z.kind === 'ring' ? (g.strokeStyle = '#ffd27a', g.lineWidth = 4, g.stroke()) : g.fill(); g.globalAlpha = 1; });
     S.gems.forEach(m => { if (m.heal) { g.fillStyle = '#ff5a6a'; g.beginPath(); g.arc(X(m.x), Y(m.y), 0.45 * sc, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); return; }
@@ -1070,6 +1207,11 @@
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g = G_ART; drawGroundSpells(X, Y, sc, performance.now() / 1000); g = G0;
     const tnow = performance.now() / 1000, ord = S.monsters.slice().sort((a, b) => a.y - b.y);
+    for (const mob of ord) {
+      const radius = (mob.r + 0.18) * sc, x = X(mob.x), y = Y(mob.y) + mob.r * sc * 0.5;
+      if (x + radius < 0 || x - radius > W || y + radius < 0 || y - radius > H) continue;
+      g.drawImage(ENEMY_SHADOW, x - radius, y - radius * 0.42, radius * 2, radius * 0.84);
+    }
     drawEnemyCastTells(ord, X, Y, sc);
     drawEnemyStrikeTells(ord, X, Y, sc);
     ord.forEach(m => {
