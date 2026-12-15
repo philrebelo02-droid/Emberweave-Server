@@ -126,13 +126,13 @@ async function fixture(page, role) {
       for (const skill of state.hero.kit) skill.cdLeft = 0;
       state.monsters = [-1.6, 0, 1.6].map((y, index) => ({
         ...stats, id: 60 + index, type: "brute", skin: "grushak",
-        x: -3.7, y, spd: 0, hp: stats.hp * 12, maxHp: stats.hp * 12
+        x: -3.7, y, spd: 0, hp: stats.hp * 80, maxHp: stats.hp * 80
       }));
       return window.spireCaptureDraw();
     }
     state.monsters = [{
       ...stats, id: 50, type, maxHp: stats.hp, skin: type === "boss" ? "brukk" : "grushak",
-      x: type === "boss" ? -5 : -1.45, y: 0,
+      x: type === "boss" ? -8.5 : -2.6, y: 0,
       ...(type === "boss" ? { cdT: 0.92 } : {})
     }];
     window.spireCaptureDraw();
@@ -147,6 +147,7 @@ async function advance(page, count, direction) {
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
     return { hp: state.hero.hp, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length,
+      boltAge: state.eshots[0] ? core.CAST.life * 1.6 - state.eshots[0].life : -1,
       green: state.fx.find(fx => fx.kind === "cast" && fx.slot === 0)?.t ?? -1,
       blue: state.fx.find(fx => fx.kind === "cast" && fx.slot === 1)?.t ?? -1,
       ultimate: state.fx.find(fx => fx.kind === "ult")?.t ?? -1 };
@@ -189,7 +190,7 @@ async function capture(browser, base, output, label, reference) {
           await page.locator("#cv").screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
-        const activeAction = role === "boss" && now.bolts > 0 ? "release"
+        const activeAction = role === "boss" && now.boltAge >= 0.46 ? "release"
           : role === "skills" && now.ultimate >= 0.17 ? "ultimate"
           : role === "skills" && now.blue >= 0.17 ? "blue"
           : role === "skills" && now.green >= 0.17 ? "green" : null;

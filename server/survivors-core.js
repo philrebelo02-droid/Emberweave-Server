@@ -304,6 +304,9 @@
         var t = sweepTouch(x0, y0, vx, vy, m.x, m.y, sh.r + m.r);
         if (t < 0 || m.hp <= 0 || sh.hit[m.id]) continue;
         sh.hit[m.id] = 1;
+        if (S._onSkillContact && S.hero.kit.some(function (skill) { return skill.key === sh.key; })) {
+          skillContact(S, m, sh.key, x0 + vx * t, y0 + vy * t);
+        }
         hit(S, m, sh.dmg, sh.fk, sh.fp || 1);
         if (sh.bounce > 0) {
           var nb = null, bd = 1e9;
@@ -1088,7 +1091,9 @@
     h.ult = 0;
     if (h.ultSummon) { SKILL_KINDS.summon(S, h.ultSummon, h); S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1, summon: 1 }); return true; }
     var R = 7 * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6);
-    near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, d, "knock", 2); });
+    near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) {
+      skillContact(S, m, "ult"); hit(S, m, d, "knock", 2);
+    } });
     S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
     echo(S, function () { var dd = heroDmg(S, 6); near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, dd, "knock", 2); });
       S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, echo: 1 }); });
@@ -1107,20 +1112,24 @@
    *   summon- (26 Oct, Hurne / Aldren / Zahri) `n` allies (`unit` = their sheet) for dur s: they chase the nearest enemy and strike it
    *           for power x attack every 0.8 s, and follow you when nothing is near
    * fk / fp: what each hit does besides damage (the spell's own effect from the game: stun, slow, pull, dot, vuln, knock) and how hard */
+  // Browser-only feedback follows the contacts the simulation actually resolves.
+  function skillContact(S, m, key, x, y) {
+    if (S._onSkillContact) S._onSkillContact(key, x == null ? m.x : x, y == null ? m.y : y, m.r);
+  }
   var FKS = { none: 1, knock: 1, pull: 1, stun: 1, slow: 1, dot: 1, vuln: 1 };
   var SKILL_KINDS = {
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
-    nova: function (S, k, h) { var d = heroDmg(S, k.power); near(S, h.x, h.y, 4 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1.5); }); },
+    nova: function (S, k, h) { var d = heroDmg(S, k.power); near(S, h.x, h.y, 4 * areaMul(S), function (m) { skillContact(S, m, k.key); hit(S, m, d, k.fk || "knock", k.fp || 1.5); }); },
     bolt: function (S, k, h) { S.shots.push({ key: k.key, x: h.x, y: h.y, vx: h.dirx * 18, vy: h.diry * 18, r: 0.6 * areaMul(S), life: 1.0, pierce: 99, dmg: heroDmg(S, k.power), fk: k.fk || "none", fp: k.fp || 1, hit: {}, bounce: 0 }); },
     // 31 Oct: a dash lands a strike - every game dash is an attack (Konwu Phantom Step, Korvux Comet Dash, Vex Hookline) and the
     // Spire's only moved the hero: 2.5x attack to all within 2.2 m of the landing spot, with the spell's own effect (else a knock)
     dash: function (S, k, h) { h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
-      var d = heroDmg(S, 2.5); near(S, h.x, h.y, 2.2 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1); }); },
+      var d = heroDmg(S, 2.5); near(S, h.x, h.y, 2.2 * areaMul(S), function (m) { skillContact(S, m, k.key); hit(S, m, d, k.fk || "knock", k.fp || 1); }); },
     chain: function (S, k, h) {
       var d = heroDmg(S, k.power), fx = h.x, fy = h.y, m = nearest(S, h.x, h.y, 10), seen = {};
       for (var j = 0; m && j <= (k.jumps || 4); j++) {
-        seen[m.id] = 1; hit(S, m, d, k.fk || "stun", k.fp || 0.8);
+        seen[m.id] = 1; skillContact(S, m, k.key); hit(S, m, d, k.fk || "stun", k.fp || 0.8);
         S.fx.push({ kind: "bolt2", key: k.key, x: fx, y: fy, tx: m.x, ty: m.y, t: 0, life: 0.25 });
         fx = m.x; fy = m.y; d *= 0.8; var nx = null, bd = 1e18;
         near(S, m.x, m.y, 5 * areaMul(S), function (q, dx, dy) { if (seen[q.id]) return; var dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; nx = q; } });
