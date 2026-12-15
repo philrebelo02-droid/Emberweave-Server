@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
+const vm = require("node:vm");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
 
@@ -18,6 +19,10 @@ const outputParent = path.resolve(process.env.SPIRE_SHOTS_DIR || "/var/tmp/ew-sp
 const baseline = "7eaa44b6dd760250c00ae71c5fcc95cb4bb5a9ce";
 const viewport = { width: 1100, height: 620 };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const game = require(path.join(root, "server", "sim-host.js")).load(path.join(root, "emberweave-heroes.html"));
+const hero = JSON.parse(vm.runInContext('JSON.stringify(survivorsRoster().find(hero => hero.key === "rhukk"))', game.ctx));
+assert.ok(hero?.art2d?.green && hero.art2d.blue && hero.art2d.ult && hero.kit?.skills.length === 2,
+  "The main game roster supplies Rhukk's three action sheets and his kit.");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -57,24 +62,21 @@ async function pageReady(page, base, reference) {
   await page.addInitScript(() => { window.spireManualClock = true; Math.random = () => 0.1426; });
   await page.goto(base + "/survivors?lab=Tank", { waitUntil: "load", timeout: 120000 });
   await page.waitForFunction(() => document.querySelectorAll("#stage option").length > 0);
-  await page.evaluate(() => {
-    const rhukk = "/assets/anim/rhukk/rhukk_";
-    window._heroArt2d = {
-      idle: { u: rhukk + "idle_1155.webp?v=1158", n: 24, fw: 510, fh: 427, cols: 5, figH: 294, feet: 367, cx: 285, fps: 12 },
-      walk: { u: rhukk + "walk_1155.webp?v=1158", n: 36, fw: 548, fh: 449, cols: 6, figH: 294, feet: 387, cx: 301, fps: 17.28 }
-    };
-    document.getElementById("use3d").checked = false;
-    document.getElementById("cls").value = "Tank";
-    document.getElementById("go").click();
-  });
-  await page.waitForFunction(() => window._S && window.spireCaptureDraw);
-  await page.evaluate(async () => {
-    await Promise.all(Object.values(window._heroArt2d).map(art => {
+  await page.evaluate(async ({ art2d, kit, cls }) => {
+    const assets = [...Object.values(art2d), ...kit.skills.flatMap(skill => skill.fx.map(effect => effect.d)),
+      ...kit.ult.fx.map(effect => effect.d)];
+    await Promise.all([...new Set(assets.map(asset => asset.u))].map(async url => {
       const image = new Image();
-      image.src = art.u;
-      return image.decode();
+      image.src = url;
+      await image.decode();
     }));
-  });
+    window._heroArt2d = art2d;
+    window._heroKit = kit;
+    window._heroCls = cls;
+    document.getElementById("use3d").checked = false;
+    document.getElementById("go").click();
+  }, hero);
+  await page.waitForFunction(() => window._S && window.spireCaptureDraw);
   return errors;
 }
 
@@ -102,8 +104,8 @@ async function fixture(page, role) {
       state.hero.diry = 0;
       for (const skill of state.hero.kit) skill.cdLeft = 0;
       state.monsters = [-1.6, 0, 1.6].map((y, index) => ({
-        ...stats, id: 60 + index, type: "brute", maxHp: stats.hp, skin: "grushak",
-        x: -3.7, y, spd: 0
+        ...stats, id: 60 + index, type: "brute", skin: "grushak",
+        x: -3.7, y, spd: 0, hp: stats.hp * 12, maxHp: stats.hp * 12
       }));
       return window.spireCaptureDraw();
     }
@@ -124,8 +126,9 @@ async function advance(page, count, direction) {
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
     return { hp: state.hero.hp, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length,
-      ward: state.hero.wardT > 0, slam: state.fx.some(fx => fx.kind === "cast" && fx.slot === 1),
-      ultimate: state.fx.some(fx => fx.kind === "ult") };
+      green: state.fx.find(fx => fx.kind === "cast" && fx.slot === 0)?.t ?? -1,
+      blue: state.fx.find(fx => fx.kind === "cast" && fx.slot === 1)?.t ?? -1,
+      ultimate: state.fx.find(fx => fx.kind === "ult")?.t ?? -1 };
   }, { count, direction });
 }
 
@@ -143,7 +146,8 @@ async function capture(browser, base, output, label, reference) {
       const frameTicks = 2;
       const count = Math.ceil(duration / (tick * frameTicks));
       let warned = false, released = false, peakSaved = false;
-      let ward = false, slam = false, ultimate = false;
+      const actionStills = new Set();
+      let green = false, blue = false, ultimate = false;
       for (let frame = 0; frame < count; frame++) {
         const elapsed = frame * frameTicks * tick;
         const moving = role === "elite" ? elapsed >= 0.08 && elapsed < 0.72 : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
@@ -154,9 +158,9 @@ async function capture(browser, base, output, label, reference) {
           if (frame === 26) input.ult = true;
         }
         const now = await advance(page, frameTicks, input);
-        ward ||= now.ward;
-        slam ||= now.slam;
-        ultimate ||= now.ultimate;
+        green ||= now.green >= 0;
+        blue ||= now.blue >= 0;
+        ultimate ||= now.ultimate >= 0;
         warned ||= now.strike || now.cast;
         released ||= now.bolts > 0;
         const referenceTime = role === "elite" ? 0.23 : role === "boss" ? 0.67 : 0.91;
@@ -164,11 +168,24 @@ async function capture(browser, base, output, label, reference) {
           await page.locator("#cv").screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
+        const activeAction = role === "boss" && now.bolts > 0 ? "release"
+          : role === "skills" && now.ultimate >= 0.17 ? "ultimate"
+          : role === "skills" && now.blue >= 0.17 ? "blue"
+          : role === "skills" && now.green >= 0.17 ? "green" : null;
+        if (activeAction && !actionStills.has(activeAction)) {
+          await page.locator("#cv").screenshot({
+            type: "jpeg", quality: 92, path: path.join(output, label + "-" + role + "-" + activeAction + ".jpg")
+          });
+          actionStills.add(activeAction);
+        }
         await delay(Math.round(frameTicks * tick * 1000));
       }
-      if (role === "skills") assert.ok(ward && slam && ultimate, label + " rendered the scripted ward, slam and ultimate");
+      if (role === "skills") {
+        assert.ok(green && blue && ultimate, label + " rendered all three campaign skills");
+        assert.deepEqual([...actionStills], ["green", "blue", "ultimate"], label + " captured each active skill");
+      }
       else assert.ok(warned, label + " " + role + " warning");
-      if (role === "boss") assert.ok(released, label + " boss released its projectiles");
+      if (role === "boss") assert.ok(released && actionStills.has("release"), label + " captured the boss projectile release");
     }
     assert.deepEqual(errors, []);
   } finally {

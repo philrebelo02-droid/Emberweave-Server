@@ -299,7 +299,7 @@
   /* v1319 (Phil 9 Nov 2026: "swap all heroes in spire to 2d"): the hero plays in 2D with the game's own battle sheets - idle standing,
      walk moving, attack / crit on a blow, green / blue on a skill, ult on the ult - feet on the hero's spot, mirrored to face its way.
      The 3D path stays for the side project (the game sends a model only when SURV_3D_ON). */
-  let H2 = null; const HERO_2D_M = 3.6;   // figure height in metres: bigger than the fodder (1.5-1.8 m) so the hero reads first
+  let H2 = null; const HERO_2D_M = 4.2;   // figure height in metres: bigger than the fodder (1.5-1.8 m) so the hero reads first
   function mk2d(art) { Object.keys(art).forEach(k => sheetIm(art[k])); let act = null, t0 = 0, dur = 1;
     return { art, faceL: false,
       act(st, d2) { const s2 = art[st] ? st : !st ? null : art.green ? 'green' : art.blue ? 'blue' : art.attack ? 'attack' : null;   // Fritz has no cast sheets: his skills play his attack if (!s2) return;
@@ -965,19 +965,21 @@
     'ooznik': { f: 'ooznik_walk_hd', fw: 300, fh: 242 }, 'skulk': { f: 'skulk_walk_hd', fw: 251, fh: 300 },
     'cinder skulk': { f: 'cinderskulk_walk_hd', fw: 300, fh: 248 }, 'sootwing imp': { f: 'sootwingimp_walk_hd', fw: 257, fh: 300 },
     'vexmite': { f: 'vexmite_walk_hd', fw: 259, fh: 300 }, 'skarrn': { f: 'skarrn_walk_hd', fw: 220, fh: 300 },
-    'grushak': { f: 'grushak_walk_hd', fw: 212, fh: 300 }, 'cindertusk': { f: 'cindertusk_walk_hd', fw: 300, fh: 253 },
-    'shellwark': { f: 'shellwark_walk_hd', fw: 300, fh: 250 }, 'brukk': { f: 'brukkblackkiln_walk_2k', fw: 717, fh: 900, px: 220 },
+    'grushak': { f: 'grushak_walk_hd', fw: 212, fh: 300, h: 282, foot: 288, cx: 96 },
+    'cindertusk': { f: 'cindertusk_walk_hd', fw: 300, fh: 253, h: 191, foot: 207, cx: 144 },
+    'shellwark': { f: 'shellwark_walk_hd', fw: 300, fh: 250 }, 'brukk': { f: 'brukkblackkiln_walk_2k', fw: 717, fh: 900, h: 850, foot: 888, cx: 324 },
   };
-  const HM = { swarmer: 2.25, runner: 2.04, caster: 2.45, brute: 3.45, wall: 2.85, elite: 4.45, boss: 8.0 };
+  const HM = { swarmer: 2.6, runner: 2.45, caster: 3.05, brute: 4.3, wall: 3.3, elite: 5.65, boss: 9.6 };
   const SPR = {};
   // each sheet keeps the detail it is DRAWN at on this screen (1.25x headroom), never more than the source: the largest
   // size a skin can appear at (elite / big elite / boss) x this screen's pixels per metre. Phil 24 Oct: "the detail on the
   // monsters ... is low" - a fixed 110 px cache was being drawn bigger than itself.
-  const MAXM = { grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
+  const MAXM = { shellwark: HM.wall, 'sootwing imp': HM.caster, vexmite: HM.caster, skarrn: HM.caster, grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
   Object.keys(SKIN).forEach(k => { const d = SKIN[k], im = new Image(); im.onload = () => {
     const want = Math.ceil((MAXM[k] || 2.6) * Math.min(innerWidth * devicePixelRatio / C.VIEW.w, innerHeight * devicePixelRatio / C.VIEW.h) * 1.25);
-    const sc2 = Math.min(1, Math.max(64, want) / d.fh), c = document.createElement('canvas'); c.width = Math.round(d.fw * 6 * sc2); c.height = Math.round(d.fh * 2 * sc2);
-    const cx2 = c.getContext('2d'); cx2.imageSmoothingQuality = 'high'; cx2.drawImage(im, 0, 0, c.width, c.height); SPR[k] = { c, fw: c.width / 6, fh: c.height / 2 }; im.src = ''; };
+    const sc2 = Math.min(1, Math.max(64, want) / (d.h || d.fh)), c = document.createElement('canvas'); c.width = Math.round(d.fw * 6 * sc2); c.height = Math.round(d.fh * 2 * sc2);
+    const cx2 = c.getContext('2d'); cx2.imageSmoothingQuality = 'high'; cx2.drawImage(im, 0, 0, c.width, c.height); SPR[k] = { c, fw: c.width / 6, fh: c.height / 2, h: d.h && d.h * c.height / (d.fh * 2),
+      foot: d.foot && d.foot * c.height / (d.fh * 2), cx: d.cx && d.cx * c.width / (d.fw * 6) }; im.src = ''; };
     im.src = '/assets/anim/mon/' + d.f + '.webp?v=1'; });
   // Contact/cast animation comes from the matching main-game sheet. Keep
   // the figure height, feet, and centre from its actual frame definition.
@@ -1084,6 +1086,14 @@
         g.lineWidth = Math.max(1.5, sc * 0.095);
         g.stroke();
         g.restore();
+      }
+      if (boss) {
+        const angle = m.cast.angle, reach = m.r * sc * 0.84;
+        const mouthX = Math.cos(angle) * reach, mouthY = Math.sin(angle) * reach - 1.25 * sc;
+        const heat = ENEMY_COLORS.brukk;
+        el(contactArt('fx_glow', heat.heat), mouthX, mouthY, (1.2 + progress * 2.6) * sc, 0, 0.85);
+        el(contactArt('fx_spark', heat.core), mouthX, mouthY, (0.45 + progress * 1.25) * sc,
+          angle + progress * 1.9, 0.9);
       }
       const radius = (m.r + 0.16) * sc;
       g.beginPath();
@@ -1245,7 +1255,7 @@
     const radius = bolt.r * sc, angle = Math.atan2(bolt.vy, bolt.vx);
     const tail = contactArt('fx_wake', color.heat);
     if (tail) {
-      const length = Math.min(Math.hypot(bolt.vx, bolt.vy) * sc * 0.17, radius * 6.5);
+      const length = Math.min(Math.hypot(bolt.vx, bolt.vy) * sc * 0.17, radius * (bolt.boss ? 9.5 : 6.5));
       g.save();
       g.translate(x, y);
       g.rotate(angle);
@@ -1254,7 +1264,17 @@
       g.drawImage(tail, -length, -radius * 0.88, length + radius, radius * 1.76);
       g.restore();
     }
-    el(contactArt('fx_glow', color.heat), x, y, radius * 2.4, angle, 0.65);
+    el(contactArt('fx_glow', color.heat), x, y, radius * (bolt.boss ? 4.8 : 2.8), angle, 0.86);
+    if (bolt.boss) {
+      const c = Math.cos(angle), s = Math.sin(angle);
+      for (let i = 1; i <= 6; i++) {
+        const distance = radius * i * 0.95;
+        const spread = Math.sin(bolt.life * 18 + i * 2.4) * radius * (0.26 + i * 0.08);
+        el(contactArt('fx_spark', color.heat), x - c * distance - s * spread, y - s * distance + c * spread,
+          radius * (1.6 - i * 0.17), angle, 1 - i * 0.1);
+      }
+      el(contactArt('fx_flash', color.core), x, y, radius * 2.25, angle, 0.91);
+    }
     el(contactArt('fx_spark', color.core), x, y, radius * 1.64, angle + Math.PI / 2, 0.96);
   }
   function drawSkillContact(X, Y, sc) {
@@ -1269,10 +1289,22 @@
       const progress = Math.max(0, Math.min(1, event.t / event.life));
       const fade = (1 - progress) * (event.echo ? 0.55 : 1);
 
+      if (!ultimate && !authored) {
+        const atX = X(event.x), atY = Y(event.y) - sc * 0.8;
+        const tint = kind === 'heal' ? '#a8f2bc' : '#b1dfff';
+        el(contactArt('fx_flash', tint), atX, atY, sc * (2.0 + progress * 1.2), 0, fade * 0.88);
+        for (let i = 0; i < 8; i++) {
+          const angle = i * Math.PI / 4;
+          const spread = (0.8 + progress * 2.45) * sc;
+          el(contactArt('fx_spark', tint), atX + Math.cos(angle) * spread,
+            atY + Math.sin(angle) * spread * 0.55 - progress * sc, sc * (0.32 + 0.10 * (i % 2)),
+            angle, fade);
+        }
+      }
       if ((kind === 'ward' || kind === 'heal') && !authored) {
         const x = X(hero.x), y = Y(hero.y);
         const color = kind === 'ward' ? '#90ceef' : '#aff4c3';
-        el(contactArt('fx_shock_ring', color), x, y, (2.4 + 1.0 * progress) * sc, 0, fade * 0.74, 1.1);
+        el(contactArt('fx_shock_ring', color), x, y, (2.4 + 1.0 * progress) * sc, 0, fade * 0.92, 1.1);
         const aura = contactArt(kind === 'ward' ? 'fx_light_shaft' : 'fx_heal', color);
         el(aura, x, y - sc * (0.65 + progress), sc * (2.0 + progress * 0.6), 0, fade * 0.48);
         continue;
@@ -1392,6 +1424,8 @@
     drawSpellArt(X, Y, sc, W, H);   // v1323 (Phil 9 Nov: "Spell art is to large and infront of the heroes. Should be behind"): drawn BEFORE the hero
     if (H2) {
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;
+      g.drawImage(ENEMY_SHADOW, W / 2 - sc * 1.15, H / 2 - sc * 0.03, sc * 2.3, sc * 0.68);
+      el(contactArt('fx_shock_ring', '#c9edff'), W / 2, H / 2 + sc * 0.28, sc * 1.7, 0, 0.78);
       const swg = S.fx.find(f => f.kind === 'swing' && !seenShot.has(f));   // a melee swing plays the attack sheet even on the move
       if (swg) { S.fx.forEach(f => f.kind === 'swing' && seenShot.add(f)); H2.act('attack', 1.0); }
       else if (!moving && !H2.busy()) S.shots.forEach(s => { if (s.key === '_base' && !seenShot.has(s)) { seenShot.add(s); H2.act('attack', 0.8); } });
