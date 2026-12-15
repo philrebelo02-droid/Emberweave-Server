@@ -82,10 +82,11 @@ async function fixture(page, role) {
   await page.evaluate(type => {
     const state = window._S;
     const core = window.SurvivorsCore;
-    const stats = core.MONSTERS[type];
+    const abilityScene = type === "skills";
+    const stats = core.MONSTERS[abilityScene ? "brute" : type];
     state.noSpawn = true;
     state._baseT = 1e9;
-    state.t = type === "boss" ? 1790 : 65;
+    state.t = type === "boss" ? 1790 : abilityScene ? 125 : 65;
     state.tick = 0;
     state.hero.hp = state.hero.maxHp;
     state.hero.x = 0;
@@ -95,6 +96,17 @@ async function fixture(page, role) {
     state.shots = [];
     state.eshots = [];
     state.fx = [];
+    if (abilityScene) {
+      state.hero.ult = state.hero.ultMax;
+      state.hero.dirx = -1;
+      state.hero.diry = 0;
+      for (const skill of state.hero.kit) skill.cdLeft = 0;
+      state.monsters = [-1.6, 0, 1.6].map((y, index) => ({
+        ...stats, id: 60 + index, type: "brute", maxHp: stats.hp, skin: "grushak",
+        x: -3.7, y, spd: 0
+      }));
+      return window.spireCaptureDraw();
+    }
     state.monsters = [{
       ...stats, id: 50, type, maxHp: stats.hp, skin: type === "boss" ? "brukk" : "grushak",
       x: type === "boss" ? -5 : -1.45, y: 0,
@@ -111,7 +123,9 @@ async function advance(page, count, direction) {
     for (let tick = 0; tick < count; tick++) core.step(state, direction);
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
-    return { hp: state.hero.hp, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length };
+    return { hp: state.hero.hp, strike: !!enemy?.strike, cast: !!enemy?.cast, bolts: state.eshots.length,
+      ward: state.hero.wardT > 0, slam: state.fx.some(fx => fx.kind === "cast" && fx.slot === 1),
+      ultimate: state.fx.some(fx => fx.kind === "ult") };
   }, { count, direction });
 }
 
@@ -122,27 +136,38 @@ async function capture(browser, base, output, label, reference) {
   try {
     const errors = await pageReady(page, base, reference);
     const tick = await page.evaluate(() => window.SurvivorsCore.TICK);
-    for (const role of ["elite", "boss"]) {
+    for (const role of ["elite", "boss", "skills"]) {
       await fixture(page, role);
       await delay(250);
-      const duration = role === "elite" ? 1.45 : 2.3;
+      const duration = role === "elite" ? 1.45 : role === "boss" ? 2.3 : 2.6;
       const frameTicks = 2;
       const count = Math.ceil(duration / (tick * frameTicks));
       let warned = false, released = false, peakSaved = false;
+      let ward = false, slam = false, ultimate = false;
       for (let frame = 0; frame < count; frame++) {
         const elapsed = frame * frameTicks * tick;
-        const moving = role === "elite" ? elapsed >= 0.08 && elapsed < 0.72 : elapsed >= 0.48 && elapsed < 1.3;
-        const now = await advance(page, frameTicks, moving ? { mx: 0, my: 1 } : {});
+        const moving = role === "elite" ? elapsed >= 0.08 && elapsed < 0.72 : role === "boss" && elapsed >= 0.48 && elapsed < 1.3;
+        const input = moving ? { mx: 0, my: 1 } : {};
+        if (role === "skills") {
+          if (frame === 3) input.skill = 0;
+          if (frame === 12) input.skill = 1;
+          if (frame === 26) input.ult = true;
+        }
+        const now = await advance(page, frameTicks, input);
+        ward ||= now.ward;
+        slam ||= now.slam;
+        ultimate ||= now.ultimate;
         warned ||= now.strike || now.cast;
         released ||= now.bolts > 0;
-        const referenceTime = role === "elite" ? 0.23 : 0.67;
+        const referenceTime = role === "elite" ? 0.23 : role === "boss" ? 0.67 : 0.91;
         if (!peakSaved && elapsed >= referenceTime) {
           await page.locator("#cv").screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
         await delay(Math.round(frameTicks * tick * 1000));
       }
-      assert.ok(warned, label + " " + role + " warning");
+      if (role === "skills") assert.ok(ward && slam && ultimate, label + " rendered the scripted ward, slam and ultimate");
+      else assert.ok(warned, label + " " + role + " warning");
       if (role === "boss") assert.ok(released, label + " boss released its projectiles");
     }
     assert.deepEqual(errors, []);

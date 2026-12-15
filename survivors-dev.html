@@ -1173,6 +1173,76 @@
   }
 
   const ARENA_INLAY = makeArenaInlay();
+  const CONTACT_FX = new Map();
+  function contactArt(name, color) {
+    const image = fx(name);
+    if (!image) return null;
+    const key = name + color;
+    if (!CONTACT_FX.has(key)) {
+      const texture = document.createElement('canvas');
+      texture.width = image.width;
+      texture.height = image.height;
+      const context = texture.getContext('2d');
+      context.drawImage(image, 0, 0);
+      context.globalCompositeOperation = 'source-atop';
+      context.globalAlpha = 0.54;
+      context.fillStyle = color;
+      context.fillRect(0, 0, texture.width, texture.height);
+      CONTACT_FX.set(key, texture);
+    }
+    return CONTACT_FX.get(key);
+  }
+
+  function drawSkillContact(X, Y, sc) {
+    const hero = S.hero;
+    for (const event of S.fx) {
+      const ultimate = event.kind === 'ult';
+      if (!ultimate && event.kind !== 'cast') continue;
+      if (ultimate && (event.summon || hero.ultSummon)) continue;
+      const skill = !ultimate && hero.kit[event.slot];
+      const kind = ultimate ? 'ult' : skill && skill.kind;
+      const authored = window._heroKit && !ultimate && window._heroKit.skills[event.slot]?.fx?.length;
+      const progress = Math.max(0, Math.min(1, event.t / event.life));
+      const fade = (1 - progress) * (event.echo ? 0.55 : 1);
+
+      if ((kind === 'ward' || kind === 'heal') && !authored) {
+        const x = X(hero.x), y = Y(hero.y);
+        const color = kind === 'ward' ? '#90ceef' : '#aff4c3';
+        el(contactArt('fx_shock_ring', color), x, y, (2.4 + 1.0 * progress) * sc, 0, fade * 0.74, 1.1);
+        const aura = contactArt(kind === 'ward' ? 'fx_light_shaft' : 'fx_heal', color);
+        el(aura, x, y - sc * (0.65 + progress), sc * (2.0 + progress * 0.6), 0, fade * 0.48);
+        continue;
+      }
+      if (kind !== 'nova' && kind !== 'dash' && !ultimate) continue;
+      const radius = (ultimate ? 7 : kind === 'nova' ? 4 : 2.2) * amul() * sc;
+      const x = X(event.x), y = Y(event.y);
+      const direction = ultimate ? Math.atan2(event.dy, event.dx) : 0;
+      const color = ultimate ? '#a6b9ff' : kind === 'dash' ? '#b5f5dd' : '#9fe0fd';
+      const wave = contactArt('fx_shock_ring', color);
+      const radiusNow = radius * (0.72 + 0.28 * Math.min(1, progress * 5));
+      const spark = fx('fx_spark_blue');
+      g.save();
+      if (ultimate) {
+        g.beginPath();
+        g.moveTo(x, y);
+        g.arc(x, y, radius, direction - Math.PI / 3, direction + Math.PI / 3);
+        g.closePath();
+        g.clip();
+      }
+      el(wave, x, y, radiusNow * 2 / ART_SCALE, progress * 0.06, fade * 0.8);
+      el(contactArt('fx_flash', color), x, y, sc * 2.35, 0, Math.max(0, 0.72 - progress * 2.7));
+      const start = ultimate ? direction - Math.PI / 3 : 0;
+      const arc = ultimate ? Math.PI * 2 / 3 : Math.PI * 2;
+      for (let i = 0; i < 11; i++) {
+        const angle = start + arc * (i + 0.4) / 11;
+        const travel = radius * (0.24 + progress * (0.45 + (i % 3) * 0.10));
+        const height = Math.sin(progress * Math.PI) * sc * (0.25 + (i % 4) * 0.12);
+        el(spark, x + Math.cos(angle) * travel, y + Math.sin(angle) * travel - height,
+          sc * (0.19 + (i % 3) * 0.06), angle + Math.PI / 2, fade * 0.8);
+      }
+      g.restore();
+    }
+  }
   function drawArenaFloor(X, Y, sc, W, H, hero) {
     g.fillStyle = '#4b3e34';
     g.fillRect(0, 0, W, H);
@@ -1184,7 +1254,7 @@
         for (let y = startY; y < H; y += size) g.drawImage(ARENA_PAVING, x, y, size + 0.5, size + 0.5);
       }
     }
-    const interval = 42, radius = 14, extent = radius * sc;
+    const interval = 64, radius = 14, extent = radius * sc;
     const x0 = Math.ceil((hero.x - W / (2 * sc) - radius) / interval) * interval;
     const y0 = Math.ceil((hero.y - H / (2 * sc) - radius) / interval) * interval;
     for (let x = x0; X(x) - extent < W; x += interval) {
@@ -1256,6 +1326,7 @@
     S.fx.forEach(f => { if (f.seq && f.seq > seenFx) { seenFx = f.seq; if (H3) H3.cast(f.kind === 'ult' ? (H3.clips.Ult ? 'Ult' : 'mage_soell_cast_2') : (KIT[f.slot] || {}).anim);
         if (H2) H2.act(f.kind === 'ult' ? 'ult' : (KIT[f.slot] || {}).anim2d);
         const hk = window._heroKit; if (hk) startSpellArt(f.kind === 'ult' ? hk.ult.fx : ((hk.skills[f.slot] || {}).fx || []), f, f.kind === 'ult' ? 'ult' : (KIT[f.slot] || {}).kind); } });
+    drawSkillContact(X, Y, sc);
     drawSpellArt(X, Y, sc, W, H);   // v1323 (Phil 9 Nov: "Spell art is to large and infront of the heroes. Should be behind"): drawn BEFORE the hero
     if (H2) {
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;
