@@ -4090,9 +4090,18 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   --ds-serif:Georgia,"Times New Roman",serif;
 }
 :is(#market,#shadymarket).dshop-big>.panel::before{
+  border-image-slice:25%!important;
   background:linear-gradient(165deg,#211b1af4,#131317ed 70%)!important;
 }
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel:has(>.dshop-stock){padding:12px 16px 18px!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel:has(>.dshop-stock)>.merc-wallet{
+  margin:0!important;padding-left:12px!important;border-radius:4px 0 0 4px;
+}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel:has(>.dshop-stock)>.merc-wallet+.dshop-sec{
+  margin:0!important;padding-right:12px!important;border-radius:0 4px 4px 0;
+}
 :is(#arenaShop,#spireShop).dshop-big :is(#arenaShopBody,#spireShopBody)>.panel.dshop-panel{
+  border-image-slice:256!important;
   background:linear-gradient(165deg,#211b1af4,#131317ed 70%) padding-box!important;
 }
 :is(#market,#shadymarket).dshop-big>.panel>.merc-wallet{
@@ -4106,13 +4115,14 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   box-shadow:inset 0 -1px var(--ds-rule)!important;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .dshop-stock{
-  display:grid!important;grid-template-columns:repeat(var(--ds-cols),minmax(0,1fr))!important;
-  grid-auto-rows:auto!important;gap:10px!important;margin:6px auto 0!important;
-  width:100%;max-width:calc(var(--ds-cols)*162px + (var(--ds-cols) - 1)*10px);
+  --ds-grid-cols:var(--ds-cols);
+  container-type:inline-size;display:grid!important;grid-template-columns:repeat(var(--ds-grid-cols),minmax(0,1fr))!important;
+  grid-auto-rows:1fr!important;gap:10px!important;margin:6px auto 0!important;
+  width:100%;max-width:calc(var(--ds-grid-cols)*162px + (var(--ds-grid-cols) - 1)*10px);
   align-items:stretch;grid-column:1/-1!important;grid-row:auto!important;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-narrow-stock :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .dshop-stock[data-six-up]{
-  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  --ds-grid-cols:3;
 }
 :is(#arenaShop,#spireShop).dshop-big .dshop-stock-shell{
   grid-template-columns:minmax(0,2fr) minmax(0,4fr)!important;
@@ -4145,7 +4155,8 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .dshop-stock>:is(.dshop-card,.dshop-fx){
   --ds-edge:calc(11px / var(--dshop-z,1));--ds-inset:calc(18px / var(--dshop-z,1));--ds-frame:var(--ds-card-common);
-  box-sizing:border-box;aspect-ratio:0.72;min-width:0;min-height:0!important;
+  box-sizing:border-box;min-width:0;
+  min-height:calc((100cqw - (var(--ds-grid-cols) - 1)*10px) / var(--ds-grid-cols) / .73)!important;
   display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:space-between!important;
   gap:6px!important;padding:var(--ds-inset)!important;text-align:center;
   border:0!important;border-image:var(--ds-frame) 46 / var(--ds-edge) / 0 stretch!important;
@@ -4191,7 +4202,7 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(.dshop-stock .btn,.dshop-up .btn){
   --ds-plate:var(--ds-pill-gold);
   min-width:0!important;min-height:32px!important;max-width:100%!important;width:100%!important;align-self:center!important;
-  margin:auto 0 0!important;padding:6px 8px!important;border:0!important;
+  margin:auto 0 0!important;padding:5px 3px!important;border:0!important;
   display:flex!important;align-items:center;justify-content:center;isolation:isolate;position:relative;gap:4px;
   background:none!important;box-shadow:none!important;font:700 15px/1.12 var(--ds-serif)!important;
   white-space:normal;color:#fff1d5!important;text-shadow:0 1px 2px #140b0a!important;
@@ -4203,11 +4214,11 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(.dshop-stock .btn,.dshop-up .btn):disabled::before{filter:grayscale(.8) brightness(.58);}
 :is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-cost-line{
-  max-width:100%;min-width:0;display:inline-flex;gap:4px;align-items:center;justify-content:center;
-  flex-wrap:wrap;text-align:center;white-space:normal;
+  max-width:100%;min-width:0;display:inline-flex;gap:3px;align-items:center;justify-content:center;
+  text-align:center;white-space:nowrap;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-cost-line img{
-  width:17px!important;height:17px!important;flex:none;margin:0!important;vertical-align:middle!important;
+  width:16px!important;height:16px!important;flex:none;margin:0!important;vertical-align:middle!important;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-cost-line s{font-size:.84em;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll{
@@ -27049,7 +27060,7 @@ function dshopRar(it){ try{ if(it.k==='glyph'||it.k==='fullglyph'){ const q=Stri
 const DSHOP_SOLD_STAMP='<img class="dshop-stamp" src="/assets/img/ui/merchant-main/market-sold-stamp.webp?v=1" alt="" aria-hidden="true" draggable="false">';
 const dshopTip=h=>escAttr(String(h||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim());
 function dshopCardHTML(name,it,i){ const c=dshopCard(name,it), sold=it.left<=0, afford=dshopBal(name,it.pay)>=it.price, capped=sold?'':dshopCap(it);
-  const price=(it.base>it.price?`<s style="opacity:.6">${marketNumber(it.base)}</s> `:'')+dshopPriceIcon(name,it.pay)+' '+marketNumber(it.price);
+  const price=(it.base>it.price?`<s style="opacity:.6">${marketNumber(it.base)}</s> `:'')+dshopPriceIcon(name,it.pay)+'<span>'+marketNumber(it.price)+'</span>';
   const left=((!sold&&it.limit>1)?`<div class="dshop-left">${t('gshop.left_today',{n:marketNumber(it.left)})}</div>`:'')+(capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:'');
   return `<div class="merc-offer dshop-card${sold?' sold':''}${it.fixed?' fixed':''}" data-slot="${it.s}" data-rar="${dshopRar(it)}" data-pay="${escAttr(String(it.pay||''))}"${c.sub?` title="${dshopTip(c.sub)}"`:''}>
         <div class="merc-info"><div class="dshop-well">${c.ic}${sold?DSHOP_SOLD_STAMP:''}</div><div style="min-width:0"><b>${c.nm}</b>${c.sub?`<div class="dshop-cs" style="font-size:10px;color:#8b98a9">${c.sub}</div>`:''}${left}</div></div>
@@ -27127,10 +27138,10 @@ function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(n
   /* v1533 LOOK 2: compact - the name says what you get ("5× Grosk fragments"), the stars on the portrait's foot, the second line as the tooltip */
   return `<div class="dshop-fx${sold?' sold':''}" data-slot="${it.s}" data-rar="${dshopRar({k:'hero',hero:it.hero})}" title="${dshopTip(l2)}"><div class="dshop-fxart dshop-ic">${heroIcon(it.hero,112)}${sold?DSHOP_SOLD_STAMP:''}</div>
       <div class="dshop-fxinfo"><b><span class="dshop-fxnl">${escapeHTML(dshopHeroName(it.hero))}</span><span class="dshop-fxns">${t('market.hero_frags',{n:marketNumber(it.qty),hero:dshopHeroName(it.hero)})}</span></b><div class="dshop-stars">${uiIcon('star-filled').repeat(Math.max(1,Math.min(3,it.stars|0)))}</div>
-        <div class="dshop-fxline">${t('shops.fixed_line',{n:marketNumber(it.qty),left:marketNumber(it.left),max:marketNumber(it.limit)})}</div>
+        <div class="dshop-fxline" title="${dshopTip(t('shops.fixed_line',{n:marketNumber(it.qty),left:marketNumber(it.left),max:marketNumber(it.limit)}))}">${t('gshop.left_today',{n:marketNumber(it.left)})}</div>
         <div class="dshop-fxline dshop-cs">${l2}</div>
         ${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}
-        <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}><span class="dshop-cost-line">${sold?t('market.sold'):dshopPriceIcon(name,it.pay)+' '+marketNumber(it.price)}</span></button></div></div>`; }
+        <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}><span class="dshop-cost-line">${sold?t('market.sold'):dshopPriceIcon(name,it.pay)+'<span>'+marketNumber(it.price)+'</span>'}</span></button></div></div>`; }
 /* v1533 BIG SHOPS (coordinator review of the 14 Dec contact sheets: on a 1920 x 1080 desktop the shops filled a third of the screen, text
    and prices tiny; ChatGPT's 1920 x 1080 mocks fill ~80% of it). On a big game view (tablet / desktop: at least 1000 x 600 game px) the
    shop's panel takes 84% of the width under its title and is drawn larger to fill the height left, the way the Temple of Ash stage scales
@@ -27249,7 +27260,7 @@ function shadyWarChestCard(){ const P=(typeof patNow==='function')?patNow():null
   const left=G.warchestBuys!=null?Math.max(0,(G.warchestMax||25)-(G.warchestBuys|0)):null;
   return `<div class="merc-offer dshop-card fixed dshop-wide" data-rar="gold" data-pay="gems" title="${dshopTip(t('shops.always_available')+' · '+W.desc)}">
         <div class="merc-info"><div class="dshop-well">${dshopArt(W.icon)}</div><div style="min-width:0"><b class="dshop-chest-name">${nm}</b><div class="dshop-tag">${t('shops.always_available')}</div><div class="dshop-cs" style="font-size:11px;color:#c9c2b0">${W.desc}</div>${left!=null&&!capped?`<div class="dshop-left">${t('gshop.left_today',{n:marketNumber(left)})}</div>`:''}${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}</div></div>
-        <button class="btn sm" data-warchest="${cost}" ${can?'':'disabled'}><span class="dshop-cost-line">${cost<base?`<s style="opacity:.6">${marketNumber(base)}</s> `:''}${hudIcon('gem')} ${marketNumber(cost)}</span></button></div>`; }
+        <button class="btn sm" data-warchest="${cost}" ${can?'':'disabled'}><span class="dshop-cost-line">${cost<base?`<s style="opacity:.6">${marketNumber(base)}</s> `:''}${hudIcon('gem')}<span>${marketNumber(cost)}</span></span></button></div>`; }
 function shadyWarChestWire(b){ const btn=b.querySelector('button[data-warchest]'); if(!btn) return;
   btn.onclick=()=>shopOnce(async()=>{ if((G.gems||0)<(+btn.dataset.warchest)) return; const nm=t('shady.war_chest',{n:marketNumber(warChestGold())});
     const rk='shady:warchest', r=await api('/api/shop/buy','POST',{what:'warchest',requestId:shopRid(rk)}); shopRidDone(rk,r);
