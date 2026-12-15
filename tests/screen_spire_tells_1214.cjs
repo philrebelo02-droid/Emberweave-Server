@@ -344,7 +344,7 @@ async function captureNormalRun(browser, base, output) {
     assert.deepEqual(errors, []);
     console.log("Normal Spire one-minute proof: " + JSON.stringify(result));
     // End the run on the next real game tick after recording untouched gameplay.
-    await page.evaluate(() => { window._S.hero.hp = 0; });
+    await page.evaluate(() => { window._S.hero.hp = -window._S.hero.maxHp; });
     await page.locator("#end").waitFor({ state: "visible" });
     assert.equal(await page.locator("#endS span").count(), 3);
     assert.ok(await page.locator("#end .endActions button").first().isVisible());
