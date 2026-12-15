@@ -122,6 +122,8 @@ function audit([rootSel,shop,key]){
       const bw=cs=>cs.borderImageSource&&cs.borderImageSource!=='none'?cs.borderImageWidth:cs.borderTopWidth;
       out.frame={panel:pn?px(bw(getComputedStyle(pn))):px(getComputedStyle(pe,'::before').borderImageWidth),card:card?px(getComputedStyle(card).borderImageWidth):null,z}; }
     if(pe&&vis(pe)){ const pr=GR(pe); out.cover={w:+(pr.width/gv.width).toFixed(3),h:+(Math.min(pr.bottom,gv.height)-Math.max(pr.top,0))/gv.height}; out.cover.h=+out.cover.h.toFixed(3); }
+    /* Phil 14 Dec: no foot notes; the currency line as big as the price buttons */
+    if(shop){ out.feet=root.querySelectorAll('.dshop-foot,.dshop-note').length; const wl=root.querySelector('.dshop-wallet,.dshop-bal b'); if(wl&&vis(wl)){ const r=GR(wl), cs=getComputedStyle(wl), z=+(pe&&pe.dataset.z||1); out.wallet={px:+(parseFloat(cs.fontSize)*z).toFixed(1),h:+r.height.toFixed(1)}; } }
     /* the smallest price text as drawn (CSS px): its glyph box against the same font drawn unscaled at 100 px */
     let minPx=null, minWhat='';
     const prices=[...root.querySelectorAll('button[data-dslot],button[data-sup],.st2-price')].filter(vis);
@@ -229,6 +231,10 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
         if(a.frame){ (FRAMES[key+'|'+row]=FRAMES[key+'|'+row]||{})[tag]=a.frame;
           const ph=FRAMES[key+'|'+row].phoneL; if(tag==='desktop'&&ph){ const r=(x,y)=>x==null||y==null||!y?null:+(x/y).toFixed(2), rp=r(a.frame.panel,ph.panel), rc=r(a.frame.card,ph.card);
             ok((rp==null||rp<=1.5)&&(rc==null||rc<=1.5)&&(a.frame.panel!=null||a.frame.card!=null),what+': the frames are no thicker than 1.5x the phone ones (panel '+a.frame.panel+' vs '+ph.panel+' px = '+rp+'x, card '+a.frame.card+' vs '+ph.card+' px = '+rc+'x, scale '+a.frame.z+')'); } }
+        if(shop&&!a.locked&&key!=='diamond'&&key!=='diamondpacks'){ const cw=a.gameW>=1000&&a.gameH>=600?0.8:0.9;
+          ok(!!a.cover&&a.cover.w>=cw,what+': the shop panel nearly fills the view ('+(a.cover?Math.round(a.cover.w*100):'-')+'% wide, at least '+Math.round(cw*100)+'%)');
+          ok(a.feet===0,what+': no foot notes ('+a.feet+')');
+          ok(!!a.wallet&&a.wallet.px>=20,what+': the currency line is big ('+(a.wallet?a.wallet.px+' px':'missing')+', at least 20)'); }
         if(tag==='desktop'||tag==='tablet'){ const locked=shop&&a.locked;
           if(!locked) ok(!!a.cover&&a.cover.w>=0.6,what+': the shop panel covers at least 60% of the view width ('+(a.cover?Math.round(a.cover.w*100)+'% wide, '+Math.round(a.cover.h*100)+'% of the height':'no panel')+')');
           if(tag==='desktop'&&!locked) ok(!!a.minPrice&&a.minPrice.px>=14,what+': the smallest price text is at least 14 px ('+(a.minPrice?a.minPrice.px+' px "'+a.minPrice.what+'"':'no price')+')'); }
@@ -253,7 +259,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
               await page.screenshot({path:path.join(OUT,'market-soldout_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png')}); ((shots['market-soldout']=shots['market-soldout']||{})[row]=shots['market-soldout'][row]||{})[tag]=['market-soldout_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
               ok(!so.none&&so.img&&/^\d{2}:\d{2}$/.test(so.txt)&&so.fits&&!so.grid,what+': all sold - the shuttered stall and the restock plate with the live time "'+so.txt+'" instead of the cards ('+JSON.stringify(so)+')');
               await page.evaluate(()=>dshopRender('market')); await delay(400); }
-            if(key==='market') ok(big?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(big?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
+            const g3=a.gameW>700; if(key==='market') ok(g3?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(g3?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
           if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
           const slot=(bought[L]||{})[shop];
           if(slot){ const s=a.sold.find(x=>x.slot===slot); ok(!!s&&s.stamp&&s.dis&&s.btn.length>0,what+': the slot bought earlier shows SOLD (stamp, disabled "'+(s?s.btn:'?')+'")'); }
