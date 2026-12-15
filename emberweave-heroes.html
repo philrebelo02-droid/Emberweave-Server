@@ -3978,13 +3978,6 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   background:linear-gradient(110deg,transparent 38%,#fff8e055 49%,#ffffff99 50%,#fff8e055 51%,transparent 62%) no-repeat;background-size:300% 100%;background-position:120% 0;mix-blend-mode:screen;animation:dsShine 4.2s ease-in-out infinite;}
 @keyframes dsShine{0%,55%{background-position:120% 0;}85%,100%{background-position:-20% 0;}}
 @media (prefers-reduced-motion:reduce){:is(#market,#shadymarket,#arenaShop,#spireShop) [data-rar] :is(.dshop-well,.dshop-fxart)::after{animation:none;display:none;}}
-/* The existing price pseudo-elements sit above each button's own background. */
-:is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(button[data-dslot],button[data-sup],button[data-warchest])::before{
-  border-image:none!important;background:var(--ds-pill-gold) center/100% 100% no-repeat!important;
-}
-:is(#market,#shadymarket) :is(#marketBody,#shadyBody) :is([data-pay="gems"] button[data-dslot],button[data-warchest])::before{
-  background-image:var(--ds-pill-gem)!important;
-}
 :is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(button[data-dslot],button[data-sup],button[data-warchest]){
   color:#fff2ce!important;text-shadow:0 1px 2px #140b0a,0 1px 4px #140b0a!important;letter-spacing:.01em;
 }
@@ -4193,9 +4186,9 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   white-space:var(--ds-name-wrap,nowrap)!important;overflow-wrap:normal!important;word-break:normal;hyphens:none;text-shadow:none;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-stock .dshop-nm1{--ds-name-size:13px;}
-:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-stock .dshop-nm2{--ds-name-wrap:normal;}
+:is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-stock .dshop-nm2{--ds-name-wrap:normal;overflow-wrap:anywhere!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .dshop-stock :is(.dshop-cs,.dshop-left,.dshop-tag,.dshop-fxline){
-  font:400 12px/1.16 var(--ds-serif)!important;color:var(--ds-muted)!important;word-break:normal;overflow-wrap:normal;
+  font:400 12px/1.16 var(--ds-serif)!important;color:var(--ds-muted)!important;white-space:normal;word-break:normal;overflow-wrap:anywhere;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-stock .merc-info>div:not(.dshop-well){width:100%;min-width:0;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-tight .dshop-stock .dshop-cs{display:none!important;}
@@ -27192,11 +27185,17 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
     const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
     const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), gap=short?8:18, foot=gap+(merc?0:parseFloat(scs.paddingBottom)||0);   // (the gap under the panel + the screen's own bottom padding)
     const H=Math.max(160,Math.min(v.height,scr.clientHeight||v.height)-top-foot);   // the screen's own height (a tablet letterboxes the 16:9 stage)
-    const hi=short?Math.max(1,Math.min(1.9,W/720)):wide?1.9:1, tall=z=>{ el.style.width=(W/z)+'px'; nameFit(); return (el.offsetHeight||1)*z; };
+    const hi=short?Math.max(1,Math.min(1.9,W/720)):wide?1.9:1;
+    const tall=z=>{
+      el.style.width=(W/z)+'px';
+      el.style.setProperty('--dshop-z',z.toFixed(3));
+      nameFit();
+      return (el.offsetHeight||1)*z;
+    };
     const lo=short?(tall(0.8)<=H?0.8:0.74):1;
     /* the largest scale whose drawn height fits (drawn height grows with the scale: a narrower layout box is taller, then drawn larger) */
     let z=lo; if(hi>lo){ if(tall(hi)<=H) z=hi; else if(tall(lo)<H){ let a=lo,b=hi; for(let i=0;i<9;i++){ const m=(a+b)/2; if(tall(m)<=H) a=m; else b=m; } z=a; } }
-    el.style.width=(W/z)+'px'; nameFit();
+    tall(z);
     return {z,h:el.offsetHeight||1,H,W,top,gap}; };
   /* Arena / Spire compact: the title strip starts right of the back button (its width is the language's) */
   const back=(short,f)=>{ if(merc||!short) return false; const bb=scr.querySelector(':scope>.backbtn'); if(!bb) return false; const er=GR(el), left=er.left+er.width/2-f.W/2;   // (the panel as drawn: centred, W wide)
