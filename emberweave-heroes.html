@@ -4214,6 +4214,22 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   width:16px!important;height:16px!important;flex:none;margin:0!important;vertical-align:middle!important;
 }
 :is(#market,#shadymarket,#arenaShop,#spireShop) .dshop-cost-line s{font-size:.84em;}
+:is(#market,#shadymarket) .dshop-stock>.dshop-card:has(>.dshop-off){position:relative;}
+:is(#market,#shadymarket) .dshop-off{
+  position:absolute;top:var(--ds-inset);left:var(--ds-inset);z-index:1;
+  padding:2px 5px;border:1px solid #b99a66;border-radius:4px;
+  background:#39261e;color:#ffebbc;font:700 11px/1 var(--ds-serif);
+  white-space:nowrap;
+}
+:is(#market,#shadymarket) :is(#marketBody,#shadyBody) .dshop-stock>.dshop-card:has(>.dshop-off) .dshop-well{margin-top:19px;}
+:is(#market,#shadymarket) :is(#marketBody,#shadyBody) .dshop-stock .btn.dshop-price-discount{
+  flex-direction:column;gap:1px;min-height:43px!important;padding:4px 10px!important;
+}
+:is(#market,#shadymarket) .dshop-price-discount .dshop-cost-line{font-size:13px;gap:2px;}
+:is(#market,#shadymarket) .dshop-price-discount .dshop-cost-line img{width:12px!important;height:12px!important;}
+:is(#market,#shadymarket) .dshop-was{
+  font:600 11px/1.1 var(--ds-serif);color:#dac8a9;text-decoration-thickness:1px;white-space:nowrap;
+}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll{
   justify-content:center;min-height:31px!important;padding:5px 13px!important;background:none!important;isolation:isolate;position:relative;font-family:var(--ds-serif)!important;
 }
@@ -27056,14 +27072,15 @@ function dshopRar(it){ try{ if(it.k==='glyph'||it.k==='fullglyph'){ const q=Stri
 const DSHOP_SOLD_STAMP='<img class="dshop-stamp" src="/assets/img/ui/merchant-main/market-sold-stamp.webp?v=1" alt="" aria-hidden="true" draggable="false">';
 const dshopTip=h=>escAttr(String(h||'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim());
 function dshopCardHTML(name,it,i){ const c=dshopCard(name,it), sold=it.left<=0, afford=dshopBal(name,it.pay)>=it.price, capped=sold?'':dshopCap(it);
-  /* Phil 15 Dec DEALS: a deal slot (it.off 10-60, it.full = its old price) shows the old price struck through (.dshop-was) and a small
-     "-30%" tag (.dshop-off) - ChatGPT styles both; a Patron Shady discount stacks on the deal price (it.base), struck from the full price */
-  const was=Math.max(it.full|0,it.base|0), price=(was>it.price?`<s class="dshop-was" style="opacity:.6">${marketNumber(was)}</s> `:'')+dshopPriceIcon(name,it.pay)+'<span>'+marketNumber(it.price)+'</span>'
-    +(it.off>0?` <span class="dshop-off" title="${escAttr(t('shops.deal_tip',{n:it.off|0}))}">${t('shops.deal_off',{n:it.off|0})}</span>`:'');
+  /* The old price is the full price even when a Patron discount stacks on the deal. */
+  const was=Math.max(it.full|0,it.base|0), discounted=!sold&&was>it.price;
+  const price=sold?t('market.sold'):dshopPriceIcon(name,it.pay)+'<span>'+marketNumber(it.price)+'</span>';
+  const deal=!sold&&it.off>0?`<span class="dshop-off" title="${escAttr(t('shops.deal_tip',{n:it.off|0}))}">${t('shops.deal_off',{n:it.off|0})}</span>`:'';
   const left=((!sold&&it.limit>1)?`<div class="dshop-left">${t('gshop.left_today',{n:marketNumber(it.left)})}</div>`:'')+(capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:'');
   return `<div class="merc-offer dshop-card${sold?' sold':''}${it.fixed?' fixed':''}" data-slot="${it.s}" data-rar="${dshopRar(it)}" data-pay="${escAttr(String(it.pay||''))}"${c.sub?` title="${dshopTip(c.sub)}"`:''}>
-        <div class="merc-info"><div class="dshop-well">${c.ic}${sold?DSHOP_SOLD_STAMP:''}</div><div style="min-width:0"><b>${c.nm}</b>${c.sub?`<div class="dshop-cs" style="font-size:10px;color:#8b98a9">${c.sub}</div>`:''}${left}</div></div>
-        <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}><span class="dshop-cost-line">${sold?t('market.sold'):price}</span></button></div>`; }
+        ${deal}<div class="merc-info"><div class="dshop-well">${c.ic}${sold?DSHOP_SOLD_STAMP:''}</div><div style="min-width:0"><b>${c.nm}</b>${c.sub?`<div class="dshop-cs" style="font-size:10px;color:#8b98a9">${c.sub}</div>`:''}${left}</div></div>
+        <button class="btn sm${discounted?' dshop-price-discount':''}" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}>
+          ${discounted?`<s class="dshop-was">${marketNumber(was)}</s>`:''}<span class="dshop-cost-line">${price}</span></button></div>`; }
 function dshopRerollHTML(name,v){ const left=Math.max(0,(v.rerollMax|0)-(v.rr|0)), cost=v.rerollCost;
   const can=cost!=null&&v.canReroll&&dshopBal(name,v.rerollPay==='gold'?'gold':'coins')>=cost;
     const full=cost!=null?t('shops.reroll',{cost:dshopPriceIcon(name,v.rerollPay==='gold'?'gold':'coins')+' '+marketNumber(cost)}):t('shops.no_rerolls'), lt=t('shops.reroll_left',{n:marketNumber(left),max:marketNumber(v.rerollMax|0)});
