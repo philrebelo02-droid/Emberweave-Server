@@ -75,4 +75,41 @@ function projectile(overrides = {}) {
   C.step(S, {});
   assert.equal(S.hero.hp, hp, "a visible hostile near miss stays a miss");
 }
-console.log("PASS Spire swept shots and post-move contact");
+function heavy(type) {
+  const S = quiet();
+  const target = { ...mob(1, 0.9, 0), type, r: C.MONSTERS[type].r };
+  S.monsters = [target];
+  C.step(S, {});
+  return { S, target, frames: Math.ceil(target.strike.wind / C.TICK) };
+}
+
+{
+  const { S, target, frames } = heavy("brute");
+  const hp = S.hero.hp;
+  assert.equal(target.strike.wind, C.STRIKE.bruteWindup);
+  for (let i = 1; i < frames; i++) C.step(S, {});
+  assert.equal(S.hero.hp, hp, "contact waits for the announced strike");
+  C.step(S, {});
+  assert.ok(S.hero.hp < hp, "a hero in the cone takes damage at impact");
+  assert.equal(target.strike, null);
+  assert.ok(target.strikeRecovery > 0);
+}
+{
+  const { S, target, frames } = heavy("elite");
+  const hp = S.hero.hp;
+  assert.equal(target.strike.wind, C.STRIKE.eliteWindup);
+  S.hero.x = target.x + 0.5;
+  for (let i = 0; i < frames; i++) C.step(S, {});
+  assert.equal(S.hero.hp, hp, "crossing behind the locked strike avoids the hit");
+  assert.ok(target.strikeRecovery > 0, "a miss still commits the attacker to recovery");
+}
+{
+  const { S, target, frames } = heavy("brute");
+  const hp = S.hero.hp;
+  target.stunT = 1;
+  for (let i = 0; i < frames; i++) C.step(S, {});
+  assert.equal(S.hero.hp, hp, "stun stops an already announced strike");
+  assert.equal(target.strike, null);
+}
+
+console.log("PASS Spire swept shots, contact, and heavy strikes");

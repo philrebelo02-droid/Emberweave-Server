@@ -111,6 +111,7 @@
   // CASTERS (Phil 24 Oct: "projectiles you can dodge if they are casters"): a caster holds ~8 m off and, every 3-4.5 s, fires one
   // slow bolt at where the hero IS - keep moving and it misses. The stage boss fires a 5-bolt fan every 4 s.
   var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60, windup: 0.50, bossWindup: 0.83, recovery: 0.27, fanAngle: 0.32 };
+  var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, halfAngle: Math.PI * 55 / 180 };
   /* ROSTERS: which of OUR monsters wear each role on a stage (in-game keys, as in MONSTER_TYPES). Stage 1 = Emberfall Vale, the
    * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters (the Mage-role flyers) = Sootwing Imp /
    * Vexmite / Skarrn, heavies =
@@ -1369,6 +1370,8 @@
       if (m.hp <= 0) { S.monsters.splice(mi, 1); continue; }
       if (m.dotT > 0) { m.dotT -= dt; m.hp -= m.dot * dt; S.dealt += m.dot * dt; if (m.hp <= 0) { kill(S, m); S.monsters.splice(mi, 1); continue; } }
       if (m.vuln > 0) m.vuln -= dt;
+      if (m.strikeRecovery > 0) m.strikeRecovery = Math.max(0, m.strikeRecovery - dt);
+      if (m.strike && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || h.hidden > 0)) m.strike = null;
       if (m.castRecovery > 0) m.castRecovery = Math.max(0, m.castRecovery - dt);
       if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
       if (m.pullT > 0) { m.pullT -= dt; var px0 = h.x - m.x, py0 = h.y - m.y, pd = Math.sqrt(px0 * px0 + py0 * py0) || 1;
@@ -1391,8 +1394,8 @@
       if (m.slowT > 0) m.slowT -= dt;
       // left behind: a wave monster 8 m past the view's edge is recycled (the wave refills near the hero). Bosses and wave elites never are.
       if (!m.ev && !m.wb && m.type !== "boss" && (Math.abs(dx) > VIEW.w / 2 + 8 || Math.abs(dy) > VIEW.h / 2 + 8)) { S.monsters.splice(mi, 1); continue; }
-      var plantedCast = !!m.cast || m.castRecovery > 0;
-      if (plantedCast) { /* hold the telegraphed attack origin */ }
+      var plantedAttack = !!m.cast || m.castRecovery > 0 || !!m.strike || m.strikeRecovery > 0;
+      if (plantedAttack) { /* hold the telegraphed attack origin */ }
       else if (m.vx != null) { m.x += m.vx * (m.slowT > 0 ? 0.5 : 1) * dt; m.y += m.vy * (m.slowT > 0 ? 0.5 : 1) * dt; }   // swarm: straight on
       else if (m.type === "caster") {                      // hold the range: close in, back off, or drift sideways
         var dir = d > CAST.range ? 1 : d < CAST.range - 2.5 ? -0.6 : 0, side = (m.id & 1) ? 0.35 : -0.35;
@@ -1400,7 +1403,7 @@
       }
       else { m.x += dx / d * sp3 * dt; m.y += dy / d * sp3 * dt; }
       enemyCastStep(S, m, h, dt);
-      if (!plantedCast && !m.cast && !m.castRecovery && (mi & 1) === (S.tick & 1)) { // preserve the warned origins while casting
+      if (!plantedAttack && !m.cast && !m.castRecovery && (mi & 1) === (S.tick & 1)) { // preserve the warned origins while casting
         var px = 0, py = 0; near(S, m.x, m.y, m.r * 2, function (o, ex, ey) { if (o === m) return; var dd = ex * ex + ey * ey, rr = m.r + o.r;
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
@@ -1408,7 +1411,27 @@
       // Movement and neighbour separation above can cross either side of
       // the contact radius this tick. Do not reuse the steering distance.
       var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
-      if (chx * chx + chy * chy <= cr * cr && h.iframes <= 0) {
+      var inContact = chx * chx + chy * chy <= cr * cr;
+      if (m.type === "brute" || m.type === "elite") {
+        if (m.strike) {
+          var strike = m.strike;
+          strike.left = Math.max(0, strike.left - dt);
+          if (strike.left > 1e-9) continue;
+          m.strike = null;
+          m.strikeFacing = strike.angle;
+          m.strikeRecovery = STRIKE.recovery;
+          var targetDist = Math.hypot(chx, chy);
+          var forward = chx * Math.cos(strike.angle) + chy * Math.sin(strike.angle);
+          inContact = inContact && forward >= targetDist * Math.cos(STRIKE.halfAngle);
+        } else {
+          if (inContact && !(m.strikeRecovery > 0)) {
+            var warning = m.type === "elite" ? STRIKE.eliteWindup : STRIKE.bruteWindup;
+            m.strike = { angle: Math.atan2(chy, chx), left: warning, wind: warning };
+          }
+          continue;
+        }
+      }
+      if (inContact && h.iframes <= 0) {
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
         else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
@@ -1495,7 +1518,7 @@
   }
 
   global.SurvivorsCore = {
-    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
+    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, STRIKE: STRIKE, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
     PASSIVES: PASSIVES, LADDER: LADDER, MONSTERS: MONSTERS, fxKind: fxKind,
     SKILL_KINDS: Object.keys(SKILL_KINDS), useSkill: useSkill,
     create: create, step: step, choose: choose, offers: offers, applyUps: applyUps, upsNorm: upsNorm, UP_MAX: UP_MAX, UP_PER: UP_PER, replay: replay, digest: digest, stageScale: stageScale, snapshot: snapshot, restore: restore,

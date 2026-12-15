@@ -987,11 +987,15 @@
     'skarrn': { f: 'skarrn_cast_hd', fw: 252, fh: 300, h: 271, foot: 296, cx: 92 },
     'brukk': { f: 'brukkblackkiln_cast_2k', fw: 697, fh: 900, h: 838, foot: 895, cx: 300 }
   };
-  const CAST_SPR = {};
-  function castSprite(key) {
-    const d = CAST_SKIN[key]; if (!d) return null;
-    if (!(key in CAST_SPR)) {
-      CAST_SPR[key] = null;
+  const STRIKE_SKIN = {
+    grushak: { f: 'grushak_attack_hd', fw: 300, fh: 297, h: 282, foot: 291, cx: 165 },
+    cindertusk: { f: 'cindertusk_attack_hd', fw: 300, fh: 250, h: 178, foot: 228, cx: 137 }
+  };
+  const ENEMY_ACTION_SPR = {};
+  function enemyActionSprite(key, sheets) {
+    const d = sheets[key]; if (!d) return null;
+    if (!(d.f in ENEMY_ACTION_SPR)) {
+      ENEMY_ACTION_SPR[d.f] = null;
       const im = new Image(); im.onload = () => {
         const sc = Math.min(innerWidth * devicePixelRatio / C.VIEW.w, innerHeight * devicePixelRatio / C.VIEW.h);
         const size = Math.min(1, Math.max(64, (MAXM[key] || HM.caster) * sc * 1.25) / d.h);
@@ -1002,11 +1006,26 @@
           const x = i % 6, y = Math.floor(i / 6);
           ctx.drawImage(im, x * d.fw, y * d.fh, d.fw, d.fh, x * fw, y * fh, fw, fh);
         }
-        CAST_SPR[key] = { c: canvas, fw, fh, h: d.h * fh / d.fh, foot: d.foot * fh / d.fh, cx: d.cx * fw / d.fw };
+        ENEMY_ACTION_SPR[d.f] = { c: canvas, fw, fh, h: d.h * fh / d.fh, foot: d.foot * fh / d.fh, cx: d.cx * fw / d.fw };
       };
       im.src = '/assets/anim/mon/' + d.f + '.webp?v=1';
     }
-    return CAST_SPR[key];
+    return ENEMY_ACTION_SPR[d.f];
+  }
+  function drawEnemyStrikeTells(ord, X, Y, sc) {
+    for (const m of ord) {
+      if (!m.strike) continue;
+      const { angle, left, wind } = m.strike;
+      const progress = 1 - left / wind, x = X(m.x), y = Y(m.y);
+      const radius = (m.r + 0.45) * sc, halfAngle = C.STRIKE.halfAngle;
+      g.save();
+      g.beginPath(); g.moveTo(x, y);
+      g.arc(x, y, radius, angle - halfAngle, angle + halfAngle); g.closePath();
+      g.globalAlpha = 0.12 + progress * 0.22; g.fillStyle = '#b84d2e'; g.fill();
+      g.globalAlpha = 0.5 + progress * 0.4; g.strokeStyle = '#ffd49c';
+      g.lineWidth = Math.max(1, sc * 0.07); g.stroke();
+      g.restore();
+    }
   }
   function drawEnemyCastTells(ord, X, Y, sc) {
     for (const m of ord) {
@@ -1052,12 +1071,19 @@
     g = G_ART; drawGroundSpells(X, Y, sc, performance.now() / 1000); g = G0;
     const tnow = performance.now() / 1000, ord = S.monsters.slice().sort((a, b) => a.y - b.y);
     drawEnemyCastTells(ord, X, Y, sc);
-    ord.forEach(m => { const walk = SPR[m.skin], cast = (m.cast || m.castRecovery > 0) && castSprite(m.skin), sp = cast || walk;
+    drawEnemyStrikeTells(ord, X, Y, sc);
+    ord.forEach(m => {
+      const windup = m.cast || m.strike;
+      const recovery = m.castRecovery || m.strikeRecovery || 0;
+      const casting = m.cast || m.castRecovery > 0;
+      const action = (windup || recovery > 0) && enemyActionSprite(m.skin, casting ? CAST_SKIN : STRIKE_SKIN);
+      const sp = action || SPR[m.skin];
       if (!sp) { g.fillStyle = COL[m.type] || '#888'; g.beginPath(); g.arc(X(m.x), Y(m.y), m.r * sc, 0, 7); g.fill(); return; }
-      const q = m.cast ? 1 - m.cast.left / m.cast.wind : 1 - (m.castRecovery || 0) / C.CAST.recovery;
-      const fr = cast ? (m.cast ? Math.min(5, Math.floor(q * 6)) : 6 + Math.min(5, Math.floor(q * 6))) : Math.floor(tnow * 10 + m.id * 0.37) % 12;
+      const q = windup ? 1 - windup.left / windup.wind : 1 - recovery / (casting ? C.CAST.recovery : C.STRIKE.recovery);
+      const fr = action ? (windup ? Math.min(5, Math.floor(q * 6)) : 6 + Math.min(5, Math.floor(q * 6))) : windup || recovery > 0 ? 0 : Math.floor(tnow * 10 + m.id * 0.37) % 12;
       const hpx = HM[m.type] * sc * (m.r / C.MONSTERS[m.type].r), scale = hpx / (sp.h || sp.fh);
-      const left = m.cast ? Math.cos(m.cast.angle) < 0 : m.castRecovery > 0 ? Math.cos(m.facingCast) < 0 : m.vx != null ? m.vx < 0 : h.x < m.x;
+      const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing) : null;
+      const left = angle != null ? Math.cos(angle) < 0 : m.vx != null ? m.vx < 0 : h.x < m.x;
       const x = X(m.x), y = Y(m.y) + m.r * sc * 0.6;
       g.save(); g.translate(x, y); if (left) g.scale(-1, 1);
       if (m.stunT > 0 || m.vuln > 0) g.filter = 'brightness(1.6)';
