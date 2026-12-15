@@ -33,12 +33,15 @@ ok(!/"hero"\s*:/.test(JSON.stringify(P)) && !SHOP4.concat(MYTH).some(k => JSON.s
 const gsa = L => { const b = P.brackets.find(x => x.from <= L && x.to >= L); return b.example.L === L ? b.example.goldBuy : 1000 * L; };
 for (const b of P.brackets) {
   const lv = [b.from, b.to], allowed = q => ML[q] <= b.to && q >= top(b.from), cx = L => ({ L, gsa: gsa(L), res: b.example.resBuy, stamMax: 59 + L, minLevels: ML });
+  /* the strict Diamond Pool count, lowered where a later bracket sells that tier for less (coordinator 15 Dec: no step-down at a bracket edge) */
+  const noStepQty = (q, i) => { let v = GEN.strictFragQty(q, P.brackets[i], P.brackets[i].market.g1.price);
+    for (let j = i + 1; j < P.brackets.length; j++) if (P.brackets[j].market.g1.tiers.includes(q)) { v = Math.min(v, noStepQty(q, j)); break; } return v; };
   const m = b.market; ok(Object.keys(m).join() === 'g1,g2,fg,fn,h1,h3', b.from + '-' + b.to + ': the Market = the 6 v3 slots');
   ok(['g1', 'g2', 'fg', 'fn'].every(s => m[s].tiers.length && m[s].tiers.every(allowed)) && m.g1.tiers.includes(top(b.from)) && m.g1.tiers.includes(top(b.to)),
     b.from + '-' + b.to + ': glyph tiers ' + m.g1.tiers.map(q => P.glyphTiers[q]).join(' / ') + ' - all allowed at this bracket');
   ok(m.fg.price === 500 && m.fn.price === 900 && m.fg.pay === 'gems' && JSON.stringify(m.h3.byStars) === '{"3":50}' && m.h3.pay === 'gems' && Object.keys(m.h3.stars).join() === '3' && (b.from < 80 ? m.g1.price.gsa === 0.5 : JSON.stringify(m.g1.price.lin) === '[80,12600,100,16000]') && m.h1.pay === 'gems' && JSON.stringify(m.h1.byStars) === '{"1":20,"2":30}' && m.h1.price === undefined && m.h1.each && m.h3.each,
     b.from + '-' + b.to + ': Market prices = v3 + Phil 14 Dec (half a gold buy glyph fragments - a line to 16,000 at L100 from 80 -, 500 / 900 diamonds glyphs, hero fragments 20 / 30 / 50 diamonds each by stars)');
-  ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qtyByTier).every(q => m.g1.qtyByTier[q] === GEN.strictFragQty(+q, b, m.g1.price) && m.g1.qtyByTier[q] >= 1 && m.g1.qtyByTier[q] <= 30),
+  ok(Object.keys(m.h1.stars).every(s => s === '1' || s === '2') && Object.keys(m.h1.qty).join() === '1,2,3' && Object.keys(m.h3.qty).join() === '1,2' && Object.keys(m.g1.qtyByTier).every(q => m.g1.qtyByTier[q] === noStepQty(+q, P.brackets.indexOf(b)) && m.g2.qtyByTier[q] === m.g1.qtyByTier[q] && m.g1.qtyByTier[q] >= 1 && m.g1.qtyByTier[q] <= 30),
     b.from + '-' + b.to + ': slot 5 = 1-3 fragments of a 1-2 star hero ' + JSON.stringify(m.h1.stars) + ', slot 6 = 1-2 of a 3-star ' + JSON.stringify(m.h3.qty) + ', glyph fragments (1/8 of the tier bill, cut to 3x the Diamond Pool from L20) ' + JSON.stringify(m.g1.qtyByTier));
   for (const shop of ['arena', 'spire', 'shady']) {
     const list = b[shop];

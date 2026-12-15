@@ -123,6 +123,12 @@ function build() {
       market: market(b, i) };
     for (const s of ['arena', 'spire', 'shady']) { const r = rotating(s, b, i); if (r) e[s] = r; }
     out.brackets.push(e); });
+  /* no step-downs (coordinator 15 Dec, option 1 - the strict Diamond Pool limit stays): a Market glyph tier never sells MORE in a bracket than in
+     the next bracket that sells it, so levelling into a new bracket never lowers the amount. A backward pass lowers the earlier bracket (Blue at
+     L10-19 2 -> 1, Gold+2 at L70-79 5 -> 4); it never raises anything, so every price / pool check still holds */
+  const nextQty = {};
+  for (let i = out.brackets.length - 1; i >= 0; i--) { const m = out.brackets[i].market;
+    for (const q of m.g1.tiers) { const v = Math.min(m.g1.qtyByTier[q], nextQty[q] != null ? nextQty[q] : Infinity); m.g1.qtyByTier[q] = v; m.g2.qtyByTier[q] = v; nextQty[q] = v; } }
   return out; }
 
 function text() { return JSON.stringify(build(), null, 1) + '\n'; }

@@ -1038,6 +1038,8 @@ note "test_spire_upgrades_1533.js (v1533 v4 Phil 14 Dec: Spire Run Upgrades - th
 node tests/test_spire_upgrades_1533.js || FAILED=1
 note "test_shop_deals_1215.js (Phil 15 Dec: Market + Shady deals - 10% of rolled items, d6 = 10-60% off, never Arena/Spire, deal price charged, re-roll re-rolls the deal, Patron once; Teleport Scrolls 300 each)"
 node tests/test_shop_deals_1215.js || FAILED=1
+note "test_shop_stepdown_1215.js (coordinator 15 Dec: no shop amount ever steps down at a level edge - Market glyph + hero slots, every Arena / Spire / Shady item; Diamond Pool limit kept)"
+node tests/test_shop_stepdown_1215.js || FAILED=1
 note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs playwright: Market, Shady, Arena, Spire Items + Run Upgrades, Diamond shop at L5/35/75 (+ L75 German) x phone portrait / phone landscape / tablet / desktop - text inside cards, no cut text, no overlapping or covered tap targets, icons, prices, SOLD after a real buy, restock timer, re-roll, MAX; screenshots + a contact sheet per shop)"
 node tests/test_shop_screens_1533.js || FAILED=1
 note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exactly what the server credits - client GEM_OFFERS run against server SHOP_OFFERS)"
