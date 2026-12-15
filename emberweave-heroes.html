@@ -3865,6 +3865,99 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#arenaShop,#spireShop) .dshop-bal b{font-size:26px!important;line-height:1.1;}
 :is(#arenaShop,#spireShop) .dshop-bal .dshop-coin{width:46px!important;height:46px!important;}
 #arenaShopBtn{position:relative;} .dshop-newdot{position:absolute;right:-5px;top:-5px;width:13px;height:13px;pointer-events:none;filter:drop-shadow(0 1px 2px #000a);z-index:2;}   /* v1533 new-stock dot: upper right of the entry, 10-14 px (notes) */
+/* v1533 NO SCROLL - the COMPACT layout (.dshop-short, set by dshopFit on phones / the small pop-out / a big view the full layout overflows).
+   Phil 15 Dec ("I dont want to scroll"): the whole shop at once. A slim title strip; the currency line (as big as before), the restock time and
+   the re-roll on ONE row; every card with its art on the left and its name, line and buy button beside it. Same frames, art and gold buttons. */
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-sec .dshop-restock{white-space:normal!important;font-size:12px!important;line-height:1.2;max-width:15em;margin:0!important;flex:0 1 auto!important;order:0!important;flex-basis:auto!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-rr{gap:6px!important;flex-wrap:nowrap!important;margin-left:auto!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-rrleft{font-size:11px!important;line-height:1.15;max-width:7.5em;white-space:normal;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-reroll{min-height:32px!important;padding:4px 14px!important;white-space:nowrap!important;font-size:13px!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-sec{flex-wrap:nowrap!important;gap:10px!important;margin:0!important;min-width:0;}
+/* the compact card: [art | name, line] over [art | buy button] */
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer{display:grid!important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr auto;column-gap:9px;row-gap:5px;align-items:center;min-height:0!important;padding:10px 14px 10px!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer>.merc-info{display:contents!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .dshop-well{grid-column:1;grid-row:1 / 3;width:58px!important;height:58px!important;padding:6px!important;align-self:center;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .merc-info>div:not(.dshop-well){grid-column:2;grid-row:1;text-align:left!important;align-self:end;min-width:0;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer>button{grid-column:2;grid-row:2;width:100%!important;max-width:none!important;min-height:32px!important;margin:0!important;padding:5px 12px!important;font-size:14px!important;align-self:start;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .merc-info b{font-size:13px!important;line-height:1.2!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .merc-info b+div,:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .dshop-left{font-size:11px!important;line-height:1.25!important;margin-top:2px!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-well .dshop-ic>:is(img,.stIc,.ascw,span),:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-well .dshop-ic img{max-width:100%!important;max-height:100%!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-well .dshop-ic>img,:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-well .dshop-ic>img.stIc{width:100%!important;height:100%!important;object-fit:contain;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-lvplate{right:-10px;top:-8px;min-width:46px;height:20px;font-size:10px;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .merc-offer.dshop-wide .dshop-well{width:58px!important;height:58px!important;}
+/* Market + Shady: the title strip (the painted word ~40 px, the tag line off), the holder right under it */
+:is(#market,#shadymarket).dshop-big.dshop-short .backbtn{top:6px!important;left:8px!important;width:96px!important;height:34px!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short .titlebar{top:3px!important;left:50%!important;width:min(34%,300px)!important;transform:translateX(-50%)!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short h1.merc-title-art{height:42px!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.sub{display:none!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel{padding:0 16px 18px!important;gap:8px!important;grid-template-columns:auto minmax(0,1fr)!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel::before{border-image-width:26px!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel>*{grid-column:1 / -1;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel>.merc-wallet{grid-column:1!important;grid-row:1;margin:0 0 0 -16px!important;padding:6px 14px 6px 26px!important;flex-wrap:nowrap!important;white-space:nowrap;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel>.merc-wallet+.dshop-sec{grid-column:2!important;grid-row:1;margin:0 -16px 0 0!important;padding:6px 22px 6px 6px;min-height:42px;box-shadow:inset 0 -1px #ae844c66;justify-content:flex-end;}
+:is(#market,#shadymarket).dshop-big.dshop-short .merc-wallet+.dshop-sec>span:first-child:not(.dshop-restock):not(.dshop-rr){display:none!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short .merc-wallet+.dshop-sec .dshop-restock{margin-right:auto!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short .dshop-grid{gap:8px!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short .dshop-g3{grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short .dshop-g3:has(>:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short .dshop-soldout{flex-direction:row;justify-content:center;gap:18px;padding:4px 0;}
+:is(#market,#shadymarket).dshop-big.dshop-short .dshop-soldart{width:auto;height:min(200px,40vh);}
+/* Shady: the War Chest beside its line, the rotating three under it; the section heads and the rule off (the frames say which is which) */
+#shadymarket.dshop-big.dshop-short .dshop-rule,#shadymarket.dshop-big.dshop-short .dshop-rule+.dshop-sec{display:none!important;}
+#shadymarket.dshop-big.dshop-short .merc-offer.dshop-wide{padding:10px 18px!important;gap:14px!important;}
+#shadymarket.dshop-big.dshop-short .dshop-fixed>.merc-offer.dshop-wide>button{min-height:36px!important;width:auto!important;min-width:180px!important;max-width:260px!important;justify-self:start;}
+/* Arena + Spire: the header plate becomes the title strip (title, [the Spire's line], the coin balance as big as before), right of the back button */
+:is(#arenaShop,#spireShop).dshop-big.dshop-short{padding-top:6px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short>.hdrbox{display:none!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .backbtn{top:6px!important;left:8px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short :is(#arenaShopBody,#spireShopBody)>.panel.panel.dshop-head{display:flex!important;align-items:center;gap:14px;border-image:none!important;background:none!important;box-shadow:none!important;padding:0 0 0 var(--dshop-back,150px)!important;margin:0 0 6px!important;min-height:44px;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head>.dshop-plate{display:contents!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head .dshop-ttl{flex:0 0 auto;}
+#arenaShop.dshop-big.dshop-short .dshop-head .dshop-ttl{width:190px;height:46px;margin:0 auto;background:var(--as-title) center/contain no-repeat;}
+#spireShop.dshop-big.dshop-short .dshop-head .dshop-name{font-size:22px!important;}
+#spireShop.dshop-big.dshop-short .dshop-head .dshop-eyebrow{font-size:10px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head>.dshop-sub{flex:1 1 0;min-width:0;margin:0!important;font-size:11px!important;line-height:1.3;text-align:left;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head .dshop-bal{flex:0 0 auto;margin-left:auto;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-head .dshop-bal .dshop-coin{width:38px!important;height:38px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short :is(#arenaShopBody,#spireShopBody)>.panel.dshop-panel{padding:16px 20px 16px!important;border-image-width:26px!important;}
+/* the panel: [fixed heroes | rotating 2 x 2], each with its own head row (Spire: the Items / Run Upgrades tabs over the fixed heroes) */
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel{display:grid!important;grid-template-columns:minmax(0,37fr) minmax(0,63fr);column-gap:14px;row-gap:6px;align-items:start;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>*{grid-column:1 / -1;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-tabs{grid-column:1;grid-row:1;margin:0!important;padding:0!important;border:0!important;gap:6px!important;flex-wrap:nowrap!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-tab{min-height:32px!important;padding:4px 8px!important;font-size:13px!important;line-height:1.1;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-sec:has(+.dshop-fixed){grid-column:1;grid-row:1;min-height:32px;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-tabs~.dshop-sec:has(+.dshop-fixed){display:none!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-sec:has(+.dshop-fixed) .dshop-hint{display:none;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-fixed{grid-column:1;grid-row:2;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-rule{display:none!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-rule+.dshop-sec{grid-column:2;grid-row:1;min-height:32px;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-rule+.dshop-sec>.dshop-h{display:none;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-grid{grid-column:2;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-grid:has(>:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))!important;}
+/* the fixed hero card: portrait left, name + stars on one line, its two lines, the buy button */
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fx{padding:10px 14px!important;gap:10px!important;align-items:center;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxart{width:66px!important;height:78px!important;padding:4px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxinfo{gap:2px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxinfo b{font-size:16px!important;line-height:1.15;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-stars img{width:12px!important;height:12px!important;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxline{font-size:11px!important;line-height:1.25;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxinfo .btn{min-height:32px!important;margin-top:4px!important;padding:5px 16px!important;font-size:14px!important;max-width:100%!important;margin-left:0!important;margin-right:0!important;align-self:flex-start!important;}
+/* Spire Run Upgrades: the tabs beside the section line, 4 x 2 compact cards ([icon | name, effect, rank] over the full-width button) */
+#spireShop.dshop-big.dshop-short .dshop-panel:has(>.dshop-ups)>.dshop-tabs{grid-column:1;grid-row:1;}
+#spireShop.dshop-big.dshop-short .dshop-panel:has(>.dshop-ups)>.dshop-sec{grid-column:2;grid-row:1;min-height:32px;}
+#spireShop.dshop-big.dshop-short .dshop-panel>.dshop-ups{grid-column:1 / -1;grid-row:2;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;}
+#spireShop.dshop-big.dshop-short .dshop-up{display:grid!important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto auto;column-gap:8px;row-gap:2px;align-items:center;text-align:left!important;padding:10px 12px!important;}
+#spireShop.dshop-big.dshop-short .dshop-up>.dshop-upic{grid-column:1;grid-row:1 / 4;}
+#spireShop.dshop-big.dshop-short .dshop-upic img{width:46px!important;height:46px!important;}
+#spireShop.dshop-big.dshop-short .dshop-up>.dshop-nm{grid-column:2;grid-row:1;font-size:16px!important;line-height:1.1;}
+#spireShop.dshop-big.dshop-short .dshop-up>.dshop-sub{grid-column:2;grid-row:2;min-height:0!important;font-size:11px!important;line-height:1.2;text-align:left;margin:0!important;}
+#spireShop.dshop-big.dshop-short .dshop-up>.dshop-rankrow{grid-column:2;grid-row:3;justify-content:flex-start!important;min-height:0!important;gap:3px 6px!important;}
+#spireShop.dshop-big.dshop-short .dshop-up .dshop-pip{width:12px!important;height:12px!important;}
+#spireShop.dshop-big.dshop-short .dshop-up .dshop-maxrib{zoom:.62;}
+#spireShop.dshop-big.dshop-short .dshop-up>.dshop-upbtn{grid-column:1 / -1;grid-row:4;width:100%!important;max-width:none!important;margin:4px 0 0!important;min-height:30px!important;font-size:13px!important;padding:4px 10px!important;}
+/* Diamond shop: every offer in the frame at once (the cards shrink to fit side by side - no sideways scroll) */
+.st2-body{--st2-n:4;}
+.st2-body>.st2-card{height:min(100%,calc((87.6cqw - (var(--st2-n) - 1) * 1.24cqw) / var(--st2-n) * 1484 / 1060));align-self:center;}
 #guild{--gh-frame:url('/assets/img/ui/guild-main/guild-ornate-panel.webp?v=1');}
 #guild #guildBody :is(.gHead,.gTabStrip,.gTab,.gcol)::before{border-image-source:var(--gh-frame);border-image-slice:25% fill;}
 #guild #guildBody .gHead{--gh-y:24px;--gh-x:24px;padding-left:32px;padding-right:32px;}
@@ -26763,22 +26856,42 @@ function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(n
    shop's panel takes 84% of the width under its title and is drawn larger to fill the height left, the way the Temple of Ash stage scales
    with the view (a scale, so every card keeps its phone-tested proportions). Phone views keep their layout. Market + Shady: the title
    moves above the panel (the painted hall stays the backdrop). */
+/* v1533 NO SCROLL (Phil 15 Dec, the Market on his phone: "I dont want to scroll"): the whole shop - title, currency line, restock / re-roll,
+   every card with its button - fits the view at every size. Phones and the small pop-out (and any big view the full layout overflows) take
+   the COMPACT layout (.dshop-short: a slim title strip, the currency + restock + re-roll on one row, cards with the art on the left and the
+   name / line / buy button beside it); the panel is then drawn to fill the room left (scale 0.85 - 1.9), so nothing is cut and no box scrolls. */
 function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), el=document.getElementById(DSHOP_BODY[name]); if(!scr||!el) return;
   if(el.dataset.w0==null) el.dataset.w0=el.style.width||'';   // the body's own inline width (Arena / Spire: 100%)
-  const clear=()=>{ el.style.width=el.dataset.w0; el.style.transform=''; el.style.transformOrigin=''; el.style.marginTop=''; el.style.removeProperty('--dshop-z'); delete el.dataset.z; };
+  const clear=()=>{ el.style.width=el.dataset.w0; el.style.transform=''; el.style.transformOrigin=''; el.style.marginTop=''; ['margin-bottom','margin-left','margin-right'].forEach(k=>el.style.removeProperty(k)); el.style.removeProperty('--dshop-z'); delete el.dataset.z; };
   if(!scr.classList.contains('active')){ return; }
   /* Phil 14 Dec ("they should all nearly consume the screen"): every size takes this layout now - the title above, the panel 96% wide
      (84% on big screens, where it is also drawn larger to fill the height) */
   const v=ewGameView(), wide=v.width>=1000&&v.height>=600; scr.classList.add('dshop-big'); scr.classList.toggle('dshop-wide',wide);
   const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect(), merc=name==='market'||name==='shady';
-  clear(); const sr=GR(scr); let top;
-  if(merc){ const sub=scr.querySelector(':scope>.sub'), tb=scr.querySelector(':scope>.titlebar'); top=Math.round(Math.max(sub?GR(sub).bottom:0,tb?GR(tb).bottom:0)-sr.top+12); el.style.marginTop=top+'px'; }
-  else top=Math.round(GR(el).top-sr.top);
-  const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
-  const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), H=Math.max(200,v.height-top-18); let z=1;
-  if(wide) for(let i=0;i<6;i++){ el.style.width=(W/z)+'px'; const h=el.offsetHeight||1, nz=Math.max(1,Math.min(1.9,H/h)); if(Math.abs(nz-z)<0.01){ z=nz; break; } z=nz; }
-  el.style.width=(W/z)+'px'; if(wide){ const h=el.offsetHeight||1; if(h*z>H+1) z=Math.max(1,H/h); el.style.width=(W/z)+'px'; }
-  el.style.transformOrigin='top center'; el.style.transform=z>1.001?'scale('+z.toFixed(3)+')':''; el.dataset.z=z.toFixed(3); el.style.setProperty('--dshop-z',z>1.001?z.toFixed(3):'1'); }   // frames divide by --dshop-z: the scale never thickens them
+  const fit=short=>{ scr.classList.toggle('dshop-short',short); clear(); scr.scrollTop=0; const sr=GR(scr); let top;
+    if(merc){ const sub=scr.querySelector(':scope>.sub'), tb=scr.querySelector(':scope>.titlebar'), vis=e=>e&&getComputedStyle(e).display!=='none';
+      top=Math.round(Math.max(vis(sub)?GR(sub).bottom:0,tb?GR(tb).bottom:0)-sr.top+(short?6:12)); el.style.marginTop=top+'px'; }
+    else top=Math.round(GR(el).top-sr.top);
+    const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
+    const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), foot=short?8:18, H=Math.max(160,v.height-top-foot);
+    const lo=short?0.85:1, hi=(wide||short)?1.9:1; let z=1;
+    if(lo<1||hi>1) for(let i=0;i<8;i++){ el.style.width=(W/z)+'px'; const h=el.offsetHeight||1, nz=Math.max(lo,Math.min(hi,H/h)); if(Math.abs(nz-z)<0.005){ z=nz; break; } z=nz; }
+    el.style.width=(W/z)+'px'; { const h=el.offsetHeight||1; if(h*z>H+1&&z>lo){ z=Math.max(lo,H/h); el.style.width=(W/z)+'px'; } }
+    if(z<1){ z=Math.max(lo,Math.min(z,H/(el.offsetHeight||1))); el.style.width=(W/z)+'px'; }
+    return {z,h:el.offsetHeight||1,H,W,top,foot}; };
+  /* Arena / Spire compact: the title strip starts right of the back button (its width is the language's) */
+  const back=(short,f)=>{ if(merc||!short) return false; const bb=scr.querySelector(':scope>.backbtn'); if(!bb) return false; const er=GR(el), left=er.left+er.width/2-f.W/2;   // (the panel as drawn: centred, W wide)
+    const want=Math.max(0,Math.round((GR(bb).right+10-left)/f.z)), now=parseFloat(el.style.getPropertyValue('--dshop-back'))||0; if(Math.abs(want-now)<2) return false; el.style.setProperty('--dshop-back',want+'px'); return true; };
+  let f=fit(!wide);
+  if(wide&&f.h*f.z>f.H+1) f=fit(true);   // a big view the full layout overflows (1280 x 720): the compact layout, drawn larger
+  const short=scr.classList.contains('dshop-short');
+  if(back(short,f)) f=fit(short);
+  const z=f.z;
+  el.style.transformOrigin='top center'; el.style.transform=Math.abs(z-1)>0.001?'scale('+z.toFixed(3)+')':''; el.dataset.z=z.toFixed(3); el.style.setProperty('--dshop-z',Math.abs(z-1)>0.001?z.toFixed(3):'1');   // frames divide by --dshop-z: the scale never thickens them
+  /* drawn smaller than laid out: the layout box keeps its full size - pull the margins in by the difference so it takes no room past the view */
+  const M=(k,px)=>el.style.setProperty(k,px.toFixed(1)+'px','important');   // (the Market / Shady holder's margins are !important in the sheet)
+  if(z<0.999){ const w=f.W/z; M('margin-left',-(w-f.W)/2); M('margin-right',-(w-f.W)/2); M('margin-bottom',f.foot-f.h*(1-z)); }
+  else if(f.foot!==18) M('margin-bottom',f.foot); }
 window.addEventListener('resize',()=>{ try{ Object.keys(DSHOP_SCREEN).forEach(n=>{ if(dshopActive(n)) dshopFit(n); }); }catch(e){} });
 function dshopRender(name,fetch){ const b=document.getElementById(DSHOP_BODY[name]); if(!b) return; requestAnimationFrame(()=>dshopFit(name)); setTimeout(()=>dshopFit(name),300);
   if(name==='market'||name==='shady'){ const h=document.querySelector('#'+DSHOP_SCREEN[name]+' h1'); if(h) h.classList.add('merc-title-art'); }
@@ -42619,7 +42732,7 @@ function renderGemShop(){ document.getElementById('hudShopTitle').innerHTML='';
       <div class="st2-back"></div><img class="st2-frame" src="${STORE2_WIN}" alt="" draggable="false">
       ${ST2_TABS.map(([id,lab,l,w])=>`<button class="st2-tab${id===st2Tab?' on':''}" data-tab="${id}" style="left:${l}%;width:${w}%" aria-pressed="${id===st2Tab}">${({diamonds:t('shop.tab_diamonds'),packs:t('shop.tab_packs'),limited:t('shop.tab_limited'),patron:t('patron.title')})[id]||lab}</button>`).join('')}
       <button class="st2-close" id="sfClose" aria-label="${t('common.close')}">${uiIcon('close')}</button>
-      <div class="st2-body">${list.length?list.map(card).join(''):`<div class="st2-soon">${t('shop.coming_soon')}<small>${st2Tab==='patron'?t('shop.patron_later'):t('shop.limited_later')}</small></div>`}</div>
+      <div class="st2-body" style="--st2-n:${Math.max(1,list.length)}">${list.length?list.map(card).join(''):`<div class="st2-soon">${t('shop.coming_soon')}<small>${st2Tab==='patron'?t('shop.patron_later'):t('shop.limited_later')}</small></div>`}</div>
     </div>`;
   body.querySelectorAll('.st2-card').forEach(el=>{ el.addEventListener('click',()=>buyGemOffer(+el.dataset.i));
     el.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); buyGemOffer(+el.dataset.i); } }); });
