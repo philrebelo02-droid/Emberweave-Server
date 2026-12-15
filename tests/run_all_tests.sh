@@ -722,6 +722,10 @@ note "test_well_carry_bounds_22oct.js (v1214: Starless Well carried HP is a fini
 node tests/test_well_carry_bounds_22oct.js || FAILED=1
 note "test_survivors_core.js (v1221 Swarm Spire core: determinism, replay, the 60 auras at L1/L10, 30-min Story run, skill buttons)"
 node tests/test_survivors_core.js || FAILED=1
+note "test_spire_contact_1214.js (Spire swept hits and committed heavy strikes)"
+node tests/test_spire_contact_1214.js || FAILED=1
+note "test_spire_cast_tells_1214.js (Spire cast warning, aim locking and interruptions)"
+node tests/test_spire_cast_tells_1214.js || FAILED=1
 note "test_survivors_kinds_26oct.js (Spire spells work mechanically: own effect per hit, chain jumps, summons rise/chase/strike/expire; control nova)"
 node tests/test_survivors_kinds_26oct.js || FAILED=1
 note "test_survivors_melee_26oct.js (Phil 26 Oct: melee heroes swing in a front arc at 0.45 s - no shots; ranged still shoot; level-up passives are the hero class)"
@@ -1011,6 +1015,8 @@ note "test_damage_done_1388.js (v1388 Damage Done, needs playwright: the panel a
 node tests/test_damage_done_1388.js || FAILED=1
 note "test_spire_floating_stick_1498.cjs (v1498 Swarm Spire phone controls, needs playwright: the stick appears where the left-half finger lands and follows it, a second finger fires a skill / the ULT while the hero keeps moving, no stick on the right half / Pause / HUD / a skill; desktop WASD + mouse unchanged)"
 node tests/test_spire_floating_stick_1498.cjs || FAILED=1
+note "screen_spire_tells_1214.cjs (Spire before and after combat capture, approved cluster only)"
+node tests/screen_spire_tells_1214.cjs || FAILED=1
 note "test_server_table_1527.js (v1527 Servers table: Low/Medium/High/Full at 999/1000/1499/1500/1999/2000, the server-chars lookup (headers, cache, unknown), real Server 1 + 2: character names on both, a new character appears, guests and other accounts see only their own, the LAN route refuses no secret / wrong secret / Cloudflare)"
 node tests/test_server_table_1527.js || FAILED=1
 note "screen_server_table_1527.js (v1527 Servers table, needs playwright: 4 titles in Phil's order over their columns, 5 rows, colours, names, who can be tapped, phone/desktop/full screen + German/Russian; LIVE with the popup open: a server goes Offline and back, counts cross the lines, the open server moves; SHOTPNG shots)"

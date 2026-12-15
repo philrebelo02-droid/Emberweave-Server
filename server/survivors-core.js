@@ -110,7 +110,8 @@
   };
   // CASTERS (Phil 24 Oct: "projectiles you can dodge if they are casters"): a caster holds ~8 m off and, every 3-4.5 s, fires one
   // slow bolt at where the hero IS - keep moving and it misses. The stage boss fires a 5-bolt fan every 4 s.
-  var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60 };
+  var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60, windup: 0.50, bossWindup: 0.83, recovery: 0.27, fanAngle: 0.32 };
+  var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, halfAngle: Math.PI * 55 / 180 };
   /* ROSTERS: which of OUR monsters wear each role on a stage (in-game keys, as in MONSTER_TYPES). Stage 1 = Emberfall Vale, the
    * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters (the Mage-role flyers) = Sootwing Imp /
    * Vexmite / Skarrn, heavies =
@@ -262,9 +263,74 @@
   }
   function nearest(S, x, y, rad) { var best = null, bd = 1e18; near(S, x, y, rad, function (m, dx, dy) { var d = dx * dx + dy * dy; if (d < bd) { bd = d; best = m; } }); return best; }
 
+  // First touch of a swept disc and a stationary disc, as a fraction of the
+  // tick. Returning -1 distinguishes a miss from overlap at the start.
+  function sweepTouch(x, y, vx, vy, cx, cy, radius) {
+    var dx = x - cx, dy = y - cy, c = dx * dx + dy * dy - radius * radius;
+    if (c <= 0) return 0;
+    var a = vx * vx + vy * vy, b = dx * vx + dy * vy;
+    if (a <= 1e-12 || b >= 0) return -1;
+    var hb = b * b - a * c;
+    if (hb < 0) return -1;
+    var t = (-b - Math.sqrt(hb)) / a;
+    return t >= 0 && t <= 1 ? t : -1;
+  }
+
+  // Earlier auras can move enemies across grid cells. Bucket their current
+  // positions once before the shot phase. Include the largest target radius
+  // in the broadphase, then order exact first touches along the segment.
+  function shotStep(S, dt) {
+    if (!S.shots.length) return;
+    buildGrid(S);
+    var largest = 0;
+    for (var i = 0; i < S.monsters.length; i++) if (S.monsters[i].hp > 0) largest = Math.max(largest, S.monsters[i].r);
+    for (var s = S.shots.length - 1; s >= 0; s--) {
+      var sh = S.shots[s], x0 = sh.x, y0 = sh.y, span = Math.min(dt, sh.life);
+      if (span <= 0) { S.shots.splice(s, 1); continue; }
+      var vx = sh.vx * span, vy = sh.vy * span, touches = [];
+      var range = Math.hypot(vx, vy) * 0.5 + sh.r + largest;
+      near(S, x0 + vx * 0.5, y0 + vy * 0.5, range, function (m) {
+        if (sh.hit[m.id]) return;
+        var t = sweepTouch(x0, y0, vx, vy, m.x, m.y, sh.r + m.r);
+        if (t >= 0) touches.push({ m: m, t: t });
+      });
+      touches.sort(function (a, b) { return a.t - b.t || a.m.id - b.m.id; });
+      sh.x = x0 + vx; sh.y = y0 + vy; sh.life -= dt;
+      var spent = false;
+      for (var j = 0; j < touches.length; j++) {
+        var h = touches[j], m = h.m;
+        // An earlier shot effect can have moved a target. Recheck the
+        // overlap before using the contact fraction captured for ordering.
+        var t = sweepTouch(x0, y0, vx, vy, m.x, m.y, sh.r + m.r);
+        if (t < 0 || m.hp <= 0 || sh.hit[m.id]) continue;
+        sh.hit[m.id] = 1;
+        var contactKey = S._onSkillContact && S.hero.kit.some(function (skill) { return skill.key === sh.key; }) ? sh.key : null;
+        hit(S, m, sh.dmg, sh.fk, sh.fp || 1, contactKey, x0 + vx * t, y0 + vy * t);
+        if (sh.bounce > 0) {
+          var nb = null, bd = 1e9;
+          near(S, m.x, m.y, 5 + largest, function (o, dx, dy) {
+            if (sh.hit[o.id]) return;
+            var dd = dx * dx + dy * dy, lim = 5 + o.r;
+            if (dd <= lim * lim && (dd < bd || (dd === bd && nb && o.id < nb.id))) { bd = dd; nb = o; }
+          });
+          if (nb) {
+            // Bounce from the impact, not from the overshot endpoint.
+            sh.x = x0 + vx * t; sh.y = y0 + vy * t;
+            var bx = nb.x - sh.x, by = nb.y - sh.y, bl = Math.hypot(bx, by) || 1, sp = Math.hypot(sh.vx, sh.vy);
+            sh.vx = bx / bl * sp; sh.vy = by / bl * sp; sh.bounce--;
+            break;
+          }
+        }
+        if (sh.pierce-- <= 0) { spent = true; break; }
+      }
+      if (spent || sh.life <= 0) S.shots.splice(s, 1);
+    }
+  }
+
   /* ---- damage and effects ---------------------------------------------------------------------------------------------------- */
-  function hit(S, m, amount, kind, power) {
+  function hit(S, m, amount, kind, power, contactKey, contactX, contactY) {
     if (!m || m.hp <= 0) return;
+    var beforeX = m.x, beforeY = m.y;
     if (m.vuln > 0) amount *= 1.25;
     if (m.frozenT > 0 && amount > 0) { amount *= 2; m.frozenT = 0; m.shatter = 0.3; }        // Frost Nova: a frozen monster shatters
     if (m.marked) amount *= 2;                                                                 // Death Mark: double damage
@@ -280,6 +346,10 @@
       m.x += dx / d * s; m.y += dy / d * s;
     } else if (kind === "vuln") m.vuln = Math.max(m.vuln || 0, 2.0 * power);
     if (m.marked && m.hp > 0 && m.type !== "boss" && m.hp < m.maxHp * (m.exec || 0.2)) { m.hp = 0; m.executed = 1; }   // ...and executed under the line
+    if (contactKey && S._onSkillContact) {
+      S._onSkillContact(contactKey, contactX == null ? beforeX : contactX, contactY == null ? beforeY : contactY,
+        m.r, amount, m.id, m.x - beforeX, m.y - beforeY);
+    }
     if (m.hp <= 0) kill(S, m);
   }
   function kill(S, m) {
@@ -1024,7 +1094,9 @@
     h.ult = 0;
     if (h.ultSummon) { SKILL_KINDS.summon(S, h.ultSummon, h); S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1, summon: 1 }); return true; }
     var R = 7 * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6);
-    near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, d, "knock", 2); });
+    near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) {
+      hit(S, m, d, "knock", 2, "ult");
+    } });
     S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
     echo(S, function () { var dd = heroDmg(S, 6); near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, dd, "knock", 2); });
       S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, echo: 1 }); });
@@ -1047,16 +1119,16 @@
   var SKILL_KINDS = {
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
-    nova: function (S, k, h) { var d = heroDmg(S, k.power); near(S, h.x, h.y, 4 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1.5); }); },
+    nova: function (S, k, h) { var d = heroDmg(S, k.power); near(S, h.x, h.y, 4 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1.5, k.key); }); },
     bolt: function (S, k, h) { S.shots.push({ key: k.key, x: h.x, y: h.y, vx: h.dirx * 18, vy: h.diry * 18, r: 0.6 * areaMul(S), life: 1.0, pierce: 99, dmg: heroDmg(S, k.power), fk: k.fk || "none", fp: k.fp || 1, hit: {}, bounce: 0 }); },
     // 31 Oct: a dash lands a strike - every game dash is an attack (Konwu Phantom Step, Korvux Comet Dash, Vex Hookline) and the
     // Spire's only moved the hero: 2.5x attack to all within 2.2 m of the landing spot, with the spell's own effect (else a knock)
     dash: function (S, k, h) { h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
-      var d = heroDmg(S, 2.5); near(S, h.x, h.y, 2.2 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1); }); },
+      var d = heroDmg(S, 2.5); near(S, h.x, h.y, 2.2 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1, k.key); }); },
     chain: function (S, k, h) {
       var d = heroDmg(S, k.power), fx = h.x, fy = h.y, m = nearest(S, h.x, h.y, 10), seen = {};
       for (var j = 0; m && j <= (k.jumps || 4); j++) {
-        seen[m.id] = 1; hit(S, m, d, k.fk || "stun", k.fp || 0.8);
+        seen[m.id] = 1; hit(S, m, d, k.fk || "stun", k.fp || 0.8, k.key);
         S.fx.push({ kind: "bolt2", key: k.key, x: fx, y: fy, tx: m.x, ty: m.y, t: 0, life: 0.25 });
         fx = m.x; fy = m.y; d *= 0.8; var nx = null, bd = 1e18;
         near(S, m.x, m.y, 5 * areaMul(S), function (q, dx, dy) { if (seen[q.id]) return; var dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; nx = q; } });
@@ -1082,7 +1154,7 @@
       if (!tg) { if (hd > 2.5) { al.x += hx / hd * 5 * dt; al.y += hy / hd * 5 * dt; al.vx = hx; } else al.vx = 0; continue; }
       var ex = tg.x - al.x, ey = tg.y - al.y, ed = Math.sqrt(ex * ex + ey * ey) || 1, reach = (tg.r || 0.5) + 0.9;
       if (ed > reach) { al.x += ex / ed * 5.5 * dt; al.y += ey / ed * 5.5 * dt; al.vx = ex; }
-      else { al.vx = 0; al.face = ex; if (al.atkT <= 0) { al.atkT = 0.8; al.hitT = 0.4; hit(S, tg, heroDmg(S, al.mul), "none"); } }
+      else { al.vx = 0; al.face = ex; if (al.atkT <= 0) { al.atkT = 0.8; al.hitT = 0.4; hit(S, tg, heroDmg(S, al.mul), "none", 1, "ally"); } }
     }
   }
   function useSkill(S, i) {
@@ -1199,6 +1271,38 @@
     if (input.reroll && S.choice && (S.rerolls | 0) > 0) S.inputs.push([S.tick, "r"]);
     return { mx: qx / 100, my: qy / 100 };
   }
+  // Windups are simulation state, not animation timers. The aim locks when
+  // its projected lane appears, and neither a frozen nor a stunned enemy
+  // can finish an attack after its tell vanished.
+  function cancelCast(m) {
+    if (!m.cast) return;
+    m.cast = null;
+    m.cdT = Math.max(m.cdT || 0, 0.3);
+  }
+  function enemyCastStep(S, m, h, dt) {
+    if (m.cdT == null) return;
+    var boss = m.type === "boss", wind = boss ? CAST.bossWindup : CAST.windup;
+    m.cdT -= dt;
+    if (m.cast) {
+      m.cast.left = Math.max(0, m.cast.left - dt);
+      if (m.cast.left > 1e-9) return;
+      var aim = m.cast.angle, n = boss ? 5 : 1;
+      for (var q = 0; q < n && S.eshots.length < CAST.maxShots; q++) {
+        var aq = aim + (q - (n - 1) / 2) * CAST.fanAngle;
+        S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed,
+          r: CAST.r * (boss ? 1.6 : 1), life: CAST.life * (boss ? 1.6 : 1),
+          dmg: m.dmg * CAST.dmgMul, skin: m.skin, boss: boss });
+      }
+      m.facingCast = aim; m.cast = null; m.castRecovery = CAST.recovery;
+      m.cdT = boss ? 4 : CAST.cd + S.rng() * CAST.cdRand;
+      return;
+    }
+    var dx = h.x - m.x, dy = h.y - m.y, range = boss ? 16 : CAST.range + 1.5;
+    if (m.cdT <= wind && S.eshots.length < CAST.maxShots && dx * dx + dy * dy <= range * range) {
+      m.cast = { angle: Math.atan2(dy, dx), left: wind, wind: wind };
+    }
+  }
+
   function step(S, input) {
     if (S.ended) return S;
     input = input || {};
@@ -1250,18 +1354,9 @@
     } else
     if (S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
       base(); echo(S, base); }
-    // shots
-    for (var s = S.shots.length - 1; s >= 0; s--) {
-      var sh = S.shots[s]; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.life -= dt;
-      var spent = false;
-      near(S, sh.x, sh.y, sh.r, function (m) {
-        if (spent || sh.hit[m.id]) return; sh.hit[m.id] = 1; hit(S, m, sh.dmg, sh.fk, sh.fp || 1);
-        if (sh.bounce > 0) { var nb = null, bd = 1e9; near(S, m.x, m.y, 5, function (o, dx, dy) { if (!sh.hit[o.id]) { var dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; nb = o; } } });
-          if (nb) { var bx = nb.x - sh.x, by = nb.y - sh.y, bl = Math.sqrt(bx * bx + by * by) || 1, sp2 = Math.sqrt(sh.vx * sh.vx + sh.vy * sh.vy); sh.vx = bx / bl * sp2; sh.vy = by / bl * sp2; sh.bounce--; return; } }
-        if (sh.pierce-- <= 0) spent = true;
-      });
-      if (spent || sh.life <= 0) S.shots.splice(s, 1);
-    }
+    // A fast shot cannot skip through a target, and the first target is
+    // chosen by contact time rather than spatial-grid iteration order.
+    shotStep(S, dt);
     // zones (rings, drops, puddles)
     for (var z = S.zones.length - 1; z >= 0; z--) {
       var zn = S.zones[z];
@@ -1283,6 +1378,10 @@
       if (m.hp <= 0) { S.monsters.splice(mi, 1); continue; }
       if (m.dotT > 0) { m.dotT -= dt; m.hp -= m.dot * dt; S.dealt += m.dot * dt; if (m.hp <= 0) { kill(S, m); S.monsters.splice(mi, 1); continue; } }
       if (m.vuln > 0) m.vuln -= dt;
+      if (m.strikeRecovery > 0) m.strikeRecovery = Math.max(0, m.strikeRecovery - dt);
+      if (m.strike && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || h.hidden > 0)) m.strike = null;
+      if (m.castRecovery > 0) m.castRecovery = Math.max(0, m.castRecovery - dt);
+      if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
       if (m.pullT > 0) { m.pullT -= dt; var px0 = h.x - m.x, py0 = h.y - m.y, pd = Math.sqrt(px0 * px0 + py0 * py0) || 1;
         if (pd > 1.4 + m.r) { var pv = Math.min(pd - 1.4 - m.r, 16 * dt); m.x += px0 / pd * pv; m.y += py0 / pd * pv; }
         if (m.pullT <= 0) { m.stunT = m.pullStun || 1; hit(S, m, m.pullDmg || 0, "none"); }
@@ -1303,34 +1402,58 @@
       if (m.slowT > 0) m.slowT -= dt;
       // left behind: a wave monster 8 m past the view's edge is recycled (the wave refills near the hero). Bosses and wave elites never are.
       if (!m.ev && !m.wb && m.type !== "boss" && (Math.abs(dx) > VIEW.w / 2 + 8 || Math.abs(dy) > VIEW.h / 2 + 8)) { S.monsters.splice(mi, 1); continue; }
-      if (m.vx != null) { m.x += m.vx * (m.slowT > 0 ? 0.5 : 1) * dt; m.y += m.vy * (m.slowT > 0 ? 0.5 : 1) * dt; }   // swarm: straight on
+      // The boss holds the fan origin; ranged mobs keep their normal pursuit
+      // and spacing so cast poses do not strand the horde around the hero.
+      var plantedBossCast = m.type === "boss" && (!!m.cast || m.castRecovery > 0);
+      var plantedAttack = plantedBossCast || !!m.strike || m.strikeRecovery > 0;
+      if (plantedAttack) { /* hold the telegraphed attack origin */ }
+      else if (m.vx != null) { m.x += m.vx * (m.slowT > 0 ? 0.5 : 1) * dt; m.y += m.vy * (m.slowT > 0 ? 0.5 : 1) * dt; }   // swarm: straight on
       else if (m.type === "caster") {                      // hold the range: close in, back off, or drift sideways
         var dir = d > CAST.range ? 1 : d < CAST.range - 2.5 ? -0.6 : 0, side = (m.id & 1) ? 0.35 : -0.35;
         m.x += (dx / d * dir - dy / d * side) * sp3 * dt; m.y += (dy / d * dir + dx / d * side) * sp3 * dt;
       }
       else { m.x += dx / d * sp3 * dt; m.y += dy / d * sp3 * dt; }
-      if (m.cdT != null) { m.cdT -= dt;
-        if (m.cdT <= 0 && S.eshots.length < CAST.maxShots && d <= (m.type === "boss" ? 16 : CAST.range + 1.5)) {
-          var n = m.type === "boss" ? 5 : 1, a0 = Math.atan2(dy, dx);
-          for (var q = 0; q < n; q++) { var aq = a0 + (q - (n - 1) / 2) * 0.32;
-            S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed, r: CAST.r * (m.type === "boss" ? 1.6 : 1),
-                            life: CAST.life * (m.type === "boss" ? 1.6 : 1), dmg: m.dmg * CAST.dmgMul, skin: m.skin }); }
-          m.cdT = m.type === "boss" ? 4 : CAST.cd + S.rng() * CAST.cdRand;
-        } }
-      if ((mi & 1) === (S.tick & 1)) {                     // half the horde per tick: a light push away from overlapping neighbours
+      if (!plantedAttack && (mi & 1) === (S.tick & 1)) { // half the horde separates each tick
         var px = 0, py = 0; near(S, m.x, m.y, m.r * 2, function (o, ex, ey) { if (o === m) return; var dd = ex * ex + ey * ey, rr = m.r + o.r;
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
       }
-      if (d <= m.r + 0.45 && h.iframes <= 0) {
+      enemyCastStep(S, m, h, dt); // mobile casts use the same current origin as their ground tell
+      // Movement and neighbour separation above can cross either side of
+      // the contact radius this tick. Do not reuse the steering distance.
+      var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
+      var inContact = chx * chx + chy * chy <= cr * cr;
+      if (m.type === "brute" || m.type === "elite") {
+        if (m.strike) {
+          var strike = m.strike;
+          strike.left = Math.max(0, strike.left - dt);
+          if (strike.left > 1e-9) continue;
+          m.strike = null;
+          m.strikeFacing = strike.angle;
+          m.strikeRecovery = STRIKE.recovery;
+          var targetDist = Math.hypot(chx, chy);
+          var forward = chx * Math.cos(strike.angle) + chy * Math.sin(strike.angle);
+          inContact = inContact && forward >= targetDist * Math.cos(STRIKE.halfAngle);
+        } else {
+          if (inContact && !(m.strikeRecovery > 0)) {
+            var warning = m.type === "elite" ? STRIKE.eliteWindup : STRIKE.bruteWindup;
+            m.strike = { angle: Math.atan2(chy, chx), left: warning, wind: warning };
+          }
+          continue;
+        }
+      }
+      if (inContact && h.iframes <= 0) {
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
         else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
     }
     for (var ei = S.eshots.length - 1; ei >= 0; ei--) {
-      var es = S.eshots[ei]; es.x += es.vx * dt; es.y += es.vy * dt; es.life -= dt;
-      var ex = h.x - es.x, ey = h.y - es.y;
-      if (ex * ex + ey * ey <= (es.r + 0.45) * (es.r + 0.45)) {
+      var es = S.eshots[ei], lifeStep = Math.min(es.life, dt);
+      if (lifeStep <= 0) { S.eshots.splice(ei, 1); continue; }
+      var evx = es.vx * lifeStep, evy = es.vy * lifeStep;
+      var contact = sweepTouch(es.x, es.y, evx, evy, h.x, h.y, es.r + 0.45);
+      es.x += evx; es.y += evy; es.life -= dt;
+      if (contact >= 0) {
         if (h.iframes <= 0) { if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
           else { var ed = absorb(S, es.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= ed; S.taken += ed; S.shotTaken = (S.shotTaken || 0) + ed; h.iframes = 0.3; if (h.wardT > 0 && h.hp < 1) h.hp = 1; } }
         S.eshots.splice(ei, 1); continue;
@@ -1406,7 +1529,7 @@
   }
 
   global.SurvivorsCore = {
-    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
+    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, STRIKE: STRIKE, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
     PASSIVES: PASSIVES, LADDER: LADDER, MONSTERS: MONSTERS, fxKind: fxKind,
     SKILL_KINDS: Object.keys(SKILL_KINDS), useSkill: useSkill,
     create: create, step: step, choose: choose, offers: offers, applyUps: applyUps, upsNorm: upsNorm, UP_MAX: UP_MAX, UP_PER: UP_PER, replay: replay, digest: digest, stageScale: stageScale, snapshot: snapshot, restore: restore,
