@@ -180,6 +180,21 @@ function nsAudit(rootSel){
   hs.sort((a,b)=>a-b); out.lineMed=+(hs[hs.length>>1]||0).toFixed(1); out.lineMin=+(hs[0]||0).toFixed(1); out.lines=hs.length;
   out.view=Math.round(V.width)+'x'+Math.round(V.height); out.z=(root.querySelector('[data-z]')||{dataset:{}}).dataset.z||null;
   out.mode=[...root.classList].filter(c=>/^dshop-/.test(c)).join(' ');
+  if(V.width===857&&V.height===396&&!rot){
+    out.stockFrames=[...root.querySelectorAll('.dshop-stock>.dshop-card,.dshop-stock>.dshop-fx')].filter(vis).map(card=>{
+      const r=GR(card), bounds=[];
+      const items=[...card.querySelectorAll('img,button')].filter(vis);
+      for(const item of items) bounds.push(GR(item));
+      const w=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+      for(let n=w.nextNode();n;n=w.nextNode()){
+        if(!n.nodeValue.trim()||!vis(n.parentElement)) continue;
+        const range=document.createRange(); range.selectNodeContents(n);
+        bounds.push(...Array.from(range.getClientRects()).filter(q=>q.width>1));
+      }
+      const inset=Math.min(...bounds.map(q=>Math.min(q.left-r.left,q.top-r.top,r.right-q.right,r.bottom-q.bottom)));
+      return {slot:card.dataset.slot||'fixed',ratio:+(r.width/r.height).toFixed(2),inset:+inset.toFixed(1)};
+    });
+  }
   return out; }
 async function templeBar(page){ await page.evaluate(()=>{ try{ show('temple'); }catch(e){} }); await delay(1800); await clean(page);
   return page.evaluate(()=>{ const body=document.getElementById('templeBody'), V=(typeof ewGameView==='function')?ewGameView():{width:innerWidth,height:innerHeight}, rot=!!(window.EWViewport&&EWViewport.state&&EWViewport.state.rotated), hs=[];
@@ -224,6 +239,10 @@ async function noScrollPass(ACC){
           const file=('L'+L+'-'+lang+'_'+key+'_'+tag).toLowerCase()+'.jpg';
           if(lang==='en'&&(L===75||key==='market')||a.scroll.length||a.clip.length) await nsShot(page,file);
           if(a.missing){ ok(false,what+': the screen exists'); continue; }
+          if(a.stockFrames?.length){
+            const off=a.stockFrames.filter(c=>c.ratio>0.83||c.inset<13);
+            ok(!off.length,what+': portrait cards keep art, text and controls inside their frames'+(off.length?' - '+JSON.stringify(off):''));
+          }
           ok(!a.scroll.length,what+': no scroll anywhere'+(a.scroll.length?' - '+a.scroll.slice(0,4).join('; '):'')+' ['+a.view+(a.z?' z '+a.z:'')+(a.mode?' '+a.mode:'')+']');
           ok(!a.clip.length,what+': all '+a.n+' parts whole in view, nothing clipped'+(a.clip.length?' - '+a.clip.slice(0,4).join('; '):''));
           if(localeOnly){ const labels=await page.evaluate(sel=>{
@@ -378,7 +397,7 @@ async function tap(page,sel,touch){ const l=page.locator(sel).first(); await l.s
               await page.screenshot({path:path.join(OUT,'market-soldout_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png')}); ((shots['market-soldout']=shots['market-soldout']||{})[row]=shots['market-soldout'][row]||{})[tag]=['market-soldout_'+row.replace(/\s+/g,'-').toLowerCase()+'_'+tag+'.png'];
               ok(!so.none&&so.img&&/^\d{2}:\d{2}$/.test(so.txt)&&so.fits&&!so.grid,what+': all sold - the shuttered stall and the restock plate with the live time "'+so.txt+'" instead of the cards ('+JSON.stringify(so)+')');
               await page.evaluate(()=>dshopRender('market')); await delay(400); }
-            const g3=a.gameW>700; if(key==='market') ok(g3?(a.grid.cols===3&&a.grid.rows===2):(a.grid.cols===2&&a.grid.rows===3),what+': the six offers are '+(g3?'3 x 2':'2 x 3')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
+            const portraitRow=a.gameW>=660; if(key==='market') ok(portraitRow?(a.grid.cols===6&&a.grid.rows===1):(a.grid.cols===3&&a.grid.rows===2),what+': the six portrait offers are '+(portraitRow?'6 x 1':'3 x 2')+' at game '+a.gameW+' x '+a.gameH+' ('+a.grid.cols+' x '+a.grid.rows+')'); }
           if(key==='spire') ok(a.tabs.join()==='items*,ups',what+': the Items / Run Upgrades tabs, Items on ('+a.tabs.join()+')');
           const slot=(bought[L]||{})[shop];
           if(slot){ const s=a.sold.find(x=>x.slot===slot); ok(!!s&&s.stamp&&s.dis&&s.btn.length>0,what+': the slot bought earlier shows SOLD (stamp, disabled "'+(s?s.btn:'?')+'")'); }
