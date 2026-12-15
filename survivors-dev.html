@@ -189,8 +189,8 @@
 <canvas id="cv3" style="position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none"></canvas>
 <div id="hud">
   <span id="time">0:00</span>
-  <div class="hudVital"><img src="/assets/img/icons/ui/fx-heart-v1.webp?v=1" alt="HP"><div class="bar" id="hp"><i></i></div></div>
-  <div class="hudVital"><img src="/assets/img/icons/ui/res-hero-xp-v1.webp?v=1" alt="XP"><div class="bar" id="xp"><i></i></div></div>
+  <div class="hudVital"><img id="hudHealthIcon" src="/assets/img/icons/ui/fx-heart-v1.webp?v=1" alt=""><div class="bar" id="hp"><i></i></div></div>
+  <div class="hudVital"><img id="hudXpIcon" src="/assets/img/icons/ui/res-hero-xp-v1.webp?v=1" alt=""><div class="bar" id="xp"><i></i></div></div>
   <span id="lvl">Lv 1</span><span id="kills">0</span>
 </div>
 <div id="bossHud" hidden>
@@ -252,6 +252,8 @@
   document.querySelectorAll('[data-spire-label]').forEach(el => {
     el.textContent = t(el.dataset.spireLabel, el.textContent);
   });
+  document.getElementById('hudHealthIcon').alt = t('hero.stat_health', 'Health');
+  const hudXpIcon = document.getElementById('hudXpIcon');
   const ultimateButton = document.getElementById('ult');
   const ultimateLabel = t('codex.ultimate', 'Ultimate');
   const ultLabel = document.createElement('span');
@@ -1858,7 +1860,8 @@
       shownBoss = boss;
       shownBossHp = -1;
       bossHud.hidden = !boss;
-      if (boss) bossName.textContent = boss.skin === 'brukk' ? 'Brukk Blackkiln' : t('gloss.kind_boss', 'Boss');
+      const kind = t('gloss.kind_boss', 'Boss');
+      if (boss) bossName.textContent = boss.skin === 'brukk' ? kind + ' · Brukk Blackkiln' : kind;
     }
     if (!boss) return;
     const percent = Math.max(0, Math.min(100, Math.round(boss.hp / boss.maxHp * 1000) / 10));
@@ -2083,6 +2086,8 @@
     document.getElementById('time').textContent = fmt(S.t);
     document.querySelector('#hp i').style.width = (100 * h.hp / h.maxHp) + '%';
     document.querySelector('#xp i').style.width = (100 * h.xp / h.xpNext) + '%';
+    const xpLabel = t('profile.xp_to_next', '{a} / {b} XP to next', { a: Math.floor(h.xp).toLocaleString(locale), b: h.xpNext.toLocaleString(locale) });
+    if (hudXpIcon.alt !== xpLabel) hudXpIcon.alt = xpLabel;
     document.getElementById('lvl').textContent = t('stage.lv', 'Lv {n}', {n: h.level}); document.getElementById('kills').textContent = S.kills.toLocaleString(locale);
     ultimateButton.classList.toggle('ready', h.ult >= h.ultMax);
     const ultimateArt = window._heroKit?.ult?.fx?.[0]?.d || window._heroArt2d?.ult;

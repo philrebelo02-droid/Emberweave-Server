@@ -198,7 +198,7 @@ async function capture(browser, base, output, label, reference) {
     for (const role of scenes) {
       await fixture(page, role);
       if (!reference && role === "boss") {
-        assert.equal(await page.locator("#bossName").textContent(), "Brukk Blackkiln");
+        assert.equal(await page.locator("#bossName").textContent(), "Boss · Brukk Blackkiln");
         assert.equal(await page.locator("#bossHealth").getAttribute("aria-valuenow"), "100");
       } else if (!reference) {
         assert.ok(await page.locator("#bossHud").isHidden(), "The boss HUD only tracks the live boss.");
