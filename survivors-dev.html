@@ -968,7 +968,7 @@
     'grushak': { f: 'grushak_walk_hd', fw: 212, fh: 300 }, 'cindertusk': { f: 'cindertusk_walk_hd', fw: 300, fh: 253 },
     'shellwark': { f: 'shellwark_walk_hd', fw: 300, fh: 250 }, 'brukk': { f: 'brukkblackkiln_walk_2k', fw: 717, fh: 900, px: 220 },
   };
-  const HM = { swarmer: 2.0, runner: 1.8, caster: 2.15, brute: 3.0, wall: 2.55, elite: 3.9, boss: 7.1 };
+  const HM = { swarmer: 2.25, runner: 2.04, caster: 2.45, brute: 3.45, wall: 2.85, elite: 4.45, boss: 8.0 };
   const SPR = {};
   // each sheet keeps the detail it is DRAWN at on this screen (1.25x headroom), never more than the source: the largest
   // size a skin can appear at (elite / big elite / boss) x this screen's pixels per metre. Phil 24 Oct: "the detail on the
@@ -1193,6 +1193,70 @@
     return CONTACT_FX.get(key);
   }
 
+  const ENEMY_COLORS = {
+    brukk: { heat: '#ff8845', core: '#ffe4a6' },
+    'sootwing imp': { heat: '#f46a51', core: '#ffd6ae' },
+    vexmite: { heat: '#db638f', core: '#ffe0ec' },
+    skarrn: { heat: '#e39957', core: '#fff0be' }
+  };
+  const ASH_COLOR = { heat: '#e27753', core: '#ffe4ac' };
+
+  function drawEnemyRecovery(mobs, X, Y, sc) {
+    for (const mob of mobs) {
+      const strike = mob.strikeRecovery > 0;
+      const cast = mob.castRecovery > 0;
+      if (!strike && !cast) continue;
+      const x = X(mob.x), y = Y(mob.y);
+      if (strike) {
+        const age = C.STRIKE.recovery - mob.strikeRecovery;
+        if (age > 0.16) continue;
+        const radius = (mob.r + 0.45) * sc, angle = mob.strikeFacing;
+        const fade = 1 - age / 0.16;
+        g.save();
+        g.beginPath();
+        g.moveTo(x, y);
+        g.arc(x, y, radius, angle - C.STRIKE.halfAngle, angle + C.STRIKE.halfAngle);
+        g.closePath();
+        g.clip();
+        el(contactArt('fx_shock_ring', ASH_COLOR.heat), x, y, radius * 2 / ART_SCALE, angle, fade * 0.72);
+        for (let piece = -1; piece <= 1; piece++) {
+          const spread = angle + piece * C.STRIKE.halfAngle * 0.72;
+          const offset = radius * (0.5 + age * 2.9);
+          el(contactArt('fx_spark', ASH_COLOR.core), x + Math.cos(spread) * offset,
+            y + Math.sin(spread) * offset, sc * 0.27, spread + Math.PI / 2, fade);
+        }
+        g.restore();
+      } else {
+        const age = C.CAST.recovery - mob.castRecovery;
+        if (age > 0.18) continue;
+        const fade = 1 - age / 0.18, angle = mob.facingCast;
+        const color = ENEMY_COLORS[mob.skin] || ASH_COLOR;
+        const radius = (mob.r + 0.2) * sc;
+        el(contactArt('fx_scorch', color.heat), x, y, radius * (1.7 + age * 2.2), angle, fade * 0.58);
+        el(contactArt('fx_flash', color.core), x + Math.cos(angle) * radius * 0.68,
+          y + Math.sin(angle) * radius * 0.68, radius * 1.15, angle, fade * 0.8);
+      }
+    }
+  }
+
+  function drawEnemyBolt(bolt, X, Y, sc) {
+    const color = ENEMY_COLORS[bolt.skin] || ASH_COLOR;
+    const x = X(bolt.x), y = Y(bolt.y);
+    const radius = bolt.r * sc, angle = Math.atan2(bolt.vy, bolt.vx);
+    const tail = contactArt('fx_wake', color.heat);
+    if (tail) {
+      const length = Math.min(Math.hypot(bolt.vx, bolt.vy) * sc * 0.17, radius * 6.5);
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      // The wake runs behind the collider. Keep the luminous nose over the disc.
+      g.globalAlpha = bolt.boss ? 0.92 : 0.79;
+      g.drawImage(tail, -length, -radius * 0.88, length + radius, radius * 1.76);
+      g.restore();
+    }
+    el(contactArt('fx_glow', color.heat), x, y, radius * 2.4, angle, 0.65);
+    el(contactArt('fx_spark', color.core), x, y, radius * 1.64, angle + Math.PI / 2, 0.96);
+  }
   function drawSkillContact(X, Y, sc) {
     const hero = S.hero;
     for (const event of S.fx) {
@@ -1282,6 +1346,7 @@
       if (x + radius < 0 || x - radius > W || y + radius < 0 || y - radius > H) continue;
       g.drawImage(ENEMY_SHADOW, x - radius, y - radius * 0.42, radius * 2, radius * 0.84);
     }
+    drawEnemyRecovery(ord, X, Y, sc);
     drawEnemyCastTells(ord, X, Y, sc);
     drawEnemyStrikeTells(ord, X, Y, sc);
     ord.forEach(m => {
@@ -1310,10 +1375,7 @@
         const pxm = 1.9 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
         g.save(); g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1); g.translate(X(al.x), Y(al.y)); if (mir) g.scale(-1, 1);
         g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, w, hh); g.restore(); }); }
-    // enemy bolts: dodge them (Phil 24 Oct)
-    // enemy bolts (FX kit, no code shapes): a spark pointing along its flight in a glow, a wake behind it
-    S.eshots.forEach(b => { const x = X(b.x), y = Y(b.y), r = Math.max(0.35, b.r) * sc, a = Math.atan2(b.vy, b.vx);
-      span('fx_wake', x - b.vx * 0.08 * sc, y - b.vy * 0.08 * sc, x, y, r * 1.6, 0.6); el(fx('fx_glow'), x, y, r * 2.2, 0, 0.7); el(fx('fx_spark'), x, y, r * 2, a + Math.PI / 2, 1); });
+    S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));
     // the basic attack and any shot without spell art (FX kit): a light mote with a short wake
     const AK = window._heroKit && window._heroKit.atk, aim = AK && (AK.img ? sheetIm({ u: AK.img }) : sheetIm(AK.d));   // the hero's own attack art (Linnet: her needle bolt)
     S.shots.forEach(s => { if (artFor(s.key)) return; const x = X(s.x), y = Y(s.y), r = Math.max(0.3, s.r) * sc, a = Math.atan2(s.vy, s.vx);
