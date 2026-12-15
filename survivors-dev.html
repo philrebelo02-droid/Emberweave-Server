@@ -1636,6 +1636,9 @@
   const COL = { swarmer: '#7a8a4a', runner: '#a0703a', brute: '#6a4a8a', elite: '#c23a3a', boss: '#ff2a6a', wall: '#3a7a5a' };
   function draw() {
     const W = cv.width, H = cv.height, sc = renderScale(W, H), h = S.hero;
+    const rim = Math.max(1, sc * 0.08);
+    const boarLight = 'brightness(1.15) saturate(0.82) drop-shadow(' +
+      -rim + 'px ' + -rim + 'px ' + rim * 0.61 + 'px #efdfb8aa)';
     const X = x => W / 2 + (x - h.x) * sc, Y = y => H / 2 + (y - h.y) * sc;
     drawArenaFloor(X, Y, sc, W, H, h);
     drawRhukkUltimateWave(X, Y, W, H);
@@ -1680,6 +1683,7 @@
       if (lean) g.rotate(lean);
       if (left) g.scale(-1, 1);
       if (m.stunT > 0 || m.vuln > 0) g.filter = 'brightness(1.6)';
+      else if (m.skin === 'cindertusk') g.filter = boarLight;
       g.drawImage(sp.c, (fr % 6) * sp.fw, Math.floor(fr / 6) * sp.fh, sp.fw, sp.fh, -(sp.cx || sp.fw / 2) * scale, -(sp.foot || sp.fh) * scale, sp.fw * scale, sp.fh * scale); g.restore();
       if (m.type === 'elite' || m.type === 'boss') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
     // summoned allies (26 Oct): their own game sheets - rise out of the ground, then walk, strike when they hit; feet on their spot
@@ -1690,7 +1694,13 @@
         const fr = st === 'walk' ? Math.floor(tt * fps) % n : Math.min(n - 1, Math.floor(tt / (st === 'rise' ? 0.5 : 0.4) * n));
         const pxm = 3.65 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
         const x = X(al.x), y = Y(al.y);
-        g.drawImage(ENEMY_SHADOW, x - sc * 0.85, y - sc * 0.25, sc * 1.7, sc * 0.5);
+        const boar = al.unit === 'boar warrior' || al.unit === 'boar shaman';
+        g.save();
+        g.globalAlpha = Math.min(1, al.life / 0.5);
+        const shadowWidth = sc * (boar ? 2.35 : 1.7);
+        const shadowHeight = sc * (boar ? 0.82 : 0.5);
+        g.drawImage(ENEMY_SHADOW, x - shadowWidth / 2, y - shadowHeight / 2, shadowWidth, shadowHeight);
+        g.restore();
         el(contactArt('fx_shock_ring', '#8ebca9'), x, y, sc * 1.04, 0, Math.min(1, al.life / 0.5) * 0.34, 0.55);
         if (al.rise > 0) {
           const rise = 1 - al.rise / 0.5;
@@ -1698,7 +1708,7 @@
         }
         g.save();
         g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1);
-        if (al.unit === 'boar warrior' || al.unit === 'boar shaman') g.filter = 'brightness(1.04) saturate(0.73)';
+        if (boar) g.filter = boarLight;
         g.translate(x, y);
         if (mir) g.scale(-1, 1);
         g.drawImage(im, (fr % d.cols) * d.fw, Math.floor(fr / d.cols) * d.fh, d.fw, d.fh, -(d.cx != null ? d.cx : d.fw / 2) * pxm, -(d.feet != null ? d.feet : d.fh) * pxm, w, hh); g.restore(); }); }
