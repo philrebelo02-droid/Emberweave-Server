@@ -42686,7 +42686,7 @@ if(window.visualViewport){ let _vvH=window.visualViewport.height; window.visualV
 function ewGameView(){ const v=window.EWViewport&&window.EWViewport.state;return v&&v.width&&v.height?{width:v.width,height:v.height}:{width:window.innerWidth,height:window.innerHeight}; }
 function _fitApp(){ try{ const app=document.getElementById('app');if(!app)return;EWViewport.state.screen=state;EWViewport.fit();const v=ewGameView(),vw=v.width,vh=v.height;if(!vw||!vh)return;
  /* v1326 (Phil 9 Nov: "why is it not fit to screen" / "you love to waste space"): the redesigned building screens fill a wide phone too */
- const FILL_WIDE={campaign:1,home:1,skyisland:1,arena:1,skyfall:1,forge:1,tech:1,market:1,shadymarket:1,wall:1,rankings:1,dungeon:1,watchtower:1,guild:1,wishing:1};
+ const FILL_WIDE={campaign:1,home:1,skyisland:1,arena:1,skyfall:1,forge:1,tech:1,market:1,shadymarket:1,arenaShop:1,spireShop:1,wall:1,rankings:1,dungeon:1,watchtower:1,guild:1,wishing:1};
  const fillWide=EWViewport.state.rotated||(FILL_WIDE[state]&&vw>vh&&vh<=700&&vw/vh>1.85);
  const w=fillWide?vw:Math.min(vw,vh*1024/572),h=fillWide?vh:Math.min(vh,vw*572/1024);
  /* v1361 (Grok EYES): the black bars beside / under a letterboxed game frame, for the two controls fixed to the window (campaign orb, town chat bar) - they sat in the bar on an open Fold, a tablet and a wide PC */
