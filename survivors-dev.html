@@ -1869,6 +1869,26 @@
     }
   }
 
+  const VISIBLE_HEALTH = new WeakMap();
+  let xpCue = { run: null, level: 0, xp: 0, at: -Infinity };
+
+  function drawXpCue(x, y, sc) {
+    const h = S.hero;
+    if (xpCue.run !== S) xpCue = { run: S, level: h.level, xp: h.xp, at: -Infinity };
+    if (h.level > xpCue.level || (h.level === xpCue.level && h.xp > xpCue.xp)) xpCue.at = S.t;
+    xpCue.level = h.level;
+    xpCue.xp = h.xp;
+    const progress = (S.t - xpCue.at) / 0.34;
+    if (progress >= 1) return;
+    const fade = 1 - progress, spread = sc * (0.55 + progress);
+    const spark = fx('fx_spark_blue');
+    el(contactArt('fx_glow', '#78b5ef'), x, y + sc * 0.3, sc * 1.75, 0, fade * 0.55, 1.15);
+    for (let i = 0; i < 3; i++) {
+      const angle = (i + 1) * Math.PI / 4;
+      el(spark, x + Math.cos(angle) * spread, y - Math.sin(angle) * spread, sc * 0.43, angle, fade * 0.9);
+    }
+  }
+
   const GRADED_FRAMES = new WeakMap();
   function drawGradedFrame(im, d, fr, x, y, width, height, filter, padding = 0) {
     const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
@@ -1930,6 +1950,7 @@
         knocked.set(impact.id, Math.max(-0.18, Math.min(0.18, impact.knockX * 0.18)) * rest);
       }
     }
+    let hitSparks = 8;
     ord.forEach(m => {
       const windup = m.cast || m.strike;
       const recovery = m.castRecovery || m.strikeRecovery || 0;
@@ -1943,6 +1964,12 @@
       const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing) : null;
       const left = angle != null ? Math.cos(angle) < 0 : m.vx != null ? m.vx < 0 : h.x < m.x;
       const x = X(m.x), y = Y(m.y) + m.r * sc * 0.6;
+      const width = sp.fw * scale, height = sp.fh * scale, margin = sc * 1.3;
+      if (x + width + margin < 0 || x - width - margin > W || y + height + margin < 0 || y - height - margin > H) return;
+      let health = VISIBLE_HEALTH.get(m);
+      if (!health) { health = { hp: m.hp, hitAt: -Infinity }; VISIBLE_HEALTH.set(m, health); }
+      if (m.hp + 0.5 < health.hp) health.hitAt = S.t;
+      health.hp = m.hp;
       g.save(); g.translate(x, y);
       const lean = knocked.get(m.id);
       if (lean) g.rotate(lean);
@@ -1950,6 +1977,12 @@
       if (m.stunT > 0 || m.vuln > 0) g.filter = 'brightness(1.6)';
       else if (m.skin === 'cindertusk') g.filter = boarLight;
       g.drawImage(sp.c, (fr % 6) * sp.fw, Math.floor(fr / 6) * sp.fh, sp.fw, sp.fh, -(sp.cx || sp.fw / 2) * scale, -(sp.foot || sp.fh) * scale, sp.fw * scale, sp.fh * scale); g.restore();
+      const age = S.t - health.hitAt;
+      if (age < 0.17 && hitSparks > 0) {
+        hitSparks--;
+        const strength = 1 - age / 0.17;
+        el(fx('fx_spark'), x + (left ? 1 : -1) * m.r * sc * 0.42, y - hpx * 0.46, sc * 0.80, left ? 0.5 : -0.5, strength * 0.68);
+      }
       if (m.type === 'elite') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
     // summoned allies (26 Oct): their own game sheets - rise out of the ground, then walk, strike when they hit; feet on their spot
     if (S.allies?.length) {
@@ -1996,6 +2029,7 @@
         if (H2) H2.act(f.kind === 'ult' ? 'ult' : (KIT[f.slot] || {}).anim2d);
         const hk = window._heroKit; if (hk) startSpellArt(f.kind === 'ult' ? hk.ult.fx : ((hk.skills[f.slot] || {}).fx || []), f, f.kind === 'ult' ? 'ult' : (KIT[f.slot] || {}).kind); } });
     drawSkillContact(X, Y, sc);
+    drawXpCue(W / 2, H / 2, sc);
     drawSpellArt(X, Y, sc, W, H);   // v1323 (Phil 9 Nov: "Spell art is to large and infront of the heroes. Should be behind"): drawn BEFORE the hero
     if (H2) {
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;
