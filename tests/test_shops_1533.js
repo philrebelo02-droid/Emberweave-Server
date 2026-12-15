@@ -57,7 +57,17 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
   ok(sigs(a1)===sigs(a2),'the same player sees the same Market twice');
   ok(sigs(a1)!==sigs(b1),'two players at the same level get different Markets');
   const aA=await shop('A','arena'), bA=await shop('B','arena');
-  ok(aA.slots.filter(s=>!s.fixed).map(s=>s.sig).join()!==bA.slots.filter(s=>!s.fixed).map(s=>s.sig).join()||aA.slots.length<4,'two players get different Arena rotating items');
+  /* An L30 Arena has 2 rotating slots drawn from 6 weighted items, so two players with their own seeds still get the same pair about 4%
+     of the time - comparing just A and B was a flaky check. Instead: the seed is per player (source), the live stock is a full roll, and
+     the real roller over 300 players' server-style seeds gives many different stocks with a pair matching only at the odds of the pool. */
+  ok(/function shopsSeedOf\(me,name,dk,rr\)\{ return id=>rr\?srvSeed\('shop:'\+name,me\.id,dk,id,'r'\+rr\):srvSeed\('shop:'\+name,me\.id,dk,id\); \}/.test(srv),'the shop seed is per player, per day, per slot (shopsSeedOf: srvSeed shop:<name>, player id, day, slot)');
+  ok(aA.slots.filter(s=>!s.fixed).length===2&&bA.slots.filter(s=>!s.fixed).length===2,'an L30 Arena rolls its 2 rotating slots for each player');
+  { const crypto=require('crypto'), secret=crypto.randomBytes(32), seed=(...p)=>crypto.createHmac('sha256',secret).update(p.join('|')).digest().readUInt32BE(0)>>>0;   // = server.js srvSeed
+    const cx={L:30,gsa:3500,res:350,stamMax:120,shieldGems:150,minLevels:[0,1,5,10,15,20,30,40,50,60,70,80,90],tierName:q=>'T'+q,glyphPairs:()=>[{fam:'ember',slot:0}],heroes:[],fullGlyph:()=>null};
+    const stock=id=>DS.rollSlots('arena',cx,DS.slotIds('arena',30),[],sl=>seed('shop:arena',id,'2026-12-15',sl)).filter(s=>!s.fixed).map(s=>s.id).join(), N=300;
+    const rolls=[]; for(let i=0;i<N;i++) rolls.push(stock('p'+i));
+    let same=0; for(let i=1;i<N;i++) if(rolls[i]===rolls[i-1]) same++;
+    ok(new Set(rolls).size>=15&&same/(N-1)<0.12,'players get different Arena rotating items ('+new Set(rolls).size+' different stocks over '+N+' players; next-door players matched '+same+'x of '+(N-1)+')'); }
   const day1=a1.day; ok(a1.nextReset>Date.now()-86400000&&typeof day1==='string','the view says the day and the next 09:00 ET reset ('+day1+')');
   await advance(6*3600000);   // 16:30 ET, same game day
   ok(sigs(await shop('A','market'))===sigs(a1),'still the same stock six hours later');

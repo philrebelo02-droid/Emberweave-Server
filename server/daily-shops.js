@@ -130,8 +130,9 @@ function pickW(r, w) {
   let x = r() * tot; for (const [v, wt] of ents) { if (wt <= 0) continue; if (x < wt) return v; x -= wt; }
   return ents.filter(e => e[1] > 0).pop()[0]; }
 /* a pool amount / price spec at the player's level: a number, or {gsa, res, L, stamMax} parts summed, then floor / min / nice */
-/* one mine haul at a level: server.js mineHaulBase at the mine level a player of that level reaches (L / 10, 1..10) - Phil 14 Dec 13:4x sizes the
-   shop resource items in hauls so mining and cities stay the main source (tests/test_shop_pools_1533.js holds this = the server formula) */
+/* one v1533 mine haul at a level: the v1533 mineHaulBase formula at the mine level a player of that level reaches (L / 10, 1..10) - Phil 14 Dec 13:4x
+   sizes the shop resource items in hauls. v1535 raised what a mine TRIP pays (server/mine-haul.js) but the shop crates stay exactly as v1533
+   (coordinator 14 Dec), so this keeps the old formula on purpose (tests/test_shop_pools_1533.js holds it) */
 function mineHaul(L) { const m = Math.max(1, Math.min(10, Math.ceil((L | 0) / 10))); return Math.round((40 + m * 55) * (1 + (m - 1) * 0.18)); }
 function amt(spec, cx) { if (typeof spec === 'number') return spec; if (!spec || typeof spec !== 'object') return 0;
   let v = (+spec.gsa || 0) * cx.gsa + (+spec.res || 0) * cx.res + (+spec.L || 0) * cx.L + (+spec.stamMax || 0) * cx.stamMax + (+spec.shield || 0) * (cx.shieldGems || 0) + (+spec.haul || 0) * mineHaul(cx.L);

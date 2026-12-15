@@ -78,8 +78,8 @@ ok(!b5.arena && b75.arena && !b5.shady.some(x => x.id === 'shields3') && b75.sha
 console.log('== 5. Phil 14 Dec 12:3x: resources and glyph fragments are not too generous ==');
 { /* Phil 14 Dec 13:4x ("make it less valuable"): shop resources are sized in MINE hauls so mining and cities stay the main source -
      no single item gives more than 4 hauls in total (all 4 resources), and no shop's resource items give more than 6 hauls a day */
-  const hb = (SRC.match(/function mineHaulBase\(level\)\{.*\}/) || [''])[0], srvHaul = hb ? Function(hb + '; return mineHaulBase;')() : null;
-  ok(!!srvHaul && [1, 9, 10, 20, 35, 70, 99, 100].every(L => D.mineHaul(L) === srvHaul(Math.min(10, Math.max(1, Math.ceil(L / 10))))), 'a mine haul = server mineHaulBase at mine level ceil(L/10) (L70: ' + D.mineHaul(70) + ')');
+  const srvHaul = level => { const L = Math.max(1, Math.min(10, level | 0)); return Math.round((40 + L * 55) * (1 + (L - 1) * 0.18)); };   // v1535: the shop crates stay on the v1533 haul (a mine TRIP pays server/mine-haul.js now; coordinator 14 Dec: crates unchanged)
+  ok(!!srvHaul && [1, 9, 10, 20, 35, 70, 99, 100].every(L => D.mineHaul(L) === srvHaul(Math.min(10, Math.max(1, Math.ceil(L / 10))))), 'a shop haul = the v1533 mine haul at mine level ceil(L/10), pinned (L70: ' + D.mineHaul(70) + ')');
   let most = 0, mostAt = '', perDay = 0, dayAt = '';
   for (const b of P.brackets) for (const L of [b.from, b.to]) { const day = {};
     for (const shop of ['arena', 'spire', 'shady']) for (const it of (b[shop] || [])) { if (it.kind !== 'res' || (it.minL && L < it.minL)) continue;
