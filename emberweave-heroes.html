@@ -27140,8 +27140,8 @@ function dshopFixedCardHTML(name,it,i){ const sold=it.left<=0, afford=dshopBal(n
       <div class="dshop-fxinfo"><b><span class="dshop-fxnl">${escapeHTML(dshopHeroName(it.hero))}</span><span class="dshop-fxns">${t('market.hero_frags',{n:marketNumber(it.qty),hero:dshopHeroName(it.hero)})}</span></b><div class="dshop-stars">${uiIcon('star-filled').repeat(Math.max(1,Math.min(3,it.stars|0)))}</div>
         <div class="dshop-fxline" title="${dshopTip(t('shops.fixed_line',{n:marketNumber(it.qty),left:marketNumber(it.left),max:marketNumber(it.limit)}))}">${t('gshop.left_today',{n:marketNumber(it.left)})}</div>
         <div class="dshop-fxline dshop-cs">${l2}</div>
-        ${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}
-        <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}><span class="dshop-cost-line">${sold?t('market.sold'):dshopPriceIcon(name,it.pay)+'<span>'+marketNumber(it.price)+'</span>'}</span></button></div></div>`; }
+        ${capped?`<div style="font-size:10px;color:#ff9a6b">${escapeHTML(capped)}</div>`:''}</div>
+      <button class="btn sm" data-dslot="${i}" ${sold||!afford||capped?'disabled':''}><span class="dshop-cost-line">${sold?t('market.sold'):dshopPriceIcon(name,it.pay)+'<span>'+marketNumber(it.price)+'</span>'}</span></button></div>`; }
 /* v1533 BIG SHOPS (coordinator review of the 14 Dec contact sheets: on a 1920 x 1080 desktop the shops filled a third of the screen, text
    and prices tiny; ChatGPT's 1920 x 1080 mocks fill ~80% of it). On a big game view (tablet / desktop: at least 1000 x 600 game px) the
    shop's panel takes 84% of the width under its title and is drawn larger to fill the height left, the way the Temple of Ash stage scales
