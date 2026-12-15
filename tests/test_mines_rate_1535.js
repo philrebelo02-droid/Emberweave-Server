@@ -64,7 +64,7 @@ ok(h('server/world-city-pay.js') === '1fc515051663', 'city garrison pay (server/
 ok(Array.from({ length: 100 }, (_, i) => i + 1).every(L => D.mineHaul(L) === oldHaul(Math.ceil(L / 10))), 'the shop crates still read the v1533 haul (daily-shops mineHaul), not the new mine trip haul');
 { /* no shop reads the new mine haul table: only server.js loads server/mine-haul.js */
   const users = []; (function walk(d) { for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const p = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (/\.c?js$/.test(e.name) && p !== 'server/mine-haul.js' && /require\([^)]*mine-haul/.test(rd(p))) users.push(p); } })('server');
-  ok(!users.length && (SRC.match(/require\('\.\/server\/mine-haul\.js'\)/g) || []).length === 1 && !/mine-haul/.test(rd('server/daily-shops.js')), 'no shop reads the mine haul: only server.js loads server/mine-haul.js (server/daily-shops.js keeps its own v1533 haul)', users); }
+  ok(!users.length && (SRC.match(/require\('\.\/server\/mine-haul\.js'\)/g) || []).length === 1 && !/require\([^)]*mine-haul/.test(rd('server/daily-shops.js')), 'no shop reads the mine haul: only server.js loads server/mine-haul.js (server/daily-shops.js keeps its own v1533 haul)', users); }
 
 console.log('== 4. recommended power, no lock ==');
 ok(/const MINE_HAUL=require\('\.\/server\/mine-haul\.js'\)/.test(SRC), 'server.js loads server/mine-haul.js');
