@@ -154,9 +154,24 @@
   #lbStage { font:600 min(3vh,14px) Georgia,serif; color:#ffe9b8; background:#0f1422; border:1px solid #8a6b2e; border-radius:8px; padding:1vh 1vw; }
   #lbPlay { font:800 min(4vh,20px) Georgia,serif; letter-spacing:.12em; color:#1a0d05; background:linear-gradient(#ffb15a,#ff7a2a 55%,#c2481a); border:1px solid #ffd9a0;
             border-radius:10px; padding:1.2vh 3.4vw; box-shadow:0 0 22px #ff7a2a88, inset 0 1px 0 #fff6; }
-  #endPay { font:600 15px Georgia,serif; color:#b8e6ff; min-height:20px; display:flex; align-items:center; gap:6px; } #endPay img { width:24px; height:24px; }   /* v1533 Spire Coins paid for the run */
+  #endPay { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px; margin-top:10px; min-height:32px;
+            padding:5px 10px; border:1px solid #4e6d84; border-radius:4px; background:#162232; font:600 15px Georgia,serif; color:#c6edff; }
+  #endPay:empty { display:none; }
+  #endPay img { width:24px; height:24px; object-fit:contain; }
   .lbShop { display:inline-flex; align-items:center; gap:8px; position:relative; min-height:min(9vh,44px); padding:3px 18px 3px 5px; border:0; border-radius:0; background:url('/assets/img/ui/spire-shop/entry-plate-256x72.webp?v=1') center/100% 100% no-repeat; box-shadow:none; filter:drop-shadow(0 2px 6px #0009); } .lbShop .lbShopIc { width:min(7vh,36px); height:min(7vh,36px); flex-shrink:0; } .lbShop .lbDot { position:absolute; right:-4px; top:-4px; width:13px; height:13px; pointer-events:none; }   /* v1533 ChatGPT spire-shop-entry + plate (label stays live text) + the new-stock dot */
-  #end { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; gap:8px; background:#000c; }
+  #end { position:fixed; inset:0; z-index:8; display:none; align-items:center; justify-content:center; padding:10px; background:#0a0812bc; }
+  .endPanel { box-sizing:border-box; width:min(500px,100%); max-height:calc(100dvh - 20px); overflow:auto; touch-action:pan-y;
+              padding:clamp(14px,4vh,28px); border:3px double #bf9462; border-radius:9px; background:radial-gradient(ellipse at top,#403044,#181523 72%);
+              box-shadow:inset 0 0 0 3px #9f725334,0 12px 36px #080610d9; text-align:center; }
+  #end.won .endPanel { border-color:#f1c784; background:radial-gradient(ellipse at top,#56412d,#211921 72%); }
+  #endT { margin:0 0 clamp(10px,3vh,20px); color:#f4d7aa; font:700 clamp(25px,8vh,44px)/1.1 Georgia,serif; overflow-wrap:anywhere; }
+  #endS { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  #endS span { display:grid; place-items:center; min-height:40px; padding:4px; border:1px solid #826956; border-radius:4px; background:#18141f;
+               font:700 clamp(13px,3.8vh,17px)/1.2 system-ui,sans-serif; color:#f5e5c6; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .endActions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; margin-top:clamp(12px,3vh,20px); }
+  #end button { min-height:44px; border:1px solid #ad8551; background:#302337; cursor:pointer; overflow-wrap:anywhere; }
+  #end button:first-child { border-color:#edbd7c; background:linear-gradient(#e7b466,#aa683d); color:#20121a; font-weight:800; }
+  #end button:focus-visible { outline:2px solid #ffe0a1; outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -167,7 +182,9 @@
 <button id="ult"></button>
 <div id="skills"></div>
 <div id="pick" hidden><div class="pickPanel"><h2 data-spire-label="swarm.level_up">Level up</h2><div class="pickChoices"></div></div></div>
-<div id="end"><h2 id="endT"></h2><div id="endS"></div><div id="endPay"></div><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
+<div id="end"><div class="endPanel"><h2 id="endT" tabindex="-1"></h2><div id="endS"></div><div id="endPay" role="status"></div>
+  <div class="endActions"><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
+</div></div>
 <button id="quit" hidden data-spire-label="swarm.pause">Pause</button>
 <!-- the pause (in the game): Resume, Save and quit (the run is kept on this device; Continue in the lobby brings it back), Quit (the run is lost) -->
 <div id="pause" hidden><div class="pzBox"><div class="pzCol"><div class="pzT" data-spire-label="hud.paused">Paused</div><div class="pzS" id="pzInfo"></div>
@@ -657,8 +674,26 @@
       C.step(S, { mx: input.mx, my: input.my, ult: ultReq, skill: skillReq == null ? undefined : skillReq }); ultReq = false; skillReq = null;
     }
     draw();
-    if (S.ended) { saveDrop(); if (RUN_TOK && !window._lab) { spireAsk('survivors-run-end', { tok: RUN_TOK, won: !!S.won, t: S.t }); RUN_TOK = null; } document.getElementById('quit').hidden = true; const e = document.getElementById('end'); e.style.display = 'flex'; document.getElementById('endT').textContent = S.won ? t('battle.stage_cleared', 'STAGE CLEARED') : (S.mode === 'survive' ? t('swarm.survived', 'Survived') : t('skyfall.fallen', 'FALLEN'));
-      document.getElementById('endS').textContent = [fmt(S.t), t('swarm.kills', '{n} kills', {n: S.kills.toLocaleString(locale)}), t('stage.lv', 'Lv {n}', {n: S.hero.level})].join(' · '); return; }   /* v1360: the dev counter "N inputs recorded" is off the result line */
+    if (S.ended) {
+      saveDrop();
+      if (RUN_TOK && !window._lab) {
+        spireAsk('survivors-run-end', { tok: RUN_TOK, won: !!S.won, t: S.t });
+        RUN_TOK = null;
+      }
+      document.getElementById('quit').hidden = true;
+      const end = document.getElementById('end'), title = document.getElementById('endT');
+      end.classList.toggle('won', !!S.won);
+      title.textContent = S.won ? t('battle.stage_cleared', 'STAGE CLEARED') : (S.mode === 'survive' ? t('swarm.survived', 'Survived') : t('skyfall.fallen', 'FALLEN'));
+      const stats = [fmt(S.t), t('swarm.kills', '{n} kills', {n: S.kills.toLocaleString(locale)}), t('stage.lv', 'Lv {n}', {n: S.hero.level})];
+      document.getElementById('endS').replaceChildren(...stats.map(value => {
+        const stat = document.createElement('span');
+        stat.textContent = value;
+        return stat;
+      }));
+      end.style.display = 'flex';
+      title.focus({ preventScroll: true });
+      return;
+    }
     requestAnimationFrame(frame);
   }
   function fmt(t) { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
