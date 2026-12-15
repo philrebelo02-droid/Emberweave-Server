@@ -4053,6 +4053,17 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxline{font-size:11px!important;line-height:1.25;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short.dshop-tight .dshop-fxline.dshop-cs{display:none!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short :is(#arenaShopBody,#spireShopBody) :is(.merc-offer,.dshop-fx) .btn{min-height:30px!important;margin:0!important;padding:4px 24px!important;font-size:15px!important;line-height:1.1!important;width:auto!important;min-width:min(124px,100%)!important;max-width:100%!important;align-self:center!important;flex:0 0 auto;}
+/* The compact groups fit at the actual game height, including rotated phones. */
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big{overflow:clip!important;}
+:is(#market,#shadymarket).dshop-big.dshop-short>.panel>.merc-wallet{font-size:25px!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.merc-info,.dshop-fxinfo) b.dshop-nm2{
+  overflow-wrap:normal!important;word-break:normal;hyphens:none;font-size:var(--ds-fit-name,12.5px)!important;
+}
+:is(#market,#arenaShop,#spireShop).dshop-big.dshop-short.dshop-low{--dsw:51px;}
+:is(#market,#arenaShop,#spireShop).dshop-big.dshop-short.dshop-low :is(.dshop-grid,.dshop-fixed){gap:6px!important;}
+:is(#market,#arenaShop,#spireShop).dshop-big.dshop-short.dshop-low :is(.dshop-grid>.merc-offer,.dshop-fixed>.merc-offer,.dshop-fx){
+  padding-top:7px!important;padding-bottom:8px!important;gap:4px!important;
+}
 /* Diamond shop: every offer in the frame at once (the cards shrink to fit side by side - no sideways scroll) */
 .st2-body{--st2-n:4;}
 .st2-body.st2-many{left:5.2%;width:89.6%;gap:.8%;--st2-bw:88.8cqw;--st2-gw:.72cqw;}
@@ -26982,11 +26993,25 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
   const v=ewGameView(), wide=v.width>=1000&&v.height>=600; scr.classList.add('dshop-big'); scr.classList.toggle('dshop-wide',wide);
   const GR=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect(), merc=name==='market'||name==='shady';
   /* LOOK 2: a card name on one line; a size smaller when it does not fit; two lines only when even that does not */
-  const nameFit=()=>{ if(!scr.classList.contains('dshop-short')) return; el.querySelectorAll('.merc-offer .merc-info b,.dshop-fxinfo>b').forEach(b=>{ b.classList.remove('dshop-nm1','dshop-nm2');
-      if(b.scrollWidth>b.clientWidth+1){ b.classList.add('dshop-nm1'); if(b.scrollWidth>b.clientWidth+1) b.classList.add('dshop-nm2'); } }); };
-  const fit=short=>{ scr.classList.toggle('dshop-short',short); scr.classList.toggle('dshop-tight',short&&v.height<600); clear(); scr.scrollTop=0;
+  const names=()=>el.querySelectorAll('.merc-offer .merc-info b,.dshop-fxinfo>b');
+  const clearName=b=>{ b.classList.remove('dshop-nm1','dshop-nm2'); b.style.removeProperty('--ds-fit-name'); };
+  const nameFit=()=>{ if(!scr.classList.contains('dshop-short')) return;
+    names().forEach(b=>{
+      clearName(b);
+      if(b.scrollWidth<=b.clientWidth+1) return;
+      b.classList.add('dshop-nm1');
+      if(b.scrollWidth<=b.clientWidth+1) return;
+      b.classList.add('dshop-nm2');
+      if(b.clientWidth>0&&b.scrollWidth>b.clientWidth){
+        const size=parseFloat(getComputedStyle(b).fontSize);
+        b.style.setProperty('--ds-fit-name',Math.max(9.5,size*(b.clientWidth-1)/b.scrollWidth).toFixed(2)+'px');
+      }
+    });
+  };
+  const fit=short=>{ scr.classList.toggle('dshop-short',short); scr.classList.toggle('dshop-tight',short&&v.height<600);
+    scr.classList.toggle('dshop-low',short&&v.height<380); clear(); scr.scrollTop=0;
     { const rs=document.getElementById('dshopRestock_'+name), dv=dshopGet(name); if(rs&&dv&&dv.nextReset) dshopRestockPaint(rs,dv); }
-    if(!short) el.querySelectorAll('.dshop-nm1,.dshop-nm2').forEach(b=>b.classList.remove('dshop-nm1','dshop-nm2'));
+    if(!short) names().forEach(clearName);
     const sr=GR(scr); let top;
     if(merc){ const sub=scr.querySelector(':scope>.sub'), tb=scr.querySelector(':scope>.titlebar'), vis=e=>e&&getComputedStyle(e).display!=='none';
       top=Math.round(Math.max(vis(sub)?GR(sub).bottom:0,tb?GR(tb).bottom:0)-sr.top+(short?6:12)); el.style.marginTop=top+'px'; }
@@ -26994,7 +27019,8 @@ function dshopFit(name){ const scr=document.getElementById(DSHOP_SCREEN[name]), 
     const scs=getComputedStyle(scr), room=scr.clientWidth-(parseFloat(scs.paddingLeft)||0)-(parseFloat(scs.paddingRight)||0)-2;   // never wider than the screen's own room (no sideways scroll)
     const W=Math.min(v.width*(wide?0.84:0.96),room>100?room:1e9), gap=short?8:18, foot=gap+(merc?0:parseFloat(scs.paddingBottom)||0);   // (the gap under the panel + the screen's own bottom padding)
     const H=Math.max(160,Math.min(v.height,scr.clientHeight||v.height)-top-foot);   // the screen's own height (a tablet letterboxes the 16:9 stage)
-    const lo=short?0.8:1, hi=short?Math.max(1,Math.min(1.9,W/720)):wide?1.9:1, tall=z=>{ el.style.width=(W/z)+'px'; nameFit(); return (el.offsetHeight||1)*z; };
+    const hi=short?Math.max(1,Math.min(1.9,W/720)):wide?1.9:1, tall=z=>{ el.style.width=(W/z)+'px'; nameFit(); return (el.offsetHeight||1)*z; };
+    const lo=short?(tall(0.8)<=H?0.8:0.74):1;
     /* the largest scale whose drawn height fits (drawn height grows with the scale: a narrower layout box is taller, then drawn larger) */
     let z=lo; if(hi>lo){ if(tall(hi)<=H) z=hi; else if(tall(lo)<H){ let a=lo,b=hi; for(let i=0;i<9;i++){ const m=(a+b)/2; if(tall(m)<=H) a=m; else b=m; } z=a; } }
     el.style.width=(W/z)+'px'; nameFit();
