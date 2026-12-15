@@ -281,6 +281,8 @@ async function captureNormalRun(browser, base, output) {
     await page.locator(".lbT[data-k=hurne]").click();
     await page.locator("#lbPlay").click();
     await page.waitForFunction(() => window._S?.mode === "story" && window._S.t < 2);
+    await page.waitForFunction(() => document.querySelectorAll("#skills .sk.summonArt canvas:not([hidden])").length === 2);
+    assert.equal(await page.locator("#skills .sk.summonArt").count(), 2, "Both Hurne summons use their native unit art.");
     let lastMovement = -1;
     let lastCast = -1;
     const movement = ["s", "d", "w", "a"];
