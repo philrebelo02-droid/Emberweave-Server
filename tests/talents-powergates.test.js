@@ -157,8 +157,9 @@ test('mine: the world mine odds read the talent-less squad (no gate)',async()=>{
   NEW_ON.healSim(); let rid=0;
   try{
     for(const n of [1,5]){ const hs=FIVE.slice(0,n), ks=hs.map(h=>h.key), uT=mkUser(NEW_ON,hs), uN=mkUser(NEW_ON,hs,{talents:false});
-      const g=cards(NEW_ON,uN,ks), f=cards(NEW_ON,uT,ks);
+      const g=ks.reduce((t,k)=>t+NEW_ON.heroGatePower(uT,k),0), f=cards(NEW_ON,uT,ks);   /* the gate number: the card with nothing learned (test 'identity' pins it) */
       assert.ok(f>g,n+' heroes: the talents raise the card ('+g+' -> '+f+')');
+      assert.equal(ks.reduce((t,k)=>t+NEW_ON.heroGatePower(uN,k),0),g,n+' heroes: the gate number does not move with talents');
       for(const node of [top,low]){
         const rT=await call(NEW_ON,uT,'/api/world/mine/start',{mineId:node.id,heroIds:ks,requestId:'mo'+(++rid)});
         const rN=await call(NEW_ON,uN,'/api/world/mine/start',{mineId:node.id,heroIds:ks,requestId:'mo'+(++rid)});
