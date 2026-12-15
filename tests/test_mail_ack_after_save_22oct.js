@@ -24,7 +24,7 @@ async function run(saveOk, G, reports) {
     t: tEn, ewT: tEn, LANG: { cur: 'en' }, langMsg: s => s, langDesc: s => s, langMeta: s => s,
     api: (route, method, body) => { log.push('api ' + route); if (route === '/api/pvp/reports') return Promise.resolve({ reports }); if (route === '/api/pvp/reports-ack') { log.push('ACK ' + JSON.stringify(body.ids)); return Promise.resolve({ ok: true }); } return Promise.resolve({}); },
     addMail: (box, m) => { mail.push(m.subj); log.push('addMail'); }, hasWarMail: () => false,
-    updateMailBadges: () => {}, bannerMsg: () => {}, statusIcon: () => '',
+    updateMailBadges: () => {}, bannerMsg: () => {}, wmNote: () => {},   /* v1536: the reports line is a small World Map note, not the big banner */ statusIcon: () => '',
     saveG: () => log.push('saveG'), pushSave: () => { log.push('pushSave'); return Promise.resolve(saveOk ? { ok: true } : { error: 'Save too large.' }); },
   };
   const f = Function(...Object.keys(env), src + '\nreturn pollPvpReports;')(...Object.values(env));

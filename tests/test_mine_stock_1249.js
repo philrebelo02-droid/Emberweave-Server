@@ -5,8 +5,8 @@ const assert=require('assert'),fs=require('fs'),path=require('path');
 const root=path.join(__dirname,'..');
 const srv=fs.readFileSync(process.env.MINE_STOCK_SRC||path.join(root,'server.js'),'utf8'), html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
 let pass=0; const ok=(c,m)=>{ assert(c,m); pass++; console.log('  ok '+m); };
-ok(/const MINE_HAULS=3;/.test(srv)&&/function mineLeft\(node,epoch\)/.test(srv),'a mine holds MINE_HAULS hauls (mineLeft)');
-ok(/nodes:WORLD_MINES\.field\(epoch\)\.map\(n=>\(\{\.\.\.n,left:mineLeft\(n,epoch\),total:/.test(srv),'/api/world/mines sends left and total per mine');
+ok(/const MINE_HAULS=3;/.test(srv)&&/function mineLeft\(node,epoch(,now=Date\.now\(\))?\)/.test(srv),'a mine holds MINE_HAULS hauls (mineLeft)');
+ok(/nodes:(WORLD_MINES\.field|mineFieldLive)\(epoch\)\.map\(n=>\(\{\.\.\.n,left:mineLeft\(n,epoch(,serverNow)?\),total:/.test(srv),'/api/world/mines sends left and total per mine');
 ok(!/That mine was already claimed this cycle/.test(srv)&&/That mine is empty/.test(srv),'no once-a-cycle claim: a mine is refused only when empty');
 ok(/mineShared\(_st\.used,march\.node\.id,\(_st\.used\[march\.node\.id\]\|0\)\+take\)/.test(srv),   /* v1513: through mineShared (undone if the save fails) */
   'only a WON haul takes from the stock');

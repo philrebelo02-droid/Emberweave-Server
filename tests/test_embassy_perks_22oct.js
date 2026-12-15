@@ -39,7 +39,7 @@ for (let P = 1; P <= 120 && clientMax; P++) {
 }
 // 3) mines (Phil 22 Oct: "Remove the cap"): a won haul pays the designed yield x Miner's Charter, exactly what the client shows
 const sMul=(srv.match(/const minerMul=([^;]+);/)||[])[1];
-const sGrant=(srv.match(/granted=(?:\(take>=mineHaulBase\(mineLv\)\)\?)?(Math\.round\(mineHaulBase\(mineLv\)\*minerMul\))[;:]/)||[])[1];   /* v1535: the haul table (server/mine-haul.js) */
+const sGrant=(srv.match(/granted=(?:partial\?Math\.floor\(take\*minerMul\):)?(?:\(take>=mineHaulBase\(mineLv\)\)\?)?(Math\.round\(mineHaulBase\(mineLv\)\*minerMul\))[;:]/)||[])[1];   /* v1535: the haul table (server/mine-haul.js) */
 const HAULS=require('../server/mine-haul.js'), mineHaulBase=HAULS.haul, cTable=JSON.parse((html.match(/const MINE_HAUL_TABLE=(\[[^\]]+\]);/)||[0,'null'])[1]);
 check(JSON.stringify(cTable)===JSON.stringify(HAULS.HAUL),'client MINE_HAUL_TABLE = server/mine-haul.js HAUL');
 const cYield=(html.match(/function mineYield\(res,level\)\{ return (Math\.round\([^;]+\)); \}/)||[])[1];

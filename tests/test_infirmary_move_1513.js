@@ -21,7 +21,7 @@ const ctx=vm.createContext({
   WORLD_LOCATION:{REGIONS:{r:1,s:1},snap:(x,y)=>({x,y}),isLand:()=>true,isCity:()=>false,isOasis:()=>false,targetAllowed:()=>true,
     castleKey:(x,y)=>x+','+y,footKeys:()=>[],openInRegion:r=>({...nextSquare,region:r}),nearestInRegion:r=>({...nextSquare,region:r}),
     REALM:{zoneCells:()=>[],isTree:null},valid:()=>false,footBlocked:()=>false,place:()=>({...nextSquare})},
-  WORLD_TERRAIN_BLOCKED:new Set(), WORLD_MINES:{field:()=>[],epochAt:()=>0}, worldBlockedKeys:()=>new Set(), worldSquareTaken:()=>false,
+  WORLD_TERRAIN_BLOCKED:new Set(), WORLD_MINES:{field:()=>[],epochAt:()=>0}, mineFieldLive:()=>[], worldBlockedKeys:()=>new Set(), worldSquareTaken:()=>false,
   worldTravelDay:()=>1, worldTravelState:u=>u.travel, WILD_TELE_FREE_MS:24*H, WILD_SCROLL_CD_MS:6*H,   /* v1543: the wild rule's two times */
   worldCityMarches:()=>[], worldMineMarches:()=>[], worldView:()=>({ok:true}), ledgerView:()=>({}),
   patronShadyPrice:(u,l,k,p)=>p, crypto:{randomInt:()=>0}, send:(res,code,o)=>o, _durableIdemActive:true,

@@ -28,7 +28,7 @@ check('worldMoveDurable');
 // first castle placement: a failed save publishes nothing and throws WORLD_STORAGE_FAILURE; a good save keeps the SAME account object in the DB
 { const me={id:'me',lvl:30},DB={users:{me,other:{id:'other',worldLocation:{x:1,y:1}}},idem:{}},b=box(DB);
   Object.assign(b,{ledPlayerLevel:()=>30,ensureLedger:u=>u,WITCH:{UNLOCK_LEVEL:10},WORLD_LOCATION:{valid:l=>!!l,cellKey:(x,y)=>x+','+y,place:()=>({x:50,y:60})},
-    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},crypto:{randomInt:()=>0},guildInfirmarySettle:()=>{},_durableIdemActive:false});   /* v1513: a move settles the Infirmary first (test_infirmary_move_1513.js) */
+    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},mineFieldLive:()=>[],crypto:{randomInt:()=>0},guildInfirmarySettle:()=>{},_durableIdemActive:false});   /* v1513: a move settles the Infirmary first (test_infirmary_move_1513.js) */
   vm.runInContext(fnSource('worldLocation'),b);
   b.fs.renameSync=()=>{throw Error('injected');};
   assert.throws(()=>b.worldLocation(me),e=>e.code==='WORLD_STORAGE_FAILURE');
@@ -42,7 +42,7 @@ check('worldMoveDurable');
 // section's final save persists it (it used to save the whole DB mid-route, a reward before its receipt)
 { const me={id:'me2'},DB={users:{me2:me},idem:{}},b=box(DB);
   Object.assign(b,{ledPlayerLevel:()=>30,ensureLedger:u=>u,WITCH:{UNLOCK_LEVEL:10},WORLD_LOCATION:{valid:l=>!!l,cellKey:(x,y)=>x+','+y,place:()=>({x:7,y:8})},
-    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},crypto:{randomInt:()=>0},guildInfirmarySettle:()=>{},_durableIdemActive:true});
+    WORLD_TERRAIN_BLOCKED:new Set(),WORLD_MINES:{field:()=>[],epochAt:()=>0},mineFieldLive:()=>[],crypto:{randomInt:()=>0},guildInfirmarySettle:()=>{},_durableIdemActive:true});
   vm.runInContext(fnSource('worldLocation'),b);
   b.fs.renameSync=()=>{throw Error('a commit was attempted inside the atomic section');};
   assert.deepEqual(JSON.parse(JSON.stringify(b.worldLocation(me))),{x:7,y:8});

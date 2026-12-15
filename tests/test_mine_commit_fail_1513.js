@@ -21,10 +21,11 @@ const ctx=vm.createContext({
   WORLD_MINES:{epochAt:()=>7}, mineHaulBase:()=>100, srvSeed:()=>99, WAR_SHRINE:{pct:()=>0}, ensureLedger:u=>(u.led=u.led||{}), shrineOf:()=>({}),
 });
 vm.runInContext(slice("/* v1513 (Ember's mine field walk",'function worldMineMarches('),ctx);
-vm.runInContext(slice('function mineStockState(','\n',)+'\n'+slice('function mineLeft(','\n'),ctx);
+vm.runInContext(slice('function mineStockState(','function mineMovedOf('),ctx);   /* v1536: the stock helpers (per-second mining: reservations, drain, release) */
+ctx.mineMoveIfLow=()=>false;   /* v1536: the 15% move is tested in test_mine_per_second_1536.js */
 // the resolve's own stock / credential lines, as written in server.js
 const resolveSrc=slice('        const _ep=WORLD_MINES.epochAt(+march.depart||now)',"      heroUsageNote(me,'mine'");
-const resolve=vm.runInContext('(function(me,march,now){ const A=me.acad, dk="d", mineLv=3, minerMul=1; let granted=0; A.mineDay=A.mineDay||{k:dk}; { /* if(battle.won) */ '+resolveSrc+' march.resolved=true; return {ok:true,granted,credentials:march.credentials||0}; })',ctx);
+const resolve=vm.runInContext('(function(me,march,now){ const A=me.acad, dk="d", mineLv=3, minerMul=1, partial=false; let granted=0;   /* v1536: a whole trip (partial = a retreat at the mine) */ A.mineDay=A.mineDay||{k:dk}; { /* if(battle.won) */ '+resolveSrc+' march.resolved=true; return {ok:true,granted,credentials:march.credentials||0}; })',ctx);
 
 const player=()=>({id:'U',guildId:'g',acad:{res:{}},marches:[]});
 // the route's shape: worldMineDurable(me, key, me=>{ ...resolve the staged march... })
