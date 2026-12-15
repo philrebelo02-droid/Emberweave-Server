@@ -726,6 +726,8 @@ note "test_spire_contact_1214.js (Spire swept hits and committed heavy strikes)"
 node tests/test_spire_contact_1214.js || FAILED=1
 note "test_spire_cast_tells_1214.js (Spire cast warning, aim locking and interruptions)"
 node tests/test_spire_cast_tells_1214.js || FAILED=1
+note "test_spire_horde_compare_1214.cjs (Spire seed 9 horde regression comparison)"
+node tests/test_spire_horde_compare_1214.cjs || FAILED=1
 note "test_survivors_kinds_26oct.js (Spire spells work mechanically: own effect per hit, chain jumps, summons rise/chase/strike/expire; control nova)"
 node tests/test_survivors_kinds_26oct.js || FAILED=1
 note "test_survivors_melee_26oct.js (Phil 26 Oct: melee heroes swing in a front arc at 0.45 s - no shots; ranged still shoot; level-up passives are the hero class)"
