@@ -12,10 +12,13 @@
   html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.3 system-ui,sans-serif; overflow:hidden; touch-action:none; user-select:none; }
   canvas { display:block; width:100vw; height:100vh; }
   #hud { position:fixed; left:0; right:0; top:env(safe-area-inset-top,0); padding:8px 12px; display:flex; gap:12px; align-items:center; pointer-events:none; }
-  #hud .bar { flex:1; height:8px; background:#0006; border-radius:4px; overflow:hidden; } #hud .bar i { display:block; height:100%; }
-  #xp i { background:var(--xp); } #hp i { background:var(--hp); }
-  #time { font-weight:700; font-variant-numeric:tabular-nums; min-width:56px; text-align:center; }
-  #lvl,#kills { font-variant-numeric:tabular-nums; color:var(--dim); }
+  #hud .bar { flex:1; min-width:0; height:12px; padding:2px; background:#111019; border:1px solid #b89555; border-radius:3px; box-shadow:0 2px 5px #140b0bc4; overflow:hidden; }
+  #hud .bar i { display:block; height:100%; border-radius:1px; box-shadow:inset 0 1px 1px #fff6; }
+  #xp i { background:linear-gradient(#78c1e3,#356183); } #hp i { background:linear-gradient(#e28068,#a33441); }
+  #time,#lvl,#kills { padding:3px 7px; background:linear-gradient(#272339,#120f1b); border:1px solid #af8b4b; border-radius:3px; color:#fff0d2;
+                      font-weight:700; font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; box-shadow:0 2px 5px #140b0bc4; }
+  #time { min-width:42px; font-family:Georgia,serif; }
+  #kills { color:#f1c981; }
   #ult { position:fixed; right:22px; bottom:calc(22px + env(safe-area-inset-bottom,0)); width:84px; height:84px; border-radius:50%;
          border:3px solid var(--gold); background:radial-gradient(#3a2414,#1a100a); color:var(--gold); font-weight:800; font-size:16px; }
   #ult { overflow-wrap:anywhere; }
@@ -44,11 +47,23 @@
   #stick { position:fixed; left:30px; bottom:calc(30px + env(safe-area-inset-bottom,0)); width:120px; height:120px; border-radius:50%; background:#ffffff10; border:2px solid #ffffff22; }
   #stick { opacity:.45; transition:opacity .18s ease-out; touch-action:none; } #stick.live { opacity:1; transition:none; } #stick.fading { opacity:0; }   /* v1498 floating stick: a faint hint at rest */
   #knob { position:absolute; left:40px; top:40px; width:40px; height:40px; border-radius:50%; background:#ffffff40; }
-  #pick { position:fixed; inset:0; display:none; background:#000a; align-items:center; justify-content:center; flex-direction:column; gap:12px; padding:16px; }
-  #pick h2 { margin:0 0 6px; color:var(--gold); }
-  #pick button { width:min(420px,92vw); padding:14px; border-radius:10px; border:2px solid #ffffff22; background:var(--panel); color:var(--ink); text-align:left; font-size:15px; }
-  #pick button b { color:var(--gold); } #pick button small { display:block; color:var(--dim); margin-top:3px; }
-  #pick button.reroll { width:auto; min-width:200px; text-align:center; border-color:#ffd45e66; background:#2a2412; color:var(--gold); font-weight:700; }
+  #pick { position:fixed; inset:0; z-index:8; display:none; place-items:center; background:#0c0a14a8; padding:10px; }
+  .pickPanel { box-sizing:border-box; width:min(780px,96vw); max-height:calc(100dvh - 20px); overflow:auto; touch-action:pan-y;
+               padding:clamp(12px,3vh,24px); border:3px double #e0b875; border-radius:9px; background:radial-gradient(ellipse at top,#332840,#151221 70%);
+               box-shadow:inset 0 0 0 3px #79583559,0 12px 36px #080610c9; text-align:center; }
+  #pick h2 { margin:0 0 clamp(8px,2.5vh,16px); color:#ffe4a8; font:700 clamp(22px,6vh,34px) Georgia,serif; }
+  #pick h2::before, #pick h2::after { content:''; display:inline-block; width:clamp(18px,6vw,58px); height:1px; vertical-align:middle; margin:0 10px; background:#caa365; }
+  .pickChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); gap:clamp(6px,1.4vw,14px); }
+  .pickChoices > button { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; padding:clamp(8px,2.3vh,16px);
+                          border:3px double #a67e4d; border-radius:7px; background:radial-gradient(ellipse at top,#4b3649,#201a2c 80%);
+                          color:#ecdaba; font:600 13px/1.28 system-ui,sans-serif; text-align:center; overflow-wrap:anywhere; cursor:pointer; }
+  .pickChoices > button:is(:hover,:focus-visible), #pick .reroll:is(:hover,:focus-visible) { border-color:#ffe2a1; outline:1px solid #ffe2a1; }
+  .pickChoices b { color:#ffe1aa; font:700 clamp(16px,4vh,22px)/1.15 Georgia,serif; }
+  .pickChoices small { display:block; margin-top:6px; color:#e1d5cb; font:400 13px/1.28 system-ui,sans-serif; }
+  .pickArt { display:grid; place-items:center; width:clamp(38px,14vh,66px); aspect-ratio:1; border:1px solid #ba975d; border-radius:50%;
+             background:radial-gradient(#674b60,#211a2b 72%); color:#ffdf91; font:700 24px Georgia,serif; }
+  .pickArt img { width:92%; height:92%; object-fit:contain; }
+  #pick .reroll { margin-top:10px; padding:7px 18px; border:1px solid #b08d54; border-radius:4px; background:#362a31; color:#ffe1a4; font-weight:700; }
   #start { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:10px; background:var(--bg); padding:16px; }
   #start select,#start button { font-size:16px; padding:10px 14px; border-radius:8px; background:var(--panel); color:var(--ink); border:1px solid #ffffff33; }
   #start button { background:var(--ember); color:#1a0d05; font-weight:800; border:0; }
@@ -150,7 +165,7 @@
 <div id="stick"><div id="knob"></div></div>
 <button id="ult"></button>
 <div id="skills"></div>
-<div id="pick"><h2 data-spire-label="swarm.level_up">Level up</h2></div>
+<div id="pick"><div class="pickPanel"><h2 data-spire-label="swarm.level_up">Level up</h2><div class="pickChoices"></div></div></div>
 <div id="end"><h2 id="endT"></h2><div id="endS"></div><div id="endPay"></div><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
 <button id="quit" hidden data-spire-label="swarm.pause">Pause</button>
 <!-- the pause (in the game): Resume, Save and quit (the run is kept on this device; Continue in the lobby brings it back), Quit (the run is lost) -->
@@ -540,11 +555,31 @@
     return `<b>${t('hut.heal', 'Heal')}</b><small>${t('swarm.restore_health', 'Restore all health')}</small>`;
   }
   function showPick() {
-    const box = document.getElementById('pick'); box.querySelectorAll('button').forEach(b => b.remove());
-    S.choice.forEach((o, i) => { const b = document.createElement('button'); b.innerHTML = label(o); b.onclick = () => { pickReq = i; box.style.display = 'none'; }; box.appendChild(b); });
+    const box = document.getElementById('pick');
+    const panel = box.querySelector('.pickPanel'), choices = box.querySelector('.pickChoices');
+    choices.replaceChildren();
+    panel.querySelector('.reroll')?.remove();
+    S.choice.forEach((o, i) => {
+      const b = document.createElement('button'), art = document.createElement('span'), copy = document.createElement('span');
+      art.className = 'pickArt';
+      art.setAttribute('aria-hidden', 'true');
+      art.textContent = o.t === 'aura' ? '✦' : o.t === 'passive' ? '◆' : '+';
+      const aura = o.t === 'aura' && byKey[o.key];
+      if (aura || (o.t !== 'aura' && o.t !== 'passive')) {
+        const im = new Image();
+        im.alt = '';
+        im.onload = () => art.replaceChildren(im);
+        im.src = aura ? '/assets/survivors/auras/' + aura.cls.toLowerCase() + '/' + o.key + (o.to === C.AURA_MAX ? '_lv10' : '_unit') + '.webp?v=1'
+          : '/assets/survivors/fx/fx_heart.webp?v=1';
+      }
+      copy.innerHTML = label(o);
+      b.append(art, copy);
+      b.onclick = () => { pickReq = i; box.style.display = 'none'; };
+      choices.appendChild(b);
+    });
     if ((S.rerolls | 0) > 0) { const b = document.createElement('button'); b.className = 'reroll';   // v1533 Spire Run Upgrade: Reroll
-      b.textContent = t('shops.up_reroll_btn', 'Re-roll the choices ({n} left)', { n: S.rerolls | 0 }); b.onclick = () => { rerollReq = true; box.style.display = 'none'; }; box.appendChild(b); }
-    box.style.display = 'flex';
+      b.textContent = t('shops.up_reroll_btn', 'Re-roll the choices ({n} left)', { n: S.rerolls | 0 }); b.onclick = () => { rerollReq = true; box.style.display = 'none'; }; panel.appendChild(b); }
+    box.style.display = 'grid';
   }
   /* ---- the hero's real spell art (sheets from the game: /assets/anim/fx/...) ----
      kinds: up / fx16* / tip / above = an upright plate standing on the spot; disc / disc22 / flat / reap / ring = flat on the ground at its
@@ -1605,15 +1640,103 @@
       }
     }
   }
+  function makeFloorWear(index) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 240;
+    const ctx = tile.getContext('2d');
+    const tint = ctx.createRadialGradient(122, 113, 8, 122, 113, 116);
+    tint.addColorStop(0, ['#be8f503a', '#25182759', '#a8a49838', '#2c20286b'][index]);
+    tint.addColorStop(1, '#22191d00');
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, 240, 240);
+    let seed = index + 1;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let n = 0; n < 6; n++) {
+      const x = 24 + random() * 152, y = 22 + random() * 165;
+      const dx = 7 + random() * 19;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + dx * 0.45, y + 5);
+      ctx.lineTo(x + dx * 0.65, y - 1);
+      ctx.lineTo(x + dx, y + 6);
+      ctx.strokeStyle = '#20172282';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.strokeStyle = '#cfab7d52';
+      ctx.lineWidth = 0.7;
+      ctx.translate(0, 1.3);
+      ctx.stroke();
+      ctx.translate(0, -1.3);
+      for (let j = 0; j < 4; j++) {
+        const rx = x + random() * 22, ry = y + 8 + random() * 15;
+        ctx.fillStyle = '#1e16294f';
+        ctx.fillRect(rx, ry + 1, 3, 2);
+        ctx.fillStyle = '#bf9c7169';
+        ctx.fillRect(rx, ry, 2.5, 1.5);
+      }
+    }
+    return tile;
+  }
+  const FLOOR_WEAR = Array.from({ length: 4 }, (_, i) => makeFloorWear(i));
+
+  function makePickupGem([edge, face, light]) {
+    const gem = document.createElement('canvas');
+    gem.width = gem.height = 32;
+    const ctx = gem.getContext('2d');
+    const glow = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    glow.addColorStop(0, face + '7a');
+    glow.addColorStop(1, face + '00');
+    ctx.fillStyle = glow;
+    ctx.fillRect(1, 1, 30, 30);
+    ctx.beginPath();
+    ctx.moveTo(16, 4);
+    ctx.lineTo(25, 12);
+    ctx.lineTo(21, 22);
+    ctx.lineTo(14, 28);
+    ctx.lineTo(7, 18);
+    ctx.lineTo(8, 11);
+    ctx.closePath();
+    ctx.fillStyle = edge;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(16, 6);
+    ctx.lineTo(23, 12);
+    ctx.lineTo(19, 21);
+    ctx.lineTo(14, 25);
+    ctx.lineTo(9, 17);
+    ctx.lineTo(11, 11);
+    ctx.closePath();
+    ctx.fillStyle = face;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(16, 6);
+    ctx.lineTo(15, 16);
+    ctx.lineTo(9, 17);
+    ctx.lineTo(11, 11);
+    ctx.closePath();
+    ctx.fillStyle = light;
+    ctx.fill();
+    return gem;
+  }
+  const XP_GEM = makePickupGem(['#152d53', '#469fe0', '#c9f8ff']);
+  const RICH_XP_GEM = makePickupGem(['#522649', '#dd70a5', '#ffe0f2']);
+
   function drawArenaFloor(X, Y, sc, W, H, hero) {
     g.fillStyle = '#4b3e34';
     g.fillRect(0, 0, W, H);
     const size = ARENA_TILE_M * sc;
     if (ARENA_PAVING.naturalWidth > 0) {
-      const startX = X(Math.floor((hero.x - W / (2 * sc)) / ARENA_TILE_M) * ARENA_TILE_M);
-      const startY = Y(Math.floor((hero.y - H / (2 * sc)) / ARENA_TILE_M) * ARENA_TILE_M);
-      for (let x = startX; x < W; x += size) {
-        for (let y = startY; y < H; y += size) g.drawImage(ARENA_PAVING, x, y, size + 0.5, size + 0.5);
+      const tileX = Math.floor((hero.x - W / (2 * sc)) / ARENA_TILE_M);
+      const tileY = Math.floor((hero.y - H / (2 * sc)) / ARENA_TILE_M);
+      for (let col = tileX, x = X(col * ARENA_TILE_M); x < W; col++, x += size) {
+        for (let row = tileY, y = Y(row * ARENA_TILE_M); y < H; row++, y += size) {
+          g.drawImage(ARENA_PAVING, x, y, size + 0.5, size + 0.5);
+          const mix = Math.imul(col, 1597334677) ^ Math.imul(row, 3812015801);
+          g.drawImage(FLOOR_WEAR[(mix ^ (mix >>> 13)) & 3], x, y, size, size);
+        }
       }
     }
     const interval = 46, radius = 18, extent = radius * sc;
@@ -1645,7 +1768,11 @@
     S.zones.forEach(z => { if (z.delay > 0 || artFor(z.key) || z.kind === 'ripple' || z.kind === 'crack' || z.kind === 'roar') return; g.globalAlpha = 0.35; g.fillStyle = z.kind === 'puddle' ? '#ff6a2a' : '#ffd27a';
       const r = z.kind === 'ring' ? z.r0 + (z.r1 - z.r0) * Math.min(1, z.t / z.life) : (z.r || z.r1); g.beginPath(); g.arc(X(z.x), Y(z.y), r * sc, 0, 7); z.kind === 'ring' ? (g.strokeStyle = '#ffd27a', g.lineWidth = 4, g.stroke()) : g.fill(); g.globalAlpha = 1; });
     S.gems.forEach(m => { if (m.heal) { g.fillStyle = '#ff5a6a'; g.beginPath(); g.arc(X(m.x), Y(m.y), 0.45 * sc, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); return; }
-      g.fillStyle = m.v > 3 ? '#ff6a9a' : '#5fb8ff'; g.fillRect(X(m.x) - 3, Y(m.y) - 3, 6, 6); });
+      const x = X(m.x), y = Y(m.y);
+      const size = Math.max(10, sc * (m.v > 3 ? 1.14 : 0.90));
+      if (x + size < 0 || x - size > W || y + size < 0 || y - size > H) return;
+      g.drawImage(m.v > 3 ? RICH_XP_GEM : XP_GEM, x - size / 2, y - size / 2, size, size);
+    });
     // monsters: their own walk sheets, feet on the body's spot, drawn back to front; facing = the way they move
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g = G_ART; drawGroundSpells(X, Y, sc, performance.now() / 1000); g = G0;

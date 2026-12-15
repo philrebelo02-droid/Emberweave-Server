@@ -242,7 +242,8 @@ async function capture(browser, base, output, label, reference) {
 }
 
 async function captureNormalRun(browser, base, output) {
-  const context = await browser.newContext({ viewport, recordVideo: { dir: output, size: viewport }, serviceWorkers: "block" });
+  const phone = { width: 857, height: 396 };
+  const context = await browser.newContext({ viewport: phone, recordVideo: { dir: output, size: phone }, serviceWorkers: "block" });
   const page = await context.newPage();
   const clip = page.video();
   const errors = [];
@@ -283,6 +284,7 @@ async function captureNormalRun(browser, base, output) {
     await page.waitForFunction(() => window._S?.mode === "story" && window._S.t < 2);
     await page.waitForFunction(() => document.querySelectorAll("#skills .sk.summonArt canvas:not([hidden])").length === 2);
     assert.equal(await page.locator("#skills .sk.summonArt").count(), 2, "Both Hurne summons use their native unit art.");
+    let capturedChoice = false;
     let lastMovement = -1;
     let lastCast = -1;
     const movement = ["s", "d", "w", "a"];
@@ -298,6 +300,18 @@ async function captureNormalRun(browser, base, output) {
       if (state.t >= 65 && Date.now() - normalStarted >= 61000) break;
       assert.ok(Date.now() - normalStarted < 100000, "Normal Story time advances at real speed.");
       if (state.choice) {
+        if (!capturedChoice) {
+          const choices = page.locator(".pickChoices > button");
+          await choices.first().waitFor({ state: "visible" });
+          assert.ok(await choices.count() > 1, "The normal level-up offers multiple visible cards.");
+          assert.equal(await choices.locator(".pickArt").count(), await choices.count());
+          await page.waitForFunction(() => [...document.querySelectorAll(".pickChoices > button")].every(card => {
+            const rect = card.getBoundingClientRect();
+            return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+          }));
+          await page.screenshot({ path: path.join(output, "spire-level-up-phone.png") });
+          capturedChoice = true;
+        }
         await page.locator("#pick button:not(.reroll)").first().click();
         continue;
       }
@@ -324,6 +338,8 @@ async function captureNormalRun(browser, base, output) {
       alliesDrawn: [...window.spireSeenAllySheets]
     }));
     assert.ok(result.kills > 0 && result.alliesDrawn.length >= 2, JSON.stringify(result));
+    assert.ok(capturedChoice, "The normal run reached the illustrated level-up.");
+    await page.screenshot({ path: path.join(output, "spire-gameplay-phone.png") });
     assert.deepEqual(errors, []);
     console.log("Normal Spire one-minute proof: " + JSON.stringify(result));
   } finally {
