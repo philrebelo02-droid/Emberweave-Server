@@ -3942,7 +3942,6 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   --ds-card-common:url('/assets/img/ui/shops/look-1215/frame-common.png'); --ds-card-rare:url('/assets/img/ui/shops/look-1215/frame-rare.png');
   --ds-card-gold:url('/assets/img/ui/shops/look-1215/frame-gold.png'); --ds-card-mythic:url('/assets/img/ui/shops/look-1215/frame-mythic.png');
   --ds-pill-gold:url('/assets/img/ui/shops/look-1215/price-gold.png'); --ds-pill-gem:url('/assets/img/ui/shops/look-1215/price-diamond.png');
-  --ds-pill-off:url('/assets/img/ui/emberdraft-main/action-disabled.webp?v=1');
   --ds-chip:url('/assets/img/ui/shops/look-1215/reroll.png');
   --rar-common:#b1b0ab; --rar-rare:#75bfff; --rar-gold:#ffc54d; --rar-mythic:#d281ff;
   background:linear-gradient(#090a1360,#0b0a1380),var(--ds-backdrop) center/cover #17141d!important;
@@ -3951,6 +3950,12 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #shadymarket{--ds-backdrop:url('/assets/img/ui/shops/look-1215/backdrop-shady.webp');}
 #arenaShop{--ds-backdrop:url('/assets/img/ui/shops/look-1215/backdrop-arena.webp');}
 #spireShop{--ds-backdrop:url('/assets/img/ui/shops/look-1215/backdrop-spire.webp');}
+:is(#market,#shadymarket)>.panel::before{
+  border-image-slice:25%;background:linear-gradient(145deg,#211925e8,#13151cda 80%);
+}
+#arenaShop #arenaShopBody>.panel.panel,#spireShop #spireShopBody>.panel.panel{
+  border-image-slice:256!important;background:linear-gradient(145deg,#231923e8,#14141fd9 80%) padding-box!important;
+}
 :is(#market,#shadymarket,#arenaShop,#spireShop) [data-rar]{--rar-c:var(--rar-common);--ds-frame:var(--ds-card-common);}
 :is(#market,#shadymarket,#arenaShop,#spireShop) [data-rar="rare"]{--rar-c:var(--rar-rare);--ds-frame:var(--ds-card-rare);}
 :is(#market,#shadymarket,#arenaShop,#spireShop) [data-rar="gold"]{--rar-c:var(--rar-gold);--ds-frame:var(--ds-card-gold);}
@@ -3973,14 +3978,19 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
   background:linear-gradient(110deg,transparent 38%,#fff8e055 49%,#ffffff99 50%,#fff8e055 51%,transparent 62%) no-repeat;background-size:300% 100%;background-position:120% 0;mix-blend-mode:screen;animation:dsShine 4.2s ease-in-out infinite;}
 @keyframes dsShine{0%,55%{background-position:120% 0;}85%,100%{background-position:-20% 0;}}
 @media (prefers-reduced-motion:reduce){:is(#market,#shadymarket,#arenaShop,#spireShop) [data-rar] :is(.dshop-well,.dshop-fxart)::after{animation:none;display:none;}}
-/* the price pill (gold-paid and diamond-paid art are variables) */
-:is(#market,#shadymarket,#arenaShop,#spireShop) :is(.merc-offer,.dshop-fx,.dshop-up) :is(button[data-dslot],button[data-sup],.dshop-fxinfo>button):not(:disabled){
-  background:var(--ds-pill-gold) center/100% 100% no-repeat!important;
-  border:0!important;box-shadow:none!important;color:#fff2ce!important;text-shadow:0 1px 2px #140b0a,0 1px 4px #140b0a!important;
+/* The existing price pseudo-elements sit above each button's own background. */
+:is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(button[data-dslot],button[data-sup],button[data-warchest])::before{
+  border-image:none!important;background:var(--ds-pill-gold) center/100% 100% no-repeat!important;
 }
-:is(#market,#shadymarket) .merc-offer.dshop-card[data-pay="gems"]>button[data-dslot]:not(:disabled),#shadymarket .merc-offer>button[data-warchest]:not(:disabled){background:var(--ds-pill-gem) center/100% 100% no-repeat!important;}
-:is(#market,#shadymarket) .merc-offer>button:disabled{background-image:var(--ds-pill-off)!important;}
-:is(#market,#shadymarket) .merc-offer>button{text-shadow:0 1px 0 #6b3a06,0 2px 3px #000c!important;letter-spacing:.02em;}
+:is(#market,#shadymarket) :is(#marketBody,#shadyBody) :is([data-pay="gems"] button[data-dslot],button[data-warchest])::before{
+  background-image:var(--ds-pill-gem)!important;
+}
+:is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(button[data-dslot],button[data-sup],button[data-warchest]){
+  color:#fff2ce!important;text-shadow:0 1px 2px #140b0a,0 1px 4px #140b0a!important;letter-spacing:.01em;
+}
+:is(#market,#shadymarket,#arenaShop,#spireShop) :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) :is(button[data-dslot],button[data-sup],button[data-warchest]):disabled::before{
+  filter:grayscale(.85) brightness(.60);
+}
 /* the short texts (shown in the compact layout) */
 .dshop-rrcost,.dshop-rrshort,.dshop-fxns{display:none;}
 
@@ -3993,17 +4003,17 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-rrfull,.dshop-rrlong){display:none!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-rrshort{display:inline;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short .dshop-rrcost{display:inline-flex;align-items:center;gap:3px;}
-:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll{display:inline-flex!important;align-items:center;gap:4px;height:28px;min-height:0!important;min-width:0!important;width:auto!important;max-width:none!important;margin:0!important;
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll{display:inline-flex!important;align-items:center;gap:4px;height:28px;min-height:0!important;min-width:0!important;width:auto!important;max-width:none!important;margin:0!important;
   padding:0 9px 0 7px!important;border:0!important;border-radius:0!important;background:var(--ds-chip) center/100% 100% no-repeat!important;box-shadow:none!important;
   color:#ffeabb!important;font:700 13px/1 Georgia,serif!important;text-shadow:0 1px 2px #000!important;white-space:nowrap!important;}
-:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll::before{display:none!important;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll::before{display:none!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll:disabled{filter:grayscale(.85) brightness(.7);opacity:1!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(#marketBody,#shadyBody,#arenaShopBody,#spireShopBody) .btn.dshop-reroll img{width:18px!important;height:18px!important;margin:0!important;vertical-align:middle!important;}
 /* the card: art on top, the name centred (one line; a size smaller - or two lines - only when it must: dshopNameFit), the price pill */
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short{--dsw:60px;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:space-between!important;gap:5px!important;min-height:0!important;padding:9px 12px 10px!important;text-align:center!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer>.merc-info{display:flex!important;flex-direction:column!important;align-items:center!important;gap:5px!important;width:100%;min-width:0;text-align:center!important;flex:0 1 auto!important;}
-:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .dshop-well{width:var(--dsw)!important;height:var(--dsw)!important;padding:5px!important;flex:0 0 auto;}
+:is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .dshop-well{width:var(--dsw)!important;height:var(--dsw)!important;padding:2px!important;flex:0 0 auto;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .merc-info>div:not(.dshop-well){width:100%;min-width:0;text-align:center!important;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.dshop-grid,.dshop-fixed)>.merc-offer .merc-info b{display:block;font-size:14px!important;line-height:1.2!important;white-space:nowrap;color:#f6dea2;text-shadow:0 1px 2px #000;}
 :is(#market,#shadymarket,#arenaShop,#spireShop).dshop-big.dshop-short :is(.merc-info,.dshop-fxinfo) b.dshop-nm1{font-size:12.5px!important;}
@@ -4033,7 +4043,7 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>:is(.dshop-fixed,.dshop-grid:not(.dshop-ups)){grid-auto-rows:1fr;align-self:stretch;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-tabs,:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-panel>.dshop-sec{align-self:center;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fx{position:relative;flex-direction:column!important;align-items:center!important;justify-content:space-between!important;gap:5px!important;padding:9px 12px 10px!important;text-align:center;min-height:0;}
-:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxart{width:calc(var(--dsw) * .9)!important;height:calc(var(--dsw) * 1.04)!important;padding:4px!important;flex:0 0 auto;}
+:is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxart{width:calc(var(--dsw) * .9)!important;height:calc(var(--dsw) * 1.04)!important;padding:2px!important;flex:0 0 auto;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxinfo{width:100%;min-width:0;flex:1 1 auto!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:space-between;gap:4px!important;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxinfo b{display:block;width:100%;font:700 14px/1.2 system-ui,sans-serif!important;white-space:nowrap;color:#f6dea2;text-shadow:0 1px 2px #000;}
 :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxnl{display:none;} :is(#arenaShop,#spireShop).dshop-big.dshop-short .dshop-fxns{display:inline;}
