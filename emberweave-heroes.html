@@ -5146,12 +5146,12 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 #guild.gh-expanded #guildBody{--gh-top:clamp(52px,9vh,82px);width:calc(100% - clamp(14px,4vw,64px))!important;max-width:1360px!important;margin:var(--gh-top) auto 10px!important;padding:clamp(12px,2vw,25px)!important;min-height:calc(var(--ew-game-height,100vh) - clamp(62px,10vh,92px))!important;box-sizing:border-box}
 #guild.gh-expanded #guildBody::before{border-image-width:clamp(18px,3vw,48px)}
 #guild.gh-expanded #guildBody .gTabStrip{flex-wrap:wrap;gap:7px;overflow:visible;padding:9px 3px 10px!important}
-#guild.gh-expanded #guildBody .gTab{--gh-y:17px;--gh-x:17px;flex:1 1 86px;min-width:0;min-height:68px;justify-content:center;gap:3px;padding:6px 9px}
+#guild.gh-expanded #guildBody .gTab{--gh-y:12px;--gh-x:17px;flex:1 1 86px;min-width:0;min-height:68px;justify-content:center;gap:3px;padding:6px 9px}
 #guild.gh-expanded #guildBody .gTab :is(.gIco,.gGly){width:32px;height:32px;font-size:23px}
 #guild.gh-expanded #guildBody .gTab .gLbl{font:700 13px/1.15 Georgia,serif;text-align:center;white-space:normal;overflow-wrap:anywhere;max-width:100%}
 #guild.gh-expanded #guildBody .gTab.on{outline:1px solid #f3cb7c;outline-offset:-2px}
 @media(max-width:980px){
-  #guild.gh-expanded #guildBody .gTab{flex-basis:calc((100% - 35px)/6);min-height:57px;padding:4px 7px}
+  #guild.gh-expanded #guildBody .gTab{--gh-y:10px;flex-basis:calc((100% - 35px)/6);min-height:57px;padding:4px 7px}
   #guild.gh-expanded #guildBody .gTab :is(.gIco,.gGly){width:27px;height:27px}
   #guild.gh-expanded #guildBody .gTab .gLbl{font-size:12px}
 }
@@ -5163,7 +5163,12 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 #guild.gh-expanded .gh-chat>:is(.gHead,.gTabWrap){flex:none}
 #guild.gh-expanded .gh-chat #gTabBody{flex:1;min-height:0}
 #guild.gh-expanded .gh-chat #guildWrap{height:100%}
-#guild.gh-expanded .gh-chat #gInputRow{flex:none}
+#guild.gh-expanded .gh-chat #gChatCol{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+@media(max-height:500px){
+  #guild.gh-expanded #guildBody.gh-chat :is(#gChatCol,#gRosterCol) .gbar{padding-block:5px!important}
+  #guild.gh-expanded #guildBody.gh-chat #gChat{padding-block:0!important}
+  #guild.gh-expanded #guildBody.gh-chat #gInputRow{padding-top:4px!important}
+}
 #guild.gh-expanded #gRosterCol{max-width:380px;flex:0 0 28%}
 #guild .gwt{--wt-gold:#ebc575;--wt-paper:#fff0cf;--wt-muted:#cbbda2;color:var(--wt-paper);display:grid;gap:14px;padding:10px 3px 3px}
 #guild .gwt-hero{min-height:clamp(130px,20vh,198px);display:flex;align-items:center;gap:16px;padding:clamp(15px,2.5vw,32px);border:1px solid #b487477a;background:linear-gradient(90deg,#101b2bea 0%,#17233587 60%,#121f2b30 100%),url('/assets/img/ui/guild-main/world-tree-reign.webp?v=1') 72% 49%/cover;box-shadow:inset 0 0 22px #070c16b0}
