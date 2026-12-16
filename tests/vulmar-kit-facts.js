@@ -6,7 +6,7 @@
    (his lotus auras read who stands within 4 m). Run: node tests/vulmar-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __vk={fights:0,ticks:0,gs:0,gsBoth:0,gsAlone:0,gsFly:[],tp:0,tpDrag:[],tpSil:[],tpRoot:[],ww:0,wwHit:[],wwIn:[],wwLift:[],slam:0,autos:0,autoKind:{},skillKind:{},foes:0,foeN:[],mate4:[],hitsOnMe:0,myUlt:0};'+
   'var __vD=_doEffectCore, __vU=_updateBattleCore, __vDD=_dealDamageCore, __vC=ccApply, __vIn=0, __vB=null, __vWW=0, __vLift=new Set(), __vSlam=0;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="vulmar"&&(!o||!o.deliver||o._arrived);'+

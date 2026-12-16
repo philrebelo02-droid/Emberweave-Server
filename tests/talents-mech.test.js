@@ -649,7 +649,7 @@ test('Vael rulings / Heart of Iron: his Temper becomes shield too (1% of max HP 
 });
 
 const TEAM=['vael','sylthaine','vireo','vex','gruel'];
-const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 const campaign=(sn,node,seed)=>{ const r=NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]); return JSON.stringify([r.won,r.digest]); };
 const everything=()=>{ const l=[]; for(const tr of T.trees('vael')) for(const t of tr.talents) l.push([t[0],t[4]]); return l.sort((a,b)=>a[0]<b[0]?-1:1); };
 function build(hero,treeIdx,n,level){ let b={r:{}}; const tr=T.trees(hero)[treeIdx];

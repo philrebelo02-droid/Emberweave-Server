@@ -7,7 +7,7 @@
    formation (Litter Mates). Run: node tests/yenna-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __yk={fights:0,ticks:0,rr:0,rrN:[],rrD:[],rrNear:0,rrNotNear:0,rrInR:0,rrOutR:0,back:0,backHit:0,backKill:0,outKill:0,lm:0,lmLow:0,lmMul:[],lmDur:[],critMk:0,critMkE:[],critUn:0,critUnE:[],ult:0,ultMk:[],ultHops:[],po:{n:0,alone:0,held:0,dying:0,any:0},near3:[],hitsOnMe:0,meleeOnMe:0,autos:0,crits:0,myKill:{auto:0,green:0,blue:0,ult:0,back:0},markAnyT:0,markHolder:{}};'+
   'var __yD=_doEffectCore, __yU=_updateBattleCore, __yDD=_dealDamageCore, __yIn=0, __yBack=0;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="yenna"&&(!o||!o.deliver||o._arrived);'+

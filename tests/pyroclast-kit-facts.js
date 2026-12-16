@@ -6,7 +6,7 @@
    No talents learned. Run: node tests/pyroclast-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __pk={fights:0,ticks:0,waves:0,mode:null,lash:0,lashHit:0,lashDot:[],lashKind:{},lashTicks:{},lashOver:0,lashPend:0,ob:0,obHit:0,obPer:[],obPush:0,obCtr:{self:0,aim:0},obNear:[],obBurn:0,'+
   'cf:0,cfHit:0,cfPer:[],cfTgtHit:0,cfAim:0,cfR:0,ap:[],apMax:1,sc:[],hitsOn:0,meleeAutoOn:0,rangedAutoOn:0,skillOn:0,stunOn:0,stunS:[],pullOn:0,fearOn:0,silOn:0,slowOn:0,'+
   'near2:0,near3:0,two3:0,far6:0,abilHits:0,dmg:{lash:0,lashDot:0,ob:0,obDot:0,cf:0,auto:0},red:{n:0,p:0,m:0,p85:0,m85:0}};'+

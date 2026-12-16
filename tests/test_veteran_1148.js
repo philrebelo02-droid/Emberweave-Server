@@ -15,7 +15,7 @@ const root=path.join(__dirname,'..'), srvFile=process.env.AUD_SERVER||'server.js
 let pass=0; const missed=[];
 const ok=(c,m)=>{ if(process.env.AUD_SERVER&&!c){ missed.push(m); console.log('  x '+m); return; } assert(c,m); pass++; console.log('  ✓ '+m); };
 const load=f=>JSON.parse(fs.readFileSync(path.join(root,'server',f),'utf8'));
-const N=load('campaign-encounters.json'), E=load('elite-campaign-encounters.json'), V=load('veteran-campaign-encounters.json');
+const N=require('./helpers/pre-talent-1440.js').preTalentNormal(load('campaign-encounters.json')) /* v1440: the table under the campaign-curve tune - Veteran and Elite are re-ramped in their own step */, E=load('elite-campaign-encounters.json'), V=load('veteran-campaign-encounters.json');
 const LADDER=['Grey','Green','Green +1','Blue','Blue +1','Blue +2','Purple','Purple +1','Purple +2','Purple +3','Gold','Gold +1','Gold +2','Gold +3','Gold +4','Orange'];
 const band=k=>LADDER.indexOf(k.slice(0,k.lastIndexOf(' ')));
 const bandOf=s=>Math.max(...s.rewards.glyphFragments.map(f=>band(f.key)));

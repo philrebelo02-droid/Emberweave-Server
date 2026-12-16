@@ -6,7 +6,7 @@
    Run: node tests/rhukk-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __rk={fights:0,ticks:0,still:0,rush:0,rushHit:0,rushNone:0,rushStun:0,stunLens:[],runM:[],cara:0,caraDr:[],dig:0,digDr:[],digN:[],tauntLen:[],chit:[0,0,0,0,0,0],hitsOn:0,autoOn:0,big6:0,big3:0,autos:0,streak:[],behind3:0,slotOver:0,rushStunned:0};'+
   'var __rD=_doEffectCore, __rU=_updateBattleCore, __rDD=_dealDamageCore, __rC=ccApply, __rCur=null, __rN=0, __rLast={}, __rRun=0;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="rhukk"&&(!o||!o.deliver||o._arrived); const k0=__rCur;'+

@@ -7,7 +7,7 @@
    Run: node tests/rivet-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __rk={fights:0,picks:{},rangedPicks:0,meleePicks:0,gapR:[],gapM:[],run5:0,run4:0,hooks:0,hookPulled:0,hookImm:0,cc:{},ccLen:{},sg:0,sgHit:0,sgNobody:0,sgN:[],sgTgtD:[],sgTgtIn:0,'+
   'sb:0,sbSlow:0,sbLen:[],sbMul:[],fa:0,faN:[],faStun:0,faStunLen:[],faSlow:0,ticks:0,inMelee:0,tgtFar6:0,tgtNone:0,hitsOn:0,autoOn:0,skillOn:0,far6On:0,near3On:0,redOn:[],'+
   'wpnDmg:{},autoHits:0,nearC:[],dashes:0};'+

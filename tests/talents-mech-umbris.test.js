@@ -318,7 +318,7 @@ test('Umbris: no talents - whole fights with him in the line-up are identical to
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['umbris','vael','vireo','sylthaine','gruel'], foeTeam=['grosk','kharos','konwu','carn','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['umbris','vael','vireo','sylthaine','gruel'], foeTeam=['grosk','kharos','konwu','carn','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __ubN={sb:0,land:0,zone:0,picks:0}; var __ubD=_doEffectCore, __ubV=updateVoidZones, __ubTh=think;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="umbris"&&type==="shadeburst"&&(!o||!o.deliver||o._arrived)) __ubN.sb++; return __ubD.apply(this,arguments); };'+

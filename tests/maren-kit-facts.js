@@ -6,7 +6,7 @@
    Run: node tests/maren-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __mk={tp:0,tpLand:0,tpTick:0,tpIn:[],tpTgtIn:0,ts:0,tsHit:0,tsNone:0,tsPer:[],tsNear:[],tsAtTgt:[],tsPush:0,mae:0,maeHit:0,maeRoot:0,maeRootT:[],maeNone:0,ticks:0,full:0,heal:0,nrg:0,hitsOn:0,autoOn:0,fights:0,dist:[]};'+
   'var __mkD=_doEffectCore, __mkDD=_dealDamageCore, __mkU=_updateBattleCore, __mkCC=ccApply, __mkCur=null, __mkN=0, __mkHz=[];'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="maren"&&(!o||!o.deliver||o._arrived);'+

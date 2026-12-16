@@ -13,7 +13,10 @@ const D = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'campaign_
 const cur = f => require('./helpers/shop-heroes-1532').undoShop1532(JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')));   // v1532: Oakmir -> Mirelle is pinned by test_shop_heroes_1532.js
 const old = f => JSON.parse(cp.execSync('git show 9e209bd0:server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
 const near = (a, b) => Math.abs(a - b) <= 2e-3 * Math.max(1, Math.abs(b));
-const N = cur('campaign-encounters.json'), ON = old('campaign-encounters.json');
+// v1440: every Normal stage carries Phil's campaign-curve tune on top of this retune (tests/test_talent_rebalance_1440.js); every pin here -
+// the retune scalar, the Veteran / Elite ratios, recommended power - is about the Normal table under that tune.
+const { preTalentNormal } = require('./helpers/pre-talent-1440.js');
+const N = preTalentNormal(cur('campaign-encounters.json')), ON = old('campaign-encounters.json');
 const on = Object.fromEntries(ON.map(s => [s.id, s])), nn = Object.fromEntries(N.map(s => [s.id, s]));
 function offD(stages) { const bad = [];
   for (const s of stages) { const o = on[s.id], d = D[s.id];

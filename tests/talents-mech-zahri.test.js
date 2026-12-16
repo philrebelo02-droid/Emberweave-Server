@@ -285,7 +285,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
 test('Zahri: no talents - whole fights with her in the line-up are identical to the pre-talent page, and they pass her changed lines (the summon cap, kitReady\'s cap and reach, the stampede)',()=>{
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
-  try{ const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['zahri','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  try{ const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['zahri','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
     const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
     VMX('var __zbN={sum:0,kr:0,krG:0,ult:0}; var __zbS=summonUnit, __zbK=kitReady, __zbD=_doEffectCore;'+
       'summonUnit=function(o,k){ if(o&&o.key==="zahri") __zbN.sum++; return __zbS.apply(this,arguments); };'+
@@ -318,7 +318,7 @@ test('Zahri: her stuns in seeded fights - the longest time one enemy spends stun
     '_updateBattleCore=function(dt){ const r=__zsU.apply(this,arguments); const Z=units.find(u=>u&&u.key==="zahri"); if(!Z) return r; __zs.ticks++;'+
     '  if(Z._stampHit) for(const e of Z._stampHit){ if(!__zsR.has(e)) __zsR.set(e,{t:0,on:0}); __zsR.get(e).on=1; }'+
     '  for(const [e,q] of __zsR){ if(e.alive&&(e.stunned||0)>0&&q.on){ q.t+=dt; if(q.t>__zs.run) __zs.run=q.t; } else { q.t=0; if(!(Z._stampHit&&Z._stampHit.has(e))) q.on=0; } } return r; };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
   try{ for(const B of builds){ VMX('__zs.run=0; __zs.ticks=0; __zsR.clear()');
       const sn=snaps(['zahri','vael','vireo','gruel','vex'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       for(const node of [34,60,90,120]) for(const seed of [11,90210]) NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]);

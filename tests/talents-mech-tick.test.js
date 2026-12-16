@@ -351,7 +351,7 @@ test('Tick: no talents - whole fights with him in the line-up are identical to t
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['tick','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['tick','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __tbN={oc:0,ms:0,fw:0}; var __tbD=_doEffectCore;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="tick"){ if(type==="haste") __tbN.oc++; if(type==="punchflurry") __tbN.ms++; if(type==="flywheel") __tbN.fw++; } return __tbD.apply(this,arguments); };');
@@ -385,7 +385,7 @@ test('Tick: his longest stun chain on one enemy in seeded fights (Twelve Bells),
     '_updateBattleCore=function(dt){ for(const u of units){ if(!(u&&u.key==="tick"&&u._tal&&u._tal.s.tk)) continue; const K=u._tal.s.tk; __ts.ticks++; if(K.hours>=12) __ts.tw++;'+
     '    if(!u.alive) continue; for(const k in K.e){ const r=K.e[k]; if(!r.u.alive) continue; if(r.sn>0&&(r.u.stunned||0)>0){ r.__run=(r.__run||0)+dt; if(r.__run>__ts.run) __ts.run=r.__run; } else if(r.__run){ __ts.runs.push(+r.__run.toFixed(2)); r.__run=0; } } }'+
     '  return __tsU.apply(this,arguments); };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')); const out=[];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */; const out=[];
   try{ for(const B of builds){ VMX('__ts.ticks=0; __ts.run=0; __ts.runs=[]; __ts.tw=0'); const sn=snaps(['tick','vael','vireo','sylthaine','gruel'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       const ts={n:0,onStun:0,lk:0,cut:0}; const grab=()=>{};
       for(const node of [34,60,90,120]) for(const seed of [11,90210]) NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]);

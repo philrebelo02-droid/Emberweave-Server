@@ -328,7 +328,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Korvux: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['korvux','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['korvux','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __kvN={tick:0,burn:0,dash:0,star:0,hz:0}; var __kvD=_doEffectCore, __kvT=dotTickAmt, __kvU=_updateBattleCore;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="korvux"&&(!o||!o.deliver||o._arrived)){ if(type==="charge") __kvN.dash++; if(type==="ashfall") __kvN.star++; } return __kvD.apply(this,arguments); };'+

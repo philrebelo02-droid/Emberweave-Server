@@ -6,7 +6,7 @@
    Run: node tests/tessit-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __tk={fights:0,ticks:0,press:{green:0,blue:0},acc:0,accAllies:0,ss:0,ssFastest:0,ssTgtWasTarget:0,ssSelf:0,ssNone:0,hg:0,hgIn:0,hgStun:0,hgStunSecs:[],hgNone:0,hgRad:0,'+
   ' uw:0,uwSelf:0,uwLift:{dot:0,stun:0,silence:0,slow:0,mortal:0,unknown:0},uwHurtAllies:[],autoKinds:{},hgKinds:{},hitsOn:0,meleeOn:0,autos:0,'+
   ' enemyHaste:[],allyPickSpeed:[]};'+

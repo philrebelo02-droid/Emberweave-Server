@@ -6,7 +6,7 @@
    Run: node tests/lysara-sleep-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,T,V,spec,snaps,build,everything}=require('./talents-lab.js');
-const H='lysara', VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const H='lysara', VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 function twoTrees(a,na,b){ let x=build(H,a,na,100); const tr=T.trees(H)[b];
   for(let g=0;g<600&&T.spent(H,x).total<91;g++){ const nx=tr.talents.slice().sort((p,q)=>p[1]-q[1]||p[2]-q[2]).find(t=>T.canLearn(H,x,t[0],100)); if(!nx) break; x=T.learn(H,x,nx[0],100).build; }
   if(T.invalid(H,x,100)) throw new Error('not legal: '+T.invalid(H,x,100)); return T.learned(H,x); }

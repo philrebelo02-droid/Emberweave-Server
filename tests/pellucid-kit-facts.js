@@ -8,7 +8,7 @@
    Run: node tests/pellucid-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX(`var __pk={fights:0,ticks:0,deaths:0,mkLaunch:0,mkLand:0,mkPer:[],mkTgtHit:0,mkStun:[],clinch:0,clGap:[],clStun:[],clIsTgt:0,wb:0,wbSlam:0,wbPer:[],wbStun:{},
   autos:0,atkI:[],hitsOn:0,big5:0,big2:0,melee:0,ranged:0,crit:0,dotTicks:0,dotKinds:{},stk:[0,0,0,0,0,0],low30:0,low40:0,behind:0,refused:{},refusedN:0,front:0,notFront:0,near2:0,near3:0,waveStk:[]};
 var __pkD=_doEffectCore, __pkDD=_dealDamageCore, __pkU=_updateBattleCore, __pkC=ccApply, __pkDT=null, __pkCur=null, __pkN=0, __pkSlam=-1;

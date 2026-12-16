@@ -7,7 +7,7 @@
    Run: node tests/nerisse-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __nk={fights:0,rs:0,rsLand:0,rsLen:[],rsCut:0,rsResist:0,rsHitKind:{},orb:0,orbHops:0,orbFirstSelf:0,orbAllies:[],orbHeal:[],orbHot:[],choir:0,choirIn:[],choirTicks:0,choirSil:0,choirHealN:0,choirHeal0:0,choirHealSum:0,choirHealPct:[],choirEarly:0,choirLife:[],'+
   'piTicks:0,ticks:0,near4:0,allyTicks:0,silRun:[],autos:0,autoKind:{},hitsOn:0,autoOn:0,skillOn:0,nearC:[],cutBy:{}};'+
   'var __nkD=_doEffectCore, __nkDD=_dealDamageCore, __nkU=_updateBattleCore, __nkCA=ccApply, __nkHU=healUnit, __nkOH=orbNextHop, __nkSil=new Map(), __nkCh=new Set();'+

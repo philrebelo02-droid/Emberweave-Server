@@ -4,7 +4,7 @@
    Thunder Guard's retaliation, Skybreak's stun as it lands. Run: node tests/iver-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __ik={fights:0,ticks:0,vp:0,vpHit:0,vpPer:[],vpNone:0,tg:0,tgHitsOn:0,ret:0,sb:0,sbHit:0,sbPer:[],sbNone:0,sbStun:[],sbStunN:0,dis:0,disSlot:{green:0,blue:0},chainHit:0,chainPer:[],chainDmg:[],chainK:[],ready:0,readyT:0,swings:0,hitsOn:0,autoOn:0,abilOn:0,sbDist:[]};'+
   'var __ikD=_doEffectCore, __ikH=_dealDamageCore, __ikU=_updateBattleCore, __ikK=castKit, __ikC=ccApply, __ikCur=null, __ikN=0, __ikDis=null;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="iver"&&(!o||!o.deliver||o._arrived); if(me){ __ikCur=type; __ikN=0; if(type==="piercethrow") __ik.vp++; if(type==="thornguard") __ik.tg++; if(type==="aoeStun"){ __ik.sb++; const c=(o&&o._aim)||u.target; if(c){ let nd=1e9; enemiesOf(u).forEach(e=>{ if(e.alive){ const d=Math.hypot(e.x-c.x,e.y-c.y)/METER; if(d<nd) nd=d; } }); __ik.sbDist.push(nd); } } }'+

@@ -323,7 +323,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Maren: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['maren','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['maren','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __mrN={tp:0,ts:0,tsHit:0,ms:0,msHit:0,drsv:0,swings:0}; var __mrD=_doEffectCore, __mrC=_dealDamageCore, __mrU=_updateBattleCore;'+
     '_doEffectCore=function(u,type,o){ const me=u&&u.key==="maren"&&(!o||!o.deliver||o._arrived); if(me){ if(type==="ashfall") __mrN.tp++; if(type==="tidalsurge") __mrN.ts++; if(type==="swamproot") __mrN.ms++; } return __mrD.apply(this,arguments); };'+
@@ -407,7 +407,7 @@ test('Maren: in seeded fights no enemy is stunned by him in a chain - every tale
     '  else if(__sl.run[k]!=null){ __sl.end[k]=battleTime; __sl.run[k]=null; } if((e._talDisarmT||0)>0&&(e._talDisarmT>1.2-dt)) __sl.dis++; } } return r; };');
   const cnt0=VMX('0'); let roots=0;
   try{ const sn=snaps(['maren','vael','vireo','vex','gruel'].map(k=>Object.assign(spec(k,100,k===H?list:null),{skillLv:[100,100,100,100]})));
-    const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+    const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
     for(const node of [12,34,60,90]) for(const seed of [7,1000007,987654]) NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]);
     const foe=snaps(['ambrel','carn','dandra','konwu','ceraline'].map(k=>Object.assign(spec(k,100),{skillLv:[100,100,100,100]})));
     for(const seed of [5,77,31337]) NOW.auto(JSON.parse(JSON.stringify(sn)),JSON.parse(JSON.stringify(foe)),seed);

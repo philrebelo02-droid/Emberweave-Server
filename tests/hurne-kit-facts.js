@@ -6,7 +6,7 @@
    Run: node tests/hurne-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __hk={fights:0,ticks:0,green:0,blue:0,ult:0,warRisen:0,shaRisen:0,warPer:[],packAt:[],rupCentre:0,rupEdge:0,rupHit:0,rupNone:0,rupEdgeNone:0,'+
   ' life:{"boar warrior":[],"boar shaman":[]},end:{time:0,killed:0,fed:0,master:0},hitW:0,hitS:0,hitWauto:0,hitSauto:0,chant:0,pyre:0,chantHeal:0,chantHealN:0,'+
   ' kc:0,kcN:0,sumTicks:0,kc4:0,packN:[0,0,0,0,0,0,0,0,0],near15:0,near15ticks:0,sameTgt:0,sameTgtN:0,gapSpawn:[],hurneHits:0,hurneHitsOn:0,diedSummon:0};'+

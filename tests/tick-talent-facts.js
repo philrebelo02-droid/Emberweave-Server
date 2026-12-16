@@ -5,7 +5,7 @@
    attacks. Run: node tests/tick-talent-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,T,spec,snaps,everything,build}=require('./talents-lab.js');
-const H='tick', VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const H='tick', VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __tf=null; var __tfU=_updateBattleCore, __tfD=_doEffectCore;'+
   '_doEffectCore=function(u,type,o){ if(__tf&&u&&u.key==="tick"&&type==="flywheel"){ __tf.fw++; __tf.fwHit+=enemiesOf(u).filter(e=>e.alive&&dist(u,e)<(o&&o.radius||3*METER)).length; } return __tfD.apply(this,arguments); };'+
   '_updateBattleCore=function(dt){ if(__tf) for(const u of units){ if(!(u&&u.key==="tick"&&u._tal&&u._tal.s.tk)) continue; const k=u._tal.s.tk; __tf.t+=u.alive?dt:0;'+

@@ -17,6 +17,7 @@ const html=fs.readFileSync(path.join(ROOT,'emberweave-heroes.html'),'utf8'), srv
 
 console.log('== 1. Irix on 16-10 ==');
 const D={}; for(const [m,f] of Object.entries(FILES)) D[m]=load(f);
+D.normal=require('./helpers/pre-talent-1440.js').preTalentNormal(D.normal);   // v1440: every Normal stage carries the campaign-curve tune on top (tests/test_talent_rebalance_1440.js); the pins below are about the table under it
 for(const [m,S] of Object.entries(D)){
   const tuned=[]; S.forEach(s=>s.waves.forEach((w,wi)=>w.forEach((u,ui)=>{ if(('tuneHp' in u||'tuneDmg' in u)&&s.id!=='1-3'&&s.id!=='1-4') tuned.push({id:s.id,wi,ui,u});   /* v1489: 1-3 / 1-4 carry the early-ultimate tune (tests/test_early_ultimates_1489.js) */ })));
   ok(tuned.length===1&&tuned[0].id==='16-10'&&tuned[0].u.key==='irix'&&tuned[0].u.boss===true,m+': exactly one unit past 1-4 carries a tune - the 16-10 boss Irix');

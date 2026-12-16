@@ -6,7 +6,7 @@
    Run: node tests/joss-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __jk={fights:0,ticks:0,rh:0,rhHit:0,rhTop:0,rhOwn:0,rhStunTry:0,rhStun:0,rhStunS:[],rhCrush:[],rhNone:0,sg:0,sgSelf:0,sgShield:[],sgFrac:[],held:0,heldSelf:0,'+
   'ub:0,ubAt:[],ubSh:[],ubCtrl:[],dj:0,djHit:0,djPer:[],djStunTry:0,djStun:0,djStunS:[],djHeal:0,djHealPer:[],djStunOpt:[],auto:0,autoHit:0,hitsOn:0,physOn:0,magOn:0,critOn:0,below50:0,below30:0,'+
   'red:{n:0,p:0,m:0,p85:0,m85:0,pmax:0,mmax:0},crushOn:0,waves:0,dmgDealt:{rh:0,dj:0,auto:0},mode:null};'+

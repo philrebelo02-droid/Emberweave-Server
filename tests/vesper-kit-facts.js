@@ -7,7 +7,7 @@
    Run: node tests/vesper-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __vk={fights:0,ticks:0,err:0,errNone:0,errTgtIn:0,errUniq:[],errSil:0,errSilU:[],silLen:[],errTicks:0,errTickHits:0,inErrE:0,inErrA:0,inErrMe:0,ll:0,llOut:[],llBack:[],llBoth:[],llNone:0,pun:0,punFz:0,punRes:0,punSilRes:0,fzLen:[],silAt:[],silAfter:[],autos:0,autoKind:{},skillKind:{},enemyPress:0,enemyPressAb:0,enemyWithAb:0,enemies:0,allyUlt:0,myUlt:0,scrE:0,silencedHitsOnMe:0,hitsOnMe:0};'+
   'var __vD=_doEffectCore, __vU=_updateBattleCore, __vDD=_dealDamageCore, __vC=ccApply, __vIn=0, __vLL=null, __vF=0, __vSeen=new Set();'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="vesper"&&(!o||!o.deliver||o._arrived); const al=u&&u.team===(units.find(x=>x.key==="vesper")||{}).team;'+

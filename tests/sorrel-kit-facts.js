@@ -7,7 +7,7 @@
    Run: node tests/sorrel-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __sk={fights:0,ticks:0,green:0,greenNear:0,greenOwn:0,greenDist:[],cards:[],cur:null,markFirst:0,markAfter:0,markNone:0,blue:0,blueMarked:0,blueMul:[],blueDur:[],ult:0,ultHit:[],ultDist:[],'+
   'swings:0,draws:0,suit:{},stun:[],shred:[],healK:[],heavyK:[],markedT:0,markedEnemyT:0,enemyT:0,cardKills:0,autoKills:0,over:[],hitsLow40:0,hitsLow30:0,hits:0,deaths:0,runs:[],cardHits:0,autoHits:0,suitHits:0,gaps:[]};'+
   'var __skD=_doEffectCore, __skH=_dealDamageCore, __skU=_updateBattleCore, __skP=firePassiveFx, __skHeal=healUnit, __skRec=null, __skPend=[], __skRun=new Map(), __skDead=new Set();'+

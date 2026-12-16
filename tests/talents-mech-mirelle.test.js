@@ -331,7 +331,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); const h=SH.load(path.join(dir,'emberweave-heroes.html')); try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(e){} return h; }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Mirelle: no talents - whole fights with her in the line-up are identical to the pre-talent page, and they reach every site her talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['mirelle','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','fritz','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['mirelle','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','fritz','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __miN={spl:0,slpHit:0,sc:0,bq:0,ult:0}; var __miD=_doEffectCore, __miC=_dealDamageCore;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="mirelle"){ if(type==="healbuff") __miN.sc++; if(type==="sleepbouquet"&&o&&o._arrived) __miN.bq++; if(type==="plumage"&&o&&o._arrived) __miN.ult++; } return __miD.apply(this,arguments); };'+

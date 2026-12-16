@@ -9,7 +9,8 @@ function problems(f, cur) { const old = JSON.parse(cp.execSync('git show 05196de
       if (Math.abs(m.hpMul - q.hpMul * k * v[0]) > 1e-3 * Math.max(1, q.hpMul) || Math.abs(m.dmgMul - q.dmgMul * k * v[1]) > 1e-3 * Math.max(1, q.dmgMul)) out.push(s.id); })); }
   return [...new Set(out)]; }
 for (const f of ['campaign-encounters.json', 'veteran-campaign-encounters.json', 'elite-campaign-encounters.json']) {
-  const cur = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'));
+  let cur = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'));
+  if (f === 'campaign-encounters.json') cur = require('./helpers/pre-talent-1440.js').preTalentNormal(cur);   // v1440: Phil's campaign-curve tune sits on top (tests/test_talent_rebalance_1440.js); this pin is about the table under it
   assert.deepStrictEqual(problems(f, cur), [], f + ' ' + problems(f, cur).join(','));
   // CONTROL: the un-eased table is caught
   const raw = JSON.parse(cp.execSync('git show 05196de9:server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString());

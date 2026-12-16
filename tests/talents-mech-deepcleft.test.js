@@ -332,7 +332,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Deepcleft: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['deepcleft','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['deepcleft','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __dcN={fc:0,fcHit:0,bg:0,emerge:0,qc:0,qcHit:0,qcStun:0,dig:0,hitOn:0}; var __dcD=_doEffectCore, __dcH=dealDamage, __dcC=ccApply, __dcG=damage, __dcQ=null;'+
     '_doEffectCore=function(u,type,o){ const me=u&&u.key==="deepcleft"&&(!o||!o.deliver||o._arrived); if(me){ if(type==="shred") __dcN.fc++; if(type==="burrowguard") __dcN.bg++; if(type==="aoeStun"){ __dcN.qc++; __dcQ=u; } } try{ return __dcD.apply(this,arguments); } finally{ if(me&&type==="aoeStun") __dcQ=null; } };'+

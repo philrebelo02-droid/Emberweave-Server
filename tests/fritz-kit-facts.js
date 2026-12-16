@@ -4,7 +4,7 @@
    Run: node tests/fritz-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __fk={ss:0,ssBolts:0,ssHit:0,cl:0,clHit:0,clPer:[],ts:0,tsPulse:0,tsHit:0,tsPer:[],tsNone:0,veil:0,hitsOn:0,hitsCasting:0,autoOn:0,meleeOn:0,ticks:0,veilUp:0,moved:0,fights:0,stormTicks:0,energyGain:0};'+
   'var __fkD=_doEffectCore, __fkDD=_dealDamageCore, __fkU=_updateBattleCore, __fkCur=null, __fkN=0, __fkPx={};'+
   '_doEffectCore=function(u,type,o){ if(u&&u.key==="fritz"&&(!o||!o.deliver||o._arrived)){ if(type==="stormsurge"){ __fk.ss++; __fk.ssBolts+=Math.min((o&&o.n)||5,enemiesOf(u).length); }'+

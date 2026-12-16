@@ -278,7 +278,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
 test('Vulmar: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they pass his changed lines (sling, Vow, ultimate, slam)',()=>{
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
-  try{ const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['vulmar','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  try{ const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['vulmar','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
     const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
     VMX('var __vbN={gs:0,tp:0,ww:0,slam:0}; var __vbD=_doEffectCore, __vbT=think;'+
       '_doEffectCore=function(u,type,o){ if(u&&u.key==="vulmar"){ if(type==="gravsling") __vbN.gs++; if(type==="tendrilpull") __vbN.tp++; if(type==="worldweight") __vbN.ww++; } return __vbD.apply(this,arguments); };'+
@@ -310,7 +310,7 @@ test('Vulmar: his talent stuns keep the stun-lock rule in seeded fights, and his
   VMX('var __vs={run:0,press:0,pd:0,locked:0,ticks:0}; var __vsU=_updateBattleCore;'+
     '_updateBattleCore=function(dt){ const r=__vsU.apply(this,arguments); for(const u of units){ if(!(u&&u.key==="vulmar"&&u._tal&&u._tal.s.vu)) continue; const s=u._tal.s.vu.stats; __vs.ticks++;'+
     '  if(s.runMax>__vs.run) __vs.run=s.runMax; if(s.press>(u.__vsP||0)){ __vs.press+=s.press-(u.__vsP||0); u.__vsP=s.press; } if(s.pd>(u.__vsD||0)){ __vs.pd+=s.pd-(u.__vsD||0); u.__vsD=s.pd; } if(s.locked>(u.__vsL||0)){ __vs.locked+=s.locked-(u.__vsL||0); u.__vsL=s.locked; } } return r; };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')); const out=[];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */; const out=[];
   try{ for(const B of builds){ VMX('for(const k in __vs) __vs[k]=0');
       const sn=snaps(['vulmar','vael','vireo','gruel','vex'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       for(const node of [34,60,90,120]) for(const seed of [11,90210]) NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]);

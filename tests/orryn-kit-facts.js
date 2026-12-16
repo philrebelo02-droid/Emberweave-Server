@@ -6,7 +6,7 @@
    Run: node tests/orryn-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __ok={fights:0,ticks:0,press:{green:0,blue:0},emp:{green:0,blue:0},sph:0,sphHit:0,sphNone:0,sphKill:0,blue:0,ult:0,'+
   ' scTicks:0,scTickHit:0,scEnemyTicks:0,scDistinct:0,scNone:0,ulTicks:0,ulTickHit:0,ulEnemyTicks:0,ulDistinct:0,ulNone:0,ulRad:0,'+
   ' scInSecs:[],ulInSecs:[],denied:0,deniedTicks:0,nearTicks:0,hitsOn:0,meleeHitsOn:0,kindSc:"",kindSph:"",prog:[],ulGap:0,scLen:[]};'+

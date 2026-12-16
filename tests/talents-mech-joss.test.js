@@ -346,7 +346,7 @@ test('Joss: no talents - whole fights with him in the line-up are identical to t
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['joss','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['joss','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __jbN={rh:0,sg:0,dj:0,dmg:0,held:0}; var __jbD=_doEffectCore, __jbDm=damage;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="joss"&&(!o||!o.deliver||o._arrived)){ if(type==="atkcrush") __jbN.rh++; if(type==="lastbreath") __jbN.sg++; if(type==="sunburst") __jbN.dj++; } return __jbD.apply(this,arguments); };'+

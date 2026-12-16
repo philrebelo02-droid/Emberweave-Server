@@ -342,7 +342,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Oakmir: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach the site his talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['oakmir','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','oakmir','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['oakmir','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','oakmir','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __okN={mb:0,rr:0,fs:0,gone:0}; var __okD2=_doEffectCore, __okU2=_updateBattleCore;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="oakmir"&&(!o||!o.deliver||o._arrived)){ if(type==="hot") __okN.mb++; if(type==="heal") __okN.rr++; if(type==="firstspring") __okN.fs++; } return __okD2.apply(this,arguments); };'+

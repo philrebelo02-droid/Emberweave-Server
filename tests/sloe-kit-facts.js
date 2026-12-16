@@ -7,7 +7,7 @@
    Run: node tests/sloe-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __sk={ts:0,tsHit:0,tsShred:[],vs:0,vsPress:0,vsHit:0,vsNone:0,vsPer:[],vsRoot:0,vsRootT:[],vsTgtIn:0,vsTgt:0,ul:0,ulArrows:0,ulHit:0,ulPer:[],ulInRange:0,sw:0,stk:[],six:0,sw6:0,switches:0,deadPrev:0,ticks:0,quiet:0,hitsOn:0,autoOn:0,near:[],hitGap:[],fights:0,within2:0,within3:0,meleeOn:0,rangedOn:0};'+
   'var __skD=_doEffectCore, __skDD=_dealDamageCore, __skU=_updateBattleCore, __skCC=ccApply, __skCur=null, __skN=0, __skLast={}, __skPrevT=null;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="sloe"; const arr=me&&(!o||!o.deliver||o._arrived);'+

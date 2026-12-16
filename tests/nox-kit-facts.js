@@ -6,7 +6,7 @@
    Run: node tests/nox-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __nk={fights:0,ticks:0,lp:0,lpMu:0,lpPer:[],lpStole:[],lpTgtE:[],lpRipe:0,lpTgtDist:[],lpSil:[],fk:0,fkMu:0,fkGive:[],fkTgtE:[],fkTop:0,fkStrong:0,oed:0,oedMu:0,oedPool:[],oedHit:[],oedLock:[],press:{green:0,blue:0},'+
   'keys5:0,keyHist:{},mu:0,crit0:[],crit1:[],eva0:[],eva1:[],hitsOn:0,autoOn:0,miss:0,missAuto:0,landed:0,ripeT:0,enemyT:0,ripeIn:0,full:0,eUlt:0,aUlt:0,autos:0,nrgGain:0,nrgSwing:0,waves:0};'+
   'var __nkD=_doEffectCore, __nkH=_dealDamageCore, __nkU=_updateBattleCore, __nkK=castKit, __nkS=noxSpendKeys, __nkC=ccApply, __nkDm=damage, __nkCur=null, __nkN=0, __nkHit=false, __nkPend=new Map(), __nkRipe=new Map(), __nkF=new Map();'+

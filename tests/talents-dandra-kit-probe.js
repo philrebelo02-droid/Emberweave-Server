@@ -7,7 +7,7 @@
    - Seedlight and Queen's Call casts.
    Run: node tests/talents-dandra-kit-probe.js */
 const {NOW,spec,snaps}=require('./talents-lab.js'), vm=require('node:vm'), path=require('node:path'), fs=require('node:fs');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX(`var __dp={sting:0,onStung:0,slept:0,resist:0,held:[],wokeBy:{dandra:0,other:0,time:0},deaths:0,moved:0,spreadEv:0,seed:0,ult:0,stungAtCast:[],sleeping:[],gap:[]};
 var __dpD=_doEffectCore, __dpH=_dealDamageCore, __dpU=_updateBattleCore, __dpP=plagueDot;
 _doEffectCore=function(u,type,o){ const me=u&&u.key==='dandra'&&u.team==='ally';

@@ -344,7 +344,7 @@ test('Tolley: no talents - whole fights with him in the line-up are identical to
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['tolley','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['tolley','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __tbN={fs:0,cq:0,lf:0}; var __tbD=_doEffectCore;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="tolley"&&(!o||!o.deliver||o._arrived)){ if(type==="cleave") __tbN.fs++; if(type==="chainquench") __tbN.cq++; if(type==="ashfall") __tbN.lf++; } return __tbD.apply(this,arguments); };');
@@ -375,7 +375,7 @@ test('Tolley: the fear-lock rule holds in seeded fights, and his longest fear ch
   const builds=[[['wm'],[91]],[['wm','mp'],[61,30]],[['wm','lf'],[61,30]]].map(([o2,c])=>{ const b=deep(o2,c,FEARW); assert.equal(T.invalid(H,b,100),'','a legal build'); assert.ok(b.r.wm_9_4,'with Fear of the Forge'); return {o:o2,list:T.learned(H,b),b}; });
   VMX('var __tf={run:0,fears:0,ref:0,ticks:0}; var __tfU=_updateBattleCore;'+
     '_updateBattleCore=function(dt){ for(const u of units){ if(!(u&&u.key==="tolley"&&u._tal&&u._tal.s.tl)) continue; const Q=u._tal.s.tl; __tf.ticks++; if(Q.runMax>__tf.run) __tf.run=Q.runMax; __tf.fears=Q.ts.n; __tf.ref=Q.ts.on+Q.ts.lk; } return __tfU.apply(this,arguments); };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')); const out=[];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */; const out=[];
   try{ for(const B of builds){ VMX('__tf.run=0; __tf.ticks=0'); let fears=0, ref=0;
       const sn=snaps(['tolley','vael','vireo','sylthaine','gruel'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       for(const node of [34,60,90,120]) for(const seed of [11,90210]){ VMX('__tf.fears=0; __tf.ref=0'); NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]); fears+=VMX('__tf.fears'); ref+=VMX('__tf.ref'); }

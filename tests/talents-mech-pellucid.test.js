@@ -373,7 +373,7 @@ const RS=`(function(al,fo){ ended=false; state='battle'; CUR={mode:'replay',seed
     for(let i=0;i<80;i++) updateBattle(SIM_STEP); return JSON.stringify([n,out,Math.round(P.x),Math.round(P.y),units.map(x=>Math.round(x.hp)),brnd(),cnt]); })`;
 const RSN=['gear knock','knock4','nova','tidalsurge','knockstun','gravknot','chainquench','grapple','pullsilence','eventhorizon','gravcrush','gravsling','tendrilpull knock-back','tendrilpull (Veyr)','charge','stampede','kick','hook'];
 test('Pellucid: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['pellucid','vael','vireo','sylthaine','gruel'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['pellucid','vael','vireo','sylthaine','gruel'];
   const foes=[['askel','grimsby','absalie','konwu','maren'],['tharl','grosk','vulmar','veyr','rafe'],['brannus','zahri','tolley','rivet','astra']];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   let n=0;

@@ -6,7 +6,7 @@
    Run: node tests/korvux-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __kk={fights:0,ticks:0,burnT:0,burnTHit:0,burned:0,burnNearC:[],burnNearB:[],edge24:0,dash:0,dashHit:0,dashNone:0,dashStun:0,stunLens:[],dashTgtGap:[],cleave:0,cleaveHit:0,cleaveNone:0,star:0,starImpact:0,crTicks:0,crHit:0,crAmtK:[],hitsOn:0,autoOn:0,deaths6:0,deaths:0,autos:0,starAimed:0};'+
   'var __kD=_doEffectCore, __kU=_updateBattleCore, __kDD=_dealDamageCore, __kC=ccApply, __kT=dotTickAmt, __kCur=null, __kN=0, __kDam=damage;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="korvux"&&(!o||!o.deliver||o._arrived); const k0=__kCur;'+

@@ -389,7 +389,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Hollow: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['hollow','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['hollow','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __hoN={fan:0,lac:0,vp:0,strike:0,bleed:0,rupt:0,blows:0,miss:0,ne:0}; var __hoD=_doEffectCore, __hoS=hollowStrike, __hoB=addBleedStack, __hoC=_dealDamageCore, __hoE=nearestEnemy;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="hollow"){ if(type==="bladefan") __hoN.fan++; if(type==="bleedstack") __hoN.lac++; if(type==="vanishpoint") __hoN.vp++; } return __hoD.apply(this,arguments); };'+

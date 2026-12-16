@@ -6,7 +6,7 @@
    the enemies he helped kill, and his numbers.  Run: node tests/rafe-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __rk={fights:0,ticks:0,sw:0,cut:0,pis:0,swi:0,inst:0,instT:0,vol:0,bul:0,volN:[],volD:[],gr:0,grStun:[],grRes:0,grNone:0,grPull:[],grD:[],ult:0,shots:0,ultN:[],evT:0,aimedEv:0,missEv:0,aimed:0,miss:0,'+
   'hitsOn:0,meleeGap:[],hitsOnAuto:0,kills:0,assist4:0,deaths:0,crits:0,autoHits:0,gapAtSwing:[],cutGap:[],lastW:null,instSkill:0};'+
   'var __rkD=_doEffectCore, __rkC=_dealDamageCore, __rkU=_updateBattleCore, __rkCC=ccApply, __rkLast={}, __rkCur=null;'+

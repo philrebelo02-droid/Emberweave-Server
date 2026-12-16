@@ -322,7 +322,7 @@ test('Quorrel: no talents - whole fights with him in the line-up are identical t
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['quorrel','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['quorrel','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __qbN={go:0,ct:0,cs:0,writ:0}; var __qbD=_doEffectCore, __qbDD=_dealDamageCore;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="quorrel"&&(!o||!o.deliver||o._arrived)){ if(type==="aoeStun") __qbN.go++; if(type==="stun") __qbN.ct++; if(type==="volley") __qbN.cs++; } return __qbD.apply(this,arguments); };'+
@@ -357,7 +357,7 @@ test('Quorrel: the stun-lock rule holds in seeded fights, and his longest stun c
     '_updateBattleCore=function(dt){ for(const u of units){ if(!(u&&u.key==="quorrel"&&u._tal&&u._tal.s.q)) continue; const Q=u._tal.s.q; __qs.ticks++;'+
     '    if(!u.alive) continue; for(const k in Q.e){ const r=Q.e[k]; if(!r.u.alive) continue; if(r.st>0&&(r.u.stunned||0)>0){ r.__run=(r.__run||0)+dt; if(r.__run>__qs.run) __qs.run=r.__run; } else if(r.__run){ __qs.runs.push(+r.__run.toFixed(2)); r.__run=0; } } }'+
     '  return __qsU.apply(this,arguments); };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')); const out=[];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */; const out=[];
   try{ for(const B of builds){ VMX('__qs.ticks=0; __qs.run=0; __qs.runs=[]'); let tn=0, ts=0, tl=0, rm=0;
       const sn=snaps(['quorrel','vael','vireo','sylthaine','gruel'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       for(const node of [34,60,90,120]) for(const seed of [11,90210]){ NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]); }

@@ -7,7 +7,7 @@
    Run: node tests/linnet-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __lk={fights:0,ticks:0,ms:0,msSelf:0,msShare:[],msOff:0,msGot:0,msFull:0,hot:0,seam:0,seamSelf:0,seamShare:[],held:0,heldSeam:0,seamEnd:0,seamBroke:0,rw:0,rwRaised:0,rwHp:0,rwRev:0,rwNone:0,gtIn:0,gtFull:0,gtPass:0,gtAmt:0,gtNone:0,autos:0,autoKind:{},hitsOn:0,bigAlly:0,allyHits:0,foeShield:0,foeTicks:0,deaths:0,allyDeaths:0};'+
   'var __lkD=_doEffectCore, __lkH=healUnit, __lkDD=_dealDamageCore, __lkU=_updateBattleCore, __lkCur=null, __lkSeam=[];'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="linnet";'+

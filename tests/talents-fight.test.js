@@ -18,7 +18,7 @@ let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not avail
 const TEAM=['vael','sylthaine','vireo','vex','gruel'];
 const spec=(key,level,talents)=>{ const s={key,level,stars:3,pips:0,ref:0,glyphRank:6,tt:{},ex:{techCrit:0,techCritRes:0,techHeal:0,equip:{}},fAtk:40,fHp:300,fApow:20,techArmor:60,techMr:40,techHeal:0,apMul:1,skillLv:[10,10,10,10],gearSkill:null,templeBonuses:null}; if(talents) s.talents=talents; return s; };
 const snaps=(host,specs)=>JSON.parse(JSON.stringify(host.snapFromSpecs(specs)));
-const WAVES=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')).find(e=>e.node===34).waves;
+const WAVES=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */.find(e=>e.node===34).waves;
 const fight=(host,sn,seed)=>{ const won=host.campaign(JSON.parse(JSON.stringify(sn)),WAVES,seed,[[0,'auto',-1,1,null,null]]); return JSON.stringify([won,host.sandbox._p2digest]); };
 /* a legal build: `n` points greedily down one tree */
 function build(hero,treeIdx,n,level){ let b={r:{}}; const tr=T.trees(hero)[treeIdx];
@@ -35,7 +35,7 @@ test('no talents: every snap is identical to the pre-talent game, and so is a wh
 /* 14 Nov 2026, the mechanics layer (hooks in the fight code): the same guarantee over more of the game - other stages, more seeds, and
    single-wave fights between two real line-ups (both sides without talents; the enemy side built from snaps as in marches / city fights). */
 test('no talents, hook layer in place: campaign stages and two-sided fights are identical to the pre-talent game, seed by seed',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
   const teams=[TEAM,['rhukk','astra','lumi','hollow','grosk'],['bloatus','fritz','dandra','konwu','ceraline']];
   let n=0;
   for(const [ti,team] of teams.entries()){ const a=snaps(NOW,team.map(k=>spec(k,70))), b=snaps(BASE,team.map(k=>spec(k,70))); assert.deepEqual(a,b);

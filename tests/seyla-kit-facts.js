@@ -7,7 +7,7 @@
    Run: node tests/seyla-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __sk={fights:0,ticks:0,swings:0,bites:0,blows:0,blowCrit:0,flank:0,myHits:0,rf:0,rfHit:0,rfStk:{},rupt:0,rfSame:0,rfGap:[],hf:0,hfSpent:0,hfCounter:0,hfExpired:0,sd:0,sdPass:[],sdFoes:[],sdExec:0,sdBoss:0,'+
   'onMe:0,onMeAuto:0,onMeSkill:0,onMeRanged:0,onMeFromTgt:0,reads:0,third:0,thirdAny:0,biteGap:[],sim:{},attackers:{},crowd:{},crowd4:{},crowd5:{},crowd6:{},er:[],partner:0,partnerOf:0,nrg:0,venomT:0,enemyT:0,lowHp:0,mortalT:0,waves:0};'+
   'var __skD=_doEffectCore, __skH=_dealDamageCore, __skU=_updateBattleCore, __skB=addBleedStack, __skCur=null, __skN=0, __skFoes=null, __skAt=new Map(), __skRd=new Map(), __skRf=new Map(), __skVr=new Map(), __skEv=new Map(), __skBt=new Map();'+

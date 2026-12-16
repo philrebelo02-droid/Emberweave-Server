@@ -4,7 +4,7 @@
    he fights stand, and what Reckless Blow costs. Run: node tests/carn-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __ck={reck:0,nova:0,novaHit:0,novaNear:[],reap:0,reapHit:0,gap:[],cost:[],casts:0}; var __ckD=_doEffectCore, __ckDD=_dealDamageCore;'+
   '_doEffectCore=function(u,type,o){ if(u&&u.key==="carn"&&(!o||!o.deliver||o._arrived)){ __ck.casts++; if(type==="reckless"){ __ck.reck++; __ck.cost.push(u.maxHp*0.06/u.maxHp); }'+
   '  if(type==="bloodnova"){ __ck.nova++; let n=0, best=1e9; for(const e of enemiesOf(u)){ const d=dist(u,e)/METER; if(d<best) best=d; if(dist(u,e)<=2.8*METER) n++; } __ck.novaHit+=n; __ck.novaNear.push(+best.toFixed(2)); }'+

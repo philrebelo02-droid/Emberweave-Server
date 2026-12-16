@@ -376,7 +376,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASEH=null; if(!process.env.RAFE_NOBASE) try{ BASEH=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Rafe: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASEH},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['rafe','vael','vireo','sylthaine','gruel'], foeTeam=['grosk','kharos','konwu','carn','vex'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['rafe','vael','vireo','sylthaine','gruel'], foeTeam=['grosk','kharos','konwu','carn','vex'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASEH); assert.deepEqual(a,b);
   VMX('var __rfN={swing:0,inst:0,bullet:0,shot:0,miss:0}; var __rfC=_dealDamageCore;'+
     '_dealDamageCore=function(src,tgt,amt,color,kind,silent){ if(src&&src.key==="rafe"&&tgt&&tgt.team!==src.team){ if(_autoAtk) __rfN.swing++; else if(kind==="true"&&color==="#ffe08a") __rfN.inst++; else if(color==="#5ee89b") __rfN.bullet++; }'+

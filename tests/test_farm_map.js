@@ -8,6 +8,9 @@ const slug=k=>k.toLowerCase().replace(/\s*\+\s*/g,'-plus-').replace(/\s+/g,'-');
 const uniq=a=>new Set(a);
 
 const normalStages=load('campaign-encounters.json');
+/* v1440 (Phil 24 Nov 2026, the campaign curve): every Normal stage was re-tuned to its required level; Elite and Veteran are re-ramped in
+   their own step. Their authored ratios (Veteran x2, Elite x1.5) are ratios to the Normal table UNDER that tune, read back here. */
+const preTalentStages=require('./helpers/pre-talent-1440.js').preTalentNormal(normalStages);
 const eliteStages=load('elite-campaign-encounters.json');
 const veteranStages=load('veteran-campaign-encounters.json');
 const fid=s=>s.rewards.glyphFragments[0].fragmentId;
@@ -70,7 +73,7 @@ ck('Veteran chapter c pays one band above Elite chapter c (v1148): 1-1 Green +1,
   veteranStages[0].rewards.glyphFragments[0].key.startsWith('Green +1 ') && veteranStages[99].rewards.glyphFragments[0].key.startsWith('Gold +1 ')
   && veteranStages[159].rewards.glyphFragments[0].key.startsWith('Orange '));
 ck('Veteran Portal is the matching Normal stage at 2x hp AND 2x dmg on every enemy (v1148, Phil: "Elite and veteran are 50% and 100% scaling of normal")',
-  veteranStages.every((v,i)=>{ const n=normalStages[i]; return v.id===n.id && v.waves.length===n.waves.length && v.waves.every((w,wi)=>w.length===n.waves[wi].length
+  veteranStages.every((v,i)=>{ const n=preTalentStages[i]; return v.id===n.id && v.waves.length===n.waves.length && v.waves.every((w,wi)=>w.length===n.waves[wi].length
     && w.every((u,ui)=>{ const m=n.waves[wi][ui]; return (u.key===m.key || (u.rewardHero && u.key===v.rewardHero)) && u.lvl===m.lvl && Math.abs(u.hpMul-m.hpMul*2)<1e-3 && Math.abs(u.dmgMul-m.dmgMul*2)<1e-3; })); }));
 
 // fixed Guardian/boss Normal rewards and the stronger Elite variant
@@ -83,10 +86,10 @@ ck('a boss stage grants extra copies of its fixed named fragment',
    than Normal wherever the cliff allows. Here: same id and wave count, and every stage carries its measured eliteTune. */
 ck('Elite Portal is the matching Normal stage at 1.5x its strength (v1056, Phil: "elite should be roughly 1.5x harder than normal")',
   eliteStages.every((e,i)=>{ const st=x=>x.waves.reduce((t,w)=>t+w.reduce((a,u)=>a+Math.sqrt(u.hpMul*u.dmgMul)*(1+0.05*u.lvl),0),0);
-    return e.id===normalStages[i].id && e.waves.length===normalStages[i].waves.length && e.eliteTune>0 && Math.abs(st(e)/st(normalStages[i])-1.5)<0.01; }));
+    return e.id===normalStages[i].id && e.waves.length===normalStages[i].waves.length && e.eliteTune>0 && Math.abs(st(e)/st(preTalentStages[i])-1.5)<0.01; }));
 ck('most Elite stages keep monsters at least as strong as Normal (the rest are tuned cliffs)',
-  eliteStages.filter((e,i)=>e.waves[0][0].hpMul>=normalStages[i].waves[0][0].hpMul).length>=120,
-  String(eliteStages.filter((e,i)=>e.waves[0][0].hpMul>=normalStages[i].waves[0][0].hpMul).length));
+  eliteStages.filter((e,i)=>e.waves[0][0].hpMul>=preTalentStages[i].waves[0][0].hpMul).length>=120,
+  String(eliteStages.filter((e,i)=>e.waves[0][0].hpMul>=preTalentStages[i].waves[0][0].hpMul).length));
 ck('Elite keeps the Normal wave sizes while replacing one final-wave enemy with its reward hero',
   eliteStages.every((e,i)=>e.waves.every((w,wi)=>w.length===normalStages[i].waves[wi].length)));
 ck('Veteran pays hero fragments on every Elite reward-hero stage, same hero, fought in its final wave (v1149)',

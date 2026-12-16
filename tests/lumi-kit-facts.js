@@ -6,7 +6,7 @@
    Run: node tests/lumi-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __lk={fights:0,dw:0,dwSelf:0,dwTgtHp:[],dwLen:[],holds:0,holdOn:0,holdSelf:0,wardTicks:0,wardHitTicks:0,qk:0,qkN:[],nova:0,novaE:[],novaA:[],novaNone:0,novaNearC:[],novaNearB:[],novaAllyIn:0,novaAllyAll:0,'+
   'hush:0,hushCast:0,hushLen:[],hushNone:0,autos:0,hitsOn:0,autoOn:0,skillOn:0,ticks:0,nearC:[],lowB50:0,below50:0,lowCross:0,dead:0};'+
   'var __lkD=_doEffectCore, __lkDD=_dealDamageCore, __lkU=_updateBattleCore, __lkDm=damage, __lkPrev=new Map();'+

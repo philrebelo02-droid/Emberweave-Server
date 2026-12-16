@@ -11,7 +11,7 @@
    Run: node tests/tolley-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX(`var __tk={fights:0,waves:0,ticks:0,fs:0,fsHit:[],fsTgt:0,fsKind:{},cq:0,cqHit:[],cqPull:0,cqDot:0,cqKind:{},cqTick:0,cqTickKind:{},lf:0,lfOnTgt:0,lfOnSelf:0,lfImpact:0,lfTicks:0,lfReach:[],lfFollow:0,lfDrift:[],
   wd5:[],wdCut:[],auto:0,autoKind:{},interval:[],hitsOn:0,hitAuto:0,hitAbil:0,hitPhys:0,hitMag:0,hitBurning:0,kills:0,allyKills:0,within3:0,within4:0,foeSamples:0,gap2:0,gapN:0,dmg:{fs:0,cq:0,cqb:0,lf:0,auto:0},topAtk:[],mode:null};
 var __tkD=_doEffectCore, __tkDD=_dealDamageCore, __tkU=_updateBattleCore, __tkPD=pushDot, __tkRW=resetPerWave, __tkCur=null, __tkN=0, __tkSeen=new Set(), __tkHz=new Map(), __tkW0=0, __tkWave=null;

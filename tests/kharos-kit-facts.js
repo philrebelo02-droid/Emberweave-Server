@@ -6,7 +6,7 @@
    from close (Overreach). Run: node tests/kharos-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __kk={ps:0,psHit:0,psStk:[0,0,0,0],rup:0,bs:0,ctr:0,ctrHit:0,wend:0,wendHit:0,jumps:0,ult:0,ultBonus:[],ultHpF:[],camOn:0,camTicks:0,ticks:0,camBreakHit:0,camBreakEvade:0,camHitsOn:0,camMiss:0,onl:[0,0,0,0,0],onlTicks:0,over:0,overMelee:0,hitsOn:0,autos:0,gap:[],back:0,alive:0,deaths:0,dodgeEva:0,ultTgtLow:0,blueDr:[],psOpt:null,bsOpt:null,energyUlt:[]};'+
   'var __kD=_doEffectCore, __kB=addBleedStack, __kU=_updateBattleCore, __kDD=_dealDamageCore, __kJ=bloomstepJump, __kG=damage;'+
   'var __km=u=>u&&u.key==="kharos", __kIn=0;'+

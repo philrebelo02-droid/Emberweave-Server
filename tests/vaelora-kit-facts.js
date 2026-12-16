@@ -8,7 +8,7 @@
    Run: node tests/vaelora-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX(`var __vk={fights:0,ticks:0,deaths:0,ff:0,ffPer:[],ffFar:0,ffFoes:[],ffFarGap:[],ffCrit:0,ffHits:0,wp:0,wpSpent:0,wpExpired:0,wpLow:0,wpCtr:0,ctrCrit:0,wpWin:[],
   ult:0,ultTicks:0,ultPer:[],frz:0,frzOn:0,frzLen:{},frzPerCast:[],frzAlready:0,autos:0,autoCrit:0,hitsBy:0,crits:0,kills:0,killCrit:0,killBy:{},
   saTicks:0,saOn:0,saOff:0,saRuns:[],spoilEvade:0,spoilHit:0,hitsOn:0,autosOn:0,farOn:0,meleeOn:0,stunOn:0,slowOn:0,low30:0,energyAt:[],critCh:[],critDmg:[],firstUlt:[],

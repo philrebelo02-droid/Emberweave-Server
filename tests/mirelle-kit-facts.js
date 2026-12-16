@@ -6,7 +6,7 @@
    Run: node tests/mirelle-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __mk={sc:0,scSelf:0,scNone:0,scHeal:[],scHp:[],scHeld:0,scBuff:[],bq:0,bqArr:0,bqSleep:0,bqResist:0,bqStun:[],bqSlp:[],bqWokeHit:0,bqWokeTime:0,bqAsleep:[],bqHitsOn:0,bqTgtTop:0,ult:0,ultAl:[],ultEn:[],ultSh:[],ultShred:null,spl:0,splSrc:{},splSz:[],splBroke:0,splRan:0,autos:0,autoKind:{},gap:[],hitsOn:0,attackers:{},deaths:0,waves:0,waveT:[],ticks:0,shOn:0};'+
   'var __mD=_doEffectCore, __mU=_updateBattleCore, __mDD=_dealDamageCore, __mG=damage, __mR=resetPerWave;'+
   'var __mm=u=>u&&u.key==="mirelle", __mS=new Map(), __mW=0;'+

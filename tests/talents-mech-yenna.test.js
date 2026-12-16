@@ -287,7 +287,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
 test('Yenna: no talents - whole fights with her in the line-up are identical to the pre-talent page, and they pass her changed lines (the return, the ring, the hops)',()=>{
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
-  try{ const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['yenna','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  try{ const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['yenna','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
     const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
     VMX('var __ybN={rr:0,back:0,ult:0,hop:0}, __ybIn=0; var __ybD=_doEffectCore, __ybDl=dealDamage;'+
       '_doEffectCore=function(u,type,o){ if(u&&u.key==="yenna"){ if(type==="boomerang") __ybN.rr++; if(type==="multiShot") __ybN.ult++; } __ybIn++; try{ return __ybD.apply(this,arguments); } finally{ __ybIn--; } };'+
@@ -318,7 +318,7 @@ test('Yenna: her fears in seeded fights - the longest run of fears she began on 
   VMX('var __yf={run:0,ck:0,fear:0,ticks:0}; var __yfU=_updateBattleCore;'+
     '_updateBattleCore=function(dt){ const r=__yfU.apply(this,arguments); for(const u of units){ if(!(u&&u.key==="yenna"&&u._tal&&u._tal.s.ye)) continue; const s=u._tal.s.ye.stats; __yf.ticks++;'+
     '  if(s.fearRun>__yf.run) __yf.run=s.fearRun; if(s.ck>(u.__yfC||0)){ __yf.ck+=s.ck-(u.__yfC||0); u.__yfC=s.ck; } if(s.fear>(u.__yfF||0)){ __yf.fear+=s.fear-(u.__yfF||0); u.__yfF=s.fear; } } return r; };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
   try{ for(const B of builds){ VMX('for(const k in __yf) __yf[k]=0');
       const sn=snaps(['yenna','vael','vireo','gruel','vex'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       for(const node of [34,60,90,120]) for(const seed of [11,90210]) NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]);

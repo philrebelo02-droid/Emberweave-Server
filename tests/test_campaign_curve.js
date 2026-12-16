@@ -4,7 +4,7 @@ const fs=require('fs'), path=require('path');
 let PASS=0, FAIL=0;
 const ck=(n,c,x)=>{ if(c){PASS++;console.log('  ✓ '+n);} else {FAIL++;console.log('  ✗ '+n+(x?' — '+x:''));} };
 
-const C=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server','campaign-encounters.json'),'utf8'));
+const C=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server','campaign-encounters.json'),'utf8')));   // v1440: every Normal stage carries the campaign-curve tune on top (tests/test_talent_rebalance_1440.js); the pins below are about the table under it (the level on the card and the required power now follow Phil's curve)
 const S=Object.values(C).sort((a,b)=>a.node-b.node);
 const LADDER=['Grey','Green','Green +1','Blue','Blue +1','Blue +2','Purple','Purple +1','Purple +2',
   'Purple +3','Gold','Gold +1','Gold +2','Gold +3','Gold +4','Orange'];

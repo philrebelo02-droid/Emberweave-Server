@@ -403,16 +403,23 @@ function encList(CAMP_ENC){
   if(CAMP_ENC && CAMP_ENC.byNode) return Object.values(CAMP_ENC.byNode);
   return [];
 }
+/* v1440 (Phil 24 Nov 2026, the campaign curve): every Normal campaign stage was re-tuned to its required level (enemy health x d, damage
+   x d^e - tools/authoring/talent_rebalance_1440.js). The Bonus stages are re-ramped in their own step, so until then they keep reading
+   the numbers under the tune: a tuned stage carries talentTune {recBefore, pre}, pre = the v1439 multipliers of every enemy ("hp:dmg" a
+   unit, one string a wave). tests/test_talent_rebalance_1440.js proves every lane of all 96 Bonus stages is unchanged. */
+function preTalentWaves(st){ const t=st&&st.talentTune, W=(st&&st.waves)||[]; if(!t||!Array.isArray(t.pre)) return W;
+  return W.map((w,wi)=>{ const p=String(t.pre[wi]||'').split(' '); return (w||[]).map((m,mi)=>{ const a=(p[mi]||'').split(':'); return (m&&a.length===2&&+a[0]>0&&+a[1]>0)?Object.assign({},m,{hpMul:+a[0],dmgMul:+a[1]}):m; }); }); }
+function preTalentPower(st){ const t=st&&st.talentTune; return (t&&t.recBefore>0)?(t.recBefore|0):(st.recommendedPower|0); }
 function chapterPowerRef(CAMP_ENC, ch){
   let last=0;
-  for(const st of encList(CAMP_ENC)) if(((st.node-1)/10|0)+1===ch) last=Math.max(last, st.recommendedPower|0);
+  for(const st of encList(CAMP_ENC)) if(((st.node-1)/10|0)+1===ch) last=Math.max(last, preTalentPower(st));
   return Math.round(last*BONUS_POWER_MARGIN);
 }
 function monsterPool(CAMP_ENC, ch){
   const pool=[]; const seen={};
   for(const st of encList(CAMP_ENC)){
     if(((st.node-1)/10|0)+1 !== ch) continue;
-    for(const w of (st.waves||[])) for(const m of (w||[])){
+    for(const w of preTalentWaves(st)) for(const m of (w||[])){
       const k=m&&m.key; if(!k||seen[k]) continue;
       if(m.boss||m.isHero) continue;   // 17 Sep: the chapter boss and hero-cameo rows were leaking into
       seen[k]=1;                       // the random pool - a plain wave could roll the chapter boss by
@@ -433,7 +440,7 @@ function bossFor(CAMP_ENC, ch){
   for(const st of encList(CAMP_ENC)){
     if(((st.node-1)/10|0)+1 !== ch) continue;
     if(st.checkpoint!=='boss') continue;
-    for(const w of (st.waves||[])) for(const m of (w||[])){
+    for(const w of preTalentWaves(st)) for(const m of (w||[])){
       if(m&&m.boss){ const pin=BONUS_BOSS_PIN[ch];
         if(pin&&pin.key===m.key) return { key:m.key, lvl:m.lvl|0, hpMul:pin.hpMul, dmgMul:pin.dmgMul };
         return { key:m.key, lvl:m.lvl|0, hpMul:+m.hpMul||1, dmgMul:+m.dmgMul||1 }; }

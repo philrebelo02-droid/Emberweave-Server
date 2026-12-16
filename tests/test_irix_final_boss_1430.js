@@ -14,6 +14,7 @@ let P=0; const ok=(c,m)=>{ assert(c,m); P++; console.log('  ok   '+m); };
 const load=f=>JSON.parse(fs.readFileSync(path.join(ROOT,'server',f),'utf8'));
 const FILES={normal:'campaign-encounters.json',elite:'elite-campaign-encounters.json',veteran:'veteran-campaign-encounters.json'};
 const D={}; for(const [m,f] of Object.entries(FILES)) D[m]=load(f);
+D.normal=require('./helpers/pre-talent-1440.js').preTalentNormal(D.normal);   // v1440: every Normal stage carries the campaign-curve tune on top (tests/test_talent_rebalance_1440.js); the pins below are about the table under it
 const srv=fs.readFileSync(path.join(ROOT,'server.js'),'utf8');
 
 console.log('== 1. Irix +50% ==');

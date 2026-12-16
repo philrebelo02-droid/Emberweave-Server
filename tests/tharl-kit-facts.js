@@ -6,7 +6,7 @@
    the damage kind of each of his hits; the hits and controls he takes. No talents learned. Run: node tests/tharl-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __tk={fights:0,ticks:0,waves:0,ram:0,ramHit:0,ramStun:[],ramPush:[],ramNoTgt:0,ramTgtStunned:0,curl:0,curlMul:[],curlDur:[],curlAlly3:0,curlAlly45:0,curlAllyGap:[],curlAllies3:[],curlT:0,'+
   'plate:0,plateDur:[],plateT:0,hitsPer:[],hitsNow:0,layMax:0,ult:0,roll:[],path:0,pathPer:[],land:0,landPer:[],landStun:[],landNoHit:0,kinds:{},autos:0,autoKinds:{},hitsOn:0,autoOn:0,meleeAutoOn:0,skillOn:0,'+
   'stunOn:0,stunS:[],silOn:0,silS:[],fearOn:0,slowOn:0,pullOn:0,far4:0,far4n:0,dotOn:0,critOn:0,red:{n:0,p:0,m:0,p85:0,m85:0,c:0,cp:0},below30:0,below40:0,dmg:{ram:0,path:0,land:0,auto:0}};'+

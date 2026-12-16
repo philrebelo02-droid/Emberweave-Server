@@ -397,7 +397,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Grosk: no talents - whole fights with him in the line-up are identical to the pre-talent page, and they reach every site his talents added',{skip:!BASE},()=>{
-  const ENCS=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['grosk','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','fritz','dandra','konwu','bloatus'];
+  const ENCS=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['grosk','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','fritz','dandra','konwu','bloatus'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __grN={pull:0,fists:0,ult:0,punch:0,slam:0,moves:0}; var __grD=_doEffectCore, __grR=ringBurst, __grB=burstAt, __grM=SKLV.mirewall;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="grosk"&&(!o||!o.deliver||o._arrived)){ if(type==="pullsilence") __grN.pull++; if(type==="punchflurry") __grN.fists++; if(type==="hipposlam") __grN.ult++; } return __grD.apply(this,arguments); };'+

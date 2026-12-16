@@ -12,7 +12,7 @@
    Run: node tests/lysara-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX(`var __ly={fights:0,ult:0,ultFoes:0,slept:0,resisted:0,held:[],wokeBy:{lysara:0,other:0,time:0,died:0},castLock:[],casts:0,cancelled:0,
   dt:0,links:0,linkSelf:0,shared:0,sharedN:0,coc:0,cocPer:[],cocEnd:{time:0,broke:0},swings:0,accLowered:0,accRemoved:0,accFull:0,accZero:0,evaMissLowered:0,evaMiss:0,
   autos:0,autoWake:0,ticks:0,linkT:0};

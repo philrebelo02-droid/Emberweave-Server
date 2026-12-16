@@ -7,7 +7,7 @@
    and the Mages and Supports in the enemy line-ups. No talents learned. Run: node tests/quorrel-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __qk={fights:0,waves:0,wavesPer:[],ticks:0,go:0,goHit:[],goStunTry:0,goStun:0,goStunS:[],goSil:0,goSilS:[],goNone:0,goCtr:[],ct:0,ctNone:0,ctHit:0,ctStunTry:0,ctStun:0,ctStunS:[],ctPend:0,ctPendSpell:0,'+
   'cs:0,csN:[],csHit:0,csLandT:[],csFoes:[],auto:0,interval:[],hitsOn:0,magOn:0,physOn:0,critOn:0,backOn:0,below50:0,below40:0,runs:[],gap:[],mageSup:[],stunnedFoeTicks:0,foeTicks:0,dmg:{go:0,ct:0,cs:0,auto:0},mode:null,cdG:[],cdB:[]};'+
   'var __qkD=_doEffectCore, __qkDD=_dealDamageCore, __qkU=_updateBattleCore, __qkCC=ccApply, __qkRW=resetPerWave, __qkCur=null, __qkN=0, __qkW=0, __qkRun=new Map();'+

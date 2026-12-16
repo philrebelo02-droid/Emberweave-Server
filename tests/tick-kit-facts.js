@@ -7,7 +7,7 @@
    Run: node tests/tick-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __tk={fights:0,waves:0,waveLen:[],wavesPer:[],ticks:0,oc:0,ocHasteAfter:[],ocT:[],ms:0,msNone:0,msHits:[],msCrit:0,msPunch:0,fw:0,fwHit:[],fwNear:[],fwNearC:[],auto:0,autoCrit:0,interval:[],hm:[],'+
   'hitsOn:0,magOn:0,physOn:0,trueOn:0,critOn:0,stunsOn:0,slowsOn:0,slowT:0,stunT:0,mom:[],momWave:[],mode:null,dmg:{ms:0,fw:0,auto:0,other:0},deaths:0,energyFw:[],kinds:{},fightLen:[],strokes:[]};'+
   'var __tkD=_doEffectCore, __tkDD=_dealDamageCore, __tkU=_updateBattleCore, __tkRW=resetPerWave, __tkCur=null, __tkN=0, __tkW=0, __tkWT=0, __tkFT=0, __tkPrevSt=0, __tkPrevSl=0, __tkOcAt=-1, __tkSt=0;'+

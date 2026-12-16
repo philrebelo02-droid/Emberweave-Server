@@ -4,7 +4,7 @@
    second of fight, the fights won and the digest of the no-talent runs (it must be the same every time). */
 const vm=require('node:vm');
 const {NOW,T,spec,snaps,everything,build}=require('./talents-lab.js');
-const H='pyroclast', ENC=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const H='pyroclast', ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 const VMX=s=>vm.runInContext(s,NOW.ctx);
 function twoTrees(a,na,b){ let x=build(H,a,na,100); const tr=T.trees(H)[b];
   for(let g=0;g<600&&T.spent(H,x).total<91;g++){ const nx=tr.talents.slice().sort((p,q)=>p[1]-q[1]||p[2]-q[2]).find(t=>T.canLearn(H,x,t[0],100)); if(!nx) break; x=T.learn(H,x,nx[0],100).build; }

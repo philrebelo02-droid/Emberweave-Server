@@ -6,7 +6,7 @@
    Run: node tests/hollow-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __hk={fan:0,fanHit:0,fanNone:0,fanPer:[],fanNearC:[],fanNearB:[],lac:0,lacHit:0,rupt:0,ruptFan:0,ruptLac:0,ruptVp:0,vp:0,vpStrike:0,vpExec:0,vpHop:0,miss:0,missSrcAuto:0,heal:0,ticks:0,off:0,drop:0,fall:0,hitsOn:0,autoOn:0,skillOn:0,multiOn:0,autos:0,autoBack:0,autoFront:0,bleeds:0,fights:0,firstStrikeAfterDrop:0,landFirst:[]};'+
   'var __hkD=_doEffectCore, __hkDD=_dealDamageCore, __hkU=_updateBattleCore, __hkS=hollowStrike, __hkP=pushDot, __hkCur=null, __hkN=0, __hkAwait=null;'+
   'function __hkRow(e){ const d=(typeof _laneDepthOf==="function")?_laneDepthOf(e.key):1; return d; }'+

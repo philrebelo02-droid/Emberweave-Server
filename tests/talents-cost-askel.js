@@ -4,7 +4,7 @@
    (twice) and given as milliseconds of wall time per second of fight (fight time = the battle ticks run x the tick), with the fights won and a digest.
    Run: node tests/talents-cost-askel.js */
 const {NOW,T,spec,snaps,everything,build}=require('./talents-lab.js'), vm=require('node:vm'), path=require('node:path'), fs=require('node:fs'), crypto=require('node:crypto');
-const H='askel', TEAM=['vael','sylthaine','vireo','vex','askel'], ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const H='askel', TEAM=['vael','sylthaine','vireo','vex','askel'], ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 const VMX=s=>vm.runInContext(s,NOW.ctx);
 VMX('var __ckN=0; var __ckU=_updateBattleCore; _updateBattleCore=function(dt){ __ckN++; return __ckU.apply(this,arguments); };');
 const STEP=VMX('SIM_STEP'), NODES=[12,34,60,90,120].filter(n=>ENC.find(e=>e.node===n)), SEEDS=[1,2,3,4,5,6,7,8,9,10];

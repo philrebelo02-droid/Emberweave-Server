@@ -6,7 +6,7 @@
    Run: node tests/mellan-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __mk={fights:0,ticks:0,cloud:0,cloudTicks:0,stings:0,cloudNone:0,perCloud:[],stungD:[],nectar:0,nectarSelf:0,nectarFull:0,nectarHeal:[],nectarAspd:0,hive:0,shares:0,honey:0,hstings:0,wHeal:0,wPulse:0,wFull:0,wShare:[],allyDeaths:0,mellanDeaths:0,hitsOnAllies:0,hitsOnMellan:0,wave:0};'+
   'var __mkD=_doEffectCore, __mkB=beeLand, __mkH=ddHp, __mkDD=_dealDamageCore, __mkU=_updateBattleCore, __mkS=spawnHornetSwarm, __mkG=spawnHoneyGlob, __mkInB=false, __mkC=null;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="mellan"; if(me&&type==="hornetswarm") __mk.cloud++; if(me&&type==="hivemind") __mk.hive++; return __mkD.apply(this,arguments); };'+

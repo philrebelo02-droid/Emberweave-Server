@@ -6,7 +6,7 @@
    last), the fights won and a digest of the no-talent fights (the same in every run).
    Run: node tests/talents-aureth-measure.js */
 const {NOW,T,spec,snaps,everything,build}=require('./talents-lab.js'), vm=require('node:vm'), path=require('node:path'), fs=require('node:fs'), crypto=require('node:crypto');
-const H='aureth', ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const H='aureth', ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 const NODES=[12,34,60,90,120], SEEDS=[1,2,3,4,5,6,7,8,9,10], TEAM=['vael','sylthaine','vireo','vex',H];
 function fill(b,ti,n){ const tr=T.trees(H)[ti]; for(let g=0;g<600&&T.spent(H,b).total<n;g++){ const nx=tr.talents.slice().sort((a,c)=>a[1]-c[1]||a[2]-c[2]).find(t=>T.canLearn(H,b,t[0],100)); if(!nx) break; b=T.learn(H,b,nx[0],100).build; } return b; }
 const legal=fill(fill({r:{}},0,61),2,91); if(T.invalid(H,legal,100)) throw new Error('not legal: '+T.invalid(H,legal,100));

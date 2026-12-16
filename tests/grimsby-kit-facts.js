@@ -4,7 +4,7 @@
    and Compound Interest's 5 m aura really act, how far apart he and the enemies he fights stand. Run: node tests/grimsby-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __gk={od:0,odStk6:0,ls:0,lsHit:0,lsTgt:0,lsTgtN:0,fc:0,fcHit:0,deaths:0,debtDeaths:0,burst:0,burstHit:0,ciAll:0,ciNear:0,ciOwnAll:0,ciOwnNear:0,dotT:0,dotNear:0,gap:[],tgtD:[],notices:0,noticeFull:0,odDeathCarry:0,fcDeathCarry:0,stkMax:[]};'+
   'var __gD=_doEffectCore, __gP=pushDot, __gU=_updateBattleCore, __gG=damage, __gDD=_dealDamageCore;'+
   'var __gm=u=>u&&u.key==="grimsby";'+

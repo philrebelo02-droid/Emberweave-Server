@@ -364,7 +364,7 @@ test('Vaelora: no talents - whole fights with her in the line-up are identical t
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['vaelora','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['vaelora','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __vbN={ff:0,wp:0,ws:0,ctr:0,tick:0}; var __vbD=_doEffectCore, __vbT=think;'+
     '_doEffectCore=function(u,type,o){ if(u&&u.key==="vaelora"){ if(type==="piercethrow") __vbN.ff++; if(type==="evadecounter") __vbN.wp++; if(type==="blizzard") __vbN.ws++; } return __vbD.apply(this,arguments); };'+
@@ -399,7 +399,7 @@ test('Vaelora: her stun limits hold in seeded fights, and her longest stun chain
     '_updateBattleCore=function(dt){ for(const u of units){ if(!(u&&u.key==="vaelora"&&u._tal&&u._tal.s.vl)) continue; const Q=u._tal.s.vl; __vs.ticks++;'+
     '    if(!u.alive) continue; for(const k in Q.e){ const r=Q.e[k]; if(!r.u.alive) continue; if(r.st>0&&(r.u.stunned||0)>0){ r.__run=(r.__run||0)+dt; if(r.__run>__vs.run) __vs.run=r.__run; } else if(r.__run){ __vs.runs.push(+r.__run.toFixed(2)); r.__run=0; } } }'+
     '  return __vsU.apply(this,arguments); };');
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')); const out=[];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */; const out=[];
   try{ for(const B of builds){ VMX('__vs.ticks=0; __vs.run=0; __vs.runs=[]');
       const sn=snaps(['vaelora','vael','vireo','sylthaine','gruel'].map(k=>Object.assign(spec(k,100,k===H?B.list:null),{skillLv:[100,100,100,100]})));
       for(const node of [34,60,90,120]) for(const seed of [11,90210]){ NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]); }

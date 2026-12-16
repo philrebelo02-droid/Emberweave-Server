@@ -100,7 +100,7 @@ const HEROES=FXN.mechHeroes().filter(h=>T.has(h)).sort();
 const TEAM=['vael','sylthaine','vireo','vex','gruel'];
 const STRONG={hp:40000,atk:600,apow:600,armor:300,mr:300,dmgRed:600,block:600,critRes:500,crit:300,critDmg:400,lifesteal:200,eva:300,acc:300,ctrlRes:400,healPow:400,shieldStr:400,defense:300};
 const strong=(key,talents)=>Object.assign(spec(key,100,talents,16),{stars:5,pips:5,tt:Object.assign({},STRONG),fAtk:2000,fHp:30000,fApow:2000,techArmor:800,techMr:800,techHeal:300,ex:{techCrit:300,techCritRes:300,techHeal:300,equip:{}}});
-const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), WAVES=n=>ENC.find(e=>e.node===n).waves;
+const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, WAVES=n=>ENC.find(e=>e.node===n).waves;
 const RESULTS=[];
 function share(hero,list,mk,only){ const team=[hero].concat(TEAM.filter(k=>k!==hero).slice(0,4)), sn=snaps(team.map(k=>mk(k,k===hero?list:null)));
   const foe=snaps(['tharl','hobb','rhukk','aureth','calypsa'].map(k=>mk(k,null))); let worst=0, at='';

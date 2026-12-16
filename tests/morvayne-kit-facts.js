@@ -7,7 +7,7 @@
    fall (Borne), how often he is the last hero standing (Last Watch) and whether he swings then, his energy.  Run: node tests/morvayne-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __mk={fights:0,ticks:0,alive:0,start:{green:0,blue:0,ult:0},fire:{green:0,blue:0,ult:0},cut:{green:0,blue:0,ult:0},cancel:{green:0,blue:0,ult:0},cutBy:{},'+
   'healSelf:{green:0,blue:0},healAmt:{green:[],blue:[]},healOver:{green:0,blue:0},healOff:{green:0,blue:0},healLowest:{green:0,blue:0},castLen:{green:[],blue:[],ult:[]},'+
   'ultTgt:{self:0,other:0},ultTgtLowest:0,immHits:0,immAmt:0,immDot:0,immDotAmt:0,immAmtShare:[],aura:[],auraHolders:0,auraTicks:0,big:0,bigOnHim:0,hitsOn:0,hitsOnAuto:0,'+

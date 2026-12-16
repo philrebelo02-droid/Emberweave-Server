@@ -5,7 +5,7 @@
    Run: node tests/hobb-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __hk={fights:0,ticks:0,gz:0,gzHit:0,gzShred:[],gzOnShred:0,sv:0,svMul:[],svTicks:0,ks:0,ksHit:0,ksStun:0,ksStunTry:0,ksFear:0,ksFearTry:0,ksStunS:[],ksFearS:[],ksPer:[],'+
   'auto:0,sameRow:[],third:0,stk:[0,0,0,0,0,0],capT:0,capAt:[],hitsOn:0,physOn:0,magOn:0,critOn:0,big15:0,backOn:0,red:{n:0,p:0,m:0,p85:0,m85:0,any85:0,pmax:0,mmax:0,vp:0,vn:0},deaths:0,waves:0,arm:[],mr:[],dmP:[],dmM:[]};'+
   'var __hkD=_doEffectCore, __hkDD=_dealDamageCore, __hkU=_updateBattleCore, __hkCC=ccApply, __hkCur=null, __hkN=0, __hkLast={}, __hkW={};'+

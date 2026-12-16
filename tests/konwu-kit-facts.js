@@ -7,7 +7,7 @@
    Run: node tests/konwu-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __kk={fights:0,ticks:0,full:0,toFull:[],waveT:null,arc:0,arcHit:0,arcNone:0,arcPer:[],arcNearC:[],arcNearB:[],arcBody:0,arcBodyNone:0,arcCrit:0,ps:0,blink:0,blinkNone:0,kick:0,kickLand:0,kickAbort:0,knock:0,knockM:[],psStun:0,psStunT:[],chase:0,chaseT:[],chaseEnd:{},markDie3:0,slam:0,slamHit:0,slamPer:[],slamStun:0,slamStunT:[],hitsOn:0,autoOn:0,skillOn:0,stunOn:0,slowOn:0,fearOn:0,autos:0,kills:0,arcKill:0,psKill:0,slamKill:0};'+
   'var __kkD=_doEffectCore, __kkDD=_dealDamageCore, __kkU=_updateBattleCore, __kkB=konwuBlinkExec, __kkK=konwuKickExec, __kkC=ccApply, __kkCur=null, __kkN=0, __kkCh=null, __kkKick=[];'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="konwu"&&(!o||!o.deliver||o._arrived);'+

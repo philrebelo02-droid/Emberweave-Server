@@ -5,7 +5,7 @@
    20 fights: 15 campaign (5 stages x 3 seeds) and 5 two-sided, a level-100 team with Gruel at skill level 100.
    Run: node tests/talents-gruel-kit-probe.js */
 const {NOW,spec,snaps}=require('./talents-lab.js'), vm=require('node:vm'), path=require('node:path'), fs=require('node:fs');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __gk={cf:0,cfHit:0,cfMiss:0,cfNear:[],wd:0,onG:0,onA:0,col:0,rk:0,taunted:0,ticks:0,full:0}; var __gD=_doEffectCore, __gH=_dealDamageCore, __gU=_updateBattleCore, __gcf=null;'+
   '_doEffectCore=function(u,type,o){ const g=u&&u.key==="gruel"; if(g&&type==="cleavecone"&&o&&(o._arrived||!o.deliver)){ __gk.cf++; __gcf={n:0}; let nd=1e9; for(const e of units) if(e.alive&&e.team!==u.team) nd=Math.min(nd,dist(u,e)/METER); __gk.cfNear.push(nd); }'+
   '  const r=__gD.apply(this,arguments); if(g&&__gcf&&type==="cleavecone"){ if(__gcf.n>0) __gk.cfHit++; else __gk.cfMiss++; __gcf=null; }'+

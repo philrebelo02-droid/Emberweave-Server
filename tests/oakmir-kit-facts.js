@@ -11,7 +11,7 @@
    Run: node tests/oakmir-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __ok={fights:0,mb:0,mbSelf:0,mbHp:[],mbOff:0,mbGot:0,rr:0,rrN:[],rrOff:0,rrGot:0,fs:0,fsN:[],fsOff:0,fsGot:0,rgOff:0,rgGot:0,dr:0,drSelf:0,drSum:0,drHeal:0,drHeld:0,'+
   'autos:0,autoKind:{},autoLand:0,enAutoOnAl:0,enHitOnAl:0,ccOnAl:{},ccOnMe:{},below50:0,below30:0,ticks:0,alTicks:0,gap2:0,gap3:0,gap5:0,gapAll:[],deaths:0,hitsOn:0,autoOn:0,energyT:[],ultAt:[]};'+
   'var __okD=_doEffectCore, __okDD=_dealDamageCore, __okU=_updateBattleCore, __okH=healUnit, __okF=healFrom, __okC=ccApply, __okP=pushHot, __okSrc=null, __okPrev=new Map(), __okDr=new Map();'+

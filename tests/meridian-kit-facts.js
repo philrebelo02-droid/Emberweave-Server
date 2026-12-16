@@ -7,7 +7,7 @@
    Run: node tests/meridian-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __mk={q:0,qHit:0,qNone:0,qFar:0,qPer:[],pl:0,plLand:0,plFar:[],plFull:0,fe:0,feHit:0,feBleed:0,ticks:0,clear:0,low:0,full:0,fullAt:[],autos:0,edgeBlock:0,evaMiss:0,blockHalf:0,deaths:0,fights:0,hitsOn:0};'+
   'var __mkD=_doEffectCore, __mkDD=_dealDamageCore, __mkU=_updateBattleCore, __mkCur=null, __mkN=0, __mkFar=null, __mkSort=null;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="meridian"&&(!o||!o.deliver||o._arrived);'+

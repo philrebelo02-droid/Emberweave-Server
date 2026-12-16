@@ -7,7 +7,7 @@
    Run: node tests/veyr-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __vk={fights:0,ticks:0,gc:0,gcDmg:[],gcKind:{},gcRoot:[],mantle:0,spends:0,ctrs:0,ctrDmg:[],ctrKind:{},ult:0,caught:[],colDmg:[],colKind:{},slows:[],wl:0,wlHaste:[],wlCrit:[],autos:0,autoKind:{},skillKind:{}};'+
   'var __vD=_doEffectCore, __vU=_updateBattleCore, __vDD=_dealDamageCore, __vC=ccApply, __vIn=0;'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="veyr"&&(!o||!o.deliver||o._arrived);'+

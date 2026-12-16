@@ -305,7 +305,7 @@ function baseHost(){ const SH=require(path.join(root,'server/sim-host.js')), dir
   fs.cpSync(path.join(root,'server'),path.join(dir,'server'),{recursive:true}); return SH.load(path.join(dir,'emberweave-heroes.html')); }
 let BASE=null; try{ BASE=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+') - the identity check against it is skipped'); }
 test('Linnet: no talents - whole fights with her in the line-up are identical to the pre-talent page, and they reach every site her talents added',{skip:!BASE},()=>{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['linnet','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','joss'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['linnet','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','dandra','konwu','ceraline','joss'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>Object.assign(spec(k,70),{skillLv:[60,60,60,60]}))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __lnN={ms:0,seam:0,gt:0,rw:0}; var __lnD=_doEffectCore, __lnH=healUnit;'+
     '_doEffectCore=function(u,type,o){ if(u&&(u.key==="linnet"||u.key==="dandra"||u.key==="joss")){ if(type==="mendburst") __lnN.ms++; if(type==="lastbreath") __lnN.seam++; if(type==="rewind") __lnN.rw++; } return __lnD.apply(this,arguments); };'+

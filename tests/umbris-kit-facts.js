@@ -6,7 +6,7 @@
    each skill deals, the hits on him (who from, how far), and his numbers.  Run: node tests/umbris-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __um={fights:0,ticks:0,waves:0,mode:null,bolt:0,boltKind:{},sb:0,sbN:[],sbDot:0,sbCtr:{aim:0,cluster:0,self:0},cr:0,crHit:0,crKind:{},crDot:0,dotKind:{},dotTicks:{},crTgtNone:0,'+
   'ult:0,ultHit:0,ultN:[],ultKind:{},zt:0,ztKind:{},ztN:0,ztDeaths:0,deaths:0,rot:0,rotCon:0,rotNoDot:0,spreadN:0,spreadDeaths:0,nn:[],nnGap:[],dmg:{bolt:0,sb:0,cr:0,crDot:0,ult:0,zone:0,spread:0},'+
   'hitsOn:0,hitsOnFar8:0,hitsOnBack:0,hitsOnAuto:0,stunOn:0,silOn:0,crit:0,heals:0,shields:0,refDr:{n:0,p:0,m:0}, energyGain:0, killsRot:0, rotUp:0, rotUpN:0};'+

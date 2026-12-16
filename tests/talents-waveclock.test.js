@@ -168,7 +168,7 @@ test('Linnet: Long Memory (4 s, ln.lm.<uid>) and Sure Hands (once every 8 s per 
 });
 
 /* ============================== Part 3: whole fights ============================== */
-const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 const TEAM=['vael','vireo','sylthaine','vex'];
 const FH=Object.keys(HERO).concat(['vael','astra','absalie','konwu']);
 const sn=h=>snaps([h].concat(TEAM.filter(k=>k!==h).slice(0,4)).map(k=>spec(k,100,k===h?everything(h):null)));

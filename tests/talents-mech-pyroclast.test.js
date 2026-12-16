@@ -363,7 +363,7 @@ test('Pyroclast: no talents - whole fights with her in the line-up are identical
   let B=null; try{ B=baseHost(); }catch(e){ console.log('BASE page not available ('+String(e.message||e).slice(0,120)+')'); }
   assert.ok(B,'the pre-talent page could be loaded'); const BASE=B.h;
   try{
-  const ENC=JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')), team=['pyroclast','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
+  const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */, team=['pyroclast','vael','vireo','sylthaine','gruel'], foeTeam=['ambrel','carn','dandra','konwu','ceraline'];
   const sn=h=>JSON.parse(JSON.stringify(h.snapFromSpecs(team.map(k=>spec(k,70))))), a=sn(NOW), b=sn(BASE); assert.deepEqual(a,b);
   VMX('var __pbN={cf:0,ob:0,push:0,swing:0,launch:0}; var __pbD=_doEffectCore, __pbL=deliverLaunch, __pbDD=_dealDamageCore;'+
     '_dealDamageCore=function(s,t){ if(s&&s.key==="pyroclast"&&_autoAtk) __pbN.swing++; return __pbDD.apply(this,arguments); };'+

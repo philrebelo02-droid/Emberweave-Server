@@ -67,7 +67,7 @@ function accounting(hero,counts){ const M=FXN.mech(hero), all=[]; for(const tr o
   for(const id of me) for(let r=1;r<=T.talent(hero,id).ranks;r++){ const t=FXN.attach({uid:1},hero,[[id,r]]); assert.ok(t,id);
     const walk=(x,p)=>{ if(typeof x==='number') assert.ok(Number.isFinite(x),id+' rank '+r+' '+p); else if(x&&typeof x==='object') for(const k in x) walk(x[k],p+'.'+k); }; walk([t.on,t.stats,t.auras],''); } }
 /* whole fights: determinism twice, through a snap round-trip, snaps untouched, mirror and one-sided two-team fights */
-const ENC=JSON.parse(require('node:fs').readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8'));
+const ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(require('node:fs').readFileSync(path.join(root,'server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 const campaign=(sn,node,seed)=>{ const r=NOW.campaign(JSON.parse(JSON.stringify(sn)),ENC.find(e=>e.node===node).waves,seed,[[0,'auto',-1,1,null,null]]); return JSON.stringify([r.won,r.digest]); };
 function determinism(hero,team){ const lists=[everything(hero)].concat([0,1,2].map(i=>T.learned(hero,build(hero,i,91,100))));
   for(const list of lists){ const sn=snaps(team.map(k=>spec(k,100,k===hero?list:null))), keep=JSON.stringify(sn);

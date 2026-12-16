@@ -7,7 +7,7 @@
    more max HP than her. Run: node tests/zahri-kit-facts.js */
 const vm=require('node:vm'), fs=require('node:fs'), path=require('node:path');
 const {NOW,V,spec,snaps}=require('./talents-lab.js');
-const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8'));
+const VMX=s=>vm.runInContext(s,NOW.ctx), ENC=require('./helpers/pre-talent-1440.js').preTalentNormal(JSON.parse(fs.readFileSync(path.join(__dirname,'..','server/campaign-encounters.json'),'utf8')))   /* v1440: the fight bed stays the v1439 stage strengths these checks were written on */;
 VMX('var __zk={fights:0,ticks:0,move:0,moveTicks:0,dmCapT:[],dmWave:[],dmDrop:0,g:0,gGap:[],gShred:[],gShT:[],gNoTgt:0,gTgtNear:0,b:0,bMade:0,bRefused:0,share:[],mHp:[],mLife:[],mDie:{killed:0,owner:0,wave:0},mAlive:0,mHits:0,mAutos:0,mCrit2:0,onM:0,onMauto:0,onMskill:0,u:0,uLen:[],uFull:0,uHit:[],uStun:[],uPre:0,uStunN:0,autos:0,crits:0,hitsOn:0,hitsOnAuto:0,kills:{auto:0,green:0,ult:0,other:0},still2:0,bigger:0,mine:0,fightT:0,waves:0,ultEnd:[]};'+
   'var __zD=_doEffectCore, __zU=_updateBattleCore, __zDD=_dealDamageCore, __zIn=0, __zCur=null, __zMire=[], __zPos=new Map();'+
   '_doEffectCore=function(u,type,o){ const me=u&&u.key==="zahri"&&(!o||!o.deliver||o._arrived); if(!me) return __zD.apply(this,arguments);'+
