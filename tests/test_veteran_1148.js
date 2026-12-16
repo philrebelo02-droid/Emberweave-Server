@@ -109,10 +109,10 @@ let rq=0; const R=()=>'v1148-'+(rq++);
   const g=await call('/api/guest',{deviceId:'vt1148-'+Date.now()}); token=g.data.token; id=g.data.profile.id; await call('/api/ledger');
   const P=(await call('/api/portals')).data, pv=(P.modes||[]).find(m=>m.mode==='veteran')||{};
   ok(pv.stages===160&&(pv.map||[]).length===160,'/api/portals serves 160 Veteran stages ('+pv.stages+')');
-  ok(/Elite 1-10/.test(pv.locked||''),'a new account sees Veteran locked until Elite 1-10 ('+pv.locked+')');
-  /* Normal done, Elite chapter 1 done: Veteran chapter 1 opens, chapter 2 does not */
+  ok(/every Elite stage of Chapter 1 /.test(pv.locked||''),'a new account sees Veteran locked until every Elite chapter 1 stage has 3 stars (v1543) ('+pv.locked+')');
+  /* Normal done, Elite chapter 1 done at 3 stars (v1543): Veteran chapter 1 opens, chapter 2 does not */
   await editDB(u=>{ u.led.px=99000000; u.led.camp.cleared=160; u.led.stam={v:999,t:Date.now()};
-    u.led.portals=u.led.portals||{}; u.led.portals.elite={cleared:10,stars:{},att:null,runs:{}}; u.led.portals.veteran={cleared:0,stars:{},att:null,runs:{}}; });
+    u.led.portals=u.led.portals||{}; u.led.portals.elite={cleared:10,stars:{1:3,2:3,3:3,4:3,5:3,6:3,7:3,8:3,9:3,10:3},att:null,runs:{}}; u.led.portals.veteran={cleared:0,stars:{},att:null,runs:{}}; });
   const team=Object.keys((await call('/api/ledger')).data.ledger?.unlocked||(await call('/api/ledger')).data.unlocked||{}).slice(0,3);
   const heroIds=team.length?team:['vex'];
   let s=(await call('/api/campaign/start',{mode:'veteran',node:1,heroIds,requestId:R()})).data;
@@ -125,7 +125,7 @@ let rq=0; const R=()=>'v1148-'+(rq++);
   ok(rs.ok===true,'Veteran 1-1 resolves on the server replay ('+(rs.error||('won '+rs.won))+')');
   ok(999-(stam0|0)===12,'a Veteran start costs 12 stamina like Elite ('+(999-(stam0|0))+')');
   const c11=(await call('/api/campaign/stage?mode=veteran&node=11')).data;
-  ok(/Elite 2-10/.test(c11.locked||''),'Veteran 2-1 stays locked until Elite 2-10 ('+c11.locked+')');
+  ok(/every Elite stage of Chapter 2 /.test(c11.locked||''),'Veteran 2-1 stays locked until every Elite chapter 2 stage has 3 stars (v1543) ('+c11.locked+')');
   /* Elite fully cleared: 10-10 and 16-10 start and resolve */
   await editDB(u=>{ u.led.stam={v:999,t:Date.now()}; u.led.portals.elite.cleared=160; u.led.portals.veteran.cleared=159; });
   for(const node of [100,160]){ const x=(await call('/api/campaign/start',{mode:'veteran',node,heroIds,requestId:R()})).data;
@@ -146,7 +146,7 @@ let rq=0; const R=()=>'v1148-'+(rq++);
   /* ---- v1149: hero fragments ---- */
   const fragsOf=async k=>{ const l=(await call('/api/ledger')).data; return ((l.ledger||l).frags||{})[k]|0; };
   const hs=V[33];   // Veteran 4-4, Elite's reward hero
-  await editDB(u=>{ u.led.stam={v:999,t:Date.now()}; u.led.portals.veteran.stars={34:3}; u.led.portals.veteran.runs={}; u.led.portals.elite.stars={34:3}; u.led.portals.elite.runs={}; });
+  await editDB(u=>{ u.led.stam={v:999,t:Date.now()}; u.led.portals.veteran.stars={34:3}; u.led.portals.veteran.runs={}; u.led.portals.elite.stars=Object.assign(u.led.portals.elite.stars||{},{34:3}); u.led.portals.elite.runs={}; });   /* v1543: keep Elite chapter 1 at 3 stars so Veteran 1-1 below still opens */
   const f0=await fragsOf(hs.rewardHero);
   const vs=[]; for(let i=0;i<4;i++) vs.push((await call('/api/campaign/sweep',{mode:'veteran',node:34,times:1,requestId:R()})).data);
   const es=(await call('/api/campaign/sweep',{mode:'elite',node:34,times:1,requestId:R()})).data;

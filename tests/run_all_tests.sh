@@ -484,6 +484,8 @@ note "test_sweep_veteran_cap_1097.js (v1097 sweep P0: Veteran x-3/6/9 sweeps cou
 node tests/test_sweep_veteran_cap_1097.js || FAILED=1
 note "test_veteran_1148.js (v1148: Veteran 1-16 = Normal x2 on all 160 stages, rewards above Elite, Elite-chapter gates, every stage capped like Elite)"
 node tests/test_veteran_1148.js || FAILED=1
+note "test_veteran_gate_1543.js (v1543, Phil 16 Dec 2026: Veteran chapter c opens only when all 10 Elite chapter c stages have 3 stars; entered chapters stay open)"
+node tests/test_veteran_gate_1543.js || FAILED=1
 note "test_icons_1098.js (v1098: every icon the page asks for exists; Wishing Pool is the stage-fit layout; control: a missing icon is caught)"
 node tests/test_icons_1098.js || FAILED=1
 note "test_icons_1100.js (v1100: hero fragments are the hero card; the 20 approved icons on disk and used; control: old mine mail still routes)"
