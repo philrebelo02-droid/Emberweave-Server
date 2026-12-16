@@ -5145,8 +5145,19 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 #guild.gh-expanded>.titlebar h1{height:clamp(42px,8vh,68px)!important}
 #guild.gh-expanded #guildBody{--gh-top:clamp(52px,9vh,82px);width:calc(100% - clamp(14px,4vw,64px))!important;max-width:1360px!important;margin:var(--gh-top) auto 10px!important;padding:clamp(12px,2vw,25px)!important;min-height:calc(var(--ew-game-height,100vh) - clamp(62px,10vh,92px))!important;box-sizing:border-box}
 #guild.gh-expanded #guildBody::before{border-image-width:clamp(18px,3vw,48px)}
-#guild.gh-expanded #guildBody .gTabStrip{justify-content:safe center;padding:7px 2px!important}
-#guild.gh-expanded #guildBody .gTab{min-height:46px;flex:0 0 auto;padding-inline:clamp(7px,1.2vw,15px)}
+#guild.gh-expanded #guildBody .gTabStrip{flex-wrap:wrap;gap:7px;overflow:visible;padding:9px 3px 10px!important}
+#guild.gh-expanded #guildBody .gTab{--gh-y:17px;--gh-x:17px;flex:1 1 86px;min-width:0;min-height:68px;justify-content:center;gap:3px;padding:6px 9px}
+#guild.gh-expanded #guildBody .gTab :is(.gIco,.gGly){width:32px;height:32px;font-size:23px}
+#guild.gh-expanded #guildBody .gTab .gLbl{font:700 13px/1.15 Georgia,serif;text-align:center;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#guild.gh-expanded #guildBody .gTab.on{outline:1px solid #f3cb7c;outline-offset:-2px}
+@media(max-width:980px){
+  #guild.gh-expanded #guildBody .gTab{flex-basis:calc((100% - 35px)/6);min-height:57px;padding:4px 7px}
+  #guild.gh-expanded #guildBody .gTab :is(.gIco,.gGly){width:27px;height:27px}
+  #guild.gh-expanded #guildBody .gTab .gLbl{font-size:12px}
+}
+@media(max-width:560px){
+  #guild.gh-expanded #guildBody .gTab{flex-basis:calc((100% - 14px)/3)}
+}
 #guild.gh-expanded #guildBody .gTab[data-gt="worldtree"] .gIco{filter:drop-shadow(0 0 5px #e3b86366)}
 #guild.gh-expanded #guildBody.gh-chat{display:flex;flex-direction:column;min-height:0!important;height:calc(var(--ew-game-height,100vh) - var(--gh-top) - 14px)!important}
 #guild.gh-expanded .gh-chat>:is(.gHead,.gTabWrap){flex:none}
@@ -5175,13 +5186,17 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 #guild .gwt-role h4,#guild .gwt-row strong{color:var(--wt-paper);margin:0}
 #guild .gwt-role p,#guild .gwt-row p{font-size:12px;color:var(--wt-muted);margin:3px 0;overflow-wrap:anywhere}
 #guild .gwt-holder{color:var(--wt-gold);font-size:12px;font-weight:650;overflow-wrap:anywhere}
-#guild .gwt-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 2px;border-bottom:1px solid #b58a423d;overflow-wrap:anywhere}
-#guild .gwt-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px;flex:none}
+#guild .gwt-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 2px;border-bottom:1px solid #b58a423d;overflow-wrap:anywhere}
+#guild .gwt-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:100%}
 #guild .gwt-gift-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr));gap:6px}
 #guild .gwt-gift{display:flex;justify-content:space-between;align-items:baseline;gap:4px;border-bottom:2px solid var(--tier);background:linear-gradient(190deg,#b9935c21,#0c152188);padding:7px 6px;font-size:12px;overflow-wrap:anywhere}
 #guild .gwt-gift b{color:var(--wt-paper);font-variant-numeric:tabular-nums}
 #guild .gwt-empty{color:var(--wt-muted);margin:5px 0 0}
-#guild .gwt :is(.btn.sm){min-height:30px!important;padding:4px 9px!important;white-space:normal}
+#guild .gwt-action{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;max-width:100%;min-height:42px;padding:8px 15px;border:10px solid transparent;border-image:var(--gh-frame) 25% fill / 12px stretch;background:linear-gradient(#49321d,#1b1820) padding-box;color:#ffedbf;font:700 14px/1.2 Georgia,serif;text-align:center;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#guild .gwt-action>span{min-width:0;max-width:100%}
+#guild .gwt-action:hover{filter:brightness(1.18)}
+#guild .gwt-role .gwt-action{margin-top:4px}
+@media(max-width:980px){#guild .gwt-action{min-height:40px;padding:3px 8px;font-size:13px}}
 .gwt-modal>div{border-color:#967245!important;background:linear-gradient(150deg,#223245,#121923)!important;box-shadow:0 7px 22px #000c}
 .gwt-modal h3{margin:0 30px 12px 0;color:#ebc575;font:700 22px Georgia,serif}
 .gwt-modal label{display:block;color:#efe0c2;margin-top:10px}
@@ -5199,7 +5214,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
   #guild.gh-expanded .gh-chat #gRosterCol{height:min(24%,104px)}
   #guild.gh-expanded #gRosterCol{max-width:none;flex:none}
   #guild .gwt-hero{align-items:flex-start;flex-wrap:wrap;background-position:68% center}
-  #guild .gwt-hero>.btn{align-self:flex-start;margin-left:auto}
+  #guild .gwt-hero>.gwt-action{align-self:flex-start;margin-left:auto}
 }
 @media(max-height:500px) and (min-width:561px){
   #guild.gh-expanded #guildBody{--gh-top:46px;min-height:calc(var(--ew-game-height,100vh) - 54px)!important}
@@ -36570,7 +36585,10 @@ function renderGuild(){
   /* v673: each tab carries its painted icon where one exists; the rest keep a glyph on a painted
      disc until their medallions are made (war, raid, embassy, level). */
   const GTAB_ART={ chat:'/assets/img/ui/mi-chat.webp?v=1', requests:'/assets/img/ui/mi-mail.webp?v=1',
-    contribute:'/assets/img/ui/hud-gold.webp?v=1', shop:'/assets/img/ui/mi-bag.webp?v=1', duel:'/assets/img/ui/guild-duel/guild-duel-tab.png?v=1', worldtree:'/assets/img/icons/ui/crown-v1.webp?v=1' };   /* v1527: ChatGPT's Duel medallion (12 Dec) */
+    contribute:'/assets/img/ui/hud-gold.webp?v=1', shop:'/assets/img/ui/mi-bag.webp?v=1',
+    ranks:'/assets/img/icons/ui/rank-gold-v1.webp', embassy:'/assets/img/icons/ui/peace-shield-v1.webp',
+    war:'/assets/img/icons/ui/mode-skyfall-v1.webp', raid:'/assets/img/icons/status/attack-v1.webp',
+    level:'/assets/img/icons/ui/res-player-xp-v1.webp', rally:'/assets/img/icons/ui/rally-flag-v1.webp', duel:'/assets/img/ui/guild-duel/guild-duel-tab.png?v=1', worldtree:'/assets/img/icons/ui/crown-v1.webp?v=1' };   /* v1527: ChatGPT's Duel medallion (12 Dec) */
   const tabs=[['chat','&#128172;',t('guild.chat')],['contribute','&#127873;',t('guild.contribute')],['embassy','&#127963;',t('guild.embassy')],['war',uiIcon('mode-skyfall'),'Skyfall']   /* v782 - the tab's NAME, not its key: 'war' is what mail kinds and routing match on */,['raid','&#128050;',t('guild.raid')],['level','&#128200;',t('guild.level')],['shop','&#128737;',t('guild.shop')]];
   if(grCan('members_accept')) tabs.splice(1,0,['requests','&#128233;',t('guild.requests')]);   /* v1372: a rank permission */
   tabs.splice(grCan('members_accept')?2:1,0,['ranks',uiIcon('rank-gold'),t('grank.tab')]);   /* v1372: everyone sees the ranks; only the leader edits them */
@@ -36672,7 +36690,7 @@ function renderGuildWorldTree(el,guild){
   const number=value=>Math.max(0,Math.floor(Number(value)||0)).toLocaleString(LANG.cur==='qps'?'en':LANG.cur);
   const listen=typeof GS.worldTreeAction==='function';
   const can=action=>listen&&reign?.permissions?.[action]===true;
-  const button=(action,id,caption)=>can(action)?`<button type="button" class="btn sm secondary" data-wt-action="${action}" data-wt-id="${name(id)}">${wtText(caption||WT_ACTIONS[action])}</button>`:'';
+  const button=(action,id,caption)=>can(action)?`<button type="button" class="gwt-action" data-wt-action="${action}" data-wt-id="${name(id)}"><span>${wtText(caption||WT_ACTIONS[action])}</span></button>`:'';
   const title=(label,extra='')=>`<header class="gwt-head"><h3>${wtText(label)}</h3>${extra}</header>`;
   const icon=id=>`<span class="gwt-icon"><img src="/assets/img/icons/ui/${id}-v1.webp" alt="" loading="lazy"></span>`;
   const hero=`<header class="gwt-hero">
