@@ -32064,7 +32064,7 @@ async function renderCauldron(body){
   const upBtn=(!up||up.maxed)?'':(up.needPlayerLevel?`<button class="btn sm secondary" disabled>${t('hut.lv_need_player',{n:up.level,p:up.needPlayerLevel})}</button>`
     :`<button class="btn sm secondary" data-witch-upgrade ${up.affordable?'':'disabled'}>${t('hut.upgrade_lv',{n:up.level})} · ${resCostStr(up.cost)} · 🫙 −${Math.floor(w.brew*up.brewFraction).toLocaleString()}</button>`);
   panel.innerHTML=`<div style="font-weight:800;font-size:15px">🫙 ${t('hut.cauldron_lv',{n:w.level})}</div>
-    <video src="/assets/img/witches-hut/${brewScene}?v=1" poster="/assets/img/witches-hut/cauldron-base.png?v=1" autoplay muted loop playsinline preload="metadata" aria-label="${t('hut.aria',{n:Math.round(pct)})}" style="display:block;width:min(100%,320px);aspect-ratio:1;margin:10px auto;border-radius:12px;object-fit:cover;background:#111"></video>
+    <video src="/assets/img/witches-hut/${brewScene}?v=20261216" poster="/assets/img/witches-hut/cauldron-base.png?v=1" autoplay muted loop playsinline preload="metadata" aria-label="${t('hut.aria',{n:Math.round(pct)})}" style="display:block;width:min(100%,320px);aspect-ratio:1;margin:10px auto;border-radius:12px;object-fit:cover;background:#111"></video>
     <div class="whBrewTxt" style="font-size:12px;color:#aeb8c8;margin:6px 0">${t('hut.brew_of',{n:Math.floor(w.brew).toLocaleString(),cap:w.capacity.toLocaleString()})}</div>
     <div style="height:10px;border-radius:6px;background:#26334a;overflow:hidden"><div class="whBrewBar" style="width:${pct}%;height:100%;background:#77d3b5"></div></div>
     <div class="whFull" style="font-size:12px;color:#9fd9c3;margin:6px 0 0">${whFullTxt(whFullAt-Date.now())}</div>
