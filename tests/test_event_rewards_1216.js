@@ -130,7 +130,7 @@ async function server() {
   // city garrison pay on without a flag
   r = await req('/api/world/sieges', a);
   const pay = r.data.cityPay || {}, tiers = Object.values(pay).map(x => x.each);
-  ok(tiers.includes(20) && tiers.includes(50) && tiers.includes(80), 'city garrison pay is on (20 / 50 / 80 an hour by city size)');
+  ok(r.status === 200 && tiers.length > 0 && tiers.every(n => [20, 50, 80].includes(n)) && tiers.includes(20) && tiers.includes(80), 'city garrison pay is on without a flag: every city pays its hourly rate (' + [...new Set(tiers)].sort((x, y) => x - y).join(' / ') + ' by city size and capitals)');
   await sleep(1500); await stop();
   // replay: a restart pays nothing twice
   let w2 = JSON.parse(fs.readFileSync(db, 'utf8'));

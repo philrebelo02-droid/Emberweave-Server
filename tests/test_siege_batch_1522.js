@@ -51,7 +51,10 @@ function nearSite(site,n){ const out=[], cells=[], [sx,sy]=[Math.round(site.cx),
 const KEYS=['vael','sylthaine','vireo','brannus','mirelle'];
 // what a settle may change: every player (all their fields), the cities, the guilds, the receipts
 // a mail line's id is random (uid()) on every run, whichever way - replaced by its place in the list; everything else is compared as it is
-const unRandom=users=>Object.fromEntries(Object.entries(users).map(([id,u])=>[id,Array.isArray(u&&u.pvpMail)?{...u,pvpMail:u.pvpMail.map((m,i)=>m&&typeof m==='object'?{...m,id:'mail#'+i}:m)}:u]));
+// v1546: a ledger line's id is random too (uid()) - city garrison pay is on by default now (Phil 16 Dec: "All reward pay outs for events
+// should be switched on"), so a settle writes city-garrison ledger lines; their ids are replaced by their place in the list the same way
+const unTx=u=>u&&u.led&&Array.isArray(u.led.txs)?{...u,led:{...u.led,txs:u.led.txs.map((t,i)=>t&&typeof t==='object'?{...t,id:'tx#'+i}:t)}}:u;
+const unRandom=users=>Object.fromEntries(Object.entries(users).map(([id,u])=>[id,unTx(Array.isArray(u&&u.pvpMail)?{...u,pvpMail:u.pvpMail.map((m,i)=>m&&typeof m==='object'?{...m,id:'mail#'+i}:m)}:u)]));
 const snap=w=>({users:unRandom(w.users),worldSieges:w.worldSieges,guilds:w.guilds,idem:Object.fromEntries(Object.entries(w.idem||{}).filter(([k])=>/:arrival/.test(k)).sort(([a],[b])=>a<b?-1:1))});
 // every differing path (up to 200); the only one allowed is the admin's lastSeen: the admin signs in to call the settle route BEFORE the
 // clock is held, so that one field carries the real time of each run - test-harness noise, no player's field
