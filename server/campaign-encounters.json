@@ -28593,78 +28593,78 @@
         {
           "key": "runic automaton",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         },
         {
           "key": "ironjaw raider",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         },
         {
           "key": "ironjaw raider",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         }
       ],
       [
         {
           "key": "skyroot dryad",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         },
         {
           "key": "vineback boar",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         },
         {
           "key": "runic automaton",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         },
         {
           "key": "skyroot dryad",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058
         }
       ],
       [
         {
           "key": "vineback boar",
           "lvl": 100,
-          "hpMul": 63.5971,
-          "dmgMul": 41.9194
+          "hpMul": 58.6427,
+          "dmgMul": 39.6058
         },
         {
           "key": "runic automaton",
           "lvl": 100,
-          "hpMul": 63.5971,
-          "dmgMul": 41.9194
+          "hpMul": 58.6427,
+          "dmgMul": 39.6058
         },
         {
           "key": "ironjaw raider",
           "lvl": 100,
-          "hpMul": 63.5971,
-          "dmgMul": 41.9194
+          "hpMul": 58.6427,
+          "dmgMul": 39.6058
         },
         {
           "key": "ironjaw raider",
           "lvl": 100,
-          "hpMul": 63.5971,
-          "dmgMul": 41.9194
+          "hpMul": 58.6427,
+          "dmgMul": 39.6058
         },
         {
           "key": "irix",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194,
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058,
           "boss": true,
           "tuneHp": 1.5,
           "tuneDmg": 1.5
@@ -28672,8 +28672,8 @@
         {
           "key": "rhukk",
           "lvl": 100,
-          "hpMul": 52.9976,
-          "dmgMul": 41.9194,
+          "hpMul": 48.8689,
+          "dmgMul": 39.6058,
           "isHero": true,
           "rank": 3
         }
@@ -28684,7 +28684,7 @@
     "recommendedQuality": "Orange",
     "qualityMinHeroLevel": 100,
     "bossLevelGate": 100,
-    "difficultyTune": 12.3755,
+    "difficultyTune": 11.4114,
     "baselineHp": 1270.4225,
     "baselineDmg": 261.161,
     "portalMode": "normal",
@@ -28713,7 +28713,7 @@
     },
     "talentTune": {
       "v": "v1216",
-      "d": 8.947,
+      "d": 8.25,
       "e": 0.7,
       "level": 86,
       "recBefore": 56819,
