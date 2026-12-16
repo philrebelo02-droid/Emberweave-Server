@@ -11,8 +11,8 @@ const normalStages=load('campaign-encounters.json');
 /* v1440 (Phil 24 Nov 2026, the campaign curve): every Normal stage was re-tuned to its required level; Elite and Veteran are re-ramped in
    their own step. Their authored ratios (Veteran x2, Elite x1.5) are ratios to the Normal table UNDER that tune, read back here. */
 const preTalentStages=require('./helpers/pre-talent-1440.js').preTalentNormal(normalStages);
-const eliteStages=load('elite-campaign-encounters.json');
-const veteranStages=load('veteran-campaign-encounters.json');
+const eliteStages=require('./helpers/pre-talent-1440.js').preTalentNormal(load('elite-campaign-encounters.json')); /* v1542: Elite and Veteran follow the talent-era Normal tune (talentTune, pinned by test_talent_era_1216.js); read back under it */
+const veteranStages=require('./helpers/pre-talent-1440.js').preTalentNormal(load('veteran-campaign-encounters.json'));
 const fid=s=>s.rewards.glyphFragments[0].fragmentId;
 const ordinaryNormal=normalStages.filter(s=>![3,6,9,0].includes(s.node%10));
 const normalFragmentIds=ordinaryNormal.flatMap(s=>s.rewards.glyphFragments.map(f=>f.fragmentId));

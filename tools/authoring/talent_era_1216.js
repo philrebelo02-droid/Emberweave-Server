@@ -16,11 +16,18 @@
    and the older pins (tests/helpers/pre-talent-1440.js) keep reading the table under the tune exactly.
    Vault: recommendedPower = the median line-up's card power of a fully built account of the floor's level (the unit it had),
    recommendedPowerGate = the same squad priced talent-less (the under-power review's unit), tunedFor = the new measurement.
-   Not touched: Elite, Veteran, Bonus stages, Province, rewards, monsters, monster levels, boss rules.
+   Elite follows the new Normal (Phil's standing rule, BP 01: "elite should be roughly 1.5x harder than normal and veteran 2.0 times";
+   re-derive both after any Normal change): every Elite stage gets the SAME scale as its Normal stage (hpMul x d, dmgMul x d^e) and
+   recommendedPower = round(1.5 x the new Normal recommendedPower); it records talentTune {v, d, e, recBefore, pre} like Normal so the
+   older pins read its table back. Its line-ups, levels, bosses and rewards stay. Veteran the same way, recommendedPower = 2 x the new Normal (exactly 2x,
+   the author_veteran_1148.js rule). A plain re-run of author_veteran_1148.js would also drop the later v1457 fragmentKinds and the
+   v1489 1-1 intro hero slot, so its numbers are applied to the live Veteran table here instead (same result for hpMul/dmgMul/power).
+   Not touched: Bonus stages, Province, rewards, monsters, monster levels, boss rules.
    Idempotent: always starts from git show <fixture base>. Usage: node tools/authoring/talent_era_1216.js [--check] */
 'use strict';
 const fs=require('fs'), path=require('path'), cp=require('child_process');
 const ROOT=path.join(__dirname,'..','..');
+const EFILE=path.join(ROOT,'server','elite-campaign-encounters.json'), VTFILE=path.join(ROOT,'server','veteran-campaign-encounters.json');
 const CFILE=path.join(ROOT,'server','campaign-encounters.json'), VFILE=path.join(ROOT,'server','vault-encounters.json');
 const FX=JSON.parse(fs.readFileSync(path.join(ROOT,'tests','fixtures','talent_era_1216.json'),'utf8'));
 const CAMP_POWER_SCALE=3.0908*1.096;   // = server.js /api/campaign/stage
@@ -39,6 +46,17 @@ function buildCampaign(base){
     if(d!==1){ if('difficultyTune' in st) o.talentTune.tuneBefore=st.difficultyTune; o.talentTune.pre=st.waves.map(w=>w.map(m=>m.hpMul+':'+m.dmgMul).join(' ')); }
     return o; });
 }
+function buildElite(baseE,newN,mul){ mul=mul||1.5;
+  const byId=Object.fromEntries(newN.map(n=>[n.id,n]));
+  return baseE.map(st=>{ const t=FX.campaign[st.id], n=byId[st.id]; if(!t||!n) throw new Error('talent_era_1216: no Normal tune for Elite '+st.id); const d=t.d, e=expOf(t);
+    if(d===1) return st; const o={};
+    for(const k of Object.keys(st)){
+      if(k==='waves') o.waves=scaleWaves(st.waves,d,e);
+      else if(k==='recommendedPower') o.recommendedPower=Math.round(mul*n.recommendedPower);
+      else o[k]=st[k]; }
+    o.talentTune={v:'v1216', d, e, recBefore:st.recommendedPower, pre:st.waves.map(w=>w.map(m=>m.hpMul+':'+m.dmgMul).join(' '))};
+    return o; });
+}
 function buildVault(base){
   const floors=base.floors.map(fl=>{ const t=FX.vault[fl.floor]; if(!t) throw new Error('talent_era_1216: no tune for Vault floor '+fl.floor); const d=t.d, e=expOf(t), o={};
     for(const k of Object.keys(fl)){
@@ -53,12 +71,12 @@ function buildVault(base){
 }
 const fmtC=x=>JSON.stringify(x,null,2).replace(/\n/g,'\r\n');   // campaign: 2 spaces, CRLF, no final newline
 const fmtV=x=>JSON.stringify(x,null,1).replace(/\n/g,'\r\n');   // vault: 1 space, CRLF, no final newline
-module.exports={buildCampaign, buildVault, FX, CAMP_POWER_SCALE, scaleWaves};
+module.exports={buildCampaign, buildElite, buildVault, FX, CAMP_POWER_SCALE, scaleWaves};
 if(require.main===module){
   const show=f=>JSON.parse(cp.execSync('git show '+FX.base+':server/'+f,{cwd:ROOT,maxBuffer:64<<20}).toString());
-  const c=fmtC(buildCampaign(show('campaign-encounters.json'))), v=fmtV(buildVault(show('vault-encounters.json')));
-  if(process.argv.includes('--check')){ const n=s=>s.replace(/\r\n/g,'\n'); const a=n(fs.readFileSync(CFILE,'utf8'))===n(c), b=n(fs.readFileSync(VFILE,'utf8'))===n(v);
-    console.log('campaign-encounters.json '+(a?'matches':'DIFFERS from')+' the fixture; vault-encounters.json '+(b?'matches':'DIFFERS from')+' the fixture'); process.exit(a&&b?0:1); }
-  fs.writeFileSync(CFILE,c); fs.writeFileSync(VFILE,v);
-  console.log('campaign: '+Object.values(FX.campaign).filter(t=>t.d!==1).length+' of 160 Normal stages scaled; Vault: '+Object.values(FX.vault).filter(t=>t.d!==1).length+' of 100 floors scaled');
+  const camp=buildCampaign(show('campaign-encounters.json')), c=fmtC(camp), v=fmtV(buildVault(show('vault-encounters.json'))), el=fmtV(buildElite(show('elite-campaign-encounters.json'),camp)), vt=fmtV(buildElite(show('veteran-campaign-encounters.json'),camp,2));
+  if(process.argv.includes('--check')){ const n=s=>s.replace(/\r\n/g,'\n'); const a=n(fs.readFileSync(CFILE,'utf8'))===n(c), b=n(fs.readFileSync(VFILE,'utf8'))===n(v)&&n(fs.readFileSync(EFILE,'utf8'))===n(el)&&n(fs.readFileSync(VTFILE,'utf8'))===n(vt);
+    console.log('campaign-encounters.json '+(a?'matches':'DIFFERS from')+' the fixture; vault + elite + veteran '+(b?'match':'DIFFER from')+' the fixture'); process.exit(a&&b?0:1); }
+  fs.writeFileSync(CFILE,c); fs.writeFileSync(VFILE,v); fs.writeFileSync(EFILE,el); fs.writeFileSync(VTFILE,vt);
+  console.log('campaign: '+Object.values(FX.campaign).filter(t=>t.d!==1).length+' of 160 Normal stages scaled; Vault: '+Object.values(FX.vault).filter(t=>t.d!==1).length+' of 100 floors scaled; Elite (x1.5) and Veteran (x2) follow Normal');
 }

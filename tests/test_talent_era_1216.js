@@ -10,7 +10,8 @@
 //  - the campaign card shows the required level and the required power (85% of a fully built account; v1489: no Normal card rises more than
 //    20% over the one before, bosses excepted); 1-1 .. 1-5 are the tutorial stages (v1489 early ultimates, Phil 3 Dec: 1-3 / 1-4 need an ultimate, 1-5 still needs one) and keep their numbers;
 //  - the Vault keeps recommendedPower in its unit (median line-up, fully built account of the floor level) and the talent-less under-power gate.
-// NOT changed: Elite, Veteran, Province, every Bonus stage (server/bonus-stages.js reads the v1539 numbers back from talentTune.pre), rewards,
+//  - Elite and Veteran follow the new Normal (x1.5 / x2, Phil's standing rule): the same per-stage scale, recommendedPower 1.5x / 2x the new Normal.
+// NOT changed: Province, every Bonus stage (server/bonus-stages.js reads the v1539 numbers back from talentTune.pre), rewards,
 // monsters, monster levels, boss rules.
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -90,7 +91,7 @@ ck('the tutorial 1-1 .. 1-5 fight exactly as on v1539', TUT.every(id => J(N.find
   ck('every Vault floor carries a talent-less under-power gate below its recommended power (the 41d review prices squads talent-less)', bad.length === 0, bad.slice(0, 6)); }
 
 // ---- what did not change ----
-for (const f of ['elite-campaign-encounters.json', 'veteran-campaign-encounters.json', 'province-encounters.json'])
+for (const f of ['province-encounters.json'])   // Elite and Veteran follow the new Normal (checked below)
   ck(f + ' is identical to v1539', J(cur(f)) === J(old(f)));
 { const B = require(path.join(ROOT, 'server', 'bonus-stages.js'));
   const lanes = t => J(Array.from({ length: B.CHAPTERS }, (_, c) => B.BONUS_CODES.map(s => B.buildLanes(t, c + 1, s))));
@@ -101,6 +102,18 @@ for (const f of ['elite-campaign-encounters.json', 'veteran-campaign-encounters.
   ck('CONTROL: without the talentTune read-back the Bonus stages and their power would have moved', lanes(raw) !== lanes(O) && power(raw) !== power(O)); }
 
 // ---- controls ----
+// ---- Elite and Veteran follow the new Normal (Phil's standing rule, BP 01: "elite should be roughly 1.5x harder than normal and veteran 2.0 times") ----
+{ const { preTalentNormal } = require('./helpers/pre-talent-1440.js');
+  const str = s => s.waves.flat().reduce((t, m) => t + Math.sqrt(m.hpMul * m.dmgMul) * (1 + 0.05 * m.lvl), 0);   // the test_farm_map strength measure
+  for (const [f, mul] of [['elite-campaign-encounters.json', 1.5], ['veteran-campaign-encounters.json', 2]]) {
+    const X = cur(f), XO = old(f), name = f.split('-')[0];
+    const offS = X.filter((x, i) => Math.abs(str(x) / str(N[i]) - mul) > 0.005).map(x => x.id), offP = X.filter((x, i) => Math.abs(x.recommendedPower / N[i].recommendedPower - mul) > 0.002).map(x => x.id);
+    ck(name + ' = ' + mul + 'x the NEW Normal on every stage (enemy strength and recommended power)', X.length === 160 && offS.length === 0 && offP.length === 0, { offS: offS.slice(0, 5), offP: offP.slice(0, 5) });
+    const unit = X.filter((x, i) => { const t = FX.campaign[x.id], o = XO[i]; return x.waves.some((w, wi) => w.some((m, mi) => Math.abs(m.hpMul - +(o.waves[wi][mi].hpMul * t.d).toFixed(4)) > 1e-4 || Math.abs(m.dmgMul - +(o.waves[wi][mi].dmgMul * Math.pow(t.d, eOf(t))).toFixed(4)) > 1e-4)); }).map(x => x.id);
+    ck(name + ': every enemy gets the scale of its Normal stage (health x d, damage x d^0.7)', unit.length === 0, unit.slice(0, 5));
+    const back = preTalentNormal(X).filter((x, i) => J(x) !== J(XO[i])).map(x => x.id);
+    ck(name + ': under the tune it is the v1539 table exactly - line-ups, levels, bosses and rewards unchanged', back.length === 0, back.slice(0, 5));
+    ck(name + ': the tutorial 1-1 .. 1-5 is untouched', TUT.every(id => { const i = ids.indexOf(id); return J(X[i]) === J(XO[i]); })); } }
 ck('CONTROL: the v1539 tables fail the pins', campProblems(O).length >= 150 && vaultProblems(VO).length >= 90);
 { const copy = JSON.parse(J(N)), u = copy.find(s => s.id === '9-5').waves[0][0]; u.hpMul = +(u.hpMul * 1.05).toFixed(4);
   ck('CONTROL: a stage pushed off its d is caught', campProblems(copy).some(b => b.startsWith('9-5 '))); }

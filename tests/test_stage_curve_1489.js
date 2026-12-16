@@ -21,7 +21,7 @@ const MUL = { normal: 1, elite: 1.5, veteran: 2 };
 // v1216 talent-era rebalance: the Normal table carries a per-stage tune on top (talentTune; pinned by tests/test_talent_era_1216.js, which also keeps
 // the 20% rule on the new cards). These pins are statements about the table under that tune, so Normal is read back through preTalentNormal().
 const cur = f => { const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'));
-  return require('./helpers/shop-heroes-1532').undoShop1532(f === 'campaign-encounters.json' ? require('./helpers/pre-talent-1440.js').preTalentNormal(raw) : raw); };   // v1532: Oakmir -> Mirelle is pinned by test_shop_heroes_1532.js
+  return require('./helpers/shop-heroes-1532').undoShop1532(require('./helpers/pre-talent-1440.js').preTalentNormal(raw)); }; /* v1542: Elite and Veteran follow the talent-era Normal tune (talentTune, pinned by test_talent_era_1216.js); read back under it */   // v1532: Oakmir -> Mirelle is pinned by test_shop_heroes_1532.js
 const old = f => JSON.parse(cp.execSync('git show ' + BASE + ':server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
 const NEW = { '1-1': 463, '1-2': 555, '1-3': 666, '1-5': 958, '1-6': 1149, '1-7': 1378, '1-8': 1653, '1-9': 1983, '10-1': 22930, '10-2': 27516, '10-3': 33019 };   // Normal stored recommendedPower of every moved stage
 const sorted = T => T.slice().sort((a, b) => a.node - b.node);

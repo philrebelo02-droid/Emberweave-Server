@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 let P = 0, F = 0;
 const ck = (n, c, x) => { if (c) { P++; console.log('  ok   ' + n); } else { F++; console.log('  FAIL ' + n + (x !== undefined ? ' - ' + JSON.stringify(x) : '')); } };
 const D = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'campaign_retune_1414.json'), 'utf8')).d;
-const cur = f => require('./helpers/shop-heroes-1532').undoShop1532(JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')));   // v1532: Oakmir -> Mirelle is pinned by test_shop_heroes_1532.js
+const cur = f => { const t = require('./helpers/shop-heroes-1532').undoShop1532(JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'))); return f === 'campaign-encounters.json' ? t : require('./helpers/pre-talent-1440.js').preTalentNormal(t); }; /* v1542: Elite and Veteran follow the talent-era Normal tune (talentTune, pinned by test_talent_era_1216.js); read back under it */   // v1532: Oakmir -> Mirelle is pinned by test_shop_heroes_1532.js
 const old = f => JSON.parse(cp.execSync('git show 9e209bd0:server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
 const near = (a, b) => Math.abs(a - b) <= 2e-3 * Math.max(1, Math.abs(b));
 // v1440: every Normal stage carries Phil's campaign-curve tune on top of this retune (tests/test_talent_rebalance_1440.js); every pin here -

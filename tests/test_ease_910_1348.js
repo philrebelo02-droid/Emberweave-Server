@@ -10,7 +10,7 @@ function problems(f, cur) { const old = JSON.parse(cp.execSync('git show 05196de
   return [...new Set(out)]; }
 for (const f of ['campaign-encounters.json', 'veteran-campaign-encounters.json', 'elite-campaign-encounters.json']) {
   let cur = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'));
-  if (f === 'campaign-encounters.json') cur = require('./helpers/pre-talent-1440.js').preTalentNormal(cur);   // v1440: Phil's campaign-curve tune sits on top (tests/test_talent_rebalance_1440.js); this pin is about the table under it
+  cur = require('./helpers/pre-talent-1440.js').preTalentNormal(cur); /* v1542: Elite and Veteran follow the talent-era Normal tune (talentTune, pinned by test_talent_era_1216.js); read back under it */   // v1440: Phil's campaign-curve tune sits on top (tests/test_talent_rebalance_1440.js); this pin is about the table under it
   assert.deepStrictEqual(problems(f, cur), [], f + ' ' + problems(f, cur).join(','));
   // CONTROL: the un-eased table is caught
   const raw = JSON.parse(cp.execSync('git show 05196de9:server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
