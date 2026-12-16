@@ -166,6 +166,12 @@
               background:linear-gradient(transparent,#000d); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .lbT.on { border-color:#ffd45e; box-shadow:0 0 0 1px #000, 0 0 16px #ffb84d99; }
   .lbT.off { filter:grayscale(1) brightness(.45); cursor:default; border-color:#242c3e; }
+  .lbKit { display:flex; align-items:center; gap:6px; min-width:0; margin:0; padding:0; list-style:none; }
+  .lbKit:empty { display:none; }
+  .lbKit li { flex:1 1 0; min-width:0; text-align:center; overflow-wrap:anywhere; border:1px solid #4a715b;
+              border-radius:5px; padding:4px 5px; background:#142320; color:#d9f0d4; font:600 clamp(10px,2.6vh,13px) system-ui,sans-serif; }
+  .lbKit li:nth-child(2) { border-color:#4e7087; background:#172431; color:#d5ebfa; }
+  .lbKit li.isUltimate { border-color:#a98650; background:#312335; color:#ffe4af; }
   .lbGo { display:flex; align-items:center; justify-content:flex-end; gap:1.4vw; }
   .lbSeg { display:flex; border:1px solid #8a6b2e; border-radius:8px; overflow:hidden; }
   .lbSeg button { font:600 min(3vh,14px) Georgia,serif; color:#b9a88c; background:#0f1422; border:0; padding:1vh 1.6vw; }
@@ -180,11 +186,24 @@
   .lbShop { display:inline-flex; align-items:center; gap:8px; position:relative; min-height:min(9vh,44px); padding:3px 18px 3px 5px; border:0; border-radius:0; background:url('/assets/img/ui/spire-shop/entry-plate-256x72.webp?v=1') center/100% 100% no-repeat; box-shadow:none; filter:drop-shadow(0 2px 6px #0009); } .lbShop .lbShopIc { width:min(7vh,36px); height:min(7vh,36px); flex-shrink:0; } .lbShop .lbDot { position:absolute; right:-4px; top:-4px; width:13px; height:13px; pointer-events:none; }   /* v1533 ChatGPT spire-shop-entry + plate (label stays live text) + the new-stock dot */
   #end { position:fixed; inset:0; z-index:8; display:none; align-items:center; justify-content:center; padding:10px; background:#0a0812bc; }
   .endPanel { box-sizing:border-box; width:min(500px,100%); max-height:calc(100dvh - 20px); overflow:auto; touch-action:pan-y;
+              display:flex; flex-direction:column;
               padding:clamp(14px,4vh,28px); border:3px double #bf9462; border-radius:9px; background:radial-gradient(ellipse at top,#403044,#181523 72%);
               box-shadow:inset 0 0 0 3px #9f725334,0 12px 36px #080610d9; text-align:center; }
   #end.won .endPanel { border-color:#f1c784; background:radial-gradient(ellipse at top,#56412d,#211921 72%); }
-  #endT { margin:0 0 clamp(10px,3vh,20px); color:#f4d7aa; font:700 clamp(25px,8vh,44px)/1.1 Georgia,serif; overflow-wrap:anywhere; }
+  .endHead { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:clamp(10px,3vh,18px); }
+  #endPortrait { width:clamp(44px,16vh,72px); aspect-ratio:1; object-fit:cover; border-radius:8px; border:1px solid #c9a269; }
+  #endMode { margin:4px 0 0; color:#d6b78c; font-size:13px; }
+  #endT { margin:0; color:#f4d7aa; font:700 clamp(25px,8vh,44px)/1.1 Georgia,serif; overflow-wrap:anywhere; }
   #endT:focus { outline:none; }
+  .endHead, #endS, #endPay, .endActions { flex:none; }
+  #endBuild { min-height:0; overflow:auto; touch-action:pan-y; margin-top:10px; border:1px solid #826956;
+              border-radius:4px; background:#18141f; text-align:left; }
+  #endBuild summary { padding:8px 11px; color:#f1d3a0; font-weight:700; cursor:pointer; }
+  #endBuild summary:focus-visible { outline:2px solid #ffe0a1; outline-offset:2px; }
+  .endBuildItems { display:grid; gap:8px; padding:2px 10px 10px; }
+  .endBuildItems .pzRow { grid-template-columns:repeat(auto-fit,minmax(59px,1fr)); }
+  .endBuildItems .pzI b { font-size:11px; white-space:normal; overflow-wrap:anywhere; }
+  .endBuildItems .pzI i { font-size:10px; }
   #endS { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
   #endS span { display:grid; place-items:center; min-height:40px; padding:4px; border:1px solid #826956; border-radius:4px; background:#18141f;
                font:700 clamp(13px,3.8vh,17px)/1.2 system-ui,sans-serif; color:#f5e5c6; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
@@ -212,7 +231,10 @@
 <button id="ult"></button>
 <div id="skills"></div>
 <div id="pick" hidden><div class="pickPanel"><h2 data-spire-label="swarm.level_up">Level up</h2><div class="pickChoices"></div></div></div>
-<div id="end"><div class="endPanel"><h2 id="endT" tabindex="-1"></h2><div id="endS"></div><div id="endPay" role="status"></div>
+<div id="end"><div class="endPanel">
+  <div class="endHead"><img id="endPortrait" alt="" hidden><div><h2 id="endT" tabindex="-1"></h2><p id="endMode"></p></div></div>
+  <div id="endS"></div><div id="endPay" role="status"></div>
+  <details id="endBuild" hidden><summary></summary><div class="endBuildItems"></div></details>
   <div class="endActions"><button data-spire-label="draft.play_again" onclick="location.reload()">Again</button><button class="leave" hidden data-spire-label="hud.leave">Leave</button></div>
 </div></div>
 <button id="quit" hidden data-spire-label="swarm.pause">Pause</button>
@@ -229,6 +251,7 @@
     <div class="lbHero"><div class="lbCard"><img id="lbArt" alt=""></div>
       <div class="lbInfo"><div class="lbName" id="lbName"></div><div class="lbSub" id="lbSub"></div><div class="lbMeta" id="lbMeta"></div></div></div>
     <div class="lbRight"><div class="lbGrid" id="lbGrid"></div>
+      <ul class="lbKit" id="lbKit" aria-label="Skills"></ul>
       <div class="lbGo"><div class="lbSeg" id="lbMode"><button data-m="story" class="on" data-spire-label="swarm.story">Story</button><button data-m="survive" data-spire-label="swarm.survive">Survive</button></div>
         <select id="lbStage"></select><button id="lbCont" hidden><span data-spire-label="common.continue">Continue</span><small id="lbContInfo"></small></button><button id="lbPlay" data-spire-label="swarm.play">Play</button></div>
       <div class="lbAsk" id="lbAsk" hidden><span data-spire-label="swarm.new_warning">Start a new run? Your saved run will be lost.</span><button id="lbAskYes" data-spire-label="swarm.new_run">New run</button><button id="lbAskNo" data-spire-label="common.back">Back</button></div></div>
@@ -465,7 +488,7 @@
   const fmtT = t => { t = Math.floor(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   function setPause(on) { if (!S || S.ended) return; paused = on; document.getElementById('pause').hidden = !on;
     document.getElementById('pzBtns').hidden = false; document.getElementById('pzSure').hidden = true;
-    if (on) { document.getElementById('pzInfo').textContent = fmtT(S.t) + '  ·  ' + t('stage.lv', 'Lv {n}', {n: S.hero.level}) + '  ·  ' + t('swarm.kills', '{n} kills', {n: S.kills.toLocaleString(locale)}); pauseBuild();
+    if (on) { document.getElementById('pzInfo').textContent = fmtT(S.t) + '  ·  ' + t('stage.lv', 'Lv {n}', {n: S.hero.level}) + '  ·  ' + t('swarm.kills', '{n} kills', {n: S.kills.toLocaleString(locale)}); renderBuild(document.getElementById('pzBuild'));
       /* v1358 (Phil 10 Nov: "add sound settings to every pause menu in game modes"): the game's own sound panel (the page that hosts this frame owns the audio) */
       try { const G0 = window.parent, h = document.getElementById('pzSnd'); if (h && G0 && G0 !== window && typeof G0.sndPanelHTML === 'function') { h.innerHTML = G0.sndPanelHTML('zsnd'); G0.sndPanelWire(h, 'zsnd'); } } catch (e) {} }
     if (!on) { last = performance.now(); if (H3) H3.clock.getDelta(); } }
@@ -493,16 +516,16 @@
     const percent = new Intl.NumberFormat(locale, {style: 'percent', maximumFractionDigits: 1}).format(p.per);
     return {name: t(id + '_name', p.name), effect: t(id + '_effect', p.what, {p: percent})};
   }
-  function pauseBuild() { const box = document.getElementById('pzBuild'), h = S.hero, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  function renderBuild(box, recap = false) { const h = S.hero, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
     box.innerHTML = '';
-    const section = (title, items, slots, cap) => { const hd = el('div', 'pzH', title); if (slots) hd.appendChild(el('span', '', items.length + ' / ' + slots + (slots > items.length ? '  ·  ' + t('swarm.empty_slots', '{n} empty', {n: slots - items.length}) : '')));
+    const section = (title, items, slots, cap) => { if (recap && !items.length) return; const hd = el('div', 'pzH', title); if (!recap && slots) hd.appendChild(el('span', '', items.length + ' / ' + slots + (slots > items.length ? '  ·  ' + t('swarm.empty_slots', '{n} empty', {n: slots - items.length}) : '')));
       box.appendChild(hd); const row = el('div', 'pzRow');
       items.forEach(it => { const c = el('div', 'pzI' + (cap && it.lv >= cap ? ' max' : '')); c.title = it.tip || '';
         if (it.img) { const im = el('img'); im.alt = ''; im.src = it.img; im.onerror = () => im.remove(); c.appendChild(im); }
         c.appendChild(el('b', '', it.name)); if (it.lv != null) c.appendChild(el('i', '', t('stage.lv', 'Lv {n}', {n: it.lv}) + (cap ? ' / ' + cap : ''))); row.appendChild(c); });
-      for (let i = items.length; i < (slots || 0); i++) { const c = el('div', 'pzI empty'); c.appendChild(el('b', '', t('roster.empty', 'Empty'))); row.appendChild(c); }
+      for (let i = items.length; !recap && i < (slots || 0); i++) { const c = el('div', 'pzI empty'); c.appendChild(el('b', '', t('roster.empty', 'Empty'))); row.appendChild(c); }
       box.appendChild(row); };
-    section(t('hero.tab_skills', 'Skills'), h.kit.map(k => ({ name: skillName(k), tip: t('swarm.skill_kind_' + k.kind, skillKinds[k.kind] || '') })), 0, 0);
+    if (!recap) section(t('hero.tab_skills', 'Skills'), h.kit.map(k => ({ name: skillName(k), tip: t('swarm.skill_kind_' + k.kind, skillKinds[k.kind] || '') })), 0, 0);
     section(t('swarm.spells', 'Spells'), Object.keys(h.auras).map(k => { const a = byKey[k] || { name: k, cls: h.cls }; return { name: auraText(a, 'name'), lv: h.auras[k], tip: auraText(a, 'desc'), img: '/assets/survivors/auras/' + String(a.cls).toLowerCase() + '/' + k + '_unit.webp' }; }), C.SLOTS.aura, C.AURA_MAX);
     section(t('swarm.passives', 'Passives'), Object.keys(h.passives).map(k => { const q = passiveText(k); return { name: q.name, lv: h.passives[k], tip: q.effect }; }), C.SLOTS.passive, C.PASSIVE_MAX); }
   addEventListener('keydown', e => { if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && S && !S.ended && document.body.classList.contains('ingame')) setPause(!paused); });
@@ -515,10 +538,33 @@
     const L = document.getElementById('lobby'); L.hidden = false; let heroes = [], pick = 'linnet', mode = 'story';
     const stS = document.getElementById('stage'), lbS = document.getElementById('lbStage'); lbS.innerHTML = stS.innerHTML;
     lbS.setAttribute('aria-label', t('skyfall.stage', 'Stage'));
-    const show = () => { const h = heroes.find(x => x.key === pick) || heroes[0]; if (!h) return;
+    const kit = document.getElementById('lbKit'), play = document.getElementById('lbPlay');
+    kit.setAttribute('aria-label', t('hero.tab_skills', 'Skills'));
+    const show = () => { const h = heroes.find(x => x.key === pick && x.playable) || heroes.find(x => x.playable) || heroes[0];
+      play.disabled = !h?.playable;
+      if (!h) return;
+      if (h.playable) pick = h.key;
+      kit.replaceChildren();
+      const appendSkill = (name, ultimate = false) => {
+        if (!name) return;
+        const item = document.createElement('li');
+        item.textContent = name;
+        if (ultimate) {
+          item.className = 'isUltimate';
+          item.setAttribute('aria-label', ultimateLabel + ' · ' + name);
+        }
+        kit.appendChild(item);
+      };
+      (h.kit?.skills || []).forEach(skill => appendSkill(skill.displayName || skill.name));
+      appendSkill(h.kit?.ult?.name, true);
       document.getElementById('lbArt').src = h.img; document.getElementById('lbName').textContent = h.name; document.getElementById('lbSub').textContent = h.sub;
       document.getElementById('lbMeta').textContent = [t('roster.class_' + String(h.cls||'').toLowerCase(), h.cls||''), h.lv ? t('stage.lv', 'Lv {n}', {n: h.lv}) : '', h.stars ? h.stars + '★' : '', h.power ? t('castle.power', 'Power') + ' ' + h.power.toLocaleString(locale) : ''].filter(Boolean).join('  ·  ');
-      document.querySelectorAll('.lbT').forEach(t => t.classList.toggle('on', t.dataset.k === h.key)); };
+      document.querySelectorAll('.lbT').forEach(tile => {
+        const selected = tile.dataset.k === h.key && h.playable;
+        tile.classList.toggle('on', selected);
+        tile.setAttribute('aria-pressed', String(!!selected));
+      });
+    };
     const build = list => { heroes = list; const g = document.getElementById('lbGrid'); g.innerHTML = '';
       list.forEach(h => { const b = document.createElement('button'); b.className = 'lbT' + (h.playable ? '' : ' off'); b.dataset.k = h.key; b.disabled = !h.playable;
         b.innerHTML = '<img alt="" loading="lazy"><span></span>'; b.querySelector('img').src = h.img; b.querySelector('span').textContent = h.name;
@@ -528,7 +574,18 @@
     addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) { shopDot(!!e.data.shopNew, e.data.shopNewLabel); ready(e.data.heroes); } });
     setTimeout(() => { if (!got) ready([{ key: 'linnet', name: 'Linnet', sub: t('swarm.linnet_subtitle', 'The Threadseer'), cls: 'Support', img: '/assets/img/hero-cards/card-linnet.webp', playable: true }]); }, 1500);   // no game around it (or no answer)
     try { parent.postMessage('survivors-ready', location.origin); } catch (e) {}
-    document.querySelectorAll('#lbMode button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#lbMode button').forEach(x => x.classList.toggle('on', x === b)); lbS.disabled = mode === 'survive'; });
+    const modeButtons = document.querySelectorAll('#lbMode button');
+    for (const button of modeButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.m === mode));
+      button.onclick = () => {
+        mode = button.dataset.m;
+        for (const option of modeButtons) {
+          option.classList.toggle('on', option === button);
+          option.setAttribute('aria-pressed', String(option === button));
+        }
+        lbS.disabled = mode === 'survive';
+      };
+    }
     const post = m => { try { parent.postMessage(m, location.origin); } catch (e) {} };
     function shopDot(on, label) { const sb = document.getElementById('lbShop'), d = sb.querySelector('.lbDot'); if (on && !d) { const i = document.createElement('img'); i.className = 'lbDot'; i.src = '/assets/img/ui/shops/shop-new-stock-dot.webp?v=1'; i.alt = String(label || 'New'); i.draggable = false; sb.appendChild(i); } else if (!on && d) d.remove(); }   // v1533 the game says when the Spire Shop has new stock
     document.getElementById('lbLeave').onclick = () => post('survivors-close');
@@ -544,7 +601,7 @@
     function offerContinue() { const sv = saveRead(); cont.hidden = !sv;
       if (sv) document.getElementById('lbContInfo').textContent = fmtT(sv.t) + '  ·  ' + t('stage.lv', 'Lv {n}', {n: sv.level}) + '  ·  ' + (sv.mode === 'survive' ? t('swarm.survive', 'Survive') : t('stage.title', 'Stage {code}', {code: sv.stage})); }
     cont.onclick = () => { const s2 = saveRead(); if (s2) begin(s2); };
-    document.getElementById('lbPlay').onclick = () => { if (saveRead()) { ask.hidden = false; return; } begin(null); };
+    play.onclick = () => { if (saveRead()) { ask.hidden = false; return; } begin(null); };
     document.getElementById('lbAskYes').onclick = () => { saveDrop(); ask.hidden = true; begin(null); };
     document.getElementById('lbAskNo').onclick = () => { ask.hidden = true; };
   }
@@ -764,6 +821,19 @@
         stat.textContent = value;
         return stat;
       }));
+      const story = S.mode === 'story';
+      const mode = story ? t('swarm.story', 'Story') : t('swarm.survive', 'Survive');
+      document.getElementById('endMode').textContent = story ? mode + ' · ' + t('stage.title', 'Stage {code}', { code: S.stage }) : mode;
+      const portrait = document.getElementById('endPortrait');
+      if (window._heroPortrait) {
+        portrait.onerror = () => { portrait.hidden = true; };
+        portrait.src = window._heroPortrait;
+        portrait.hidden = false;
+      }
+      const build = document.getElementById('endBuild'), buildItems = build.lastElementChild;
+      renderBuild(buildItems, true);
+      build.hidden = !buildItems.childElementCount;
+      build.firstElementChild.textContent = t('swarm.spells', 'Spells') + ' & ' + t('swarm.passives', 'Passives');
       end.style.display = 'flex';
       title.focus({ preventScroll: true });
       return;
