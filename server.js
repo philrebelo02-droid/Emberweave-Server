@@ -6406,7 +6406,7 @@ const DURABLE_USER_POLICIES=Object.freeze({
   'world-rally':{related:true,fields:['worldRallies','worldSieges','feedback','guilds']},   /* v1514: + guilds - an Embassy Group Attack changes the guilds in the same save */
   'quest-chain':{related:false,fields:['feedback','reports']},
   'world-location':{related:false,fields:null},'world-move':{related:false,fields:null},
-  'world-mine':{related:false,fields:null},'world-city-recall':{related:false,fields:null},
+  'world-mine':{related:true,fields:null},'world-city-recall':{related:false,fields:null},
   'world-war':{related:true,fields:null},
   'academy-read':{related:false,fields:null},'witch-read':{related:false,fields:null},   // 3 Oct release review: reads that pay Academy income
   'world-city-settlement':{related:true,fields:['watch','feedback','reports','meta','guilds']},   /* v1514: + guilds - an Embassy attack changes the guilds in the same save */
@@ -8731,18 +8731,112 @@ function mineShared(obj,key,val){ const had=Object.prototype.hasOwnProperty.call
   if(_mineUndo) _mineUndo.push(()=>{ if(had) obj[key]=old; else delete obj[key]; });
   obj[key]=val; }
 function mineUndoRun(undo){ for(let i=undo.length-1;i>=0;i--) undo[i](); undo.length=0; }
+/* v1548 MINE HOLDERS (Phil 16 Dec 2026 ~13:45 ET, verbatim: "Mines dont use daily attack chances unless you are attacking another players mine.
+   If you are marching to an empty mine and a player arrives first you fight them for the mine. You cannot attack a guild members mine, if you
+   march to an empty mine and a guild member arrives first you get sent back home when you arrive to the mine without fighting").
+   A field mine is HELD by the squad that landed on it first and is still mining it (its reservation in DB.mineStock.mining: u = owner,
+   l = 0 while on the way, 1 once landed; a reservation from before v1548 has no l and counts as landed). Every landing is settled by the
+   server in arrival order (reach time, then march id) - by the mine tick within a second, and first thing in any mine route on that mine:
+   - nobody holds it: the squad lands and holds it;
+   - a guild member holds it: the squad turns home at once, no fight, nothing lost (turned 'guild'; an attack spent at send is given back);
+   - another player holds it: the two squads fight (the normal engine, server seed). The loser turns home with nothing (turned 'beaten' /
+     'lost'); a winning newcomer holds the mine and mines on.
+   A send at a mine an enemy holds at that moment spends one daily attack (pvpDay, the castle counter) in the start's own save; a send at an
+   empty mine never does, whatever it meets on arrival. A send at a guild member's mine is refused. Recalled before it reaches the mine
+   (or the mine moved first), the attack is given back - as a castle attack recalled before it lands. */
+let _mineStage=null;   // uid -> draft, while a mine planner runs (worldMineDurable / mineLandDurable)
+function mineStageUser(id){ if(!_mineStage) return null; if(_mineStage.has(id)) return _mineStage.get(id); const u=DB.users[id]; if(!u) return null;
+  const d=JSON.parse(JSON.stringify(u)); _mineStage.set(id,d); return d; }
+function mineResDone(r){ return (+r.at||0)+Math.ceil((+r.g||0)*(r.take|0)/Math.max(1,r.haul|0||1)); }
+function mineResOwner(id,r){ if(r&&typeof r.u==='string'&&r.u) return r.u;   // a reservation from before v1548: whose march it is
+  for(const u of Object.values(DB.users||{})) if(u&&Array.isArray(u.worldMineMarches)&&u.worldMineMarches.some(m=>m&&m.id===id)) return u.id; return null; }
+function mineHolderAt(nodeId,t,but){ const s=DB.mineStock; if(!s||!s.mining) return null; let best=null;
+  for(const [id,r] of Object.entries(s.mining)){ if(!r||r.n!==nodeId||r.l===0||!((+r.at||0)<=t&&t<mineResDone(r))) continue;
+    if(best&&!((+r.at)<(+best.r.at)||((+r.at)===(+best.r.at)&&id<best.id))) continue;
+    const u=mineResOwner(id,r); if(!u||u===but) continue; best={id,r,u}; }
+  return best; }
+function mineHoldersNow(now){ const out=new Map(), s=DB.mineStock; if(!s||!s.mining) return out;
+  for(const [id,r] of Object.entries(s.mining)){ if(!r||r.l===0||!((+r.at||0)<=now&&now<mineResDone(r))) continue; const b=out.get(r.n);
+    if(b&&!((+r.at)<(+b.r.at)||((+r.at)===(+b.r.at)&&id<b.id))) continue; const u=mineResOwner(id,r); if(u) out.set(r.n,{id,r,u}); }
+  return out; }
+function mineAllies(a,b){ return !!(a&&b&&a.id!==b.id&&a.guildId&&a.guildId===b.guildId); }
+function mineAttackRefund(u,m){ if(!m||!m.atk||m.atk.back) return; m.atk.back=1; if(u&&u.pvpDay&&u.pvpDay.k===m.atk.k) u.pvpDay.n=Math.max(0,(u.pvpDay.n|0)-1); }
+/* the squad turns home from the mine at `at` with nothing - the same trip home as a retreat from the mine */
+function mineTurnHome(u,m,at,why,by,extra){
+  const back=Math.max(1000,(+m.homeAt)-(+m.arriveAt));
+  m.arriveAt=Math.max(+m.depart,Math.min(+m.arriveAt,at)); m.homeAt=m.arriveAt+back; m.resolved=true; m.resolvedAt=at; m.recalled=true; m.turned=why;
+  mineMarchRelease(m); if(why==='guild') mineAttackRefund(u,m);
+  delete m.snaps; delete m.academy;
+  m.receipt=marchStoreReceipt({ok:true,recalled:true,won:false,granted:0,mined:0,marchId:m.id,turned:why,by:String(by||'').slice(0,40),...(extra||{})}); }
+/* two squads fight for the mine; false = the fight could not be had now (left waiting, the tick tries again) */
+function mineLandFight(U,M,H,HM,at,r){
+  const host=simHost(); if(!host) return false;
+  let aS,bS; try{ aS=worldFightSnaps(M,U,host,at); bS=worldFightSnaps(HM,H,host,at); }catch(e){ return false; }
+  if(!Array.isArray(bS)||!bS.length){ mineTurnHome(H,HM,at,'lost',U.name); mineShared(r,'l',1); return true; }   // a holder with no squad record (pre-rule march)
+  if(!Array.isArray(aS)||!aS.length){ mineTurnHome(U,M,at,'beaten',H.name); return true; }
+  const aA=aS.filter(s=>s.hp>0), bA=bS.filter(s=>s.hp>0), seed=srvSeed('world-mine-pvp',U.id,M.id,HM.id);
+  let won, digest=null;
+  if(!aA.length) won=false; else if(!bA.length) won=true;
+  else { const f=host.auto(JSON.parse(JSON.stringify(aA)),JSON.parse(JSON.stringify(bA)),seed); try{ digest=JSON.parse(f.digest); }catch(e){ return false; }
+    if(!digest||!Array.isArray(digest.u)||digest.won!==f.won) return false; won=!!f.won; }
+  const outs=(snaps,side)=>snaps.map(s=>{ const row=digest&&digest.u.find(x=>x[0]===s.key&&x[1]===side);
+    return {key:s.key,hp:s.hp<=0?0:digest?(row?Math.max(0,Math.min(s.worldEntryHpCap??s.hp,+row[3]||0)):0):s.hp,maxHp:s.maxHp}; });
+  const oA=outs(aS,'ally'), oB=outs(bS,'enemy'), wU=witchState(U,at), wH=witchState(H,at);
+  const injA=wU?WITCH.applyBattle(wU.state,oA,M.heroIds):[], injH=wH?WITCH.applyBattle(wH.state,oB,HM.heroIds):[];
+  const keep=(m,o)=>{ if(Array.isArray(m.snaps)) m.snaps=m.snaps.map(s=>{ const x=o.find(y=>y.key===s.key); if(!x) return s; const hp=Math.max(0,Math.floor((s.maxHp||0)*x.hp/Math.max(1,x.maxHp))); return {...s,hp,worldEntryHpCap:Math.min(s.worldEntryHpCap??hp,hp)}; }); };
+  const fight={replay:digest?{seed,snaps:aA,foe:bA,engine:host.buildVersion,durationSec:digest.t}:null};
+  if(won){ keep(M,oA); mineTurnHome(H,HM,at,'lost',U.name,{injuries:injH}); mineShared(r,'l',1);
+    M.minePvp={at,won:true,foe:String(H.name||'').slice(0,40)}; }
+  else { keep(HM,oB); mineTurnHome(U,M,at,'beaten',H.name,{injuries:injA,...(fight.replay?{replay:fight.replay}:{})});
+    HM.mineHeld=((HM.mineHeld|0)+1); }
+  return true; }
+function mineLandOne(id,r,stage){
+  for(let i=0;i<8;i++){
+    const at=+r.at, uid=mineResOwner(id,r), U=uid&&stage(uid), M=U&&(U.worldMineMarches||[]).find(m=>m&&m.id===id);
+    if(!M||M.resolved){ mineSharedDel(DB.mineStock.mining,id); return true; }   // a reservation whose march is settled or gone
+    const h=mineHolderAt(r.n,at,uid);
+    if(!h){ mineShared(r,'l',1); return true; }
+    const H=stage(h.u), HM=H&&(H.worldMineMarches||[]).find(m=>m&&m.id===h.id);
+    if(!HM||HM.resolved){ mineSharedDel(DB.mineStock.mining,h.id); continue; }   // a stale holder: look again
+    if(mineAllies(U,H)){ mineTurnHome(U,M,at,'guild',H.name); return true; }
+    return mineLandFight(U,M,H,HM,at,r); }
+  return false; }
+/* every landing on the mine up to `upTo`, in arrival order; returns how many were settled */
+function mineLandPlan(nodeId,upTo,stage=mineStageUser){ const s=DB.mineStock; if(!s||!s.mining||!nodeId) return 0; let n=0;
+  for(let g=0;g<64;g++){ let next=null;
+    for(const [id,r] of Object.entries(s.mining)) if(r&&r.n===nodeId&&r.l===0&&(+r.at||0)<=upTo&&(!next||(+r.at)<(+next.r.at)||((+r.at)===(+next.r.at)&&id<next.id))) next={id,r};
+    if(!next||!mineLandOne(next.id,next.r,stage)) break; n++; }
+  if(n){ try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+  return n; }
+/* the mine tick's own save: every player a landing changed, in one commit (no receipt - a landing is decided by stored times and seeds) */
+function mineLandDurable(nodeId,upTo){
+  if(PG_BOOT_PENDING) return {ok:false,storageFailed:true,error:'Mine storage restore pending.'};
+  const stage=new Map(), outerS=_mineStage, undo=[], outer=_mineUndo; _mineStage=stage; _mineUndo=undo; let n;
+  try{ n=mineLandPlan(nodeId,upTo); }catch(e){ mineUndoRun(undo); throw e; }finally{ _mineUndo=outer; _mineStage=outerS; }
+  if(!n) return {ok:true,n:0};
+  const ids=[...stage.keys()]; if(!ids.length) return {ok:true,n};
+  let committed;
+  try{ committed=durableUserCommit(DB.users[ids[0]],stage.get(ids[0]),Object.create(DB.idem||{}),'world-mine',ids.slice(1).map(id=>stage.get(id))); }catch(e){ mineUndoRun(undo); throw e; }
+  if(!committed.ok){ mineUndoRun(undo); return committed; }
+  return {ok:true,n}; }
+let _mineLandBusy=false;
+async function mineLandTick(){ if(_mineLandBusy||PG_BOOT_PENDING||!DB||!DB.users||!DB.mineStock||!DB.mineStock.mining) return; _mineLandBusy=true;
+  try{ const now=Date.now(), nodes=new Set(); for(const r of Object.values(DB.mineStock.mining)) if(r&&r.l===0&&(+r.at||0)<=now) nodes.add(r.n);
+    for(const n of nodes){ try{ const out=await simRun(()=>mineLandDurable(n,Date.now())); if(out&&!out.ok) console.error('Mine landing held:',n,out.error); }catch(e){ console.error('Mine landing:',n,e&&e.message); } } }
+  finally{ _mineLandBusy=false; } }
 function worldMineDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
   if(PG_BOOT_PENDING)return {ok:false,storageFailed:true,error:'Mine storage restore pending.'};
   const draft=JSON.parse(JSON.stringify(user));
   const undo=[], outer=_mineUndo; _mineUndo=undo;
+  const stage=new Map([[user.id,draft]]), outerS=_mineStage; _mineStage=stage;   /* v1548: a landing on this mine may change other players too - one save */
   let reply;
-  try{ reply=fn(draft); }catch(e){ mineUndoRun(undo); throw e; }finally{ _mineUndo=outer; }
+  try{ reply=fn(draft); }catch(e){ mineUndoRun(undo); throw e; }finally{ _mineUndo=outer; _mineStage=outerS; }
   if(!reply?.ok){ mineUndoRun(undo); return reply; }
   const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});   // v1037: a receipt overlay - finish() writes the one key
   let committed;
-  try{ committed=durableUserCommit(user,draft,receipts,'world-mine'); }catch(e){ mineUndoRun(undo); throw e; }
+  try{ committed=durableUserCommit(user,draft,receipts,'world-mine',[...stage].filter(([id])=>id!==user.id).map(([,d])=>d)); }catch(e){ mineUndoRun(undo); throw e; }
   if(!committed.ok){ mineUndoRun(undo); return committed; }   /* v1513: the shared stock / credentials go back with the failed save */
   return reply;
 }
@@ -8757,7 +8851,7 @@ function worldMineMarches(u,now=Date.now()){
   for(const m of u.worldMineMarches){ if(!m||m.resolved||!m.node) continue; const gone=mineGoneAt(m.node), reach=mineReachAt(m);
     if(gone==null||reach==null||gone>=reach) continue;
     const back=Math.max(1000,Math.min(reach-(+m.depart),gone-(+m.depart)));
-    m.homeAt=Math.min(+m.homeAt||Infinity,gone+back); m.arriveAt=Math.min(+m.arriveAt,gone); m.resolved=true; m.resolvedAt=gone; m.recalled=true; m.mineGone=true; delete m.snaps; delete m.academy;
+    m.homeAt=Math.min(+m.homeAt||Infinity,gone+back); m.arriveAt=Math.min(+m.arriveAt,gone); m.resolved=true; m.resolvedAt=gone; m.recalled=true; m.mineGone=true; mineAttackRefund(u,m); delete m.snaps; delete m.academy;   /* v1548: never reached it - an attack spent at send is given back */
     m.receipt={ok:true,recalled:true,mineGone:true,won:false,granted:0,marchId:m.id}; }
   return u.worldMineMarches;
 }
@@ -12848,6 +12942,18 @@ async function api(req,res,url){
         if(!me.mineClaims||me.mineClaims.epoch!==epoch) me.mineClaims={epoch,ids:[]};
         if(gmine?GUILD_BLD.guildMineLeft(DB.guilds[gmine.guild],gmine,now)<=0:mineFree(node,epoch)<=0) return {ok:false,error:'That mine is empty - a new field comes in the next cycle.'};   /* v1536: what other squads already hold is not free */   /* v1249: stock, not one claim a cycle */
         if((me.worldMineMarches||[]).some(m=>m&&!m.resolved&&m.node&&m.node.id===node.id)) return {ok:false,error:'Your miners are already working that mine.'};
+        /* v1548 (Phil 16 Dec 2026: "Mines dont use daily attack chances unless you are attacking another players mine" / "You cannot attack a
+           guild members mine"): who holds the mine NOW decides - every landing up to now is settled first. A guild member's mine is refused; a
+           mine another player holds is an attack and spends one daily attack (the castle counter, checked like a castle attack); an empty mine
+           spends nothing. */
+        let atk=null;
+        if(!gmine){ mineLandPlan(node.id,now);
+          const h=mineHolderAt(node.id,now,me.id), H=h&&DB.users[h.u];
+          if(H&&mineAllies(me,H)) return {ok:false,error:"A guild member holds that mine. Guild members cannot attack each other's mines."};
+          if(H){ const dk=nyDayKey(now), done=(me.pvpDay&&me.pvpDay.k===dk)?(me.pvpDay.n|0):0;
+            const open=worldCityMarches(me,now).filter(m=>!m.resolved&&m.kind!=='defend'&&(DB.users[m.defId]||m.kind==='embattack')).length;   // the castle rule: today's attacks + open attack marches
+            if(done+open>=attackCap(me)||(WORLD_RALLY_ENABLED&&!rallyTryAvailable(me,null))) return {ok:false,error:'No attacks left today. Attacking a mine another player holds uses one.'};
+            atk={k:dk,on:h.u}; } }
         const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];
         if(!ids.length||ids.some(k=>!SIM.HERO_BASE[k]||!ownsHeroK(led,k)))
           return {ok:false,error:'Pick up to five heroes you own.'};
@@ -12879,7 +12985,7 @@ async function api(req,res,url){
         const distance=WORLD_LOCATION.marchSquares({x:wx,y:wy},node);   // v1227: castle to mine in 220-grid squares (march times never follow the grid)
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
         const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now,sh));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
-        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||kingGatherMs(me,Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100)),now);   /* v1547: World Tree Harvester (farm speed = gathering) */   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
+        const travel=fixtureMs||timing.travelMs, gather=(fixtureMs&&Math.max(0,+process.env.WORLD_MINE_TEST_GATHER_MS||0))||fixtureMs||kingGatherMs(me,Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100)),now);   /* v1547: World Tree Harvester (farm speed = gathering) */   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
         const back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
         /* v1536: a field mine squad reserves what it may take (one haul, or what is free) and mines it at one haul per full gather time -
            with less than a haul free it is done sooner and heads home ("You can mine until its zero") */
@@ -12887,13 +12993,15 @@ async function api(req,res,url){
         const march={id:uid(),...(sh.shF<1?{shF:sh.shF}:{}),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gatherHere,
           homeAt:now+travel+gatherHere+back,resolved:false,power,recPower,reachAt:now+travel,gatherFullMs:gatherFull,haul,take,   /* v1535: the odds the guardians are met with */
           route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gatherHere,timing?.pacing,back)};
-        if(!gmine){ mineShared(mineMiningOf(mineStockState(epoch)),march.id,{n:node.id,at:now+travel,g:gatherFull,haul,take}); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+        if(!gmine){ mineShared(mineMiningOf(mineStockState(epoch)),march.id,{n:node.id,at:now+travel,g:gatherFull,haul,take,u:me.id,l:0}); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }   /* v1548: u = whose squad, l = 0 until it lands */
+        if(atk){ pvpDayOf(me).n++; march.atk=atk; }   /* v1548: the daily attack, spent in this start's own save */
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
         return {ok:true,marchId:march.id,mineId:node.id,heroIds:ids,depart:now,
-          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather:gatherHere,gatherFull,haul,take,power,recPower};
+          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather:gatherHere,gatherFull,haul,take,power,recPower,attack:!!atk,attacksLeft:Math.max(0,attackCap(me)-(pvpDayOf(me).n|0))};
       }
       const march=me.worldMineMarches.find(m=>m.id===String(b.marchId||''));
       if(!march) return {ok:false,error:'Unknown mine march.'};
+      if(!march.resolved&&march.node&&march.node.res!=='all') mineLandPlan(march.node.id,now);   /* v1548: every landing on this mine up to now first (this squad may be turned home) */
       let partial=false;
       if(p==='/api/world/mine/recall'){
         if(march.resolved) return march.receipt?marchReceiptOut(me,march.receipt,now):{ok:true,recalled:true};
@@ -12902,6 +13010,7 @@ async function api(req,res,url){
           { const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)), back=Math.max(1000,Math.min(travel,now-(+march.depart))); march.homeAt=now+back; }   // home after the trip back from where they are
           march.resolved=true; march.resolvedAt=now; march.recalled=true; delete march.snaps;
           if(field){ mineMarchRelease(march); mineMoveIfLow(march.node,now); }
+          mineAttackRefund(me,march);   /* v1548: recalled before it reached the mine - as a castle attack recalled before it lands, no attack is used */
           march.receipt={ok:true,recalled:true,won:false,granted:0,mined:0,marchId:march.id}; return march.receipt; }
         partial=now<march.arriveAt;   // at the mine: fight now, bring home what was mined so far (a finished trip settles in full)
       }
@@ -12978,7 +13087,8 @@ async function api(req,res,url){
       march.resolved=true; march.resolvedAt=now;
       if(partial){ const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)); march.homeAt=now+Math.max(1000,travel); march.arriveAt=now; march.recalled=true; }   /* v1536: the retreat leaves from the mine: one trip home */
       if(march.node.res!=='all'){ mineMarchRelease(march); mineMoveIfLow(march.node,now); }   /* v1536: the reservation goes (what was mined is in used); the last squad out may move a low mine */
-      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,mined:battle.won?(march.mined|0):0,...(partial?{recalled:true,partial:true}:{}),credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
+      march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,mined:battle.won?(march.mined|0):0,...(partial?{recalled:true,partial:true}:{}),credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,...(march.minePvp?{minePvp:march.minePvp}:{}),...(march.mineHeld?{mineHeld:march.mineHeld|0}:{}),   /* v1548: a player beaten for the mine / attackers held off */
+           /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
       const _rc=march.receipt; march.receipt=marchStoreReceipt(_rc);   /* v1520: stored without the Witches Hut copy */
@@ -15552,6 +15662,14 @@ async function api(req,res,url){
     const line=(Array.isArray(u.wall)&&u.wall.length?u.wall:(u.team||[]));
     const mate=!!(me.guildId&&u.guildId===me.guildId&&u.id!==me.id);   /* v1513: a guild mate sees how many defender lines stand there (10 max) */
     return send(res,200,{ id:u.id, power:serverTeamPower(line,u)|0, team:hydrateRoster(u,line), ...(mate?{defenders:{n:defendCount(u.id,Date.now()),cap:DEFEND_CASTLE_CAP}}:{}) }); }
+  /* v1548: who holds a field mine now (the mine card: a guild member's mine cannot be attacked; another player's costs one daily attack) */
+  if(p==='/api/world/mine/holder' && req.method==='GET'){
+    if(!me) return send(res,401,{error:'auth'});
+    if(!worldLocation(me)) return send(res,200,{ok:false,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
+    const now=Date.now(), id=String(url.searchParams.get('mineId')||'').slice(0,64), h=id?mineHolderAt(id,now,null):null, H=h&&DB.users[h.u];
+    const dk=nyDayKey(now), left=Math.max(0,attackCap(me)-((me.pvpDay&&me.pvpDay.k===dk)?(me.pvpDay.n|0):0));
+    return send(res,200,{ok:true,mineId:id,held:H?{name:String(H.name||'').slice(0,40),me:H.id===me.id,ally:mineAllies(me,H)}:null,attacksLeft:left,serverNow:now});
+  }
   if(p==='/api/world/mines' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});
     if(!worldLocation(me)) return send(res,200,{ok:false,locked:true,needLevel:WITCH.UNLOCK_LEVEL});
@@ -17246,7 +17364,8 @@ else if(PG){ PG_BOOT_PENDING=true;   // nothing writes to disk or PG, and the po
    and the World Tree pieces, undone if it fails - not the synchronous whole-world saveDB it did every second (on the bench a 10-player
    world stalled the event loop up to ~470 ms a tick; a real world takes seconds). */
 setInterval(rallyTick,250).unref();
-setInterval(arrivalTick,ARRIVAL_TICK_MS).unref();   /* v1514: every landed World Map attack, settled in arrival order */
+setInterval(arrivalTick,ARRIVAL_TICK_MS).unref();
+setInterval(mineLandTick,Math.max(100,+(process.env.MINE_LAND_TICK_MS||1000))).unref();   /* v1548: every squad that reached a field mine lands (holds it / turns home / fights), in arrival order */   /* v1514: every landed World Map attack, settled in arrival order */
 setInterval(seasonRewardTick,2000).unref();
 setInterval(cityPayTick,5000).unref();
 setInterval(worldTreeSiegeTick,process.env.NODE_ENV==='test'&&+process.env.WORLD_TREE_SIEGE_TICK_MS>0?+process.env.WORLD_TREE_SIEGE_TICK_MS:5000).unref();   /* v1546: World Tree points, winner, Tree buff, line timers */

@@ -1,0 +1,15 @@
+{
+  "keys": {
+    "mine.guild_first": "A guild member got there first — troops returned home",
+    "mine.guild_first_body": "{mine}: a guild member reached the mine first. Your squad came home without a fight. Nothing was mined.",
+    "mine.beaten": "Beaten for the mine — troops returned home",
+    "mine.beaten_body": "{mine}: the player holding the mine beat your squad. Nothing was mined.",
+    "mine.pushed_out": "Your miners were attacked — troops returned home",
+    "mine.pushed_out_body": "{mine}: another player attacked your miners and took the mine. Your squad came home with nothing.",
+    "mine.held_ally": "Held by your guild member {name}. Guild members cannot attack each other's mines.",
+    "mine.held_enemy": "Held by {name}. Attacking it uses 1 daily attack.",
+    "mine.ally_holds": "Guild member's mine",
+    "mine.attack_held": "Attack ({n} left today)"
+  },
+  "edits": []
+}

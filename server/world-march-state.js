@@ -25,7 +25,7 @@ function summarize(user,now=Date.now()){
       item.route=WORLD_MARCH_ROUTE.project(m);
       if(kind==='mine'&&m.node){item.mineId=typeof m.node.id==='string'?m.node.id:null;
         item.resource=typeof m.node.res==='string'?m.node.res:null;
-        item.level=Number.isInteger(m.node.level)?m.node.level:null; if(m.mineGone)item.mineGone=true;}   // v1536: turned back - the mine moved
+        item.level=Number.isInteger(m.node.level)?m.node.level:null; if(m.mineGone)item.mineGone=true; if(m.turned==='guild'||m.turned==='beaten'||m.turned==='lost')item.turned=m.turned;}   // v1536: turned back - the mine moved
       if(kind==='city')item.defId=typeof m.defId==='string'?m.defId:null;
       if(rally){item.rallyId=m.rallyId; if(!m.resolved&&item.route)item.stationed=true;}
       if(kind==='city'&&(m.kind==='siege'||m.kind==='garrison')&&typeof m.siteName==='string'&&m.siteName)item.siteName=m.siteName.slice(0,40);   // v1455 lockdown (Watch Tower "Target names"): a siege march names its site (a public map name)

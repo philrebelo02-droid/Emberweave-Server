@@ -1109,6 +1109,8 @@ note "test_voice_chain_1554.js (Phil 17 Dec, needs playwright: the voice chain -
 node tests/test_voice_chain_1554.js || FAILED=1
 note "test_vo_reset_1562.js (Phil 17 Dec: every current player hears the guide talks + voice chain again - old account with all lines heard hears line 1 again; runs once per account; no reward paid again; Skip all future dialogue kept)"
 node tests/test_vo_reset_1562.js || FAILED=1
+note "test_mine_rules_1216.js (v1548 Phil 16 Dec: an empty mine spends no daily attack; a mine another player holds spends 1 at send (replay spends nothing more, recall before landing gives it back, none left = refused); a race lost to another player = a fight on arrival, no attack spent; a guild member's mine refused; a race lost to a guild member = sent home, no fight, a notice; restart while marches are in flight)"
+node tests/test_mine_rules_1216.js || FAILED=1
 note "screen_mail_1538.js (v1538 Mail remake + MENU, needs playwright: MENU shows every entry with no scroll; Mail at the dev panel size, solid header + X, fixed tabs, only the list scrolls, compact rows (5+ on a phone), tap opens the full mail, Watch/Share, 4 tabs, empty state, full screen; 8 sizes)"
 node tests/screen_mail_1538.js || FAILED=1
 note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defense / Cauldron / City Wall - one panel box, fits with no scroll at every size, no diamond attack buy on the City Wall tab, guide bar off the buttons)"

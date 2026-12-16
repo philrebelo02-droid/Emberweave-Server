@@ -203,6 +203,8 @@ const EXACT=[
   ["unknown_mine_march","Unknown mine march."],
   ["that_mine_is_not_in_the","That mine is not in the current field."],
   ["that_mine_is_empty_a_new","That mine is empty - a new field comes in the next cycle."],
+  ["a_guild_member_holds_that_mine","A guild member holds that mine. Guild members cannot attack each other's mines."],   // v1548 (Phil 16 Dec 2026): "You cannot attack a guild members mine"
+  ["no_attacks_left_today_attacking_a","No attacks left today. Attacking a mine another player holds uses one."],   // v1548: a mine another player holds costs one daily attack
   ["your_miners_are_already_working_that","Your miners are already working that mine."],
   ["pick_up_to_five_heroes_you","Pick up to five heroes you own."],
   ["a_selected_hero_is_already_marching","A selected hero is already marching."],
