@@ -1887,6 +1887,20 @@
     }
   }
 
+  const heardBossBolts = new WeakSet();
+  function playBossVolley() {
+    let released = false;
+    for (const bolt of S.eshots) {
+      if (!bolt.boss || bolt.skin !== 'brukk' || heardBossBolts.has(bolt)) continue;
+      heardBossBolts.add(bolt);
+      if (C.CAST.life * 1.6 - bolt.life <= 0.15) released = true;
+    }
+    if (!released || S.ended || S.choice || document.hidden) return;
+    try {
+      if (parent !== window && typeof parent.sndPlay === 'function') parent.sndPlay('fx.spire.brukk.release', 250);
+    } catch (_) {}
+  }
+
   const VISIBLE_HEALTH = new WeakMap();
   let xpCue = { run: null, level: 0, xp: 0, at: -Infinity };
 
@@ -2033,6 +2047,7 @@
         g.restore();
       });
     }
+    playBossVolley();
     S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));
     // the basic attack and any shot without spell art (FX kit): a light mote with a short wake
     const AK = window._heroKit && window._heroKit.atk, aim = AK && (AK.img ? sheetIm({ u: AK.img }) : sheetIm(AK.d));   // the hero's own attack art (Linnet: her needle bolt)
