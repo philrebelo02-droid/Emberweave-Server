@@ -1,12 +1,13 @@
 'use strict';
 // Points derive only from settled server holder transitions; GET never awards.
+// v1546: the event is 24 h of New York wall clock - 23 h or 25 h on the night the clocks change (world-tree-cycle.js eventEnd).
 const SITES=['tree','oasis-nw','oasis-ne','oasis-sw','oasis-se'];   // v1228: the oases are Grok's 4 painted ponds
 const every=id=>id==='tree'?600000:300000;
 const ms=x=>Number.isSafeInteger(x)&&x>=0;
 const guild=x=>typeof x==='string'&&x.length>0&&x.length<=200&&!['__proto__','constructor','prototype'].includes(x);
 function advance(previous,control,now){
   if(!control)return previous||null;
-  if(control.version!==1||!ms(now)||!ms(control.startsAt)||!ms(control.endsAt)||control.endsAt-control.startsAt!==86400000||!ms(control.through)||!Array.isArray(control.controlChanges))throw Error('Invalid score authority');
+  if(control.version!==1||!ms(now)||!ms(control.startsAt)||!ms(control.endsAt)||Math.abs(control.endsAt-control.startsAt-86400000)>3600000||!ms(control.through)||!Array.isArray(control.controlChanges))throw Error('Invalid score authority');
   const asOf=Math.min(now,control.through,control.endsAt);
   if(asOf<control.startsAt)throw Error('Invalid score clock');
   if(previous&&(previous.version!==1||previous.eventId!==control.eventId||previous.asOf>asOf))throw Error('Score event or clock mismatch');

@@ -85,6 +85,7 @@ function marchStats(now=Date.now()){ if(_marchStats&&now-_marchStats.at<60000) r
 const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
+const WORLD_TREE_SIEGE=require('./server/world-tree-siege.js');   /* v1546: World Tree points / winner / Tree buff / line timers on the live sieges */
 const WAR_SHRINE=require('./server/war-shrine.js');   /* v1509 War Shrine (Phil 7 Dec 2026): personal World Map tree bought with Tears of Blood */
 const WORLD_TREE_SCORE=require('./server/world-tree-score.js');
 const WORLD_TREE_LIFECYCLE=require('./server/world-tree-lifecycle.js');
@@ -4687,7 +4688,7 @@ function deleteAccountData(u){
       if(e.id===tid){ e.name=DELETED_NAME; delete e.pt; }
       if(e.sys&&nameRx&&typeof e.tx==='string') e.tx=e.tx.replace(nameRx,(m,a)=>a+DELETED_NAME); } }
   if(DB.watch) delete DB.watch[tid]; typeof _dp==='function'&&_dp('watch','feedback','reports','guestByDevice'); typeof _dp==='function'&&_dpk('byName',String(oldName||'').toLowerCase());   // v1134: what the anonymising below rewrites
-  for(const k of ['wars','tournaments','watch','worldTreeControl','worldTreeScore','worldTreeFinals']) if(DB[k]) _anonWalk(DB[k],tid,oldName,0);
+  for(const k of ['wars','tournaments','watch','worldTreeControl','worldTreeScore','worldTreeFinals','worldTreeResults']) if(DB[k]) _anonWalk(DB[k],tid,oldName,0);
   for(const id of Object.keys(DB.users||{})){ const o=DB.users[id]; if(!o||id===tid) continue;
     if(o.led&&Array.isArray(o.led.blocked)&&o.led.blocked.indexOf(tid)>=0) o.led.blocked=o.led.blocked.filter(x=>x!==tid);
     if(!o.isNpc) _anonWalk(o,tid,oldName,0); }
@@ -7640,7 +7641,8 @@ function embassyPlanApply(plan,at){
    No standing line = the site's NPC guards (one fight, as before). Returns null when the guards could not be built. */
 function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
   const h=sieges.sites[site.id]||null, out={won:false,aSnaps,fights:0,replay:null,defenders:'guards',fought:[],defeated:[]};
-  const lines=(h&&Array.isArray(h.garrison)?h.garrison:[]).map((l,i)=>({l,i})).filter(x=>x.l&&+x.l.arriveAt<=land&&Array.isArray(x.l.snaps)&&!cityPayExpired(x.l,now));
+  const wtBuff=worldTreeBenefitOn(sieges,site.id,land);   /* v1546 Tree buff (Phil 1 Oct): an oasis held by the Tree's guild - its lines fight with +10% damage (dmgBonusMul2) */
+  const lines=(h&&Array.isArray(h.garrison)?h.garrison:[]).map((l,i)=>({l,i})).filter(x=>x.l&&+x.l.arriveAt<=land&&Array.isArray(x.l.snaps)&&!cityPayExpired(x.l,now)&&!WORLD_TREE_SIEGE.lineExpired(x.l,now));
   lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   // newest garrison first (Phil 9 Dec 10:4x)
   const standing=l=>l.snaps.filter(s=>s&&s.key&&+s.hp>0), gone=new Set();
   const defeat=l=>{ gone.add(l.marchId); out.defeated.push(l); const u=ownerOf(l.uid), m=u&&worldCityMarches(u,now).find(x=>x&&x.id===l.marchId);
@@ -7661,7 +7663,7 @@ function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
   for(const x of lines){ const st=standing(x.l);
     if(!st.length){ defeat(x.l); continue; }
     if(!out.aSnaps.some(s=>s.hp>0)){ out.won=false; break; }
-    const u=ownerOf(x.l.uid), foe=(x.l.academy&&u?worldFightSnaps({academy:x.l.academy,snaps:st},u,host,now):st).map(s=>({...s}));
+    const u=ownerOf(x.l.uid), foe0=(x.l.academy&&u?worldFightSnaps({academy:x.l.academy,snaps:st},u,host,now):st).map(s=>({...s})), foe=wtBuff?WORLD_TREE_SIEGE.damageSnaps(foe0):foe0;
     const r=fight(foe,(seed0+out.fights)>>>0);
     x.l.snaps=x.l.snaps.map(s=>{ const o=r.bOut.find(b=>b.key===s.key); if(!o) return s;
       const hp=o.hp>0?Math.max(1,Math.min(+s.hp||0,Math.floor(o.hp*(+s.maxHp||1)/Math.max(1,o.maxHp)))):0; return {...s,hp,worldEntryHpCap:hp}; });
@@ -7842,7 +7844,7 @@ function siegeLineHome(march,now,why,ownerU){
 /* v1237: the defenders of a held site - the arrived garrison lines in the order they came, each hero once, up to five (the castle
    Defend rule: the first lines fight, later lines fill the empty places); none = the NPC guards */
 function siegeDefenders(h,now,sources,fought){ const out=[], seen=new Set();
-  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||cityPayExpired(l,now)) continue;
+  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||cityPayExpired(l,now)||WORLD_TREE_SIEGE.lineExpired(l,now)) continue;
     const selected=[];
     for(const s of l.snaps){ if(out.length>=5) break; if(!s||!s.key||seen.has(s.key)||!(+s.hp>0)) continue; seen.add(s.key); out.push(JSON.parse(JSON.stringify(s))); selected.push(s.key); }
     if(sources&&l.academy&&selected.length) sources.push({uid:l.uid,keys:selected,academy:l.academy});
@@ -7867,12 +7869,16 @@ function siegeArrivalPlan(me,sieges,other,march,now){
     if(lines.length>=WORLD_SIEGE.garrisonCap(site)){ note=(note?note+' ':'')+'The garrison of '+site.name+' is full - your army marches home.'; noteReasons.push({kind:'garrison-full'}); return; }
     const snaps=march.snaps.map(s=>{ const o=outcomes&&outcomes.find(x=>x.key===s.key); const hp=o?Math.max(o.hp>0?1:0,Math.min(s.maxHp,Math.floor(o.hp*s.maxHp/Math.max(1,o.maxHp)))):s.hp; return {...s,hp,worldEntryHpCap:hp}; }).filter(s=>s.hp>0);
     if(!snaps.length) return;
-    rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:pay?now:march.arriveAt,since:now,...(pay?{cityPay:pay}:{})}]);
+    const stay=WORLD_TREE_SIEGE.stayMs(site), wtExp=stay?(+march.arriveAt||now)+stay:0;   /* v1546 (Phil 1 Oct: "oases is 8 hours duration before heroes are automatically sent back. World tree is 12 hours") */
+    rec.garrison=lines.concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),heroIds:march.heroIds.slice(),snaps,academy:march.academy,power:siegeLinePower(me,march.heroIds),arriveAt:pay?now:march.arriveAt,since:now,...(pay?{cityPay:pay}:{}),...(stay?{wtExpiresAt:wtExp}:{})}]);
     sieges.rev=(sieges.rev|0)+1; march.station=site.id;
     if(pay){const back=Math.max(1,march.arriveAt-march.depart);march.depart=now-back;march.arriveAt=now;march.homeAt=pay.expiresAt+back;}
+    else if(stay) march.homeAt=wtExp+Math.max(1,march.arriveAt-march.depart);
     else march.homeAt=now+WORLD_DEFEND_STATION_MS;
     garrisoned=true; };
-  if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); won=true; station(); }
+  if((site.kind==='tree'||site.kind==='oasis')&&!worldTreeOpenAt(land)){   /* v1546 (Phil 1 Nov: "Event is over i shouldnt own it"): an army that lands after the World Tree event ended takes nothing and comes home */
+    note=(site.kind==='oasis'?'The oases':'The World Tree')+' can only be taken during the World Tree event. Your army came home with nothing.'; noteReasons.push({kind:'event-over'}); }
+  else if(holder&&WORLD_SIEGE.ownedBy(holder,me)){ note=(holder.type==='guild'?'Your guild':'You')+' already held '+site.name+'.'; noteReasons.push({kind:holder.type==='guild'?'held-guild':'held-own'}); won=true; station(); }
   else if(holder&&+holder.protectedUntil>land){
     const minutes=Math.ceil((holder.protectedUntil-land)/60000), clock=WORLD_SIEGE.protectionClock(holder.protectedUntil-land);
     note=site.name+' was taken by '+holder.name+' first - it is protected for '+(site.kind==='city'?clock.h+'h '+clock.m+'m':minutes+' more min')+'.';
@@ -7880,6 +7886,7 @@ function siegeArrivalPlan(me,sieges,other,march,now){
   else {
     const aSnaps=worldFightSnaps(march,me,host,now,academyWallPct(me,now));
     if(!aSnaps||!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
+    worldTreeBenefitRegen(sieges,site.id,land);   /* v1546 Tree buff: the defending oasis lines' 1% every 30 s, counted up to this landing */
     chain=siegeLineChain(sieges,site,land,now,aSnaps,march.seed>>>0,host,lineOwner);
     if(!chain) return {ok:false,error:'The site guards could not be resolved.'};
     won=chain.won; outcomes=chain.aSnaps.map(s=>({key:s.key,hp:Math.max(0,s.hp|0),maxHp:s.maxHp}));
@@ -7961,6 +7968,104 @@ function siegeSettleGuilds(now){
   s.rev=(s.rev|0)+1; typeof _dp==='function'&&_dp('worldSieges'); writeDB([...touched],['worldSieges']);
   return [...touched]; }
 function siegeLinePower(u,ids){ let p=0; for(const k of ids){ try{ p+=heroCardPower(u,k)|0; }catch(e){} } return p; }
+/* ==== v1546 WORLD TREE ON THE LIVE SIEGES (Phil 16 Dec 2026: "All reward pay outs for events should be switched on"; his World Tree
+   design of 1 Oct, WORLD TREE CHECK 16DEC2026). server/world-tree-siege.js has the rules; here they meet the calendar and DB:
+     DB.worldTreeEvent    the open event: its holder history (who took which site when), read from DB.worldSieges every tick
+     DB.worldTreeResults  one record per finished event (eventId 'wt-<start ms>'): ranking, winnerGuildId, winner {guild, leader},
+                          the winner hook's state. Written once per event; a replay finds it and settles nothing again.
+   The old separate World Tree routes (/api/world-tree/march/*) stay off (WORLD_TREE_CONTROL_ENABLED). */
+function worldTreeOpenAt(at){ try{ const c=WORLD_TREE_CALENDAR.snapshot(DB,{now:Math.max(0,Math.floor(+at||Date.now()))}); return !!(c.configured&&c.phase==='event'); }catch(e){ return false; } }
+function worldTreeBenefitOn(sieges,siteId,at){ return WORLD_TREE_SIEGE.isSite(siteId)&&WORLD_TREE_SIEGE.buffed(sieges,siteId,worldTreeOpenAt(at)); }
+// the Tree buff's 1% of max health every 30 s on the lines in an oasis the Tree's guild holds (the clock drops the moment the buff ends)
+function worldTreeBenefitRegen(sieges,siteId,at){
+  const h=sieges&&sieges.sites&&sieges.sites[siteId]; if(!h||!Array.isArray(h.garrison)||!WORLD_TREE_SIEGE.isSite(siteId)) return false;
+  const on=worldTreeBenefitOn(sieges,siteId,at); let changed=false;
+  for(const l of h.garrison) if(WORLD_TREE_SIEGE.regenLine(l,on,at)) changed=true;
+  return changed; }
+function worldTreeSiegeScoreView(now){
+  const st=DB.worldTreeEvent&&DB.worldTreeEvent.version===1?DB.worldTreeEvent:null; let sc=null;
+  if(st&&now>=st.startsAt){ try{ sc=WORLD_TREE_SIEGE.score(st,now); }catch(e){ console.error('World Tree score:',e.message); } }
+  return {enabled:true,serverNow:now,eventId:st?st.eventId:null,startsAt:st?st.startsAt:null,endsAt:st?st.endsAt:null,asOf:sc?sc.asOf:null,
+    treeGuildId:st?st.holders.tree||null:null,scores:(sc?sc.scores:[]).map(row=>({...row,...worldTreeGuildLabel(row.guildId)}))}; }
+function worldTreeResultPublic(rec){
+  return {eventId:rec.eventId,startsAt:rec.startsAt,endsAt:rec.endsAt,endedAt:rec.endedAt,rows:rec.rows,winnerGuildId:rec.winnerGuildId,winner:rec.winner||null,
+    hook:rec.hook?{status:rec.hook.status,calls:rec.hook.tries|0}:null}; }
+/* ==== THE WORLD TREE WINNER HOOK ====
+   onWorldTreeWinner(serverId, eventId, winnerGuildId, record) runs once per finished World Tree event that has a winner, after the
+   result (ranking, winning guild and its leader) is saved in DB.worldTreeResults[eventId]. Phil 16 Dec 12:3x: the winning guild's
+   leader names a King or Queen, who gets roles, allies, gifts and server rules - that branch builds the payout IN this function.
+   Today it pays nothing. Contract (worldTreeHookRun): hook.status 'calling' is on disk before the call, 'done' after it returns. If the
+   server stops in between, the next tick calls it again with record.hook.status 'calling', so an implementation keys its own work by
+   eventId. A throw = 'failed', retried by the tick up to WORLD_TREE_HOOK_TRIES times. */
+const WORLD_TREE_HOOK_TRIES=5;
+function onWorldTreeWinner(serverId,eventId,winnerGuildId,record){ return {ok:true,paid:false}; }
+function worldTreeHookRun(eventId){
+  const rec=DB.worldTreeResults&&DB.worldTreeResults[eventId];
+  if(!rec||!rec.winnerGuildId||!rec.hook||!['pending','calling','failed'].includes(rec.hook.status)) return;
+  if(rec.hook.status==='failed'&&(rec.hook.tries|0)>=WORLD_TREE_HOOK_TRIES) return;
+  const before=rec.hook.status;
+  rec.hook={...rec.hook,status:'calling',tries:(rec.hook.tries|0)+1,calledAt:Date.now()};
+  _dp('worldTreeResults'); if(!writeDBNow([],['worldTreeResults'])){ rec.hook.status=before==='calling'?'calling':'pending'; return; }
+  try{ const out=onWorldTreeWinner(SERVER_ID||null,eventId,rec.winnerGuildId,JSON.parse(JSON.stringify({...rec,hook:{...rec.hook,status:before==='calling'?'calling':'first'}})));
+    rec.hook={...rec.hook,status:'done',doneAt:Date.now(),paid:!!(out&&out.paid)}; }
+  catch(e){ rec.hook={...rec.hook,status:'failed',error:String(e&&e.message||e).slice(0,200)}; console.error('World Tree winner hook '+eventId+':',rec.hook.error); }
+  _dp('worldTreeResults'); writeDBNow([],['worldTreeResults']); }
+// the event is over: count it, rank it, keep the winner, then the hook. Once per eventId.
+function worldTreeSiegeFinish(st,now){
+  const results=DB.worldTreeResults&&typeof DB.worldTreeResults==='object'?DB.worldTreeResults:{};
+  if(!results[st.eventId]){
+    let rec;
+    try{ rec=WORLD_TREE_SIEGE.finish(st,now,DB.guilds||{}); }
+    catch(e){ console.error('World Tree final ranking '+st.eventId+':',e.message);
+      rec={version:1,eventId:st.eventId,startsAt:st.startsAt,endsAt:st.endsAt,endedAt:Math.max(st.startsAt,Math.min(now,st.endsAt)),rows:[],winnerGuildId:null,error:String(e.message).slice(0,200)}; }
+    rec.rows=rec.rows.map(row=>({...row,...worldTreeGuildLabel(row.guildId)}));
+    const g=rec.winnerGuildId&&DB.guilds?.[rec.winnerGuildId], leader=g&&g.leader&&DB.users[g.leader];
+    rec.winner=rec.winnerGuildId?{guildId:rec.winnerGuildId,...worldTreeGuildLabel(rec.winnerGuildId),points:rec.rows[0]?rec.rows[0].points:0,
+      leaderId:g&&g.leader?String(g.leader):null,leaderName:leader?String(leader.name||'').slice(0,40):null}:null;
+    rec.serverId=SERVER_ID||null; rec.settledAt=now; rec.hook={status:rec.winnerGuildId?'pending':'none',tries:0};
+    DB.worldTreeResults=WORLD_TREE_SIEGE.keepResults({...results,[rec.eventId]:rec});
+    console.log('World Tree event '+rec.eventId+' settled: '+(rec.winner?'winner '+rec.winner.guildName+' ('+rec.winner.points+' points)':'no winner'));
+  }
+  DB.worldTreeEvent=null;
+  _dp('worldTreeEvent','worldTreeResults');
+  if(writeDBNow([],['worldTreeEvent','worldTreeResults'])) worldTreeHookRun(st.eventId); }
+/* a Tree line goes home 12 h after it arrived, an oasis line 8 h (Phil 1 Oct); the walk home starts at that moment */
+function worldTreeLineTimeouts(now){
+  const s=DB.worldSieges; if(!s||!s.sites) return;
+  for(const sid of WORLD_TREE_SIEGE.SITES){
+    const h=s.sites[sid], due=h&&Array.isArray(h.garrison)&&h.garrison.find(l=>WORLD_TREE_SIEGE.lineExpired(l,now)&&DB.users[l.uid]);
+    if(!due) continue;
+    const owner=DB.users[due.uid];
+    _reqCtx.run({},()=>siegeDurable(owner,owner.id+':wt-stay:'+due.marchId,(u,sieges,other)=>{
+      const hold=sieges.sites[sid]; if(!hold||!Array.isArray(hold.garrison)) return {ok:false};
+      const keep=[]; let changed=false;
+      for(const l of hold.garrison){
+        if(!WORLD_TREE_SIEGE.lineExpired(l,now)){ keep.push(l); continue; }
+        const o=l.uid===u.id?u:other(l.uid), m=o&&worldCityMarches(o,now).find(x=>x&&x.id===l.marchId);
+        if(m&&!m.recall) Object.assign(m,siegeLineHome(m,l.wtExpiresAt,'world-tree-stay',o));
+        changed=true; }
+      if(!changed) return {ok:false};
+      hold.garrison=keep; sieges.rev=(sieges.rev|0)+1; return {ok:true}; }));
+  } }
+let _wtSiegeTicking=false;
+function worldTreeSiegeTick(){
+  if(PG_BOOT_PENDING||_wtSiegeTicking) return; _wtSiegeTicking=true;
+  try{
+    const now=Date.now(); let cal=null; try{ cal=WORLD_TREE_CALENDAR.snapshot(DB,{now}); }catch(e){}
+    const win=WORLD_TREE_SIEGE.windowOf(cal), pieces=new Set();
+    let st=DB.worldTreeEvent&&DB.worldTreeEvent.version===1?DB.worldTreeEvent:null;
+    if(st&&(!win||win.startsAt!==st.startsAt)){ worldTreeSiegeFinish(st,now); st=null; }
+    if(win){
+      if(!st){ st=DB.worldTreeEvent=WORLD_TREE_SIEGE.begin(win); pieces.add('worldTreeEvent'); }
+      if(WORLD_TREE_SIEGE.observe(st,siegeState(),now)) pieces.add('worldTreeEvent');
+      if(DB.worldSieges&&DB.worldSieges.sites){ let ch=false; for(const id of WORLD_TREE_SIEGE.SITES) if(worldTreeBenefitRegen(DB.worldSieges,id,now)) ch=true; if(ch) pieces.add('worldSieges'); }
+    }
+    if(pieces.size){ _dp(...pieces); writeDB([],[...pieces]); }
+    worldTreeLineTimeouts(now);
+    for(const id of Object.keys(DB.worldTreeResults||{})) worldTreeHookRun(id);
+  }catch(e){ console.error('World Tree siege tick:',e.message); }
+  finally{ _wtSiegeTicking=false; } }
+/* ==== v1546 WORLD TREE ON THE LIVE SIEGES (end) ==== */
 function worldMoveDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
@@ -8249,7 +8354,7 @@ function worldTreeGuildLabel(gid){const g=gid&&DB.guilds?.[gid];return {guildNam
 function worldTreePublicControl(me,now){const view=WORLD_TREE_CONTROL.publicState(DB.worldTreeControl,me.id,DB.guilds?.[me.guildId]?.members?.includes(me.id)?me.guildId:null,now),window=worldTreeWindow(now).eventWindow;
   return {...view,startsAt:window?.startsAt??null,endsAt:window?.endsAt??null,eventActive:window?.active===true,
     sites:view.sites.map(s=>{const label=worldTreeGuildLabel(s.holderGuildId);return {...s,holderGuildName:s.holderGuildId?label.guildName:null,holderGuildTag:s.holderGuildId?label.guildTag:null};})};}
-function worldTreePublicScore(now){const view=WORLD_TREE_SCORE.view(DB.worldTreeScore,now,WORLD_TREE_CONTROL_ENABLED);return {...view,scores:view.scores.map(row=>({...row,...worldTreeGuildLabel(row.guildId)}))};}
+function worldTreePublicScore(now){if(!WORLD_TREE_CONTROL_ENABLED)return worldTreeSiegeScoreView(now);const view=WORLD_TREE_SCORE.view(DB.worldTreeScore,now,WORLD_TREE_CONTROL_ENABLED);return {...view,scores:view.scores.map(row=>({...row,...worldTreeGuildLabel(row.guildId)}))};}
 
 function worldTreeRun(actor,action,payload,now=Date.now(),receiptKey=null){
   if(!WORLD_TREE_CONTROL_ENABLED)return {ok:false,error:'World Tree event disabled'};
@@ -14608,12 +14713,12 @@ async function api(req,res,url){
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000),'guild',now));   /* v1509: War Shrine Relay Posts / Vanguard */
         const travel=fixtureMs||timing.travelMs;
-        const pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now+travel):null;
+        const pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now+travel):null, stay=WORLD_TREE_SIEGE.stayMs(site);   /* v1546: a Tree line goes home 12 h after it arrives, an oasis line 8 h */
         const march={id:uid(),kind:'garrison',siteId:site.id,siteName:site.name,station:site.id,heroIds:ids,depart:now,arriveAt:now+travel,
-          homeAt:pay?pay.expiresAt+travel:now+WORLD_DEFEND_STATION_MS,resolved:false,target,route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
+          homeAt:pay?pay.expiresAt+travel:stay?now+travel+stay+travel:now+WORLD_DEFEND_STATION_MS,resolved:false,target,route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
         marches.push(march);
         const rec=sieges.sites[site.id]; rec.garrison=(Array.isArray(rec.garrison)?rec.garrison:[]).concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),
-          heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),power:siegeLinePower(me,ids),arriveAt:march.arriveAt,since:now,...(pay?{cityPay:pay}:{})}]);
+          heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),power:siegeLinePower(me,ids),arriveAt:march.arriveAt,since:now,...(pay?{cityPay:pay}:{}),...(stay?{wtExpiresAt:march.arriveAt+stay}:{})}]);
         sieges.rev=(sieges.rev|0)+1;
         return {ok:true,marchId:march.id,siteId:site.id,siteName:site.name,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,
           lines:rec.garrison.length,cap:WORLD_SIEGE.garrisonCap(site)};
@@ -14741,14 +14846,16 @@ async function api(req,res,url){
     if(!me)return send(res,401,{error:'auth'});
     if(req.method!=='GET'){res.setHeader('Allow','GET');return send(res,405,{error:'method'});}
     res.setHeader('Cache-Control','no-store');
+    if(!WORLD_TREE_CONTROL_ENABLED)worldTreeSiegeTick();   // v1546: settle the holder history first (a capture of a moment ago counts)
     return send(res,200,{ok:true,...worldTreePublicScore(Date.now())});
   }
   if(p==='/api/world-tree/final'){
     if(!me)return send(res,401,{error:'auth'});
     if(req.method!=='GET'){res.setHeader('Allow','GET');return send(res,405,{error:'method'});}
     res.setHeader('Cache-Control','no-store');
-    const now=Date.now(),latest=Object.values(DB.worldTreeFinals||{}).filter(r=>r.endedAt<=now).sort((a,b)=>b.endedAt-a.endedAt)[0]||null;
-    return send(res,200,{ok:true,enabled:WORLD_TREE_CONTROL_ENABLED,serverNow:now,final:latest});
+    if(!WORLD_TREE_CONTROL_ENABLED)worldTreeSiegeTick();   // v1546: an event that just ended is settled before it is read
+    const now=Date.now(),latest=Object.values((WORLD_TREE_CONTROL_ENABLED?DB.worldTreeFinals:DB.worldTreeResults)||{}).filter(r=>r&&r.endedAt<=now).sort((a,b)=>b.endedAt-a.endedAt)[0]||null;
+    return send(res,200,{ok:true,enabled:true,serverNow:now,final:latest&&!WORLD_TREE_CONTROL_ENABLED?worldTreeResultPublic(latest):latest});
   }
   if(p==='/api/world-tree/control'){
     if(!me)return send(res,401,{error:'auth'});
@@ -16500,6 +16607,7 @@ setInterval(rallyTick,250).unref();
 setInterval(arrivalTick,ARRIVAL_TICK_MS).unref();   /* v1514: every landed World Map attack, settled in arrival order */
 setInterval(seasonRewardTick,2000).unref();
 setInterval(cityPayTick,5000).unref();
+setInterval(worldTreeSiegeTick,process.env.NODE_ENV==='test'&&+process.env.WORLD_TREE_SIEGE_TICK_MS>0?+process.env.WORLD_TREE_SIEGE_TICK_MS:5000).unref();   /* v1546: World Tree points, winner, Tree buff, line timers */
 setInterval(defendArrivalSweep,2000).unref();
 setInterval(()=>{ try{ if(_booted) reportsSweepAll(Date.now()); }catch(e){ console.error('report sweep:',e.message); } },REPORT_SWEEP_MS).unref();   /* v1515: reports past their server time (REPORTS block) */   /* v1513: castle defender lines are decided on arrival (10 max) */
 let _worldTreeTicking=false;

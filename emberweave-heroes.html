@@ -5921,7 +5921,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 <script src="/assets/ui/world-tree-cycle.js?v=wt-localized-duration"></script>
 <script src="/assets/ui/world-tree-art.js?v=wt-noflash-1228b"></script>
 <script src="/assets/ui/world-oasis-markers.js?v=om-language-refresh-1421"></script>
-<script src="/assets/ui/world-siege.js?v=city-bubble-1481"></script>
+<script src="/assets/ui/world-siege.js?v=oasis-cap10-1546"></script>
 <script src="/assets/ui/world-tree-countdown.js?v=wt8-language-refresh"></script>
 <script src="/assets/ui/world-tree-control-ui.js?v=wc11-locale-refresh"></script>
 <script src="/assets/ui/world-tree-actions-ui.js?v=wa10-refresh-language"></script>
@@ -35956,6 +35956,7 @@ function siegeReceiptNote(r,fallbackName){
         return text+' '+ewT('siege.held_by')+' '+reason.holder+'.';
       }
       case 'join-guild': return langDesc('Join a guild to capture {name}.').replace('{name}',()=>name);
+      case 'event-over': return ewT(siegeApi()?.byId(r.siteId)?.kind==='oasis'?'err.oases_only_world_tree_event':'err.world_tree_only_world_tree_event')+' '+ewT('march.came_home_empty');   /* v1546: landed after the World Tree event ended */
       default: return '';
     }
   }).filter(Boolean).join(' ');

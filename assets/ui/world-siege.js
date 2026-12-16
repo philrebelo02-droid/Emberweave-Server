@@ -60,7 +60,8 @@ function holderOf(state,siteId){ const h=state&&state.sites&&state.sites[siteId]
 function ownedBy(h,me){ if(!h||!me) return false; return h.type==='guild'?!!me.guildId&&h.id===me.guildId:h.id===me.id; }   // 'player' = a v1235 holder (before the guild rule)
 function isCapital(site){ return !!site&&CAPITALS.includes(site.id); }
 const TREE_CAP=15;   // v1248 (Phil 1 Nov: "tree should be able to garrison 15 lines")
-function garrisonCap(site){ return site&&site.kind==='tree'?TREE_CAP:isCapital(site)?CAPITAL_CAP:GARRISON_CAP; }
+const OASIS_CAP=10;   // v1546 (Phil 1 Oct: "Oases can hold 10 defending lines"; an oasis had the city cap 8 since v1237)
+function garrisonCap(site){ return site&&site.kind==='tree'?TREE_CAP:site&&site.kind==='oasis'?OASIS_CAP:isCapital(site)?CAPITAL_CAP:GARRISON_CAP; }
 function garrisonCount(h){ return h&&Array.isArray(h.garrison)?h.garrison.length:(h&&Number.isFinite(h.lines)?h.lines|0:0); }
 // the map / panel label: "N/8" (non-capital) or "N/10" (capital)
 function garrisonLabel(site,h){ return garrisonCount(h)+'/'+garrisonCap(site); }
@@ -104,7 +105,7 @@ function refusal(o,translate){ const {site,castle,holder,me,now,freeMarch}=o||{}
   }
   if(freeMarch===false) return translate ? translate('siege.armies_out') : 'All your armies are out.';
   return null; }
-const api={RANGE_SQUARES,CELLS_PER_GUARD_LV,PROTECT_MS,MAX_GUARD_LV,GARRISON_CAP,CAPITAL_CAP,CAPITALS,sites,byId,atCell,atPoint,distance,inRange,guardNode,
+const api={RANGE_SQUARES,CELLS_PER_GUARD_LV,PROTECT_MS,MAX_GUARD_LV,GARRISON_CAP,CAPITAL_CAP,TREE_CAP,OASIS_CAP,CAPITALS,sites,byId,atCell,atPoint,distance,inRange,guardNode,
   ATTACK_SPEED,holderOf,ownedBy,refusal,protectionMs,protectionClock,slug,isCapital,garrisonCap,garrisonCount,garrisonLabel,garrisonRefusal,siegeSiteName};
 if(typeof module==='object'&&module.exports) module.exports=api; else root.EmberweaveWorldSiege=api;
 })(typeof globalThis==='object'?globalThis:this);

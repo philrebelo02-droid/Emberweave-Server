@@ -36,7 +36,10 @@ function snapshot(calendar){
     const box={left:row.x*CELL,top:GEO.Y0+row.y*CELL,right:(row.x+row.w)*CELL,bottom:GEO.Y0+(row.y+row.h)*CELL};
     return {...d,name:row.name,widthCells:row.w,heightCells:row.h,cellOrigin:{x:row.x,y:row.y},cellCount:row.cells.length,centre,bounds:box};
   });
-  return {schemaVersion:1,enabled:false,layoutConfirmed:false,layoutPlaced:true,coordinateSpace:'world-percent',gridColumns:GRID_COLS,gridRows:GRID_ROWS,gridTop:GEO.Y0,
+  /* v1546: the sites are ENABLED while the event runs - the World Tree is a real war on the live sieges now. simWarLevel (server.js) asks the
+     battle helpers for major-war mode only then (Phil 6 Oct: "if there is major war going on, like world tree day, my computer gives a little more
+     than low priority help"); v1105 had tied it to this flag because the event ran switched off. */
+  return {schemaVersion:1,enabled:!!(eventWindow&&eventWindow.active),layoutConfirmed:false,layoutPlaced:true,coordinateSpace:'world-percent',gridColumns:GRID_COLS,gridRows:GRID_ROWS,gridTop:GEO.Y0,
     serverNow:calendar.serverNow,calendarConfigured:calendar.configured,eventWindow,
     requestedOasisDistanceTiles:DISTANCE_READINGS.FIRST_TELEPORTABLE_TO_OASIS_CENTRE_TILES,distanceReference:'first-tree-teleportable-square',distanceReadings:{...DISTANCE_READINGS},sites};
 }
