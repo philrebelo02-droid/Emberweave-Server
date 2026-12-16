@@ -9225,11 +9225,14 @@ const PORTAL_LABEL=Object.freeze({normal:'Normal Portal', elite:'Elite Portal', 
 const PORTAL_FILE=Object.freeze({normal:'campaign-encounters.json', elite:'elite-campaign-encounters.json', veteran:'veteran-campaign-encounters.json'});
 const PORTAL_SIZE=Object.freeze({normal:160, elite:160, veteran:160});   // v823: Normal and Elite both 16 chapters; v1148: Veteran too (Phil: "All normal/ elite/ veteran should go from 1-16")
 /* unlock gates (spec §"Campaign mode" table). v1148: the ladder is Normal -> Elite -> Veteran, chapter by chapter - Elite chapter c opens
-   after Normal c-10, Veteran chapter c after Elite c-10 (was: the whole 18-stage Veteran portal after Normal 16-10). `after` names the
-   portal whose progress opens this one. */
+   after Normal c-10 (was: the whole 18-stage Veteran portal after Normal 16-10). `after` names the portal whose progress opens this one.
+   v1543 (Phil 16 Dec 2026: "unlocking veteran requires 3 star of that entire chapter on elite to open veteran. Make sure that's how the
+   game works also"): Veteran chapter c opens only when ALL TEN stages of Elite chapter c hold 3 stars (stars3); clearing Elite c-10 is no
+   longer enough. Elite's own gate is unchanged. A Veteran chapter the player already entered under the old rule (one of its Veteran stages
+   cleared) stays open - progress is never taken back (vetChapterEntered). */
 const PORTAL_GATE=Object.freeze({ normal:null,
   elite:{ after:'normal', afterNode:10, level:0, text:'Elite Chapter 1 opens after completing Normal 1-10.' },
-  veteran:{ after:'elite', afterNode:10, level:0, text:'Veteran Chapter 1 opens after completing Elite 1-10.' } });   /* v825: no player-level locks (Phil) - progress only */
+  veteran:{ after:'elite', afterNode:10, level:0, stars3:true, text:'Earn 3 stars on every Elite stage of Chapter 1 to open Veteran Chapter 1.' } });   /* v825: no player-level locks (Phil) - progress only */
 let PORTALS={};          // mode -> { byNode, list }
 let FRAG_SOURCES={};     // fragmentId -> [{ mode, stageId }]
 let CAMP_ENC=null;
@@ -9322,15 +9325,28 @@ function portalProg(led,mode){
   led.portals=led.portals||{};
   return led.portals[mode]||(led.portals[mode]={cleared:0, stars:{}, att:null, runs:{}});
 }
+/* v1543: how many of the 10 stages of chapter ch in portal mode hold 3 stars */
+function portalChapterStars3(led,mode,ch){ const st=portalProg(led,mode).stars||{}; let n=0;
+  for(let s=(ch-1)*10+1;s<=ch*10;s++) if((st[s]|0)>=3) n++;
+  return n; }
+/* v1543: a Veteran chapter the player already entered (any of its stages cleared - Veteran is cleared in order) stays open under the
+   3-star rule; the new gate applies only to chapters not entered yet. Nothing is taken back. */
+function vetChapterEntered(led,ch){ return (portalProg(led,'veteran').cleared|0) >= (ch-1)*10+1; }
 function portalLocked(led,mode){
   const g=PORTAL_GATE[mode]; if(!g) return null;
-  if((portalProg(led,g.after||'normal').cleared|0) < g.afterNode) return g.text;
+  if(g.stars3){ if(!vetChapterEntered(led,1) && portalChapterStars3(led,g.after,1)<10) return g.text; }
+  else if((portalProg(led,g.after||'normal').cleared|0) < g.afterNode) return g.text;
   if(ledPlayerLevel(led) < g.level) return g.text;
   return null;
 }
+/* every Veteran gate goes through these two: /api/campaign/start, /api/campaign/sweep, /api/campaign/stage (card lock), /api/portals and
+   the ledger's portals.<mode>.locked (map / tab lock). /api/campaign/resolve only finishes an attempt start already let through. */
 function portalChapterLocked(led,mode,node){
   const g=PORTAL_GATE[mode]; if(!g) return null;
   const ch=Math.max(1,Math.ceil((node|0)/10)), need=ch*10, prev=g.after||'normal';
+  if(g.stars3){ if(vetChapterEntered(led,ch)) return null;
+    const n=portalChapterStars3(led,prev,ch);
+    return n<10 ? ('Earn 3 stars on every Elite stage of Chapter '+ch+' to open Veteran Chapter '+ch+' ('+n+'/10 stages at 3 stars).') : null; }
   return (portalProg(led,prev).cleared|0)<need ? ('Complete '+PORTAL_LABEL[prev].replace(' Portal','')+' '+ch+'-10 to unlock '+PORTAL_LABEL[mode].replace(' Portal','')+' Chapter '+ch+'.') : null;
 }
 function campCompile(){
