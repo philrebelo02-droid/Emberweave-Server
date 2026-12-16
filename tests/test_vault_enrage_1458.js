@@ -268,7 +268,7 @@ function ccDurOf(d){ return +(d*0.7).toFixed(3); }
 run(`window.__rf=null; var __dm0=damage; damage=function(u,a){ const E=u&&u._enr; const pre=E&&!E.on?u.hp/u.maxHp:null; const r=__dm0.apply(this,arguments); if(E&&pre!=null&&E.due&&!window.__rf) window.__rf={pre,post:u.hp/u.maxHp}; return r; };`);
 { const bad=[], seen=[];
   for(let f=5;f<=100;f+=5){ const k=bossOf(f), e=T[k];
-    const waves=JSON.parse(JSON.stringify(FLOORS[f-1].waves)); for(const m of waves[1]) if(m.boss) m.hpMul*=(f<60?8:2);   /* a boss that lives long enough to show its repeats */
+    const waves=JSON.parse(JSON.stringify(preTune(f))); for(const m of waves[1]) if(m.boss) m.hpMul*=(f<60?8:2);   /* a boss that lives long enough to show its repeats (v1542: on the floor with the talent-era tune taken out, see preTune) */
     run('window.__rf=null; window.__F=0; window.__P=[];'); host.sandbox.simCampaignReplay(team('Phil:M'),waves,(5000+f)>>>0,[],false,'vault');
     const R=J('JSON.stringify({rf:window.__rf,F:window.__F,P:window.__P})');
     const iv=R.P.slice(1).map((t,i)=>+(t-R.P[i]).toFixed(2));

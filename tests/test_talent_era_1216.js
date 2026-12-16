@@ -8,7 +8,7 @@
 //    damage x d^0.7 - the v1414 rule): d = where ten line-ups, each at 85% of the card power of a fully built account of the required level, win
 //    about 30% of their fights on average (sim farm; tests/fixtures/talent_era_1216.json holds d and what was measured at it);
 //  - the campaign card shows the required level and the required power (85% of a fully built account; v1489: no Normal card rises more than
-//    20% over the one before, bosses excepted); 1-1 .. 1-4 are the tutorial stages (v1489 early ultimates, Phil 3 Dec) and keep their numbers;
+//    20% over the one before, bosses excepted); 1-1 .. 1-5 are the tutorial stages (v1489 early ultimates, Phil 3 Dec: 1-3 / 1-4 need an ultimate, 1-5 still needs one) and keep their numbers;
 //  - the Vault keeps recommendedPower in its unit (median line-up, fully built account of the floor level) and the talent-less under-power gate.
 // NOT changed: Elite, Veteran, Province, every Bonus stage (server/bonus-stages.js reads the v1539 numbers back from talentTune.pre), rewards,
 // monsters, monster levels, boss rules.
@@ -24,7 +24,7 @@ const old = f => JSON.parse(cp.execSync('git show ' + FX.base + ':server/' + f, 
 const J = JSON.stringify;
 const N = cur('campaign-encounters.json'), O = old('campaign-encounters.json'), V = cur('vault-encounters.json'), VO = old('vault-encounters.json');
 const eOf = t => (t.e != null ? t.e : FX.dmgExp);
-const ids = O.map(s => s.id), TUT = ['1-1', '1-2', '1-3', '1-4'];
+const ids = O.map(s => s.id), TUT = ['1-1', '1-2', '1-3', '1-4', '1-5'];
 
 // ---- the required levels: what Phil approved ----
 ck('the boss table is the approved one: 9 13 17 21 26 31 36 41 46 51 56 61 66 72 78 86', J(Object.values(FX.bossLevel)) === J([9, 13, 17, 21, 26, 31, 36, 41, 46, 51, 56, 61, 66, 72, 78, 86]));
@@ -42,7 +42,7 @@ ck('the Vault runs from level 10 on floor 1 to level 86 on floor 100, every 5th 
   ck('measured at its d, the 85% team wins 24-36% on every tuned stage (target 30%), about 30% overall', offC.length === 0 && Math.abs(avg(camp, 'win85') - 0.3) < 0.03, offC);
   ck('measured at its d, the 85% team wins 24-36% on every Vault floor, about 30% overall (floor 100 = a level-86 account at 85%)', offV.length === 0 && Math.abs(avg(vault, 'win85') - 0.3) < 0.03, offV);
   ck('a fully built account of the required level wins more often than the 85% one', avg(camp, 'win100') > avg(camp, 'win85') + 0.1 && avg(vault, 'win100') > avg(vault, 'win85') + 0.1);
-  ck('the tutorial stages 1-1 .. 1-4 (v1489 early ultimates) keep d 1', TUT.every(id => FX.campaign[id].d === 1)); }
+  ck('the tutorial stages 1-1 .. 1-5 (v1489 early ultimates) keep d 1', TUT.every(id => FX.campaign[id].d === 1)); }
 
 // ---- what changed, exactly ----
 function campProblems(table) { const bad = [];
@@ -74,14 +74,14 @@ ck('the data files are exactly what tools/authoring/talent_era_1216.js writes fr
   fs.readFileSync(path.join(ROOT, 'server', 'vault-encounters.json'), 'utf8').replace(/\r\n/g, '\n') === J(tool.buildVault(VO), null, 1));
 { const { preTalentNormal } = require('./helpers/pre-talent-1440.js'), back = preTalentNormal(N), diff = back.filter((s, i) => J(s) !== J(O[i])).map(s => s.id);
   ck('nothing else moved: with the tune read back out, all 160 stages are the v1539 stages byte for byte', diff.length === 0, diff.slice(0, 6)); }
-ck('the tutorial 1-1 .. 1-4 fight exactly as on v1539', TUT.every(id => J(N.find(s => s.id === id).waves) === J(O.find(s => s.id === id).waves)));
+ck('the tutorial 1-1 .. 1-5 fight exactly as on v1539', TUT.every(id => J(N.find(s => s.id === id).waves) === J(O.find(s => s.id === id).waves)));
 { const card = N.map(s => s.recommendedPower * tool.CAMP_POWER_SCALE), bad = [];
   for (let i = 1; i < 160; i++) if (N[i].node % 10 !== 0 && card[i] > 1.2 * card[i - 1] + 4) bad.push(N[i].id);
   ck('v1489: no Normal stage card rises more than 20% over the one before it (bosses may jump more)', bad.length === 0, bad); }
 { const lv = N.map(s => s.targetLevel), back = []; for (let i = 1; i < 160; i++) if (lv[i] < lv[i - 1] && N[i].node % 10 !== 1) back.push(N[i].id);
   ck('the level on the card never steps back inside a chapter, and ends at 86', back.length === 0 && lv[159] === 86, back); }
 { const rp = id => Math.round(N.find(s => s.id === id).recommendedPower * tool.CAMP_POWER_SCALE);
-  console.log('       required power on the card: 1-5 ' + rp('1-5') + ' | 1-10 ' + rp('1-10') + ' | 2-1 ' + rp('2-1') + ' | 4-10 ' + rp('4-10') + ' | 8-10 ' + rp('8-10') + ' | 12-10 ' + rp('12-10') + ' | 16-10 ' + rp('16-10'));
+  console.log('       required power on the card: 1-6 ' + rp('1-6') + ' | 1-10 ' + rp('1-10') + ' | 2-1 ' + rp('2-1') + ' | 4-10 ' + rp('4-10') + ' | 8-10 ' + rp('8-10') + ' | 12-10 ' + rp('12-10') + ' | 16-10 ' + rp('16-10'));
   ck('the card asks the measured power: 16-10 330k-480k, 8-10 70k-140k', rp('16-10') > 330000 && rp('16-10') < 480000 && rp('8-10') > 70000 && rp('8-10') < 140000, [rp('8-10'), rp('16-10')]); }
 { const g = V.floors.map(f => f.recommendedPowerGate), r = V.floors.map(f => f.recommendedPower), bad = [];
   for (let i = 0; i < 100; i++) if (!(g[i] > 0 && g[i] < r[i])) bad.push(i + 1);

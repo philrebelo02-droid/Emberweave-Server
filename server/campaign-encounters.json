@@ -615,7 +615,7 @@
     "id": "1-5",
     "node": 5,
     "checkpoint": "normal",
-    "recommendedPower": 959,
+    "recommendedPower": 958,
     "rewards": {
       "firstGold": 270,
       "repeatGold": 190,
@@ -676,72 +676,72 @@
         {
           "key": "grushak",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "skulk",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "cinder skulk",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         }
       ],
       [
         {
           "key": "grushak",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "shellwark",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "ooznik",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         }
       ],
       [
         {
           "key": "skarrn",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "vexmite",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "skulk",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "shellwark",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         },
         {
           "key": "cindertusk",
           "lvl": 4,
-          "hpMul": 10.3303,
-          "dmgMul": 3.5656
+          "hpMul": 2.6146,
+          "dmgMul": 1.3628
         }
       ]
     ],
@@ -750,7 +750,7 @@
     "recommendedQuality": "Grey",
     "qualityMinHeroLevel": 1,
     "bossLevelGate": 0,
-    "difficultyTune": 3.1454,
+    "difficultyTune": 0.7961,
     "baselineHp": 1.1925,
     "baselineDmg": 1.1475,
     "portalMode": "normal",
@@ -766,17 +766,11 @@
     ],
     "talentTune": {
       "v": "v1216",
-      "d": 3.951,
+      "d": 1,
       "e": 0.7,
-      "level": 4.2,
+      "level": 4,
       "recBefore": 958,
-      "levelBefore": 4,
-      "tuneBefore": 0.7961,
-      "pre": [
-        "2.6146:1.3628 2.6146:1.3628 2.6146:1.3628",
-        "2.6146:1.3628 2.6146:1.3628 2.6146:1.3628",
-        "2.6146:1.3628 2.6146:1.3628 2.6146:1.3628 2.6146:1.3628 2.6146:1.3628"
-      ]
+      "levelBefore": 4
     }
   },
   {
@@ -899,7 +893,7 @@
     "id": "1-7",
     "node": 7,
     "checkpoint": "normal",
-    "recommendedPower": 1380,
+    "recommendedPower": 1379,
     "rewards": {
       "firstGold": 330,
       "repeatGold": 250,
@@ -1061,7 +1055,7 @@
     "id": "1-8",
     "node": 8,
     "checkpoint": "normal",
-    "recommendedPower": 1656,
+    "recommendedPower": 1655,
     "rewards": {
       "firstGold": 360,
       "repeatGold": 280,
@@ -1247,7 +1241,7 @@
     "id": "1-9",
     "node": 9,
     "checkpoint": "guardian",
-    "recommendedPower": 1987,
+    "recommendedPower": 1986,
     "rewards": {
       "firstGold": 390,
       "repeatGold": 310,
