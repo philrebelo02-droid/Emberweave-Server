@@ -1,14 +1,14 @@
 // 16 Dec 2026 STAT BREAKDOWN (Phil: "Make sure the ascension bonuses and glyph bonuses are put somewhere. I think remake the stats tab so you can
-// see all the bonuses the game gives heroes"). Display only - the page's heroStatBreakdown / heroGlyphBonuses and the server's personalBonuses.
-// 1. for real hero setups (low level; mid level with part of a glyph board, gear, Academy and Temple; level 100 with six glyphs slotted; level 100
-//    fully ascended with and without talents and gear; the whole roster at the top setup), every stat's sources add up EXACTLY to the number the
-//    Stats tab shows (heroShownStats, the expressions the tab reads), and the unrounded sources are within the shown number's own rounding of it
-//    (no source missing from the list);
-// 2. the shown number + the `battle` list = the unit a fight builds (makeUnit), so the "also in battle" list is complete and true;
-// 3. glyph data: each slotted glyph's stats, the banked ascension stats, and the hero's own ascension steps (server personalBonuses = the steps
+// see all the bonuses the game gives heroes"; coordinator 16 Dec: "the Stats tab must show what the hero actually fights with"). Display only -
+// the page's heroShownStats / heroStatBreakdown / heroGlyphBonuses and the server's personalBonuses; no fight number changes.
+// 1. for all 61 heroes at 5 real setups (low level; mid level with part of a glyph board, gear, Academy and Temple; level 100 with six glyphs slotted;
+//    level 100 fully ascended with and without talents, gear and Temple) every number the Stats tab shows = the unit a fight builds from the same save
+//    (makeUnit, owned; talent mechanic rows - conditional, mid-fight - left out of both), and every stat's sources add up EXACTLY to it with nothing
+//    unexplained; the Skills tab's damage readout gets the same numbers the fight's readout gets;
+// 2. glyph data: each slotted glyph's stats, the banked ascension stats, and the hero's own ascension steps (server personalBonuses = the steps
 //    personalAscensionFlatStats banks; the Glyphs tab shows them);
-// 4. the plain rendering carries every source line and every glyph's bonus; the Stats tab reads heroShownStats;
-// 5. the 8 new texts are in all 16 language packs, the page's inline English and ?v= hashes match the files, and no other game is named.
+// 3. the plain rendering carries every source line, the "In some fights" note and every glyph's bonus; the tabs read heroShownStats;
+// 4. the new texts are in all 16 language packs, the page's inline English and ?v= hashes match the files, and no other game is named.
 // Asserts with a non-zero exit on any failure.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), crypto = require('crypto'), Module = require('module');
@@ -90,52 +90,54 @@ const myth = HEROES.find(k => J('+(HERO_TYPES[' + JSON.stringify(k) + '].armorPc
 const wired = J('HERO_KEYS.filter(k=>talentsWired(k))');
 const STUDY = [...new Set(['konwu', 'grosk', 'orryn', 'meridian', 'vael', myth, wired[0], wired[1]].filter(k => k && HEROES.includes(k)))];
 
-/* checks one hero in the current setup: sums, rounding, fight parity; returns notes for the report */
-function checkHero(key, name, notes) {
-  const K = JSON.stringify(key), bd = J('heroStatBreakdown(' + K + ')'), shown = J('heroShownStats(' + K + ')');
+/* checks one hero in the current setup: shown = fight, sums exact, nothing unexplained, Skills readout = fight readout */
+const fightOf = K => J('(function(){ const T0=globalThis.TalentFx; globalThis.TalentFx=Object.assign({},T0,{attach:null}); try{ const u=makeUnit(' + K + ',"ally",300,300,undefined,{owned:true,preview:true}); return {hp:u.maxHp,atk:u.dmg,apow:u.apow,armor:u.armorRating,mr:u.mrRating,crit:u.glyphCrit,critRes:u.critRes,aps:1/u.atkInterval,energy:u.energyReg,regen:u.glyphRegen}; } finally{ globalThis.TalentFx=T0; } })()');
+function checkHero(key, name) {
+  const K = JSON.stringify(key), bd = J('heroStatBreakdown(' + K + ')'), shown = J('heroShownStats(' + K + ')'), u = fightOf(K);
   const bad = [];
   for (const [id, s] of Object.entries(bd.stats)) {
     const want = id === 'aps' ? +shown.aps : shown[SHOWN_KEY[id]];
     if (Math.abs(s.total - want) > 1e-9) bad.push([id, 'total', s.total, want]);
-    const u = unitsOf(s.total), got = s.parts.reduce((a, p) => a + Math.round(p.amt * u), 0);
-    if (got !== Math.round(s.total * u)) bad.push([id, 'sum', got / u, s.total]);
+    const un = unitsOf(s.total), got = s.parts.reduce((a, p) => a + Math.round(p.amt * un), 0);
+    if (got !== Math.round(s.total * un)) bad.push([id, 'sum', got / un, s.total]);
     const raw = s.parts.reduce((a, p) => a + p.raw, 0);
-    if (Math.abs(raw - s.total) > 0.5 / u + 0.5 + 1e-6) bad.push([id, 'unexplained', raw, s.total]);   /* the shown number's own rounding (plus the per-source rounding of gear) */
+    if (Math.abs(raw - s.total) > 0.5 / un + 1e-6) bad.push([id, 'unexplained', raw, s.total]);   /* only the shown number's own rounding */
   }
-  /* the fight's unit (makeUnit, owned, built from this save) = shown + battle */
-  /* talent MECHANIC rows (talents-fx.js attach: conditional, re-checked every tick of a fight) are not a hero stat and are left out of both sides;
-     what they move at the start of a fight is counted for the report */
-  const unit = noMech => J('(function(){ const T0=globalThis.TalentFx; if(' + noMech + ') globalThis.TalentFx=Object.assign({},T0,{attach:null}); try{ const u=makeUnit(' + K + ',"ally",300,300,undefined,{owned:true,preview:true}); return {hp:u.maxHp,atk:u.dmg,apow:u.apow,armor:u.armorRating,mr:u.mrRating,crit:u.glyphCrit,critRes:u.critRes,aps:1/u.atkInterval,energy:u.energyReg,regen:u.glyphRegen}; } finally{ globalThis.TalentFx=T0; } })()');
-  const u = unit(true), um = unit(false);
-  for (const k of Object.keys(u)) if (Math.abs((um[k] || 0) - (u[k] || 0)) > 1e-9) notes.push([key, name, k, 'talent mechanics at fight start', um[k] - u[k]]);
-  const plus = id => { const s = bd.stats[id]; return s ? s.total + s.battle.reduce((a, p) => a + p.raw, 0) : null; };
-  const fight = { hp: u.hp, atk: u.atk, apow: u.apow, armor: u.armor, mr: u.mr, crit: u.crit * 100, critRes: u.critRes * 100, aps: u.aps };
-  const tol = { hp: 1.01, atk: 1.01, apow: 1.01, armor: 1.01, mr: 1.01, crit: 0.51, critRes: 0.51, aps: 0.0051 };
-  for (const id of Object.keys(fight)) { const p = plus(id); if (p == null || Math.abs(p - fight[id]) > tol[id]) bad.push([id, 'fight', p, fight[id]]); }
-  if (bd.stats.energy) { const p = plus('energy'); if (Math.abs(p - u.energy) > 0.051) bad.push(['energy', 'fight', p, u.energy]); }
-  for (const [id, s] of Object.entries(bd.stats)) for (const p of s.battle) notes.push([key, name, id, p.src, p.amt]);
+  const fight = { hp: Math.round(u.hp), atk: Math.round(u.atk), apow: Math.round(u.apow), armor: Math.round(u.armor), mr: Math.round(u.mr), crit: Math.round(u.crit * 100), critRes: Math.round(u.critRes * 100), aps: +u.aps.toFixed(2) };
+  for (const id of Object.keys(fight)) if (Math.abs(+shown[id] - fight[id]) > 1e-9) bad.push([id, 'shown != fight', +shown[id], fight[id]]);
+  if (u.energy > 0 ? !(shown.energyOn && Math.abs(shown.energy - +u.energy.toFixed(1)) < 1e-9) : shown.energyOn) bad.push(['energy', 'shown != fight', shown.energy, u.energy]);
+  if (u.regen > 0 ? !(shown.regenOn && shown.regen === Math.round(Math.round(u.hp) * u.regen)) : shown.regenOn) bad.push(['regen', 'shown != fight', shown.regen, u.regen]);
+  /* the Skills tab readout (S_ATK, S_HP, S_APOW) = the in-fight readout (Math.round of the unit's dmg / maxHp / apow) for all four skills */
+  const sk = J('[0,1,2,3].map(i=>{ try{ return [skillEffectStr(' + K + ',i,' + shown.atk + ',' + shown.hp + ',' + shown.apow + '), skillEffectStr(' + K + ',i,' + fight.atk + ',' + fight.hp + ',' + fight.apow + ')]; }catch(e){ return ["E","E"]; } })');
+  sk.forEach((p, i) => { if (p[0] !== p[1]) bad.push(['skill ' + i, 'readout', p[0], p[1]]); });
   return bad;
 }
+/* the Stats tab before 16 Dec (v1540 expressions), for the report */
+const OLD = K => J('(function(){ const key=' + K + ', t=HERO_TYPES[key], mul=heroMuls(key), _tt=sockStatTotal(key); return {hp:Math.round(heroStat(key,t.hp,\'hp\')*mul.hp)+heroFlatHp(key), atk:Math.round(heroStat(key,t.dmg,\'dmg\')*mul.atk)+heroFlatAtk(key), apow:Math.round(heroStat(key,t.apow||0,\'apow\'))+heroFlatApow(key)+((t.apow||0)>0?techFlat(\'ap\'):0), armor:Math.round((heroStat(key,t.armor||0,\'armor\')+techArmorFlat()+starFlat(key).armor+(_tt.armor||0)*3)*(1+(+t.armorPct||0))), mr:Math.round((heroStat(key,t.mr||0,\'mr\')+techMrFlat()+starFlat(key).mr+(_tt.mr||0)*3)*(1+(+t.mrPct||0))), crit:Math.round(Math.min(0.6,(mul.crit||0)+(CLASS_BASE_CRIT[t.role]||0))*100), aps:(1/swingInterval(t)).toFixed(2), energy:(mul.energyReg||0)>0?+(mul.energyReg).toFixed(1):0}; })()');
 
-console.log('== 1-2. sources add up to the Stats tab, and shown + battle = the fight ==');
-const notes = [];
+console.log('== 1. the Stats tab = the fight, and its sources add up ==');
 for (const name of Object.keys(SETUPS)) {
   const bad = [];
-  for (const key of STUDY) { setHero(key, SETUPS[name]); bad.push(...checkHero(key, name, notes).map(b => [key].concat(b))); }
-  ck(name + ': ' + STUDY.length + ' heroes, every stat: sources sum exactly to the shown total, nothing unexplained, shown + battle = makeUnit', bad.length === 0, bad.slice(0, 8));
+  for (const key of HEROES) { setHero(key, SETUPS[name]); bad.push(...checkHero(key, name).map(b => [key].concat(b))); }
+  ck(name + ': all ' + HEROES.length + ' heroes - every shown stat = makeUnit, sources sum exactly, nothing unexplained, Skills readout = fight readout', bad.length === 0, bad.slice(0, 8));
 }
-{ const name = 'whole roster at Lv 100 fully ascended + talents + gear + Temple', st = SETUPS['Lv 100 FULLY ASCENDED + talents + Temper 30 + Temple 12'], bad = [];
-  for (const key of HEROES) { setHero(key, st); bad.push(...checkHero(key, name, notes).map(b => [key].concat(b))); }
-  ck(name + ' (' + HEROES.length + ' heroes)', bad.length === 0, bad.slice(0, 8)); }
-{ // a guest (signed out) with legacy gear: the old equipment multiplier is its own source
+{ // a guest (signed out): the old local equipment path still adds up
   setHero('konwu', SETUPS['Lv 50, Blue+1 with 3 glyphs, Temper 13, Academy 16, Temple 4']);
-  R('ACC.token=""; G.equip=G.equip||{};');
-  const eqOk = J('typeof equipArr==="function"');
-  const bad = checkHero('konwu', 'guest', []);
+  R('ACC.token="";');
+  const bad = checkHero('konwu', 'guest');
   R('ACC.token="t-sbd1216";');
-  ck('signed-out view still adds up (legacy equipment path, equipArr ' + eqOk + ')', bad.length === 0, bad); }
+  ck('signed-out view still = the fight and adds up', bad.length === 0, bad); }
+{ const key = 'konwu', K = JSON.stringify(key); setHero(key, SETUPS['Lv 100 FULLY ASCENDED + talents + Temper 30 + Temple 12']);
+  const o = OLD(K), n = J('heroShownStats(' + K + ')'), f = fightOf(K);
+  console.log('     konwu Lv 100 fully ascended + talents + Temper 30 + Temple 12 (before -> after | fight):');
+  for (const id of ['hp', 'atk', 'apow', 'armor', 'mr', 'crit', 'aps', 'energy']) console.log('       ' + id + ': ' + o[id] + ' -> ' + n[id] + ' | ' + (id === 'crit' ? Math.round(f.crit * 100) : id === 'aps' ? f.aps.toFixed(2) : id === 'energy' ? f.energy : Math.round(f[id]))); }
+{ const ap = HEROES.filter(k => { setHero(k, SETUPS['Lv 100 FULLY ASCENDED, no talents, no gear']); const K = JSON.stringify(k); return OLD(K).apow > 0 && J('heroShownStats(' + K + ').apow') === 0; });
+  ck('heroes whose fight has no Ability Power no longer show star / Academy AP (' + ap.length + ': ' + ap.slice(0, 6).join(', ') + ' ...)', ap.length > 0); }
+{ setHero('konwu', SETUPS['Lv 100 FULLY ASCENDED + talents + Temper 30 + Temple 12']); R('G.guild={id:"g1"};');
+  const sit = J('heroStatBreakdown("konwu").situational'); R('G.guild=null;');
+  ck('situational bonuses are listed, never in a total (' + sit.join(', ') + ')', sit.includes('statsrc.sit_guild') && sit.includes('statsrc.sit_element') && sit.includes('statsrc.sit_talents') === J('!!(talentListLocal("konwu")&&talentsWired("konwu"))')); }
 
-console.log('== 3. glyph data ==');
+console.log('== 2. glyph data ==');
 { const key = 'konwu', K = JSON.stringify(key);
   const { view } = setHero(key, SETUPS['Lv 100, Gold+4 with all 6 glyphs slotted, no gear']);
   const gb = J('heroGlyphBonuses(' + K + ')');
@@ -155,12 +157,12 @@ console.log('== 3. glyph data ==');
   const gb16 = J('heroGlyphBonuses(' + K + ')');
   ck('fully ascended: no slotted glyphs, all 16 hero steps listed, no next step', gb16.slots.every(s => !s) && gb16.hero.length > 0 && !gb16.next); }
 
-console.log('== 4. rendering ==');
+console.log('== 3. rendering ==');
 { const key = 'orryn', K = JSON.stringify(key); setHero(key, SETUPS['Lv 100 FULLY ASCENDED + talents + Temper 30 + Temple 12']);
   const h = R('statBreakdownHTML(' + K + ')'), bd = J('heroStatBreakdown(' + K + ')');
-  const labels = [...new Set(Object.values(bd.stats).flatMap(s => s.parts.concat(s.battle).map(p => p.src)))].map(s => R('statSrcLabel(' + JSON.stringify(s) + ')'));
+  const labels = [...new Set(Object.values(bd.stats).flatMap(s => s.parts.map(p => p.src)))].map(s => R('statSrcLabel(' + JSON.stringify(s) + ')'));
   ck('the Bonuses by source list names every source it adds (' + labels.join(', ') + ')', h.includes(R("ewT('statsrc.title')")) && labels.every(l => h.includes(l)));
-  ck('every stat the Stats tab shows has its own row', Object.keys(bd.stats).every(id => h.includes('data-stat="' + id + '"')));
+  ck('every stat the Stats tab shows has its own row, and the In some fights note is there', Object.keys(bd.stats).every(id => h.includes('data-stat="' + id + '"')) && h.includes('class="sbd-sit"') && h.includes(R("ewT('statsrc.sit_element')")));
   setHero(key, SETUPS['Lv 100, Gold+4 with all 6 glyphs slotted, no gear']);
   let tab = ''; try { tab = R('glyphV2Tab(' + K + ')'); } catch (e) { tab = 'ERR ' + e.message; }
   ck('Glyphs tab: a bonus line under each of the 6 glyphs and the ascension bonuses beside the badge', (tab.match(/class="g2-gbonus"/g) || []).length === 6 && tab.includes('class="g2-ascbonus"') && tab.includes(R("ewT('statsrc.hero_asc_bonuses')")), tab.slice(0, 300));
@@ -168,27 +170,23 @@ console.log('== 4. rendering ==');
   try { tab = R('glyphV2Tab(' + K + ')'); } catch (e) { tab = 'ERR ' + e.message; }
   ck('Glyphs tab, fully ascended: the ascension bonuses sit beside the FULLY ASCENDED badge', tab.includes('class="g2-ascbonus"') && tab.indexOf('g2-ascbonus') > tab.indexOf(R("ewT('hero.fully_ascended')")), tab.slice(0, 300));
   const render = html.slice(html.indexOf('function renderHeroDetail(){'), html.indexOf("} else if(heroTab==='skills'){"));
-  ck('the Stats tab reads heroShownStats and shows statBreakdownHTML under its panel', /const _SS=heroShownStats\(key\), S_HP=_SS\.hp, S_ATK=_SS\.atk, S_APS=_SS\.aps, S_APOW=_SS\.apow;/.test(render) && /const armorFlat=_SS\.armor;/.test(render) && /const mrFlat=_SS\.mr;/.test(render) && render.includes('${statBreakdownHTML(key)}'));
+  ck('the Stats tab reads heroShownStats and shows statBreakdownHTML under its panel', /const _SS=heroShownStats\(key\), S_HP=_SS\.hp, S_ATK=_SS\.atk, S_APS=_SS\.aps, S_APOW=_SS\.apow;/.test(render) && /const armorFlat=_SS\.armor;/.test(render) && /const mrFlat=_SS\.mr;/.test(render) && render.includes('${statBreakdownHTML(key)}') && /regenStr=_SS\.regenOn/.test(render) && /enrStr=_SS\.energyOn/.test(render) && !/statsrc\.battle_only/.test(html));
   const map = html.match(/function glyphV2Mul\(key\)[\s\S]*?const MAP=(\{[^}]*\});/)[1], mine = html.match(/function statBdGlyphKey\(stat\)\{ return \((\{[^}]*\})\)/)[1];
   ck('the breakdown\'s glyph stat map = glyphV2Mul\'s MAP', JSON.stringify(vm.runInNewContext('(' + map + ')')) === JSON.stringify(vm.runInNewContext('(' + mine + ')'))); }
 
-console.log('== 5. texts ==');
-{ const NEW = ['statsrc.title', 'statsrc.base', 'statsrc.level', 'statsrc.hero_asc', 'statsrc.hero_asc_bonuses', 'statsrc.cap', 'statsrc.battle_only', 'statsrc.other'];
+console.log('== 4. texts ==');
+{ const NEW = ['statsrc.title', 'statsrc.base', 'statsrc.level', 'statsrc.hero_asc', 'statsrc.hero_asc_bonuses', 'statsrc.cap', 'statsrc.other', 'statsrc.some_fights', 'statsrc.sit_guild', 'statsrc.sit_talents', 'statsrc.sit_element'];
   const USED = NEW.concat(['herolist.stars', 'hero.tab_glyphs', 'hero.glyph_ascension', 'hero.tab_equipment', 'forge.tab_temper', 'gear.resonance', 'bld.academy', 'bld.temple', 'hero.tab_talents', 'skdesc.passive', 'gloss.range', 'hero.ascended_bonuses']);
   const CODES = ['en', 'es', 'pt-BR', 'fr', 'de', 'it', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'th', 'id', 'hi'], packs = {}, bad = [];
   for (const c of CODES) { const t = fs.readFileSync(path.join(ROOT, 'lang', c + '.json'), 'utf8'); packs[c] = JSON.parse(t);
     for (const k of USED) if (typeof packs[c][k] !== 'string' || !packs[c][k].trim()) bad.push(c + ' ' + k);
     if (c !== 'en') for (const k of NEW) if (packs[c][k] === packs.en[k]) bad.push(c + ' ' + k + ' untranslated'); }
-  ck('the 8 new texts and every reused label are in all 16 language packs, translated', bad.length === 0, bad);
+  ck('the ' + NEW.length + ' new texts and every reused label are in all 16 language packs, translated', bad.length === 0, bad);
   const en = html.match(/\nconst EW_LANG_EN=(\{.*?\});\r?\n/)[1], V = JSON.parse(html.match(/\nconst EW_LANG_V=(\{.*?\});\r?\n/)[1]);
   ck('the page\'s inline English = lang/en.json and every ?v= hash matches its file', en === fs.readFileSync(path.join(ROOT, 'lang', 'en.json'), 'utf8') &&
     CODES.every(c => V[c] === crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'lang', c + '.json'), 'utf8')).digest('hex').slice(0, 8)));
   const all = CODES.map(c => NEW.map(k => packs[c][k]).join(' ')).join(' ');
   ck('no other game is named in the new texts', !/league|legends|dota|warcraft|wow\b|runescape|osrs|afk|raid shadow|hearthstone|genshin/i.test(all)); }
 
-/* the report: what the fight adds that the Stats tab leaves out (and the reverse), counted over everything checked */
-{ const by = {}; for (const [key, name, id, src, amt] of notes) { const k = id + ' <- ' + src + ((amt < 0 && (src === 'stars' || src === 'academy')) ? ' (SHOWN, NOT IN FIGHT)' : (amt < 0 ? ' (negative)' : '')); (by[k] = by[k] || new Set()).add(key); }
-  console.log('== not in the shown totals (battle list) ==');
-  for (const k of Object.keys(by).sort()) console.log('     ' + k + ': ' + by[k].size + ' heroes'); }
 console.log('\n' + PASS + ' passed, ' + FAIL + ' failed');
 process.exit(FAIL ? 1 : 0);

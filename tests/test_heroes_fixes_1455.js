@@ -15,8 +15,8 @@ const host = require(path.join(root, 'server', 'sim-host.js')).load(HTML);
 const R = s => vm.runInContext(s, host.ctx, { timeout: 60000 });
 const J = s => { try { const r = R('JSON.stringify(' + s + ')'); return r === undefined ? null : JSON.parse(r); } catch (e) { if (SOFT) return null; throw e; } };
 R(`G.unlocked=G.unlocked||{}; HERO_KEYS.forEach(k=>G.unlocked[k]=true); G.heroXP=G.heroXP||{}; HERO_KEYS.forEach(k=>G.heroXP[k]=xpForLevel(30));
-window.__sheetAp=function(k){ const t=HERO_TYPES[k]; return Math.round(heroStat(k,t.apow||0,'apow'))+heroFlatApow(k)+((t.apow||0)>0?techFlat('ap'):0); };
-window.__sheetAtk=function(k){ const t=HERO_TYPES[k],mul=heroMuls(k); return Math.round(heroStat(k,t.dmg,'dmg')*mul.atk)+heroFlatAtk(k); };`);
+window.__sheetAp=function(k){ return heroShownStats(k).apow; };   /* 16 Dec: the Stats tab = the fight (heroShownStats) */
+window.__sheetAtk=function(k){ return heroShownStats(k).atk; };`);
 const CODES = ['es', 'pt-BR', 'fr', 'de', 'it', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'th', 'id', 'hi'];
 const pack = c => JSON.parse(fs.readFileSync(path.join(root, 'lang', c + '.content.json'), 'utf8'));
 const withLang = (c, fn) => { host.ctx.__C = c === 'en' ? null : pack(c); R(`LANG.cur=${JSON.stringify(c)}; LANG.content=__C;`); try { return fn(); } finally { R("LANG.cur='en'; LANG.content=null;"); } };
@@ -82,11 +82,11 @@ console.log('== 5. no emoji or text symbols in any skill readout (all heroes, al
 
 console.log('== 6. Critical Strike preview row includes the class base crit (as the Stats tab and the fight) ==');
 { const m = html.match(/\['crit',ewT\('hero\.critical_strike'\),ewT\('hero\.pct_chance',\{n:([^}]*)\}\)\]/);
-  ok(!!m && /CLASS_BASE_CRIT\[t\.role\]/.test(m[1]) && /Math\.min\(0\.6/.test(m[1]), 'the crit row formula adds CLASS_BASE_CRIT and the 60% cap');
+  ok(!!m && m[1] === '_SS.crit' && /CLASS_BASE_CRIT\[t\.role\]/.test(html.slice(html.indexOf('function heroStatBreakdown('), html.indexOf('function heroGlyphBonuses('))), 'the crit row reads the Stats tab number (heroShownStats: CLASS_BASE_CRIT + the 60% cap, 16 Dec)');
   if (m) { for (const [k, want] of [['meridian', 10], ['yenna', 10], ['hollow', 10], ['veyr', 10], ['rhukk', null]]) {
-      const got = J(`(function(){ const key=${JSON.stringify(k)}, t=HERO_TYPES[key], mul=heroMuls(key); return [${m[1]}, Math.round(Math.min(0.6,(mul.crit||0)+(CLASS_BASE_CRIT[t.role]||0))*100), Math.round((snapAllySquad([key])[0].glyphCrit||0)*100), t.role]; })()`) || [];
+      const got = J(`(function(){ const key=${JSON.stringify(k)}, t=HERO_TYPES[key], mul=heroMuls(key); const _SS=heroShownStats(key); return [${m[1]}, Math.round(Math.min(0.6,(mul.crit||0)+(CLASS_BASE_CRIT[t.role]||0))*100), Math.round((snapAllySquad([key])[0].glyphCrit||0)*100), t.role]; })()`) || [];
       ok(got[0] === got[1] && got[0] === got[2] && (want == null || got[0] === want), k + ' (' + got[3] + '): row ' + got[0] + '%, Stats tab ' + got[1] + '%, fight ' + got[2] + '%'); }
-    const br = J(`HERO_KEYS.filter(k=>HERO_TYPES[k].role==='Bruiser').map(k=>{ const key=k, t=HERO_TYPES[key], mul=heroMuls(key); return ${m[1]}; })`) || [];
+    const br = J(`HERO_KEYS.filter(k=>HERO_TYPES[k].role==='Bruiser').map(k=>{ const key=k, t=HERO_TYPES[key], mul=heroMuls(key), _SS=heroShownStats(key); return ${m[1]}; })`) || [];
     ok(br.length > 0 && br.every(x => x === 3), 'every Bruiser row shows 3% (' + br.length + ' heroes)'); } }
 
 console.log('== 7. SUMMON NOW shows the stars the hero really arrives at ==');

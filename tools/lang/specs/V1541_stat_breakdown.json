@@ -6,7 +6,10 @@
     "statsrc.hero_asc": "Hero ascension",
     "statsrc.hero_asc_bonuses": "Hero ascension bonuses:",
     "statsrc.cap": "Cap",
-    "statsrc.battle_only": "Also in battle (not in the totals above)",
-    "statsrc.other": "Other bonuses"
+    "statsrc.other": "Other bonuses",
+    "statsrc.some_fights": "In some fights:",
+    "statsrc.sit_guild": "Guild banner bonus inside your guild's area",
+    "statsrc.sit_talents": "Talents that trigger during a fight",
+    "statsrc.sit_element": "Element matchups"
   }
 }
