@@ -1490,6 +1490,33 @@
   .set-legal{align-items:center;text-align:center;font-size:11px;color:#6f7d90;gap:4px;padding:4px;}
   .set-legal a{color:#9ab0d6;text-decoration:none;}
   .set-ver{font-size:10px;color:#55617a;}
+  /* Painted Settings chrome. Keep the existing tab layout and native controls. */
+  #settingsBody{
+    --settings-gold:#f6d89a;--settings-cream:#f2e2bf;--settings-muted:#c5c0b3;--settings-rule:#785939;
+  }
+  #settingsBody .set-sec{
+    border-color:#8a6541;
+    border-image:url('/assets/img/temple/v2/ctl-auto-panel-v1.webp') 136 / 7px / 0 round;
+    background:radial-gradient(ellipse at 20% 0%,#222c3e,#101927 70%);
+    background-clip:padding-box;
+  }
+  #settingsBody .set-sec.set-dz{background-image:radial-gradient(ellipse at 20% 0%,#342229,#21141d 70%);}
+  #settingsBody .set-sec.set-legal{color:var(--settings-muted);}
+  #settingsBody .set-h{color:var(--settings-gold);text-shadow:0 1px 2px #070810;}
+  #settingsBody .set-h.set-h-dz{color:#ffadad;}
+  #settingsBody :is(.set-chk,.set-lbl,.set-in){color:var(--settings-cream);}
+  #settingsBody :is(.set-val,.set-data,.set-pct,.set-ver){color:var(--settings-muted);}
+  #settingsBody :is(.set-warn,.set-legal a){color:var(--settings-gold);}
+  #settingsBody .set-row + .set-row{border-top-color:#553f31;}
+  #settingsBody .set-in{border-color:var(--settings-rule);background-color:#151620;}
+  #settingsBody .set-chk input[type="checkbox"]:not(.ntf-sw),
+  #settingsBody .set-snd input[type="range"]{accent-color:#dfa84d;}
+  #settingsBody .gq-line{background:linear-gradient(#4c392d,#9f7443);}
+  #settingsBody .set-ntf .ntf-row:not(.master){border-color:#7a5a35;background-image:linear-gradient(90deg,#25242e,#141b27);}
+  #settingsBody .set-ntf .set-row.off{opacity:1;}
+  #settingsBody .set-ntf .set-row.off .ntf-lb{color:var(--settings-muted);}
+  #settingsBody :is(input,select,textarea,a):focus-visible{outline:2px solid #ffe197;outline-offset:2px;}
+
   .qcard{background:
     linear-gradient(120deg,rgba(255,255,255,.035),transparent 38%),
     linear-gradient(180deg,#182237,#101725);border-color:#354766;
