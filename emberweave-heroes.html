@@ -39487,7 +39487,7 @@ function renderBag(){
   items.push({kind:'emberRoast', key:'roast', name:langDesc(STAM_ITEM_NAME), count:stamItemCount(),
     detail:t('bag.plus_stamina',{n:STAM_ITEM_STAMINA}), art:STAM_ITEM_ART(54), use:useStamItem});
   if(glyphState) for(const [key,count] of Object.entries(glyphState.fragments||{}).sort()){
-    items.push({kind:'glyphFragment',key,count,name:g2FragmentName(key),art:g2artKey('fragment',key,54)});
+    items.push({kind:'glyphFragment',key,count,name:langDesc(RUNE2.cat?.fragmentNames?.[key]||key),art:g2artKey('fragment',key,54)});
   }
   const grid=document.createElement('div');
   grid.className='bag-grid';
@@ -39564,7 +39564,7 @@ async function useStamItem(){ if(STAM_ITEM_BUSY) return; if(stamItemCount()<1){ 
     if(!(r&&(r.error==='offline'||r.storageFailed))) STAM_ITEM_RID=null;
     if(!r||!r.ok){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('bag.could_not_use')); if(typeof ledgerSync==='function') await ledgerSync(); }
     else { adoptLedger(r.ledger); saveG(); updateHubChrome(); bannerMsg(hudIcon('food')+' '+t('bag.plus_stamina',{n:r.gained|0})); }
-  } finally { STAM_ITEM_BUSY=false; const m=document.getElementById('hudShop'); if(m&&m.dataset.kind==='food') renderFoodShop(); const bg=document.getElementById('bag'); if(bg&&bg.classList.contains('active')) renderBag(); } }
+  } finally { STAM_ITEM_BUSY=false; const m=document.getElementById('hudShop'); if(m&&m.dataset.kind==='food') renderFoodShop(); if(state==='bag'||_popout==='bag') renderBag(); } }
 const WISH_HERO_CHANCE=WISH_GEM_FULL2+WISH_GEM_FULL3;     // total chance of a FULL hero from the diamond pool (9%)
 const WISH_KONWU_CHANCE=WISH_GEM_KONWU;                   // 0.1% KonWu
 const DUPE_FRAG={1:7,2:14,3:30};                          // fragments refunded when a FULL-hero wish duplicates one you already own, by starting star
