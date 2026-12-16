@@ -769,6 +769,8 @@ note "test_worldtree_check_1216.js (16 Dec, Phil: a legitimate check that the Wo
 node tests/test_worldtree_check_1216.js || FAILED=1
 note "test_event_rewards_1216.js (v1546, Phil 16 Dec: 'All reward pay outs for events should be switched on' - Skyfall season prizes, the weekly coins' last claim, the World Tree winner, city pay; once each, replay-safe)"
 node tests/test_event_rewards_1216.js || FAILED=1
+note "test_wt_king_1216.js (v1547, Phil 16 Dec: the World Tree King or Queen - one reign per winner, crowning, 10 roles measured in the real paths, 3 allies, fixed titles, 130 gifts one per tier, 5 server rules; all stop at the reign's end)"
+node tests/test_wt_king_1216.js || FAILED=1
 note "test_battle_offline_1249.js (v1249 a fight is never covered by the down screen; its result waits for the server)"
 node tests/test_battle_offline_1249.js || FAILED=1
 note "test_mine_stock_1249.js (v1249 mine stock: left shown, retreat takes nothing, mine stays until empty)"
