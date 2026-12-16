@@ -28,6 +28,10 @@
   #bossName { margin:0 0 4px; font:700 clamp(13px,3.8vh,18px)/1.12 Georgia,serif; overflow-wrap:anywhere; }
   #bossHealth { height:8px; padding:1px; border:1px solid #c79566; border-radius:2px; background:#1a131c; overflow:hidden; }
   #bossHealth i { display:block; height:100%; background:linear-gradient(#eb8a5c,#932e40); box-shadow:inset 0 1px #ffd9a486; }
+  #bossCast { position:absolute; left:10px; right:10px; top:calc(100% + 5px); height:6px;
+              border:1px solid #e3b17e; border-radius:2px; background:#21141b; box-shadow:0 2px 4px #100b12cc; }
+  #bossCast i { display:block; height:100%; transform:scaleX(0); transform-origin:left;
+               background:repeating-linear-gradient(135deg,#f3ba69 0 5px,#b65f36 5px 8px); }
   #ult { position:fixed; right:22px; bottom:calc(22px + env(safe-area-inset-bottom,0)); width:84px; height:84px; border-radius:50%;
          border:3px solid var(--gold); background:radial-gradient(#3a2414,#1a100a); color:var(--gold); font-weight:800; font-size:16px; }
   #ult { overflow-wrap:anywhere; }
@@ -196,6 +200,7 @@
 <div id="bossHud" hidden>
   <div id="bossName"></div>
   <div id="bossHealth" role="progressbar" aria-labelledby="bossName" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <div id="bossCast" aria-hidden="true" hidden><i></i></div>
 </div>
 <div id="stick"><div id="knob"></div></div>
 <button id="ult"></button>
@@ -1855,8 +1860,16 @@
   const COL = { swarmer: '#7a8a4a', runner: '#a0703a', brute: '#6a4a8a', elite: '#c23a3a', boss: '#ff2a6a', wall: '#3a7a5a' };
   const bossHud = document.getElementById('bossHud'), bossName = document.getElementById('bossName');
   const bossHealth = document.getElementById('bossHealth'), bossFill = bossHealth.firstElementChild;
-  let shownBoss = null, shownBossHp = -1;
+  const bossCast = document.getElementById('bossCast'), bossCastFill = bossCast.firstElementChild;
+  let shownBoss = null, shownBossHp = -1, shownBossCharge = -1;
   function updateBossHud(boss) {
+    const cast = boss?.cast;
+    const charge = cast ? Math.max(0, Math.min(1, 1 - cast.left / cast.wind)) : -1;
+    if (charge !== shownBossCharge) {
+      bossCast.hidden = charge < 0;
+      if (charge >= 0) bossCastFill.style.transform = 'scaleX(' + charge + ')';
+      shownBossCharge = charge;
+    }
     if (boss !== shownBoss) {
       shownBoss = boss;
       shownBossHp = -1;

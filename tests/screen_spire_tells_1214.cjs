@@ -230,6 +230,12 @@ async function capture(browser, base, output, label, reference) {
         const referenceTime = melee ? 0.23 : 0.67;
         const warningVisible = melee ? now.strike : elapsed >= referenceTime;
         if (!skill && !peakSaved && warningVisible) {
+          if (!reference && role === "boss") {
+            const castBar = page.locator("#bossCast");
+            assert.ok(await castBar.isVisible(), "The charge bar shows during Brukk wind-up.");
+            const scale = await castBar.locator("i").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
+            assert.ok(scale > 0 && scale < 1, "The charge bar is partially filled before release.");
+          }
           await page.screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
@@ -237,6 +243,9 @@ async function capture(browser, base, output, label, reference) {
           : !reference && melee && now.strikeRecovery > 0 ? role + "-impact"
           : skill && now[skill] >= 0.17 && hitTarget ? role : null;
         if (actionFrame && !actionStills.has(actionFrame)) {
+          if (!reference && actionFrame === "boss-release") {
+            assert.ok(await page.locator("#bossCast").isHidden(), "The charge bar clears when Brukk releases the bolts.");
+          }
           await page.screenshot({
             type: "jpeg", quality: 92, path: path.join(output, label + "-" + actionFrame + ".jpg")
           });
