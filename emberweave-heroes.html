@@ -5552,7 +5552,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 .bag-count { position:absolute; right:3px; bottom:3px; padding:1px 4px; border-radius:4px; background:#0b1324ed;
   color:#fff4d5; font-size:12px; line-height:1.15; font-weight:700; font-variant-numeric:tabular-nums; }
 .bag-note { margin:0; font-size:12px; color:#c0cada; }
-#bagItemDialog { width:min(320px,calc(100vw - 24px)); max-height:calc(100dvh - 20px); overflow:auto;
+#bagItemDialog { position:fixed; inset:0; margin:auto; width:min(300px,calc(100vw - 24px)); height:max-content; max-height:calc(100dvh - 20px); overflow:auto;
   box-sizing:border-box; padding:0; border:3px double #c09151; border-radius:10px; color:#fff2d2;
   background:radial-gradient(ellipse at top,#2c3e5d,#101d31 70%); box-shadow:0 14px 40px #000b; }
 #bagItemDialog::backdrop { background:#070c19b8; }
