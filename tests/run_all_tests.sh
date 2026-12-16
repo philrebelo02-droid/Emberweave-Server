@@ -148,6 +148,8 @@ note "test_passive_swing_1489.js (Phil 3 Dec Fix passives too: no basic-attack b
 node tests/test_passive_swing_1489.js || FAILED=1
 note "test_early_ultimates_1489.js (Phil 3 Dec Make 1-3 and 1-4 need one: starter trio at the new-player level (from first-clear XP) on 1-1..1-5 with / without ultimates on the real engine; 1-1/1-2 easy, 1-3/1-4 won with ultimates and lost without, 1-5 unchanged; only 1-3/1-4 enemies tuned, all portals; CONTROL: 04516018d 1-3/1-4 won without)"
 node tests/test_early_ultimates_1489.js || FAILED=1
+note "test_talent_era_1216.js (v1216 Phil 16 Dec Need a seriously rebalance of the campaign and vault since we added talents: Normal 1-5..16-10 and Vault 1-100 enemies x their measured d for a 30% win at 85% of a fully built account of the required level (spec 24 Nov, boss 1-10 = 9 .. 16-10 = 86, Vault 10 .. 86); card = required level + power, 20% rule kept; tutorial 1-1..1-4, Bonus, Elite, Veteran, Province, rewards unchanged; CONTROLs)"
+node tests/test_talent_era_1216.js || FAILED=1
 node tests/test_farm_map.js || FAILED=1
 node tests/test_flags_default.js || FAILED=1
 node tests/test_power_sources.js || FAILED=1

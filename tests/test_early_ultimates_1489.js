@@ -67,9 +67,9 @@ async function specsAt(levels) {   // {level: {hero: spec}} from a real server o
   for (const id of ['1-1', '1-2']) ck(id + ' stays easy: won without any ultimate (' + R[id].no + '/' + SEEDS + ')', R[id].no >= SEEDS - 1);
   for (const id of ['1-3', '1-4']) { ck(id + ' is won with ultimates (' + R[id].ult + '/' + SEEDS + ' >= 10)', R[id].ult >= 10); ck(id + ' is lost without them (' + R[id].no + '/' + SEEDS + ' <= 3)', R[id].no <= 3); }
   ck('1-5 still needs its ultimate (with ' + R['1-5'].ult + ', without ' + R['1-5'].no + ')', R['1-5'].ult >= 10 && R['1-5'].no <= 3);
-  // data: only 1-3 / 1-4 carry the tune, on every enemy, the same in all three portals; nothing else in any stage moved
+  // data: only 1-3 / 1-4 carry the tune (v1216: Normal read back through preTalentNormal - the talent-era tune is pinned by test_talent_era_1216.js), on every enemy, the same in all three portals; nothing else in any stage moved
   for (const f of ['campaign-encounters.json', 'elite-campaign-encounters.json', 'veteran-campaign-encounters.json']) {
-    const C = require('./helpers/shop-heroes-1532').undoShop1532(JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8'))), B = Object.fromEntries(JSON.parse(cp.execSync('git show ' + BASE + ':server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString()).map(s => [s.id, s])), bad = [];
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'server', f), 'utf8')), C = require('./helpers/shop-heroes-1532').undoShop1532(f === 'campaign-encounters.json' ? require('./helpers/pre-talent-1440.js').preTalentNormal(raw) : raw), B = Object.fromEntries(JSON.parse(cp.execSync('git show ' + BASE + ':server/' + f, { cwd: ROOT, maxBuffer: 64 << 20 }).toString()).map(s => [s.id, s])), bad = [];
     const want = { '1-3': [1.9, 1.567], '1-4': [1.3, 1.202] };
     for (const s of C) { const t = want[s.id], strip = x => JSON.stringify(x, (k, v) => (k === 'recommendedPower' || (t && (k === 'tuneHp' || k === 'tuneDmg'))) ? undefined : v);
       if (strip(s) !== strip(B[s.id])) bad.push(s.id + ' moved');
