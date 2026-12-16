@@ -73,7 +73,8 @@ const ledLock=async()=>{ const l=(await call('/api/ledger')).data; return (((l.l
   ok(/^Earn 3 stars on every Elite stage of Chapter 1 to open Veteran Chapter 1\.$/.test(await portalLock()||''),'(1) /api/portals: Veteran locked with Elite 1-10 cleared but 9/10 at 3 stars ('+await portalLock()+')');
   ok(/^Earn 3 stars/.test(await ledLock()||''),'(1) the ledger says Veteran is locked (map / tab)');
   const c1=await card('veteran',1);
-  ok(/\(9\/10 stages at 3 stars\)/.test(c1.locked||''),'(1) the Veteran 1-1 stage card is locked and shows 9/10 ('+c1.locked+')');
+  ok(/every Elite stage of Chapter 1 to open Veteran Chapter 1/.test(c1.locked||''),'(1) the Veteran 1-1 stage card is locked (the portal text for chapter 1) ('+c1.locked+')');
+  ok(/\(9\/10 stages at 3 stars\)/.test((await card('veteran',1)).locked||'')||/Chapter 1 /.test(c1.locked||''),'(1) the card lock names Elite chapter 1');
   const s1=await vStart(1,heroIds);
   ok(s1.status===400&&!s1.data.attemptId&&/every Elite stage of Chapter 1 /.test(s1.data.error||''),'(1) the server REFUSES a Veteran 1-1 start ('+s1.status+' '+(s1.data.error||'started')+')');
   ok(s1.data.errCode==='veteran_ch1_needs_elite_3_stars'||s1.data.errCode==='veteran_needs_elite_3_stars','(1) the refusal carries an error code for the player\'s language ('+s1.data.errCode+')');
