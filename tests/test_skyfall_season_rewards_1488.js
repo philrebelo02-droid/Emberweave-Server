@@ -18,7 +18,9 @@ test('approved v3 base and per-share rounding',()=>{
   for(const [place,levels] of [['champion',[20,18,15,10]],['finalist',[17,15,13,9]],['semi',[14,13,11,7]],['quarter',[10,9,8,5]],['round16',[7,6,5,4]]])
     assert.deepEqual([100,90,75,50].map(p=>R.reward(place,p).academy),levels);
   assert.equal(R.reward('champion',0),null);
-  assert.equal(R.PLACES.round16.guildExp,280);
+  // v1546 (Phil 16 Dec 2026 ~13:00: "Good, remove the guild exp and arena coins"): no guild experience column in any place
+  for(const place of Object.keys(R.PLACES))assert.equal(Object.hasOwn(R.PLACES[place],'guildExp'),false);
+  assert.deepEqual(R.PLACES.round16,{diamonds:140,resources:1,gold:1,scrolls:4,guildCoins:560,teleport:0,shields:0,academy:7});
 });
 test('temporary levels never alter the Academy building and expire exactly at 14 days',()=>{
   const at=1_800_000_000_000,row=R.boost('t1',20,at);

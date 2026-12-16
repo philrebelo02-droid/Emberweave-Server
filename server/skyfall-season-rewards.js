@@ -1,14 +1,16 @@
 'use strict';
 
 const TERM_MS=14*86400000, TRACKS=Object.freeze(['atk','hp','ap','heal','armor','mr','crit','critres']);
+/* v1546 (Phil 16 Dec 2026 ~13:00: "Good, remove the guild exp and arena coins"): the guild experience column (2100 / 1400 / 840 / 560 / 280
+   guild points by place) is gone; every other column is unchanged. */
 const PLACES=Object.freeze(Object.fromEntries(Object.entries({
-  champion:[1050,7,7,34,3500,1,2,20,2100],
-  finalist:[700,5,5,25,2450,1,1,17,1400],
-  semi:[490,4,4,17,1750,0,1,14,840],
-  quarter:[280,2,2,8,1050,0,0,10,560],
-  round16:[140,1,1,4,560,0,0,7,280]
-}).map(([place,[diamonds,resources,gold,scrolls,guildCoins,teleport,shields,academy,guildExp]])=>
-  [place,Object.freeze({diamonds,resources,gold,scrolls,guildCoins,teleport,shields,academy,guildExp})])));
+  champion:[1050,7,7,34,3500,1,2,20],
+  finalist:[700,5,5,25,2450,1,1,17],
+  semi:[490,4,4,17,1750,0,1,14],
+  quarter:[280,2,2,8,1050,0,0,10],
+  round16:[140,1,1,4,560,0,0,7]
+}).map(([place,[diamonds,resources,gold,scrolls,guildCoins,teleport,shields,academy]])=>
+  [place,Object.freeze({diamonds,resources,gold,scrolls,guildCoins,teleport,shields,academy})])));
 
 function rank(lines){
   const power=new Map();

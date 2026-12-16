@@ -27207,7 +27207,7 @@ function skyPanelHTML(){
   if(t.state==='finished'){
     const champ=t.entrants.find(e=>e.guildId===t.championGuildId);
     head+=`<div style="text-align:center;margin-top:8px;font-weight:800;color:#ffd45e">${uiIcon('crown')} ${ewT('skytour.champion',{name:escapeHTML(champ?champ.name:'—')})}</div>
-      ${(skyPend===null?s.registered:skyPend>0)?skyClaimBtn:''}`;
+      ${skyPend>0?skyClaimBtn:''}`;   /* v1546: the weekly Skyfall coins are gone - the Claim button shows only while old coins wait */
   }
   if(t.state!=='finished'&&skyPend>0){
     head+=`<div style="font-size:11px;color:#ffd45e;margin-top:8px">${uiIcon('gift')} ${ewT('skytour.unclaimed',{n:'<b>'+skyPend+'</b>'})}</div>${skyClaimBtn}`;

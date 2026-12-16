@@ -103,8 +103,9 @@ async function comparePower(actor,host,boost){
   assert.equal(active.ledger.skyfallChampionUntil,ended+R.TERM_MS);
   await stop();
   world=JSON.parse(fs.readFileSync(db));
-  assert.equal(world.guilds[g1].level,3);assert.equal(world.guilds[g1].exp,1600);   // v1513: guild points keep their pool on a level-up (900 + 700)
-  assert.equal(world.guilds[g2].level,2);assert.equal(world.guilds[g2].exp,700);   // v1513 rule (0 + 700)
+  // v1546 (Phil 16 Dec 2026 ~13:00: "Good, remove the guild exp and arena coins"): a season place pays the guild no guild points
+  assert.equal(world.guilds[g1].level,2);assert.equal(world.guilds[g1].exp,900);
+  assert.equal(world.guilds[g2].level,1);assert.equal(world.guilds[g2].exp,0);
   assert.equal(world.guilds[g1].skyfallChampionUntil,ended+R.TERM_MS);
   for(const who of [a,b,f])assert.equal(world.users[who.id].led.txs.filter(x=>x.src==='skyfall:season:'+tid).length,1);
   world.users[a.id].led.acad.skyfallBoost.expiresAt=Date.now()-1;
@@ -118,7 +119,7 @@ async function comparePower(actor,host,boost){
   assert(active.shown>expired.shown);
   await stop();
   world=JSON.parse(fs.readFileSync(db));
-  assert.equal(world.guilds[g1].exp,1600);   // no guild points paid twice on restart (v1513 rule value)
+  assert.equal(world.guilds[g1].exp,900);   // v1546: still no guild points after a restart
   console.log('Skyfall HTTP: actual mail and items, sent-only eligibility, new shares, unchanged Arena coins, 14-day boost/wall and client power parity, no double pay or guild XP on restart.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
   await stop();

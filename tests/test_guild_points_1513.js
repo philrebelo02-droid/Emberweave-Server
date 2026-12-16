@@ -49,8 +49,8 @@ ok(GB.GUILD_POINTS_MAX === 2 * 6300 && GB.guildPointsMax(10) === 12600 && GB.gui
   ok(GB.researchView(g, 'technology', 'x', t).pointsMax === 20000, 'the research view carries the max (academy 1 running -> level 2 = 20,000, the most expensive next level)', GB.researchView(g, 'technology', 'x', t).pointsMax); }
 ok(!/if\(\(gg\.level\|\|1\)>=GMAXLVL\) gg\.exp=0;/.test(srv) && !/Your guild is at max level\./.test(srv.slice(srv.indexOf("p==='/api/guild/contribute'"), srv.indexOf("p==='/api/guild/raid/assault'"))),
   'server: no reset to 0 at level 10 and no "max level" refusal on contribute');
-ok(/GUILD_BLD\.addGuildPoints\(gg,o\.exp,Date\.now\(\)\)/.test(srv) && /GUILD_BLD\.addGuildPoints\(gg,250,Date\.now\(\)\)/.test(srv) && /GUILD_BLD\.addGuildPoints\(next,base\.guildExp,Date\.now\(\)\)/.test(srv),
-  'contributions, the raid kill and the season reward all add through addGuildPoints');
+ok(/GUILD_BLD\.addGuildPoints\(gg,o\.exp,Date\.now\(\)\)/.test(srv) && /GUILD_BLD\.addGuildPoints\(gg,250,Date\.now\(\)\)/.test(srv) && !/addGuildPoints\(next,base\.guildExp/.test(srv),
+  'contributions and the raid kill add through addGuildPoints; a Skyfall season place adds none (v1546, Phil 16 Dec: "remove the guild exp")');
 ok(/Your guild points are full\. Spend some on research first\./.test(srv) && /\["guild_points_full","Your guild points are full\. Spend some on research first\."\]/.test(fs.readFileSync(path.join(root, 'server/error-codes.js'), 'utf8')),
   'a full level-10 pool refuses the contribution with a translatable text (err.guild_points_full)');
 ok(/expMax:GUILD_BLD\.guildPointsMax\(g\)/.test(srv) && /GUILD_BLD\.guildPointsMax\(gg\) && \(\+gg\.exp\|\|0\)>=GUILD_BLD\.guildPointsMax\(gg\)/.test(srv) && /function guildPtsMax\(\)/.test(html) && /guildPtsTxt\(\)/.test(html.slice(html.indexOf('function renderGuildContribute'))), 'the guild screen shows level 10 as N / the max (next research cost, min 12,600); contribute checks the same max');

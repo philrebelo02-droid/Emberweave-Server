@@ -3669,8 +3669,14 @@ function warTierOfGuild(t,gid){
   return fin?'finalist':'participant';
 }
 function warTierAmount(tier){ return tier==='champion'?2000:tier==='finalist'?1000:300; }
+/* v1546 (Phil 16 Dec 2026 ~13:00: "Good, remove the guild exp and arena coins"): the weekly Skyfall arena coins (2000 / 1000 / 300 by tier)
+   are no longer paid. A bracket that ends now escrows nothing (it is only marked escrowed). Coins ALREADY escrowed on a player
+   (u.pendingWarRewards) stay claimable once at /api/guild-war/claim-reward, with the same requestId receipts - earned coins are never
+   taken back. SKYFALL_WEEKLY_COINS=1 = the v1545 weekly coins again. */
+const SKYFALL_WEEKLY_COINS=process.env.SKYFALL_WEEKLY_COINS==='1';
 function warEscrowRewards(t){   // AUDIT: pay into a per-USER pending list the moment the bracket ends, so
   if(!t||t.escrowedAt) return;  // nothing is lost when the week rolls over and `current` is replaced.
+  if(!SKYFALL_WEEKLY_COINS){ t.escrowedAt=warNow(); t.weeklyCoins=false; return; }   // v1546: nothing new is escrowed
   t.escrowedAt=warNow(); let changed=false; const paid=[];
   for(const e of (t.entrants||[])){
     const tier=warTierOfGuild(t,e.guildId), amt=warTierAmount(tier);
@@ -3704,14 +3710,11 @@ function warQueueSeasonRewards(t){
   DB.skyfallSeason={...old,jobs,done};
   return true;
 }
+/* v1546 (Phil 16 Dec 2026 ~13:00: "Good, remove the guild exp and arena coins"): a season place no longer pays the guild guild points
+   (was GUILD_BLD.addGuildPoints(PLACES[place].guildExp)). The champion guild still gets its Skyfall banner term. */
 function seasonGuildReward(g,job){
-  if(!g)return null;
-  const next={...g},base=SKYFALL_SEASON_REWARDS.PLACES[job.place];
-  next.level=Math.max(1,next.level|0);
-  next.log=Array.isArray(g.log)?g.log.slice():[];   /* the level-up log line goes on the copy, not the live guild */
-  GUILD_BLD.addGuildPoints(next,base.guildExp,Date.now());   /* v1513: the same guild points rule as contributions (it used to reset the pool to 0 from level 7) */
-  if(job.place==='champion')next.skyfallChampionUntil=job.endedAt+SKYFALL_SEASON_REWARDS.TERM_MS;
-  return next;
+  if(!g||job.place!=='champion')return null;
+  return {...g,skyfallChampionUntil:job.endedAt+SKYFALL_SEASON_REWARDS.TERM_MS};
 }
 function seasonApplyReward(u,job,position){
   const entries=Array.isArray(u.skyfallSeasonPaid)?u.skyfallSeasonPaid:[];
