@@ -1055,6 +1055,8 @@ note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs play
 node tests/test_shop_screens_1533.js || FAILED=1
 note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exactly what the server credits - client GEM_OFFERS run against server SHOP_OFFERS)"
 node tests/test_gem_packs_1297.js || FAILED=1
+note "test_skip_dialogue_1216.js (Phil 16 Dec, needs playwright: Settings > Feature guides \"Skip all future dialogue\" - off by default; on = no guide talk on 8 screens, tutorial flags/rewards unchanged, Bonus 1-3 talks hand back exactly like Skip, a talk on screen closes on its next Next as Skip; off again = unseen guides return; cloud save + reload + fresh device; row look + before/after Settings shots at 857x396, 780x360, 960x540, 1280x720)"
+node tests/test_skip_dialogue_1216.js || FAILED=1
 note "screen_mail_1538.js (v1538 Mail remake + MENU, needs playwright: MENU shows every entry with no scroll; Mail at the dev panel size, solid header + X, fixed tabs, only the list scrolls, compact rows (5+ on a phone), tap opens the full mail, Watch/Share, 4 tabs, empty state, full screen; 8 sizes)"
 node tests/screen_mail_1538.js || FAILED=1
 rm -f probe-db-*.json
