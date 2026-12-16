@@ -5143,12 +5143,16 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 /* Guild Hall fills the game viewport while its original tabs share one frame. */
 #guild.gh-expanded>.titlebar{top:8px!important;left:50%!important;transform:translateX(-50%);width:min(280px,46%)!important}
 #guild.gh-expanded>.titlebar h1{height:clamp(42px,8vh,68px)!important}
-#guild.gh-expanded #guildBody{width:calc(100% - clamp(14px,4vw,64px))!important;max-width:1360px!important;margin:clamp(52px,9vh,82px) auto 10px!important;padding:clamp(12px,2vw,25px)!important;min-height:calc(var(--ew-game-height,100vh) - clamp(62px,10vh,92px))!important;box-sizing:border-box}
+#guild.gh-expanded #guildBody{--gh-top:clamp(52px,9vh,82px);width:calc(100% - clamp(14px,4vw,64px))!important;max-width:1360px!important;margin:var(--gh-top) auto 10px!important;padding:clamp(12px,2vw,25px)!important;min-height:calc(var(--ew-game-height,100vh) - clamp(62px,10vh,92px))!important;box-sizing:border-box}
 #guild.gh-expanded #guildBody::before{border-image-width:clamp(18px,3vw,48px)}
 #guild.gh-expanded #guildBody .gTabStrip{justify-content:safe center;padding:7px 2px!important}
 #guild.gh-expanded #guildBody .gTab{min-height:46px;flex:0 0 auto;padding-inline:clamp(7px,1.2vw,15px)}
 #guild.gh-expanded #guildBody .gTab[data-gt="worldtree"] .gIco{filter:drop-shadow(0 0 5px #e3b86366)}
-#guild.gh-expanded #guildWrap{height:clamp(195px,calc(var(--ew-game-height,100vh) - 205px),580px)}
+#guild.gh-expanded #guildBody.gh-chat{display:flex;flex-direction:column;min-height:0!important;height:calc(var(--ew-game-height,100vh) - var(--gh-top) - 14px)!important}
+#guild.gh-expanded .gh-chat>:is(.gHead,.gTabWrap){flex:none}
+#guild.gh-expanded .gh-chat #gTabBody{flex:1;min-height:0}
+#guild.gh-expanded .gh-chat #guildWrap{height:100%}
+#guild.gh-expanded .gh-chat #gInputRow{flex:none}
 #guild.gh-expanded #gRosterCol{max-width:380px;flex:0 0 28%}
 #guild .gwt{--wt-gold:#ebc575;--wt-paper:#fff0cf;--wt-muted:#cbbda2;color:var(--wt-paper);display:grid;gap:14px;padding:10px 3px 3px}
 #guild .gwt-hero{min-height:clamp(130px,20vh,198px);display:flex;align-items:center;gap:16px;padding:clamp(15px,2.5vw,32px);border:1px solid #b487477a;background:linear-gradient(90deg,#101b2bea 0%,#17233587 60%,#121f2b30 100%),url('/assets/img/ui/guild-main/world-tree-reign.webp?v=1') 72% 49%/cover;box-shadow:inset 0 0 22px #070c16b0}
@@ -5191,16 +5195,16 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
   #guild .gwt-side{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 }
 @media(max-width:560px){
-  #guild.gh-expanded #guildWrap{height:auto}
+  #guild.gh-expanded .gh-chat #gChatCol{height:auto;min-height:0;flex:1}
+  #guild.gh-expanded .gh-chat #gRosterCol{height:min(24%,104px)}
   #guild.gh-expanded #gRosterCol{max-width:none;flex:none}
   #guild .gwt-hero{align-items:flex-start;flex-wrap:wrap;background-position:68% center}
   #guild .gwt-hero>.btn{align-self:flex-start;margin-left:auto}
 }
 @media(max-height:500px) and (min-width:561px){
-  #guild.gh-expanded #guildBody{margin-top:46px!important;min-height:calc(var(--ew-game-height,100vh) - 54px)!important}
+  #guild.gh-expanded #guildBody{--gh-top:46px;min-height:calc(var(--ew-game-height,100vh) - 54px)!important}
   #guild.gh-expanded>.titlebar h1{height:40px!important}
   #guild .gwt-hero{min-height:92px;padding:12px}
-  #guild.gh-expanded #guildWrap{height:calc(var(--ew-game-height,100vh) - 157px)}
 }
 </style>
 <style id="ewLangCss">
@@ -36574,6 +36578,7 @@ function renderGuild(){
   tabs.push(['duel',statusIcon('attack'),t('duel.tab')]);   /* v1527 (Phil 12 Dec): Duel, the far right tab */
   tabs.splice(1,0,['worldtree',uiIcon('crown'),langDesc('World Tree')]);
   if(!tabs.some(t=>t[0]===guildTab)) guildTab='chat';
+  b.classList.toggle('gh-chat',guildTab==='chat');
   const _grManage=!!(g.youLeader||grCan('notice_edit')||grCan('banner_edit'));
   const reqBadge=(grCan('members_accept')&&g.pendingReqCount)?` <span style="background:#e0483f;color:#fff;border-radius:9px;padding:0 5px;font-size:9px;font-weight:800">${g.pendingReqCount}</span>`:'';
   const tabBar=`<div class="gTabWrap"><button type="button" class="gTabEdge l" tabindex="-1" aria-label="${escapeHTML(t('common.back'))}"><img src="/assets/img/temple/v2/ctl-arrow-left-v1.webp?v=1" alt=""></button><div class="gTabStrip">`
