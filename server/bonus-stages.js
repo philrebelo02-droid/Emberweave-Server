@@ -409,17 +409,22 @@ function encList(CAMP_ENC){
    unit, one string a wave). tests/test_talent_rebalance_1440.js proves every lane of all 96 Bonus stages is unchanged. */
 function preTalentWaves(st){ const t=st&&st.talentTune, W=(st&&st.waves)||[]; if(!t||!Array.isArray(t.pre)) return W;
   return W.map((w,wi)=>{ const p=String(t.pre[wi]||'').split(' '); return (w||[]).map((m,mi)=>{ const a=(p[mi]||'').split(':'); return (m&&a.length===2&&+a[0]>0&&+a[1]>0)?Object.assign({},m,{hpMul:+a[0],dmgMul:+a[1]}):m; }); }); }
+/* v1542 (coordinator 16 Dec 2026, Phil's rule BP 20: "the bonus is not meant to be cleared right away ... you go back later to do it" -
+   the x1.35 pull is that rule in one number): the Bonus stages now FOLLOW the talent-era Normal. The card is the chapter's new last-stage
+   recommendedPower x 1.35, the lanes draw each monster as it stands in the new Normal table (its stage's d on health, d^0.7 on damage),
+   the x-6 boss is the new x-10 boss and the chapter-1 boss pin takes 1-10's d. Only the teaching stage (Bonus 1-3) keeps reading the
+   numbers under the tune (its monsters are overridden to TUTORIAL_MONSTER_MUL / _LVL anyway; this keeps it the same monsters). */
 function preTalentPower(st){ const t=st&&st.talentTune; return (t&&t.recBefore>0)?(t.recBefore|0):(st.recommendedPower|0); }
 function chapterPowerRef(CAMP_ENC, ch){
   let last=0;
-  for(const st of encList(CAMP_ENC)) if(((st.node-1)/10|0)+1===ch) last=Math.max(last, preTalentPower(st));
+  for(const st of encList(CAMP_ENC)) if(((st.node-1)/10|0)+1===ch) last=Math.max(last, st.recommendedPower|0);   // v1542: the new Normal card
   return Math.round(last*BONUS_POWER_MARGIN);
 }
-function monsterPool(CAMP_ENC, ch){
+function monsterPool(CAMP_ENC, ch, pre){
   const pool=[]; const seen={};
   for(const st of encList(CAMP_ENC)){
     if(((st.node-1)/10|0)+1 !== ch) continue;
-    for(const w of preTalentWaves(st)) for(const m of (w||[])){
+    for(const w of (pre?preTalentWaves(st):(st.waves||[]))) for(const m of (w||[])){
       const k=m&&m.key; if(!k||seen[k]) continue;
       if(m.boss||m.isHero) continue;   // 17 Sep: the chapter boss and hero-cameo rows were leaking into
       seen[k]=1;                       // the random pool - a plain wave could roll the chapter boss by
@@ -440,9 +445,9 @@ function bossFor(CAMP_ENC, ch){
   for(const st of encList(CAMP_ENC)){
     if(((st.node-1)/10|0)+1 !== ch) continue;
     if(st.checkpoint!=='boss') continue;
-    for(const w of preTalentWaves(st)) for(const m of (w||[])){
-      if(m&&m.boss){ const pin=BONUS_BOSS_PIN[ch];
-        if(pin&&pin.key===m.key) return { key:m.key, lvl:m.lvl|0, hpMul:pin.hpMul, dmgMul:pin.dmgMul };
+    for(const w of (st.waves||[])) for(const m of (w||[])){
+      if(m&&m.boss){ const pin=BONUS_BOSS_PIN[ch], t=st.talentTune, d=(t&&t.d>0)?t.d:1, e=(t&&t.e!=null)?t.e:0.7;   // v1542: the pin takes the boss stage's d
+        if(pin&&pin.key===m.key) return { key:m.key, lvl:m.lvl|0, hpMul:+(pin.hpMul*d).toFixed(4), dmgMul:+(pin.dmgMul*Math.pow(d,e)).toFixed(4) };
         return { key:m.key, lvl:m.lvl|0, hpMul:+m.hpMul||1, dmgMul:+m.dmgMul||1 }; }
     }
   }
@@ -455,9 +460,9 @@ function bossFor(CAMP_ENC, ch){
    ~8% hotter — it is the lane with a firebreak on BOTH sides, so it is the lane you
    can most easily reinforce. */
 function buildLanes(CAMP_ENC, ch, slot){
-  const pool = monsterPool(CAMP_ENC, ch);
-  if(!pool.length) return null;
   const tut = isTutorialBonus(ch+'-'+slot);
+  const pool = monsterPool(CAMP_ENC, ch, tut);   // v1542: the teaching stage keeps its v1539 monsters
+  if(!pool.length) return null;
   /* The teaching stage takes the WEAKEST monsters the chapter has, by the multipliers the encounter
      table already carries — chosen from the data, not softened by a number I picked. */
   const soft = pool.slice().sort((a,b)=>(a.hpMul*a.dmgMul)-(b.hpMul*b.dmgMul)).slice(0, Math.max(1, Math.ceil(pool.length/3)));

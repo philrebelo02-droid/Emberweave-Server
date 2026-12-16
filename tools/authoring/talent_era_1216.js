@@ -12,7 +12,7 @@
    Campaign: recommendedPower (the stage card, stored / CAMP_POWER_SCALE) = the fixture's card number (85% power, with the v1489
    rule: no Normal card rises more than 20% over the one before it, bosses excepted); targetLevel = the required level.
    Every stage records talentTune {v:'v1216', d, e, level, recBefore, levelBefore, tuneBefore, pre} - pre = the v1539 multipliers of
-   every enemy ("hp:dmg" a unit, one string a wave), so the Bonus stages (server/bonus-stages.js preTalentWaves / preTalentPower)
+   every enemy ("hp:dmg" a unit, one string a wave), so the teaching Bonus 1-3 (server/bonus-stages.js preTalentWaves)
    and the older pins (tests/helpers/pre-talent-1440.js) keep reading the table under the tune exactly.
    Vault: recommendedPower = the median line-up's card power of a fully built account of the floor's level (the unit it had),
    recommendedPowerGate = the same squad priced talent-less (the under-power review's unit), tunedFor = the new measurement.
@@ -22,7 +22,8 @@
    older pins read its table back. Its line-ups, levels, bosses and rewards stay. Veteran the same way, recommendedPower = 2 x the new Normal (exactly 2x,
    the author_veteran_1148.js rule). A plain re-run of author_veteran_1148.js would also drop the later v1457 fragmentKinds and the
    v1489 1-1 intro hero slot, so its numbers are applied to the live Veteran table here instead (same result for hpMul/dmgMul/power).
-   Not touched: Bonus stages, Province, rewards, monsters, monster levels, boss rules.
+   The Bonus stages follow the new Normal in server/bonus-stages.js (card = new x-10 x 1.35, lanes from the new table).
+   Not touched: Province, rewards, monsters, monster levels, boss rules.
    Idempotent: always starts from git show <fixture base>. Usage: node tools/authoring/talent_era_1216.js [--check] */
 'use strict';
 const fs=require('fs'), path=require('path'), cp=require('child_process');

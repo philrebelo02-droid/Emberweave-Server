@@ -11,7 +11,8 @@
 //    20% over the one before, bosses excepted); 1-1 .. 1-5 are the tutorial stages (v1489 early ultimates, Phil 3 Dec: 1-3 / 1-4 need an ultimate, 1-5 still needs one) and keep their numbers;
 //  - the Vault keeps recommendedPower in its unit (median line-up, fully built account of the floor level) and the talent-less under-power gate.
 //  - Elite and Veteran follow the new Normal (x1.5 / x2, Phil's standing rule): the same per-stage scale, recommendedPower 1.5x / 2x the new Normal.
-// NOT changed: Province, every Bonus stage (server/bonus-stages.js reads the v1539 numbers back from talentTune.pre), rewards,
+//  - every Bonus stage follows the new Normal (card = new x-10 x 1.35, lane monsters as they stand in the new Normal; Bonus 1-3 and 1-4 unchanged).
+// NOT changed: Province, rewards,
 // monsters, monster levels, boss rules.
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -96,12 +97,20 @@ ck('the tutorial 1-1 .. 1-5 fight exactly as on v1539', TUT.every(id => J(N.find
 for (const f of ['province-encounters.json'])   // Elite and Veteran follow the new Normal (checked below)
   ck(f + ' is identical to v1539', J(cur(f)) === J(old(f)));
 { const B = require(path.join(ROOT, 'server', 'bonus-stages.js'));
-  const lanes = t => J(Array.from({ length: B.CHAPTERS }, (_, c) => B.BONUS_CODES.map(s => B.buildLanes(t, c + 1, s))));
-  const power = t => J(Array.from({ length: B.CHAPTERS }, (_, c) => B.chapterPowerRef(t, c + 1)));
-  ck('every Bonus stage (' + B.CHAPTERS * B.BONUS_CODES.length + ') builds exactly the lanes it built on v1539', lanes(N) === lanes(O));
-  ck('every chapter\'s Bonus recommended power is the v1539 number', power(N) === power(O));
-  const raw = N.map(s => { const c = Object.assign({}, s); delete c.talentTune; return c; });
-  ck('CONTROL: without the talentTune read-back the Bonus stages and their power would have moved', lanes(raw) !== lanes(O) && power(raw) !== power(O)); }
+  // v1542 (coordinator 16 Dec; Phil BP 20: "the bonus is not meant to be cleared right away ... you go back later to do it"): Bonus follows the new Normal
+  const last = c => N.find(s => s.id === c + '-10'), want = c => Math.round(last(c).recommendedPower * B.BONUS_POWER_MARGIN), CH = Array.from({ length: B.CHAPTERS }, (_, i) => i + 1);
+  const offP = CH.filter(c => B.chapterPowerRef(N, c) !== want(c) || !(B.chapterPowerRef(N, c) > last(c).recommendedPower));
+  ck('every chapter\'s Bonus card = its new last stage (x-10) recommendedPower x ' + B.BONUS_POWER_MARGIN + ', above that stage in all 16 chapters', offP.length === 0, offP);
+  const str = l => l.flat(2).reduce((t, m) => t + Math.sqrt(m.hpMul * m.dmgMul) * (1 + 0.05 * m.lvl), 0), bad = [];
+  for (const c of CH) { const f = ids.filter(id => +id.split('-')[0] === c).map(id => Math.pow(FX.campaign[id].d, (1 + eOf(FX.campaign[id])) / 2));
+    const lo = Math.min(...f) - 0.01, hi = Math.max(...f) + 0.01;
+    for (const sl of B.BONUS_CODES) { if (B.isTutorialBonus(c + '-' + sl)) continue; const r = str(B.buildLanes(N, c, sl)) / str(B.buildLanes(O, c, sl)); if (!(r >= lo && r <= hi)) bad.push(c + '-' + sl + ' x' + r.toFixed(2)); } }
+  ck('every Bonus lane monster is its new Normal self: each Bonus stage moved within the d of its chapter\'s Normal stages (health x d, damage x d^0.7)', bad.length === 0, bad.slice(0, 6));
+  ck('chapters 2-16: every Bonus stage is harder than on v1539', B.BONUS_CODES.every(sl => CH.slice(1).every(c => str(B.buildLanes(N, c, sl)) > str(B.buildLanes(O, c, sl)) * 1.2)));
+  ck('Bonus 1-3 (the teaching stage) and Bonus 1-4 (Phil: "the loss is correct" for a 5-hero starter team) build exactly their v1539 lanes', J(B.buildLanes(N, 1, 3)) === J(B.buildLanes(O, 1, 3)) && J(B.buildLanes(N, 1, 4)) === J(B.buildLanes(O, 1, 4)));
+  { const bo = B.bossFor(O, 1), bn = B.bossFor(N, 1), d = FX.campaign['1-10'].d;
+    ck('the Bonus 1-6 boss pin (Brukk) takes 1-10\'s d: health x' + d + ', damage x' + d + '^0.7', bn.key === bo.key && Math.abs(bn.hpMul - bo.hpMul * d) < 1e-3 && Math.abs(bn.dmgMul - bo.dmgMul * Math.pow(d, 0.7)) < 1e-3, [bo, bn]); }
+  ck('CONTROL: the v1539 Normal table fails the Bonus card pin', CH.some(c => B.chapterPowerRef(O, c) !== want(c))); }
 
 // ---- controls ----
 // ---- Elite and Veteran follow the new Normal (Phil's standing rule, BP 01: "elite should be roughly 1.5x harder than normal and veteran 2.0 times") ----
