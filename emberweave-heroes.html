@@ -39527,7 +39527,10 @@ function openBagItem(item){
   const detail=document.getElementById('bagItemDetail');
   const close=dialog.querySelector('form button');
   document.getElementById('bagItemName').textContent=item.name;
-  document.getElementById('bagItemArt').innerHTML=item.art;
+  const art=document.getElementById('bagItemArt');
+  art.innerHTML=item.art;
+  const picture=art.querySelector('img');
+  if(picture){ picture.alt=''; picture.loading='eager'; picture.decoding='sync'; }
   detail.textContent=item.detail||'';
   use.hidden=!item.use;
   use.disabled=false;
