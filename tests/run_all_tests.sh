@@ -1079,6 +1079,8 @@ note "screen_hut_locked_paint_1216.js (v1552 Hut locked master, needs playwright
 node tests/screen_hut_locked_paint_1216.js || FAILED=1
 note "test_wild_tp_1216.js (v1543 Phil 16 Dec 2026: \"6 for cooldown on scroll, you get 1 free every 24 hours, free doesn't stack\" - real server, moved clock: free first, then a scroll; a 2nd scroll inside 6 h refused, after 6 h works; free back 24 h after the last FREE use; no stacking after 48 h idle; requestId idempotent; old saves keep the free use the 6 h rule promised; 16 languages + patch note 1.9.85)"
 node tests/test_wild_tp_1216.js || FAILED=1
+note "test_launch_welcome_1216.js (v1544 launch welcome gift, Phil 16 Dec: 1,000 diamonds once per account to every account signed in 1-8 Jan 2027 ET - two real servers with a moved clock: before / inside / after the week, second read + sign-in, reads at once, tester / NPC / admin / guest left out, free not paid, reset + restart keep the flag, once across Server 1 and 2)"
+node tests/test_launch_welcome_1216.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

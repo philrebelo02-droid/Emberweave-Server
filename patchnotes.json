@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.95","date":"17 December 2026","time":"00:00 ET","title":"Launch week welcome gift","items":["Every account that signs in during the first week after launch gets a welcome gift of 1,000 diamonds.","The first week runs from January 1 to January 7, New York time. The gift comes once per account, even if you play on more than one server.","The diamonds are added to your account at once, and a welcome mail in your Inbox tells you so."]},
     {"ver":"1.9.94","date":"17 December 2026","time":"00:00 ET","title":"Wild Teleport: one free jump a day","items":["Wild Teleport gives one free jump every 24 hours, and an unused free jump does not stack. After that, a Wild Teleport Scroll can be used once every 6 hours."]},
     {"ver":"1.9.93","date":"17 December 2026","time":"07:30 ET","title":"Shop and guild messages fixed","items":["Fixed three shop and guild messages that described old rules."]},
     {"ver":"1.9.92","date":"17 December 2026","time":"07:16 ET","title":"Witches Hut: a richer look","items":["The Witches Hut has a richer look, with the same layout on every screen size.","On the Defense tab, each Edit button now sits next to its line's title.","The City Wall tab no longer shows the diamond button for extra attacks."]},

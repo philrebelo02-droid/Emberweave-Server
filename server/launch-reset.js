@@ -30,7 +30,7 @@
 
 const KEEP = ['id', 'name', 'login', 'hash', 'salt', 'iters', 'gid', 's1Tag', 'passSeenAt', 'email', 'google', 'googleOnly', 'facebook',
   'facebookOnly', 'guest', 'linkedTo', 'role', 'roleS1', 'testerS1', 'testAcct', 'created', 'lastSeen', 'bannedUntil', 'ban', 'banReason',
-  'delReq', 'mustReset', 'emailSends', 'passAt', 'banLog'];
+  'delReq', 'mustReset', 'emailSends', 'passAt', 'banLog', 'launchWelcome'];   // v1544: the launch welcome gift is paid once per account, ever
 const WIPE_SHARED = ['wars', 'tournaments', 'worldTreeScore', 'worldTreeFinals', 'worldTreeGuilds', 'skyfallSeason', 'worldRallies',
   'worldSieges', 'mineStock', 'arenaTop', 'mailAll',
   'warTimeOffset'];   // v1507: the dev-only Skyfall war clock shift (debug-warp) never survives launch day

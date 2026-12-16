@@ -1202,6 +1202,64 @@ async function compSync(){ if(!ACCOUNT_AUTHORITY) return false; try{
   if(!(r&&r.status===200&&r.body&&Array.isArray(r.body.comps))) return false;
   const next=r.body.comps.slice(-COMP_KEEP); if(JSON.stringify(next)!==JSON.stringify(DB.comps||[])){ DB.comps=next; _dp('comps'); writeDB(); } return true; }catch(e){ return false; } }
 if(ACCOUNT_AUTHORITY){ const _cs=setInterval(()=>{ compSync(); }, Math.max(5000,+(process.env.COMP_SYNC_MS||60000))); if(_cs.unref) _cs.unref(); setTimeout(()=>{ compSync(); }, 8000); }
+/* v1544 LAUNCH WELCOME GIFT (Phil 16 Dec 2026: "Anyone who logs on the first week gets a welcome bonus of 1k diamonds").
+   LAUNCH_WELCOME_WEEK = the first week after launch: 1 Jan 2027 00:00 to 8 Jan 2027 00:00 New York time (EST = UTC-5, so 05:00 UTC), and
+   the gift. Every account that is signed in to the game inside that week gets the diamonds ONCE, ever - new and existing accounts alike.
+   Left out: guests (no account; an old guest that makes an account inside the week gets it then), computer players (isNpc), admins (isDev)
+   and test accounts while PREBETA is on (isTester).
+   SERVER-OWNED: the page asks for nothing. The server pays on the player's ledger read (GET /api/ledger - every signed-in page makes it at
+   start and after most actions). One durableCommit (receipt key <id>:launchwelcome) saves together, or not at all: the diamonds
+   (creditGems, reason 'launch-welcome' - a free grant: never 'purchase:' / 'patron-rebate:', so no EGP / Patron credit and not "purchased"
+   in the alarms), the durable per-account flag u.launchWelcome = {t, gems, sv} and the Inbox mail (u.adminMail, teamSubject 'welcome': the
+   page shows it in the player's language). The flag is a top-level field: Reset all progress (resetProgressOf) and the launch reset
+   (server/launch-reset.js KEEP) keep it, so neither pays a second time.
+   ONCE PER ACCOUNT ACROSS SERVERS 1-5: each server keeps its own player per account, so the game-wide flag is the one on the account's record
+   on Server 1. Server 1 (or a lone server) pays its own player directly. A satellite first claims it on Server 1
+   (/api/internal/account/launch-welcome, link secret): Server 1 writes {t, sv} on the account (durably, before it answers) and answers
+   grant:true for that server only. The same server asking again (a lost reply, a crash before it saved) gets grant:true again and its own
+   flag stops a second pay; every other server gets grant:false and marks its player done. Server 1 unreachable: nothing is paid or
+   marked here, a later ledger read asks again (at most every LAUNCH_WELCOME_RETRY_MS per player). Test: tests/test_launch_welcome_1216.js. */
+const LAUNCH_WELCOME_WEEK=Object.freeze({ start:Date.UTC(2027,0,1,5,0,0), end:Date.UTC(2027,0,8,5,0,0), gems:1000 });
+const LAUNCH_WELCOME_RETRY_MS=Math.max(500,+(process.env.LAUNCH_WELCOME_RETRY_MS||30000)||30000);
+const _lwAsked=new Map();   // a satellite: player id -> when it last asked Server 1 without an answer that settled it
+function launchWelcomeOpen(now){ now=now==null?Date.now():now; return now>=LAUNCH_WELCOME_WEEK.start && now<LAUNCH_WELCOME_WEEK.end; }
+function launchWelcomeEligible(u){ return !!(u && !u.isNpc && !u.guest && !isDev(u) && !isTester(u)); }
+function launchWelcomeSv(){ return String(SERVER_ID||process.env.SERVER_NAME||(ACCOUNT_AUTHORITY?'':'1')).slice(0,40); }
+/* pay this server's player: the diamonds, the flag and the mail in one durable commit; a player already flagged is refused (nothing paid) */
+function launchWelcomePay(u, sv){ const now=Date.now();
+  return durableCommit(u, u.id+':launchwelcome', d=>{
+    if(d.launchWelcome) return { ok:false, already:true };
+    const led=ensureLedger(d), got=creditGems(d,led,LAUNCH_WELCOME_WEEK.gems,'launch-welcome');
+    d.launchWelcome={ t:now, gems:got, sv:String(sv||'') };
+    d.adminMail=(Array.isArray(d.adminMail)?d.adminMail:[]).concat([{ id:'LW-'+d.id, t:now, from:'Emberweave Team', subj:'Welcome to Emberweave Heroes',
+      text:'Thank you for joining us in the first week! '+got.toLocaleString('en')+' diamonds have been added to your account as a welcome gift.', teamSubject:'welcome', gems:got }]).slice(-ADMIN_MAIL_KEEP);
+    ledTx(d,'launch-welcome',{ gems:got });
+    return { ok:true, gems:got }; }); }
+/* GET /api/ledger calls this before it builds the view. Cheap outside the week or once flagged. Returns the commit's answer when it paid here. */
+function launchWelcomeCheck(u){
+  if(!u || u.launchWelcome || !launchWelcomeOpen() || !launchWelcomeEligible(u)) return null;
+  if(!ACCOUNT_AUTHORITY) return launchWelcomePay(u, launchWelcomeSv());
+  if(!u.gid) return null;   // a satellite player with no game-wide account cannot be paid once game-wide
+  const now=Date.now(), last=_lwAsked.get(u.id)||0; if(now-last<LAUNCH_WELCOME_RETRY_MS) return null;   // one ask in flight / a recent failed ask
+  _lwAsked.set(u.id,now); if(_lwAsked.size>20000) for(const [k,t] of _lwAsked) if(now-t>LAUNCH_WELCOME_RETRY_MS) _lwAsked.delete(k);
+  _reqCtx.exit(()=>{ launchWelcomeClaim(u.id).catch(e=>console.error('[welcome] claim failed: '+e.message)); });   // the reply never waits on Server 1
+  return null; }
+async function launchWelcomeClaim(id){ const u0=DB.users[id]; if(!u0||!u0.gid) return;
+  const sv=launchWelcomeSv(); if(!sv) return;
+  const r=await authorityCall('/api/internal/account/launch-welcome',{ gid:u0.gid, server:sv });
+  const u=DB.users[id]; if(!u||u.launchWelcome||!r||r.status!==200||!r.body||!r.body.ok) return;   // Server 1 down / refused: asked again later
+  if(r.body.grant){ const out=launchWelcomePay(u, sv); if(out&&(out.ok||out.already)) _lwAsked.delete(id);
+    if(out&&out.ok) console.log('[welcome] '+(u.name||id)+' got the launch welcome gift ('+out.gems+' diamonds) on this server'); return; }
+  if(r.body.done){ u.launchWelcome={ t:Date.now(), gems:0, sv:String(r.body.sv||'').slice(0,40) }; writeDB([id]); _lwAsked.delete(id); } }
+/* Server 1: a satellite's claim for one account. Server 1's own record holds the game-wide flag. */
+function launchWelcomeServerClaim(b){ const u=DB.users[String((b&&b.gid)||'')], sv=String((b&&b.server)||'').slice(0,40);
+  if(!u || u.isNpc || u.guest || !sv) return { status:404, body:{ error:'No such account.' } };
+  if(u.launchWelcome) return { status:200, body:{ ok:true, done:true, grant:u.launchWelcome.sv===sv, sv:u.launchWelcome.sv } };
+  if(!launchWelcomeOpen()) return { status:200, body:{ ok:true, grant:false, closed:true } };
+  if(!launchWelcomeEligible(u)) return { status:200, body:{ ok:true, grant:false, skip:true } };
+  const out=durableCommit(u, u.id+':launchwelcome-claim:'+sv, d=>{ if(!d.launchWelcome) d.launchWelcome={ t:Date.now(), gems:0, sv }; return { ok:true, sv:d.launchWelcome.sv }; });
+  if(!out || out.ok!==true) return { status:out&&out.storageFailed?503:400, body:{ error:(out&&out.error)||'Could not save.' } };
+  return { status:200, body:{ ok:true, done:true, grant:out.sv===sv, sv:out.sv } }; }
 // v946: the account checks, shared by this server's own endpoints and the account-server endpoints (bodies moved unchanged
 // from /api/login, /api/register, /api/reset-request and /api/reset-verify). Callers write the DB.
 /* v1184: async (the hash runs on the thread pool). The lock is checked before the hash and again after it, and the failure is counted on
@@ -1398,7 +1456,7 @@ function noticeView(){ const n=DB.notice; if(!n||!n.text) return null; if(n.unti
 const ADMIN_MAIL_DAYS=14, ADMIN_MAIL_KEEP=10;
 function adminMailView(u){ const cut=Date.now()-ADMIN_MAIL_DAYS*86400000;
   const L=(Array.isArray(u&&u.adminMail)?u.adminMail:[]).concat(Array.isArray(DB.mailAll)?DB.mailAll:[]);   /* v1379: + Live Ops "Mail every player" */
-  const v=L.filter(m=>m&&m.t>=cut).map(m=>({ id:m.id, t:m.t, from:m.from, subj:m.subj, text:m.text, teamSubject:m.teamSubject })); return v.length?v:undefined; }
+  const v=L.filter(m=>m&&m.t>=cut).map(m=>({ id:m.id, t:m.t, from:m.from, subj:m.subj, text:m.text, teamSubject:m.teamSubject, gems:m.gems })); return v.length?v:undefined; }
 // AUDIT (26 Aug, high): session tokens are no longer stored in plaintext. DB.tokens is keyed by
 // sha256(rawToken) with {id, iat, exp} metadata; the raw value exists only in the client. Tokens
 // expire after TOKEN_TTL_MS (default 90 days) with sliding renewal at half-life. Legacy plaintext
@@ -4913,7 +4971,7 @@ const RESOURCE_ALARMS = Object.freeze({
    v1391: an eaten Ember Roast ('item:stamina', /api/stamina/use-item) is exempt the same way - the server takes it from its own led.stamItems
    count (filled only by the Diamond Pool roll and admin compensation) and pays the fixed STAM_ITEM_STAMINA; /api/tx/earn has no stamina rule,
    so a client cannot claim either tag. Every other stamina source still counts toward the window. */
-const RESOURCE_WINDOW_EXEMPT = Object.freeze({ stamina: new Set(['shop:food','item:stamina','shop:feast']) });   /* v1533: the Shady Stamina Feast (2 full bars, once a day, diamonds) - the same paid-and-capped rule as a meal */
+const RESOURCE_WINDOW_EXEMPT = Object.freeze({ stamina: new Set(['shop:food','item:stamina','shop:feast']), gems: new Set(['launch-welcome']) });   /* v1533: the Shady Stamina Feast (2 full bars, once a day, diamonds) - the same paid-and-capped rule as a meal */   /* v1544: the launch welcome gift (server-paid once per account, no client route names it) is not a 60 s spike; the day alarm still counts it */
 const BAN_DAYS_ALLOWED = [1, 7, 14, 28];   /* v1097 (Phil 9 Oct): 1, 7, 14, 28 days or permanent */
 const BAN_PERMA_UNTIL = 253402300799000;   // 31 Dec 9999: a permanent ban is a ban that never runs out
 
@@ -10109,6 +10167,7 @@ async function api(req,res,url){
     const b=await body(req);
     if(p==='/api/internal/account/comps'){ const sv=String(b.server||'').slice(0,8); if(sv&&sv!==String(SERVER_ID||'1')&&b.claims&&typeof b.claims==='object') COMP_SAT[sv]={ claims:b.claims, t:Date.now() };   /* v1384 */
       const cut=Date.now()-86400000; return send(res,200,{ comps:(Array.isArray(DB.comps)?DB.comps:[]).filter(c=>c&&(!c.until||c.until>cut)) }); }
+    if(p==='/api/internal/account/launch-welcome'){ const r=launchWelcomeServerClaim(b); return send(res,r.status,r.body); }   /* v1544 */
     if(p==='/api/internal/account/comp-send'){ const r=compCreate(b.by, b); if(!r.ok) return send(res,r.status||400,{error:r.error}); writeDB(); return send(res,200,{ ok:true, comp:r.comp }); }
     if(p==='/api/internal/account/hero-usage'){ const sv=String(b.server||'').slice(0,8);   /* v1427: a satellite's hero usage days */
       if(sv&&sv!==String(SERVER_ID||'1')&&/^[\w-]+$/.test(sv)){ DB.satHeroUsage=DB.satHeroUsage||{}; DB.satHeroUsage[sv]={ t:Date.now(), days:HERO_USAGE.clean(b.days) }; writeDBNow([],['satHeroUsage']); }
@@ -13062,6 +13121,7 @@ async function api(req,res,url){
     return send(res, out&&out.storageFailed?503:(out&&out.ok?200:400), out); }
   if(p==='/api/ledger'){ if(!me)return send(res,401,{error:'auth'});
     if(rateLimited(req,'ledgerGet:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #1) */
+    launchWelcomeCheck(me);   /* v1544 LAUNCH WELCOME GIFT: once per account in the first week (a save that fails is undone - the next read tries again) */
     const _sig=()=>JSON.stringify([me.led?me.led.stam:null, me.led?me.led.rev:null, me.worldLocation||null, !!me.led]);
     _saveScope(me.id); const _b=_sig(); const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
   if(p==='/api/temple/pray'||p==='/api/temple/save'||p==='/api/temple/discard'||p==='/api/temple/auto'){

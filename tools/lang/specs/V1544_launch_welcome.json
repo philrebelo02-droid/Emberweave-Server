@@ -1,0 +1,6 @@
+{
+  "keys": {
+    "mail.welcome_body": "Thank you for joining us in the first week! {n} diamonds have been added to your account as a welcome gift.",
+    "mail.welcome_subj": "Welcome to Emberweave Heroes"
+  }
+}
