@@ -52,9 +52,9 @@ const HERO_USAGE=require('./server/hero-usage.js');   /* v1427: which heroes pla
 const WORLD_RALLY=require('./server/world-rally.js');
 const RALLY_ACADEMY=require('./server/world-rally-academy.js');
 const SKYFALL_SEASON_REWARDS=require('./server/skyfall-season-rewards.js');
-const SKYFALL_SEASON_REWARDS_ENABLED=process.env.SKYFALL_SEASON_REWARDS_ENABLED==='1';
+const SKYFALL_SEASON_REWARDS_ENABLED=process.env.SKYFALL_SEASON_REWARDS_ENABLED!=='0';   /* v1546 (Phil 16 Dec 2026: "All reward pay outs for events should be switched on"): on unless a server sets it to 0 (was off unless set to 1; the five live servers set 1 since v1489) */
 const WORLD_CITY_PAY=require('./server/world-city-pay.js');
-const WORLD_CITY_PAY_ENABLED=process.env.WORLD_CITY_PAY_ENABLED==='1';
+const WORLD_CITY_PAY_ENABLED=process.env.WORLD_CITY_PAY_ENABLED!=='0';   /* v1546 (Phil 16 Dec: "All reward pay outs for events should be switched on"): city garrison pay on unless set to 0 (live since v1489) */
 const WORLD_SIEGE=require('./assets/ui/world-siege.js');   /* v1235: city / oasis / World Tree sieges (shared with the client) */
 /* ==== v1520 SLIM SETTLED MARCHES (begin) ====
    10 Dec World Tree test (CT 210): settled marches averaged 11.8 KB and every save of a player re-wrote them all. A siege receipt held
