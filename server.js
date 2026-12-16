@@ -4059,6 +4059,20 @@ function witchUpgradeOffer(w,A,u=null){   /* v1547: u = the owner (World Tree Ar
   return {level,cost,brewFraction:0.75,needPlayerLevel:level>w.playerLevel?level:0,
     affordable:ACADEMY_ECON.RESOURCES.every(r=>(A.res[r]|0)>=each)};
 }
+function witchReignFullInMs(u,state,cap,now){
+  const base=witchFullInMs(state,cap,now);
+  if(!base||!kingReignAt(now)) return base;
+  const from=+state.tickAt||now, tick=WITCH.TICK_MS, step=cap/WITCH.FULL_TICKS;
+  let first=1, last=Math.ceil((now+base-from)/tick);
+  if(kingBrewExtra(u,cap,Math.max(from,now),from+last*tick)<=0) return base;
+  while(first<last){
+    const mid=Math.floor((first+last)/2), at=from+mid*tick;
+    const added=step*mid+kingBrewExtra(u,cap,from,at);
+    if(state.brew+added>=cap-1e-9) last=mid;
+    else first=mid+1;
+  }
+  return Math.max(0,from+first*tick-now);
+}
 function witchView(u,now){
   const w=witchState(u,now);
   if(!w) return {ok:true,locked:true,unlockLevel:WITCH.UNLOCK_LEVEL,
@@ -4070,7 +4084,7 @@ function witchView(u,now){
         returnAt:worldHeroReturnAt(u,key,now)}; })
     .filter(h=>h.hp<WITCH.HP_FULL).sort((a,b)=>b.power-a.power||a.key.localeCompare(b.key));
   return {ok:true,locked:false,level:w.state.level,playerLevel:w.playerLevel,
-    brew:w.state.brew,capacity:w.capacity,refillMs:WITCH.TICK_MS*WITCH.FULL_TICKS,fullInMs:witchFullInMs(w.state,w.capacity,now),
+    brew:w.state.brew,capacity:w.capacity,refillMs:WITCH.TICK_MS*WITCH.FULL_TICKS,fullInMs:witchReignFullInMs(u,w.state,w.capacity,now),
     heroes,offer:WITCH.shopOffer(w.state),shopUses:w.state.shopUses,
     surgeUntil:w.state.surgeUntil,ledger:ledgerView(u),
     upgrade:witchUpgradeOffer(w,A,u),res:Object.assign({},A.res)};
@@ -9167,6 +9181,21 @@ function devRosterApply(tgt,led,act,n){
       if(!was) bb.ts=now; }
     return {act,stages,bonus}; }
   return null; }
+function kingPreviewTerms(u,t=Date.now()){
+  const reign=kingReignAt(t);
+  if(!reign) return null;
+  const end=WT_KING.endOf(reign);
+  return {
+    endsAt:Number.isFinite(end)?end:null,
+    building:kingRolePct(u,'architect',t),
+    forge:kingRolePct(u,'smith',t)+kingRulePct('forge_fires',t),
+    prayer:kingRulePct('pilgrims_grace',t),
+    haul:kingHaulPct(u,t),
+    gathering:kingRolePct(u,'harvester',t),
+    march:kingRolePct(u,'pathfinder',t)+kingRulePct('open_roads',t),
+    reinforce:kingRulePct('swift_aid',t)
+  };
+}
 function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlayerLevel(led)>=WITCH.UNLOCK_LEVEL) worldLocation(u);
   return { rev:led.rev, tester:isTester(u)?1:0, notice:noticeView(), amail:adminMailView(u), comps:compView(u), born:+led.migratedAt||0, gold:led.gold, gems:led.gems, guildCoins:led.guildCoins|0, arenaCoins:Math.max(0,u.coins|0), renames:u.renames|0, patron:patronView(u,led), shields:Math.max(0,u.shields|0), shieldUntil:((+u.shieldUntil||0)>Date.now()?+u.shieldUntil:0), beginnerShieldUntil:beginnerShieldUntil(u), px:led.px, playerLevel:ledPlayerLevel(led),   /* v1079: arena coins are the server's (scan #2) */
     hero:led.hero, unlocked:led.unlocked, frags:led.frags, xpPotions:led.xpPotions||{}, xpPotionUsed:led.xpPotionUsed||{}, tutVexXpBase:led.tutVexXpBase|0, eqMats:led.eqMats||{},   // v273: materials are ledger-owned
@@ -9185,7 +9214,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
       o[m]={ cleared:pr.cleared|0, stars:pr.stars||{}, locked:portalLocked(led,m) }; } return o; })(),
     stamina:{v:led.stam.v, max:ledStamMax(led), regenMs:STAM_REGEN_MS}, stamItems:led.stamItems|0,   /* v1142: Ember Roasts held (Diamond Pool) */
     tears:led.tears|0, shrine:led.shrine?WAR_SHRINE.view(WAR_SHRINE.norm(led.shrine)):null,   /* v1509 War Shrine */
-    dust:u.dust||0,
+    dust:u.dust||0, worldTreePreview:kingPreviewTerms(u),
     plans:(function(){ try{ return plansView(led); }catch(e){ return null; } })(),   /* v1050: the paid plans, server-owned */
     // day-boundary: HUD shop counters are server-owned (the 09:00 ET day via shopState, v1065); the client
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.

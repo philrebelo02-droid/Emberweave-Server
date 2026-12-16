@@ -10226,7 +10226,8 @@ function templePrayerTierName(id,fallback){
   return key in EW_LANG_EN?ewT(key):fallback;
 }
 function templePrayerTiers(){ return TempleOfAsh.prayerTiers(Object.assign({},G.temple||TempleOfAsh.newState(),{playerLevel:playerLevel()}))
-  .map(tier=>({...tier,name:templePrayerTierName(tier.id,tier.name)})); }
+  .map(tier=>({...tier,name:templePrayerTierName(tier.id,tier.name),
+    gold:wtPreviewCost(tier.gold||0,'prayer'),gems:wtPreviewCost(tier.gems||0,'prayer')})); }
 // ---- progression tables (max level 60) ----
 const MAX_LEVEL=100;   // v258 (Launch Blueprint v1): the launch cap. Orange sits at level 100.
 // Troop XP: the table values are per-level INCREMENTS that accumulate — the XP to go from
@@ -24008,7 +24009,7 @@ function gearLoadoutFor(key){ if(GEAR_LOADOUTS['hero:'+key]) return 'hero:'+key;
 function gearFreshCount(st,quality){ let n=0; for(const id in st.items){ const it=st.items[id], d=forgeDef(it.d); if(d&&d.quality===quality&&!it.bound&&!forgeEquippedBy(id)) n++; } return n; }
 /* can this item be crafted RIGHT NOW from what is in stock (direct ingredients only)? */
 function gearCanCraft(st,d){ const cat=FORGE.cat; if(!d) return false;
-  if(d.qi===0) return (st.fragments[d.frag]||0)>=cat.meta.greyFragCost;
+  if(d.qi===0) return (st.fragments[d.frag]||0)>=wtPreviewCost(cat.meta.greyFragCost,'forge');
   return (st.subs[d.sub]||0)>=1 && gearFreshCount(st,cat.meta.qualities[d.qi-1])>=2; }
 function gearOwnedFresh(st,defId){ for(const id in st.items){ const it=st.items[id]; if(it.d===defId&&!it.bound&&!forgeEquippedBy(id)) return id; } return null; }
 /* v479 (Phil: "quick build isn't working until I build every piece — the game needs to calculate if I have all the
@@ -24023,9 +24024,9 @@ function gearPlan(st,d,role){
   const steps=[], bill={}, used={subs:{},items:[]}; let missing=null;
   const takeFrag=(name,n)=>{ const have=sim.frags[name]||0; if(have<n){ if(!missing) missing={frag:name,have,need:n}; return false; } sim.frags[name]=have-n; bill[name]=(bill[name]||0)+n; return true; };
   const build=(def,depth)=>{ if(!def||depth>12){ if(!missing) missing={frag:'?',have:0,need:1}; return false; }
-    if(def.qi===0){ if(!takeFrag(def.frag,cat.meta.greyFragCost)) return false; steps.push({kind:'craft',gearId:def.id,name:def.name}); return true; }
+    if(def.qi===0){ if(!takeFrag(def.frag,wtPreviewCost(cat.meta.greyFragCost,'forge'))) return false; steps.push({kind:'craft',gearId:def.id,name:def.name}); return true; }
     if((sim.subs[def.sub]||0)>=1){ sim.subs[def.sub]-=1; used.subs[def.sub]=(used.subs[def.sub]||0)+1; }
-    else { if(!takeFrag(def.frag,def.subFragCost)) return false; steps.push({kind:'sub',gearId:def.id,name:def.sub}); }
+    else { if(!takeFrag(def.frag,wtPreviewCost(def.subFragCost,'forge'))) return false; steps.push({kind:'sub',gearId:def.id,name:def.sub}); }
     const prevQ=cat.meta.qualities[def.qi-1], prevDef=forgeDef((GEAR_LOADOUTS[role]||[])[def.qi-1]||'');
     for(let i=0;i<2;i++){ const pool=sim.fresh[prevQ]||[]; if(pool.length){ used.items.push(pool.shift().id); continue; } if(!build(prevDef,depth+1)) return false; }
     steps.push({kind:'craft',gearId:def.id,name:def.name}); return true; };
@@ -24087,7 +24088,7 @@ function gearComponentLabel(component){
   return ewT('gear.component_'+kinds[match[2]],{name:langDesc(match[1])});   // ewT: built key (tests list literal t() keys only)
 }
 function gearCostHTML(d){ const st=FORGE.st, cat=FORGE.cat; if(!d) return '';
-  if(d.qi===0) return `<b>${cat.meta.greyFragCost} × ${escapeHTML(langDesc(d.frag))}</b>`;
+  if(d.qi===0) return `<b>${wtPreviewCost(cat.meta.greyFragCost,'forge')} × ${escapeHTML(langDesc(d.frag))}</b>`;
   const prevQ=cat.meta.qualities[d.qi-1];
   return t('gear.cost_sub_items',{sub:'<b>1 × '+escapeHTML(gearComponentLabel(d.sub))+'</b>',items:'<b>'+t('gear.two_fresh',{q:gearQualityLabel(prevQ)})+'</b>',q:prevQ}); }
 function gearConfirmBuild(gearId,equipHero){ const d=forgeDef(gearId); if(!d) return;
@@ -24095,7 +24096,7 @@ function gearConfirmBuild(gearId,equipHero){ const d=forgeDef(gearId); if(!d) re
 function gearConfirmBuildOne(gearId){ const d=forgeDef(gearId); if(!d) return;   // v373 (Phil): the ＋ on any node builds THAT piece alone, stays on the tree
   gameConfirm(`${t('gear.build_q',{name:'<b style="color:'+(FORGE_QCOLOR[d.quality]||'#e6edf3')+'">'+escapeHTML(langDesc(d.name))+'</b>'})}<br><span style="font-size:12px;color:#8b98a9">${t('gear.this_spends_dot',{x:gearCostHTML(d)})}</span>`, async()=>{ await gearBuildDo(gearId,null); }, {side:'right'}); }
 function gearConfirmSub(gearId){ const d=forgeDef(gearId); if(!d||!d.sub) return;
-  gameConfirm(`${t('gear.make_q',{name:'<b>'+escapeHTML(gearComponentLabel(d.sub))+'</b>'})}<br><span style="font-size:12px;color:#8b98a9">${t('gear.this_spends_dot',{x:'<b>'+d.subFragCost+' × '+escapeHTML(langDesc(d.frag))+'</b>'})}</span>`, ()=>gearHeroPost('/craft-sub',{gearId},r=>'🔩 '+t('gear.sub_made',{name:gearComponentLabel(r.sub||d.sub)})), {side:'right'}); }
+  gameConfirm(`${t('gear.make_q',{name:'<b>'+escapeHTML(gearComponentLabel(d.sub))+'</b>'})}<br><span style="font-size:12px;color:#8b98a9">${t('gear.this_spends_dot',{x:'<b>'+wtPreviewCost(d.subFragCost,'forge')+' × '+escapeHTML(langDesc(d.frag))+'</b>'})}</span>`, ()=>gearHeroPost('/craft-sub',{gearId},r=>'🔩 '+t('gear.sub_made',{name:gearComponentLabel(r.sub||d.sub)})), {side:'right'}); }
 function gearBuildPush(gid){ if(!GEAR_BUILD) return; GEAR_BUILD.stack.push(GEAR_BUILD.gearId); GEAR_BUILD.gearId=gid; renderHeroDetail(); }
 function gearBuildBack(){ if(!GEAR_BUILD) return; if(GEAR_BUILD.stack.length){ GEAR_BUILD.gearId=GEAR_BUILD.stack.pop(); renderHeroDetail(); } else gearBuildCancel(); }
 function gearGhost(imgHtml,px,can,owned,onPlus){ return owned
@@ -24117,9 +24118,9 @@ function gearTreeView(key){
       <div style="margin-top:3px"><span class="pill" style="font-size:9px;color:${c};border:1px solid ${c}">${have} / ${need}</span></div>
       <div style="margin-top:2px;font-size:8px">${fragSourceLine(name)}</div></div>`; };
   let cols='';
-  if(d.qi===0){ cols=`<div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:86px">${fragLeaf(d.frag,st.fragments[d.frag]||0,cat.meta.greyFragCost,'root')}</div>`; }
+  if(d.qi===0){ cols=`<div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:86px">${fragLeaf(d.frag,st.fragments[d.frag]||0,wtPreviewCost(cat.meta.greyFragCost,'forge'),'root')}</div>`; }
   else {
-    const subHave=st.subs[d.sub]||0, fr=st.fragments[d.frag]||0, canSub=fr>=d.subFragCost;
+    const subHave=st.subs[d.sub]||0, fr=st.fragments[d.frag]||0, canSub=fr>=wtPreviewCost(d.subFragCost,'forge');
     const subNode=`<div id="${id('sub')}" data-g2p="${id('root')}" data-rdy="${subHave?1:0}" style="text-align:center;position:relative;z-index:1;max-width:150px;cursor:${(!subHave&&canSub)?'pointer':'default'}" ${(!subHave&&canSub)?`onclick="gearConfirmSub('${d.id}')"`:''}>
         ${gearGhost(gearSubImg(d.sub,76),82,canSub,subHave>0,`gearConfirmSub('${d.id}')`)}
         <div style="font-size:11px;font-weight:800;color:${col};line-height:1.2">${escapeHTML(gearComponentLabel(d.sub))}</div>
@@ -24131,7 +24132,7 @@ function gearTreeView(key){
         ${gearGhost(gearImg(prevDef,76),82,canP,owned,prevDef?`gearConfirmQuick('${prevDef.id}',null,'${role}')`:'')}
         <div style="font-size:11px;font-weight:800;color:${pcol};line-height:1.2">${prevDef?escapeHTML(prevDef.name):prevQ}</div>
         <div style="margin-top:3px"><span style="display:inline-block;font-size:9.5px;color:${owned?'#5ee89b':'#8b98a9'};border:1px solid ${owned?'#5ee89b':'#33405e'};border-radius:10px;padding:1px 9px;background:#0b1424d9">${owned?uiIcon('check')+' '+t('gear.fresh_copy_ready'):t('gear.tap_to_open')}</span></div></div>`; };
-    cols=`<div style="display:flex;flex-direction:column;align-items:center;gap:26px;flex:1;min-width:120px">${subNode}<div style="display:flex;gap:8px;justify-content:center">${fragLeaf(d.frag,fr,d.subFragCost,'sub')}</div></div>
+    cols=`<div style="display:flex;flex-direction:column;align-items:center;gap:26px;flex:1;min-width:120px">${subNode}<div style="display:flex;gap:8px;justify-content:center">${fragLeaf(d.frag,fr,wtPreviewCost(d.subFragCost,'forge'),'sub')}</div></div>
       <div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:110px">${prevNode(0)}</div>
       <div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:110px">${prevNode(1)}</div>`;
   }
@@ -24320,7 +24321,7 @@ function forgeRow(id){ FORGE.open=id; forgePopDraw(); }
 function forgePopClose(){ FORGE.open=null; const o=document.getElementById('fgPop'); if(o) o.remove(); }
 function forgePopDraw(){ const d=FORGE.open&&forgeDef(FORGE.open); let o=document.getElementById('fgPop'); if(!d){ if(o) o.remove(); return; }
   const T=FORGE.cat.meta.temper, rec=forgeTypeRec(d.id), tp=rec.temper|0, bar=T.startBar+tp*T.barGrowth, maxed=tp>=T.max, copy=forgeCopyOf(d.id);
-  const cost=Math.round(T.baseDust[d.quality]*Math.pow(1+T.dustGrowth,tp)), short=(FORGE.st.dust||0)<cost, col=FORGE_QCOLOR[d.quality]||'#e6edf3';
+  const cost=wtPreviewCost(Math.round(T.baseDust[d.quality]*Math.pow(1+T.dustGrowth,tp)),'forge'), short=(FORGE.st.dust||0)<cost, col=FORGE_QCOLOR[d.quality]||'#e6edf3';
   const tflat=gearFlatText(gearTemperFlat(d,tp,null)), levelCost=cost*Math.max(1,bar-(rec.prog||0));   /* v1511: Temper is flat (the wearer's damage stat); the price shown is the WHOLE next level, not one tap */
   const users=forgeUsersOf(d.id), worn=users.filter(k=>forgeWornBy(k,d.id)), rest=users.filter(k=>!forgeWornBy(k,d.id));
   const face=(k,on)=>`<span class="fgFace${on?' on':''}" title="${escAttr((HERO_TYPES[k]||{}).name||k)}">${heroIcon(k,30)}</span>`;
@@ -24401,6 +24402,14 @@ function renderForge(){
    through the capped, logged /api/tx endpoints — a tampered client changes its own mirror only,
    never the ledger. */
 let LED={st:null};
+function wtPreviewPct(key){
+  const terms=ACC.token&&LED.st?.worldTreePreview;
+  return terms&&(terms.endsAt==null||terms.endsAt>Date.now())?Number(terms[key])||0:0;
+}
+function wtPreviewCost(n,key){
+  const pct=wtPreviewPct(key);
+  return pct>0?Math.max(n>0?1:0,Math.round(n*(1-pct/100))):n;
+}
 function adoptLedger(st){ if(!st||typeof st!=='object') return; if(HVO.on){ HVO.pendLed=st; return; }   /* v1527: kept for when the view-only panel closes */ summonTableSync();
   try{ if('tester' in st && ACC && ACC.token && !!ACC.tester!==!!st.tester){ ACC.tester=!!st.tester; saveAcc(); } }catch(e){}   /* v1376: test account on / off */
   try{ if('notice' in st) devNoticeShow(st.notice); }catch(e){}   /* v1379: the dev panel's maintenance notice */
@@ -31116,7 +31125,8 @@ function renderTech(){ if(ewHoldRender('tech',()=>{ if(state==='tech') renderTec
   const isAcad=techSel==='academy';
   const sel=isAcad?['academy','<img class="stIc" src="/assets/img/ui/academy-main/academy-grimoire.webp?v=1" alt="">',ewT('bld.academy'),ewT('tech.acad_desc')]:(tracks.find(t=>t[0]===techSel)||tracks[0]);
   const [k,ic]=sel, [name,desc]=isAcad?[sel[2],sel[3]]:(techText(k)||[sel[2],sel[3]]);
-  const tmax=isAcad?ACADEMY_MAX:TECH_MAX, lvl=G.tech[k]||0, maxed=lvl>=tmax, cost=60+lvl*70, rc=learnResCost(k,lvl), learning=G.techLearn[k]||0, remain=learning-Date.now();
+  const tmax=isAcad?ACADEMY_MAX:TECH_MAX, lvl=G.tech[k]||0, maxed=lvl>=tmax, cost=isAcad?wtPreviewCost(60+lvl*70,'building'):60+lvl*70, rc=learnResCost(k,lvl), learning=G.techLearn[k]||0, remain=learning-Date.now();
+  if(isAcad) for(const resource of Object.keys(rc)) rc[resource]=wtPreviewCost(rc[resource],'building');
   const affordable=G.gold>=cost&&canAffordRes(rc), blocked=busy&&busy!==k;
   const acadLocked=!isAcad && lvl>=(G.tech.academy||0) && lvl<TECH_MAX;   // can't research a tech above your Academy level
   let per, now, perStr, nowStr;
@@ -34032,6 +34042,8 @@ function gridDist(tx,ty){ const c=myCastlePos(); return Math.max(1, Math.round(M
 function marchOutMs(ctype,tx,ty){ const per=(ctype==='defend')?MARCH_MS_PER_SQUARE/2:(ctype==='siege')?MARCH_MS_PER_SQUARE/((window.EmberweaveWorldSiege&&window.EmberweaveWorldSiege.ATTACK_SPEED)||2):MARCH_MS_PER_SQUARE;   /* v1248: a siege (city, oasis, World Tree) marches at 2x speed */
   let ms=GEO.marchSquares(myCastlePos(),{x:tx,y:ty})*per*marchZoneMul(tx,ty); // half speed only along the Void segment
   { const P=(typeof LED!=='undefined'&&LED.st&&LED.st.patron)||null, sp=Math.max(0,Math.min(90,+(P&&P.rows&&P.rows.marchSpeed)||0)); if(sp) ms*=1-sp/100; }   /* v1508 audit 04 #1: EDP march speed, as the server (patronMarchMs) */
+  const reignPace=wtPreviewPct('march')+(ctype==='defend'?wtPreviewPct('reinforce'):0);
+  if(reignPace) ms=Math.round(ms)/(1+reignPace/100);
   if(ctype==='scout') ms/=10;                  // scouting is 10× faster than the resulting march time
   return Math.max(1000,Math.round(ms)); }
 function activeMarches(){ if(!G.marches)G.marches=[]; return G.marches; }
@@ -35648,7 +35660,7 @@ function mnResColor(k){ const r=RES.find(x=>x[0]===k); return r?r[3]:'#ffd45e'; 
 function mineEpoch(){ return Math.floor(Date.now()/MINE_EPOCH_MS); }
 function mineEpochEndsIn(){ return (mineEpoch()+1)*MINE_EPOCH_MS - Date.now(); }
 function mineSignedIn(){ try{ return !!(typeof ACC!=='undefined' && ACC && ACC.token); }catch(e){ return false; } }
-function mineCityMul(){const city=typeof _siegeState!=='undefined'&&_siegeState.token===ACC.token?(_siegeState.cityBonus?.pct||0):0;return (typeof embassyMineMul==='function'?embassyMineMul():1)+city/100;}
+function mineCityMul(){const city=typeof _siegeState!=='undefined'&&_siegeState.token===ACC.token?(_siegeState.cityBonus?.pct||0):0;return (typeof embassyMineMul==='function'?embassyMineMul():1)+(city+wtPreviewPct('haul'))/100;}
 function mineYieldShown(res,level,m){ const full=mineYield(res,level);   /* v1368 (Ember BUG SWEEP 10-1): a mine with less than one haul of stock left pays only what is left (server.js take*minerMul) - show that, not the full haul */
   if(m&&Number.isFinite(m.left)&&Number.isFinite(m.total)&&m.total>0){ const base=m.total/3; if(m.left<base) return Math.max(0,Math.round(m.left*mineCityMul())); } return full; }   /* rounded like server.js: Math.round(take*minerMul) (ChatGPT check) */   // v1210 (Phil 22 Oct: "Remove the cap"): the server pays the designed yield x Miner's Charter, as shown
 function mineYield(res,level){ return Math.round(MINE_HAUL_TABLE[Math.max(1,Math.min(10,level|0))-1] * mineCityMul()); }   // v1535: the haul table (mine 1 600 … mine 10 152,800) × guild Embassy bonus
@@ -35669,7 +35681,7 @@ function mineReqPower(level){ return MINE_POWER_TABLE[Math.max(1,Math.min(10,lev
 function mineOddsHint(pow,level){ const r=(+pow||0)/mineReqPower(level); return r<=0.90?'very_hard':r<0.97?'hard':r<=1.03?'even':r<1.10?'easier':'easy'; }
 function mineOddsText(h){ return h==='very_hard'?ewT('mine.odds_very_hard'):h==='hard'?ewT('mine.odds_hard'):h==='even'?ewT('mine.odds_even'):h==='easier'?ewT('mine.odds_easier'):ewT('mine.odds_easy'); }
 function mineReqLevel(level){ return [1,8,16,26,36,44,52,58,66,74][level-1]||1; }              // the guardians' level per mine (1-10; Phil 3 Oct: region 1-6, wild 7-10) - v1535: no longer a hero-level lock
-function mineGatherMs(level){ return (20+level*18)*60000; }                                   // L1 38min … L5 110min gathering
+function mineGatherMs(level){ return Math.round((20+level*18)*60000/(1+wtPreviewPct('gathering')/100)); }                                   // L1 38min … L5 110min gathering
 // each mine is guarded by 5 monsters (deterministic per node) — you must beat them to mine it
 function mineGarrison(m){ const rows=['tank','fighter','fighter','mid','back'], lvl=mineReqLevel(m.level), rank=Math.min(3,Math.floor((m.level-1)/2));
   let sd=m.level*911; const idstr=String(m.id||(m.x+'_'+m.y)); for(let i=0;i<idstr.length;i++)sd+=idstr.charCodeAt(i);
