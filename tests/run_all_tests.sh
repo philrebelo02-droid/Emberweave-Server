@@ -1055,6 +1055,8 @@ note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs play
 node tests/test_shop_screens_1533.js || FAILED=1
 note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exactly what the server credits - client GEM_OFFERS run against server SHOP_OFFERS)"
 node tests/test_gem_packs_1297.js || FAILED=1
+note "screen_mail_1538.js (v1538 Mail remake + MENU, needs playwright: MENU shows every entry with no scroll; Mail at the dev panel size, solid header + X, fixed tabs, only the list scrolls, compact rows (5+ on a phone), tap opens the full mail, Watch/Share, 4 tabs, empty state, full screen; 8 sizes)"
+node tests/screen_mail_1538.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
