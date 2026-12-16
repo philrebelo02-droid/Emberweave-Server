@@ -1,0 +1,8 @@
+{
+  "keys": {
+    "wover.wild_desc_day": "Jump to a {random} square in your region. One free every {h}h, and it does not stack. A scroll can be used once every {s}h.",
+    "wover.wild_free_in": "Next free in {t}",
+    "wover.wild_scroll_in": "Next scroll use in {t}",
+    "wover.wild_scroll_wait": "A Wild Teleport Scroll can be used once every {h}h. Next use in {t}."
+  }
+}

@@ -413,6 +413,7 @@ const EXACT=[
   ["no_free_teleport_or_scroll_remains","No free teleport or scroll remains."],
   ["no_free_square_remains_in_your","No free square remains in your region."],
   ["wild_teleport_is_on_cooldown_and","Wild teleport is on cooldown and no scroll remains."],
+  ["a_wild_teleport_scroll_can_be","A Wild Teleport Scroll can be used once every 6 hours."],   // v1543 (Phil 16 Dec 2026): a scroll wild teleport, once every 6 h
   ["choose_a_different_home_region","Choose a different home region."],
   ["no_free_square_remains_in_that","No free square remains in that region."],
   ["not_enough_diamonds_for_region_transfer","Not enough diamonds for region transfer."],

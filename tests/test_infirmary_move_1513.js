@@ -22,7 +22,8 @@ const ctx=vm.createContext({
     castleKey:(x,y)=>x+','+y,footKeys:()=>[],openInRegion:r=>({...nextSquare,region:r}),nearestInRegion:r=>({...nextSquare,region:r}),
     REALM:{zoneCells:()=>[],isTree:null},valid:()=>false,footBlocked:()=>false,place:()=>({...nextSquare})},
   WORLD_TERRAIN_BLOCKED:new Set(), WORLD_MINES:{field:()=>[],epochAt:()=>0}, worldBlockedKeys:()=>new Set(), worldSquareTaken:()=>false,
-  worldTravelDay:()=>1, worldTravelState:u=>u.travel, worldCityMarches:()=>[], worldMineMarches:()=>[], worldView:()=>({ok:true}), ledgerView:()=>({}),
+  worldTravelDay:()=>1, worldTravelState:u=>u.travel, WILD_TELE_FREE_MS:24*H, WILD_SCROLL_CD_MS:6*H,   /* v1543: the wild rule's two times */
+  worldCityMarches:()=>[], worldMineMarches:()=>[], worldView:()=>({ok:true}), ledgerView:()=>({}),
   patronShadyPrice:(u,l,k,p)=>p, crypto:{randomInt:()=>0}, send:(res,code,o)=>o, _durableIdemActive:true,
 });
 vm.runInContext(slice('/* v1510 Storehouse: 3 % a level','/* Bloodbanner (Phil'),ctx);

@@ -7920,12 +7920,21 @@ function worldMoveDurable(user,key,fn){
   if(!committed.ok)return committed;
   return reply;
 }
+/* v1543 (Phil 16 Dec 2026: "6 for cooldown on scroll, you get 1 free every 24 hours, free doesn't stack"): ONE free wild teleport every
+   24 h, counted from the last FREE use; unused it stays at one. With the free one used, a wild teleport takes a Wild Teleport Scroll, and
+   a scroll wild teleport has a 6 h cooldown from the last scroll use. Targeted teleports and region transfers are unchanged. */
+const WILD_TELE_FREE_MS=24*3600000, WILD_SCROLL_CD_MS=6*3600000;
 function worldTravelState(u){
   if(!u.worldTravel||typeof u.worldTravel!=='object') u.worldTravel={};
   const t=u.worldTravel;
   t.teleUsed=Math.max(0,t.teleUsed|0); t.teleScrolls=Math.max(0,t.teleScrolls|0);
   t.wildScrolls=Math.max(0,t.wildScrolls|0);
   t.wildLast=Math.max(0,+t.wildLast||0); t.lastTransfer=Math.max(0,+t.lastTransfer||0);
+  t.wildScrollLast=Math.max(0,+t.wildScrollLast||0);
+  /* v1543 one-time move to the 16 Dec wild rule: wildLast stays "the last FREE wild teleport" (it always was), but the free one now comes
+     back after 24 h instead of 6 h. A saved wildLast is moved back 18 h, so every player's next free wild teleport is exactly when the
+     old 6 h rule promised it (a free one ready today stays ready) - nobody loses a free use to the change. Runs once per account. */
+  if(t.wildRule!==1216){ if(t.wildLast>0) t.wildLast=Math.max(0,t.wildLast-(WILD_TELE_FREE_MS-6*3600000)); t.wildRule=1216; }
   return t;
 }
 function worldTravelDay(now){ return nyDayKey(now); }   // v1065: nyDayKey is the 09:00 day itself
@@ -7941,7 +7950,7 @@ function worldView(u,now){
   const loc=worldLocation(u); if(!loc) return {ok:true,locked:true,needLevel:WITCH.UNLOCK_LEVEL};
   const t=worldTravelState(u),day=worldTravelDay(now);
   return {ok:true,locked:false,...loc,teleUsed:t.teleDay===day?t.teleUsed:0,
-    teleScrolls:t.teleScrolls,wildScrolls:t.wildScrolls,wildLast:t.wildLast,
+    teleScrolls:t.teleScrolls,wildScrolls:t.wildScrolls,wildLast:t.wildLast,wildScrollLast:t.wildScrollLast,wildFreeMs:WILD_TELE_FREE_MS,wildScrollMs:WILD_SCROLL_CD_MS,
     lastTransfer:t.lastTransfer,teleDay:day,realm:WORLD_LOCATION.REALM.META.version,terrainBlockedCells:[]};   /* v1226: the client reads the sea from world-realm.js (the same set, tests/world-realm.test.js); 36k keys are not resent on every view */
 }
 function worldBlockedKeys(u,now){
@@ -14643,8 +14652,10 @@ async function api(req,res,url){
         const blocked=worldBlockedKeys(me,now); for(const key of WORLD_LOCATION.footKeys(loc.x,loc.y)) blocked.add(key);   /* v1009: a wild teleport always moves you */
         const next=WORLD_LOCATION.openInRegion(loc.region,blocked);
         if(!next) return {ok:false,error:'No free square remains in your region.'};
-        if(now-t.wildLast>=6*3600000) t.wildLast=now;
-        else if(t.wildScrolls>0) t.wildScrolls--;
+        if(now-t.wildLast>=WILD_TELE_FREE_MS) t.wildLast=now;   /* v1543: the free one first (24 h from the last free use, never stacks) */
+        else if(t.wildScrolls>0){
+          if(now-t.wildScrollLast<WILD_SCROLL_CD_MS) return {ok:false,error:'A Wild Teleport Scroll can be used once every 6 hours.'};
+          t.wildScrolls--; t.wildScrollLast=now; }
         else return {ok:false,error:'Wild teleport is on cooldown and no scroll remains.'};
         guildInfirmarySettle(me,now); me.worldLocation=next;   /* v1513 */
       }else if(kind==='transfer'){
