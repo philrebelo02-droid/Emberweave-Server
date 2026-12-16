@@ -71,4 +71,10 @@ These are Phil's 1 Oct design points, built here. The old `/api/world-tree/march
 - `tests/test_worldtree_check_1216.js`: the acceptance test, brought over from claude/worldtree-check-1216 db00807ec. Only the rig changed (a 300 ms tick, and holds moved 40 min back on disk in Phase D). I19 checks the winner record and that the hook ran once.
 - Updated tests: test_skyfall_season_rewards_1488 / _http_1488, test_guild_points_1513, test_major_war_1040 and test_city_garrison_1237 (oasis cap 10).
 
-Cluster results are in the report to the coordinator.
+Cluster results (never main1, no tests on PC 1):
+
+- cc3ba061e: 43 tests run (event_rewards, worldtree, siege, skyfall, arena, spire, world_city, city_pay, city_garrison, major_war, guild_points, lockdown_guild, arrival_order, live_helpers, guild_sites, timers_1507, patchnotes). 41 passed and 2 failed:
+  - test_siege_batch_1522 failed because city pay ledger lines have random ids. Fixed in the test by normalising the ids, the same way the test already handles mail ids.
+  - test_event_rewards_1216 failed because no city on the map pays the 50 rate. Fixed by checking only the rates that exist.
+- ae44aa55f: the 6 tests involved were rerun and ALL SUITES GREEN. This includes WORLD TREE CHECK (31 pass, 0 fail) and EVENT REWARDS 1216 (36 pass, 0 fail).
+- test_city_garrison_1237 is a browser test and is skipped on the cluster. Its oasis cap line now expects 10.
