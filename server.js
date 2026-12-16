@@ -4950,7 +4950,7 @@ const MAIL_TAB_KEEP=100;   // v1515: the same 100 for the War tab's march report
      worldMineMarches); past 100 the oldest uncollected report goes (its march keeps the small receipt while inside the 2 days).
      Marches settled before this build (DB.reportsEpoch1515) were delivered the old way and keep the old 2-day rule.
      Scouts: the server holds no scout report - a scout result is the answer to the device's own request (1 h request receipt).
-   - DB.watch (Watch Tower activity, shown only while < 10 min old): an entry over an hour old is let go.
+   - DB.watch (Watch Tower activity, shown while < 10 min old or while a reported march is on its way - v1543): an entry over an hour old with nothing on its way is let go.
    Shared replays (the Share button) carry the whole fight inside the chat message, so they never needed the server copy.
    Ember's feedback / cheat queue (DB.feedback, DB.reports) and the 1 h request receipts are not touched. */
 const REPORT_SERVER_MS=3600000;
@@ -14950,7 +14950,7 @@ async function api(req,res,url){
 
   /* ------------------------------- WATCH TOWER ------------------------------
      Guild members publish their live world-map activity (attacks/defends/scouts)
-     to DB.watch keyed by user id. GET /api/watch aggregates fresh (<10min) entries
+     to DB.watch keyed by user id. GET /api/watch aggregates fresh (<10min, or a march still on its way - v1543) entries
      for everyone in the caller's guild, plus who is scouting the caller. */
   if(p==='/api/watch/world' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});

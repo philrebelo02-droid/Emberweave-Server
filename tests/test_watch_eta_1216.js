@@ -84,5 +84,16 @@ const near=(v,want,tol)=>typeof v==='number'&&Math.abs(v-want)<=tol;
   ok(wp.includes('data-wt-end')&&wp.includes('setInterval(watchTickEtas,1000)')&&/function watchTickEtas\(\)/.test(wp),'the open tower counts the reported ETAs down each second');
   ok(/clearInterval\(_watchTick\)/.test(wp),'the countdown stops when the tower is closed');
 
+  // 6. the tutorial no longer says reported entries vanish after 10 minutes - in all 16 packs, the page's inline English and its ?v= hashes
+  const CODES=['en','es','pt-BR','fr','de','it','nl','ru','tr','ja','ko','zh-Hans','zh-Hant','th','id','hi'], crypto=require('crypto');
+  const packs=Object.fromEntries(CODES.map(c=>[c,fs.readFileSync(path.join(root,'lang',c+'.json'),'utf8')]));
+  ok(JSON.parse(packs.en)['ftut.watchtower.3']==='Not in a guild? Then you only see yourself. Every march stays on the tower until it lands. Watch the timers.','English tutorial line: every march stays until it lands');
+  ok(CODES.every(c=>{ const v=JSON.parse(packs[c])['ftut.watchtower.3']; return typeof v==='string'&&v&&!/10/.test(v); }),'ftut.watchtower.3 is in all 16 packs and none says 10 minutes');
+  const LV=JSON.parse(page.match(/\nconst EW_LANG_V=(\{.*?\});/)[1]);
+  ok(CODES.every(c=>LV[c]===crypto.createHash('sha1').update(packs[c]).digest('hex').slice(0,8)),'EW_LANG_V matches every pack (players fetch the new line)');
+  ok(page.match(/\nconst EW_LANG_EN=(\{.*?\});\r?\n/)[1]===packs.en,'the inline English dictionary is the new en.json');
+  const CV=JSON.parse(page.match(/\nconst EW_LANG_CV=(\{.*?\});/)[1]);
+  ok(CODES.slice(1).every(c=>CV[c]===crypto.createHash('sha1').update(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8')).digest('hex').slice(0,8)),'EW_LANG_CV matches every content pack (patch note 1.9.91)');
+
   console.log('test_watch_eta_1216.js: '+pass+' checks passed');
 } catch(e){ console.error('FAIL',e&&e.message||e); if(log) console.error(log.slice(-1500)); process.exitCode=1; } finally { await stop(); try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(_){} } })();
