@@ -5140,6 +5140,67 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 .rally-breakdown summary{cursor:pointer;color:#f3d59e}
 .rally-breakdown>div{white-space:pre-line}
 .rally-badge:not([hidden]){display:inline-flex;background:#ba2030;color:white;border:1px solid #ff9696;border-radius:99px;justify-content:center;min-width:17px;padding:0 4px;margin-inline-start:4px;font:700 10px/15px system-ui;vertical-align:middle}
+/* Guild Hall fills the game viewport while its original tabs share one frame. */
+#guild.gh-expanded>.titlebar{top:8px!important;left:50%!important;transform:translateX(-50%);width:min(280px,46%)!important}
+#guild.gh-expanded>.titlebar h1{height:clamp(42px,8vh,68px)!important}
+#guild.gh-expanded #guildBody{width:calc(100% - clamp(14px,4vw,64px))!important;max-width:1360px!important;margin:clamp(52px,9vh,82px) auto 10px!important;padding:clamp(12px,2vw,25px)!important;min-height:calc(var(--ew-game-height,100vh) - clamp(62px,10vh,92px))!important;box-sizing:border-box}
+#guild.gh-expanded #guildBody::before{border-image-width:clamp(18px,3vw,48px)}
+#guild.gh-expanded #guildBody .gTabStrip{justify-content:safe center;padding:7px 2px!important}
+#guild.gh-expanded #guildBody .gTab{min-height:46px;flex:0 0 auto;padding-inline:clamp(7px,1.2vw,15px)}
+#guild.gh-expanded #guildBody .gTab[data-gt="worldtree"] .gIco{filter:drop-shadow(0 0 5px #e3b86366)}
+#guild.gh-expanded #guildWrap{height:clamp(195px,calc(var(--ew-game-height,100vh) - 205px),580px)}
+#guild.gh-expanded #gRosterCol{max-width:380px;flex:0 0 28%}
+#guild .gwt{--wt-gold:#ebc575;--wt-paper:#fff0cf;--wt-muted:#cbbda2;color:var(--wt-paper);display:grid;gap:14px;padding:10px 3px 3px}
+#guild .gwt-hero{min-height:clamp(130px,20vh,198px);display:flex;align-items:center;gap:16px;padding:clamp(15px,2.5vw,32px);border:1px solid #b487477a;background:linear-gradient(90deg,#101b2bea 0%,#17233587 60%,#121f2b30 100%),url('/assets/img/ui/guild-main/world-tree-reign.webp?v=1') 72% 49%/cover;box-shadow:inset 0 0 22px #070c16b0}
+#guild .gwt-crest{width:clamp(37px,7vw,72px);height:auto;flex:none;filter:drop-shadow(0 4px 8px #08090b)}
+#guild .gwt-hero-copy{flex:1;min-width:0}
+#guild .gwt-kicker{color:var(--wt-gold);font-weight:700;margin:0 0 3px}
+#guild .gwt-name{font:700 clamp(23px,4vw,42px)/1.1 Georgia,serif;margin:0;overflow-wrap:anywhere;text-shadow:0 2px 5px #000}
+#guild .gwt-hero p{margin:5px 0;color:var(--wt-muted)}
+#guild .gwt-reign{color:var(--wt-paper);font-weight:700}
+#guild .gwt-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(240px,2fr);gap:16px;align-items:start}
+#guild .gwt-side{display:grid;gap:14px;min-width:0}
+#guild .gwt-section{min-width:0;border-top:1px solid #bb8f4b8f;padding:8px 0 0}
+#guild .gwt-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-bottom:7px}
+#guild .gwt-head h3{margin:0;font:700 clamp(16px,2.2vw,22px)/1.18 Georgia,serif;color:var(--wt-gold)}
+#guild .gwt-head>span{color:var(--wt-muted);font-variant-numeric:tabular-nums}
+#guild .gwt-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,188px),1fr));gap:8px}
+#guild .gwt-role{min-width:0;display:grid;grid-template-columns:42px minmax(0,1fr);gap:8px;align-items:start;padding:9px 10px 10px;border:1px solid #ad844c62;background:radial-gradient(ellipse at 0% 0%,#9a743023,transparent 70%),linear-gradient(130deg,#213344a8,#08111b7a);box-shadow:inset 0 0 12px #090d1590}
+#guild .gwt-icon{display:grid;place-items:center;width:40px;aspect-ratio:1;background:url('/assets/img/temple/v2/ctl-hero-frame-v1.webp?v=1') center/100% 100% no-repeat}
+#guild .gwt-icon img{width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 2px 3px #000)}
+#guild .gwt-role h4,#guild .gwt-row strong{color:var(--wt-paper);margin:0}
+#guild .gwt-role p,#guild .gwt-row p{font-size:12px;color:var(--wt-muted);margin:3px 0;overflow-wrap:anywhere}
+#guild .gwt-holder{color:var(--wt-gold);font-size:12px;font-weight:650;overflow-wrap:anywhere}
+#guild .gwt-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 2px;border-bottom:1px solid #b58a423d;overflow-wrap:anywhere}
+#guild .gwt-gift-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,92px),1fr));gap:6px}
+#guild .gwt-gift{display:flex;justify-content:space-between;align-items:baseline;gap:4px;border-bottom:2px solid var(--tier);background:linear-gradient(190deg,#b9935c21,#0c152188);padding:7px 6px;font-size:12px;overflow-wrap:anywhere}
+#guild .gwt-gift b{color:var(--wt-paper);font-variant-numeric:tabular-nums}
+#guild .gwt-empty{color:var(--wt-muted);margin:5px 0 0}
+#guild .gwt :is(.btn.sm){min-height:30px!important;padding:4px 9px!important;white-space:normal}
+.gwt-modal>div{border-color:#967245!important;background:linear-gradient(150deg,#223245,#121923)!important;box-shadow:0 7px 22px #000c}
+.gwt-modal h3{margin:0 30px 12px 0;color:#ebc575;font:700 22px Georgia,serif}
+.gwt-modal label{display:block;color:#efe0c2;margin-top:10px}
+.gwt-modal label select,.gwt-modal label input:not([type=checkbox]){display:block;width:100%;margin-top:4px;min-height:35px;box-sizing:border-box;color:#fff0cf;background:#111b2a;border:1px solid #967245;padding:4px 8px}
+.gwt-modal .gwt-option{display:grid;grid-template-columns:auto 1fr;gap:7px;align-items:start;border-bottom:1px solid #b58a423d;padding-bottom:6px}
+.gwt-modal .gwt-option small{display:block;color:#cbbda2}
+.gwt-modal .gwt-modal-actions{display:flex;align-items:center;gap:8px;margin-top:14px}
+.gwt-modal [role=status]{margin-top:8px;color:#ffbe91}
+@media(max-width:720px){
+  #guild .gwt-layout{grid-template-columns:minmax(0,1fr)}
+  #guild .gwt-side{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+}
+@media(max-width:560px){
+  #guild.gh-expanded #guildWrap{height:auto}
+  #guild.gh-expanded #gRosterCol{max-width:none;flex:none}
+  #guild .gwt-hero{align-items:flex-start;flex-wrap:wrap;background-position:68% center}
+  #guild .gwt-hero>.btn{align-self:flex-start;margin-left:auto}
+}
+@media(max-height:500px) and (min-width:561px){
+  #guild.gh-expanded #guildBody{margin-top:46px!important;min-height:calc(var(--ew-game-height,100vh) - 54px)!important}
+  #guild.gh-expanded>.titlebar h1{height:40px!important}
+  #guild .gwt-hero{min-height:92px;padding:12px}
+  #guild.gh-expanded #guildWrap{height:calc(var(--ew-game-height,100vh) - 157px)}
+}
 </style>
 <style id="ewLangCss">
   /* v1265 LANGUAGES step 1: Thai, Japanese, Korean, Chinese and Hindi text uses the matching Noto Sans face (loaded only for that language);
@@ -36230,7 +36291,7 @@ function guildBossPassiveTick(){ const gb=guildBossEnsure(); if(!gb||gb.hp<=0) r
 //      guildWarAttackServer below. (Falls back to an NPC coalition only if no rival guild is free.) ----
 
 // ================= REAL server-backed guilds =================
-let GS={guild:null};
+let GS={guild:null,worldTreeAction:null};
 let _guildPoll=null,_guildFetching=false;
 function syncLocalGuild(){
   if(GS.guild){ G.guild=G.guild||{}; G.guild.id=GS.guild.id; G.guild.name=GS.guild.name;
@@ -36494,6 +36555,7 @@ let guildTab='chat'; let _gChatDraft=''; let _gWasFocused=false; let _raidGen=0;
 function renderGuild(){
   applySceneBg('guild',GUILD_BG);
   const b=document.getElementById('guildBody'); if(!b) return;
+  b.closest('#guild').classList.toggle('gh-expanded',!!(ACC.token&&GS.guild));
   try{ const _gi=document.getElementById('gInput'); if(_gi){ _gChatDraft=_gi.value; _gWasFocused=(document.activeElement===_gi); } else { _gWasFocused=false; } }catch(e){ _gWasFocused=false; }
   try{ const _gn=document.getElementById('grNew'); if(_gn){ _grDraft=_gn.value; _grFocused=(document.activeElement===_gn); } else { _grFocused=false; } }catch(e){ _grFocused=false; }   /* v1372: a poll redraw keeps a half-typed rank name */
   if(!ACC.token){ b.innerHTML=`<div class="panel" style="text-align:center;max-width:420px;margin:0 auto"><div style="font-size:38px">&#127984;</div><div style="font-weight:800;font-size:17px;margin:6px 0">${t('guild.multiplayer_title')}</div><div style="font-size:12px;color:#8b98a9;margin-bottom:12px">${t('guild.multiplayer_hint')}</div><button class="btn" id="gSignIn">${t('guild.sign_in_register')}</button></div>`; const si=b.querySelector('#gSignIn'); if(si)si.onclick=()=>show('account'); return; }
@@ -36502,19 +36564,20 @@ function renderGuild(){
   /* v673: each tab carries its painted icon where one exists; the rest keep a glyph on a painted
      disc until their medallions are made (war, raid, embassy, level). */
   const GTAB_ART={ chat:'/assets/img/ui/mi-chat.webp?v=1', requests:'/assets/img/ui/mi-mail.webp?v=1',
-    contribute:'/assets/img/ui/hud-gold.webp?v=1', shop:'/assets/img/ui/mi-bag.webp?v=1', duel:'/assets/img/ui/guild-duel/guild-duel-tab.png?v=1' };   /* v1527: ChatGPT's Duel medallion (12 Dec) */
+    contribute:'/assets/img/ui/hud-gold.webp?v=1', shop:'/assets/img/ui/mi-bag.webp?v=1', duel:'/assets/img/ui/guild-duel/guild-duel-tab.png?v=1', worldtree:'/assets/img/icons/ui/crown-v1.webp?v=1' };   /* v1527: ChatGPT's Duel medallion (12 Dec) */
   const tabs=[['chat','&#128172;',t('guild.chat')],['contribute','&#127873;',t('guild.contribute')],['embassy','&#127963;',t('guild.embassy')],['war',uiIcon('mode-skyfall'),'Skyfall']   /* v782 - the tab's NAME, not its key: 'war' is what mail kinds and routing match on */,['raid','&#128050;',t('guild.raid')],['level','&#128200;',t('guild.level')],['shop','&#128737;',t('guild.shop')]];
   if(grCan('members_accept')) tabs.splice(1,0,['requests','&#128233;',t('guild.requests')]);   /* v1372: a rank permission */
   tabs.splice(grCan('members_accept')?2:1,0,['ranks',uiIcon('rank-gold'),t('grank.tab')]);   /* v1372: everyone sees the ranks; only the leader edits them */
   if(g.rallyEnabled===true)tabs.push(['rally',uiIcon('rally-flag'),ewT('rally.tab')]);
   tabs.push(['duel',statusIcon('attack'),t('duel.tab')]);   /* v1527 (Phil 12 Dec): Duel, the far right tab */
+  tabs.splice(1,0,['worldtree',uiIcon('crown'),langDesc('World Tree')]);
   if(!tabs.some(t=>t[0]===guildTab)) guildTab='chat';
   const _grManage=!!(g.youLeader||grCan('notice_edit')||grCan('banner_edit'));
   const reqBadge=(grCan('members_accept')&&g.pendingReqCount)?` <span style="background:#e0483f;color:#fff;border-radius:9px;padding:0 5px;font-size:9px;font-weight:800">${g.pendingReqCount}</span>`:'';
   const tabBar=`<div class="gTabWrap"><button type="button" class="gTabEdge l" tabindex="-1" aria-label="${escapeHTML(t('common.back'))}"><img src="/assets/img/temple/v2/ctl-arrow-left-v1.webp?v=1" alt=""></button><div class="gTabStrip">`
     +tabs.map(t=>{ const on=guildTab===t[0]; const art=GTAB_ART[t[0]];
       const ico=art?`<img class="gIco" src="${art}" alt="">`:`<span class="gGly">${t[1]}</span>`;
-      return `<button data-gt="${t[0]}" class="gTab${on?' on':''}">${ico}${(t[0]==='duel'&&DUEL.unseen>0)?'<span class="hupDot gdlDot"></span>':''}<span class="gLbl">${t[2]}${t[0]==='requests'?reqBadge:t[0]==='rally'?'<span class="rally-badge" data-rally-tab hidden>!</span>':''}</span></button>`; }).join('')
+      return `<button data-gt="${t[0]}" class="gTab${on?' on':''}" aria-pressed="${on}">${ico}${(t[0]==='duel'&&DUEL.unseen>0)?'<span class="hupDot gdlDot"></span>':''}<span class="gLbl">${t[2]}${t[0]==='requests'?reqBadge:t[0]==='rally'?'<span class="rally-badge" data-rally-tab hidden>!</span>':''}</span></button>`; }).join('')
     +`</div><button type="button" class="gTabEdge r" tabindex="-1" aria-label="${escapeHTML(t('common.next'))}"><img src="/assets/img/temple/v2/ctl-arrow-right-v1.webp?v=1" alt=""></button></div>`;
   const _gTabX=(b.querySelector('.gTabStrip')||{}).scrollLeft;   /* v1527: a redraw keeps where the tab row was scrolled */
   b.innerHTML=`<div class="gHead">
@@ -36537,7 +36600,196 @@ function renderGuild(){
   if(guildTab==='level') return renderGuildLevel(el,g.count);
   if(guildTab==='shop') return renderGuildShopInto(el);
   if(guildTab==='duel') return renderGuildDuel(el);
+  if(guildTab==='worldtree') return renderGuildWorldTree(el,g);
   renderGuildChat(el,g);
+}
+// World Tree snapshot comes from the guild view. The action adapter is supplied by the server integration.
+const WT_ROLES=[
+  ['guardian','Guardian','+15% to all five stats when reinforcing another player','peace-shield'],
+  ['berserker','Berserker','+15% Attack Damage and Ability Power when attacking','rank-gold'],
+  ['pacifist','Pacifist','+15% Attack Damage and Ability Power when defending yourself','rank-silver'],
+  ['pathfinder','Pathfinder','+15% march speed','rally-flag'],
+  ['harvester','Harvester','+15% farm speed','res-guild-coins'],
+  ['architect','Architect','−10% gold and resources for building upgrades','level-up'],
+  ['scholar','Scholar','+15% Academy research speed','lore-book'],
+  ['smith','Smith','−10% Forge and Tempering costs','mode-forge'],
+  ['healer','Healer','Wounded heroes recover 15% faster','res-stamina'],
+  ['treasurer','Treasurer','+15% gold from mines','mode-mine']
+];
+const WT_RULES=[
+  ['golden_fields','Golden Fields','+10% farm output'],
+  ['open_roads','Open Roads','+10% march speed'],
+  ['crown_market','Crown Market','−10% gold prices in the Gold Shop'],
+  ['scholars_decree','Scholar’s Decree','+10% Academy speed'],
+  ['forge_fires','Forge Fires','−10% Forge and Tempering costs'],
+  ['mercy_of_the_crown','Mercy of the Crown','Wounded heroes recover 20% faster'],
+  ['rich_veins','Rich Veins','+15% gold from mines'],
+  ['war_spoils','War Spoils','+10% loot from won attacks'],
+  ['shelter_law','Shelter Law','New players cannot be attacked during their first 7 days'],
+  ['night_watch','Night Watch','+5% defender stats on the World Map'],
+  ['raiders_right','Raider’s Right','+5% attacker stats on the World Map'],
+  ['swift_aid','Swift Aid','+20% reinforcement march speed'],
+  ['bounty_on_the_mighty','Bounty on the Mighty','Extra loot for defeating a stronger player'],
+  ['ember_blessing','Ember Blessing','+10% Campaign hero XP'],
+  ['pilgrims_grace','Pilgrim’s Grace','−10% Temple of Ash prayer cost'],
+  ['builders_week','Builder’s Week','−10% building upgrade time'],
+  ['feast_days','Feast Days','1 extra free stamina refill per day'],
+  ['training_grounds','Training Grounds','+10% Training and Drill rewards'],
+  ['guild_spirit','Guild Spirit','+10% Guild Raid damage'],
+  ['calm_seas','Calm Seas','−1 hour to the teleport scroll cooldown']
+];
+const WT_GIFTS=[
+  ['mythical','Mythical','#eb7175'],['legendary','Legendary','#f1ac5e'],['epic','Epic','#c698f4'],
+  ['rare','Rare','#78bbf4'],['uncommon','Uncommon','#8acf99'],['common','Common','#b7bfd2']
+];
+const WT_ACTIONS={
+  crown:'Appoint sovereign', role:'Assign role', ally:'Choose ally', title:'Set guild title',
+  rules:'Choose server rules', gift:'Send gift'
+};
+const wtText=label=>escapeHTML(langDesc(label));
+const wtCrown=title=>title==='queen'?'Queen':title==='king'?'King':'Sovereign';
+function renderGuildWorldTree(el,guild){
+  const reign=guild.worldTree;
+  const crown=reign?.sovereign;
+  const name=value=>escapeHTML(String(value??''));
+  const number=value=>Math.max(0,Math.floor(Number(value)||0)).toLocaleString(LANG.cur==='qps'?'en':LANG.cur);
+  const listen=typeof GS.worldTreeAction==='function';
+  const can=action=>listen&&reign?.permissions?.[action]===true;
+  const button=(action,id,caption)=>can(action)?`<button type="button" class="btn sm secondary" data-wt-action="${action}" data-wt-id="${name(id)}">${wtText(caption||WT_ACTIONS[action])}</button>`:'';
+  const title=(label,extra='')=>`<header class="gwt-head"><h3>${wtText(label)}</h3>${extra}</header>`;
+  const icon=id=>`<span class="gwt-icon"><img src="/assets/img/icons/ui/${id}-v1.webp" alt="" loading="lazy"></span>`;
+  const hero=`<header class="gwt-hero">
+    <img class="gwt-crest" src="/assets/img/icons/ui/crown-v1.webp" alt="">
+    <div class="gwt-hero-copy"><p class="gwt-kicker">${wtText('World Tree')}</p>
+    <h2 class="gwt-name">${wtText(crown?wtCrown(crown.title):reign?'Awaiting the crown':'No active reign')}${crown?' '+name(crown.name):''}</h2>
+    ${crown?.guildName?`<p>${name(crown.guildName)}</p>`:''}
+    ${reign?.endsAt?`<p><span class="gwt-reign">${wtText('Reign ends in')}</span> <span data-wt-clock>${name(fmtDur(Math.max(0,reign.endsAt-Date.now())))}</span></p>`:''}</div>
+    ${button('crown','')}</header>`;
+  if(!reign){
+    el.innerHTML=`<div class="gwt">${hero}</div>`;
+    return;
+  }
+  const roles=new Map((reign.roles||[]).map(item=>[item.id,item.holder]));
+  const selectedRules=new Set(reign.activeRuleIds||[]);
+  const own=(reign.guildTitles||[]).find(item=>item.isOwn);
+  const allies=(reign.guildTitles||[]).filter(item=>!item.isOwn).slice(0,3);
+  const titleRow=(item,action)=>
+    `<div class="gwt-row"><div><strong>${item?name(item.guildName):wtText('Open alliance slot')}</strong>${item?.title?`<p>${name(item.title)}</p>`:''}</div>${item?button('title',item.guildId):button(action,'')}</div>`;
+  const roleCards=WT_ROLES.map(([id,label,buff,art])=>{
+    const holder=roles.get(id);
+    return `<article class="gwt-role">${icon(art)}<div><h4>${wtText(label)}</h4><p>${wtText(buff)}</p>
+    <div class="gwt-holder">${holder?name(holder.name):wtText('Unassigned')}</div>
+    ${holder?.guildName?`<p>${name(holder.guildName)}</p>`:''}${button('role',id)}</div></article>`;
+  }).join('');
+  const rules=WT_RULES.filter(([id])=>selectedRules.has(id)).map(([,label,buff])=>
+    `<div class="gwt-row"><div><strong>${wtText(label)}</strong><p>${wtText(buff)}</p></div></div>`).join('');
+  const gifts=WT_GIFTS.map(([id,label,color])=>
+    `<div class="gwt-gift" style="--tier:${color}"><span>${wtText(label)}</span><b>${number(reign.giftsRemaining?.[id])}</b></div>`).join('');
+  const date=new Intl.DateTimeFormat(LANG.cur==='qps'?'en':LANG.cur,{dateStyle:'medium',timeStyle:'short'});
+  const log=(reign.giftLog||[]).map(item=>{
+    const tier=WT_GIFTS.find(([id])=>id===item.tier)?.[1];
+    return `<div class="gwt-row"><div><strong>${tier?wtText(tier):''} · ${name(item.toName)}</strong>
+    <p>${name(item.fromName)} → ${name(item.toName)}${item.toGuildName?' · '+name(item.toGuildName):''}</p></div>
+    ${Number.isFinite(item.sentAt)?`<time datetime="${new Date(item.sentAt).toISOString()}">${name(date.format(item.sentAt))}</time>`:''}</div>`;
+  }).join('');
+  el.innerHTML=`<div class="gwt">${hero}<div class="gwt-layout">
+    <section class="gwt-section">${title('Roles')}<div class="gwt-roles">${roleCards}</div></section>
+    <div class="gwt-side">
+      <section class="gwt-section">${title('Guild and allies',`<span>${number(allies.length)}/3</span>`)}
+        ${own?titleRow(own):''}${allies.map(item=>titleRow(item)).join('')}
+        ${Array.from({length:3-allies.length},()=>titleRow(null,'ally')).join('')}</section>
+      <section class="gwt-section">${title('Active server rules',button('rules','')||`<span>${number(selectedRules.size)}/5</span>`)}
+        ${rules||`<p class="gwt-empty">${wtText('No active rules')}</p>`}</section>
+      <section class="gwt-section">${title('Gifts remaining',button('gift',''))}
+        <div class="gwt-gift-grid">${gifts}</div></section>
+    </div>
+    </div>
+    <section class="gwt-section">${title('Gift log')}${log||`<p class="gwt-empty">${wtText('No gifts sent')}</p>`}</section>
+  </div>`;
+  el.querySelectorAll('[data-wt-action]').forEach(control=>control.addEventListener('click',()=>{
+    openGuildWorldTreeAction(guild,control.dataset.wtAction,control.dataset.wtId);
+  }));
+  const clock=el.querySelector('[data-wt-clock]');
+  if(clock){
+    const timer=setInterval(()=>{
+      const remaining=Math.max(0,reign.endsAt-Date.now());
+      if(!clock.isConnected||remaining===0) clearInterval(timer);
+      if(clock.isConnected) clock.textContent=fmtDur(remaining);
+    },1000);
+  }
+}
+function openGuildWorldTreeAction(guild,action,id){
+  const reign=guild.worldTree, dispatch=GS.worldTreeAction;
+  if(!WT_ACTIONS[action]||reign?.permissions?.[action]!==true||typeof dispatch!=='function') return;
+  const modal=modalShell();
+  modal.ov.classList.add('gwt-modal');
+  modal.body.previousElementSibling.setAttribute('aria-label',t('common.close'));
+  const option=(value,label,active=false)=>`<option value="${escapeHTML(String(value))}"${active?' selected':''}>${escapeHTML(label)}</option>`;
+  const select=(name,label,choices)=>`<label>${wtText(label)}<select name="${name}" required>
+    <option value="">${wtText('Choose an option')}</option>${choices.join('')}</select></label>`;
+  const eligible=reign.eligible||{};
+  const players=list=>(list||[]).map(person=>option(person.playerId,[person.name,person.guildName].filter(Boolean).join(' · ')));
+  let fields='', defaults={};
+  switch(action){
+    case 'crown':
+      fields=select('playerId','Guild member',players(eligible.crown))+
+        select('title','Royal title',[option('king',langDesc('King')),option('queen',langDesc('Queen'))]);
+      break;
+    case 'role':
+      fields=select('playerId','Role holder',players(eligible.roles));
+      defaults={roleId:id};
+      break;
+    case 'ally':
+      fields=select('guildId','Ally guild',(eligible.allies||[]).map(item=>option(item.guildId,item.guildName)));
+      break;
+    case 'title':
+      fields=`<label>${wtText('Guild title')}<input name="title" maxlength="48" value="${escapeHTML((reign.guildTitles||[]).find(item=>item.guildId===id)?.title||'')}" required></label>`;
+      defaults={guildId:id};
+      break;
+    case 'rules': {
+      const allowed=new Set(eligible.rules||WT_RULES.map(([key])=>key));
+      const active=new Set(reign.activeRuleIds||[]);
+      fields=WT_RULES.filter(([key])=>allowed.has(key)).map(([key,label,buff])=>
+        `<label class="gwt-option"><input type="checkbox" name="ruleIds" value="${key}"${active.has(key)?' checked':''}>
+        <span>${wtText(label)}<small>${wtText(buff)}</small></span></label>`).join('');
+      break;
+    }
+    case 'gift':
+      fields=select('tier','Gift tier',WT_GIFTS.filter(([key])=>reign.giftsRemaining?.[key]>0)
+        .map(([key,label])=>option(key,langDesc(label))))+select('playerId','Recipient',players(eligible.gifts));
+      break;
+  }
+  modal.body.innerHTML=`<h3>${wtText(WT_ACTIONS[action])}</h3><form>${fields}
+    <div class="gwt-modal-actions"><button type="submit" class="btn">${escapeHTML(t('common.confirm'))}</button>
+    <button type="button" class="btn secondary" data-wt-cancel>${escapeHTML(t('common.cancel'))}</button></div>
+    <div role="status" aria-live="polite"></div></form>`;
+  modal.body.querySelector('[data-wt-cancel]').onclick=modal.close;
+  modal.body.querySelector('input,select')?.focus();
+  const form=modal.body.querySelector('form'), submit=form.querySelector('[type=submit]');
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(submit.disabled) return;
+    const data=new FormData(form);
+    const input={...Object.fromEntries(data),...defaults};
+    const status=form.querySelector('[role=status]');
+    if(action==='rules'){
+      input.ruleIds=data.getAll('ruleIds');
+      if(input.ruleIds.length!==5){ status.textContent=langDesc('Select exactly five server rules.'); return; }
+    }
+    const token=ACC.token;
+    submit.disabled=true;
+    try{
+      const updated=await dispatch({action,reignId:reign.id,...input});
+      if(!updated) throw Error();
+      if(ACC.token!==token||GS.guild?.id!==guild.id) return;
+      GS.guild.worldTree=updated;
+      modal.close();
+      if(state==='guild'&&guildTab==='worldtree') renderGuild();
+    }catch{
+      status.textContent=langDesc('The change could not be saved.');
+      submit.disabled=false;
+    }
+  });
 }
 /* v1527 the guild tab row FITS (Phil 12 Dec 2026, a screenshot where "Shop" was cut off): the row scrolls sideways (finger, mouse wheel or the
    painted arrows that show on a faded edge when more tabs are that way); a redraw keeps the scroll and the active tab is always in view. */
