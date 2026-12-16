@@ -2302,6 +2302,7 @@ function glyphBoardsView(g){ const out={};   // wire view: slots carry {blueprin
     out[h]={ ascensionIndex:b.ascensionIndex, ascended:b.ascended,
       nextAscensionBonus:(HERO_ASCENSION_BONUSES.heroes[h]&&HERO_ASCENSION_BONUSES.heroes[h].steps[b.ascensionIndex])||null,
       personalStats:personalAscensionFlatStats({glyphs:g},h),
+      personalBonuses:glyphPersonalBonusList(h,b.ascensionIndex),   /* 16 Dec (stat breakdown): the hero's own ascension steps earned so far, by stat name, for the Glyphs tab */
       levelRequired:glyphLevelGate(b.ascensionIndex),   // v257: this tier's minimum hero level
       nextTierLevelRequired:glyphLevelGate(b.ascensionIndex+1),
       slots:(b.slots||[]).map(iid=>{ if(!iid) return null; const inst=g.finished[iid]; const d=inst&&GLYPHS.byId[inst.definitionId];
@@ -2751,6 +2752,14 @@ function glyphFlatStats(u,key){
   for(const k in out) out[k]=Math.round(out[k]);
   return out;
 }
+/* 16 Dec (Phil: "Make sure the ascension bonuses and glyph bonuses are put somewhere"): the steps personalAscensionFlatStats banks, as the page shows them -
+   [{stat, val, pct}] in the order first earned. Display only; combat keeps reading personalAscensionFlatStats. */
+function glyphPersonalBonusList(key,idx){ const H=HERO_ASCENSION_BONUSES.heroes[key]; if(!H) return [];
+  const bank={}, order=[];
+  for(let i=0;i<Math.min(16,Math.max(0,idx|0));i++){ const st=H.steps[i]; if(!st) continue;
+    if(!bank[st.stat]){ bank[st.stat]={stat:st.stat,val:0,pct:!!st.pct}; order.push(st.stat); }
+    bank[st.stat].val=+(bank[st.stat].val+st.amount).toFixed(2); }
+  return order.map(k=>bank[k]); }
 function personalAscensionFlatStats(u,key){
   const b=u&&u.glyphs&&u.glyphs.boards&&u.glyphs.boards[key];
   if(!b||!HERO_ASCENSION_BONUSES.heroes[key]) return {};

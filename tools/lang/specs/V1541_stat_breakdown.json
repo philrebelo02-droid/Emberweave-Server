@@ -1,0 +1,12 @@
+{
+  "keys": {
+    "statsrc.title": "Bonuses by source",
+    "statsrc.base": "Base stats",
+    "statsrc.level": "Level growth",
+    "statsrc.hero_asc": "Hero ascension",
+    "statsrc.hero_asc_bonuses": "Hero ascension bonuses:",
+    "statsrc.cap": "Cap",
+    "statsrc.battle_only": "Also in battle (not in the totals above)",
+    "statsrc.other": "Other bonuses"
+  }
+}
