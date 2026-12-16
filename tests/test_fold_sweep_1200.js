@@ -111,7 +111,9 @@ const ok=(c,msg)=>{ checks++; if(c) console.log('  ✓ '+msg); else { fails++; c
     ok(d1.length>0,'the server did book the first claim ('+d1.slice(0,4).join(', ')+')');
     await page.evaluate(()=>signinClaimToday()); await page.waitForTimeout(3000);
     const L2=money(await led());
-    const d2=Object.keys(L2).filter(k=>L2[k]!==L1[k]&&!/time|At$|rev|seq|ts$|updated/i.test(k));
+    /* v1546: the Skyfall season boost is on by default, so /api/ledger carries skyfallBoost.serverNow - the server clock at the read, not a
+       payment. Clock fields (…Now) are skipped like the other time stamps. */
+    const d2=Object.keys(L2).filter(k=>L2[k]!==L1[k]&&!/time|At$|Now$|rev|seq|ts$|updated/i.test(k));
     ok(d2.length===0,'the second tap is answered from the receipt: no second payment ('+(d2.map(k=>k+' '+L1[k]+'->'+L2[k]).slice(0,4).join(', ')||'none')+')');
     ok(await page.evaluate(()=>!_signinBusy),'the page is free again');
     await ctx.close(); }

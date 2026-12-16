@@ -141,16 +141,20 @@ ST=$(curl -s $B/api/guild-war/status -H "$H1")
 CH=$(echo "$ST"|jv "['tournament']['championGuildId']")
 [ -n "$CH" ] && [ "$CH" != "None" ] && { PASS=$((PASS+1)); echo "  ✓ champion recorded"; } || { FAIL=$((FAIL+1)); echo "  ✗ no champion"; }
 
-# rewards: claim once, not twice; loser gets participant tier
+# rewards: v1546 (Phil 16 Dec 2026: "Good, remove the guild exp and arena coins") - a bracket that ends now escrows NO weekly arena coins
+# (was 2000 / 1000 / 300 by tier). Coins escrowed BEFORE v1546 still pay once with requestId receipts; that path needs a seeded
+# pendingWarRewards and is checked in tests/test_event_rewards_1216.js (+2000 once, the same requestId answers its receipt).
+AC1=$(curl -s $B/api/ledger -H "$H1" | jv "['arenaCoins']"); AC2=$(curl -s $B/api/ledger -H "$H2" | jv "['arenaCoins']")
+ck "the finished bracket shows no weekly coins waiting (winner)" '"pendingWarReward":0' "$(curl -s $B/api/guild-war/status -H "$H1")"
+ck "the finished bracket shows no weekly coins waiting (other guild)" '"pendingWarReward":0' "$(curl -s $B/api/guild-war/status -H "$H2")"
 C1=$(curl -s -X POST $B/api/guild-war/claim-reward -H "$H1" -H 'content-type: application/json' -d '{"requestId":"wc-1"}')
-ck "winner claims reward" '"ok":true' "$C1"
-# v1009 (re-audit Guild #7): a retried claim with the same requestId gets its receipt, not an error
+[[ "$C1" != *'"ok":true'* && "$C1" == *'"error"'* ]] && { PASS=$((PASS+1)); echo "  ✓ winner has no weekly coins to claim (${C1:0:90})"; } || { FAIL=$((FAIL+1)); echo "  ✗ winner has no weekly coins to claim — got ${C1:0:200}"; }
 C1R=$(curl -s -X POST $B/api/guild-war/claim-reward -H "$H1" -H 'content-type: application/json' -d '{"requestId":"wc-1"}')
-[ "$C1R" = "$C1" ] && [[ "$C1" == *'"ok":true'* ]] && { PASS=$((PASS+1)); echo "  ✓ a repeated claim requestId answers the same body"; } || { FAIL=$((FAIL+1)); echo "  ✗ a repeated claim requestId answers the same body — got ${C1R:0:200}"; }
-C1B=$(curl -s -X POST $B/api/guild-war/claim-reward -H "$H1" -H 'content-type: application/json' -d '{}')
-ck "double claim rejected" 'Already claimed' "$C1B"
-C2=$(curl -s -X POST $B/api/guild-war/claim-reward -H "$H2" -H 'content-type: application/json' -d '{}')
-ck "other guild claims their tier" '"ok":true' "$C2"
+[ "$C1R" = "$C1" ] && [[ "$C1R" != *'"ok":true'* ]] && { PASS=$((PASS+1)); echo "  ✓ a repeated claim requestId pays nothing either"; } || { FAIL=$((FAIL+1)); echo "  ✗ a repeated claim requestId pays nothing either — got ${C1R:0:200}"; }
+C2=$(curl -s -X POST $B/api/guild-war/claim-reward -H "$H2" -H 'content-type: application/json' -d '{"requestId":"wc-2"}')
+[[ "$C2" != *'"ok":true'* && "$C2" == *'"error"'* ]] && { PASS=$((PASS+1)); echo "  ✓ other guild has no weekly coins to claim"; } || { FAIL=$((FAIL+1)); echo "  ✗ other guild has no weekly coins to claim — got ${C2:0:200}"; }
+AC1B=$(curl -s $B/api/ledger -H "$H1" | jv "['arenaCoins']"); AC2B=$(curl -s $B/api/ledger -H "$H2" | jv "['arenaCoins']")
+[ -n "$AC1" ] && [ "$AC1B" = "$AC1" ] && [ "$AC2B" = "$AC2" ] && { PASS=$((PASS+1)); echo "  ✓ no arena coins paid for the bracket ($AC1 / $AC2 unchanged)"; } || { FAIL=$((FAIL+1)); echo "  ✗ no arena coins paid for the bracket — $AC1->$AC1B, $AC2->$AC2B"; }
 
 # reset warp
 curl -s -X POST $B/api/guild-war/debug-warp -H "$HD" -H 'content-type: application/json' -d '{"offsetMs":0}' >/dev/null
