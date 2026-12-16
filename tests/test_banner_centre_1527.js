@@ -110,7 +110,7 @@ const FIELD=[[11,90.2],[11,79.8],[11,74],[11,85.5],[10.2,83.5],[11,82.8],[11,88]
      the server's own functions, lifted out of server.js (the row only reaches /api/world/cities for castles in view; the screen test
      shows a moved guild's castle labels drawing the move end to end) */
   { const grab=name=>{ const a=srv.indexOf('function '+name+'('); assert(a>=0,name); let d=0,k=srv.indexOf('{',a); for(;k<srv.length;k++){ if(srv[k]==='{') d++; else if(srv[k]==='}'&&--d===0) break; } return srv.slice(a,k+1); };
-    const f=new Function('crypto','_gbImgV',grab('wmGuildBannerImgV')+'\n'+grab('wmGuildBannerRow')+'\n'+grab('_cityGuildFp')+'\nreturn {wmGuildBannerRow,_cityGuildFp};')(require('crypto'),new Map());
+    const f=new Function('crypto','_gbImgV',grab('wmGuildBannerImgV')+'\n'+grab('wmGuildBannerRow')+'\n'+grab('_cityGuildFp')+'\nfunction kingGuildTitle(){ return null; }\nreturn {wmGuildBannerRow,_cityGuildFp};')(require('crypto'),new Map());
     const row=f.wmGuildBannerRow({id:'g',banner:{shape:5,emblem:6,color:4,img:null,ox:-4,oy:2}}), row0=f.wmGuildBannerRow({id:'g',banner:{shape:5,emblem:6,color:4,img:null}});
     ok(JSON.stringify(row)==='{"shape":5,"emblem":6,"color":4,"ox":-4,"oy":2}'&&JSON.stringify(row0)==='{"shape":5,"emblem":6,"color":4}','the World Map castle row carries a move, and nothing when centred',{row,row0});
     const fp=b=>f._cityGuildFp({id:'g',banner:b},0);
