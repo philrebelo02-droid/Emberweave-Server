@@ -11,7 +11,7 @@ const root=path.join(__dirname,'..'), BASE='832204b3b';
 const SHOP=['grosk','zahri','meridian','oakmir'];
 let pass=0; const ok=(c,m)=>{ assert(c,m); pass++; console.log('  ok   '+m); };
 const FILES={normal:'campaign-encounters.json',elite:'elite-campaign-encounters.json',veteran:'veteran-campaign-encounters.json'};
-const cur=f=>JSON.parse(fs.readFileSync(path.join(root,'server',f),'utf8'));
+const cur=f=>{ const t=JSON.parse(fs.readFileSync(path.join(root,'server',f),'utf8')); return f==='campaign-encounters.json'?require('./helpers/pre-talent-1440.js').preTalentNormal(t):t; };   // v1542: Normal carries the talent-era tune (pinned by test_talent_era_1216.js); these pins read the table under it
 const old=f=>JSON.parse(cp.execSync('git show '+BASE+':server/'+f,{cwd:root,maxBuffer:64<<20}).toString());
 const srv=fs.readFileSync(path.join(root,'server.js'),'utf8'), html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8');
 const oldSrv=cp.execSync('git show '+BASE+':server.js',{cwd:root,maxBuffer:64<<20}).toString();

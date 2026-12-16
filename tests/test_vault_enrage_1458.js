@@ -53,10 +53,15 @@ const run=src=>vm.runInContext(src,host.ctx);
 run('autoUlt=true; window.__enrLog=[]; var __vf=vaultEnrageFire; vaultEnrageFire=function(u){ window.__enrLog.push({k:u.key,fx:u._enr.d.fx,hp:u.hp/u.maxHp,t:battleTime}); return __vf.apply(this,arguments); };');
 const FX=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures','vault_l100_1377.json'),'utf8'));
 const team=key=>FX.teams[key].map(id=>host.snapFromSpecs([FX.specs[id]])[0]);
-const fightVault=(f,tkey,seed,mode)=>{ run('window.__enrLog=[];'); const won=!!host.sandbox.simCampaignReplay(team(tkey),JSON.parse(JSON.stringify(FLOORS[f-1].waves)),seed>>>0,[],false,mode||'vault');
+/* v1542 (talent-era rebalance): every floor's enemies are x d (health) / x d^e (damage) on the v1539 numbers (tunedFor.d / .e), tuned for a FULLY BUILT
+   account WITH talents - the talent-less level-100 fixture team (12 Nov) no longer reaches the boss line on 90/95/100. This check is about the enrage
+   firing at its line, not the floor's strength, so the boss-line fights use the floor with the v1542 tune taken back out (pre = true). */
+const preTune=f=>{ const t=FLOORS[f-1].tunedFor||{}, d=t.model==='talent-era-1216'?t.d:1, e=t.e!=null?t.e:0.7;
+  return FLOORS[f-1].waves.map(w=>w.map(m=>Object.assign({},m,{hpMul:m.hpMul/d,dmgMul:m.dmgMul/Math.pow(d,e)}))); };
+const fightVault=(f,tkey,seed,mode,pre)=>{ run('window.__enrLog=[];'); const won=!!host.sandbox.simCampaignReplay(team(tkey),JSON.parse(JSON.stringify(pre?preTune(f):FLOORS[f-1].waves)),seed>>>0,[],false,mode||'vault');
   return { won, log:JSON.parse(run('JSON.stringify(window.__enrLog)')) }; };
 { const fired=[], miss=[];
-  for(let f=60;f<=100;f+=5){ const r=fightVault(f,'Phil:M',11+f);   /* a maxed level-100 team: it reaches every boss's line on the re-ramped floors */ const e=r.log.find(x=>x.k===bossOf(f));
+  for(let f=60;f<=100;f+=5){ const r=fightVault(f,'Phil:M',11+f,'vault',true);   /* a maxed level-100 team: it reaches every boss's line on the floors with the v1542 tune taken out */ const e=r.log.find(x=>x.k===bossOf(f));
     if(e&&e.fx===T[bossOf(f)].fx&&e.hp<=T[bossOf(f)].at+1e-9) fired.push(f); else miss.push(f+(r.won?'(won)':'(lost)')); }
   ck('real Vault fights (floors 60-100, a maxed level-100 team): each boss enrages at its own line ('+fired.length+'/9'+(miss.length?'; not reached: '+miss.join(' '):'')+')', fired.length>=7, miss.join(' '));
   const c=fightVault(80,'F80:Phil',91,'campaign');
