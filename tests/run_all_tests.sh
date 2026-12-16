@@ -1109,6 +1109,8 @@ note "test_launch_welcome_1216.js (v1544 launch welcome gift, Phil 16 Dec: 1,000
 node tests/test_launch_welcome_1216.js || FAILED=1
 note "screen_talent_totals_1557.js (v1557 Phil 17 Dec, needs playwright: Askel's Close the Ranks tooltip at 1/3 and 3/3 on the phone 857x396 and PC 1280x720, pop-out and full screen: total beside the rank, per-rank sentence kept, text fits the same plate)"
 node tests/screen_talent_totals_1557.js || FAILED=1
+note "test_bag_discard_1216.js (Phil 16 Dec: POST /api/bag/discard - XP potion tiers, Ember Roast, glyph fragment stacks; new count in the reply, over-count / bad count / unknown item refused with codes, idempotent requestId, counts persist across a restart, bag:discard ledger rows, replies under 1 s, 16 languages)"
+node tests/test_bag_discard_1216.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

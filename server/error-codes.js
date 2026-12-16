@@ -617,6 +617,10 @@ const EXACT=[
   ["spire_run_no_pay","This run cannot pay Spire Coins."],
   ["spire_run_unchecked","That run could not be checked, so it pays nothing."],
   ["spire_upgrade_max","That upgrade is already at its highest level."],
+  /* Bag discard (Phil 16 Dec 2026), /api/bag/discard */
+  ["bag_unknown_item","Unknown Bag item."],
+  ["bag_discard_bad_count","Choose a whole number of at least 1."],
+  ["bag_discard_too_many","You do not have that many to discard."],
 ];
 const PATTERNS=[
   ["names_cannot_use_letters_numbers_spaces","Names cannot use {bad} - letters, numbers, spaces and _ - . ! ? # @ $ % * + = ~ ( ) [ ] : , ^ only.","^Names cannot use ([\\s\\S]*?) - letters, numbers, spaces and _ - \\. ! \\? # @ \\$ % \\* \\+ = ~ \\( \\) \\[ \\] : , \\^ only\\.$",["bad"]],

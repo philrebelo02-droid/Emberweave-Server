@@ -711,7 +711,10 @@
   "err.spire_opens_40": "The Swarm Spire opens at level 40.",
   "err.spire_run_no_pay": "This run cannot pay Spire Coins.",
   "err.spire_upgrade_max": "That upgrade is already at its highest level.",
-  "err.spire_run_unchecked": "That run could not be checked, so it pays nothing."
+  "err.spire_run_unchecked": "That run could not be checked, so it pays nothing.",
+  "err.bag_unknown_item": "Unknown Bag item.",
+  "err.bag_discard_bad_count": "Choose a whole number of at least 1.",
+  "err.bag_discard_too_many": "You do not have that many to discard."
  },
  "edits": []
 }

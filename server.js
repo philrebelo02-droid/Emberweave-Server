@@ -12945,6 +12945,27 @@ async function api(req,res,url){
       led.stamItems=(led.stamItems|0)-1; const got=creditStamina(me,led,STAM_ITEM_STAMINA,'item:stamina');
       ledTx(me,'item:stamina',{stamina:got}); return {ok:true, stamina:led.stam.v, gained:got, left:led.stamItems, ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  /* Bag discard (Phil 16 Dec 2026: tap a Bag item -> Use / Discard). Throws away `count` of ONE Bag item, nothing given back. Items:
+     'xp_potion_minor' | 'xp_potion_greater' | 'xp_potion_major' | 'xp_potion_superior' (led.xpPotions), 'ember_roast' (led.stamItems),
+     'glyph_fragment:<fragment key>' (glyphs.fragments, the key as /api/glyphs/state lists it). count: a whole number, 1..owned.
+     Reply {ok, item, count (what is left), discarded, ledger}; a replayed requestId gets the same reply and takes nothing more. */
+  if(p==='/api/bag/discard' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const item=String(b.item||'').slice(0,120), c=b.count, n=typeof c==='number'?c:(typeof c==='string'&&/^\d{1,9}$/.test(c)?+c:NaN);
+    const out=durableCommit(me,me.id+':bagdiscard:'+reqId,(me)=>{ const led=ensureLedger(me);
+      let have, take;
+      if(item.startsWith('xp_potion_')&&Object.prototype.hasOwnProperty.call(XP_POTION_BASE,item.slice(10))){ const tier=item.slice(10);
+        led.xpPotions=led.xpPotions||{}; have=Math.max(0,led.xpPotions[tier]|0); take=k=>{ led.xpPotions[tier]=have-k; }; }
+      else if(item==='ember_roast'){ have=Math.max(0,led.stamItems|0); take=k=>{ led.stamItems=have-k; }; }
+      else if(item.startsWith('glyph_fragment:')){ glyphMigrate(me); glyphFlowMigrate(me); const key=item.slice(15), g=ensureGlyphs(me);   // the same migrations /api/glyphs/state runs, so 'owned' is what the Bag shows
+        if(!key||!((GLYPHS&&GLYPHS.fragName&&Object.prototype.hasOwnProperty.call(GLYPHS.fragName,key))||Object.prototype.hasOwnProperty.call(g.fragments,key))) return {ok:false,error:'Unknown Bag item.'};
+        have=Math.max(0,g.fragments[key]|0); take=k=>{ g.fragments[key]=have-k; if(g.fragments[key]<=0) delete g.fragments[key]; g.revision++; }; }
+      else return {ok:false,error:'Unknown Bag item.'};
+      if(!Number.isInteger(n)||n<1) return {ok:false,error:'Choose a whole number of at least 1.'};
+      if(n>have) return {ok:false,error:'You do not have that many to discard.'};
+      take(n); ledTx(me,'bag:discard',{item,discarded:n,left:have-n});
+      return {ok:true, item, count:have-n, discarded:n, ledger:ledgerView(me)}; });
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if(p==='/api/patron/use-attack-card' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});   /* v1092: from the Mythical Pool */
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':atkcard:'+reqId,(me)=>{ const led=ensureLedger(me), c=led.cards||{};
