@@ -12996,8 +12996,8 @@ async function api(req,res,url){
         if(!gmine){ mineShared(mineMiningOf(mineStockState(epoch)),march.id,{n:node.id,at:now+travel,g:gatherFull,haul,take,u:me.id,l:0}); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }   /* v1548: u = whose squad, l = 0 until it lands */
         if(atk){ pvpDayOf(me).n++; march.atk=atk; }   /* v1548: the daily attack, spent in this start's own save */
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
-        return {ok:true,marchId:march.id,mineId:node.id,heroIds:ids,depart:now,
-          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather:gatherHere,gatherFull,haul,take,power,recPower,attack:!!atk,attacksLeft:Math.max(0,attackCap(me)-(pvpDayOf(me).n|0))};
+        return {ok:true,marchId:march.id,mineId:node.id,heroIds:ids,attack:!!atk,attacksLeft:Math.max(0,attackCap(me)-(pvpDayOf(me).n|0)),depart:now,
+          arriveAt:march.arriveAt,homeAt:march.homeAt,travel,gather:gatherHere,gatherFull,haul,take,power,recPower};
       }
       const march=me.worldMineMarches.find(m=>m.id===String(b.marchId||''));
       if(!march) return {ok:false,error:'Unknown mine march.'};

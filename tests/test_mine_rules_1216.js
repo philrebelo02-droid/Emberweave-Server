@@ -63,7 +63,7 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle','kharos','umbris','lu
 
 (async()=>{
   await start(); const admin=await register('MrAdmin',11);
-  const A=await register('MrAlda',12), A2=await register('MrAldaMate',13), E1=await register('MrEnemyOne',14), E2=await register('MrEnemyTwo',15), X=await register('MrNoAttacks',16);
+  const A=await register('MrAlda',12), A2=await register('MrAldaMate',13), E1=await register('MrEnemyOne',14), E2=await register('MrEnemyTwo',15), X=await register('MrNoAtk',16);
   await stop(); await start(admin.id);
   for(const u of [A,A2,E1,E2,X]){ const r=await req('/api/admin/led-grant',admin,{userId:u.id,unlock:KEYS,heroKeys:KEYS,px:900000,heroXp:900000}); assert.equal(r.data.ok,true,JSON.stringify(r.data)); }
   const g=(await req('/api/guild/create',A,{name:'Mine Keepers'})).data.guild; ok(!!g,'a guild');
