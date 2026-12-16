@@ -36820,7 +36820,24 @@ function guildBossPassiveTick(){ const gb=guildBossEnsure(); if(!gb||gb.hp<=0) r
 //      guildWarAttackServer below. (Falls back to an NPC coalition only if no rival guild is free.) ----
 
 // ================= REAL server-backed guilds =================
-let GS={guild:null,worldTreeAction:null};
+let GS={guild:null,worldTreeAction:postGuildWorldTreeAction};
+async function postGuildWorldTreeAction(payload){
+  const result=await api('/api/world-tree/reign/action','POST',payload);
+  if(result?.ok) return result.worldTree;
+  const failure=new Error(result?.code||result?.error||'');
+  failure.retryAt=result?.retryAt;
+  throw failure;
+}
+async function refreshGuildWorldTree(){
+  const guild=GS.guild, token=ACC.token;
+  if(!guild||!token) return;
+  const prior=guild.worldTree;
+  const result=await api('/api/world-tree/reign');
+  if(!result?.ok||ACC.token!==token||GS.guild!==guild||guild.worldTree!==prior) return;
+  if(JSON.stringify(prior)===JSON.stringify(result.worldTree)) return;
+  guild.worldTree=result.worldTree;
+  if(state==='guild'&&guildTab==='worldtree') renderGuild();
+}
 let _guildPoll=null,_guildFetching=false;
 function syncLocalGuild(){
   if(GS.guild){ G.guild=G.guild||{}; G.guild.id=GS.guild.id; G.guild.name=GS.guild.name;
@@ -37119,7 +37136,11 @@ function renderGuild(){
     ${tabBar}
     <div id="gTabBody"></div>`;
   b.querySelector('#gLeave').onclick=()=> _grManage?openGuildManage():doGuildLeave();
-  b.querySelectorAll('[data-gt]').forEach(t=>t.onclick=()=>{ guildTab=t.dataset.gt; renderGuild(); });
+  b.querySelectorAll('[data-gt]').forEach(t=>t.onclick=()=>{
+    guildTab=t.dataset.gt;
+    renderGuild();
+    if(guildTab==='worldtree') refreshGuildWorldTree().catch(()=>{});
+  });
   gTabEdges(b,_gTabX);
   const el=b.querySelector('#gTabBody');
   if(guildTab==='requests') return renderGuildRequests(el,g);
@@ -37136,7 +37157,7 @@ function renderGuild(){
   if(guildTab==='worldtree') return renderGuildWorldTree(el,g);
   renderGuildChat(el,g);
 }
-// World Tree snapshot comes from the guild view. The action adapter is supplied by the server integration.
+// The guild poll provides the current reign, and the tab also refreshes it when opened.
 const WT_ROLES=[
   ['guardian','Guardian','+15% to all five stats when reinforcing another player','peace-shield'],
   ['berserker','Berserker','+15% Attack Damage and Ability Power when attacking','rank-gold'],
@@ -37147,7 +37168,7 @@ const WT_ROLES=[
   ['scholar','Scholar','+15% Academy research speed','lore-book'],
   ['smith','Smith','−10% Forge and Tempering costs','mode-forge'],
   ['healer','Healer','Wounded heroes recover 15% faster','res-stamina'],
-  ['treasurer','Treasurer','+15% gold from mines','mode-mine']
+  ['treasurer','Treasurer','+15% resources from mines','mode-mine']
 ];
 const WT_RULES=[
   ['golden_fields','Golden Fields','+10% farm output'],
@@ -37156,7 +37177,6 @@ const WT_RULES=[
   ['scholars_decree','Scholar’s Decree','+10% Academy speed'],
   ['forge_fires','Forge Fires','−10% Forge and Tempering costs'],
   ['mercy_of_the_crown','Mercy of the Crown','Wounded heroes recover 20% faster'],
-  ['rich_veins','Rich Veins','+15% gold from mines'],
   ['war_spoils','War Spoils','+10% loot from won attacks'],
   ['shelter_law','Shelter Law','New players cannot be attacked during their first 7 days'],
   ['night_watch','Night Watch','+5% defender stats on the World Map'],
@@ -37166,7 +37186,6 @@ const WT_RULES=[
   ['ember_blessing','Ember Blessing','+10% Campaign hero XP'],
   ['pilgrims_grace','Pilgrim’s Grace','−10% Temple of Ash prayer cost'],
   ['builders_week','Builder’s Week','−10% building upgrade time'],
-  ['feast_days','Feast Days','1 extra free stamina refill per day'],
   ['training_grounds','Training Grounds','+10% Training and Drill rewards'],
   ['guild_spirit','Guild Spirit','+10% Guild Raid damage'],
   ['calm_seas','Calm Seas','−1 hour to the teleport scroll cooldown']
@@ -37177,7 +37196,7 @@ const WT_GIFTS=[
 ];
 const WT_ACTIONS={
   crown:'Appoint sovereign', role:'Assign role', ally:'Choose ally', title:'Set guild title',
-  rules:'Choose server rules', gift:'Send gift'
+  rules:'Choose server rules', gift:'Send gift', crownTitle:'Change royal title', allyRemove:'Remove ally'
 };
 const wtText=label=>escapeHTML(langDesc(label));
 const wtCrown=title=>title==='queen'?'Queen':title==='king'?'King':'Sovereign';
@@ -37197,7 +37216,7 @@ function renderGuildWorldTree(el,guild){
   const name=value=>escapeHTML(String(value??''));
   const number=value=>Math.max(0,Math.floor(Number(value)||0)).toLocaleString(LANG.cur==='qps'?'en':LANG.cur);
   const listen=typeof GS.worldTreeAction==='function';
-  const can=action=>listen&&reign?.permissions?.[action]===true;
+  const can=action=>listen&&reign?.permissions?.[action==='allyRemove'?'ally':action]===true;
   const button=(action,id,caption)=>can(action)?`<button type="button" class="gwt-action" data-wt-action="${action}" data-wt-id="${name(id)}"><span>${wtText(caption||WT_ACTIONS[action])}</span></button>`:'';
   const title=(label,extra='')=>`<header class="gwt-head"><h3>${wtText(label)}</h3>${extra}</header>`;
   const icon=id=>`<span class="gwt-icon"><img src="/assets/img/icons/ui/${id}-v1.webp" alt="" loading="lazy"></span>`;
@@ -37207,7 +37226,7 @@ function renderGuildWorldTree(el,guild){
     <h2 class="gwt-name">${wtText(crown?wtCrown(crown.title):reign?'Awaiting the crown':'No active reign')}${crown?' '+name(crown.name):''}</h2>
     ${crown?.guildName?`<p>${name(crown.guildName)}</p>`:''}
     ${reign?.endsAt?`<p><span class="gwt-reign">${wtText('Reign ends in')}</span> <span data-wt-clock>${name(fmtDur(Math.max(0,reign.endsAt-Date.now())))}</span></p>`:''}</div>
-    ${button('crown','')}</header>`;
+    ${button('crown','')||button('crownTitle','')}</header>`;
   if(!reign){
     el.innerHTML=`<div class="gwt">${hero}</div>`;
     return;
@@ -37217,7 +37236,7 @@ function renderGuildWorldTree(el,guild){
   const own=(reign.guildTitles||[]).find(item=>item.isOwn);
   const allies=(reign.guildTitles||[]).filter(item=>!item.isOwn).slice(0,3);
   const titleRow=(item,action)=>
-    `<div class="gwt-row"><div><strong>${item?name(item.guildName):wtText('Open alliance slot')}</strong>${item?.title?`<p>${name(item.title)}</p>`:''}</div>${item?`<div class="gwt-row-actions">${button('title',item.guildId)}${item.isOwn?'':button('ally',item.guildId,'Replace ally')}</div>`:button(action,'')}</div>`;
+    `<div class="gwt-row"><div><strong>${item?name(item.guildName):wtText('Open alliance slot')}</strong>${item?.title?`<p>${wtText(item.title)}</p>`:''}</div>${item?`<div class="gwt-row-actions">${button('title',item.guildId)}${item.isOwn?'':button('ally',item.guildId,'Replace ally')+button('allyRemove',item.guildId)}</div>`:button(action,'')}</div>`;
   const roleCards=WT_ROLES.map(([id,label,buff,art])=>{
     const role=roles.get(id), holder=role?.holder;
     return `<article class="gwt-role">${icon(art)}<div><h4>${wtText(label)}</h4><p>${wtText(wtRoleBuff(buff,role))}</p>
@@ -37264,7 +37283,7 @@ function renderGuildWorldTree(el,guild){
 }
 function openGuildWorldTreeAction(guild,action,id){
   const reign=guild.worldTree, dispatch=GS.worldTreeAction;
-  if(!WT_ACTIONS[action]||reign?.permissions?.[action]!==true||typeof dispatch!=='function') return;
+  if(!WT_ACTIONS[action]||reign?.permissions?.[action==='allyRemove'?'ally':action]!==true||typeof dispatch!=='function') return;
   const modal=modalShell();
   modal.ov.classList.add('gwt-modal');
   modal.ov.firstElementChild.setAttribute('role','dialog');
@@ -37276,23 +37295,38 @@ function openGuildWorldTreeAction(guild,action,id){
   const select=(name,label,choices)=>`<label>${wtText(label)}<select name="${name}" required>
     <option value="">${wtText('Choose an option')}</option>${choices.join('')}</select></label>`;
   const eligible=reign.eligible||{};
+  const royalTitles=(eligible.crownTitles||['king','queen']).map(title=>option(title,langDesc(wtCrown(title)),action==='crownTitle'&&title===reign.sovereign?.title));
+  const guildTitle=(reign.guildTitles||[]).find(item=>item.guildId===id);
   const players=list=>(list||[]).map(person=>option(person.playerId,[person.name,person.guildName].filter(Boolean).join(' · ')));
   let fields='', defaults={};
   switch(action){
     case 'crown':
       fields=select('playerId','Guild member',players(eligible.crown))+
-        select('title','Royal title',[option('king',langDesc('King')),option('queen',langDesc('Queen'))]);
+        select('title','Royal title',royalTitles);
+      break;
+    case 'crownTitle':
+      fields=select('title','Royal title',royalTitles);
       break;
     case 'role':
-      fields=select('playerId','Role holder',players(eligible.roles));
+      fields=select('playerId','Role holder',[
+        ...players(eligible.roles),
+        ...(reign.roles?.find(role=>role.id===id)?.holder?[option('__clear',t('set.none'))]:[])
+      ]);
       defaults={roleId:id};
       break;
     case 'ally':
       fields=select('guildId','Ally guild',(eligible.allies||[]).map(item=>option(item.guildId,item.guildName)));
       defaults=id?{replacesGuildId:id}:{};
       break;
+    case 'allyRemove':
+      fields=guildTitle?`<p>${escapeHTML(guildTitle.guildName)}</p>`:'';
+      defaults={guildId:id};
+      break;
     case 'title':
-      fields=`<label>${wtText('Guild title')}<input name="title" maxlength="48" value="${escapeHTML((reign.guildTitles||[]).find(item=>item.guildId===id)?.title||'')}" required></label>`;
+      fields=select('title','Guild title',[
+        ...(eligible.titles||[]).map(item=>option(item.id,langDesc(item.title),item.id===guildTitle?.titleId)),
+        option('__clear',t('set.none'),!guildTitle?.titleId)
+      ]);
       defaults={guildId:id};
       break;
     case 'rules': {
@@ -37328,6 +37362,7 @@ function openGuildWorldTreeAction(guild,action,id){
   }
   modal.body.querySelector('input,select')?.focus();
   const form=modal.body.querySelector('form'), submit=form.querySelector('[type=submit]');
+  let requestKey='', requestId;
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(submit.disabled) return;
@@ -37338,17 +37373,25 @@ function openGuildWorldTreeAction(guild,action,id){
       input.ruleIds=data.getAll('ruleIds');
       if(input.ruleIds.length!==5){ status.textContent=langDesc('Select exactly five server rules.'); return; }
     }
+    if(action==='role'&&input.playerId==='__clear') input.playerId=null;
+    if(action==='title'&&input.title==='__clear') input.title=null;
+    const key=JSON.stringify(input);
+    if(key!==requestKey){requestId=crypto.randomUUID();requestKey=key;}
     const token=ACC.token;
     submit.disabled=true;
     try{
-      const updated=await dispatch({action,reignId:reign.id,...input});
+      const updated=await dispatch({action,reignId:reign.id,requestId,...input});
       if(!updated) throw Error();
       if(ACC.token!==token||GS.guild?.id!==guild.id) return;
       GS.guild.worldTree=updated;
       modal.close();
       if(state==='guild'&&guildTab==='worldtree') renderGuild();
-    }catch{
-      status.textContent=langDesc('The change could not be saved.');
+    }catch(error){
+      let message=langDesc('The change could not be saved.');
+      if(Number.isFinite(error?.retryAt)&&error.retryAt>Date.now()){
+        message+=' '+t('hero.try_again')+' · '+fmtDur(error.retryAt-Date.now());
+      }
+      status.textContent=message;
       submit.disabled=false;
     }
   });
