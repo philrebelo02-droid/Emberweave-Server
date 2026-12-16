@@ -82,7 +82,7 @@ const GUILD_TITLES = [
 ];
 const TITLE_BY_ID = Object.freeze(Object.fromEntries(GUILD_TITLES.map(t => [t.id, t])));
 
-/* Gifts. 130 a reign; one of EACH tier per player per reign (Phil 16 Dec 12:4x). */
+/* Gifts. 120 a reign (Phil's counts 5+10+15+20+30+40 - the spec file's "130" was a sum slip); one of EACH tier per player per reign (Phil 16 Dec 12:4x). */
 const GIFT_TIERS = ['mythical', 'legendary', 'epic', 'rare', 'uncommon', 'common'];
 const GIFT_COUNTS = Object.freeze({ mythical: 5, legendary: 10, epic: 15, rare: 20, uncommon: 30, common: 40 });
 const GIFT_LIMIT_PER_TIER = 1;

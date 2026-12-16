@@ -1,6 +1,6 @@
 'use strict';
 // v1547 THE WORLD TREE KING OR QUEEN (Phil 16 Dec 2026, "WORLD TREE KING 16DEC2026.md"): the guild that wins the World Tree event rules the
-// server until the next event's winner; its leader names a King or Queen; 10 roles, 3 allies, guild titles, 130 gifts, 5 of the server rules.
+// server until the next event's winner; its leader names a King or Queen; 10 roles, 3 allies, guild titles, 120 gifts, 5 of the server rules.
 //   A  pure (server/world-tree-king.js): gift counts, one gift per tier, no mythic heroes / fragments, the 18 selectable rules and the 2 left
 //      out, allies capped at 3, the role and rules cooldowns, one reign per event id, the 24 h crowning, gifts expire at the reign's end
 //   B  a real server.js: the winner hook makes ONE reign (a re-run after a crash changes nothing); the leader crowns, nobody else can; every
@@ -20,8 +20,8 @@ const near = (a, b, tol = 1) => Number.isFinite(a) && Number.isFinite(b) && Math
 // ---------- A: pure ----------
 function pure() {
   const total = Object.values(K.GIFT_COUNTS).reduce((a, b) => a + b, 0);
-  ok(total === 130 && K.GIFT_COUNTS.mythical === 5 && K.GIFT_COUNTS.legendary === 10 && K.GIFT_COUNTS.epic === 15 && K.GIFT_COUNTS.rare === 20
-    && K.GIFT_COUNTS.uncommon === 30 && K.GIFT_COUNTS.common === 40, '130 gifts a reign: 5 mythical, 10 legendary, 15 epic, 20 rare, 30 uncommon, 40 common');
+  ok(total === 120 && K.GIFT_COUNTS.mythical === 5 && K.GIFT_COUNTS.legendary === 10 && K.GIFT_COUNTS.epic === 15 && K.GIFT_COUNTS.rare === 20
+    && K.GIFT_COUNTS.uncommon === 30 && K.GIFT_COUNTS.common === 40, '120 gifts a reign (Phil counts): 5 mythical, 10 legendary, 15 epic, 20 rare, 30 uncommon, 40 common');
   const bad = /hero|frag|mythic|shard|summon/i;
   ok(K.GIFT_TIERS.every(t => Object.keys(K.GIFT_CONTENTS[t]).every(k => K.GIFT_FIELDS.includes(k) && !bad.test(k))), 'no gift holds a hero, a hero fragment or anything mythic (only diamonds, packs, scrolls, guild coins, teleports, shields)');
   ok(K.ROLES.length === 10 && K.ROLES.map(r => r.id).join() === 'guardian,berserker,pacifist,pathfinder,harvester,architect,scholar,smith,healer,treasurer', '10 roles');
@@ -138,7 +138,7 @@ async function server() {
   let wt = null; for (let k = 0; k < 40 && !wt; k++) { wt = await reign(L); if (!wt) await sleep(250); }
   ok(wt && wt.id === eid && wt.guildId === gA && wt.sovereign === null && near(wt.nameBy, endedAt + DAY, 0) && wt.endsAt > Date.now() + 12 * DAY, 'the winner hook made the reign: the Crown Wardens rule until the next event ends', wt);
   ok(wt.permissions.crown === true && wt.permissions.role === false && (await reign(N)).permissions.crown === false && wt.eligible.crown.length === 6, 'only the leader may crown; the choice is the winning guild\'s members');
-  ok(Object.values(wt.giftsRemaining).reduce((a, b) => a + b, 0) === 130 && wt.giftLimits.mythical === 1 && wt.giftContents.placeholder === true, 'giftsRemaining 130, giftLimits 1 per tier, contents marked PLACEHOLDER');
+  ok(Object.values(wt.giftsRemaining).reduce((a, b) => a + b, 0) === 120 && wt.giftLimits.mythical === 1 && wt.giftContents.placeholder === true, 'giftsRemaining 120, giftLimits 1 per tier, contents marked PLACEHOLDER');
   ok(wt.roles.length === 10 && wt.roles.every(r => r.buffKey && r.buffValue > 0) && wt.leftOutRules.map(r => r.id).sort().join() === 'feast_days,rich_veins', 'roles carry buffKey / buffValue; the 2 rules left out are listed');
   // --- crowning
   let r = await act(N, { action: 'crown', reignId: eid, playerId: N.id, title: 'king' });

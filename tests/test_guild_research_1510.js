@@ -98,7 +98,7 @@ function hub(){ return require('./helpers/world-hub.js').pickHub({box:[-8,8,-8,8
       'a +3 % Bloodbanner spec gives 3 % more health, attack, ability power, armor and magic resistance in the fight',{a:[a.maxHp,a.dmg,a.apow,a.armorRating,a.mrRating],b:[b.maxHp,b.dmg,b.apow,b.armorRating,b.mrRating]}); }
 
   // 4. where the hooks sit
-  ok(/A\.learn\[track\]=Date\.now\(\)\+Math\.max\(1,Math\.round\(learnDurSrv\(lvl,A\.lv\.academy\|0\)\*\(1-guildResPct\(me,'technology','academy'\)\/100\)\)\)/.test(srv),'Academy research time reads Academy Speed');
+  ok(/A\.learn\[track\]=Date\.now\(\)\+Math\.max\(1,(kingAcadMs\(me,track,)?Math\.round\(learnDurSrv\(lvl,A\.lv\.academy\|0\)\*\(1-guildResPct\(me,'technology','academy'\)\/100\)\)\)/.test(srv),'Academy research time reads Academy Speed');
   ok(/if\(opt\.at\)\{ const gp=guildBloodPct\(u,opt\.at/.test(srv)&&/shrine:'mine',at:node/.test(srv)&&/shrineCtx:\{def:true\},at:d\.worldLocation/.test(srv)&&/shrine:'pvp',at:\(d\?d\.worldLocation/.test(srv),
     'Bloodbanner reaches mine fights, castle defence and castle attacks (World Map fights only, inside the shrine branch)');
   ok(/if\(S&&S\.guildPct\)/.test(html),'the client fight engine reads guildPct');

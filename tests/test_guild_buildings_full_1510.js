@@ -48,7 +48,7 @@ const H1=3600000;
     ok(plain.iron===100&&kept.iron===60&&plain.tears===100&&kept.tears===80,'a Storehouse at 40 % minerals / 20 % Tears keeps 40 of 100 iron and 20 of 100 Tears safe (Phil 8 Dec: "Should include tears protection")',{plain,kept}); }
   // Bloodbanner reaches group attacks, group defenders and sieges (each passes the fight's place)
   { const src=fs.readFileSync(path.join(root,'server.js'),'utf8');
-    ok(/shrineCtx:\{group:true\},at:r\.target/.test(src)&&/shrineCtx:\{def:true\},at:d\.worldLocation\}\)\);if/.test(src)&&(src.match(/shrine:'pvp',at:\{x:site\.x,y:site\.y\}/g)||[]).length===2,'Bloodbanner: group attacks, group defence and city sieges pass where the fight is'); }
+    ok(/shrineCtx:\{group:true\},at:r\.target/.test(src)&&/shrineCtx:\{def:true\},at:d\.worldLocation(,king:[^}]*)?\}\)\);if/.test(src)&&(src.match(/shrine:'pvp',at:\{x:site\.x,y:site\.y\}/g)||[]).length===2,'Bloodbanner: group attacks, group defence and city sieges pass where the fight is'); }
 
   // 2. over HTTP
   await start(); const admin=await register('GfAdmin',11), L=await register('GfLeader',12), O=await register('GfOfficer',13), M=await register('GfMember',14), X=await register('GfLeaver',15);
