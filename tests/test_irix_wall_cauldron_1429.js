@@ -70,7 +70,7 @@ console.log('== 3. Cauldron "Full in" ==');
 const WITCH=require(path.join(ROOT,'server','witches-hut.js'));
 const fsrc=srv.match(/function witchFullInMs\(state,cap,now\)\{[\s\S]*?\n  return [^\n]*\}/); ok(fsrc,'server.js has witchFullInMs');
 const witchFullInMs=new Function('WITCH','return '+fsrc[0])(WITCH);
-ok(/refillMs:WITCH\.TICK_MS\*WITCH\.FULL_TICKS,fullInMs:witchFullInMs\(w\.state,w\.capacity,now\)/.test(srv),'/api/witch/state answers fullInMs next to refillMs');
+ok(/refillMs:WITCH\.TICK_MS\*WITCH\.FULL_TICKS,fullInMs:witchReignFullInMs\(u,w\.state,w\.capacity,now\)/.test(srv),'/api/witch/state answers fullInMs next to refillMs');
 const check=(fn,cap,missing,phase)=>{ const now=1e12, st={level:20,brew:cap-missing,tickAt:now-phase,hp:{},spent:[],shopUses:{first:0,second:0},surgeUntil:0};
   const ms=fn(st,cap,now); const a=JSON.parse(JSON.stringify(st)), b=JSON.parse(JSON.stringify(st));
   WITCH.settle(a,cap,now+ms-1); WITCH.settle(b,cap,now+ms); return {ms, before:a.brew, at:b.brew}; };
@@ -82,6 +82,18 @@ ok(good===total,'fullInMs is exact on the 6 s refill ticks: not full 1 ms before
 { const now=1e12; ok(witchFullInMs({brew:11592,tickAt:now-2000},11592,now)===0,'a full cauldron answers 0 ("Full")'); }
 { const early=(st,cap,now)=>Math.max(0,witchFullInMs(st,cap,now)-WITCH.TICK_MS), r=check(early,11592,70,3000);
   ok(!(r.at>=11592-1e-6),'CONTROL: a time one tick early is caught (the cauldron is not full then)'); }
+const reignSrc=srv.match(/function witchReignFullInMs\(u,state,cap,now\)\{[\s\S]*?\n\}/);
+ok(reignSrc,'server projects the cauldron across a reign boundary');
+if(reignSrc){
+  const now=1e12, cap=11592, phase=4000, state={brew:cap*.5,tickAt:now-phase};
+  const end=now+3600000, plain=witchFullInMs(state,cap,now);
+  const extra=(u,capacity,from,to)=>Math.max(0,Math.min(to,end)-from)*capacity*.35/(WITCH.TICK_MS*WITCH.FULL_TICKS);
+  const predict=new Function('WITCH','witchFullInMs','kingReignAt','kingBrewExtra','return '+reignSrc[0])(WITCH,witchFullInMs,()=>true,extra);
+  const ms=predict({},state,cap,now);
+  const projected=at=>state.brew+Math.floor((at-state.tickAt)/WITCH.TICK_MS)*cap/WITCH.FULL_TICKS+extra({},cap,state.tickAt,at);
+  ok(ms<plain&&now+ms>end&&projected(now+ms)>=cap-1e-9&&projected(now+ms-1)<cap,
+    'the cauldron is full on the first server tick even when the bonus expires during refill');
+}
 const rc=html.slice(html.indexOf('async function renderCauldron('),html.indexOf('function renderWallDur('));
 ok(/class="whFull"[^>]*>\$\{whFullTxt\(whFullAt-Date\.now\(\)\)\}/.test(rc)&&/const bf=panel\.querySelector\('\.whFull'\); if\(bf\) bf\.textContent=whFullTxt\(whFullAt-t\);/.test(rc),
   'the Cauldron tab shows the counter and the panel\'s 1 s tick counts it down');
