@@ -800,60 +800,60 @@
         {
           "key": "ooznik",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         },
         {
           "key": "skulk",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         },
         {
           "key": "skarrn",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         }
       ],
       [
         {
           "key": "ooznik",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         },
         {
           "key": "cindertusk",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         },
         {
           "key": "skulk",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         }
       ],
       [
         {
           "key": "ooznik",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         },
         {
           "key": "vexmite",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244
         },
         {
           "key": "sylthaine",
           "lvl": 4,
-          "hpMul": 9.1109,
-          "dmgMul": 6.9845,
+          "hpMul": 2.2504,
+          "dmgMul": 2.6244,
           "isHero": true,
           "rewardHero": true,
           "rank": 1
@@ -865,7 +865,7 @@
     "recommendedQuality": "Green",
     "qualityMinHeroLevel": 5,
     "bossLevelGate": 0,
-    "difficultyTune": 4.4722,
+    "difficultyTune": 1.1047,
     "baselineHp": 1.3459,
     "baselineDmg": 1.2471,
     "portalMode": "normal",
@@ -876,7 +876,7 @@
     "rewardHero": "sylthaine",
     "talentTune": {
       "v": "v1216",
-      "d": 4.838,
+      "d": 1.195,
       "e": 0.7,
       "level": 5,
       "recBefore": 1149,
@@ -954,66 +954,66 @@
         {
           "key": "vexmite",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "cindertusk",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "shellwark",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         }
       ],
       [
         {
           "key": "sootwing imp",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "skarrn",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "shellwark",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "ooznik",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         }
       ],
       [
         {
           "key": "ooznik",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "cindertusk",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         },
         {
           "key": "sootwing imp",
           "lvl": 7,
-          "hpMul": 1.9366,
-          "dmgMul": 8.7277
+          "hpMul": 0.6381,
+          "dmgMul": 4.0124
         }
       ]
     ],
@@ -1022,7 +1022,7 @@
     "recommendedQuality": "Green",
     "qualityMinHeroLevel": 5,
     "bossLevelGate": 0,
-    "difficultyTune": 1.1171,
+    "difficultyTune": 0.3681,
     "baselineHp": 1.3023,
     "baselineDmg": 1.2293,
     "portalMode": "normal",
@@ -1038,7 +1038,7 @@
     ],
     "talentTune": {
       "v": "v1216",
-      "d": 3.311,
+      "d": 1.091,
       "e": 0.7,
       "level": 5.8,
       "recBefore": 1378,
@@ -1116,90 +1116,90 @@
         {
           "key": "sootwing imp",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "skulk",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "skarrn",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "ooznik",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "cindertusk",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         }
       ],
       [
         {
           "key": "cindertusk",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "grushak",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "skarrn",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "vexmite",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         }
       ],
       [
         {
           "key": "grushak",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "vexmite",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "cindertusk",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "skulk",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         },
         {
           "key": "skarrn",
           "lvl": 8,
-          "hpMul": 2.5565,
-          "dmgMul": 7.1161
+          "hpMul": 0.6646,
+          "dmgMul": 2.7712
         }
       ]
     ],
@@ -1208,7 +1208,7 @@
     "recommendedQuality": "Green",
     "qualityMinHeroLevel": 5,
     "bossLevelGate": 0,
-    "difficultyTune": 1.4652,
+    "difficultyTune": 0.3809,
     "baselineHp": 1.3609,
     "baselineDmg": 1.2723,
     "portalMode": "normal",
@@ -1224,7 +1224,7 @@
     ],
     "talentTune": {
       "v": "v1216",
-      "d": 3.289,
+      "d": 0.855,
       "e": 0.7,
       "level": 6.6,
       "recBefore": 1653,
@@ -1264,72 +1264,72 @@
         {
           "key": "cindertusk",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "vexmite",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "grushak",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "cinder skulk",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         }
       ],
       [
         {
           "key": "skarrn",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "shellwark",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "ooznik",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         }
       ],
       [
         {
           "key": "sootwing imp",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "ooznik",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "skulk",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855
         },
         {
           "key": "vireo",
           "lvl": 9,
-          "hpMul": 3.4975,
-          "dmgMul": 8.0904,
+          "hpMul": 0.9653,
+          "dmgMul": 3.2855,
           "isHero": true,
           "rewardHero": true,
           "rank": 1
@@ -1341,7 +1341,7 @@
     "recommendedQuality": "Green",
     "qualityMinHeroLevel": 5,
     "bossLevelGate": 0,
-    "difficultyTune": 1.8421,
+    "difficultyTune": 0.5084,
     "baselineHp": 1.5359,
     "baselineDmg": 1.3826,
     "portalMode": "normal",
@@ -1352,7 +1352,7 @@
     "rewardHero": "vireo",
     "talentTune": {
       "v": "v1216",
-      "d": 2.953,
+      "d": 0.815,
       "e": 0.7,
       "level": 7.4,
       "recBefore": 1983,

@@ -586,60 +586,60 @@
     {
      "key": "ooznik",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     },
     {
      "key": "skulk",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     },
     {
      "key": "skarrn",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     }
    ],
    [
     {
      "key": "ooznik",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     },
     {
      "key": "cindertusk",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     },
     {
      "key": "skulk",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     }
    ],
    [
     {
      "key": "ooznik",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     },
     {
      "key": "vexmite",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     },
     {
      "key": "ooznik",
      "lvl": 4,
-     "hpMul": 16.8546,
-     "dmgMul": 8.495
+     "hpMul": 4.1631,
+     "dmgMul": 3.1919
     }
    ]
   ],
@@ -652,7 +652,7 @@
   "eliteTune": 3.2463,
   "talentTune": {
    "v": "v1216",
-   "d": 4.838,
+   "d": 1.195,
    "e": 0.7,
    "recBefore": 1724,
    "pre": [
@@ -695,54 +695,54 @@
     {
      "key": "vexmite",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     },
     {
      "key": "cindertusk",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     },
     {
      "key": "shellwark",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     }
    ],
    [
     {
      "key": "sootwing imp",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     },
     {
      "key": "skarrn",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     },
     {
      "key": "shellwark",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     },
     {
      "key": "ooznik",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     }
    ],
    [
     {
      "key": "vireo",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605,
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205,
      "isHero": true,
      "rewardHero": true,
      "rank": 1
@@ -750,14 +750,14 @@
     {
      "key": "cindertusk",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     },
     {
      "key": "sootwing imp",
      "lvl": 7,
-     "hpMul": 3.0037,
-     "dmgMul": 12.6605
+     "hpMul": 0.9898,
+     "dmgMul": 5.8205
     }
    ]
   ],
@@ -771,7 +771,7 @@
   "eliteTune": 1.0029,
   "talentTune": {
    "v": "v1216",
-   "d": 3.311,
+   "d": 1.091,
    "e": 0.7,
    "recBefore": 2067,
    "pre": [
@@ -814,90 +814,90 @@
     {
      "key": "sootwing imp",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "skulk",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "skarrn",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "ooznik",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "cindertusk",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     }
    ],
    [
     {
      "key": "cindertusk",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "grushak",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "skarrn",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "vexmite",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     }
    ],
    [
     {
      "key": "grushak",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "vexmite",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "cindertusk",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "skulk",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     },
     {
      "key": "skarrn",
      "lvl": 8,
-     "hpMul": 3.9465,
-     "dmgMul": 10.3722
+     "hpMul": 1.0259,
+     "dmgMul": 4.0393
     }
    ]
   ],
@@ -910,7 +910,7 @@
   "eliteTune": 0.9712,
   "talentTune": {
    "v": "v1216",
-   "d": 3.289,
+   "d": 0.855,
    "e": 0.7,
    "recBefore": 2480,
    "pre": [
@@ -953,72 +953,72 @@
     {
      "key": "cindertusk",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "vexmite",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "grushak",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "cinder skulk",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     }
    ],
    [
     {
      "key": "skarrn",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "shellwark",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "ooznik",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     }
    ],
    [
     {
      "key": "sootwing imp",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "ooznik",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "skulk",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     },
     {
      "key": "cindertusk",
      "lvl": 9,
-     "hpMul": 5.2472,
-     "dmgMul": 12.1336
+     "hpMul": 1.4482,
+     "dmgMul": 4.9274
     }
    ]
   ],
@@ -1031,7 +1031,7 @@
   "eliteTune": 0.803,
   "talentTune": {
    "v": "v1216",
-   "d": 2.953,
+   "d": 0.815,
    "e": 0.7,
    "recBefore": 2975,
    "pre": [

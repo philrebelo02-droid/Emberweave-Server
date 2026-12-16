@@ -36,11 +36,13 @@ ck('the Vault runs from level 10 on floor 1 to level 86 on floor 100, every 5th 
 // ---- the fixture: one measured row per stage / floor ----
 { const camp = ids.filter(id => !TUT.includes(id)).map(id => FX.campaign[id]), vault = Object.values(FX.vault);
   const avg = (a, k) => a.reduce((s, t) => s + t[k], 0) / a.length;
-  const offC = ids.filter(id => !TUT.includes(id) && !FX.campaign[id].wall && !(FX.campaign[id].win85 >= 0.24 && FX.campaign[id].win85 <= 0.36));
+  const offC = ids.filter(id => !TUT.includes(id) && !FX.campaign[id].wall && !FX.campaign[id].cardMatch && !(FX.campaign[id].win85 >= 0.24 && FX.campaign[id].win85 <= 0.36));
   const offV = Object.keys(FX.vault).filter(f => !(FX.vault[f].win85 >= 0.24 && FX.vault[f].win85 <= 0.36));
   console.log('       campaign (' + camp.length + ' stages): 85% team ' + (100 * avg(camp, 'win85')).toFixed(0) + '% | fully built ' + (100 * avg(camp, 'win100')).toFixed(0) + '% ; Vault (100 floors): 85% ' + (100 * avg(vault, 'win85')).toFixed(0) + '% | fully built ' + (100 * avg(vault, 'win100')).toFixed(0) + '%');
   ck('all 160 stages and 100 floors carry a measured d and what was measured at it', Object.keys(FX.campaign).length === 160 && Object.keys(FX.vault).length === 100 && [...Object.values(FX.campaign), ...vault].every(t => t.d > 0 && t.win85 >= 0 && t.level > 0));
-  ck('measured at its d, the 85% team wins 24-36% on every tuned stage (target 30%), about 30% overall', offC.length === 0 && Math.abs(avg(camp, 'win85') - 0.3) < 0.03, offC);
+  ck('measured at its d, the 85% team wins 24-36% on every tuned stage (target 30%), about 30% overall', offC.length === 0 && Math.abs(avg(camp.filter(t => !t.wall && !t.cardMatch), 'win85') - 0.3) < 0.03, offC);
+  { const cm = ids.filter(id => FX.campaign[id].cardMatch), bad = cm.filter(id => { const c = FX.campaign[id].cardMatch; return !(c.n >= 128 && c.wr >= 0.24 && c.wr <= 0.36 && c.card === FX.campaign[id].card); });
+    ck('1-6 .. 1-9 match their capped cards: a new-account team at the card power wins 24-36% (128 fights each); only these four are set that way', J(cm) === J(['1-6', '1-7', '1-8', '1-9']) && bad.length === 0, bad); }
   ck('measured at its d, the 85% team wins 24-36% on every Vault floor, about 30% overall (floor 100 = a level-86 account at 85%)', offV.length === 0 && Math.abs(avg(vault, 'win85') - 0.3) < 0.03, offV);
   ck('a fully built account of the required level wins more often than the 85% one', avg(camp, 'win100') > avg(camp, 'win85') + 0.1 && avg(vault, 'win100') > avg(vault, 'win85') + 0.1);
   { const w = FX.campaign['16-10'].wall, walls = ids.filter(id => FX.campaign[id].wall);
