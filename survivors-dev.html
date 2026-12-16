@@ -73,6 +73,11 @@
                           color:#ecdaba; font:600 13px/1.28 system-ui,sans-serif; text-align:center; overflow-wrap:anywhere; cursor:pointer; }
   .pickChoices > button:is(:hover,:focus-visible), #pick .reroll:is(:hover,:focus-visible) { border-color:#ffe2a1; outline:1px solid #ffe2a1; }
   .pickChoices b { color:#ffe1aa; font:700 clamp(16px,4vh,22px)/1.15 Georgia,serif; }
+  .pickRank { display:block; margin-top:4px; font-size:11px; color:#e3c18d; font-variant-numeric:tabular-nums; }
+  .pickPips { display:flex; justify-content:center; gap:3px; margin-top:4px; }
+  .pickPips i { width:8px; height:4px; border:1px solid #ad8855; border-radius:1px; background:#1a1424; }
+  .pickPips .owned { background:#a67b4d; }
+  .pickPips .next { border-color:#f3cc87; background:#ffe0a0; }
   .pickChoices small { display:block; margin-top:6px; color:#e1d5cb; font:400 13px/1.28 system-ui,sans-serif; }
   .pickArt { display:grid; place-items:center; width:clamp(38px,14vh,66px); aspect-ratio:1; overflow:hidden; border:1px solid #ba975d; border-radius:50%;
              background:radial-gradient(#674b60,#211a2b 72%); color:#ffdf91; font:700 24px Georgia,serif; }
@@ -594,11 +599,38 @@
     H2 = window._heroArt2d ? mk2d(window._heroArt2d) : null;
     if (!H2 && document.getElementById('use3d').checked) load3d(window._heroModel).catch(e => console.error('3D load failed', e));
   };
-  function label(o) {
-    if (o.t === 'aura') { const a = byKey[o.key], what = auraText(a, o.to === 1 ? 'desc' : o.to === 10 ? 'ten' : 'up');   // the descriptions (Phil 24 Oct: "do a better job of explaining them")
-      return `<b>${auraText(a, 'name')}</b> ${o.to === 1 ? t('stage.new', 'New') : t('stage.lv', 'Lv {n}', {n: o.to})}${o.to === 10 ? ' · ' + t('swarm.final_form', 'Final form') : ''}<small>${what}</small>`; }
-    if (o.t === 'passive') { const p = passiveText(o.key); return `<b>${p.name}</b> ${o.to === 1 ? t('stage.new', 'New') : t('stage.lv', 'Lv {n}', {n: o.to})}<small>${p.effect}</small>`; }
-    return `<b>${t('hut.heal', 'Heal')}</b><small>${t('swarm.restore_health', 'Restore all health')}</small>`;
+  function fillPickCopy(copy, option, aura) {
+    const title = document.createElement('b'), description = document.createElement('small');
+    if (aura) {
+      title.textContent = auraText(aura, 'name');
+      description.textContent = auraText(aura, option.to === 1 ? 'desc' : option.to === C.AURA_MAX ? 'ten' : 'up');
+    } else if (option.t === 'passive') {
+      const passive = passiveText(option.key);
+      title.textContent = passive.name;
+      description.textContent = passive.effect;
+    } else {
+      title.textContent = t('hut.heal', 'Heal');
+      description.textContent = t('swarm.restore_health', 'Restore all health');
+    }
+    copy.appendChild(title);
+    if (aura || option.t === 'passive') {
+      const cap = aura ? C.AURA_MAX : C.PASSIVE_MAX;
+      const rank = document.createElement('span'), pips = document.createElement('span');
+      rank.className = 'pickRank';
+      rank.textContent = t('stage.lv', 'Lv {n}', { n: option.to }) + ' / ' + cap;
+      if (option.to === 1) rank.textContent = t('stage.new', 'New') + ' · ' + rank.textContent;
+      if (aura && option.to === cap) rank.textContent += ' · ' + t('swarm.final_form', 'Final form');
+      pips.className = 'pickPips';
+      pips.setAttribute('aria-hidden', 'true');
+      for (let i = 1; i <= cap; i++) {
+        const pip = document.createElement('i');
+        if (i < option.to) pip.className = 'owned';
+        if (i === option.to) pip.className = 'next';
+        pips.appendChild(pip);
+      }
+      copy.append(rank, pips);
+    }
+    copy.appendChild(description);
   }
   const PASSIVE_ART = {
     might: 'cleave', swift: 'fleetfoot', haste: 'quickmind', reach: 'titangrip',
@@ -632,7 +664,7 @@
         im.onload = () => art.replaceChildren(im);
         im.src = source;
       }
-      copy.innerHTML = label(o);
+      fillPickCopy(copy, o, aura);
       b.append(art, copy);
       b.onclick = () => { pickReq = i; box.hidden = true; };
       choices.appendChild(b);
