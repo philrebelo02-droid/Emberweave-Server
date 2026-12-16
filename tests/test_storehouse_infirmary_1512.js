@@ -18,7 +18,7 @@ const guild={id:'g',buildings:{embassy:{level:1,x:50,y:50},storehouse:{level:1,x
 const DB={guilds:{g:guild}};
 const ensureLedger=u=>{u.led=u.led||{tears:0}; u.led.shrine=u.led.shrine||W.fresh(); return u.led;};
 const host={auto(snaps,foe){ const u=[...foe.map(s=>[s.key,'enemy',0,0]),...snaps.map(s=>[s.key,'ally',1,s.hp])]; return {won:true,digest:JSON.stringify({won:true,u})}; }};
-const ctx=vm.createContext({
+const ctx=vm.createContext({kingSheltered:()=>false, /* v1547: no World Tree reign */ 
   DB, GUILD_BLD:GB, WITCH, WAR_SHRINE:W, WORLD_RALLY:RALLY, ensureLedger, shrineOf:u=>ensureLedger(u).shrine, ledPlayerLevel:()=>70, ledTx(){},
   ECON_CAP:{tears:1e7}, ACADEMY_ECON:{RESOURCES:KEYS}, ensureAcad:u=>u.acad, acadCollect(){}, guildResPct:()=>0,
   nyDayKey:t=>new Date(t||NOW).toISOString().slice(0,10), uid:()=>'id'+(++n), PVP_MAIL_KEEP:20,

@@ -72,7 +72,7 @@ function hub(){ return require('./helpers/world-hub.js').pickHub({box:[-8,8,-8,8
     const ctx=vm.createContext({Math,Number,Object,Array,Date,JSON,DB,GUILD_BLD:GB,guildLogCap:()=>{},
       shrineOf:()=>({}),WAR_SHRINE:{pct:()=>0,levelMul:()=>1},nyDayKey:()=>'d',
       ACADEMY_ECON:{RESOURCES:['iron','crystal','silver','coal']},ensureAcad:u=>u.acad,acadCollect:()=>{},ledTx:()=>{},ledPlayerLevel:()=>10,
-      ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7}});
+      ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7},kingMarchMs:(u,ms)=>ms,kingPlunderPct:()=>0});   /* v1547: no World Tree reign here */
     vm.runInContext(slice('/* v1510 GUILD RESEARCH (Phil 8 Dec 2026): a finished research','const _simInflight=')+'\n'
       +slice('function shrineMarchMs(','function shrineBackMs(')+'\n'+slice('const PLUNDER_CARRY_HP_PCT=','function commitWallGrace('),ctx);
     const E={x:LOC.GEO.xOf(200),y:LOC.GEO.yOf(150),level:1};

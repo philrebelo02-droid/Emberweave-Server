@@ -6,7 +6,7 @@ const read=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);r
 const c=vm.createContext({academyWallPct:u=>u.pct,
   academyMarchChanged:(a,u,pct)=>a.pct!==pct,academyMarchCurrent:a=>({full:a.full}),
   worldFightSnaps:(source,u,_host,_now,pct=u.pct)=>source.snaps.map(s=>({...s,wall:pct})),
-  worldAcademySpecs:(academy,pct)=>academy.specs.map(s=>({...s,wall:pct}))});
+  worldAcademySpecs:(academy,pct)=>academy.specs.map(s=>({...s,wall:pct})),kingSheltered:()=>false});   /* v1547: no World Tree Shelter Law here */
 vm.runInContext(read(server,'function cityPayExpired(','function cityPayClock(')+read(server,'function siegeDefenders(','/* v1240'),c);
 const A={id:'a',pct:70}, B={id:'b',pct:20}, base={pct:100,specs:[{key:'vael'}]};
 const sources=[],fought=[];
@@ -24,10 +24,10 @@ const routes=read(server,"if((p==='/api/world/siege/start'","if(p==='/api/world/
 assert.match(routes,/arrivalSettleMarch\(me,marchId\)/);
 assert.doesNotMatch(routes,/fightPreparedAt|siegeFightEntry\(/);
 const plan=read(server,'function siegeArrivalPlan(','function siegeFightEntry(');
-assert.match(plan,/worldFightSnaps\(march,me,host,now,academyWallPct\(me,now\)\)/);
+assert.match(plan,/worldFightSnaps\(march,me,host,now,academyWallPct\(me,now\),'attack'\)/);   // v1547: + the World Tree attack buffs at the fight
 assert.match(plan,/siegeLineChain\(sieges,site,land,now,aSnaps,march\.seed>>>0,host,lineOwner\)/);
 const chain=read(server,'function siegeLineChain(','const cityPaySite=');
-assert.match(chain,/worldFightSnaps\(\{academy:x\.l\.academy,snaps:st\},u,host,now\)/);
+assert.match(chain,/worldFightSnaps\(\{academy:x\.l\.academy,snaps:st\},u,host,now,undefined,'reinforce'\)/);   // v1547: + the World Tree defence buffs
 const client=read(html,"const owner={game:G,id:ACC.id,token:ACC.token};","const {error,errCode,errVars,errWhenMs}=r;");
 assert(!client.includes('/api/world/siege/prepare')&&!client.includes('simFightResult('),'the client no longer fights the siege itself');
 assert.match(client,/api\('\/api\/world\/siege\/resolve','POST',\{marchId:m\.serverCityId,requestId:m\.siegeRid\}\)/);

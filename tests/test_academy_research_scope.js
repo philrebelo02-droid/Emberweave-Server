@@ -18,7 +18,7 @@ vm.runInContext(html.slice(a,b),c);
   const i=server.indexOf("    if(p==='/api/academy/research')"),j=server.indexOf('    /* v1425 (Phil 19 Nov): speed up the research',i);assert(i>=0&&j>i);
   const S=vm.createContext({p:'/api/academy/research',Date:{now:()=>1000},me:{id:'one'},A:{learn:{},lv:{academy:6},res:{}},led:{gold:1000},reqId:'x',res:{},
     idem:(_k,fn)=>fn(),send:(_,status,o)=>({status,...o}),ledPlayerLevel:()=>40,ACADEMY_UNLOCK_LEVEL:20,ACAD_TRACKS:['academy'],
-    acadTrackMax:()=>30,learnResCostSrv:()=>({}),learnDurSrv:()=>6000,writeDB(){},ledTx(){}});
+    acadTrackMax:()=>30,learnResCostSrv:()=>({}),learnDurSrv:()=>6000,writeDB(){},ledTx(){},kingBuildCost:(u,n)=>n,kingAcadMs:(u,t,ms)=>ms});   /* v1547: no World Tree reign here */
   vm.runInContext('function run(b){'+server.slice(i,j)+'}',S);
   const stale=S.run({track:'academy',expectedLevel:5});assert.equal(stale.status,400);assert.equal(S.led.gold,1000);
   assert.equal(S.run({track:'academy',expectedLevel:6}).status,200);assert.equal(S.A.learn.academy,7000);

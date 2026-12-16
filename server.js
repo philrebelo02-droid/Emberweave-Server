@@ -86,6 +86,8 @@ const WORLD_TREE_CALENDAR=require('./server/world-tree-calendar.js');
 const WORLD_TREE_SITES=require('./server/world-tree-sites.js');
 const WORLD_TREE_CONTROL=require('./server/world-tree-control.js');
 const WORLD_TREE_SIEGE=require('./server/world-tree-siege.js');   /* v1546: World Tree points / winner / Tree buff / line timers on the live sieges */
+const WT_KING=require('./server/world-tree-king.js');   /* v1547: the World Tree King or Queen - reign, roles, allies, titles, gifts, server rules */
+const WORLD_TREE_CYCLE=require('./assets/ui/world-tree-cycle.js');   /* v1547: the next event's end = a reign's end */
 const WAR_SHRINE=require('./server/war-shrine.js');   /* v1509 War Shrine (Phil 7 Dec 2026): personal World Map tree bought with Tears of Blood */
 const WORLD_TREE_SCORE=require('./server/world-tree-score.js');
 const WORLD_TREE_LIFECYCLE=require('./server/world-tree-lifecycle.js');
@@ -726,7 +728,7 @@ function nameTaken(name,exceptId){ const lid=DB.byName[String(name||'').toLowerC
 const SHIELD_MS=12*3600000, BEGINNER_SHIELD_MS=72*3600000;
 function beginnerShieldUntil(u){ if(!u||u.isNpc||u.beginnerBroken) return 0; let lv=0; try{ lv=ledPlayerLevel(ensureLedger(u)); }catch(e){} if(lv>=30) return 0;
   const until=(+u.created||0)+BEGINNER_SHIELD_MS; return until>Date.now()?until:0; }
-function castleShieldedUntil(u){ if(!u||u.isNpc) return 0; const now=Date.now(); return Math.max((+u.shieldUntil||0)>now?+u.shieldUntil:0, beginnerShieldUntil(u)); }
+function castleShieldedUntil(u){ if(!u||u.isNpc) return 0; const now=Date.now(); return Math.max((+u.shieldUntil||0)>now?+u.shieldUntil:0, beginnerShieldUntil(u), kingShelterUntil(u,now)); }   /* v1547: + World Tree Shelter Law */
 function breakOwnShield(u){ if(!u) return; u.shieldUntil=0; u.beginnerBroken=true; }
 /* v1455 lockdown (account-hud-sound-servers "Look-alike names taken", SECURITY - impersonation): the reserved staff names were refused only
    when spelled exactly, so 'Adm1n', 'D3v', 'M0derator', 'Supp0rt', 'Systеm' (Cyrillic e), 'Ph1l', 'Deleted p1ayer' were accepted. They now go
@@ -3375,6 +3377,7 @@ function provDrillFragments(u,led,stage,team,tag){
   glyphMigrate(u); glyphFlowMigrate(u); const g=ensureGlyphs(u);
   const qi=provGlyphCap(stage), tg=provDrillTarget(led,g,qi,team); if(!tg) return out;
   const pay=provFragsFor(tg.cost), keys=Object.keys(pay);
+  { const m=kingTrainingMul(); if(m>1) for(const k of keys) pay[k]=Math.ceil(pay[k]*m); }   /* v1547: World Tree Training Grounds - Drill fragments */
   out.fragments=(glyphGrantNamedList(u, keys.map(k=>({key:k,quantity:pay[k]})))||[]).map((r,i)=>Object.assign({key:keys[i], quality:GLYPH_LADDER[qi], artSlot:provFragArtSlot(keys[i],GLYPH_LADDER[qi])},r));
   if(qi>0){ let ld=null; try{ ld=glyphPreChoice(tg.hero,tg.slot,qi-1); }catch(e){ ld=null; }
     const lc=ld&&g2BuildCost({subGlyphs:{}},ld);
@@ -3387,7 +3390,7 @@ function provDrillFragments(u,led,stage,team,tag){
 /* pay one clear / sweep: the ground's reward + 12 account XP (Phil: "Both gold and drill province gives 12exp per sweep") */
 function provGrant(u,led,t,stage,team,tag){
   const rw=provReward(t,stage), got={ type:t, stage };
-  if(t==='gold'){ got.gold=creditGold(u,led,rw.gold,'province:'+stage); }
+  if(t==='gold'){ got.gold=creditGold(u,led,Math.round(rw.gold*kingTrainingMul()),'province:'+stage); }   /* v1547: World Tree Training Grounds */
   else { const f=provDrillFragments(u,led,stage,team,tag); got.fragments=f.fragments; got.lower=f.lower; got.forGlyph=f.forGlyph; got.quality=rw.quality; got.lowerQuality=rw.lowerQuality; got.glyphRevision=f.revision; }   /* v664 */
   const xpBefore=led.px||0;
   got.levelUps=ledAddPlayerXP(led,rw.accountXp,u);
@@ -3995,7 +3998,8 @@ function witchState(u,now){
   if(!u.witch){ u.witch=WITCH.create(witchBenchmarkCapacity(WITCH.UNLOCK_LEVEL),now); u.witch.level=WITCH.UNLOCK_LEVEL; writeDB([u.id]); }   /* v1128: this player only (an id-less writeDB() made every first Witch's Hut look a whole-world save) */
   u.witch.level=Math.max(WITCH.UNLOCK_LEVEL,Math.min(level,u.witch.level|0));
   const cap=witchBenchmarkCapacity(u.witch.level);
-  WITCH.settle(u.witch,cap,now);
+  const t0=+u.witch.tickAt||now; WITCH.settle(u.witch,cap,now);
+  { const t1=+u.witch.tickAt||now, extra=t1>t0?kingBrewExtra(u,cap,t0,t1):0; if(extra>0) u.witch.brew=Math.min(cap,u.witch.brew+extra); }   /* v1547: World Tree Healer / Mercy of the Crown - the settled time's brew, that much faster */
   guildInfirmaryHeal(u,u.witch,now);   /* v1510 guild Infirmary */
   WITCH.shopRefresh(u.witch,nyDayKey(now));
   return {state:u.witch,capacity:cap,playerLevel:level};
@@ -4011,10 +4015,10 @@ function witchFullInMs(state,cap,now){
 /* 14 Nov 2026 (WIRING/41d): a heal costs 10% of this number per full HP and heal-all goes strongest first by it. The cauldron's capacity
    (witchBenchmarkCapacity) is priced without talents, so the cost is too: learning talents never makes a heal dearer. */
 function witchHealPower(u,key){ return heroGatePower(u,key); }
-function witchUpgradeOffer(w,A){
+function witchUpgradeOffer(w,A,u=null){   /* v1547: u = the owner (World Tree Architect) */
   const level=(w.state.level|0)+1;
   if(level>WITCH_MAX_LEVEL) return {maxed:true};
-  const each=ACADEMY_ECON.hutUpgradeCost(level), cost={}; for(const r of ACADEMY_ECON.RESOURCES) cost[r]=each;
+  const each=kingBuildCost(u,ACADEMY_ECON.hutUpgradeCost(level)), cost={}; for(const r of ACADEMY_ECON.RESOURCES) cost[r]=each;
   return {level,cost,brewFraction:0.75,needPlayerLevel:level>w.playerLevel?level:0,
     affordable:ACADEMY_ECON.RESOURCES.every(r=>(A.res[r]|0)>=each)};
 }
@@ -4032,7 +4036,7 @@ function witchView(u,now){
     brew:w.state.brew,capacity:w.capacity,refillMs:WITCH.TICK_MS*WITCH.FULL_TICKS,fullInMs:witchFullInMs(w.state,w.capacity,now),
     heroes,offer:WITCH.shopOffer(w.state),shopUses:w.state.shopUses,
     surgeUntil:w.state.surgeUntil,ledger:ledgerView(u),
-    upgrade:witchUpgradeOffer(w,A),res:Object.assign({},A.res)};
+    upgrade:witchUpgradeOffer(w,A,u),res:Object.assign({},A.res)};
 }
 /* the line's own heroes are already resolved units - price them the same way. The skill bonus and
    the glyph tier ride on the OWNER, so a line is priced through heroCardPower where the owner is
@@ -4691,7 +4695,7 @@ function deleteAccountData(u){
       if(e.id===tid){ e.name=DELETED_NAME; delete e.pt; }
       if(e.sys&&nameRx&&typeof e.tx==='string') e.tx=e.tx.replace(nameRx,(m,a)=>a+DELETED_NAME); } }
   if(DB.watch) delete DB.watch[tid]; typeof _dp==='function'&&_dp('watch','feedback','reports','guestByDevice'); typeof _dp==='function'&&_dpk('byName',String(oldName||'').toLowerCase());   // v1134: what the anonymising below rewrites
-  for(const k of ['wars','tournaments','watch','worldTreeControl','worldTreeScore','worldTreeFinals','worldTreeResults']) if(DB[k]) _anonWalk(DB[k],tid,oldName,0);
+  for(const k of ['wars','tournaments','watch','worldTreeControl','worldTreeScore','worldTreeFinals','worldTreeResults','worldTreeReigns']) if(DB[k]) _anonWalk(DB[k],tid,oldName,0);   /* v1547: + the gift log */
   for(const id of Object.keys(DB.users||{})){ const o=DB.users[id]; if(!o||id===tid) continue;
     if(o.led&&Array.isArray(o.led.blocked)&&o.led.blocked.indexOf(tid)>=0) o.led.blocked=o.led.blocked.filter(x=>x!==tid);
     if(!o.isNpc) _anonWalk(o,tid,oldName,0); }
@@ -6154,13 +6158,15 @@ function campaignHeroSpec(u,key,opt){
     if(sa.atkPct){ _spec.fAtk=Math.round(_spec.fAtk*(1+sa.atkPct/100)); _spec.fApow=Math.round(_spec.fApow*(1+sa.atkPct/100)); }
     if(sa.hpPct) _spec.fHp=Math.round(_spec.fHp*(1+sa.hpPct/100));
     if(opt.at){ const gp=guildBloodPct(u,opt.at,opt.now||Date.now()); if(gp) _spec.guildPct=gp; } }   /* v1510 Bloodbanner: the fight is inside this member's guild area -> makeUnit raises the stats */
+  if(opt&&opt.king){ const km=kingCombatMul(u,opt.king,opt.now||Date.now()); if(km) Object.assign(_spec,kingSpecApply(_spec,km)); }   /* v1547 World Tree roles + rules on a LIVE defence (opt.king 'self' | 'reinforce') */
   { const _tl=talentListFor(led,key); if(_tl) _spec.talents=_tl; }   /* 14 Nov 2026 talents: on the spec only when the hero has learned something */
   return _spec;
 }
 // Freeze the build and base research at march creation. Wall state and a timed Skyfall bonus can change before combat entry.
 function freezeWorldAcademy(u,specs,pct){
   const now=Date.now(), full=acadCombat(u,{wallPct:100,now});
-  return full?{full,specs,pct,...(SKYFALL_SEASON_REWARDS_ENABLED?{baseLv:{...u.led.acad.lv},bonus:academySkyfallBonus(u.led.acad,now)}:{})}:null;
+  return full?{full,specs,pct,...(SKYFALL_SEASON_REWARDS_ENABLED?{baseLv:{...u.led.acad.lv},bonus:academySkyfallBonus(u.led.acad,now)}:{})}
+    :(u&&!u.isNpc&&Array.isArray(specs)&&specs.length?{full:{},specs,pct}:null);   /* v1547: no Academy yet - the specs still ride along, so the World Tree fight buffs reach the fight */
 }
 function academyMarchCurrent(frozen,u,now){
   if(!frozen?.baseLv)return {full:frozen?.full,bonus:frozen?.bonus};
@@ -6181,12 +6187,15 @@ function worldAcademySpecs(frozen,pct,full=frozen.full){
         techHeal:s.ex.techHeal+delta('healRating')}};
   });
 }
-function worldFightSnaps(source,u,host,now,pct=academyWallPct(u,now)){
+/* v1547 kingCtx ('attack' | 'reinforce'): a march's line was frozen when it set off WITHOUT the World Tree buffs; they are put on HERE, at the
+   fight, by who holds the role / which rules run at this moment - so a buff taken away (or a reign that ended) while the army walked is gone */
+function worldFightSnaps(source,u,host,now,pct=academyWallPct(u,now),kingCtx=null){
   const frozen=source.academy, old=source.snaps;
   if(!frozen||!u||!old?.length) return old;   // pre-rule marches have only the original replay inputs
-  if(!academyMarchChanged(frozen,u,pct,now)) return old;
+  const km=kingCtx?kingCombatMul(u,kingCtx,now):null;
+  if(!km&&!academyMarchChanged(frozen,u,pct,now)) return old;
   const {full}=academyMarchCurrent(frozen,u,now);
-  const byKey=new Map(host.snapFromSpecs(worldAcademySpecs(frozen,pct,full)).map(s=>[s.key,s]));
+  const byKey=new Map(host.snapFromSpecs(worldAcademySpecs(frozen,pct,full).map(s=>km?kingSpecApply(s,km):s)).map(s=>[s.key,s]));
   return old.map(prev=>{
     const s=byKey.get(prev.key);
     if(!s) throw new Error('Incomplete frozen World Map line');
@@ -6246,6 +6255,7 @@ const DURABLE_USER_POLICIES=Object.freeze({
   'world-war':{related:true,fields:null},
   'academy-read':{related:false,fields:null},'witch-read':{related:false,fields:null},   // 3 Oct release review: reads that pay Academy income
   'world-city-settlement':{related:true,fields:['watch','feedback','reports','meta','guilds']},   /* v1514: + guilds - an Embassy attack changes the guilds in the same save */
+  'world-tree-king':{related:true,fields:['worldTreeReigns']},   /* v1547: a King action - the actor, the reign table, a gift's receiver */
   'world-siege':{related:true,fields:['worldSieges']}   // v1235: a siege march / result; a seize writes the shared holder table. v1237: related = the garrison owners a won siege sends home
 });
 function durableCommit(user,key,fn,opts={}){
@@ -6426,7 +6436,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
           if(!march.snaps?.some(s=>s.hp>0))
             return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
           const seed=srvSeed('worldbot',me.id,march.id);
-          const fightSnaps=worldFightSnaps(march,me,host,Date.now());
+          const fightSnaps=worldFightSnaps(march,me,host,Date.now(),undefined,'attack');   /* v1547 */
           const fight=host.auto(fightSnaps,march.botTeam,seed);
           let digest;
           try{digest=JSON.parse(fight.digest);}catch(e){return {ok:false,error:'The battle result was incomplete.'};}
@@ -6502,7 +6512,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
         /* v1097 (sweep #12): guild allies' stationed Defend squads - the castle's own standing heroes first, then the allies fill to five */
         const garrison=[];
         if(!d.isNpc&&d.guildId){ const taken=new Set(defOwned);
-          for(const oid of garrisonIds){ const o=DB.users[oid]; if(!o||o.guildId!==d.guildId) continue;
+          for(const oid of garrisonIds){ const o=DB.users[oid]; if(!o||o.guildId!==d.guildId||kingSheltered(o.id,battleAt)) continue;   /* v1547 Shelter Law: a sheltered player's Defend line is never fought */
             const ow=witchState(o,battleAt), ol=ensureLedger(o);
             for(const gm of (o.worldCityMarches||[]).filter(x=>defendStands(x,d.id,+march.arriveAt)))   /* v1513: stationed lines only (a turned-away line never defends); v1514: only squads that had arrived when the attack landed */
               for(const k of (gm.heroIds||[])){ if(defOwned.length+garrison.length>=5||taken.has(k)) continue;
@@ -6527,10 +6537,10 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
         }else if(!d.isNpc){
           const host=simHost();
           if(!host) return {ok:false,error:'City battle engine unavailable.'};
-          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation})));
+          const bSpecs=defOwned.map(k=>campaignHeroSpec(d,k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation,king:'self',now:battleAt})).concat(garrison.map(g=>campaignHeroSpec(g.o,g.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation,king:g.o.id===d.id?'self':'reinforce',now:battleAt})));   /* v1547: Pacifist / Guardian / Night Watch */
           if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
           let aSnaps,bSnaps;
-          try{ aSnaps=worldFightSnaps(march,me,host,battleAt); bSnaps=host.snapFromSpecs(bSpecs); }
+          try{ aSnaps=worldFightSnaps(march,me,host,battleAt,undefined,'attack'); bSnaps=host.snapFromSpecs(bSpecs); }   /* v1547: Berserker / Raider's Right */
           catch(e){ return {ok:false,error:'City squads could not be resolved.'}; }
           if(aSnaps.length!==ids.length||bSnaps.length!==defOwned.length+garrison.length)
             return {ok:false,error:'City squads are incomplete.'};
@@ -6624,13 +6634,13 @@ function embassyArrivalPlan(me,SDB,marchId){
          A beaten team (every hero down) is cleared - it goes home. No guard at all = the army walks in (an undefended castle is won without a fight). */
       const lines=[];
       for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=land)||l.uid===me.id) continue;   /* v1514: only guards that had arrived when the attack landed */
-        const o=SDB.users[l.uid]; if(!o||o.guildId!==tg.id) continue;
+        const o=SDB.users[l.uid]; if(!o||o.guildId!==tg.id||kingSheltered(o.id,battleAt)) continue;   /* v1547 Shelter Law */
         const gm=(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'&&!x.resolved); if(!gm) continue;
         const ow=witchState(o,battleAt), ol=ensureLedger(o);
         const keys=[...new Set(gm.heroIds||[])].filter(k=>ownsHeroK(ol,k)&&!(ow&&WITCH.health(ow.state,k)<=0)).slice(0,5);
         lines.push({l,o,w:ow,keys,i:lines.length}); }
       lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   /* Phil 9 Dec 10:4x: "The attacking enemy always fights in order of who garrisoned most recently to oldest" */
-      let aSnaps; try{ aSnaps=worldFightSnaps(march,me,host,battleAt); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }
+      let aSnaps; try{ aSnaps=worldFightSnaps(march,me,host,battleAt,undefined,'attack'); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }   /* v1547 */
       if(!aSnaps||!aSnaps.length) return {ok:false,error:'City squad is incomplete.'};
       aSnaps=aSnaps.map(s=>{ const hp=myWitch?Math.min(s.hp,WITCH.combatHp(myWitch.state,s.key,s.maxHp)):s.hp; return {...s,hp,worldEntryHpCap:Math.min(s.worldEntryHpCap??hp,hp)}; });
       if(!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
@@ -6638,7 +6648,7 @@ function embassyArrivalPlan(me,SDB,marchId){
       for(const ln of lines){
         if(!ln.keys.length){ cleared.push(ln.l); continue; }   // a team with no standing hero holds nothing
         const alive=aSnaps.filter(s=>s.hp>0); if(!alive.length){ won=false; break; }
-        const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at}));
+        const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at,king:'reinforce',now:battleAt}));   /* v1547: an Embassy guard reinforces its guild */
         if(bSpecs.some(s=>!s)) return {ok:false,error:'City squad could not be resolved.'};
         let bSnaps; try{ bSnaps=host.snapFromSpecs(bSpecs); }catch(err){ return {ok:false,error:'City squads could not be resolved.'}; }
         if(bSnaps.length!==ln.keys.length) return {ok:false,error:'City squads are incomplete.'};
@@ -6853,11 +6863,11 @@ function rallyCalibratePower(actor,r,now){
   return {base,added,total:base+added,helpers,heroes};
 }
 function rallyAttackSnaps(line,r,actor,host,at){
-  const base=worldFightSnaps(line,actor,host,at);
+  const base=worldFightSnaps(line,actor,host,at,undefined,'attack'), km=kingCombatMul(actor,'attack',at);   /* v1547 */
   if(!r.power?.heroes?.length||!line.specs?.length)return base;
   const frozen=line.academy,pct=academyWallPct(actor,at);
   const specs=frozen?worldAcademySpecs(frozen,pct,academyMarchCurrent(frozen,actor,at).full):line.specs;
-  const upgraded=host.snapFromSpecs(specs.map((s,i)=>rallyAddAcademyToSpec(s,r.power.heroes[i].points)));
+  const upgraded=host.snapFromSpecs(specs.map((s,i)=>kingSpecApply(rallyAddAcademyToSpec(s,r.power.heroes[i].points),km)));
   if(upgraded.length!==base.length)throw Error('Incomplete Group Attack boost');
   return upgraded.map((s,i)=>{
     const old=base[i],scale=n=>Math.min(s.maxHp,Math.max(n>0?1:0,Math.floor(s.maxHp*(n||0)/Math.max(1,old.maxHp))));
@@ -6886,7 +6896,7 @@ function rallyView(r,viewer,now){
   const phase=WORLD_RALLY.phaseAt(r,now);
   return {id:r.id,starterId:r.starterId,target:r.target,phase,createdAt:r.createdAt,departAt:r.departAt,
     arriveAt:r.arriveAt||null,homeAt:r.homeAt||null,rev:r.rev,cap:r.cap||WORLD_RALLY.MAX_LINES,power:r.power||null,
-    travelMs:r.travel||rallyRoute(r.origin,r.target,ensureLedger(DB.users[r.starterId]||viewer)).travel,
+    travelMs:r.travel||rallyRoute(r.origin,r.target,ensureLedger(DB.users[r.starterId]||viewer),DB.users[r.starterId]||viewer).travel,
     starterName:r.lines[0]?.name||null,endedAt:r.endedAt||null,mailId:r.lines.find(l=>l.uid===viewer.id)?.mailId||null,
     mine:r.lines.some(l=>l.uid===viewer.id),starter:r.starterId===viewer.id,
     lines:r.lines.map(l=>({uid:l.uid,name:l.name,heroIds:l.heroIds.slice(),joinedAt:l.joinedAt,power:l.power||0})),
@@ -6990,9 +7000,9 @@ function rallyCheckedLine(owner,line,r,host,at){
   const snaps=raw.map(s=>{const hp=WITCH.combatHp(w.state,s.key,s.maxHp);return {...s,hp,worldEntryHpCap:hp};});
   return {march:m,snaps,specs,academy:freezeWorldAcademy(owner,specs,pct)};
 }
-function rallyRoute(from,to,led){
-  const normal=Math.round(patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1))
-    *(1-WAR_SHRINE.pct(led&&led.shrine,'groupMarchPct')/100));   /* v1509: War Shrine Warpath - Group Attack marches faster */
+function rallyRoute(from,to,led,u=null){   /* v1547: u = the marching player (World Tree Pathfinder / Open Roads) */
+  const normal=kingMarchMs(u,Math.round(patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1))
+    *(1-WAR_SHRINE.pct(led&&led.shrine,'groupMarchPct')/100)),'group');   /* v1509: War Shrine Warpath - Group Attack marches faster */
   const fixture=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
   const regular=WORLD_VOID_TIMING.plan(from,to,normal),paced=WORLD_VOID_TIMING.plan(from,to,normal,WORLD_RALLY.SLOWDOWN);
   return {normal:regular.travelMs,travel:fixture?WORLD_RALLY.travelMs(fixture):paced.travelMs,pacing:fixture?undefined:paced.pacing};
@@ -7013,7 +7023,7 @@ function rallyLaunch(actor,r,other,at){
   if(!host) return rallyErr('battle');
   const checked=r.lines.map(line=>({line,owner:other(line.uid)})).map(x=>({...x,data:rallyCheckedLine(x.owner,x.line,r,host,at)}));
   if(!checked[0]?.data) return stop('leader-line');
-  const timing=rallyRoute(loc,target.target,ensureLedger(actor));
+  const timing=rallyRoute(loc,target.target,ensureLedger(actor),actor);
   WORLD_RALLY.launch(r,timing.normal,timing.travel);
   r.route=WORLD_MARCH_ROUTE.capture(loc,r.target,r.target.name,r.travel,0,timing.pacing);
   r.seed=crypto.randomBytes(4).readUInt32BE(0);
@@ -7038,7 +7048,7 @@ function rallyDefenders(r,actor,other,host,at){
     for(const line of sources){
       const u=other(line.uid); if(!u) continue;
       const selected=snaps.filter(s=>line.keys.includes(s.key));
-      for(const s of worldFightSnaps({academy:line.academy,snaps:selected},u,host,at)){
+      for(const s of worldFightSnaps({academy:line.academy,snaps:selected},u,host,at,undefined,'reinforce')){   /* v1547 */
         const i=snaps.findIndex(f=>f.key===s.key);if(i>=0) snaps[i]=s;
       }
     }
@@ -7061,7 +7071,7 @@ function rallyDefenders(r,actor,other,host,at){
   const group=keys.slice(0,5).map(k=>({u:d,k}));
   const seen=new Set(group.map(x=>x.k));
   for(const id of worldGarrisonOwners(d.id,at,actor.id)){
-    const u=other(id);if(!u||u.guildId!==d.guildId)continue;
+    const u=other(id);if(!u||u.guildId!==d.guildId||kingSheltered(u.id,at))continue;   /* v1547 Shelter Law */
     for(const m of (u.worldCityMarches||[]).filter(x=>defendStands(x,d.id,at)&&+x.arriveAt<=(+r.arriveAt||at))){   /* v1513: stationed lines only (the 11th was turned away); v1514: squads that had arrived when the Group Attack landed */
       for(const k of m.heroIds||[]){
         if(group.length>=5||seen.has(k)||!ownsHeroK(ensureLedger(u),k)||!standing(u,k))continue;
@@ -7069,7 +7079,7 @@ function rallyDefenders(r,actor,other,host,at){
       }
     }
   }
-  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation}));if(specs.some(s=>!s))return null;   /* v1510 Bloodbanner */
+  const specs=group.map(x=>campaignHeroSpec(x.u,x.k,{shrine:'pvp',shrineCtx:{def:true},at:d.worldLocation,king:x.u.id===d.id?'self':'reinforce',now:at}));if(specs.some(s=>!s))return null;   /* v1547 */   /* v1510 Bloodbanner */
   const raw=specs.length?host.snapFromSpecs(specs):[];
   if(raw.length!==group.length)return null;
   return {d,owners:new Map(group.map(x=>[x.k,x.u.id])),snaps:raw.map((s,i)=>{
@@ -7116,7 +7126,7 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
 function rallyTurnHome(actor,r,line,now){
   const m=worldCityMarches(actor,now).find(x=>x.id===line.marchId);
   if(!m) return null;
-  const home=worldLocation(actor)||r.origin,timing=rallyRoute(home,r.target,ensureLedger(actor));
+  const home=worldLocation(actor)||r.origin,timing=rallyRoute(home,r.target,ensureLedger(actor),actor);
   const back=shrineBackMs(actor,timing.travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
   Object.assign(m,{depart:now-timing.travel,arriveAt:now,homeAt:now+back,
     route:WORLD_MARCH_ROUTE.capture(home,r.target,r.target.name,timing.travel,0,timing.pacing,back),resolved:true,resolvedAt:now});
@@ -7139,7 +7149,7 @@ function rallyResolveEmbassy(actor,r,other,at){
     embassyGarrisonPrune(tg,at);
     const inRally=new Set(r.lines.map(l=>l.uid)), lines=[];
     for(const l of GUILD_BLD.garrison(tg)){ if(!(+l.arriveAt<=(+r.arriveAt||at))||inRally.has(l.uid)) continue;   /* v1514: guards that had arrived when the Group Attack landed */
-      const o=other(l.uid); if(!o||o.guildId!==tg.id) continue;
+      const o=other(l.uid); if(!o||o.guildId!==tg.id||kingSheltered(o.id,at)) continue;   /* v1547 Shelter Law */
       const gm=(o.worldCityMarches||[]).find(x=>x&&x.id===l.marchId&&x.kind==='embassy'&&!x.resolved); if(!gm) continue;
       const ow=witchState(o,at), ol=ensureLedger(o);
       const keys=[...new Set(gm.heroIds||[])].filter(k=>ownsHeroK(ol,k)&&!(ow&&WITCH.health(ow.state,k)<=0)).slice(0,5);
@@ -7150,7 +7160,7 @@ function rallyResolveEmbassy(actor,r,other,at){
     if(won) for(const ln of lines){
       if(!ln.keys.length){ cleared.push(ln.l); continue; }
       const alive=aSnaps.filter(s=>s.hp>0); if(!alive.length){ won=false; break; }
-      const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at:{x:e.x,y:e.y}}));
+      const bSpecs=ln.keys.map(k=>campaignHeroSpec(ln.o,k,{shrine:'pvp',shrineCtx:{def:true},at:{x:e.x,y:e.y},king:'reinforce',now:at}));   /* v1547 */
       if(bSpecs.some(s=>!s)) throw Error('Embassy guard could not be resolved');
       const bSnaps=host.snapFromSpecs(bSpecs).map(s=>{ const hp=ln.w?WITCH.combatHp(ln.w.state,s.key,s.maxHp):s.maxHp; return {...s,hp,worldEntryHpCap:hp}; });
       if(bSnaps.length!==ln.keys.length) throw Error('Embassy guards incomplete');
@@ -7600,7 +7610,7 @@ async function arrivalSettleMarch(me,marchId){
   return find(); }
 const ARRIVAL_PENDING=()=>({ok:false,storageFailed:true,busy:true,pending:true,retry:true,retryAfterMs:1500,error:'The battle servers are busy - your army attacks again in a moment.'});
 /* the shield and the daily cap are judged at the landing ms */
-function castleShieldedAt(u,t){ if(!u||u.isNpc) return false; const s=+u.shieldUntil||0; if(s>t&&!(+u.shieldFrom>t)) return true; return beginnerShieldUntil(u)>t; }
+function castleShieldedAt(u,t){ if(!u||u.isNpc) return false; const s=+u.shieldUntil||0; if(s>t&&!(+u.shieldFrom>t)) return true; return beginnerShieldUntil(u)>t||kingShelterUntil(u,t)>t; }   /* v1547: + World Tree Shelter Law at the landing ms */
 function arrivalCapped(me,land){ if(nyDayKey(land)!==nyDayKey()) { pvpDayOf(me); return false; }   // landed on an earlier game day: it fit that day's cap when it set off
   return pvpDayOf(me).n>=attackCap(me); }
 /* Phil 9 Dec: "When a line is defeated, its instantly sent back to the castle it belongs to." Every hero in the line is down: the march is home at
@@ -7645,7 +7655,7 @@ function embassyPlanApply(plan,at){
 function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
   const h=sieges.sites[site.id]||null, out={won:false,aSnaps,fights:0,replay:null,defenders:'guards',fought:[],defeated:[]};
   const wtBuff=worldTreeBenefitOn(sieges,site.id,land);   /* v1546 Tree buff (Phil 1 Oct): an oasis held by the Tree's guild - its lines fight with +10% damage (dmgBonusMul2) */
-  const lines=(h&&Array.isArray(h.garrison)?h.garrison:[]).map((l,i)=>({l,i})).filter(x=>x.l&&+x.l.arriveAt<=land&&Array.isArray(x.l.snaps)&&!cityPayExpired(x.l,now)&&!WORLD_TREE_SIEGE.lineExpired(x.l,now));
+  const lines=(h&&Array.isArray(h.garrison)?h.garrison:[]).map((l,i)=>({l,i})).filter(x=>x.l&&+x.l.arriveAt<=land&&Array.isArray(x.l.snaps)&&!cityPayExpired(x.l,now)&&!WORLD_TREE_SIEGE.lineExpired(x.l,now)&&!kingSheltered(x.l.uid,land));   /* v1547 Shelter Law: a sheltered player's line is never fought */
   lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   // newest garrison first (Phil 9 Dec 10:4x)
   const standing=l=>l.snaps.filter(s=>s&&s.key&&+s.hp>0), gone=new Set();
   const defeat=l=>{ gone.add(l.marchId); out.defeated.push(l); const u=ownerOf(l.uid), m=u&&worldCityMarches(u,now).find(x=>x&&x.id===l.marchId);
@@ -7666,7 +7676,7 @@ function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
   for(const x of lines){ const st=standing(x.l);
     if(!st.length){ defeat(x.l); continue; }
     if(!out.aSnaps.some(s=>s.hp>0)){ out.won=false; break; }
-    const u=ownerOf(x.l.uid), foe0=(x.l.academy&&u?worldFightSnaps({academy:x.l.academy,snaps:st},u,host,now):st).map(s=>({...s})), foe=wtBuff?WORLD_TREE_SIEGE.damageSnaps(foe0):foe0;
+    const u=ownerOf(x.l.uid), foe0=(x.l.academy&&u?worldFightSnaps({academy:x.l.academy,snaps:st},u,host,now,undefined,'reinforce'):st).map(s=>({...s})), foe=wtBuff?WORLD_TREE_SIEGE.damageSnaps(foe0):foe0;
     const r=fight(foe,(seed0+out.fights)>>>0);
     x.l.snaps=x.l.snaps.map(s=>{ const o=r.bOut.find(b=>b.key===s.key); if(!o) return s;
       const hp=o.hp>0?Math.max(1,Math.min(+s.hp||0,Math.floor(o.hp*(+s.maxHp||1)/Math.max(1,o.maxHp)))):0; return {...s,hp,worldEntryHpCap:hp}; });
@@ -7847,7 +7857,7 @@ function siegeLineHome(march,now,why,ownerU){
 /* v1237: the defenders of a held site - the arrived garrison lines in the order they came, each hero once, up to five (the castle
    Defend rule: the first lines fight, later lines fill the empty places); none = the NPC guards */
 function siegeDefenders(h,now,sources,fought){ const out=[], seen=new Set();
-  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||cityPayExpired(l,now)||WORLD_TREE_SIEGE.lineExpired(l,now)) continue;
+  for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])){ if(!(+l.arriveAt<=now)||!Array.isArray(l.snaps)||cityPayExpired(l,now)||WORLD_TREE_SIEGE.lineExpired(l,now)||kingSheltered(l.uid,now)) continue;   /* v1547 Shelter Law */
     const selected=[];
     for(const s of l.snaps){ if(out.length>=5) break; if(!s||!s.key||seen.has(s.key)||!(+s.hp>0)) continue; seen.add(s.key); out.push(JSON.parse(JSON.stringify(s))); selected.push(s.key); }
     if(sources&&l.academy&&selected.length) sources.push({uid:l.uid,keys:selected,academy:l.academy});
@@ -7887,7 +7897,7 @@ function siegeArrivalPlan(me,sieges,other,march,now){
     note=site.name+' was taken by '+holder.name+' first - it is protected for '+(site.kind==='city'?clock.h+'h '+clock.m+'m':minutes+' more min')+'.';
     noteReasons.push({kind:'protected',minutes,holder:holder.name}); }
   else {
-    const aSnaps=worldFightSnaps(march,me,host,now,academyWallPct(me,now));
+    const aSnaps=worldFightSnaps(march,me,host,now,academyWallPct(me,now),'attack');   /* v1547 */
     if(!aSnaps||!aSnaps.some(s=>s.hp>0)) return {ok:false,error:'Your squad is fallen. Heal a hero at the Witches Hut.'};
     worldTreeBenefitRegen(sieges,site.id,land);   /* v1546 Tree buff: the defending oasis lines' 1% every 30 s, counted up to this landing */
     chain=siegeLineChain(sieges,site,land,now,aSnaps,march.seed>>>0,host,lineOwner);
@@ -7929,12 +7939,12 @@ function siegeArrivalPlan(me,sieges,other,march,now){
   return MARCH_SLIM?_rc:march.receipt; }
 function siegeFightEntry(march,me,owner,host,now){
   const entryPct=academyWallPct(me,now);
-  const snaps=worldFightSnaps(march,me,host,now,entryPct);
+  const snaps=worldFightSnaps(march,me,host,now,entryPct,'attack');   /* v1547 */
   const foe=march.foe.slice();
   for(const line of march.foeAcademy||[]){
     const u=owner(line.uid); if(!u) continue;
     const selected=foe.filter(s=>line.keys.includes(s.key));
-    for(const s of worldFightSnaps({academy:line.academy,snaps:selected},u,host,now)){
+    for(const s of worldFightSnaps({academy:line.academy,snaps:selected},u,host,now,undefined,'reinforce')){
       const i=foe.findIndex(f=>f.key===s.key); if(i>=0) foe[i]=s;
     }
   }
@@ -7997,11 +8007,11 @@ function worldTreeResultPublic(rec){
    onWorldTreeWinner(serverId, eventId, winnerGuildId, record) runs once per finished World Tree event that has a winner, after the
    result (ranking, winning guild and its leader) is saved in DB.worldTreeResults[eventId]. Phil 16 Dec 12:3x: the winning guild's
    leader names a King or Queen, who gets roles, allies, gifts and server rules - that branch builds the payout IN this function.
-   Today it pays nothing. Contract (worldTreeHookRun): hook.status 'calling' is on disk before the call, 'done' after it returns. If the
+   v1547: it starts the King or Queen's reign (kingStartReign, keyed by eventId). Contract (worldTreeHookRun): hook.status 'calling' is on disk before the call, 'done' after it returns. If the
    server stops in between, the next tick calls it again with record.hook.status 'calling', so an implementation keys its own work by
    eventId. A throw = 'failed', retried by the tick up to WORLD_TREE_HOOK_TRIES times. */
 const WORLD_TREE_HOOK_TRIES=5;
-function onWorldTreeWinner(serverId,eventId,winnerGuildId,record){ return {ok:true,paid:false}; }
+function onWorldTreeWinner(serverId,eventId,winnerGuildId,record){ return kingStartReign(serverId,eventId,winnerGuildId,record); }   /* v1547: the King or Queen's reign (one per eventId) */
 function worldTreeHookRun(eventId){
   const rec=DB.worldTreeResults&&DB.worldTreeResults[eventId];
   if(!rec||!rec.winnerGuildId||!rec.hook||!['pending','calling','failed'].includes(rec.hook.status)) return;
@@ -8066,9 +8076,226 @@ function worldTreeSiegeTick(){
     if(pieces.size){ _dp(...pieces); writeDB([],[...pieces]); }
     worldTreeLineTimeouts(now);
     for(const id of Object.keys(DB.worldTreeResults||{})) worldTreeHookRun(id);
+    kingTick(now);   /* v1547: the 24 h crowning, a reign's end */
   }catch(e){ console.error('World Tree siege tick:',e.message); }
   finally{ _wtSiegeTicking=false; } }
 /* ==== v1546 WORLD TREE ON THE LIVE SIEGES (end) ==== */
+/* ==== v1547 THE WORLD TREE KING OR QUEEN (Phil 16 Dec 2026 ~12:30 ET: "winning guild leader assigns a King or Queen (one of his guild
+   members) ... this king or queen can assign 10 roles ... can also assign 3 other guilds as their "ally" ... hand out 5 mythical / 10
+   legendary / 15 epic / 20 rare / 30 uncommon / 40 commom Gifts ... can also set 5 server rules"; later: "Gifts can be given to the same
+   person, as long as it isn't the same gift type" / "A guild can choose to be selffish and monopolize the gifts or give their allies some").
+   server/world-tree-king.js holds the rules and numbers; here: the winner hook makes the reign, the routes, and the buffs in the real paths.
+   DB.worldTreeReigns (one top-level piece) holds the reigns. A role or rule counts only while it is held / chosen AND the reign runs: every
+   check below asks "at this moment", so a buff stops the moment the role is taken away or the reign ends. A role holder must also still
+   be in the King's guild or an ally guild. */
+function kingTable(){ return WT_KING.table(DB.worldTreeReigns); }
+function kingReignAt(t=Date.now()){ return WT_KING.reignAt(DB.worldTreeReigns,t); }
+function kingGuildIds(r){ return r?[r.guildId,...(Array.isArray(r.allies)?r.allies:[])]:[]; }
+function kingInGuild(id,gid){ const g=gid&&Object.hasOwn(DB.guilds||{},gid)?DB.guilds[gid]:null, u=id&&Object.hasOwn(DB.users,id)?DB.users[id]:null;
+  return !!(g&&u&&!u.isNpc&&u.guildId===gid&&Array.isArray(g.members)&&g.members.includes(id)); }
+function kingEligible(r,id){ return !!r&&kingGuildIds(r).some(g=>kingInGuild(id,g)); }
+function kingRolePct(u,roleId,t=Date.now()){ if(!u||u.isNpc) return 0; const r=kingReignAt(t);
+  return r&&WT_KING.rolesOfAt(r,u.id,t).includes(roleId)&&kingEligible(r,u.id)?WT_KING.ROLE_BY_ID[roleId].pct:0; }
+function kingRuleOn(ruleId,t=Date.now()){ const r=kingReignAt(t); return !!(r&&WT_KING.ruleOnAt(r,ruleId,t)); }
+function kingRulePct(ruleId,t=Date.now()){ return kingRuleOn(ruleId,t)?(WT_KING.RULE_BY_ID[ruleId].pct||0):0; }
+const kingCut=(n,pct)=>pct>0?Math.max(n>0?1:0,Math.round(n*(1-pct/100))):n;   // a cost cut by pct, never to 0 when it cost something
+/* COMBAT (World Map fights). ctx: 'attack' (any attack: castle, siege, Embassy, Group Attack), 'self' (your own castle's defence),
+   'reinforce' (your heroes defending someone else: a Defend line in another castle, a guild site garrison, an Embassy garrison).
+   Guardian +15% to all five stats reinforcing; Berserker +15% AD and AP attacking; Pacifist +15% AD and AP defending yourself;
+   Raider's Right +5% all five attacking; Night Watch +5% all five defending. The five stats: Health, Armor, Magic Resistance, AD, AP. */
+function kingCombatMul(u,ctx,t=Date.now()){
+  if(!u||u.isNpc||!['attack','self','reinforce'].includes(ctx)) return null;
+  let all=0, off=0;
+  if(ctx==='reinforce') all+=kingRolePct(u,'guardian',t);
+  if(ctx==='attack') off+=kingRolePct(u,'berserker',t);
+  if(ctx==='self') off+=kingRolePct(u,'pacifist',t);
+  all+=ctx==='attack'?kingRulePct('raiders_right',t):kingRulePct('night_watch',t);
+  if(!all&&!off) return null;
+  return {hp:1+all/100,armor:1+all/100,mr:1+all/100,atk:1+(all+off)/100,ap:1+(all+off)/100};
+}
+/* a fight spec with the buff on (a copy; the spec given is never changed). The buff is a % of the hero's WHOLE stat, so it rides on the spec's
+   guildPct - the engine's own per-stat % (makeUnit: maxHp, dmg, apow, armorRating, mrRating, each capped at +50%), the same one the guild
+   Bloodbanner uses - added to any Bloodbanner % the spec already has. (fHp / fAtk are only the flat bonuses, so scaling them would be wrong.) */
+function kingSpecApply(s,km){ if(!s||!km) return s;
+  const gp={...(s.guildPct&&typeof s.guildPct==='object'?s.guildPct:{})}, add=(k,m)=>{ const v=Math.round((m-1)*1000)/10; if(v>0) gp[k]=Math.round(((+gp[k]||0)+v)*10)/10; };
+  add('hp',km.hp); add('atk',km.atk); add('ap',km.ap); add('armor',km.armor); add('mr',km.mr);
+  return Object.keys(gp).length?{...s,guildPct:gp}:s; }
+/* MARCH: Pathfinder +15% (own marches), Open Roads +10% (everyone), Swift Aid +20% (reinforcement marches: kind 'guild' = Defend, guild site
+   and Embassy garrisons). +x% speed = the trip takes 1/(1+x%) of the time. Judged when the march sets off (its arrival is fixed then). */
+function kingMarchMs(u,ms,kind,t=Date.now()){
+  const pct=kingRolePct(u,'pathfinder',t)+kingRulePct('open_roads',t)+(kind==='guild'?kingRulePct('swift_aid',t):0);
+  return pct>0?Math.round(ms/(1+pct/100)):ms; }
+// MINES: Harvester +15% gathering speed ("farm speed"); Treasurer +15% and Golden Fields +10% of the haul
+function kingGatherMs(u,ms,t=Date.now()){ const pct=kingRolePct(u,'harvester',t); return pct>0?Math.round(ms/(1+pct/100)):ms; }
+function kingHaulPct(u,t=Date.now()){ return kingRolePct(u,'treasurer',t)+kingRulePct('golden_fields',t); }
+/* ACADEMY: Scholar +15% / Scholar's Decree +10% research speed (the eight stat tracks); Builder's Week -10% time on the Academy building
+   level; Architect -10% gold and resources on building upgrades (the Academy building level and the Witches Hut) */
+function kingAcadMs(u,track,ms,t=Date.now()){
+  if(track==='academy'){ const p=kingRulePct('builders_week',t); return p>0?Math.round(ms*(1-p/100)):ms; }
+  const pct=kingRolePct(u,'scholar',t)+kingRulePct('scholars_decree',t); return pct>0?Math.round(ms/(1+pct/100)):ms; }
+function kingBuildCost(u,n,t=Date.now()){ return kingCut(n,kingRolePct(u,'architect',t)); }
+// FORGE: Smith -10% and Forge Fires -10% on Forge fragments and Temper dust
+function kingForgeCost(u,n,t=Date.now()){ return kingCut(n,kingRolePct(u,'smith',t)+kingRulePct('forge_fires',t)); }
+/* WITCHES HUT: Healer +15% / Mercy of the Crown +20% - the brew that heals wounded heroes refills that much faster, counted only for the time
+   the role / rule was on between two settles (the Hut settles lazily) */
+function kingBrewExtra(u,cap,t0,t1){
+  if(!(t1>t0)||!u) return 0; let pctMs=0;
+  for(const r of Object.values(kingTable().byId)){
+    if(!r||WT_KING.endOf(r)<=t0||r.startsAt>=t1) continue;
+    const role=kingEligible(r,u.id)?WT_KING.roleMsBetween(r,'healer',u.id,t0,t1)*WT_KING.ROLE_BY_ID.healer.pct:0;
+    pctMs+=role+WT_KING.ruleMsBetween(r,'mercy_of_the_crown',t0,t1)*WT_KING.RULE_BY_ID.mercy_of_the_crown.pct; }
+  return pctMs>0?cap*(pctMs/100)/(WITCH.FULL_TICKS*WITCH.TICK_MS):0; }
+// SHOP: Crown Market -10% diamond price of a gold buy
+function kingGoldPrice(c,t=Date.now()){ return c==null?c:kingCut(c,kingRulePct('crown_market',t)); }
+// TEMPLE OF ASH: Pilgrim's Grace -10% prayer cost (gold and diamonds)
+function kingPrayCost(n,t=Date.now()){ return kingCut(n|0,kingRulePct('pilgrims_grace',t)); }
+// CAMPAIGN: Ember Blessing +10% hero XP; PROVINCE: Training Grounds +10% gold (Training) and fragments (Drill); GUILD RAID: Guild Spirit +10%
+function kingHeroXp(n,t=Date.now()){ const p=kingRulePct('ember_blessing',t); return p>0?Math.round(n*(1+p/100)):n; }
+function kingTrainingMul(t=Date.now()){ return 1+kingRulePct('training_grounds',t)/100; }
+function kingRaidDmg(n,t=Date.now()){ const p=kingRulePct('guild_spirit',t); return p>0?Math.round(n*(1+p/100)):n; }
+// TELEPORT: Calm Seas - the free Wild Teleport's cooldown 1 h shorter (24 h -> 23 h)
+function kingWildCooldownMs(t=Date.now()){ return WILD_TELE_FREE_MS-(kingRuleOn('calm_seas',t)?WT_KING.RULE_BY_ID.calm_seas.ms:0); }   /* v1558: the free Wild Teleport is every 24 h since v1543 (Calm Seas 23 h); the 6 h scroll cooldown is not shortened */
+/* PLUNDER: War Spoils +10% on a won castle attack; Bounty on the Mighty +20% when the castle beaten has more power than the attacker */
+function kingPlunderPct(atk,def,t=Date.now()){
+  let p=kingRulePct('war_spoils',t);
+  if(kingRuleOn('bounty_on_the_mighty',t)){ const pw=u=>{ try{ return serverTeamPower((Array.isArray(u.wall)&&u.wall.length?u.wall:(u.team||[])),u)|0; }catch(e){ return 0; } };
+    if(pw(def)>pw(atk)) p+=WT_KING.RULE_BY_ID.bounty_on_the_mighty.pct; }
+  return p; }
+/* SHELTER LAW: an account younger than 7 days cannot be attacked - its castle reads shielded (castle attacks, Group Attacks, war
+   declarations, judged again at the landing ms) and its lines are left out of every World Map defence (sieges, Embassy guards, Defend
+   lines in another castle), so nobody fights them. Like the beginner shield, it ends for a player who attacks someone (u.beginnerBroken):
+   a sheltered account can never hit others while nobody may hit back. */
+function kingShelterUntil(u,t=Date.now()){
+  if(!u||u.isNpc||u.beginnerBroken||!(+u.created>0)||!kingRuleOn('shelter_law',t)) return 0;
+  const until=+u.created+WT_KING.RULE_BY_ID.shelter_law.days*86400000; return until>t?until:0; }
+function kingSheltered(id,t=Date.now()){ const u=id&&Object.hasOwn(DB.users,id)?DB.users[id]:null; return kingShelterUntil(u,t)>0; }
+// the guild's crown title (shown where the guild name shows): {titleId, title} of the running reign, or null
+function kingGuildTitle(gid,t=Date.now()){ const r=gid&&kingReignAt(t); if(!r||!kingGuildIds(r).includes(gid)) return null;
+  const id=r.titles&&r.titles[gid]; return id&&WT_KING.TITLE_BY_ID[id]?{titleId:id,title:WT_KING.TITLE_BY_ID[id].text,crown:gid===r.guildId}:null; }
+// when the reign of a winner settled at `at` ends: the end of the NEXT World Tree event (null = calendar not set: until the next winner)
+function kingNextEventEnd(at){
+  try{ const c=WORLD_TREE_CALENDAR.snapshot(DB,{now:at}); if(!c.configured) return null;
+    const next=c.phase==='event'?c.phaseStartedAt:c.nextEventAt; return Number.isSafeInteger(next)?WORLD_TREE_CYCLE.eventEnd(next):null; }
+  catch(e){ return null; } }
+function kingRefreshLeader(r){ const g=r&&Object.hasOwn(DB.guilds||{},r.guildId)?DB.guilds[r.guildId]:null; if(g&&g.leader&&String(g.leader)!==r.leaderId){ r.leaderId=String(g.leader); return true; } return false; }
+/* THE WINNER HOOK's payout: one reign per eventId. A second call (a restart between 'calling' and 'done') finds it and changes nothing. */
+function kingStartReign(serverId,eventId,winnerGuildId,record){
+  const t=kingTable();
+  if(t.byId[eventId]) return {ok:true,paid:true,reignId:eventId,replay:true};
+  const g=Object.hasOwn(DB.guilds||{},winnerGuildId)?DB.guilds[winnerGuildId]:null;
+  const startsAt=Number.isFinite(+record?.endedAt)?+record.endedAt:Date.now();
+  const r=WT_KING.newReign({eventId,serverId:serverId||null,guildId:winnerGuildId,guildName:g?.name||record?.winner?.guildName||'Guild',
+    leaderId:(g&&g.leader)||record?.winner?.leaderId||null,startsAt,endsAt:kingNextEventEnd(startsAt+1)});
+  DB.worldTreeReigns=WT_KING.addReign(t,r); _dp('worldTreeReigns');
+  if(!writeDBNow([],['worldTreeReigns'])){ DB.worldTreeReigns=t; throw Error('World Tree reign save failed'); }   // thrown = the hook is retried
+  console.log('World Tree reign '+eventId+' starts: '+r.guildName+(r.endsAt?' until '+new Date(r.endsAt).toISOString():''));
+  return {ok:true,paid:true,reignId:eventId}; }
+// every tick: the leader is crowned after 24 h with no King or Queen; an ended reign closes (gifts not sent expire)
+function kingTick(now=Date.now()){
+  const t=DB.worldTreeReigns; if(!t||t.version!==1||!t.byId) return;
+  let changed=false;
+  for(const r of Object.values(t.byId)){ if(!r||r.closedAt) continue; if(kingRefreshLeader(r)) changed=true; if(WT_KING.settle(r,now)) changed=true; }
+  if(changed){ _dp('worldTreeReigns'); writeDB([],['worldTreeReigns']); } }
+// the account's half of a gift: paid at once (ledger + mail), once per gift id. !!! PLACEHOLDER contents: server/world-tree-king.js GIFT_CONTENTS
+function kingGiftApply(u,tier,giftId,fromName,r,now){
+  const spec=WT_KING.giftContents(tier); if(!spec) return null;
+  const got=Array.isArray(u.wtGiftsGot)?u.wtGiftsGot:[]; if(got.includes(giftId)) return null;
+  const led=ensureLedger(u), A=ensureAcad(u), lv=ledPlayerLevel(led);
+  const resEach=resShopAmount(lv)*spec.resPacks;
+  const gold=creditGold(u,led,goldShopAmount(lv)*spec.goldPacks,'wt-gift'), gems=creditGems(u,led,spec.diamonds,'wt-gift');
+  const guildCoins=Math.max(0,Math.min(spec.guildCoins,ECON_CAP.guildCoins-(led.guildCoins|0))); led.guildCoins=(led.guildCoins|0)+guildCoins;
+  A.res=A.res||{}; A.scrolls=(A.scrolls|0)+spec.scrolls;
+  for(const k of ACADEMY_ECON.RESOURCES) A.res[k]=(A.res[k]|0)+resEach;
+  if(spec.teleport) worldTravelState(u).teleScrolls+=spec.teleport;
+  let shields=0; if(spec.shields){ const b=Math.max(0,u.shields|0); shields=Math.max(0,Math.min(spec.shields,9999-b)); u.shields=b+shields; }
+  u.wtGiftsGot=[...got,giftId].slice(-64);
+  const prize={gems,gold,guildCoins,resEach,scrolls:spec.scrolls,teleport:spec.teleport,shields};
+  const delta={gold,gems,guildCoins,academyScrolls:spec.scrolls,teleportScrolls:spec.teleport,shieldItems:shields};
+  for(const k of ACADEMY_ECON.RESOURCES) delta[k]=resEach;
+  cityPayLedger(u,'wt-gift:'+r.id+':'+tier,delta);
+  rallyMail(u,{kind:'wt-gift',t:now,tier,reignId:r.id,from:String(fromName||'').slice(0,40),crown:r.sovereign?r.sovereign.title:'king',prize});
+  return prize; }
+/* one King action = one save: the acting account, the reign table and (a gift) the account that gets it, with the request's receipt.
+   The same requestId again answers its receipt and changes nothing. */
+function kingDurable(user,key,fn){
+  const now=Date.now(), prior=DB.idem?.[key];
+  if(prior&&now-prior.t<=86400000&&prior.resp?.ok===true) return {...receiptReply(key,prior),replay:true};
+  if(PG_BOOT_PENDING) return {ok:false,storageFailed:true,error:'World storage restore pending.'};
+  const draft=JSON.parse(JSON.stringify(user)), before=JSON.stringify(kingTable()), tbl=JSON.parse(before), related=new Map();
+  const other=id=>{ id=String(id||''); if(!id||id===user.id||!Object.hasOwn(DB.users,id)) return null;
+    if(!related.has(id)) related.set(id,JSON.parse(JSON.stringify(DB.users[id]))); return related.get(id); };
+  const reply=fn(draft,tbl,other,now);
+  if(!reply?.ok) return reply;
+  const receipts=Object.assign(Object.create(DB.idem||{}),{[key]:receiptMake(key,now,reply)});
+  const extra=JSON.stringify(tbl)!==before?{worldTreeReigns:tbl}:null;
+  const committed=durableUserCommit(user,draft,receipts,'world-tree-king',[...related.values()],extra);
+  if(!committed.ok) return committed;
+  return reply; }
+const KING_ACTIONS=['crown','crownTitle','role','ally','allyRemove','title','rules','gift'];
+function kingPerms(r,me,now){
+  const live=!!r&&WT_KING.activeAt(r,now), leader=r?String(DB.guilds?.[r.guildId]?.leader||r.leaderId||''):'';
+  const sov=!!(live&&me&&r.sovereign&&r.sovereign.playerId===me.id), giftsLeft=!!r&&WT_KING.GIFT_TIERS.some(t=>(r.gifts.remaining[t]|0)>0);
+  return {crown:!!(live&&me&&me.id===leader&&!r.sovereign),crownTitle:sov,role:sov,ally:sov,title:sov,
+    rules:sov&&!(r.rulesAt&&now<r.rulesAt+WT_KING.RULES_COOLDOWN_MS),gift:sov&&giftsLeft}; }
+function kingAct(me,b){
+  const action=String(b.action||''), reqId=String(b.requestId||'').slice(0,48);
+  if(!reqId) return {ok:false,error:'requestId required'};
+  if(!KING_ACTIONS.includes(action)) return {ok:false,error:'wt_bad_action',code:'wt_bad_action'};
+  return kingDurable(me,me.id+':wtking:'+reqId,(draft,tbl,other,now)=>{
+    const found=WT_KING.reignAt(tbl,now), r=found&&tbl.byId[found.id];
+    if(!r) return {ok:false,error:'wt_no_reign',code:'wt_no_reign'};
+    if(b.reignId!=null&&String(b.reignId)!==r.id) return {ok:false,error:'wt_reign_ended',code:'wt_reign_ended'};
+    kingRefreshLeader(r); WT_KING.settle(r,now);
+    const perms=kingPerms(r,draft,now), deny=code=>({ok:false,error:code,code,status:403});
+    const done=out=>out&&out.ok?{ok:true,action,reignId:r.id,...(out.same?{same:true}:{})}:out;
+    switch(action){
+      case 'crown': if(!perms.crown) return deny(r.sovereign?'wt_crown_named':'wt_only_leader');
+        return done(WT_KING.crown(r,{playerId:String(b.playerId||''),title:String(b.title||''),now,inWinningGuild:id=>kingInGuild(id,r.guildId)}));
+      case 'crownTitle': if(!perms.crownTitle) return deny('wt_only_sovereign'); return done(WT_KING.crownTitle(r,{title:String(b.title||'')}));
+      case 'role': if(!perms.role) return deny('wt_only_sovereign');
+        return done(WT_KING.assignRole(r,{roleId:String(b.roleId||''),playerId:b.playerId==null||b.playerId===''?null:String(b.playerId),now,eligible:id=>kingEligible(r,id),
+          cooldownMs:process.env.NODE_ENV==='test'&&+process.env.WT_KING_ROLE_COOLDOWN_MS>0?+process.env.WT_KING_ROLE_COOLDOWN_MS:WT_KING.ROLE_COOLDOWN_MS}));
+      case 'ally': if(!perms.ally) return deny('wt_only_sovereign');
+        return done(WT_KING.setAlly(r,{guildId:String(b.guildId||''),replacesGuildId:b.replacesGuildId?String(b.replacesGuildId):null,guildExists:id=>Object.hasOwn(DB.guilds||{},id)}));
+      case 'allyRemove': if(!perms.ally) return deny('wt_only_sovereign'); return done(WT_KING.removeAlly(r,{guildId:String(b.guildId||'')}));
+      case 'title': if(!perms.title) return deny('wt_only_sovereign'); return done(WT_KING.setTitle(r,{guildId:String(b.guildId||''),title:b.title==null?null:String(b.title)}));
+      case 'rules': if(!(r.sovereign&&r.sovereign.playerId===draft.id)) return deny('wt_only_sovereign');
+        return done(WT_KING.setRules(r,{ruleIds:Array.isArray(b.ruleIds)?b.ruleIds.map(String):null,now}));
+      case 'gift': { if(!perms.gift) return deny(perms.role?'wt_no_gifts':'wt_only_sovereign');
+        const pid=String(b.playerId||''), tier=String(b.tier||'');
+        const c=WT_KING.giftCheck(r,{tier,playerId:pid,eligible:id=>kingEligible(r,id)}); if(!c.ok) return c;
+        const to=pid===draft.id?draft:other(pid); if(!to) return {ok:false,error:'wt_not_eligible',code:'wt_not_eligible'};
+        const id=r.id+':'+tier+':'+pid, prize=kingGiftApply(to,tier,id,draft.name,r,now); if(!prize) return {ok:false,error:'wt_gift_taken',code:'wt_gift_taken'};
+        WT_KING.giftRecord(r,{id,tier,fromId:draft.id,fromName:draft.name,toId:pid,toName:to.name,toGuildId:to.guildId,toGuildName:worldTreeGuildLabel(to.guildId).guildName,now});
+        return {ok:true,action,reignId:r.id,gift:{id,tier,playerId:pid,prize}}; }
+    }
+    return {ok:false,error:'wt_bad_action',code:'wt_bad_action'}; }); }
+/* the World Tree tab's snapshot (field names = ChatGPT's client, chatgpt/guild-wt-tab-1216 GUILD-WORLD-TREE-HANDOFF.md). null = no reign. */
+function kingSnapshot(me,now=Date.now()){
+  const r=kingReignAt(now); if(!r) return null;
+  const label=gid=>worldTreeGuildLabel(gid).guildName;
+  const person=id=>{ const u=Object.hasOwn(DB.users,id)?DB.users[id]:null; return {playerId:id,name:u?String(u.name||'').slice(0,40):'—',guildName:u&&u.guildId?label(u.guildId):''}; };
+  const perms=kingPerms(r,me,now), end=WT_KING.endOf(r);
+  const members=gids=>gids.flatMap(g=>(Object.hasOwn(DB.guilds||{},g)&&Array.isArray(DB.guilds[g].members)?DB.guilds[g].members:[]).filter(id=>kingInGuild(id,g)));
+  const holders=new Set(Object.values(r.roles||{}).map(x=>x&&x.playerId));
+  const tierCount=f=>Object.fromEntries(WT_KING.GIFT_TIERS.map(t=>[t,f(t)]));
+  return {id:r.id,startsAt:r.startsAt,endsAt:Number.isFinite(end)?end:null,nameBy:r.nameBy,guildId:r.guildId,guildName:label(r.guildId),
+    sovereign:r.sovereign?{...person(r.sovereign.playerId),title:r.sovereign.title,guildId:r.guildId,guildName:label(r.guildId),auto:!!r.sovereign.auto}:null,
+    roles:WT_KING.ROLES.map(x=>{ const h=r.roles[x.id]; return {id:x.id,holder:h?person(h.playerId):null,active:!!(h&&kingEligible(r,h.playerId)),buffKey:x.buffKey,buffValue:x.pct,
+      cooldownUntil:+r.roleCooldown[x.id]>now?+r.roleCooldown[x.id]:0}; }),
+    guildTitles:kingGuildIds(r).filter(g=>Object.hasOwn(DB.guilds||{},g)).map(g=>({guildId:g,guildName:label(g),titleId:r.titles[g]||null,title:r.titles[g]?WT_KING.TITLE_BY_ID[r.titles[g]].text:null,isOwn:g===r.guildId})),
+    activeRuleIds:r.rules.filter(id=>WT_KING.ruleOnAt(r,id,now)),rulesChangeAt:r.rulesAt?r.rulesAt+WT_KING.RULES_COOLDOWN_MS:0,
+    leftOutRules:WT_KING.RULES.filter(x=>!x.selectable).map(x=>({id:x.id,why:x.why})),
+    giftsRemaining:tierCount(t=>r.gifts.remaining[t]|0),giftLimits:tierCount(()=>WT_KING.GIFT_LIMIT_PER_TIER),giftTotals:{...WT_KING.GIFT_COUNTS},
+    giftContents:{placeholder:true,...WT_KING.GIFT_CONTENTS},
+    giftLog:r.gifts.log.slice(-100).reverse().map(g=>({id:g.id,tier:g.tier,fromName:g.fromName,toName:g.toName,toGuildName:g.toGuildName,sentAt:g.sentAt})),
+    myRoles:me?WT_KING.rolesOfAt(r,me.id,now):[],permissions:perms,
+    eligible:{crown:perms.crown?members([r.guildId]).map(person):[],
+      roles:perms.role?members(kingGuildIds(r)).filter(id=>!holders.has(id)).map(person):[],
+      gifts:perms.gift?members(kingGuildIds(r)).map(id=>({...person(id),receivedByTier:tierCount(t=>(r.gifts.received[id]||{})[t]?1:0)})):[],
+      allies:perms.ally?Object.values(DB.guilds||{}).filter(g=>g&&g.id&&g.id!==r.guildId&&!r.allies.includes(g.id)).sort((a,b)=>(b.members||[]).length-(a.members||[]).length).slice(0,100).map(g=>({guildId:g.id,guildName:label(g.id)})):[],
+      rules:WT_KING.SELECTABLE_RULES.slice(),titles:WT_KING.GUILD_TITLES.map(x=>({id:x.id,title:x.text})),crownTitles:WT_KING.CROWN_TITLES.slice()}}; }
+/* ==== v1547 THE WORLD TREE KING OR QUEEN (end) ==== */
 function worldMoveDurable(user,key,fn){
   const now=Date.now(), prior=DB.idem?.[key];
   if(prior&&now-prior.t<=3600000&&prior.resp?.ok===true)return receiptReply(key,prior);
@@ -8116,7 +8343,7 @@ function worldView(u,now){
   const loc=worldLocation(u); if(!loc) return {ok:true,locked:true,needLevel:WITCH.UNLOCK_LEVEL};
   const t=worldTravelState(u),day=worldTravelDay(now);
   return {ok:true,locked:false,...loc,teleUsed:t.teleDay===day?t.teleUsed:0,
-    teleScrolls:t.teleScrolls,wildScrolls:t.wildScrolls,wildLast:t.wildLast,wildScrollLast:t.wildScrollLast,wildFreeMs:WILD_TELE_FREE_MS,wildScrollMs:WILD_SCROLL_CD_MS,
+    teleScrolls:t.teleScrolls,wildScrolls:t.wildScrolls,wildLast:t.wildLast,wildScrollLast:t.wildScrollLast,wildFreeMs:kingWildCooldownMs(now),wildScrollMs:WILD_SCROLL_CD_MS,wildCooldownMs:kingWildCooldownMs(now),   /* v1558: the free Wild Teleport's cooldown now (24 h, Calm Seas 1 h shorter) + the scroll's 6 h */
     lastTransfer:t.lastTransfer,teleDay:day,realm:WORLD_LOCATION.REALM.META.version,terrainBlockedCells:[]};   /* v1226: the client reads the sea from world-realm.js (the same set, tests/world-realm.test.js); 36k keys are not resent on every view */
 }
 function worldBlockedKeys(u,now){
@@ -8353,7 +8580,7 @@ function worldTreeHooks(now,sites,snapshots=null){
     battle:(a,d,seed)=>liveBattle('worldtree',[a,d,seed])
   };
 }
-function worldTreeGuildLabel(gid){const g=gid&&DB.guilds?.[gid];return {guildName:g&&typeof g.name==='string'?g.name.slice(0,100):'Guild',guildTag:g&&typeof g.tag==='string'?g.tag.slice(0,20):''};}
+function worldTreeGuildLabel(gid){const g=gid&&DB.guilds?.[gid], ct=g?kingGuildTitle(gid):null;return {guildName:g&&typeof g.name==='string'?g.name.slice(0,100):'Guild',guildTag:g&&typeof g.tag==='string'?g.tag.slice(0,20):'',...(ct?{guildTitle:ct.title,guildTitleId:ct.titleId}:{})};}   /* v1547: + the World Tree crown title */
 function worldTreePublicControl(me,now){const view=WORLD_TREE_CONTROL.publicState(DB.worldTreeControl,me.id,DB.guilds?.[me.guildId]?.members?.includes(me.id)?me.guildId:null,now),window=worldTreeWindow(now).eventWindow;
   return {...view,startsAt:window?.startsAt??null,endsAt:window?.endsAt??null,eventActive:window?.active===true,
     sites:view.sites.map(s=>{const label=worldTreeGuildLabel(s.holderGuildId);return {...s,holderGuildName:s.holderGuildId?label.guildName:null,holderGuildTag:s.holderGuildId?label.guildTag:null};})};}
@@ -8718,7 +8945,7 @@ function cityPlunder(atk,def,drop,now,carryHp,at){   /* v1512: at = the castle's
   give.res=give.res||{}; take.res=take.res||{};
   acadCollect(give,now); acadCollect(take,now);
   const lvMul=WAR_SHRINE.levelMul(ledPlayerLevel(la),ledPlayerLevel(ld));   /* same level gap as the Tears (Ember's 8 Dec check): 100 %, -5 %/level below, +10 %/level above */
-  const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100));   /* v1509: + War Shrine Plunderer */
+  const carry=Math.floor(carryHp*PLUNDER_CARRY_HP_PCT/100*lvMul*(1+WAR_SHRINE.pct(la.shrine,'plunderPct')/100)*(1+kingPlunderPct(atk,def,now)/100));   /* v1547: World Tree War Spoils / Bounty on the Mighty */   /* v1509: + War Shrine Plunderer */
   const lockedPct=Math.min(90,WAR_SHRINE.pct(ld.shrine,'vaultPct')+guildStorehousePct(def,false,at));   /* v1509: War Shrine Vault Guard; v1510: + guild Storehouse (minerals) */
   const minPct=guildResPct(atk,'technology','minerals',now), tearPct=guildResPct(atk,'technology','tears',now);   /* v1510 guild Technology: Mineral Plunder / Tears of Blood +3 % a level */
   const takeOf=stock=>Math.max(0,Math.min(Math.floor(carry*(1+minPct/100)),Math.floor(Math.round(stock*(100-lockedPct))/100)));
@@ -8758,7 +8985,7 @@ function shrineMarchMs(u,ms,kind,now=Date.now()){ const s=shrineOf(u); let f=1;
   const k={mine:'mineMarchPct',guild:'guildMarchPct',group:'groupMarchPct'}[kind]; if(k) f*=1-WAR_SHRINE.pct(s,k,now)/100;
   { const gm=guildResPct(u,'technology','march',now); if(gm>0) f*=1-gm/100; }   /* v1510 guild Technology: March Speed +2 % a level (every World Map march that goes through here) */
   const v=WAR_SHRINE.pct(s,'firstMarchPct',now), dk=nyDayKey(now); if(v>0&&s.firstMarchDay!==dk){ s.firstMarchDay=dk; f*=1-v/100; }
-  return Math.max(0,Math.round(ms*f)); }
+  return Math.max(0,kingMarchMs(u,Math.round(ms*f),kind,now)); }   /* v1547: World Tree Pathfinder / Open Roads / Swift Aid */
 function shrineBackMs(u,travel,now=Date.now()){ return Math.max(1,Math.round(travel*(1-WAR_SHRINE.pct(shrineOf(u),'returnMarchPct',now)/100))); }
 function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)*(1-WAR_SHRINE.pct(led&&led.shrine,'marchPct')/100)); }   /* v1509: + War Shrine Forced March */
 function shrineOf(u){ const led=ensureLedger(u); return led.shrine=WAR_SHRINE.norm(led.shrine); }   /* v1509 War Shrine state lives in the ledger */
@@ -8898,7 +9125,7 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     // used to keep its own 09:00-ET copy, so the quoted price drifted from the charged price.
     shop:(function(){ try{ const sh=shopState(u); return { food:sh.food|0, gold:sh.gold|0, warchest:sh.warchest|0, warchestMax:25,   /* v1505 smooth (Kimi friction F4): the Shady Market greys War Chest at the day's cap instead of refusing after the tap */
       foodCost:((sh.food|0)<patronRow(led,'meals')?SHOP_FOOD_COSTS[Math.min(sh.food|0,SHOP_FOOD_COSTS.length-1)]:null), foodMax:patronRow(led,'meals'), foodAmount:shopFoodStamina(led),   /* v1533: a meal = a full bar */
-      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]:null), goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), warchestGold:warChestGold(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled(), packs:shopPackAmounts() }; }catch(e){ return null; } })() }; }
+      goldCost:((sh.gold|0)<patronRow(led,'goldBuys')?kingGoldPrice(SHOP_GOLD_COSTS[Math.min(sh.gold|0,SHOP_GOLD_COSTS.length-1)]):null),   /* v1547: Crown Market - the price shown = the price charged */ goldMax:patronRow(led,'goldBuys'), goldAmount:goldShopAmount(ledPlayerLevel(led)), warchestGold:warChestGold(ledPlayerLevel(led)), res:resShopQuote(led,sh), freePacks:FREE_PACKS, playBilling:!FREE_PACKS&&PLAY_BILLING.enabled(), playBillingReal:PLAY_BILLING.enabled(), packs:shopPackAmounts() }; }catch(e){ return null; } })() }; }
 // capped earn table for legacy client-resolved loops (each reason: per-grant max + per-day cap)
 /* v250 (audit P1): GENERIC tx/earn IS RETIRED for normal gameplay. Every loop now has its own
    server-verified route (elite/trial/quest/market/arena-daily/city-pvp/guild). Only a tiny 'misc'
@@ -9850,12 +10077,13 @@ function _cityRowBuild(u,now){
         skyfallChampionUntil:+u.skyfallChampionUntil>now?+u.skyfallChampionUntil:0}:{}),
       academy:(u.led&&u.led.acad&&u.led.acad.lv)?(u.led.acad.lv.academy|0):undefined,
       power:serverTeamPower(line,u)|0, region:u.worldLocation.region, x:u.worldLocation.x, y:u.worldLocation.y, guildId:u.guildId||null,
-      ...(u.guildId&&DB.guilds?.[u.guildId]?{guildBanner:wmGuildBannerRow(DB.guilds[u.guildId])}:{}),   /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map"): the owner's guild banner, small fields only */
+      ...(u.guildId&&DB.guilds?.[u.guildId]?{guildBanner:wmGuildBannerRow(DB.guilds[u.guildId])}:{}),
+      ...((ct=>ct?{guildTitle:ct.title,guildTitleId:ct.titleId}:{})(u.guildId?kingGuildTitle(u.guildId,now):null)),   /* v1547: the World Tree crown title of the owner's guild */   /* v1513 (Phil 9 Dec: "I want the alliance banner to be left of their level in world map"): the owner's guild banner, small fields only */
       shieldUntil:(+u.shieldUntil||0)>now?+u.shieldUntil:0,
       burning:(function(){ try{ return wallView(u).pct<100; }catch(e){ return false; } })() };   /* v1392 (Phil 16 Nov): a damaged wall burns on the map */
     return row; }
 function _cityGuildFp(g,now){ if(!g) return '-'; const b=g.banner;
-  return (b&&typeof b==='object'?(b.shape|0)+'.'+(b.emblem|0)+'.'+(b.color|0)+'.'+(b.img?wmGuildBannerImgV(g):'')+'.'+(b.ox|0)+'.'+(b.oy|0):'')+'|'+(+g.skyfallChampionUntil||0); }   /* v1527: + the emblem move */
+  return (b&&typeof b==='object'?(b.shape|0)+'.'+(b.emblem|0)+'.'+(b.color|0)+'.'+(b.img?wmGuildBannerImgV(g):'')+'.'+(b.ox|0)+'.'+(b.oy|0):'')+'|'+(+g.skyfallChampionUntil||0)+'|'+((kingGuildTitle(g.id,now)||{}).titleId||''); }   /* v1547: + the crown title */   /* v1527: + the emblem move */
 function _cityRowKey(u,gfp){ const led=u.led, L=u.worldLocation, A=led&&led.acad&&led.acad.lv, w=u.wallDur;
   return { ver:_uVer.get(u.id)|0, ep:_uEpoch, gfp, name:u.name, rank:u.rank, guildId:u.guildId, region:L.region, x:L.x, y:L.y, shield:u.shieldUntil, sky:u.skyfallChampionUntil,
     led, px:led&&led.px, acad:A?A.academy:undefined, wd:w, wpct:w&&w.pct, wt:w&&w.t, wg:u.wallGraceUntil, team:u.team, wall:u.wall, npc:u.isNpc }; }
@@ -10495,6 +10723,38 @@ async function api(req,res,url){
 
   /* ---- INTEGRITY DESK (dev only): reports in, a week of a player's diamonds to read, ban out.
      There is deliberately no "reverse this" action anywhere here — see the note on devReport. ---- */
+  /* v1547 tests only (NODE_ENV=test + WT_KING_PROBE=1, a dev account): the World Tree King buffs read through the SAME functions the game's
+     routes and fights call - for tests/test_wt_king_1216.js. Never on a game server. */
+  if(p==='/api/dev/wt-king-probe'&&process.env.NODE_ENV==='test'&&process.env.WT_KING_PROBE==='1'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
+    const b=await body(req), u=Object.hasOwn(DB.users,String(b.id||''))?DB.users[String(b.id)]:null, now=Date.now(); if(!u) return send(res,400,{ok:false,error:'Bad request.'});
+    const key=String(b.key||STARTER_HEROES[0]), num=s=>s&&{fHp:s.fHp,fAtk:s.fAtk,fApow:s.fApow,techArmor:s.techArmor,techMr:s.techMr};
+    const snapNum=s=>s&&{maxHp:s.maxHp,dmg:s.dmg,apow:s.apow,armorRating:s.armorRating,mrRating:s.mrRating};
+    try{
+      if(b.what==='combat'){ const ctx=String(b.ctx||''), host=simHost(); if(!host) return send(res,503,{ok:false,error:'Bad request.'});
+        const at=u.worldLocation||null, def=ctx!=='attack';
+        const base=campaignHeroSpec(u,key,{shrine:'pvp',...(def?{shrineCtx:{def:true}}:{}),at});
+        let spec=null, snap=null;
+        if(b.frozen){   // the march path: frozen at departure without the buff, buffed at the fight (worldFightSnaps)
+          const pct=academyWallPct(u,now), snaps=host.snapFromSpecs([base]).map(s=>({...s,hp:s.maxHp,worldEntryHpCap:s.maxHp}));
+          const out=worldFightSnaps({snaps,academy:freezeWorldAcademy(u,[base],pct)},u,host,now,pct,ctx);
+          return send(res,200,{ok:true,base:snapNum(snaps[0]),buffed:snapNum(out[0])}); }
+        spec=campaignHeroSpec(u,key,{shrine:'pvp',...(def?{shrineCtx:{def:true}}:{}),at,king:ctx,now}); snap=host.snapFromSpecs([spec])[0];
+        return send(res,200,{ok:true,baseSpec:num(base),spec:num(spec),base:snapNum(host.snapFromSpecs([base])[0]),buffed:snapNum(snap)}); }
+      if(b.what==='march') return send(res,200,{ok:true,ms:shrineMarchMs(u,+b.ms||0,String(b.kind||''),now)});
+      if(b.what==='gather') return send(res,200,{ok:true,ms:kingGatherMs(u,+b.ms||0,now),haulPct:kingHaulPct(u,now)});
+      if(b.what==='forge') return send(res,200,{ok:true,cost:kingForgeCost(u,+b.n||0,now)});
+      if(b.what==='hut'){ const w=witchState(u,now); if(!w) return send(res,400,{ok:false,error:'Bad request.'});
+        const up=witchUpgradeOffer(w,ensureAcad(u),u), cap=w.capacity;
+        u.witch.brew=0; u.witch.tickAt=now-(+b.ms||3600000); const w2=witchState(u,now);
+        return send(res,200,{ok:true,upgradeCost:up.cost,brew:w2.state.brew,cap}); }
+      if(b.what==='plunder'){ const d=Object.hasOwn(DB.users,String(b.defId||''))?DB.users[String(b.defId)]:null; if(!d) return send(res,400,{ok:false,error:'Bad request.'});
+        const a2=JSON.parse(JSON.stringify(u)), d2=JSON.parse(JSON.stringify(d)), out=cityPlunder(a2,d2,10,now,+b.carryHp||100000);
+        return send(res,200,{ok:true,credit:out&&out.credit||null,pct:kingPlunderPct(u,d,now)}); }
+      if(b.what==='shelter'){ const line={uid:u.id,marchId:'probe',arriveAt:now-1000,snaps:[{key,hp:100,maxHp:100}]};
+        return send(res,200,{ok:true,shieldedUntil:castleShieldedUntil(u),shieldedAt:castleShieldedAt(u,now),defenders:siegeDefenders({garrison:[line]},now).length}); }
+      if(b.what==='rules') return send(res,200,{ok:true,xp:kingHeroXp(1000,now),pray:kingPrayCost(1000,now),raid:kingRaidDmg(1000,now),training:kingTrainingMul(now),wildMs:kingWildCooldownMs(now),gold:kingGoldPrice(20,now)});
+    }catch(e){ return send(res,500,{ok:false,error:'Bad request.',detail:String(e&&e.message||e).slice(0,200)}); }
+    return send(res,400,{ok:false,error:'Bad request.'}); }
   if(p==='/api/dev/reports'){ if(!me||!isDev(me)) return send(res,403,{error:'forbidden'});
     const all=Array.isArray(DB.reports)?DB.reports:[];
     const show=(url.searchParams.get('all')==='1')?all:all.filter(r=>!r.resolved);
@@ -11120,13 +11380,14 @@ async function api(req,res,url){
        code, so /craft-plan runs a whole quick-build plan in ONE request under exactly the rules of /craft-sub and /craft. */
     const gearSubStep=(gearId)=>{ const def=GEARCAT.byId[String(gearId||'')]; if(!def) return {err:'Unknown gear.'};
       if(!def.sub) return {err:'Grey gear needs no sub-component.'};
-      if((g.fragments[def.frag]||0)<def.subFragCost) return {err:'Need '+def.subFragCost+' × '+def.frag+'.'};
-      g.fragments[def.frag]-=def.subFragCost; if(g.fragments[def.frag]<=0) delete g.fragments[def.frag];
+      const subCost=kingForgeCost(me,def.subFragCost);   /* v1547: World Tree Smith / Forge Fires */
+      if((g.fragments[def.frag]||0)<subCost) return {err:'Need '+subCost+' × '+def.frag+'.'};
+      g.fragments[def.frag]-=subCost; if(g.fragments[def.frag]<=0) delete g.fragments[def.frag];
       g.subs[def.sub]=(g.subs[def.sub]||0)+1;
       return { sub:def.sub, count:g.subs[def.sub] }; };
     const gearCraftStep=(gearId,ingredients)=>{ const def=GEARCAT.byId[String(gearId||'')]; if(!def) return {err:'Unknown gear.'};
       if(def.qi===0){ // Grey: direct from its own fragments
-        const cost=GEARCAT.meta.greyFragCost;
+        const cost=kingForgeCost(me,GEARCAT.meta.greyFragCost);   /* v1547: World Tree Smith / Forge Fires */
         if((g.fragments[def.frag]||0)<cost) return {err:'Need '+cost+' × '+def.frag+'.'};
         g.fragments[def.frag]-=cost; if(g.fragments[def.frag]<=0) delete g.fragments[def.frag];
       } else {
@@ -11193,13 +11454,13 @@ async function api(req,res,url){
       const rec=Object.assign({},gearTT(g,def.id));   /* v1054: the item TYPE is tempered - every copy, on every hero */
       while(uses>0){
         if((rec.temper||0)>=T.max) break;
-        const cost=gearTemperCost(def, rec.temper||0);
+        const cost=kingForgeCost(me,gearTemperCost(def, rec.temper||0));   /* v1547: World Tree Smith / Forge Fires */
         if((me.dust||0)<cost) break;
         me.dust-=cost; spent+=cost; rec.dustSpent=(rec.dustSpent||0)+cost;
         rec.prog=(rec.prog||0)+1; gained++; uses--;
         if(rec.prog>=gearTemperBar(rec.temper||0)){ rec.temper=(rec.temper||0)+1; rec.prog=0; levels++; }
       }
-      if(!gained) return bad((rec.temper>=T.max)?'Already at Temper 30.':'Not enough Forge Dust (next use: '+gearTemperCost(def,rec.temper||0)+' dust).');
+      if(!gained) return bad((rec.temper>=T.max)?'Already at Temper 30.':'Not enough Forge Dust (next use: '+kingForgeCost(me,gearTemperCost(def,rec.temper||0))+' dust).');
       gearTTSet(g,def.id,rec);
       return ok({ itemId:iid, gearId:def.id, temper:rec.temper, prog:rec.prog, bar:gearTemperBar(rec.temper), dustSpent:spent, levelsGained:levels, uses:gained,   /* v994 (audit #10): how many were actually used */
         nextCost: rec.temper<T.max?gearTemperCost(def,rec.temper):null });
@@ -12249,7 +12510,7 @@ async function api(req,res,url){
       }
       if(p==='/api/witch/upgrade'){   /* Phil 3 Oct 2026: Academy resources at half the Academy upgrade, plus 75% of the current brew */
         const A=ensureAcad(me); acadCollect(A);
-        const up=witchUpgradeOffer(w,A);
+        const up=witchUpgradeOffer(w,A,me);
         if(up.maxed) return {ok:false,error:'The Witches Hut is at its highest level.'};
         if(up.needPlayerLevel) return {ok:false,error:'Reach player level '+up.needPlayerLevel+' first.'};
         if(b.level!=null && (b.level|0)!==up.level) return {ok:false,error:'The Hut level changed. Open the Hut again.'};   // a stale panel never buys a second level
@@ -12338,7 +12599,7 @@ async function api(req,res,url){
         const distance=WORLD_LOCATION.marchSquares({x:wx,y:wy},node);   // v1227: castle to mine in 220-grid squares (march times never follow the grid)
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
         const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
-        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100));   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
+        const travel=fixtureMs||timing.travelMs, gather=fixtureMs||kingGatherMs(me,Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100)),now);   /* v1547: World Tree Harvester (farm speed = gathering) */   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
         const back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
         const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
           homeAt:now+travel+gather+back,resolved:false,power,recPower,   /* v1535: the odds the guardians are met with */
@@ -12394,7 +12655,8 @@ async function api(req,res,url){
         const mineLv=Math.max(1,Math.min(10,march.node.level|0));
         const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
         const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
-          +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0);   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
+          +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0)
+          +kingHaulPct(me,now)/100;   /* v1547: World Tree Treasurer +15% / Golden Fields +10% of the haul */   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const _gm=march.node.res==='all'&&march.node.guild?DB.guilds[march.node.guild]:null, _gmLive=!!(_gm&&_gm.guildMines&&_gm.guildMines.nodes&&_gm.guildMines.nodes.some(n=>n.id===march.node.id));   /* v1510: a Guild Quarry mine keeps its own stock */
         const take=march.node.res==='all'?(_gmLive?Math.min(mineHaulBase(mineLv),Math.max(0,march.node.total-((_gm.guildMines.used[march.node.id])|0))):mineHaulBase(mineLv))
@@ -12865,7 +13127,7 @@ async function api(req,res,url){
         ledTx(me,'shop:food',{gems:-c,stamina:meal});
         writeDB(); return {ok:true, stamina:led.stam.v, got:meal, cost:c, ledger:ledgerView(me)}; }
       if(what==='gold'){ if(sh.gold>=patronRow(led,'goldBuys')) return {ok:false,error:'No more gold today.'};   /* v1092 */
-        const c=SHOP_GOLD_COSTS[Math.min(sh.gold,SHOP_GOLD_COSTS.length-1)]; if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};
+        const c=kingGoldPrice(SHOP_GOLD_COSTS[Math.min(sh.gold,SHOP_GOLD_COSTS.length-1)]); if(led.gems<c) return {ok:false,error:'Not enough diamonds.'};   /* v1547: World Tree Crown Market */
         let amt=goldShopAmount(ledPlayerLevel(led)); let doubled=false;
         if(patronLevels(led).egp>=PATRON_DOUBLE_GOLD_EGP && (srvSeed('goldbuy2x',me.id,nyDayKey(),String(sh.gold))%2)===0){ amt*=2; doubled=true; }   /* v1093: EGP 6 - 50 % chance of double gold */
         if(led.gold+amt>ECON_CAP.gold) return {ok:false,error:'You are at the gold limit.'};
@@ -13044,7 +13306,7 @@ async function api(req,res,url){
       led.stam.v-=cost;
       if(elite) prog.runs['n'+node]=(prog.runs['n'+node]|0)+times;
       const rw=st.rewards;
-      const gold=creditGold(me,led,rw.repeatGold*times,'campaign:sweep'), px=rw.playerXpRepeat*times, hxp=rw.heroXpRepeat*times;
+      const gold=creditGold(me,led,rw.repeatGold*times,'campaign:sweep'), px=rw.playerXpRepeat*times, hxp=kingHeroXp(rw.heroXpRepeat*times);   /* v1547: World Tree Ember Blessing */
       ledAddPlayerXP(led,px,me);
       const team=(Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[]).filter(k=>ownsHeroK(led,k));   /* 3 Oct Arena audit #3: duplicates multiplied hero XP */
       for(const k of team){ const h=led.hero[k]||(led.hero[k]={xp:0,stars:(SIM.HERO_BASE[k]||{}).stars||1,pips:0}); h.xp=Math.min(99000000,h.xp+hxp); }
@@ -13264,7 +13526,7 @@ async function api(req,res,url){
         let gold=0,gems=0,saved=0,cancelled=0,power=0,stopped=null;const unlocked=[];
         for(let i=0;i<count;i++){
           TEMPLE.freeRitualAvailable(state);   // day-bound counters first
-          const g=tier==='gold'?TEMPLE.nextGoldCost(state):0, d=tier==='gold'?0:TEMPLE.tierGems(state,tier);
+          const g=tier==='gold'?kingPrayCost(TEMPLE.nextGoldCost(state)):0, d=tier==='gold'?0:kingPrayCost(TEMPLE.tierGems(state,tier));   /* v1547: World Tree Pilgrim's Grace */
           const cap=TEMPLE.CONFIG.GEM_TIER_DAILY_SOFT_CAP;
           if(tier!=='gold'&&cap>0&&(state.gemTierCounts[tier]|0)>=cap){stopped='That tier reached its daily limit.';break;}
           if(led.gold<g||led.gems<d){stopped='Not enough currency.';break;}
@@ -13295,7 +13557,7 @@ async function api(req,res,url){
         const level=TEMPLE.keeperLevel(state.keeperPoints,state.playerLevel);
         let gold=0,gems=0;
         if(tier==='gold'){
-          gold=TEMPLE.nextGoldCost(state);
+          gold=kingPrayCost(TEMPLE.nextGoldCost(state));   /* v1547: World Tree Pilgrim's Grace */
         }
         else if(tier==='free'){
           if(!TEMPLE.freeRitualAvailable(state))return {ok:false,error:'The daily prayer is not available.'};
@@ -13310,7 +13572,7 @@ async function api(req,res,url){
           TEMPLE.freeRitualAvailable(state); // also advances day-bound tier counters before the spend
           const cap=TEMPLE.CONFIG.GEM_TIER_DAILY_SOFT_CAP;
           if(cap>0&&(state.gemTierCounts[tier]|0)>=cap)return {ok:false,error:'That tier reached its daily limit.'};
-          gems=TEMPLE.tierGems(state,tier);   /* v1094: the reference's 10 % tier discounts at Temple 10/12/18/20 */
+          gems=kingPrayCost(TEMPLE.tierGems(state,tier));   /* v1094: the reference's 10 % tier discounts at Temple 10/12/18/20; v1547: World Tree Pilgrim's Grace */
         }
         if(led.gold<gold||led.gems<gems)return {ok:false,error:'Not enough currency.'};
         const templeSnap=JSON.stringify(state);   /* v1097 (sweep 9 Oct P0 #2): a failed prayer puts back everything it took */
@@ -13680,7 +13942,7 @@ async function api(req,res,url){
         }
         const rw=st.rewards;
         reward={ gold:rewarded?(first?rw.firstGold:rw.repeatGold):0, playerXp:rewarded?(first?rw.playerXpFirst:rw.playerXpRepeat):0,
-                 heroXp:rewarded?(first?rw.heroXpFirst:rw.heroXpRepeat):0, first, dailyCapped:!rewarded, runCounted:(capStage&&!first&&rewarded),
+                 heroXp:rewarded?kingHeroXp(first?rw.heroXpFirst:rw.heroXpRepeat):0, first,   /* v1547: World Tree Ember Blessing */ dailyCapped:!rewarded, runCounted:(capStage&&!first&&rewarded),
                  xpPotions:rewarded?xpPotionGrant(led,mode,a.node,1,srvSeed('campxp-clear',me.id,mode,a.node,reqId)):{} };
         reward.gold=creditGold(me,led,reward.gold,'campaign:clear');
         ledAddPlayerXP(led,reward.playerXp,me);
@@ -14234,11 +14496,12 @@ async function api(req,res,url){
         if(lvl>=acadTrackMax(track)) return {ok:false,error:'Fully researched.'};
         if(track!=='academy' && lvl>=(A.lv.academy|0)) return {ok:false,error:'The Academy must be upgraded first.'};
         for(const k in A.learn){ if(A.learn[k]>Date.now()) return {ok:false,error:'Research already in progress.'}; }
-        const goldCost=60+lvl*70, rc=learnResCostSrv(track,lvl);
+        const goldCost=track==='academy'?kingBuildCost(me,60+lvl*70):60+lvl*70, rc=learnResCostSrv(track,lvl);   /* v1547: World Tree Architect - the Academy building level */
+        if(track==='academy') for(const k in rc) rc[k]=kingBuildCost(me,rc[k]);
         if((led.gold|0)<goldCost) return {ok:false,error:'Not enough gold.'};
         for(const k in rc){ if((A.res[k]|0)<rc[k]) return {ok:false,error:'Not enough '+(RES_NAMES[k]||k)+'.'}; }
         led.gold-=goldCost; for(const k in rc) A.res[k]-=rc[k];
-        A.learn[track]=Date.now()+Math.max(1,Math.round(learnDurSrv(lvl,A.lv.academy|0)*(1-guildResPct(me,'technology','academy')/100)));   /* v1510 guild Technology: Academy Speed -2 % a level */
+        A.learn[track]=Date.now()+Math.max(1,kingAcadMs(me,track,Math.round(learnDurSrv(lvl,A.lv.academy|0)*(1-guildResPct(me,'technology','academy')/100))));   /* v1547: World Tree Scholar / Scholar's Decree / Builder's Week */   /* v1510 guild Technology: Academy Speed -2 % a level */
         ledTx(me,'academy:'+track,{gold:-goldCost});
         writeDB(); return {ok:true, track, completesAt:A.learn[track], lv:A.lv, res:A.res, ledger:{gold:led.gold}};
       }); return send(res, out.storageFailed?503:(out.ok===false?400:200), out); }
@@ -14824,7 +15087,7 @@ async function api(req,res,url){
         const blocked=worldBlockedKeys(me,now); for(const key of WORLD_LOCATION.footKeys(loc.x,loc.y)) blocked.add(key);   /* v1009: a wild teleport always moves you */
         const next=WORLD_LOCATION.openInRegion(loc.region,blocked);
         if(!next) return {ok:false,error:'No free square remains in your region.'};
-        if(now-t.wildLast>=WILD_TELE_FREE_MS) t.wildLast=now;   /* v1543: the free one first (24 h from the last free use, never stacks) */
+        if(now-t.wildLast>=kingWildCooldownMs(now)) t.wildLast=now;   /* v1543: the free one first (24 h from the last free use, never stacks); v1547 World Tree Calm Seas: 1 h shorter */
         else if(t.wildScrolls>0){
           if(now-t.wildScrollLast<WILD_SCROLL_CD_MS) return {ok:false,error:'A Wild Teleport Scroll can be used once every 6 hours.'};
           t.wildScrolls--; t.wildScrollLast=now; }
@@ -14863,6 +15126,25 @@ async function api(req,res,url){
     if(!WORLD_TREE_CONTROL_ENABLED)worldTreeSiegeTick();   // v1546: an event that just ended is settled before it is read
     const now=Date.now(),latest=Object.values((WORLD_TREE_CONTROL_ENABLED?DB.worldTreeFinals:DB.worldTreeResults)||{}).filter(r=>r&&r.endedAt<=now).sort((a,b)=>b.endedAt-a.endedAt)[0]||null;
     return send(res,200,{ok:true,enabled:true,serverNow:now,final:latest&&!WORLD_TREE_CONTROL_ENABLED?worldTreeResultPublic(latest):latest});
+  }
+  /* v1547 THE KING OR QUEEN: GET the reign snapshot (the same object as guild.worldTree); POST an action {action, reignId, requestId, ...}:
+     crown {playerId,title king|queen} (the winning guild's leader, once) - crownTitle {title} (the King / Queen) - role {roleId, playerId|null}
+     - ally {guildId, replacesGuildId?} - allyRemove {guildId} - title {guildId, title: a title id | null} - rules {ruleIds: 5 ids} - gift {tier, playerId}.
+     Every action needs a requestId; the same one again answers its receipt. The reply carries the refreshed snapshot (worldTree). */
+  if(p==='/api/world-tree/reign'){
+    if(!me)return send(res,401,{error:'auth'});
+    if(req.method!=='GET'){res.setHeader('Allow','GET');return send(res,405,{error:'method'});}
+    res.setHeader('Cache-Control','no-store');
+    const now=Date.now(); return send(res,200,{ok:true,serverNow:now,worldTree:kingSnapshot(me,now)});
+  }
+  if(p==='/api/world-tree/reign/action'){
+    if(!me)return send(res,401,{error:'auth'});
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return send(res,405,{error:'method'});}
+    if(rateLimited(req,'wtKing:'+me.id,Math.round(60*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
+    let b; try{ b=await body(req); }catch(e){ return send(res,400,{ok:false,error:'Bad request.'}); }
+    const live=DB.users[me.id]||me, out=kingAct(live,b||{}), status=out.ok?200:out.storageFailed?503:(out.status||400);
+    const reply={...out}; delete reply.status;
+    return send(res,status,{...reply,serverNow:Date.now(),worldTree:kingSnapshot(DB.users[me.id]||live,Date.now())});
   }
   if(p==='/api/world-tree/control'){
     if(!me)return send(res,401,{error:'auth'});
@@ -15358,7 +15640,9 @@ async function api(req,res,url){
         .sort((a,b)=>(b.leader?1:0)-(a.leader?1:0) || a.rankPos-b.rankPos || (b.online?1:0)-(a.online?1:0) || a.rank-b.rank);
       const youLeader = g.leader===me.id;
       const myPerms = guildPermsOf(g,me.id);
-      return { id:g.id, name:g.name, banner:g.banner||null, duelUnseen:(me&&Math.min(GUILD_DUEL.REPORTS_MAX,me.duelUnseen|0))||0,   /* v769; v1527: new duels against your line (the red dot) */
+      const _ct=kingGuildTitle(g.id);   /* v1547 */
+      return { id:g.id, name:g.name, banner:g.banner||null, ...(_ct?{guildTitle:_ct.title,guildTitleId:_ct.titleId}:{}),
+        worldTree:(()=>{ try{ return kingSnapshot(me,Date.now()); }catch(e){ return null; } })(),   /* v1547: the World Tree tab (ChatGPT's client reads guild.worldTree) */ duelUnseen:(me&&Math.min(GUILD_DUEL.REPORTS_MAX,me.duelUnseen|0))||0,   /* v769; v1527: new duels against your line (the red dot) */
         levelReadyAt: guildLvReadyAt(g),   /* v1508: the level 8/9 wait (120 / 180 days) */
         level:g.level||1, exp:g.exp||0, expNeed:gExpNeed(g.level||1), expMax:GUILD_BLD.guildPointsMax(g),   /* v1513: at level 10 the guild points bar is N / the most expensive next research level's cost (min 12,600) */
         ...(WORLD_CITY_PAY_ENABLED?{cityBonus:cityGuildBonus(g.id)}:{}),
@@ -15539,7 +15823,7 @@ async function api(req,res,url){
     if(p==='/api/guild/browse'){ const q=(url.searchParams.get('q')||'').toLowerCase().trim();
       const list=Object.values(DB.guilds)
         .filter(g=> !q || (g.name||'').toLowerCase().includes(q))
-        .map(g=>({id:g.id,name:g.name,level:g.level||1,   /* v982 (Guild audit #13): no banner - neither list draws it, and 40 of them were ~1.7 MB */
+        .map(g=>({id:g.id,name:g.name,level:g.level||1,...((ct=>ct?{guildTitle:ct.title,guildTitleId:ct.titleId}:{})(kingGuildTitle(g.id))),   /* v1547 */   /* v982 (Guild audit #13): no banner - neither list draws it, and 40 of them were ~1.7 MB */
                  count:(g.members||[]).length,cap:gCap(g),
                   leaderName:nameOf(g.leader),requested:(g.reqs||[]).some(r=>r.id===me.id)}))
         .sort((a,b)=> b.count-a.count).slice(0,40);
@@ -15940,7 +16224,7 @@ async function api(req,res,url){
       const host=simHost(); let dmg0=null, incident=null, fightSec=NaN;
       const bossSpec={key:a.bossKey, lvl:a.bossLvl, hp:a.bossHp, boss:true, def:bossHide(a.tier||1), dmgMul:bossDmgMul(a.tier||1), ...raidBossMuls(a.bossKey,a.tier||1)};
       if(host && a.snaps && typeof host.raid==='function'){
-        try{ const rr=host.raid(a.snaps, bossSpec, a.seed>>>0, sanitizeInputLog(b.inputLog).slice(0,400)); dmg0=Math.max(0, rr.dmg|0); fightSec=Number(rr.t); }   /* 3 Oct Guild audit #1: sanitised like the campaign's - a [null,null] log used to throw into the claim fallback */
+        try{ const rr=host.raid(a.snaps, bossSpec, a.seed>>>0, sanitizeInputLog(b.inputLog).slice(0,400)); dmg0=kingRaidDmg(Math.max(0, rr.dmg|0)); fightSec=Number(rr.t); }   /* v1547: World Tree Guild Spirit +10% */   /* 3 Oct Guild audit #1: sanitised like the campaign's - a [null,null] log used to throw into the claim fallback */
         catch(e){ incident='raid-replay-error: '+e.message; }
       } else incident='raid-replay-unavailable';
       if(dmg0==null){

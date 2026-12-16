@@ -7,7 +7,7 @@ const a=src.indexOf('const PLUNDER_CARRY_HP_PCT='),b=src.indexOf('function commi
 assert(a>=0&&b>a,'real castle attack must have a carry-based plunder step');
 const keys=['iron','crystal','silver','coal'],settled=[],tx=[];
 const shrine={plunderPct:0,vaultPct:0};
-const c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,
+const c=vm.createContext({kingPlunderPct:()=>0, /* v1547: no World Tree reign */ ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,
   acadCollect:(A,now)=>{settled.push(now);A.res.iron+=A.unbooked||0;A.unbooked=0;},
   ledTx:(u,src,delta)=>tx.push({who:u.id,src,delta}),
   WAR_SHRINE:{pct:(s,k)=>s?(s[k]||0):0,levelMul:require(require('node:path').join(__dirname,'..','server','war-shrine.js')).levelMul},ledPlayerLevel:l=>l.lv||10,ensureLedger:u=>(u.led=u.led||{tears:0}),ECON_CAP:{tears:1e7},guildResPct:()=>0,guildStorehousePct:()=>0});   // v1510: no guild research here

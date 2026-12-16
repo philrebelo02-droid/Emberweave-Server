@@ -40,7 +40,7 @@ const H1=3600000;
     ok(GB.storehousePct(g,50,50)===9&&GB.storehousePct(g,50,50,true)===4.5&&GB.storehousePct(g,5,5)===0,'Storehouse: 3 % a level safe, only inside the guild area'); }
   // Storehouse inside the real plunder step (same slice test as test_city_plunder_math)
   { const vm=require('node:vm'), src=fs.readFileSync(path.join(root,'server.js'),'utf8'), a=src.indexOf('const PLUNDER_CARRY_HP_PCT='), b=src.indexOf('function commitWallGrace(',a);
-    const keys=['iron','crystal','silver','coal'], c=vm.createContext({ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,acadCollect:()=>{},ledTx:()=>{},
+    const keys=['iron','crystal','silver','coal'], c=vm.createContext({kingPlunderPct:()=>0, /* v1547: no World Tree reign */ ACADEMY_ECON:{RESOURCES:keys},ensureAcad:u=>u.acad,acadCollect:()=>{},ledTx:()=>{},
       WAR_SHRINE:{pct:()=>0,levelMul:()=>1},ledPlayerLevel:()=>10,ensureLedger:u=>u.led,ECON_CAP:{tears:1e7},guildResPct:()=>0,guildStorehousePct:(u,t)=>t?(u.safeT||0):(u.safe||0)});
     vm.runInContext(src.slice(a,b),c);
     const atk={id:'a',acad:{res:{iron:0,crystal:0,silver:0,coal:0}},led:{tears:0}}, def=()=>({id:'d',acad:{res:{iron:100,crystal:100,silver:100,coal:100}},led:{tears:100}});
