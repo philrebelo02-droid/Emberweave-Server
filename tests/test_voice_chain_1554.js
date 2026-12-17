@@ -90,10 +90,12 @@ const HOOK=()=>{ if(window._vcTL) return; window._vcTL=[];
 
 async function chainRun(srv,tag,w,h,touch){
   const vdir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-vc-')); let t0=Date.now();
-  const pg=await H.game(srv.port,{w,h,touch,dpr:1,ctxOpt:Object.assign({recordVideo:{dir:vdir,size:{width:w,height:h}}},touch?{isMobile:false}:{})});   /* touch on, mobile emulation off: the recorder then films the whole 857x396 page (with it on it films a clipped corner) */   /* dpr 1: a recorded page at dpr 2 fills only a corner of the video */
+  const pg=await H.game(srv.port,{w,h,touch,dpr:1,ctxOpt:{recordVideo:{dir:vdir,size:{width:w,height:h}}}});   /* dpr 1: a recorded page at dpr 2 fills only a corner of the video */
   const errs=pg._errs; await H.clean(pg);
   await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
   await pg.evaluate(HOOK);
+  /* phone proof: the page recorder films a phone-size page scaled into a corner, so the phone side of the proof is real screenshots (~3 a second) */
+  const frames=[]; let rec=!!touch; const recDone=(async()=>{ while(rec){ const st=Date.now(); try{ const b=await pg.screenshot({type:'jpeg',quality:62}); frames.push([st-t0,b.toString('base64')]); }catch(e){} await wait(Math.max(0,330-(Date.now()-st))); } })();
   /* the test browser (open-source Chromium) has no AAC decoder: phones and Chrome do. Then a stand-in player "speaks" each clip for its real length,
      so the glow timing is still the real one (the proof video carries the real sound, laid in at these times). */
   const aac=await pg.evaluate(()=>!!new Audio().canPlayType('audio/mp4; codecs="mp4a.40.2"'));
@@ -178,6 +180,7 @@ async function chainRun(srv,tag,w,h,touch){
   await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); show('home'); }); await wait(600);
   const tl=await pg.evaluate(()=>_vcTL.slice());
   ok(errs.length===0,tag+': no page errors',errs.slice(0,3));
+  rec=false; await recDone; for(const [ms,b64] of frames) console.log('@@FRAME '+tag+' '+ms+' '+b64);
   const vid=pg.video(); await pg._ctx.close(); let vp=null; try{ vp=await vid.path(); }catch(e){}
   const vb=vp&&fs.existsSync(vp)?fs.readFileSync(vp):null;
   /* the timeline in ms from the start of the video */
