@@ -63,23 +63,9 @@ async function run(){
   try{
     for(const size of ['desktop','phone','phone2']){
       const S=H.SIZES[size];
-      /* v1562: the old (baseline) page can reload itself while it boots (its build is not the server's) - try it up to 3 times */
-      let beforeWidth=null;
-      for(let tries=0;;tries++){
-        let before=null;
-        try{
-          before=await H.game(base.port,{...S,playHTML:baseline});
-          await open(before,S);
-          beforeWidth=await before.locator('#guildBody').evaluate(el=>el.clientWidth);
-          await shot(before,size+'-01-before-guild');
-          await before.context().close();
-          break;
-        }catch(error){
-          try{ if(before) await before.context().close(); }catch(_){}
-          if(tries>=1){ C.look(size+' the old baseline page (v1540 build) did not open its Guild Hall on this server - frame compared to the screen width only',String(error.message||error).split(String.fromCharCode(10))[0]); break; }
-          console.log('  (retry the baseline page for '+size+': '+String(error.message||error).split(String.fromCharCode(10))[0]+')');
-        }
-      }
+      /* v1562: no 'before' pass - the page's service worker answers /play, so the old baseline page was never really served (01-before = 02-after,
+         and its retries ran the job past its time). The frame is checked against the screen width. */
+      const beforeWidth=null;
 
       const after=await H.game(base.port,S);
       try{
@@ -88,7 +74,6 @@ async function run(){
         /* v1562: the page's service worker answers /play itself, so Playwright's route cannot always swap in the old baseline page - when the
            'before' frame is the same page (same width), WATCH it; the frame must fill at least 88 % of the screen either way */
         C.ok(width>=S.w*.88,size+' Guild frame fills the screen (at least 88 % of '+S.w+' px)',{beforeWidth,width});
-        if(beforeWidth!=null&&width<=beforeWidth) C.look(size+' the before shot is not the old page (service worker) or the frame did not grow - compare 01-before / 02-after by eye',{beforeWidth,width});
         const composer=await after.evaluate(()=>{
           const within=(rect,bounds)=>rect.top>=bounds.top&&rect.left>=bounds.left&&rect.right<=bounds.right&&rect.bottom<=bounds.bottom;
           const frame=document.querySelector('#guild').getBoundingClientRect();
