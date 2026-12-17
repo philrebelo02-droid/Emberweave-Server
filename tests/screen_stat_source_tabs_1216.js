@@ -38,12 +38,14 @@ async function review(pg,size){
     const button=source.locator('[data-stat-source="'+id+'"]');
     await button.click();
     C.ok(JSON.stringify(await visible())===JSON.stringify([id]),sizeKey+' '+id+' shows only its source pane');
+    C.ok(await button.evaluate(el=>getComputedStyle(el).webkitTextFillColor==='rgb(37, 20, 7)'),sizeKey+' '+id+' retains dark ink while focused');
     if(id==='other'){
       const extra=source.locator('[data-stat-extra]');
       if((await extra.locator('option').count())>1){
         await extra.selectOption('1');
         C.ok(await source.locator('[data-stat-extra-panel]:not([hidden])').getAttribute('data-stat-extra-panel')==='1',
           sizeKey+' Other switches one sub-stat at a time');
+        await extra.selectOption('0');
       }
     }
     if(['hp','atk','other'].includes(id)){
