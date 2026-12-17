@@ -22883,10 +22883,11 @@ function ftutVoiceStop(){
   try{ media.pause(); media.removeAttribute('src'); media.load(); }catch(e){}
 }
 function ftutVoiceCan(){ try{ return (LANG.cur||'en')==='en'&&!!SND.cfg.voice.on&&sndGain('voice')>0&&!SND_MUTE.on&&!window._p2guard&&!splashOn()&&typeof Audio==='function'; }catch(e){ return false; } }
-function ftutVoicePlay(k,video){
+function ftutVoicePlay(k,video,onEnd){   /* v1554: onEnd = the line finished speaking (or its sound failed) - the voice chain lights the next tap then */
+  const fin=()=>{ const f=onEnd; onEnd=null; if(f){ try{ f(); }catch(e){} } };
   ftutVoiceStop();
   if(!ftutVoiceCan()) return false;
-  const audioFile=FTUT_VOICE[k];
+  const audioFile=FTUT_VOICE[k]||VC_VOICE[k];
   // A clip map can supply a keyed talking video (with sound) for this exact guide line.
   // Until a line is wired, keep its existing portrait and audio-only behavior.
   let videoSrc;
@@ -22895,15 +22896,15 @@ function ftutVoicePlay(k,video){
   const start=(a)=>{
     a.preload='none'; a.volume=sndGain('voice'); a.muted=SND_MUTE.on;
     _ftutVo.a=a; _ftutVo.key=k;
-    a.onended=()=>{ if(_ftutVo.a===a&&a!==video){ _ftutVo.a=null; _ftutVo.key=null; } };
+    a.onended=()=>{ const mine=_ftutVo.a===a; if(mine&&a!==video){ _ftutVo.a=null; _ftutVo.key=null; } if(mine) fin(); };
     return a.play();
   };
   const fallback=()=>{
     if(_ftutVo.a!==video) return;
     ftutVoiceStop();
     if(audioFile&&ftutVoiceCan()){
-      try{ start(new Audio('/assets/audio/'+audioFile))?.catch(()=>{}); }catch(e){}
-    }
+      try{ start(new Audio('/assets/audio/'+audioFile))?.catch(fin); }catch(e){ fin(); }
+    } else fin();
   };
   try{
     if(videoSrc){
@@ -22911,7 +22912,7 @@ function ftutVoicePlay(k,video){
       video.onerror=fallback;
       video.src=videoSrc;
       start(video)?.catch(fallback);
-    }else start(new Audio('/assets/audio/'+audioFile))?.catch(()=>{});
+    }else start(new Audio('/assets/audio/'+audioFile))?.catch(fin);
     return true;
   }catch(e){ if(videoSrc) fallback(); return false; }
 }
@@ -22948,11 +22949,13 @@ function ftutBlocked(host){ const r=host.ewGameRect(); if(r.width<40||r.height<4
     if(bar) bar.style.visibility='hidden'; let el=null; try{ el=ewGameElementFromPoint(x,y); }catch(e){} if(bar) bar.style.visibility='';
     if(el&&(host.contains(el)||el===host)) inside++; }
   return inside<3; }
-function ftutOnScreen(name){ clearTimeout(FTUT.retry); FTUT.retryN=0; setTimeout(()=>ftutCheck(name),450); }
+function ftutOnScreen(name){ clearTimeout(FTUT.retry); FTUT.retryN=0; if(name!=='home') VC.hubDone=false; setTimeout(()=>ftutCheck(name),450); }   /* v1554: one base-map talk per visit */
 function ftutCheck(at){ try{
   if(FTUT.cur) return; if(!ftutAllowed()) return;
   const only=ftutFirstRun();   /* v1442: during the first-run tutorial only the Bonus talk (its step was chosen) */
-  const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&ftutLive(x)); if(!g) return;
+  const vl=only?null:vcPick(at);   /* v1554: the voice chain (English) - its line for this screen, if one is open */
+  if(vl){ const h=ftutHost(at); if(!h) return; if(ftutBlocked(h)){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; } vcStart(vl,at); return; }
+  const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&!(vcOn()&&VC_CHAINS[x.k])&&ftutLive(x)); if(!g) return;
   if(ftutBlocked(ftutHost(at))){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; }
   ftutStart(g); }catch(e){ console.warn('ftut',e); } }
 function ftutStart(g){ FTUT.cur=g; FTUT.i=0; FTUT.retryN=0;
@@ -22966,33 +22969,38 @@ function ftutStart(g){ FTUT.cur=g; FTUT.i=0; FTUT.retryN=0;
 function ftutSpeakers(g){ return String(FTUT_LINES[g.k]||'').split(','); }
 function ftutRefreshText(){
   const g=FTUT.cur, bar=document.getElementById('ftutBar'); if(!g||!bar) return;
-  const n=FTUT.i+1, last=n>=ftutSpeakers(g).length;
-  bar.querySelector('.ftut-text').textContent=t('ftut.'+g.k+'.'+n);
+  const n=FTUT.i+1, last=g.vc?!VC_CHAINS[g.k].L.slice(g.vc.i+1).some(x=>x.at===g.vc.at&&vcLineOpen(x)):n>=ftutSpeakers(g).length;
+  bar.querySelector('.ftut-text').textContent=g.vc?g.vc.say:t('ftut.'+g.k+'.'+n);   /* v1554: a chain line shows the words its clip says */
   bar.querySelector('.ftut-skip').textContent=t('ftut.skip');
   bar.querySelector('.ftut-next').textContent=t(last?'ftut.done':'ftut.next');
 }
 function ftutRender(){ const g=FTUT.cur, bar=document.getElementById('ftutBar'); if(!g||!bar) return;
-  const sp=ftutSpeakers(g), who=sp[FTUT.i], n=FTUT.i+1;
-  bar.dataset.guide=g.k; bar.dataset.line=String(n); bar.dataset.speaker=who;
+  if(g.vc) FTUT.i=g.vc.i;
+  const sp=g.vc?VC_CHAINS[g.k].L.map(L=>L.who):ftutSpeakers(g), who=sp[FTUT.i], n=FTUT.i+1;
+  bar.dataset.guide=g.k; bar.dataset.line=String(n); bar.dataset.speaker=who; if(g.vc) bar.dataset.clip=g.vc.c; else delete bar.dataset.clip;
   bar.querySelector('.ftut-name').textContent=(HERO_TYPES[who]&&HERO_TYPES[who].name)||who;
   bar.querySelector('.ftut-step').textContent=n+'/'+sp.length;
-  ftutRefreshText(); ftutVoicePlay(g.k+'.'+n,bar.querySelector('.ftut-media'));
-  ftutHLClear(); { const sel=FTUT_HL[g.k+'.'+n]; if(sel){ try{ const h=ftutHost(g.at), e=h&&[...h.querySelectorAll(sel)].find(x=>x.getClientRects().length); if(e) e.classList.add('ftut-hl'); }catch(e){} } }   /* v1442 */
+  ftutRefreshText();
+  if(g.vc){ VC.want=null; clearInterval(VC.poll); vcGlowOff(); const h=ftutHost(g.at); if(h&&ftutBlocked(h)){ ftutVoiceStop(); g.vcDefer=true; } else vcPlay(g); }   /* v1554: speaks once the screen is clear */
+  else ftutVoicePlay(g.k+'.'+n,bar.querySelector('.ftut-media'));
+  ftutHLClear(); { const sel=!g.vc&&FTUT_HL[g.k+'.'+n]; if(sel){ try{ const h=ftutHost(g.at), e=h&&[...h.querySelectorAll(sel)].find(x=>x.getClientRects().length); if(e) e.classList.add('ftut-hl'); }catch(e){} } }   /* v1442 */
   const por=bar.querySelector('.ftut-por'), img=bar.querySelector('.ftut-img');
   const fb=()=>{ por.classList.add('ftut-fb'); img.onerror=null; img.src=(typeof HERO_PORTRAITS!=='undefined'&&HERO_PORTRAITS[who])||''; };
   por.classList.remove('ftut-fb'); por.dataset.hero=who;
   if(FTUT.miss[who]) fb(); else { img.onerror=()=>{ FTUT.miss[who]=1; if(por.dataset.hero===who) fb(); }; img.src='/assets/img/ui/guides/guide-'+who+'-v'+FTUT_ART_V+'.webp'; }
   ftutPlace(); }
-function ftutAdvance(){ const g=FTUT.cur; if(!g) return; if(G.ftutOff||FTUT.i+1>=ftutSpeakers(g).length){ ftutEnd(true); return; }   /* Phil 16 Dec: Skip all future dialogue - the next Next closes it as Skip */
+function ftutAdvance(){ const g=FTUT.cur; if(!g) return; if(g.vc&&!G.ftutOff){ vcAdvance(g); return; }   /* v1554: Next on a chain line = heard, on to the next */
+  if(G.ftutOff||FTUT.i+1>=ftutSpeakers(g).length){ ftutEnd(true); return; }   /* Phil 16 Dec: Skip all future dialogue - the next Next closes it as Skip */
   FTUT.i++; ftutRender(); }
 /* done=true: finished or skipped - seen for good. false: its screen was left - it plays again next time. */
 function ftutEnd(done){ ftutVoiceStop(); const g=FTUT.cur; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); ftutHLClear();
+  if(g&&g.vc){ VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(done) vcSkipAll(g); }   /* v1554: Skip = every open line of this chain heard */
   if(g&&g.script){ const f=g.onDone; g.onDone=null; if(f){ try{ f(); }catch(e){ console.warn('ftut',e); } } return; }   /* v1442: a scripted talk hands back to the game */
   if(g&&done){ ftutMark(g.k); setTimeout(()=>ftutCheck(g.at),500); } }
 function ftutWatch(){ const g=FTUT.cur, bar=document.getElementById('ftutBar'); if(!g||!bar) return;
   if(g.script){ if(!ftutHost(g.at)){ ftutEnd(true); return; } bar.classList.remove('ftut-hold'); ftutPlace(); return; }   /* v1442 */
-  if(!ftutLive(g)||['battle','result','tutorial'].includes(state)){ const at=g.at; ftutEnd(false); setTimeout(()=>ftutCheck(at),300); return; }
-  const host=ftutHost(g.at), hide=ftutBlocked(host); bar.classList.toggle('ftut-hold',hide); if(!hide) ftutPlace(); }
+  if(!ftutLive(g)||(g.vc&&!vcScrOk(g.vc))||['battle','result','tutorial'].includes(state)){ const at=g.at; ftutEnd(false); setTimeout(()=>ftutCheck(at),300); return; }
+  const host=ftutHost(g.at), hide=ftutBlocked(host); bar.classList.toggle('ftut-hold',hide); if(!hide){ ftutPlace(); if(g.vc&&g.vcDefer) vcPlay(g); } }
 /* v1377 (Grok hunt F1; Claude 12 Nov: "the feature-guide bar must never cover a screen's top row (Back, title, counters)"): ftutTopRow measures that
    row - every visible Back button, button, title, icon or text whose top sits in the top 22% of the guide's screen - and the box AND the portrait stay
    below it. The bottom is used only when the bar there covers none of the screen's buttons (pos:'bottom': or no more than anywhere else); else the bar sits
@@ -23066,6 +23074,283 @@ function ftutPlace0(g,bar,host){
   put(0,W,Math.min(current,Math.max(current+topInset,preferred)));
 }
 function ftutReplayAll(){ G.ftutSeen={}; try{ saveG(); }catch(e){} }
+/* v1554 VOICE CHAIN (Phil 17 Dec 2026: "make sure the comments lead you to where to click, and that click also prompts the next voice"; "If you are in
+   the shady market, someone saying click on shady market seems redundant"; "If its just a line explaining something it doesn't need to glow anything
+   to click"; "Make sure they are in order though. An order that makes sense"; "The lines should come out when it makes sense. You won't have a trials
+   prompt at level 8"). Plan + reasons per line: 5 Crew/Claude/VOICE CHAIN PLAN 17DEC2026.md.
+   In English the screen guides are spoken by Phil's approved clips (voice/chain/<clip>.m4a, the audio of the approved talking videos; the strip shows
+   the clip's speaker and the words it says). A line that tells you to tap something lights that thing once the line ends (guideGlow, ChatGPT's approved
+   glow; .ftut-hl until it is in) and your tap on it plays the next line. A line that only explains lights nothing - Next moves on, as before. Next and
+   Skip always stay on the strip, so nothing waits on a glow; a missing / disabled target simply never lights.
+   "Open X" lines play on the base map (lit building plate) - never inside X. Walk into X on your own and they are skipped for good. Each line waits
+   until what it talks about is open to the player (the game's own unlock levels / conditions); a line about a later part (Emberdraft at 25, Drill at
+   15, Hard Well at 75, the first Diamond Wish, being in a guild) plays the next time you are there once it opens. Heard lines are kept in
+   G.ftutSeen['vc:<clip>'] (cloud save, Replay all guides, Skip all future dialogue all apply). A screen whose text guide was already finished only
+   plays its later-unlock lines. Other languages keep the text guides exactly as before. Base map: one talk per visit. */
+const VC_V=1;
+const _vcGem=()=>{ try{ return wishGemUnlocked(); }catch(e){ return false; } };
+const _vcGuild=()=>{ try{ return !!(G.guild&&G.guild.id); }catch(e){ return false; } };
+const _vcTab=id=>()=>{ try{ return heroTab===id; }catch(e){ return false; } };
+const _vcNotTab=id=>()=>{ try{ return heroTab!==id; }catch(e){ return true; } };
+const _vcWallTab=()=>{ try{ return WALL_TAB!=='cauldron'; }catch(e){ return true; } };
+const _vcHutTab=()=>{ try{ return WALL_TAB==='cauldron'; }catch(e){ return false; } };
+const _vcHutHurt=()=>{ try{ const k=iwcGet('hut',86400000); return !!(k&&Array.isArray(k.heroes)&&k.heroes.length); }catch(e){ return false; } };
+/* each line: [clip, the words it says, options]. at = screen (default: the chain's own), tap = what to light, in tap order ({bld} = a base-map plate,
+   a selector, {sel,txt} = that selector whose text holds t(txt), via = what to light first while it is hidden, done() = already done, skip it),
+   lv = its own unlock level, ok() = its own condition, scr() = which part of the screen it needs (a tab), skipIf() = redundant here, play nothing. */
+const VC_CHAINS={
+  shadymarket:{in:'shadymarket', lines:[
+    ['vireo_shadymarket_01',"Vex, what does the Shady Market sell that I might actually need?",{at:'home'}],
+    ['vex_shadymarket_02',"Open Shady Market. Every item costs diamonds. Check the price on the item before you buy.",{at:'home',tap:[{bld:'shady_market'}]}],
+    ['vael_shadymarket_03',"Short of gold? A War Chest gives more gold as your level grows."],
+    ['sylthaine_shadymarket_04',"You can also buy Protection Shields, Teleport Scrolls, and Arena Coins."],
+    ['sylthaine_market_04',"The Peace Shield protects your city from world map attacks for 12 hours."]]},
+  market:{in:'market', lines:[
+    ['vael_market_03',"Tap the price on the stack you want. Sold tells you that slot is bought.",{tap:['#market button[data-dslot]']}],
+    ['vireo_market_05',"The Market restocks once a day. See something you like? Try making up your mind before tomorrow."]]},
+  wishing:{in:'wishing', lines:[
+    ['vireo_wish_01',"Welcome to the Wishing Pool. It gives you heroes and loot. Tap Gold Wish to see what comes up.",{tap:['#wpGold']}],
+    ['vex_wish_02',"See what came up? Gold can give a 1-star hero, hero fragments, or glyph fragments near your tier."],
+    ['vireo_wish_03',"You can also get 300 to 799 gold."],
+    ['sylthaine_wish_04',"Every wish gives you a chance at fragments of a hero, or to summon the hero whole."],
+    ['vael_wish_05',"Three free Gold Wishes a day, one per hour. After that, it's 1,000 gold each."],
+    ['vireo_wish_06',"Now tap your free Diamond Wish. You earned it at 1-5. Your first one brings a 2-star hero.",{late:1,ok:()=>_vcGem()&&!G.wishGemFirstDone,tap:['#wpGem']}],
+    ['vireo_wish_07',"Welcome to the squad! Later Diamond Wishes can bring 2- or 3-star heroes, their fragments, or glyphs.",{late:1,ok:()=>!!VC.tapped.vireo_wish_06}],
+    ['vex_wish_08',"You can also get a full glyph, sometimes one quality higher. A hero you own becomes 7, 14, or 30 fragments by stars.",{late:1,ok:_vcGem}],
+    ['vael_wish_10',"One free Diamond Wish a day, then 300 diamonds each. 10 wishes cost the price of 9.",{late:1,ok:_vcGem}],
+    ['sylthaine_wish_09',"Up to 40 Diamond Wishes for a new hero while one remains. Free wishes and duplicates count.",{late:1,ok:_vcGem}]]},
+  rankings:{in:'rankings', lines:[
+    ['vael_rankings_01',"Where's the board? I want to see who's ahead of me.",{at:'home'}],
+    ['vex_rankings_02',"Sign in to see the server rankings. Then open the Bulletin Board.",{at:'home',tap:[{bld:'bulletin_board'}]}],
+    ['vireo_rankings_03',"Your Arena rank and guild sit up top with your campaign and Vault progress."],
+    ['sylthaine_rankings_04',"Below your standings, pick a board like Arena to see the top 100, 25 at a time.",{tap:[{sel:'#bbTabs button',txt:'bld.arena'}]}],
+    ['vex_rankings_05',"Pick Guilds to see how guilds rank. Use Back and Next to turn the pages.",{tap:[{sel:'#bbTabs button',txt:'bb.mode_guilds'}]}],
+    ['vael_rankings_06',"Read your own rank first. Then you'll know how far there is to climb."]]},
+  dungeon:{in:'dungeon', lv:10, lines:[
+    ['vireo_dungeon_01',"A hundred floors? Vael, how do we take the first one?"],
+    ['vael_dungeon_02',"Tap Select Heroes. Pick 5 fighters and 5 backups.",{tap:['[onclick="vaultSelectHeroes()"]']}],
+    ['sylthaine_dungeon_03',"Tap BATTLE when you're ready. There are two waves and a boss every fifth floor.",{tap:['[onclick="vaultLaunch()"]']}],
+    ['vex_dungeon_04',"Floors pay gear fragments, glyph fragments, and Forge Dust. Each hero earns 30 XP per floor."],
+    ['vireo_dungeon_05',"Need more materials? Sweep a floor you've cleared. Two sweeps a day are free, then it's diamonds."]]},
+  arena:{in:'arena', lv:10, lines:[
+    ['vireo_arena_01',"Vael, how do I climb the Arena ranks?",{at:'home'}],
+    ['vael_arena_02',"Open Arena and tap Challenge on someone ranked above you. Win and you take their place.",{at:'home',tap:[{bld:'arena'},'#arenaOpps button[data-opp]']}],
+    ['vex_arena_03',"A loss costs nothing. You get 5 free fights a day. Refresh changes the list, free 3 times a day."],
+    ['sylthaine_arena_04',"Tap Adjust to choose who defends your rank while you're away.",{tap:['#setArenaDef']}],
+    ['vireo_arena_05',"Spend your Arena Coins in the Shop. Set your defence before you leave."]]},
+  skyisland:{in:'skyisland', lv:10, lines:[
+    ['vireo_skyisland_01',"Three trials on one island! Which one can I enter first?",{at:'home'}],
+    ['vael_skyisland_02',"Open the Island of Trials. At level 10, tap Training Province for daily gold and glyph fragments.",{at:'home',tap:[{bld:'island_trials'},'[data-if="training"]']}],
+    ['vireo_skyisland_05',"Start with Training Province when it opens. Then you'll know where to find the others as you level."],
+    ['vex_skyisland_03',"At 25, tap Emberdraft. Draft a team and outlast 7 rivals.",{lv:25,tap:['[data-if="emberdraft"]']}],
+    ['sylthaine_skyisland_04',"At 40, tap Swarm Spire. One hero faces an endless swarm.",{lv:40,tap:['[data-if="tower"]']}]]},
+  province:{in:'province', lv:10, lines:[
+    ['vex_province_01',"Need gold or glyph fragments? Those are two different grounds in Training Province."],
+    ['sylthaine_province_03',"Each has 12 bosses that get harder as you go. You get two plays a day per ground."],
+    ['vireo_province_04',"What happens if a boss is too strong for us?"],
+    ['vex_province_05',"A loss costs nothing. Already beat this stage? Sweep spends one play on your best clear's reward."],
+    ['vael_province_02',"Tap Gold Province for gold. At level 15, tap Drill Province for glyph fragments.",{lv:15,tap:['[data-prov="rune"]']}]]},
+  emberdraft:{in:'emberdraft', lv:25, lines:[
+    ['vireo_emberdraft_01',"Vex, how do I make a team in Emberdraft?"],
+    ['vael_emberdraft_03',"Outlast all seven rivals. That's the win."],
+    ['sylthaine_emberdraft_04',"Starting spends one of three daily attempts. Three more cost 100 diamonds, then three more cost 150."],
+    ['vex_emberdraft_02',"Tap PLAY VS NPCs. Buy heroes from the shared shop. Three copies merge into a higher rank.",{tap:['#edSolo']}],
+    ['vireo_emberdraft_05',"Need a break? The match saves when you leave. Come back to finish the run you started."]]},
+  guild:{in:'guild', lv:13, lines:[
+    ['vireo_guild_01',"At level 13, open Guild Hall and create a guild or join one. Ready for a bigger chorus?",{at:'home',tap:[{bld:'guild_hall'},'#gcCreate']}],
+    ['vex_guild_02',"Contribute to grow your guild. Each time, pick one of three offers that cost various amounts of resources, up to ten times a day.",{late:1,ok:_vcGuild,tap:['[data-gt="contribute"]']}],
+    ['vael_guild_03',"Tap Raid when you're ready to fight. Each guild member gets two attempts a day online.",{late:1,ok:_vcGuild,tap:['[data-gt="raid"]']}],
+    ['sylthaine_guild_04',"Embassy opens at guild level 4. Skyfall is here too, and the war runs every other week.",{late:1,ok:_vcGuild}]]},
+  skyfall:{in:'skyfall', lv:13, lines:[
+    ['vael_skyfall_01',"Three enemy citadels to win. How do I get a line on a bridge?"],
+    ['sylthaine_skyfall_02',"Tap Edit Team. That opens the list of lines you can send into war.",{tap:['#skyEditTeam']}],
+    ['vael_skyfall_03',"Now tap Add Line. Pick five heroes. Give me the front.",{tap:['[data-act="add"]']}],
+    ['vex_skyfall_04',"During Planning, your leader and officers assign members to citadels. Each line uses its own bridge."],
+    ['vireo_skyfall_05',"Tap Schedule to see when the lines lock and when the war ends.",{tap:['#skySchedule']}],
+    ['vael_skyfall_06',"Set your line before the lock. Then your officers know what they have to work with."]]},
+  watchtower:{in:'watchtower', lv:20, lines:[
+    ['vireo_watchtower_01',"Vex, where can I see if a march is on its way?",{at:'home'}],
+    ['vex_watchtower_02',"Open Watch Tower. Tap Attack, Defend, or Scout for that kind of march and its timer.",{at:'home',tap:[{bld:'watch_tower'},'#watchTabs button']}],
+    ['sylthaine_watchtower_03',"If you're in a guild, you can see your guildmates' marches too. Otherwise you see your own."],
+    ['vael_watchtower_04',"Every march stays on the tower until it lands. Watch the timers."],
+    ['vireo_watchtower_05',"Expecting help? Look in Defend first. That's where a friendly defence march belongs."]]},
+  wall:{in:'wall', lv:()=>WALL_UNLOCK_LEVEL, scr:_vcWallTab, lines:[
+    ['vireo_wall_01',"Vael, what keeps another player out of my city?",{at:'home'}],
+    ['vael_wall_02',"Open City Wall and tap Edit. Set 3 defence lines, up to 5 heroes in each.",{at:'home',tap:[{bld:'city_wall'},'#wall [data-wc]']}],
+    ['sylthaine_wall_03',"An attacker has to break them in order. Check who's in the first line before you leave."],
+    ['vireo_wall_05',"Moving region is free if you haven't moved in 30 days. Move sooner and it costs 1,000 diamonds."],
+    ['vex_wall_04',"Tap World in the upper right for cities, mines, and raids.",{tap:['#wall [data-nav="world"]']}]]},
+  world:{in:'world', lv:()=>WALL_UNLOCK_LEVEL, lines:[
+    ['vex_world_01',"Tap a city, then Scout. See who's defending before you decide whether to Attack.",{tap:['#world .wnode.city:not(.me):not(.ally)']}],
+    ['vael_world_02',"Use Group Attack to bring your guild. Declare War gives the other side 30 minutes."],
+    ['vireo_world_03',"Tap a mine to send miners for resources. Use Defend on a friend's city to send help."],
+    ['vex_world_05',"Decide what you need before you send a march. For resources, start with a mine."]]},
+  hut:{in:'wall', lv:()=>WALL_UNLOCK_LEVEL, scr:_vcHutTab, lines:[
+    ['vireo_hut_01',"Our heroes came home wounded. Open the Witches Hut to heal them with brew.",{at:'home',ok:_vcHutHurt,tap:[{bld:'witches_hut'}]}],
+    ['sylthaine_hut_02',"Tap Heal for a hero you choose. Heal All spends brew on the strongest first.",{tap:['[data-witch-heal]']}],
+    ['vex_hut_03',"A hero out marching can't use the Hut. Wait for them to return before you spend on healing."],
+    ['vael_hut_04',"Tap Upgrade Hut to raise its level. It costs resources and brew. The Hut can't outlevel you.",{tap:['[data-witch-upgrade]']}],
+    ['vireo_hut_05',"Low on brew? Use Heal on the hero you need for your next fight."]]},
+  tech:{in:'tech', lv:()=>ACADEMY_UNLOCK_LEVEL, lines:[
+    ['vireo_tech_01',"Sylthaine, can the Academy strengthen my whole roster at once?",{at:'home'}],
+    ['sylthaine_tech_02',"Yes. Open Academy, choose a track like Attack Power, Health, Armor, or Crit, and tap Learn.",{at:'home',tap:[{bld:'academy'},'#tech .tw-node','#techLearnBtn']}],
+    ['vex_tech_03',"It takes time and costs gold plus four resources. You can only run one research at a time."],
+    ['vael_tech_04',"A track can't pass the Academy's level. Raise the building when you reach that cap."],
+    ['vireo_tech_05',"The Academy pays resources every hour. Check what you have before picking the next research."]]},
+  forge:{in:'forge', lv:25, lines:[
+    ['vireo_forge_01',"Vael, what can I do with Forge Dust?",{at:'home'}],
+    ['vael_forge_02',"Open Forge at level 25. Select a piece of gear and use Temper to spend the dust.",{at:'home',tap:[{bld:'forge'},{sel:'[data-tu]',down:true}]}],
+    ['sylthaine_forge_03',"Tempering raises your gear's stats, all the way up to temper thirty."],
+    ['vex_forge_04',"Need gear first? Take fragments from the Vault to the hero's Equipment tab and build it there."],
+    ['vireo_forge_05',"Start with a hero you use. Once equipped, the gear stays with that hero."]]},
+  temple:{in:'temple', lv:50, lines:[
+    ['vireo_temple_01',"Sylthaine, why is my hero missing from the Temple of Ash?"],
+    ['sylthaine_temple_02',"Only Purple ascension or higher can pray. Pick an eligible hero, then tap Pray.",{tap:['#templePray']}],
+    ['vex_temple_03',"It rolls all four bars together. They can rise or fall. Tap Save to keep the roll, or Cancel.",{tap:['#templeSave']}],
+    ['vael_temple_04',"Either way, you spend the price. One Free prayer a day, then gold, then diamonds."],
+    ['vireo_temple_05',"Try the free roll first. Multi Pray can run up to ten, so check the price before you start."]]},
+  well:{in:'well', lv:61, lines:[
+    ['vireo_well_01',"How do we make it through the Starless Well?"],
+    ['vex_well_02',"Enter once per 72 hours. Pick a square in the next column: fight, chest, loan-hero tent, or spring."],
+    ['vael_well_03',"Health and energy carry into the next fight. A fallen hero stays down until raised."],
+    ['sylthaine_well_04',"Your first resurrection is free. The next ones cost 50 diamonds. Plan your route before you fight."],
+    ['vireo_well_05',"Beat the boss and choose Normal or Hard. Normal pays 2% of your level's XP, Hard pays 4%."],
+    ['sylthaine_well_06',"Hard opens at level 75. Look for a spring if your team is hurting before another fight.",{lv:75}]]},
+  elite:{in:'campaign', ok:()=>portalCleared('normal')>=10, lines:[
+    ['vireo_elite_01',"Vael, where do I go now that Elite is open?"],
+    ['vael_elite_02',"Tap Elite at the bottom of the campaign map. Choose a stage from an open chapter.",{tap:['#campaign [data-portal="elite"]']}],
+    ['vex_elite_03',"Each chapter opens when you beat that chapter's 10th Normal stage."],
+    ['sylthaine_elite_04',"An Elite stage costs 12 stamina and pays rewards three times a day."],
+    ['vireo_elite_05',"Before you spend stamina, pick the stage whose rewards you need and count today's runs."]]},
+  veteran:{in:'campaign', ok:()=>!portalChapterLockMsg('veteran',1), lines:[
+    ['vireo_veteran_01',"Sylthaine, how do I reach the third campaign difficulty?"],
+    ['sylthaine_veteran_02',"Earn three stars on every Elite stage of a chapter to open that chapter on Veteran, then select Veteran on the campaign map.",{tap:['#campaign [data-portal="veteran"]']}],
+    ['vex_veteran_03',"Each run costs 12 stamina. Just like Elite stages, each stage can be run three times a day."],
+    ['vael_veteran_04',"Veteran gives double the hero fragments. Expect harder fights."],
+    ['vireo_veteran_05',"If you need fragments, spend your rewarded runs on the stages that drop the hero you're building."]]},
+  affinity:{in:'campaign', ok:()=>typeof AFFINITIES_LIVE==='undefined'||AFFINITIES_LIVE, lines:[
+    ['vireo_affinity_01',"Sylthaine, how do I tell who has the advantage before a fight?"],
+    ['vireo_affinity_03',"Water beats Fire. Fire beats Ice. Ice beats Nature. Nature beats Lightning. Lightning beats Water."],
+    ['vex_affinity_04',"Light and Dark beat each other. The winner deals 20% more damage. The loser deals 20% less back."],
+    ['vael_affinity_05',"Classes matter too. Support beats Tank. Tank beats Marksman. Check the full chart before picking."],
+    ['sylthaine_affinity_02',"Tap Affinities at the top right of the campaign map. It charts elements and classes.",{tap:['#campAffBtn']}]]},
+  heroes:{in:'heroesPanel', lines:[
+    ['vireo_heroes_01',"You met Vex in Getting Started. Ready to find another hero? Open Heroes.",{at:'home',tap:[{sel:'#hubMenu .mitem[data-nav="heroesPanel"]',via:'#menuBtn'}]}],
+    ['vael_heroes_02',"Stages and shops drop hero fragments. Open a hero who's ready, then tap SUMMON NOW.",{tap:['#heroList .hero-card.summon-ready','#hdSummon']}],
+    ['vex_heroes_03',"Already recruited them? Open that hero and use Star Up. Fill each pip with fragments, then confirm."],
+    ['sylthaine_heroes_04',"Open Stats to raise levels, Skills to train abilities, Glyphs to ascend, or Equipment to gear up.",{tap:['#heroList .hero-card:not(.locked)']}],
+    ['vireo_heroes_05',"Start with someone you actually bring to fights. They can put those upgrades to work right away.",{at:'heroDetail'}]]},
+  xp:{in:'heroDetail', ok:()=>_ftPots()>0, lines:[
+    ['vireo_xp_01',"One potion got Vex started. Tap Stats to see how you can use a stack next time.",{skipIf:_vcTab('stats'),tap:['#heroDetail .hd-tab[data-tab="stats"]']}],
+    ['vael_xp_02',"Tap a potion. Minor gives 60 XP. Greater gives 300. Major gives 1,000. Superior gives 2,500.",{scr:_vcTab('stats'),tap:['[data-xp-potion]']}],
+    ['vex_xp_03',"Using a stack? Type the amount in the box, then tap the potion you want to spend.",{scr:_vcTab('stats'),tap:['[data-xp-qty]']}],
+    ['sylthaine_xp_04',"If the hero hits your Commander level, stop there. That is their ceiling until you level up.",{scr:_vcTab('stats')}],
+    ['vireo_xp_05',"Rewarded campaign runs drop a potion. Feed those to the heroes you take into battle.",{scr:_vcTab('stats')}]]},
+  glyph:{in:'heroDetail', lines:[
+    ['sylthaine_glyph_02',"Open the hero's Glyphs tab. Tap a slot to build its glyph. There are six to fill.",{skipIf:_vcTab('glyphs'),tap:['#heroDetail .hd-tab[data-tab="glyphs"]']}],
+    ['vireo_glyph_01',"Built Vael's Stone Glyph? Good. The other five slots tell you which fragments to look for.",{scr:_vcTab('glyphs')}],
+    ['vex_glyph_03',"Got enough fragments for all six? Tap Quick Slot. No gold, no diamonds.",{scr:_vcTab('glyphs'),tap:['[onclick="g2buildAll()"]']}],
+    ['vael_glyph_04',"Each glyph stays put once built. Fill all six, then tap ASCEND to the next quality. It spends all six.",{scr:_vcTab('glyphs'),tap:['[onclick="g2ascend()"]']}],
+    ['vireo_glyph_05',"Then six new slots. Try Normal stages, the Vault, Bonus stages, or Training Province for fragments.",{scr:_vcTab('glyphs'),lv:10}]]},
+  skills:{in:'heroDetail', lines:[
+    ['vireo_skills_01',"You raised one skill in Getting Started. Let's see how much stronger it can get."],
+    ['vael_skills_02',"Open the hero's Skills tab. Tap + next to the skill. The button shows the gold cost.",{tap:[{sel:'#heroDetail .hd-tab[data-tab="skills"]',done:_vcTab('skills')},'[data-skillup]']}],
+    ['vex_skills_03',"Before you spend, check the level. A skill can only go as high as the hero's level.",{scr:_vcTab('skills')}],
+    ['sylthaine_skills_04',"Missing an ability? Green quality opens green, Blue opens blue, and Purple opens the passive.",{scr:_vcTab('skills')}],
+    ['vireo_skills_05',"If + has hit the cap, level the hero in Stats first and come back.",{scr:_vcTab('skills')}]]},
+  gear:{in:'heroDetail', lv:10, lines:[
+    ['vael_gear_01',"Vex, where do I get steel for an empty Equipment slot?"],
+    ['vex_gear_02',"The Vault drops gear fragments. Open your hero's Equipment tab once you have some.",{skipIf:_vcTab('equip'),tap:['#heroDetail .hd-tab[data-tab="equip"]']}],
+    ['sylthaine_gear_03',"There are nine slots. Tap the one you want, then Quick Build when you have the fragments.",{scr:_vcTab('equip'),tap:['[onclick^="gearConfirmQuick"]']}],
+    ['vireo_gear_04',"Can I pass it to another hero later?",{scr:_vcTab('equip'),lv:25}],
+    ['vael_gear_05',"It stays with whoever equips it. Pick your fighter first. At level 25, Temper it in the Forge.",{scr:_vcTab('equip'),lv:25}]]}
+};
+/* priority when several chains could talk on one screen (the existing guide order first) */
+const VC_ORDER=['heroes','xp','glyph','skills','gear','market','shadymarket','wishing','rankings','dungeon','arena','skyisland','province','emberdraft',
+  'guild','skyfall','watchtower','wall','hut','world','tech','forge','temple','well','elite','veteran','affinity'];
+const VC={tapped:{},hubDone:false,trail:null,tgt:null,poll:0,cont:null};
+const VC_LINE={};   /* clip -> {c,k,who,say,at,...} */
+Object.keys(VC_CHAINS).forEach(k=>{ const ch=VC_CHAINS[k]; ch.k=k; ch.L=ch.lines.map(([c,say,o],i)=>{ const L=Object.assign({c,say,k,i,who:c.split('_')[0],at:ch.in},o||{}); VC_LINE[c]=L; return L; }); });
+const VC_VOICE={}; Object.keys(VC_LINE).forEach(c=>{ VC_VOICE['vc.'+c]='voice/chain/'+c+'.m4a?v='+VC_V; });   /* under assets/audio/ (a replaced clip gets a new VC_V) */
+function vcScreen(){ try{ return (typeof _popout!=='undefined'&&_popout)||state; }catch(e){ return ''; } }
+function vcOn(){ try{ return (LANG.cur||'en')==='en'&&!G.ftutOff; }catch(e){ return false; } }
+function vcSeen(c){ return !!(G.ftutSeen&&G.ftutSeen['vc:'+c]); }
+function vcMarkLine(c){ if(!G.ftutSeen||typeof G.ftutSeen!=='object') G.ftutSeen={}; G.ftutSeen['vc:'+c]=1; try{ saveG(); }catch(e){} }
+const _vcFn=(v,d)=>{ try{ return typeof v==='function'?v():(v==null?d:v); }catch(e){ return false; } };
+/* the chain's screen is open to the player (the game's own unlock level / condition) */
+function vcChainOpen(ch){ const need=_vcFn(ch.lv,0)|0; if(need&&_ftLv()<need) return false; return ch.ok?!!_vcFn(ch.ok,true):true; }
+/* this line may play now: its own unlock, its own condition; a screen whose text guide was finished keeps only its later-unlock lines */
+function vcLineOpen(L){ if(vcSeen(L.c)) return false; if(L.lv&&_ftLv()<L.lv) return false; if(L.ok&&!_vcFn(L.ok,true)) return false;
+  if(ftutSeen(L.k)&&!L.lv&&!L.late) return false; return true; }
+function vcHead(k){ const ch=VC_CHAINS[k]; if(!ch||!vcChainOpen(ch)) return null; return ch.L.find(vcLineOpen)||null; }
+/* the line's screen part is showing (a hero tab, City Wall vs Witches Hut) */
+function vcScrOk(L){ if(L.at==='home') return true; const ch=VC_CHAINS[L.k]; if(L.scr) return !!_vcFn(L.scr,true); if(L.at===ch.in&&ch.scr) return !!_vcFn(ch.scr,true); return true; }
+/* the line to play for chain k on screen `at`, or null. Lines that would be redundant here (the open-X lines once you are already in X, a tab line
+   once you are on that tab) are marked heard and skipped. */
+function vcLineFor(k,at){ for(let n=0;n<40;n++){ const L=vcHead(k); if(!L) return null;
+    if(L.at===at){ if(!vcScrOk(L)) return null; if(L.skipIf&&_vcFn(L.skipIf,false)){ vcMarkLine(L.c); continue; } return L; }
+    if(L.at==='home'&&at!=='home'&&VC_CHAINS[k].L.some(x=>x.at===at&&vcLineOpen(x))){ vcMarkLine(L.c); continue; }
+    return null; } return null; }
+function vcPick(at){ if(!vcOn()) return null; if(at==='home'&&VC.hubDone) return null;
+  const ks=VC.cont?[VC.cont].concat(VC_ORDER.filter(x=>x!==VC.cont)):VC_ORDER;
+  for(const k of ks){ if(VC.trail&&VC.trail.k===k) continue; const ch=VC_CHAINS[k]; if(!ch) continue;
+    if(at!=='home'&&ch.in!==at&&!ch.L.some(L=>L.at===at)) continue;
+    const L=vcLineFor(k,at); if(L) return L; }
+  return null; }
+/* ---- what to light ---- */
+function vcVis(e){ if(!e||!e.isConnected||!e.getClientRects().length) return false; if(e.disabled||e.getAttribute('aria-disabled')==='true'||e.closest('#ftutBar')) return false;
+  const r=e.getBoundingClientRect(); if(r.width<2||r.height<2) return false; const cs=getComputedStyle(e); return cs.visibility!=='hidden'&&cs.display!=='none'&&+cs.opacity!==0; }
+function vcFind(sp){ if(!sp) return null; if(typeof sp==='string') sp={sel:sp}; let list=[];
+  try{
+    if(sp.bld){ const want=t('bld.'+sp.bld); list=[...document.querySelectorAll('#townHots .townlbl')].filter(l=>{ const s=l.querySelector('span'); return s&&s.textContent.trim()===want&&!l.querySelector('.lockwrap:not(.acatimer)'); }); }
+    else { list=[...document.querySelectorAll(sp.sel)]; if(sp.txt){ const w=t(sp.txt); list=list.filter(e=>(e.textContent||'').includes(w)); } }
+  }catch(e){ list=[]; }
+  const el=list.find(vcVis); if(el) return el; return sp.via?vcFind(sp.via):null; }
+function vcSpecDone(sp){ return !!(sp&&typeof sp==='object'&&sp.done&&_vcFn(sp.done,false)); }
+/* a base-map plate off the side of the town view scrolls into view before it lights */
+function vcReveal(el){ try{ const w=document.getElementById('townWrap'); if(!w||!w.contains(el)) return; const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
+  const a=R(w), b=R(el); if(b.left>=a.left+8&&b.right<=a.right-8) return; w.scrollLeft+=((b.left+b.right)/2-(a.left+a.right)/2); }catch(e){} }
+function vcGlowOn(el){ if(!el) return; vcReveal(el); try{ if(typeof window.guideGlow==='function'){ window.guideGlow(el); return; } }catch(e){} el.classList.add('ftut-hl','vc-glow'); }
+function vcGlowOff(){ try{ if(typeof window.guideGlowClear==='function') window.guideGlowClear(); }catch(e){} document.querySelectorAll('.vc-glow').forEach(e=>e.classList.remove('ftut-hl','vc-glow')); VC.tgt=null; }
+/* arm the line's next tap target: light it (again whenever the screen repaints it) until it is tapped */
+function vcArm(){ clearInterval(VC.poll); const w=VC.want; if(!w) return;
+  const tick=()=>{ const w2=VC.want; if(!w2){ clearInterval(VC.poll); return; }
+    while(w2.ti<w2.tap.length&&vcSpecDone(w2.tap[w2.ti])) w2.ti++;
+    if(w2.ti>=w2.tap.length){ vcTargetsDone(); return; }
+    const el=vcFind(w2.tap[w2.ti]);
+    if(el!==VC.tgt){ vcGlowOff(); if(el){ VC.tgt=el; vcGlowOn(el); } }
+    if(w2.trail){ const cur=vcScreen(); if(!w2.scr&&Date.now()>w2.t0+1200) w2.scr=cur;   /* the screen the first tap opened */
+      if((w2.scr&&cur!==w2.scr)||Date.now()>w2.t0+120000){ VC.want=null; VC.trail=null; vcGlowOff(); clearInterval(VC.poll); } } };
+  tick(); VC.poll=setInterval(tick,450); }
+function vcTapEvent(e){ const w=VC.want, el=VC.tgt; if(!w||!el||!e.target||!el.contains(e.target)) return;
+  const sp=w.tap[w.ti]; if(e.type==='pointerdown'&&!(sp&&sp.down)) return;
+  VC.want=null; clearInterval(VC.poll); vcGlowOff();
+  setTimeout(()=>{ w.ti++; VC.tapped[w.L.c]=1;
+    if(w.ti<w.tap.length){ VC.want=w; w.trail=true; w.t0=Date.now(); w.scr=null; vcLeaveBar(w.L); VC.trail={k:w.L.k}; vcArm(); return; }
+    vcTargetsDone(w); },60); }
+document.addEventListener('click',vcTapEvent,true); document.addEventListener('pointerdown',vcTapEvent,true);
+/* every target of a line was tapped: the line is heard; the next line plays here, or on the screen the tap opened */
+function vcTargetsDone(w){ w=w||VC.want; VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(!w) return;
+  const wasTrail=!!VC.trail; VC.trail=null; vcMarkLine(w.L.c); VC.cont=w.L.k;
+  const g=FTUT.cur;
+  if(g&&g.vc&&g.vc.c===w.L.c&&!wasTrail){ vcNextOrClose(g); return; }
+  setTimeout(()=>{ try{ if(!FTUT.cur) ftutCheck(vcScreen()); }catch(e){} },500); }
+/* the bar closes quietly: the chain goes on on the next screen (nothing is marked here) */
+function vcLeaveBar(L){ const g=FTUT.cur; if(!g||!g.vc||g.vc.c!==L.c) return; ftutVoiceStop(); FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); vcMarkLine(L.c); VC.cont=L.k; }
+/* after a line: the next one of this chain on this same screen, else the bar closes (the chain carries on where its next line lives) */
+function vcNextOrClose(g){ const host=ftutHost(g.at); const L=host?vcLineFor(g.k,g.atName):null;
+  if(L&&L.at===g.atName){ g.vc=L; FTUT.i=L.i; ftutRender(); return; }
+  const more=!!vcHead(g.k); ftutVoiceStop(); FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); vcGlowOff();
+  if(!more){ ftutMark(g.k); VC.cont=null; } else VC.cont=g.k;
+  if(g.atName==='home') return; setTimeout(()=>{ try{ ftutCheck(g.atName); }catch(e){} },500); }
+/* the line's voice ended (or cannot play): light what it names */
+function vcLineEnded(g,L){ if(FTUT.cur!==g||g.vc!==L) return; if(!L.tap||!L.tap.length) return; VC.want={L,tap:L.tap,ti:0}; vcArm(); }
+function vcPlay(g){ const L=g.vc, bar=document.getElementById('ftutBar'); if(!L||!bar) return; g.vcDefer=false;
+  const ok=ftutVoicePlay('vc.'+L.c,bar.querySelector('.ftut-media'),()=>vcLineEnded(g,L));
+  if(!ok) setTimeout(()=>vcLineEnded(g,L),900); }
+function vcStart(L,at){ if(at==='home') VC.hubDone=true; ftutStart({k:L.k,at,atName:at,vc:L,hl:()=>VC.tgt}); }
+function vcAdvance(g){ const L=g.vc; VC.want=null; clearInterval(VC.poll); vcGlowOff(); vcMarkLine(L.c); vcNextOrClose(g); }
+function vcSkipAll(g){ const ch=VC_CHAINS[g.k]; if(ch) ch.L.forEach(L=>{ if(vcLineOpen(L)) vcMarkLine(L.c); }); }
 (function(){
   const st=document.createElement('style');
   st.textContent=`

@@ -1069,6 +1069,8 @@ note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exact
 node tests/test_gem_packs_1297.js || FAILED=1
 note "test_skip_dialogue_1216.js (Phil 16 Dec, needs playwright: Settings > Feature guides \"Skip all future dialogue\" - off by default; on = no guide talk on 8 screens, tutorial flags/rewards unchanged, Bonus 1-3 talks hand back exactly like Skip, a talk on screen closes on its next Next as Skip; off again = unseen guides return; cloud save + reload + fresh device; row look + before/after Settings shots at 857x396, 780x360, 960x540, 1280x720)"
 node tests/test_skip_dialogue_1216.js || FAILED=1
+note "test_voice_chain_1554.js (Phil 17 Dec, needs playwright: the voice chain - every line has its clip + words, no line before its unlock at levels 1-80, base map plate glows after the line, tap opens the screen and plays the next line, tab glows chain, Next past a missing target, Skip; phone + PC video proof)"
+node tests/test_voice_chain_1554.js || FAILED=1
 note "screen_mail_1538.js (v1538 Mail remake + MENU, needs playwright: MENU shows every entry with no scroll; Mail at the dev panel size, solid header + X, fixed tabs, only the list scrolls, compact rows (5+ on a phone), tap opens the full mail, Watch/Share, 4 tabs, empty state, full screen; 8 sizes)"
 node tests/screen_mail_1538.js || FAILED=1
 note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defense / Cauldron / City Wall - one panel box, fits with no scroll at every size, no diamond attack buy on the City Wall tab, guide bar off the buttons)"

@@ -1,0 +1,201 @@
+'use strict';
+/* Phil 17 Dec 2026: "make sure the comments lead you to where to click, and that click also prompts the next voice"; "If its just a line explaining
+   something it doesn't need to glow anything to click"; "Make sure they are in order though"; "The lines should come out when it makes sense. You
+   won't have a trials prompt at level 8". Plan: 5 Crew/Claude/VOICE CHAIN PLAN 17DEC2026.md.
+   1. Data (no browser): every chain line has its clip file (assets/audio/voice/chain/<clip>.m4a), its words, its speaker = the clip's speaker; the
+      clips Phil still has to look at (NEEDS PHIL) are not in; tap lines name a target, explain lines name none; per screen: no tap line after a tip.
+   2. Unlock gating (browser, the real page functions): at every level 1-80, every line the chain would play on any screen (every hero tab, City Wall
+      and Witches Hut) is open at that level - never before its level; the Diamond Wish lines wait for the Diamond Wish, the guild lines for a guild,
+      Elite for 10 Normal clears. Level 8: no Island of Trials / Arena / Vault line anywhere.
+   3. The chain in the real game, phone 857x396 and PC 1280x720: base map -> Shady Market line (no glow, it only explains) -> Next -> "Open Shady
+      Market" line -> once it has spoken, the Shady Market plate glows -> tap it -> inside, the next line plays (never "open Shady Market" inside).
+      Then Bulletin Board: plate glows -> tap -> inside, explain line -> Next -> Arena tab glows -> tap -> Guilds tab glows -> tap -> last line.
+      Walking into a screen on your own skips its "open X" lines; a missing target never lights and Next still moves on; Skip ends the chain.
+   Each run records a video (phone + PC) and a timeline of when each clip played: printed as "@@VIDEO <name> <base64 webm>" and
+   "@@TL <name> <json>" so the cluster job output carries the proof. Exit 0 = all passed. */
+const fs=require('fs'), path=require('path'), os=require('os');
+const ROOT=path.join(__dirname,'..');
+const HTML=fs.readFileSync(path.join(ROOT,'emberweave-heroes.html'),'utf8');
+let pass=0, fail=0; const ok=(c,msg,v)=>{ console.log((c?'  ok   ':'  ✗ ')+msg+(v!==undefined?'  ['+(typeof v==='string'?v:JSON.stringify(v))+']':'')); c?pass++:fail++; return c; };
+
+/* ---------- 1. data ---------- */
+const a=HTML.indexOf('const VC_CHAINS='), b=HTML.indexOf('/* priority when several');
+ok(a>0&&b>a,'the page has the voice chain table');
+let CH={};
+try{ const G={},VC={tapped:{}}; const _ftPots=()=>0, WALL_UNLOCK_LEVEL=20, ACADEMY_UNLOCK_LEVEL=20, _vcGem=()=>0, _vcGuild=()=>0, _vcTab=()=>()=>0, _vcWallTab=()=>0, _vcHutTab=()=>0, _vcHutHurt=()=>0;
+  CH=eval('('+HTML.slice(a,b).replace('const VC_CHAINS=','').trim().replace(/;$/,'')+')'); }catch(e){ ok(false,'the chain table parses',e.message); }
+const lines=[]; for(const k of Object.keys(CH)) CH[k].lines.forEach(([c,say,o],i)=>lines.push({k,c,say,o:o||{},i}));
+ok(lines.length>=130,'the chains hold the approved clips',lines.length);
+const dir=path.join(ROOT,'assets','audio','voice','chain');
+const miss=lines.filter(L=>{ try{ return fs.statSync(path.join(dir,L.c+'.m4a')).size<8000; }catch(e){ return true; } }).map(L=>L.c);
+ok(miss.length===0,'every line has its clip file (assets/audio/voice/chain/<clip>.m4a)',miss.slice(0,8));
+const extra=fs.existsSync(dir)?fs.readdirSync(dir).filter(f=>!lines.some(L=>L.c+'.m4a'===f)):[];
+ok(extra.length===0,'no clip file that no line uses',extra.slice(0,8));
+ok(new Set(lines.map(L=>L.c)).size===lines.length,'no clip used twice');
+const SPK=['vael','vireo','sylthaine','vex'];
+ok(lines.every(L=>SPK.includes(L.c.split('_')[0])&&typeof L.say==='string'&&L.say.length>=12),'every line has its words and one of the four guide speakers');
+const NEEDS=['vireo_market_01','vex_market_02','vex_shadymarket_05','vireo_shadymarket_05','vael_world_04','vex_world_04','vireo_world_04','sylthaine_world_04','vael_guild_05','vex_guild_05','vireo_guild_05','sylthaine_guild_05'];
+const heldIn=lines.filter(L=>NEEDS.includes(L.c)||/_(market_0[12]|shadymarket_05|world_04|guild_05)$/.test(L.c)).map(L=>L.c);
+ok(heldIn.length===0,'the clips waiting on Phil (Market 1-2, Shady Market 5, World 4, Guild 5) are not in',heldIn);
+const tapWord=/\b(tap|open|pick|select|choose)\b/i;
+const NO_SEL=['vireo_world_03'];   /* world mines have no fixed spot to light (they move with the map): Next moves on */
+const tapNoTarget=lines.filter(L=>!L.o.tap&&!NO_SEL.includes(L.c)&&/^(tap|now tap|open|select|pick)\b/i.test(L.say)).map(L=>L.c);
+ok(tapNoTarget.length===0,'every line that opens with "Tap / Open / Pick" lights its target',tapNoTarget);
+ok(lines.filter(L=>L.o.tap).every(L=>tapWord.test(L.say)),'a line lights something only when it tells you to tap / open / pick it',lines.filter(L=>L.o.tap&&!tapWord.test(L.say)).map(L=>L.c));
+/* the remakes Phil approved (17 Dec) are the clips in use */
+const rem={vex_guild_02:'Contribute to grow your guild',sylthaine_wish_04:'fragments of a hero',sylthaine_forge_03:'temper thirty'};
+ok(Object.entries(rem).every(([c,w])=>{ const L=lines.find(x=>x.c===c); return L&&L.say.includes(w); }),'the three approved remakes (Guild 2, Wish 4, Forge 3) are in with their new words');
+/* player text never names another game: the words are ours only */
+ok(!lines.some(L=>/\b(osrs|runescape|warcraft|clash|league of legends|afk arena|raid shadow)\b/i.test(L.say)),'no line names another game');
+/* order: within a screen, the "what is this" line first; a later-unlock line never sits before an earlier one on the same screen */
+const badOrder=[]; for(const k of Object.keys(CH)){ let last=0; CH[k].lines.forEach(([c,s,o])=>{ const lv=(o&&o.lv)|0; if(lv&&lv<last) badOrder.push(c); if(lv) last=Math.max(last,lv); }); }
+ok(badOrder.length===0,'on each screen a later-unlock line never comes before an earlier-unlock one',badOrder);
+
+/* ---------- 2 + 3. the real page ---------- */
+if(process.argv.includes('--static')){ console.log('test_voice_chain_1554.js: PASS: '+pass+'  FAIL: '+fail); process.exitCode=fail?1:0; return; }
+const H=require('./helpers/screens-1450.js');
+const OUT=process.env.VC_PROOF||'';
+const wait=H.wait;
+const bar=pg=>pg.evaluate(()=>{ const b=document.getElementById('ftutBar'); if(!b) return null; return {guide:b.dataset.guide,clip:b.dataset.clip||'',text:(b.querySelector('.ftut-text')||{}).textContent||'',
+  next:(b.querySelector('.ftut-next')||{}).textContent||'',glow:[...document.querySelectorAll('.vc-glow')].map(e=>(e.textContent||'').trim().slice(0,30)),state:state}; });
+async function waitFor(pg,fn,ms,arg){ const end=Date.now()+ms; while(Date.now()<end){ const r=await pg.evaluate(fn,arg).catch(()=>null); if(r) return r; await wait(150); } return null; }
+const waitClip=(pg,clip,ms)=>waitFor(pg,c=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip===c?{clip:c}:null; },ms||9000,clip);
+const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60)}:null; },ms||20000);
+/* every chain screen marked heard except `keep` */
+const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen={};
+  Object.keys(VC_CHAINS).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; VC_CHAINS[k].L.forEach(L=>{ G.ftutSeen['vc:'+L.c]=1; }); });
+  Object.keys(FTUT_LINES).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; }); VC.hubDone=false; VC.cont=null; VC.tapped={}; },keep);
+async function tapGlow(pg){ const loc=pg.locator('.vc-glow').first(); await loc.click({timeout:8000}); }
+
+/* clip play / glow timeline, page side (for the proof video's sound track and the "glow after the line ends" check) */
+const HOOK=()=>{ if(window._vcTL) return; window._vcTL=[];
+  const P=window.ftutVoicePlay; window.ftutVoicePlay=function(k,v,onEnd){ const r=P.apply(this,arguments); if(String(k).startsWith('vc.')) _vcTL.push({t:Date.now(),ev:'play',clip:k.slice(3),ok:r}); return r; };
+  const W=window.vcGlowOn; window.vcGlowOn=function(el){ _vcTL.push({t:Date.now(),ev:'glow',clip:(FTUT.cur&&FTUT.cur.vc&&FTUT.cur.vc.c)||(VC.want&&VC.want.L.c)||'',speaking:!!(_ftutVo.a&&!_ftutVo.a.paused&&!_ftutVo.a.ended)}); return W.apply(this,arguments); }; };
+
+async function chainRun(srv,tag,w,h,touch){
+  const vdir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-vc-')); const t0=Date.now();
+  const pg=await H.game(srv.port,{w,h,touch,ctxOpt:{recordVideo:{dir:vdir,size:{width:w,height:h}}}});
+  const errs=pg._errs; await H.clean(pg);
+  await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
+  await pg.evaluate(HOOK);
+  /* -- Shady Market from the base map -- */
+  await pg.evaluate(()=>show('arena')); await wait(300);
+  await onlyChain(pg,['shadymarket']); await pg.evaluate(()=>{ closePopout&&closePopout(); show('home'); });
+  const s1=await waitClip(pg,'vireo_shadymarket_01',9000); const b1=await bar(pg);
+  ok(!!s1&&b1.state==='home',tag+': on the base map the Shady Market talk starts with its first line',b1);
+  await wait(800); const g1=await pg.evaluate(()=>document.querySelectorAll('.vc-glow').length);
+  ok(g1===0,tag+': a line that only explains lights nothing',g1);
+  await wait(3500); await pg.click('#ftutBar .ftut-next');
+  const s2=await waitClip(pg,'vex_shadymarket_02',4000); const b2=await bar(pg);
+  ok(!!s2&&/Open Shady Market/.test(b2.text),tag+': Next plays "Open Shady Market" on the base map',b2&&b2.text);
+  const gl=await waitGlow(pg,20000);
+  ok(gl&&gl.txt.includes('Shady Market'),tag+': once the line has spoken, the Shady Market plate glows',gl);
+  const tl1=await pg.evaluate(()=>_vcTL.slice()); const gEv=tl1.find(e=>e.ev==='glow'&&e.clip==='vex_shadymarket_02');
+  ok(gEv&&!gEv.speaking,tag+': the glow comes after the line ends, not during it',gEv);
+  await tapGlow(pg);
+  const s3=await waitClip(pg,'vael_shadymarket_03',9000); const b3=await bar(pg);
+  ok(!!s3&&b3.state==='shadymarket',tag+': tapping the glowing plate opens the Shady Market and plays the next line there',b3);
+  ok(b3&&!/Open Shady Market/i.test(b3.text),tag+': inside the Shady Market nobody says "open Shady Market"',b3&&b3.text);
+  await wait(3000); await pg.click('#ftutBar .ftut-skip'); await wait(400);
+  const sk=await pg.evaluate(()=>({bar:!!document.getElementById('ftutBar'),seen:['vael_shadymarket_03','sylthaine_shadymarket_04','sylthaine_market_04'].every(c=>G.ftutSeen['vc:'+c])}));
+  ok(!sk.bar&&sk.seen,tag+': Skip closes the talk and the rest of the chain counts as heard',sk);
+  /* -- Bulletin Board: plate -> inside -> Arena tab -> Guilds tab -- */
+  await pg.evaluate(()=>show('arena')); await wait(300);
+  await onlyChain(pg,['rankings']); await pg.evaluate(()=>show('home'));
+  ok(!!await waitClip(pg,'vael_rankings_01',9000),tag+': Bulletin Board talk starts on the base map');
+  await wait(2500); await pg.click('#ftutBar .ftut-next');
+  ok(!!await waitClip(pg,'vex_rankings_02',4000),tag+': "open the Bulletin Board" plays on the base map');
+  const gb=await waitGlow(pg,20000); ok(gb&&gb.txt.includes('Bulletin Board'),tag+': the Bulletin Board plate glows after the line',gb);
+  await tapGlow(pg);
+  const r3=await waitClip(pg,'vireo_rankings_03',12000); const br3=await bar(pg);
+  ok(!!r3&&br3.state==='rankings'&&br3.glow.length===0,tag+': inside, the board explains itself (nothing lit)',br3);
+  await wait(3500); await pg.click('#ftutBar .ftut-next');
+  ok(!!await waitClip(pg,'sylthaine_rankings_04',4000),tag+': Next plays "pick a board like Arena"');
+  const ga=await waitGlow(pg,20000); ok(ga&&/Arena/.test(ga.txt),tag+': the Arena tab glows',ga);
+  if(tag.startsWith('pc')){
+    /* a target that is not there never lights, and Next still moves on (here on PC: the Arena tab line is played again with a missing target) */
+    await pg.evaluate(()=>{ VC.want=null; clearInterval(VC.poll); vcGlowOff(); const L=VC_LINE.sylthaine_rankings_04; L._t=L.tap; L.tap=['#vcNoSuchThing']; vcPlay(FTUT.cur); });
+    await wait(9000); const none=await pg.evaluate(()=>document.querySelectorAll('.vc-glow').length);
+    ok(none===0,tag+': a target that is missing never lights (the talk does not wait on it)',none);
+    await pg.click('#ftutBar .ftut-next'); ok(!!await waitClip(pg,'vex_rankings_05',4000),tag+': Next moves on past a missing target');
+    await pg.evaluate(()=>{ const L=VC_LINE.sylthaine_rankings_04; L.tap=L._t; delete L._t; });
+  } else {
+    await tapGlow(pg);
+    ok(!!await waitClip(pg,'vex_rankings_05',6000),tag+': tapping the glowing Arena tab plays the next line');
+  }
+  const gg=await waitGlow(pg,20000); ok(gg&&/Guild/.test(gg.txt),tag+': the Guilds tab glows',gg);
+  await tapGlow(pg);
+  const r6=await waitClip(pg,'vael_rankings_06',6000); const br6=await bar(pg);
+  ok(!!r6&&br6.glow.length===0&&/Done/i.test(br6.next),tag+': tapping Guilds plays the last line (nothing lit, Done)',br6);
+  await wait(4000); await pg.click('#ftutBar .ftut-next'); await wait(500);
+  const end=await pg.evaluate(()=>({bar:!!document.getElementById('ftutBar'),done:!!G.ftutSeen.rankings,all:VC_CHAINS.rankings.L.every(L=>G.ftutSeen['vc:'+L.c])}));
+  ok(!end.bar&&end.done&&end.all,tag+': Done closes it; the whole Bulletin Board talk is heard',end);
+  /* -- walking in on your own: the "open X" lines are skipped -- */
+  await onlyChain(pg,['arena']); await pg.evaluate(()=>{ VC.hubDone=true; show('home'); }); await wait(1500);
+  ok(!(await bar(pg)),tag+': one base-map talk per visit (none after the hub already talked)');
+  await pg.evaluate(()=>show('arena'));
+  const ar=await waitFor(pg,()=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip||null; },9000);
+  const ars=await pg.evaluate(()=>({o1:!!G.ftutSeen['vc:vireo_arena_01'],o2:!!G.ftutSeen['vc:vael_arena_02']}));
+  ok(ar==='vex_arena_03'&&ars.o1&&ars.o2,tag+': walking into the Arena on your own skips its "open Arena" lines and starts inside',{clip:ar,seen:ars});
+  await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); show('home'); }); await wait(600);
+  const tl=await pg.evaluate(()=>_vcTL.slice());
+  ok(errs.length===0,tag+': no page errors',errs.slice(0,3));
+  const vid=pg.video(); await pg._ctx.close(); let vp=null; try{ vp=await vid.path(); }catch(e){}
+  const vb=vp&&fs.existsSync(vp)?fs.readFileSync(vp):null;
+  /* the timeline in ms from the start of the video */
+  const TL=tl.map(e=>Object.assign({},e,{ms:e.t-t0}));
+  console.log('@@TL '+tag+' '+JSON.stringify(TL));
+  if(vb){ console.log('@@VIDEO '+tag+' '+vb.toString('base64')); if(OUT){ fs.mkdirSync(OUT,{recursive:true}); fs.writeFileSync(path.join(OUT,tag+'.webm'),vb); fs.writeFileSync(path.join(OUT,tag+'.tl.json'),JSON.stringify(TL)); } }
+  try{ fs.rmSync(vdir,{recursive:true,force:true}); }catch(e){}
+}
+
+async function gating(srv){
+  const pg=await H.game(srv.port,{w:1280,h:720}); await H.clean(pg);
+  const r=await pg.evaluate(()=>{ const out={bad:[],count:{},lv8:[],never:[],gem:null,guild:null,elite:null};
+    const keep={pl:window.playerLevel,sv:window.saveG,gem:window.wishGemUnlocked,pc:window.portalCleared}; const guild=G.guild, wf=G.wishGemFirstDone, tab=heroTab, wt=WALL_TAB;
+    window.saveG=()=>{}; G.ftutOff=false;
+    const need=L=>{ const ch=VC_CHAINS[L.k]; const a=(typeof ch.lv==='function'?ch.lv():(ch.lv|0)), b=L.lv|0; return Math.max(a,b); };
+    const SCR=['home','market','shadymarket','wishing','rankings','dungeon','arena','skyisland','province','emberdraft','guild','skyfall','watchtower','wall','world','tech','forge','temple','well','campaign','heroesPanel','heroDetail'];
+    const heard=new Set();
+    try{
+      window.wishGemUnlocked=()=>true; window.portalCleared=()=>999; G.guild={id:'g1'}; G.wishGemFirstDone=false; VC.tapped={vireo_wish_06:1};
+      for(let lv=1;lv<=80;lv++){ window.playerLevel=()=>lv; G.ftutSeen={}; let n=0;
+        for(const at of SCR) for(const ht of (at==='heroDetail'?['stats','glyphs','skills','equip']:[heroTab])) for(const wt2 of (at==='wall'||at==='home'?['wall','cauldron']:[WALL_TAB])){
+          heroTab=ht; WALL_TAB=wt2; for(let i=0;i<60;i++){ VC.hubDone=false; const L=vcPick(at); if(!L) break; n++; heard.add(L.c);
+            if(need(L)>lv) out.bad.push(L.c+'@'+lv+'<'+need(L)); if(lv===8) out.lv8.push(L.c); vcMarkLine(L.c); } }
+        out.count[lv]=n; }
+      out.never=Object.keys(VC_LINE).filter(c=>!heard.has(c));
+      /* the conditions: no Diamond Wish yet, no guild, Elite not open */
+      window.playerLevel=()=>80; G.ftutSeen={};
+      window.wishGemUnlocked=()=>false; out.gem=['vireo_wish_06','vex_wish_08','vael_wish_10','sylthaine_wish_09'].filter(c=>vcLineOpen(VC_LINE[c]));
+      G.guild=null; out.guild=['vex_guild_02','vael_guild_03','sylthaine_guild_04'].filter(c=>vcLineOpen(VC_LINE[c]));
+      window.portalCleared=()=>3; out.elite=!!vcHead('elite');
+      VC.tapped={}; window.wishGemUnlocked=()=>true; out.w7=vcLineOpen(VC_LINE.vireo_wish_07);
+      /* other languages keep the text guides */
+      const lc=LANG.cur; LANG.cur='fr'; out.fr=vcOn(); out.frPick=vcPick('home'); LANG.cur=lc;
+      G.ftutOff=true; out.off=vcOn(); G.ftutOff=false;
+    } finally { window.playerLevel=keep.pl; window.saveG=keep.sv; window.wishGemUnlocked=keep.gem; window.portalCleared=keep.pc; G.guild=guild; G.wishGemFirstDone=wf; heroTab=tab; WALL_TAB=wt; G.ftutSeen={}; VC.tapped={}; }
+    return out; });
+  ok(r.bad.length===0,'no line ever plays before its unlock level (levels 1-80, every screen, hero tab and wall tab)',r.bad.slice(0,10));
+  ok(!r.lv8.some(c=>/_(skyisland|arena|dungeon|province|emberdraft|guild|skyfall|watchtower|wall|world|hut|tech|forge|temple|well|gear)_/.test(c)),'level 8: no Island of Trials / Arena / Vault / any later building line',r.lv8);
+  ok(r.never.length===0,'every line does play once its unlock is reached (nothing stranded)',r.never);
+  ok(r.count[1]<r.count[80],'more lines open as the level rises',{lv1:r.count[1],lv10:r.count[10],lv25:r.count[25],lv80:r.count[80]});
+  ok(r.gem.length===0,'Diamond Wish lines wait until the Diamond Wish is open',r.gem);
+  ok(r.guild.length===0,'guild lines (Contribute, Raid, Embassy) wait until you are in a guild',r.guild);
+  ok(r.elite===false,'Elite lines wait until 10 Normal stages are cleared');
+  ok(r.w7===false,'"Welcome to the squad" only follows a Diamond Wish tapped from its line');
+  ok(r.fr===false&&!r.frPick&&r.off===false,'other languages and "Skip all future dialogue": no voice chain',{fr:r.fr,off:r.off});
+  await pg._ctx.close();
+}
+
+(async()=>{ let srv=null, seed=null;
+  try{
+    seed=H.seedDB({vael:60,vireo:60,sylthaine:60,vex:60,lumi:60},u=>{ u.led.camp.cleared=45; u.led.gems=5000; });
+    srv=await H.server(seed.file);
+    await gating(srv);
+    await chainRun(srv,'phone-857x396',857,396,true);
+    await chainRun(srv,'pc-1280x720',1280,720,false);
+  }catch(e){ console.log('  ✗ test crashed: '+(e&&e.stack||e)); fail++; }
+  finally{ await H.closeBrowser(); if(srv) await srv.stop(); try{ if(seed) fs.rmSync(seed.dir,{recursive:true,force:true}); }catch(e){}
+    console.log('test_voice_chain_1554.js: PASS: '+pass+'  FAIL: '+fail); process.exitCode=fail?1:0; }
+})();
