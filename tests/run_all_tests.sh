@@ -1069,6 +1069,8 @@ note "test_war_chest_level_1529.js (v1529 Phil 13 Dec 'gold from those chests sh
 node tests/test_war_chest_level_1529.js || FAILED=1
 note "test_mines_rate_1535.js (v1535 Phil 14 Dec: a mine trip pays by the MINE level - 8 trips at mine ceil(L/10) = the full day of 8 top-bar buys at L10..L100, never below it; Phil 15 Dec: no level or power lock - a recommended power per mine, a server-seeded roll -5% ~21% / even 50% / +5% ~78% and the watchable fight agrees with it; top-bar buy, city pay and shop crates unchanged; CONTROL v1533 haul)"
 node tests/test_mines_rate_1535.js || FAILED=1
+note "test_acad_buy_1565.js (v1565 Phil 17 Dec: one Buy Resources purchase = 1% of levelCost(commander level) of each resource, round 10, min 10; resShopAmount, mine hauls and Skyfall season rewards unchanged; client shows the server quote)"
+node tests/test_acad_buy_1565.js || FAILED=1
 note "test_shop_heroes_1532.js (v1532 Phil 14 Dec: Grosk, Zahri, Meridian, Oakmir out of the Diamond wish and campaign rewards - 2000 Diamond rolls + pity with every other hero owned pay none of them; every hero stage of Normal/Elite/Veteran swept pays its named hero, never a shop hero; the old Oakmir stages pay and fight Mirelle and stay about as hard (real engine); owned fragments kept)"
 node tests/test_shop_heroes_1532.js || FAILED=1
 note "test_daily_shops_unit_1533.js (v1533 daily shops rules: Market 6/7/8 slots, Arena/Spire 2/3/4 rotating, 10 a day shop heroes, re-roll 1x..5x gold / 50..250 coins, Spire pay, deterministic roll)"

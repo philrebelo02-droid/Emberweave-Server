@@ -11,13 +11,15 @@ for(const [level,res,gold] of [[1,100,1180],[39,1110,5036],[40,1170,5239],[41,12
   assert.equal(c.resShopAmount(level),res);
   assert.equal(c.goldShopAmount(level),gold);
 }
+// v1565 (Phil 17 Dec 2026): the Buy Resources purchase pays acadBuyAmount(commander level) = 1% of levelCost, round 10, min 10
+for(const [level,each] of [[1,10],[5,10],[40,120],[50,200],[100,3820],[120,7950]]) assert.equal(c.acadBuyAmount(level),each,'acadBuyAmount('+level+')');
 for(const [egp,max] of rows.entries()){
   const led={egp,level:40,edp:15};
   for(const [used,cost] of [20,20,30,30,50,50,100,100].entries()){
     const quote=c.resShopQuote(led,{day:'fixture-day',res:used});
     assert.equal(quote.max,max);assert.equal(quote.eligible,used<max);
     assert.equal(quote.cost,used<max?cost:null);
-    assert.equal(quote.each,1170);
+    assert.equal(quote.each,120,'v1565: commander level 40 buy = 1% of the level-40 Academy cost (11,706) rounded to 10');
   }
 }
 const u={led:{shop:{day:'previous-day',gold:4,food:2,res:3}}};

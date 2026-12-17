@@ -40,13 +40,13 @@ const buy=(who,rid,q,what='res')=>call('/api/shop/buy',who,{what,requestId:rid,q
     db.users[poor.id].led.gems=19;
   });
   const q=(await quote(fresh)).shop.res;
-  assert.equal(q?.each,100,'level 1 gives 100 of each');assert.equal(q.max,4);
+  assert.equal(q?.each,10,'v1565: commander level 1 gives 10 of each (1% of the level-1 Academy cost, minimum 10)');assert.equal(q.max,4);
   assert.equal((await buy(poor,'poor',(await quote(poor)).shop.res)).code,'shop_res_diamonds');
   const stale=await buy(fresh,'stale',{...q,used:1});
   assert.equal(stale.code,'shop_res_quote_changed');assert.equal((await quote(fresh)).gems,1000);
   const first=await buy(fresh,'first',q);
   assert(first.ok,JSON.stringify(first).slice(0,220));
-  assert.deepEqual(first.got.res,{iron:100,crystal:100,silver:100,coal:100});
+  assert.deepEqual(first.got.res,{iron:10,crystal:10,silver:10,coal:10});
   assert.equal(first.cost,20);assert.equal(first.ledger.gems,980);
   await edit(()=>{});assert.deepEqual(await buy(fresh,'first',q),first,'original purchase receipt survives restart');
   assert.equal((await quote(fresh)).shop.res.used,1);
