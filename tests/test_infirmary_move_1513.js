@@ -16,7 +16,7 @@ const guild={id:'g',buildings:{embassy:{level:1,x:50,y:50},infirmary:{level:1,x:
 const DB={guilds:{g:guild},users:{},idem:{}};
 let nextSquare=IN;
 const ctx=vm.createContext({
-  DB, GUILD_BLD:GB, WITCH, Date, JSON, Object, Math, Number, String, Error, Set, kingWildCooldownMs:()=>6*3600000,   /* v1547: no World Tree reign here (Calm Seas off) */
+  DB, GUILD_BLD:GB, WITCH, Date, JSON, Object, Math, Number, String, Error, Set, kingWildCooldownMs:()=>24*3600000,   /* v1547: no World Tree reign here (Calm Seas off); v1558: the free cooldown is 24 h (v1543) */
   ensureLedger:u=>{u.led=u.led||{gems:5000}; return u.led;}, ledPlayerLevel:()=>70, ledTx(){},
   WORLD_LOCATION:{REGIONS:{r:1,s:1},snap:(x,y)=>({x,y}),isLand:()=>true,isCity:()=>false,isOasis:()=>false,targetAllowed:()=>true,
     castleKey:(x,y)=>x+','+y,footKeys:()=>[],openInRegion:r=>({...nextSquare,region:r}),nearestInRegion:r=>({...nextSquare,region:r}),

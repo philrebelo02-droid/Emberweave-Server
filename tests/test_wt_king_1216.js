@@ -256,14 +256,14 @@ async function server() {
 
   // --- rules
   const led0 = (await req('/api/ledger', M)).data, ws0 = (await req('/api/world/state', M)).data, sh0 = await probe('shelter', W.id), rl0 = await probe('rules', M.id);
-  ok(led0.shop && led0.shop.goldCost === 20 && ws0.wildCooldownMs === 6 * HOUR && sh0.shieldedAt === false && sh0.defenders === 1 && rl0.xp === 1000, 'before the rules: gold 20 diamonds, Wild Teleport 6 h, the 1-day-old account can be attacked', [led0.shop && led0.shop.goldCost, ws0.wildCooldownMs, sh0, rl0]);
+  ok(led0.shop && led0.shop.goldCost === 20 && ws0.wildCooldownMs === 24 * HOUR && ws0.wildFreeMs === 24 * HOUR && ws0.wildScrollMs === 6 * HOUR && sh0.shieldedAt === false && sh0.defenders === 1 && rl0.xp === 1000, 'before the rules: gold 20 diamonds, free Wild Teleport every 24 h (scroll 6 h), the 1-day-old account can be attacked', [led0.shop && led0.shop.goldCost, ws0.wildCooldownMs, sh0, rl0]);
   ok((await act(N, { action: 'rules', reignId: eid, ruleIds: ['open_roads', 'crown_market', 'ember_blessing', 'shelter_law', 'calm_seas'] })).status === 403, 'only the ruler sets the rules');
   r = await act(Q, { action: 'rules', reignId: eid, ruleIds: ['open_roads', 'crown_market', 'ember_blessing', 'shelter_law', 'calm_seas'] });
   ok(r.data.ok && r.data.worldTree.activeRuleIds.length === 5 && r.data.worldTree.permissions.rules === false, '5 rules set; the next change waits a day');
   const led1 = (await req('/api/ledger', M)).data, ws1 = (await req('/api/world/state', M)).data, sh1 = await probe('shelter', W.id), rl1 = await probe('rules', M.id);
   const mb0 = (await probe('march', B.id, { ms: 1000000, kind: 'castle' })).ms;
   ok(led1.shop.goldCost === 18, 'Crown Market: gold costs 10% fewer diamonds (the price shown = the price charged: 20 -> 18)');
-  ok(ws1.wildCooldownMs === 5 * HOUR, 'Calm Seas: the Wild Teleport cooldown is 1 h shorter');
+  ok(ws1.wildCooldownMs === 23 * HOUR && ws1.wildFreeMs === 23 * HOUR && ws1.wildScrollMs === 6 * HOUR, 'Calm Seas: the free Wild Teleport cooldown is 1 h shorter (24 h -> 23 h, v1558); the 6 h scroll cooldown is unchanged');
   ok(rl1.xp === 1100, 'Ember Blessing: +10% hero XP');
   ok(near(mb0, Math.round(1000000 / 1.1), 2), 'Open Roads: every player marches 10% faster (' + mb0 + ')');
   ok(sh1.shieldedAt === true && sh1.shieldedUntil > Date.now() + 5 * DAY && sh1.defenders === 0, 'Shelter Law: a 1-day-old account cannot be attacked - its castle reads shielded and its siege lines are never fought', sh1);
@@ -298,7 +298,7 @@ async function server() {
   const after = { reinforce: await combat('reinforce'), mx: (await probe('march', X.id, { ms: 1000000, kind: 'castle' })).ms, sh: await probe('shelter', W.id), rl: await probe('rules', M.id),
     led: (await req('/api/ledger', M)).data, ws: (await req('/api/world/state', M)).data, gv: (await req('/api/guild/mine', X)).data.guild || {} };
   ok(after.reinforce.buffed.maxHp === after.reinforce.base.maxHp && after.mx === 1000000, 'reign over: the Guardian and Pathfinder buffs stopped (and Open Roads)');
-  ok(after.sh.shieldedAt === false && after.sh.defenders === 1 && after.rl.xp === 1000 && after.led.shop.goldCost === 20 && after.ws.wildCooldownMs === 6 * HOUR, 'reign over: every rule stopped');
+  ok(after.sh.shieldedAt === false && after.sh.defenders === 1 && after.rl.xp === 1000 && after.led.shop.goldCost === 20 && after.ws.wildCooldownMs === 24 * HOUR, 'reign over: every rule stopped');
   ok(!after.gv.guildTitle, 'reign over: the guild title is gone');
   ok((await reign(Q)) === null, 'reign over: no reign to show');
   r = await act(Q, { action: 'gift', reignId: eid, tier: 'common', playerId: M.id });
