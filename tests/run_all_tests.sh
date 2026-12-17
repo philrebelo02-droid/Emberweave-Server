@@ -1125,6 +1125,8 @@ note "screen_hero_guide_1566.js (Phil 17 Dec, needs playwright: a guide talk ove
 node tests/screen_hero_guide_1566.js || FAILED=1
 note "screen_skill_hold_1567.js (v1567 Phil 17 Dec, needs playwright: a real hold on the Skills + at phone 2340x1080, phone 857x396, PC 1280x720 - tap = 1, 0.9 s = 1, 3.2 s hold speeds up, level / price / gold bar / server agree, never two requests open, leaving the + stops it, no browser long-press / right-click menu; videos)"
 node tests/screen_skill_hold_1567.js || FAILED=1
+note "shots_release_1563.js (v1563 release shots for Phil, needs playwright: the Bag tiles + item pop-up + discard question, a skill + held, at phone 2340x1080 / 857x396 / PC 1280x720 in the pop-out and full screen; Defense / Cauldron / City Wall switching incl. PC full screen 1920x1080 - SHOT64 lines carry the shots)"
+node tests/shots_release_1563.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
