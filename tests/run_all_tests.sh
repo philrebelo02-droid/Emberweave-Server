@@ -277,6 +277,8 @@ note "test_speed_1522.js (v1522: card power by stamp + castle rows rebuilt only 
 node tests/test_speed_1522.js || FAILED=1
 note "test_rank_stale_1524.js (v1524: a rankings reader past the minute is answered at once from the last finished list while the new one builds; BB_RANK_STALE=0 off)"
 node tests/test_rank_stale_1524.js || FAILED=1
+note "test_bb_accuracy_1217.js (v1556 candidate, Phil 17 Dec: every Bulletin Board board accurate - sorted, top 100, no bot/banned/deleting/test rows, Your rank = its row - and real time: progress made through the real game routes shows at once for the player and within a few seconds for others; the open board re-reads its tab)"
+node tests/test_bb_accuracy_1217.js || FAILED=1
 note "test_reply_wait_1524.js (v1524: save-stats speed.replyWait splits a reply that waited for its save into handler / queued / trip; speed.ckpt wall vs work and save log MB)"
 node tests/test_reply_wait_1524.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
