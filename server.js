@@ -13200,7 +13200,7 @@ async function api(req,res,url){
       if(used+amt>rules.day) return {ok:false,error:'Daily '+reason+' cap reached.'};
       if(what==='frag' && !validHero(String(b.heroKey||''))) return {ok:false,error:'Unknown hero.'};
       if(what==='frag' && reason!=='arena' && heroNoFreeDrop(String(b.heroKey||''))) return {ok:false,error:'That hero\'s fragments are not sold or earned here.'};   /* 3 Oct Market audit #2 */
-      if(what==='frag' && reason==='arena' && !ARENA_ONLY_HEROES.includes(String(b.heroKey||''))) return {ok:false,error:'The arena shop sells only Grosk fragments.'};   /* 3 Oct 23:2x: the arena frag rule was the last open fragment door - any hero, incl. purchase heroes */
+      if(what==='frag' && reason==='arena' && !ARENA_ONLY_HEROES.includes(String(b.heroKey||''))) return {ok:false,error:'The arena shop sells only Grosk and Zahri fragments.'};   /* 3 Oct 23:2x: the arena frag rule was the last open fragment door - any hero, incl. purchase heroes */
       led.earnDay=earnDay; earnDay[what+':'+reason]=used+amt;
       if(what==='gold'){ const before=led.gold; led.gold=Math.min(ECON_CAP.gold,led.gold+amt);
         resourceGain(me,'gold',led.gold-before,reason); }

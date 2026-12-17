@@ -17,7 +17,7 @@
 "shops.reroll_q":"Trocar os itens rotativos não vendidos por novos por {cost}? O que você comprou continua vendido.",
 "shops.rerolled":"Estoque novo na prateleira.",
 "shops.spire_today":"Ganho hoje em partidas: {n}/{cap}",
-"shops.spire_sub":"As Moedas da Agulha vêm das partidas da Agulha do Enxame: fases da História vencidas e minutos de Sobrevivência.",
+"shops.spire_sub":"As Moedas da Agulha vêm das partidas de História e Sobrevivência da Agulha do Enxame e do Mercado negro.",
 "shops.offline":"Entre na conta para ver o estoque de hoje.",
 "shops.loading":"Abrindo a loja...",
 "shops.locked":"Abre no nível {n}.",

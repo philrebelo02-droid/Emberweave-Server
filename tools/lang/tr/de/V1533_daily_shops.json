@@ -17,7 +17,7 @@
 "shops.reroll_q":"Die unverkauften wechselnden Waren für {cost} gegen neue tauschen? Was du gekauft hast, bleibt verkauft.",
 "shops.rerolled":"Neue Ware im Regal.",
 "shops.spire_today":"Heute in Läufen verdient: {n}/{cap}",
-"shops.spire_sub":"Turmmünzen gibt es für Läufe im Schwarmturm: geschaffte Geschichte-Stufen und Minuten im Überleben-Modus.",
+"shops.spire_sub":"Turmmünzen gibt es für Geschichte- und Überleben-Läufe im Schwarmturm und im Schwarzmarkt.",
 "shops.offline":"Melde dich an, um die heutige Ware zu sehen.",
 "shops.loading":"Shop wird geöffnet...",
 "shops.locked":"Öffnet ab Stufe {n}.",

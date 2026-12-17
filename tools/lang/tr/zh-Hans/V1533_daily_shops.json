@@ -17,7 +17,7 @@
 "shops.reroll_q":"花费 {cost} 将未售出的轮换商品换成新商品？已购买的商品仍为已售罄。",
 "shops.rerolled":"货架上有新货了。",
 "shops.spire_today":"今日对局获得：{n}/{cap}",
-"shops.spire_sub":"尖塔币来自虫群尖塔对局：通关剧情关卡和生存模式的分钟数。",
+"shops.spire_sub":"尖塔币来自虫群尖塔的剧情和生存对局，以及黑市。",
 "shops.offline":"登录后查看今日货品。",
 "shops.loading":"正在打开商店...",
 "shops.locked":"{n} 级开放。",

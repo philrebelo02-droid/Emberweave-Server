@@ -301,7 +301,7 @@ const EXACT=[
   ["unknown_earn_currency","Unknown earn currency."],
   ["the_training_province_is_a_real","The Training Province is a real battle now — please update the game."],
   ["that_heros_fragments_are_not_sold","That hero's fragments are not sold or earned here."],
-  ["the_arena_shop_sells_only_grosk","The arena shop sells only Grosk fragments."],
+  ["the_arena_shop_sells_only_grosk","The arena shop sells only Grosk and Zahri fragments."],   // v1553: Grosk + Zahri (ARENA_ONLY_HEROES)
   ["campaign_encounters_unavailable","Campaign encounters unavailable."],
   ["stage_locked_clear_the_previous_stage","Stage locked — clear the previous stage first."],
   ["pick_your_squad_no_duplicates","Pick your squad (no duplicates)."],
@@ -452,7 +452,7 @@ const EXACT=[
   ["use_leave_instead","Use Leave instead."],
   ["not_a_member","Not a member."],
   ["transfer_leadership_to_another_member_before","Transfer leadership to another member before you leave."],
-  ["your_guild_is_at_max_level","Your guild is at max level."],
+  ["your_guild_is_at_max_level","Your guild is at max level. Points still build up for research."],   // v1553: since v1513 level 10 keeps taking points (not sent by the server now)
   ["the_guild_raid_is_a_real","The guild raid is a real battle now — reload the game to fight the boss."],
   ["this_boss_is_already_down_the","This boss is already down — the next tier is spawning."],
   ["no_matching_raid_battle","No matching raid battle."],

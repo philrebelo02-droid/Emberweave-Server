@@ -17,7 +17,7 @@
 "shops.reroll_q":"팔리지 않은 순환 상품을 {cost}에 새 상품으로 바꿀까요? 구매한 상품은 판매 완료로 남습니다.",
 "shops.rerolled":"진열대에 새 상품이 들어왔습니다.",
 "shops.spire_today":"오늘 플레이로 획득: {n}/{cap}",
-"shops.spire_sub":"첨탑 코인은 군단의 첨탑 플레이에서 얻습니다: 스토리 스테이지 클리어와 생존 시간(분).",
+"shops.spire_sub":"첨탑 코인은 군단의 첨탑 스토리·생존 플레이와 암시장에서 얻습니다.",
 "shops.offline":"로그인하면 오늘의 상품을 볼 수 있습니다.",
 "shops.loading":"상점을 여는 중...",
 "shops.locked":"레벨 {n}에 열립니다.",

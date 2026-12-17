@@ -20,7 +20,7 @@
     "shops.reroll_q": "Swap the unsold rotating items for new ones for {cost}? Items you bought stay sold.",
     "shops.rerolled": "New stock on the shelf.",
     "shops.spire_today": "Earned from runs today: {n}/{cap}",
-    "shops.spire_sub": "Spire Coins come from Swarm Spire runs: Story stage clears and Survive minutes.",
+    "shops.spire_sub": "Spire Coins come from Swarm Spire Story & Survive runs and the Shady Market.",
     "shops.offline": "Sign in to see today's stock.",
     "shops.loading": "Opening the shop...",
     "shops.locked": "Opens at level {n}.",

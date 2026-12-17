@@ -17,7 +17,7 @@
 "shops.reroll_q":"Satılmamış dönen ürünler {cost} karşılığında yenileriyle değiştirilsin mi? Satın aldıkların satılmış kalır.",
 "shops.rerolled":"Rafta yeni mallar var.",
 "shops.spire_today":"Bugün koşulardan kazanılan: {n}/{cap}",
-"shops.spire_sub":"Kule Parası Sürü Kulesi koşularından gelir: geçilen Hikâye aşamaları ve Hayatta Kalma dakikaları.",
+"shops.spire_sub":"Kule Parası Sürü Kulesi'ndeki Hikâye ve Hayatta Kalma koşularından ve Kara Pazar'dan gelir.",
 "shops.offline":"Bugünün mallarını görmek için giriş yap.",
 "shops.loading":"Mağaza açılıyor...",
 "shops.locked":"{n}. seviyede açılır.",

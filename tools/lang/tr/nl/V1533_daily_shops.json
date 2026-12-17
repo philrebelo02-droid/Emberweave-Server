@@ -17,7 +17,7 @@
 "shops.reroll_q":"De onverkochte wisselende artikelen voor {cost} vervangen door nieuwe? Wat je kocht, blijft verkocht.",
 "shops.rerolled":"Nieuwe voorraad in het schap.",
 "shops.spire_today":"Vandaag verdiend met runs: {n}/{cap}",
-"shops.spire_sub":"Torenmunten komen uit runs in de Zwermtoren: gehaalde Verhaal-etappes en minuten Overleven.",
+"shops.spire_sub":"Torenmunten komen uit Verhaal- en Overleven-runs in de Zwermtoren en uit de Zwarte markt.",
 "shops.offline":"Log in om de voorraad van vandaag te zien.",
 "shops.loading":"Winkel wordt geopend...",
 "shops.locked":"Gaat open op level {n}.",

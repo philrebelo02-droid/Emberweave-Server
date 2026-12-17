@@ -17,7 +17,7 @@
 "shops.reroll_q":"Tukar barang bergilir yang belum terjual dengan yang baru seharga {cost}? Barang yang sudah kamu beli tetap terjual.",
 "shops.rerolled":"Stok baru di rak.",
 "shops.spire_today":"Didapat dari permainan hari ini: {n}/{cap}",
-"shops.spire_sub":"Koin Menara didapat dari permainan Menara Kawanan: tahap Cerita yang selesai dan menit Bertahan Hidup.",
+"shops.spire_sub":"Koin Menara didapat dari permainan Cerita & Bertahan Hidup di Menara Kawanan dan dari Pasar Gelap.",
 "shops.offline":"Masuk untuk melihat stok hari ini.",
 "shops.loading":"Membuka toko...",
 "shops.locked":"Terbuka di level {n}.",

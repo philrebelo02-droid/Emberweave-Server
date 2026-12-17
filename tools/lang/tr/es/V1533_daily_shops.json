@@ -17,7 +17,7 @@
 "shops.reroll_q":"¿Cambiar los artículos rotativos no vendidos por otros nuevos por {cost}? Lo que compraste sigue vendido.",
 "shops.rerolled":"Género nuevo en el estante.",
 "shops.spire_today":"Ganado hoy en partidas: {n}/{cap}",
-"shops.spire_sub":"Las Monedas de la Aguja salen de las partidas de la Aguja del Enjambre: etapas de Historia superadas y minutos de Supervivencia.",
+"shops.spire_sub":"Las Monedas de la Aguja salen de las partidas de Historia y Supervivencia de la Aguja del Enjambre y del Mercado negro.",
 "shops.offline":"Inicia sesión para ver el género de hoy.",
 "shops.loading":"Abriendo la tienda...",
 "shops.locked":"Se abre en el nivel {n}.",
