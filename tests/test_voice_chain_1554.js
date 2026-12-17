@@ -42,6 +42,16 @@ const NO_SEL=['vireo_world_03'];   /* world mines have no fixed spot to light (t
 const tapNoTarget=lines.filter(L=>!L.o.tap&&!NO_SEL.includes(L.c)&&/^(tap|now tap|open|select|pick)\b/i.test(L.say)).map(L=>L.c);
 ok(tapNoTarget.length===0,'every line that opens with "Tap / Open / Pick" lights its target',tapNoTarget);
 ok(lines.filter(L=>L.o.tap).every(L=>tapWord.test(L.say)),'a line lights something only when it tells you to tap / open / pick it',lines.filter(L=>L.o.tap&&!tapWord.test(L.say)).map(L=>L.c));
+/* remade clips play their newest take: VC_CLIP_V stamps each remake's version (tools/voice_chain_sync.js); where the remake folder is reachable (crew
+   PC), the game holds the newest _vN of each - a v3 dropped in without a sync fails here */
+const cv=/const VC_CLIP_V=(\{[^}]*\});/.exec(HTML); let CV=null; try{ CV=Function('return '+cv[1])(); }catch(e){}
+ok(CV&&['vex_guild_02','sylthaine_wish_04','sylthaine_forge_03'].every(c=>Number.isInteger(CV[c])&&CV[c]>=2)&&/VC_CLIP_V\[c\]\|\|VC_V/.test(HTML),'remade clips carry their own version in the sound address (phones fetch a new take)',CV);
+{ const R='E:/Emberweave Archive/5 Crew/Claude/vo-remakes-1216';
+  if(fs.existsSync(R)){ const r=require('child_process').spawnSync(process.execPath,[path.join(ROOT,'tools','voice_chain_sync.js'),R,'--check'],{encoding:'utf8'});
+    ok(r.status===0,'the game holds the newest take of every remade clip (v3 over v2)',(r.stdout||'').trim().split(/\r?\n/)); }
+  else console.log('  (remake folder not on this machine: newest-take check runs on the crew PC)'); }
+/* no clip length is written anywhere: the game waits for the sound to end */
+ok(!/(dur|len|ms)\s*:\s*\d{3,}/i.test(HTML.slice(a,b)),'no clip length is hard-coded in the chain table');
 /* the remakes Phil approved (17 Dec) are the clips in use */
 const rem={vex_guild_02:'Contribute to grow your guild',sylthaine_wish_04:'fragments of a hero',sylthaine_forge_03:'temper thirty'};
 ok(Object.entries(rem).every(([c,w])=>{ const L=lines.find(x=>x.c===c); return L&&L.say.includes(w); }),'the three approved remakes (Guild 2, Wish 4, Forge 3) are in with their new words');

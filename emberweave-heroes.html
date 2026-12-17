@@ -23198,6 +23198,7 @@ function ftutReplayAll(){ G.ftutSeen={}; try{ saveG(); }catch(e){} }
    G.ftutSeen['vc:<clip>'] (cloud save, Replay all guides, Skip all future dialogue all apply). A screen whose text guide was already finished only
    plays its later-unlock lines. Other languages keep the text guides exactly as before. Base map: one talk per visit. */
 const VC_V=1;
+const VC_CLIP_V={vex_guild_02:2,sylthaine_wish_04:2,sylthaine_forge_03:2};   /* remade clips: the remake's version (tools/voice_chain_sync.js keeps the newest _vN in and stamps it here) */
 const _vcGem=()=>{ try{ return wishGemUnlocked(); }catch(e){ return false; } };
 const _vcGuild=()=>{ try{ return !!(G.guild&&G.guild.id); }catch(e){ return false; } };
 const _vcTab=id=>()=>{ try{ return heroTab===id; }catch(e){ return false; } };
@@ -23381,7 +23382,7 @@ const VC_ORDER=['heroes','xp','glyph','skills','gear','market','shadymarket','wi
 const VC={tapped:{},hubDone:false,trail:null,tgt:null,poll:0,cont:null};
 const VC_LINE={};   /* clip -> {c,k,who,say,at,...} */
 Object.keys(VC_CHAINS).forEach(k=>{ const ch=VC_CHAINS[k]; ch.k=k; ch.L=ch.lines.map(([c,say,o],i)=>{ const L=Object.assign({c,say,k,i,who:c.split('_')[0],at:ch.in},o||{}); VC_LINE[c]=L; return L; }); });
-const VC_VOICE={}; Object.keys(VC_LINE).forEach(c=>{ VC_VOICE['vc.'+c]='voice/chain/'+c+'.m4a?v='+VC_V; });   /* under assets/audio/ (a replaced clip gets a new VC_V) */
+const VC_VOICE={}; Object.keys(VC_LINE).forEach(c=>{ VC_VOICE['vc.'+c]='voice/chain/'+c+'.m4a?v='+(VC_CLIP_V[c]||VC_V); });   /* under assets/audio/ (a replaced clip gets a new version, so phones fetch it) */
 function vcScreen(){ try{ return (typeof _popout!=='undefined'&&_popout)||state; }catch(e){ return ''; } }
 function vcOn(){ try{ return (LANG.cur||'en')==='en'&&!G.ftutOff; }catch(e){ return false; } }
 function vcSeen(c){ return !!(G.ftutSeen&&G.ftutSeen['vc:'+c]); }
