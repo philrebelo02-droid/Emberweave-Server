@@ -22949,11 +22949,13 @@ function ftutBlocked(host){ const r=host.ewGameRect(); if(r.width<40||r.height<4
     if(bar) bar.style.visibility='hidden'; let el=null; try{ el=ewGameElementFromPoint(x,y); }catch(e){} if(bar) bar.style.visibility='';
     if(el&&(host.contains(el)||el===host)) inside++; }
   return inside<3; }
-function ftutOnScreen(name){ clearTimeout(FTUT.retry); FTUT.retryN=0; if(name!=='home') VC.hubDone=false; setTimeout(()=>ftutCheck(name),450); }   /* v1554: one base-map talk per visit */
+function ftutOnScreen(name){ clearTimeout(FTUT.retry); FTUT.retryN=0; if(name!=='home') VC.hubDone=false;   /* v1554: one base-map talk per visit */
+  const g=FTUT.cur; if(g&&g.vc&&g.atName!==name&&!ftutHost(g.at)) ftutEnd(false);   /* v1554: a voice line of the screen you just left stops, so this screen's line can start */
+  setTimeout(()=>ftutCheck(name),450); }
 function ftutCheck(at){ try{
   if(FTUT.cur) return; if(!ftutAllowed()) return;
   const only=ftutFirstRun();   /* v1442: during the first-run tutorial only the Bonus talk (its step was chosen) */
-  const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&!(vcOn()&&VC_CHAINS[x.k])&&ftutLive(x));
+  const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&!(vcOn()&&vcStarted(x.k))&&ftutLive(x));
   const vl=only?null:vcPick(at);   /* v1554: the voice chain (English) - its line for this screen, if one is open, comes first */
   if(vl){ const h=ftutHost(at); if(!h) return; if(ftutBlocked(h)){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; } vcStart(vl,at); return; }
   if(!g) return;
@@ -23109,7 +23111,7 @@ function ftutEnd(done){ ftutVoiceStop(); const g=FTUT.cur; FTUT.cur=null; clearI
   if(g&&done){ ftutMark(g.k); setTimeout(()=>ftutCheck(g.at),500); } }
 function ftutWatch(){ const g=FTUT.cur, bar=document.getElementById('ftutBar'); if(!g||!bar) return;
   if(g.script){ if(!ftutHost(g.at)){ ftutEnd(true); return; } bar.classList.remove('ftut-hold'); ftutPlace(); return; }   /* v1442 */
-  if(!ftutLive(g)||(g.vc&&!vcScrOk(g.vc))||['battle','result','tutorial'].includes(state)){ const at=g.at; ftutEnd(false); setTimeout(()=>ftutCheck(at),300); return; }
+  if(!ftutLive(g)||(g.vc&&!vcScrOk(g.vc))||['battle','result','tutorial'].includes(state)){ const at=g.at; ftutEnd(false); setTimeout(()=>{ ftutCheck(at); if(!FTUT.cur&&g.vc) ftutCheck(vcScreen()); },300); return; }
   const host=ftutHost(g.at), hide=ftutBlocked(host); bar.classList.toggle('ftut-hold',hide); if(!hide){ ftutPlace(); if(g.vc&&g.vcDefer) vcPlay(g); } }
 /* v1377 (Grok hunt F1; Claude 12 Nov: "the feature-guide bar must never cover a screen's top row (Back, title, counters)"): ftutTopRow measures that
    row - every visible Back button, button, title, icon or text whose top sits in the top 22% of the guide's screen - and the box AND the portrait stay
@@ -23379,28 +23381,32 @@ const VC_CHAINS={
 /* priority when several chains could talk on one screen (the existing guide order first) */
 const VC_ORDER=['heroes','xp','glyph','skills','gear','market','shadymarket','wishing','rankings','dungeon','arena','skyisland','province','emberdraft',
   'guild','skyfall','watchtower','wall','hut','world','tech','forge','temple','well','elite','veteran','affinity'];
-const VC={tapped:{},hubDone:false,trail:null,tgt:null,poll:0,cont:null};
+const VC={tapped:{},hubDone:false,trail:null,tgt:null,poll:0,cont:null,pend:{}};
 const VC_LINE={};   /* clip -> {c,k,who,say,at,...} */
 Object.keys(VC_CHAINS).forEach(k=>{ const ch=VC_CHAINS[k]; ch.k=k; ch.L=ch.lines.map(([c,say,o],i)=>{ const L=Object.assign({c,say,k,i,who:c.split('_')[0],at:ch.in},o||{}); VC_LINE[c]=L; return L; }); });
 const VC_VOICE={}; Object.keys(VC_LINE).forEach(c=>{ VC_VOICE['vc.'+c]='voice/chain/'+c+'.m4a?v='+(VC_CLIP_V[c]||VC_V); });   /* under assets/audio/ (a replaced clip gets a new version, so phones fetch it) */
 function vcScreen(){ try{ return (typeof _popout!=='undefined'&&_popout)||state; }catch(e){ return ''; } }
 function vcOn(){ try{ return (LANG.cur||'en')==='en'&&!G.ftutOff; }catch(e){ return false; } }
 function vcSeen(c){ return !!(G.ftutSeen&&G.ftutSeen['vc:'+c]); }
-function vcMarkLine(c){ if(!G.ftutSeen||typeof G.ftutSeen!=='object') G.ftutSeen={}; G.ftutSeen['vc:'+c]=1; try{ saveG(); }catch(e){} }
+/* the screen's voice chain has started (a line heard, or one can play now): its text guide stays away. A screen whose chain has nothing for you yet
+   and none heard (the Guild Hall before you join a guild) keeps its text guide as before. */
+function vcStarted(k){ const ch=VC_CHAINS[k]; if(!ch) return false; return ch.L.some(L=>vcSeen(L.c)||(L.at!=='home'&&vcLineOpen(L))); }
+function vcMarkLine(c){ if(!G.ftutSeen||typeof G.ftutSeen!=='object') G.ftutSeen={}; G.ftutSeen['vc:'+c]=1; (VC.pend[c]||[]).forEach(x=>{ G.ftutSeen['vc:'+x]=1; }); delete VC.pend[c]; try{ saveG(); }catch(e){} }
 const _vcFn=(v,d)=>{ try{ return typeof v==='function'?v():(v==null?d:v); }catch(e){ return false; } };
 /* the chain's screen is open to the player (the game's own unlock level / condition) */
 function vcChainOpen(ch){ const need=_vcFn(ch.lv,0)|0; if(need&&_ftLv()<need) return false; return ch.ok?!!_vcFn(ch.ok,true):true; }
 /* this line may play now: its own unlock, its own condition; a screen whose text guide was finished keeps only its later-unlock lines */
 function vcLineOpen(L){ if(vcSeen(L.c)) return false; if(L.lv&&_ftLv()<L.lv) return false; if(L.ok&&!_vcFn(L.ok,true)) return false;
   if(ftutSeen(L.k)&&!L.lv&&!L.late) return false; return true; }
-function vcHead(k){ const ch=VC_CHAINS[k]; if(!ch||!vcChainOpen(ch)) return null; return ch.L.find(vcLineOpen)||null; }
+function vcHead(k,skip){ const ch=VC_CHAINS[k]; if(!ch||!vcChainOpen(ch)) return null; return ch.L.find(L=>vcLineOpen(L)&&!(skip&&skip.includes(L.c)))||null; }
 /* the line's screen part is showing (a hero tab, City Wall vs Witches Hut) */
 function vcScrOk(L){ if(L.at==='home') return true; const ch=VC_CHAINS[L.k]; if(L.scr) return !!_vcFn(L.scr,true); if(L.at===ch.in&&ch.scr) return !!_vcFn(ch.scr,true); return true; }
 /* the line to play for chain k on screen `at`, or null. Lines that would be redundant here (the open-X lines once you are already in X, a tab line
-   once you are on that tab) are marked heard and skipped. */
-function vcLineFor(k,at){ for(let n=0;n<40;n++){ const L=vcHead(k); if(!L) return null;
-    if(L.at===at){ if(!vcScrOk(L)) return null; if(L.skipIf&&_vcFn(L.skipIf,false)){ vcMarkLine(L.c); continue; } return L; }
-    if(L.at==='home'&&at!=='home'&&VC_CHAINS[k].L.some(x=>x.at===at&&vcLineOpen(x))){ vcMarkLine(L.c); continue; }
+   once you are on that tab) are skipped; they count as heard together with the line that plays instead, once that one is heard (nothing is marked
+   just by looking). */
+function vcLineFor(k,at){ const skip=[]; for(let n=0;n<40;n++){ const L=vcHead(k,skip); if(!L) return null;
+    if(L.at===at){ if(!vcScrOk(L)) return null; if(L.skipIf&&_vcFn(L.skipIf,false)){ skip.push(L.c); continue; } VC.pend[L.c]=skip; return L; }
+    if(L.at==='home'&&at!=='home'&&VC_CHAINS[k].L.some(x=>x.at===at&&vcLineOpen(x)&&!skip.includes(x.c))){ skip.push(L.c); continue; }
     return null; } return null; }
 function vcPick(at){ if(!vcOn()) return null; if(at==='home'&&VC.hubDone) return null;
   const ks=VC.cont?[VC.cont].concat(VC_ORDER.filter(x=>x!==VC.cont)):VC_ORDER;
@@ -23438,7 +23444,7 @@ function vcTapEvent(e){ const w=VC.want, el=VC.tgt; if(!w||!el||!e.target||!el.c
   const sp=w.tap[w.ti]; if(e.type==='pointerdown'&&!(sp&&sp.down)) return;
   VC.want=null; clearInterval(VC.poll); vcGlowOff();
   setTimeout(()=>{ w.ti++; VC.tapped[w.L.c]=1;
-    if(w.ti<w.tap.length){ VC.want=w; w.trail=true; w.t0=Date.now(); w.scr=null; vcLeaveBar(w.L); VC.trail={k:w.L.k}; vcArm(); return; }
+    if(w.ti<w.tap.length){ VC.want=w; w.trail=true; w.t0=Date.now(); w.scr=null; vcLeaveBar(w.L); vcMarkLine(w.L.c); VC.cont=w.L.k; VC.trail={k:w.L.k}; vcArm(); return; }
     vcTargetsDone(w); },60); }
 document.addEventListener('click',vcTapEvent,true); document.addEventListener('pointerdown',vcTapEvent,true);
 /* every target of a line was tapped: the line is heard; the next line plays here, or on the screen the tap opened */

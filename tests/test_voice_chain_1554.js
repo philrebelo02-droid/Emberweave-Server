@@ -163,8 +163,18 @@ async function chainRun(srv,tag,w,h,touch){
   ok(!(await bar(pg)),tag+': one base-map talk per visit (none after the hub already talked)');
   await pg.evaluate(()=>show('arena'));
   const ar=await waitFor(pg,()=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip||null; },9000);
-  const ars=await pg.evaluate(()=>({o1:!!G.ftutSeen['vc:vireo_arena_01'],o2:!!G.ftutSeen['vc:vael_arena_02']}));
-  ok(ar==='vex_arena_03'&&ars.o1&&ars.o2,tag+': walking into the Arena on your own skips its "open Arena" lines and starts inside',{clip:ar,seen:ars});
+  const ars0=await pg.evaluate(()=>({o1:!!G.ftutSeen['vc:vireo_arena_01'],o2:!!G.ftutSeen['vc:vael_arena_02']}));
+  ok(ar==='vex_arena_03'&&!ars0.o1&&!ars0.o2,tag+': walking into the Arena on your own skips its "open Arena" lines and starts inside (nothing marked yet)',{clip:ar,seen:ars0});
+  await wait(1500); await pg.click('#ftutBar .ftut-next'); await wait(400);
+  const ars=await pg.evaluate(()=>({o1:!!G.ftutSeen['vc:vireo_arena_01'],o2:!!G.ftutSeen['vc:vael_arena_02'],o3:!!G.ftutSeen['vc:vex_arena_03']}));
+  ok(ars.o1&&ars.o2&&ars.o3,tag+': once the inside line is heard, the skipped "open Arena" lines count as heard too',ars);
+  /* a base-map line is talking and you walk into another building yourself: that building's line starts there */
+  await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); show('arena'); }); await wait(300);
+  await onlyChain(pg,['shadymarket','temple']); await pg.evaluate(()=>{ VC.hubDone=false; show('home'); });
+  const hs=await waitClip(pg,'vireo_shadymarket_01',9000);
+  await pg.evaluate(()=>show('temple'));
+  const tc=await waitFor(pg,()=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip&&b.dataset.clip!=='vireo_shadymarket_01'?b.dataset.clip:null; },9000);
+  ok(!!hs&&tc==='vireo_temple_01',tag+': leaving the base map mid-line, the next building\'s own line starts there',{hub:!!hs,then:tc});
   await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); show('home'); }); await wait(600);
   const tl=await pg.evaluate(()=>_vcTL.slice());
   ok(errs.length===0,tag+': no page errors',errs.slice(0,3));
