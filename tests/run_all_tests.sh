@@ -1059,6 +1059,8 @@ note "test_shop_stepdown_1215.js (coordinator 15 Dec: no shop amount ever steps 
 node tests/test_shop_stepdown_1215.js || FAILED=1
 note "test_stat_breakdown_1216.js (Phil 16 Dec + coordinator: Stats tab shows what the hero fights with - shown == makeUnit for all 61 heroes at 5 setups, breakdown sums exactly, Skills text follows, AP only where the fight uses it, glyph + ascension bonuses as data, In some fights note, 16 languages)"
 node tests/test_stat_breakdown_1216.js || FAILED=1
+note "screen_stat_source_tabs_1216.js (needs playwright: compact Stats sources and original geometry)"
+node tests/screen_stat_source_tabs_1216.js || FAILED=1
 note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs playwright: Market, Shady, Arena, Spire Items + Run Upgrades, Diamond shop at L5/35/75 (+ L75 German) x phone portrait / phone landscape / tablet / desktop - text inside cards, no cut text, no overlapping or covered tap targets, icons, prices, SOLD after a real buy, restock timer, re-roll, MAX; screenshots + a contact sheet per shop)"
 node tests/test_shop_screens_1533.js || FAILED=1
 note "test_gem_packs_1297.js (v1297 + v1533: every Diamond shop pack shows exactly what the server credits - client GEM_OFFERS run against server SHOP_OFFERS)"
