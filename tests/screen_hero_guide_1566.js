@@ -18,7 +18,7 @@ const MODES=['popout','full'];
 const SPEAKER_PROOF=process.argv.includes('--speaker-proof');
 const SPEAKERS=['vireo_xp_01','vex_xp_03','sylthaine_xp_04'];
 const TABS=['stats','glyphs','talents','equip','skills','lore'];
-const shot=async(page,name)=>{ try{ const b=await page.screenshot({type:'jpeg',quality:82}); console.log('@@SHOT '+name+' '+b.toString('base64')); if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,name+'.jpg'),b); } }catch(e){ console.log('  (shot '+name+' failed: '+e.message+')'); } };
+const shot=async(page,name)=>{ try{ const b=await page.screenshot({type:'jpeg',quality:82}); console.log((SPEAKER_PROOF?'SHOT64 ':'@@SHOT ')+name+' '+b.toString('base64')); if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,name+'.jpg'),b); } }catch(e){ console.log('  (shot '+name+' failed: '+e.message+')'); } };
 (async()=>{ try{
   const port=await freePort(),base='http://127.0.0.1:'+port;
   child=spawn(process.execPath,['server.js'],{cwd:ROOT,env:{...process.env,DATABASE_URL:'',DB_STORE:'',PORT:String(port),DB_FILE:path.join(temp,'db.json'),ALLOW_NEW_GUESTS:'1',REG_PER_MIN:'500',REG_ACCOUNTS_PER_IP:'500',SIM_WORKERS:'0'},stdio:'ignore',windowsHide:true});
