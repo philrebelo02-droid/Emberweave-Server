@@ -23002,6 +23002,11 @@ function ftutAdvance(){ const g=FTUT.cur; if(!g) return; if(G.ftutOff||FTUT.i+1>
   }
 
   function paint(now){
+    if(!target?.isConnected&&target?.id){
+      // The shop renderer replaces controls such as #wpGold while a cue is active.
+      const restored=document.getElementById(target.id);
+      if(restored) target=restored;
+    }
     if(!target?.isConnected||!layer?.isConnected){ clear(); return; }
     frame=requestAnimationFrame(paint);
     const bounds=target.getBoundingClientRect(), r=rect(target), root=rect(layer);

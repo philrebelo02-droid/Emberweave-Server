@@ -35,7 +35,9 @@ const CASES=[['market','market'],['wishing','wishing'],['arena','arena'],['forge
           const target=scene==='building'?label?.previousElementSibling:document.getElementById('wpGold');
           if(!target) return false;
           target.scrollIntoView({block:'nearest',inline:'nearest'});
-          return window.guideGlow(target);
+          const started=window.guideGlow(target);
+          if(scene==='button') renderWishing();
+          return started;
         },scene);
         const glow=page.locator('#ftutGuideGlow canvas');
         const visible=active&&await glow.isVisible().catch(()=>false);
