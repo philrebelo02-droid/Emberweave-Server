@@ -51,6 +51,11 @@ ok(!lines.some(L=>/\b(osrs|runescape|warcraft|clash|league of legends|afk arena|
 const badOrder=[]; for(const k of Object.keys(CH)){ let last=0; CH[k].lines.forEach(([c,s,o])=>{ const lv=(o&&o.lv)|0; if(lv&&lv<last) badOrder.push(c); if(lv) last=Math.max(last,lv); }); }
 ok(badOrder.length===0,'on each screen a later-unlock line never comes before an earlier-unlock one',badOrder);
 
+/* each clip's length from its mp4 header (mvhd), for the stand-in player below */
+const DUR={}; for(const L of lines){ try{ const f=fs.readFileSync(path.join(dir,L.c+'.m4a')); const i=f.indexOf('mvhd'); const v=f[i+4];
+  const ts=v?f.readUInt32BE(i+24):f.readUInt32BE(i+16), du=v?Number(f.readBigUInt64BE(i+28)):f.readUInt32BE(i+20); DUR[L.c]=Math.round(du/ts*1000); }catch(e){} }
+ok(Object.keys(DUR).length===lines.length&&Object.values(DUR).every(d=>d>1500&&d<20000),'every clip is a real spoken line (1.5-20 s)',Object.values(DUR).length);
+
 /* ---------- 2 + 3. the real page ---------- */
 if(process.argv.includes('--static')){ console.log('test_voice_chain_1554.js: PASS: '+pass+'  FAIL: '+fail); process.exitCode=fail?1:0; return; }
 const H=require('./helpers/screens-1450.js');
@@ -78,6 +83,14 @@ async function chainRun(srv,tag,w,h,touch){
   const errs=pg._errs; await H.clean(pg);
   await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
   await pg.evaluate(HOOK);
+  /* the test browser (open-source Chromium) has no AAC decoder: phones and Chrome do. Then a stand-in player "speaks" each clip for its real length,
+     so the glow timing is still the real one (the proof video carries the real sound, laid in at these times). */
+  const aac=await pg.evaluate(()=>!!new Audio().canPlayType('audio/mp4; codecs="mp4a.40.2"'));
+  if(!aac) await pg.evaluate(D=>{ const R=window.Audio; window.Audio=function(src){ const m=/voice\/chain\/([a-z_0-9]+)\.m4a/.exec(String(src||'')); if(!m) return new R(src);
+      const a={src,paused:true,ended:false,muted:false,volume:1,preload:'',currentTime:0,onended:null,_t:0,
+        play(){ a.paused=false; a.ended=false; clearTimeout(a._t); a._t=setTimeout(()=>{ a.ended=true; a.paused=true; a.onended&&a.onended(); },D[m[1]]||3000); return Promise.resolve(); },
+        pause(){ a.paused=true; clearTimeout(a._t); }, removeAttribute(){}, load(){}, addEventListener(){}, removeEventListener(){} }; return a; }; },DUR);
+  console.log('  (clip sound: '+(aac?'decoded by the browser':'stand-in player, real clip lengths')+')');
   /* -- Shady Market from the base map -- */
   await pg.evaluate(()=>show('arena')); await wait(300);
   await onlyChain(pg,['shadymarket']); await pg.evaluate(()=>{ closePopout&&closePopout(); show('home'); });
@@ -92,7 +105,8 @@ async function chainRun(srv,tag,w,h,touch){
   ok(gl&&gl.txt.includes('Shady Market'),tag+': once the line has spoken, the Shady Market plate glows',gl);
   ok(gl&&gl.bronze,tag+': the glow is the approved Ember Bronze glow (guideGlow)',gl);
   const tl1=await pg.evaluate(()=>_vcTL.slice()); const gEv=tl1.find(e=>e.ev==='glow'&&e.clip==='vex_shadymarket_02');
-  ok(gEv&&!gEv.speaking,tag+': the glow comes after the line ends, not during it',gEv);
+  const pEv=tl1.filter(e=>e.ev==='play'&&e.clip==='vex_shadymarket_02').pop();
+  ok(gEv&&!gEv.speaking&&pEv&&gEv.t-pEv.t>=DUR.vex_shadymarket_02-250,tag+': the glow comes after the line ends, not during it',{after_ms:gEv&&pEv?gEv.t-pEv.t:null,clip_ms:DUR.vex_shadymarket_02});
   await tapGlow(pg);
   const s3=await waitClip(pg,'vael_shadymarket_03',9000); const b3=await bar(pg);
   ok(!!s3&&b3.state==='shadymarket',tag+': tapping the glowing plate opens the Shady Market and plays the next line there',b3);
@@ -127,7 +141,8 @@ async function chainRun(srv,tag,w,h,touch){
   const gg=await waitGlow(pg,20000); ok(gg&&/Guild/.test(gg.txt),tag+': the Guilds tab glows',gg);
   await tapGlow(pg);
   const r6=await waitClip(pg,'vael_rankings_06',6000); const br6=await bar(pg);
-  ok(!!r6&&br6.glow.length===0&&/Done/i.test(br6.next),tag+': tapping Guilds plays the last line (nothing lit, Done)',br6);
+  const doneTxt=await pg.evaluate(()=>t('ftut.done'));
+  ok(!!r6&&br6.glow.length===0&&br6.next===doneTxt,tag+': tapping Guilds plays the last line (nothing lit, the end button)',br6);
   await wait(4000); await pg.click('#ftutBar .ftut-next'); await wait(500);
   const end=await pg.evaluate(()=>({bar:!!document.getElementById('ftutBar'),done:!!G.ftutSeen.rankings,all:VC_CHAINS.rankings.L.every(L=>G.ftutSeen['vc:'+L.c])}));
   ok(!end.bar&&end.done&&end.all,tag+': Done closes it; the whole Bulletin Board talk is heard',end);
@@ -153,13 +168,13 @@ async function chainRun(srv,tag,w,h,touch){
 async function gating(srv){
   const pg=await H.game(srv.port,{w:1280,h:720}); await H.clean(pg);
   const r=await pg.evaluate(()=>{ const out={bad:[],count:{},lv8:[],never:[],gem:null,guild:null,elite:null};
-    const keep={pl:window.playerLevel,sv:window.saveG,gem:window.wishGemUnlocked,pc:window.portalCleared}; const guild=G.guild, wf=G.wishGemFirstDone, tab=heroTab, wt=WALL_TAB;
+    const keep={pl:window.playerLevel,sv:window.saveG,gem:window.wishGemUnlocked,pc:window.portalCleared}; const guild=G.guild, wf=G.wishGemFirstDone, tab=heroTab, wt=WALL_TAB, pots=G.xpPotions, iwc=window.iwcGet;
     window.saveG=()=>{}; G.ftutOff=false;
     const need=L=>{ const ch=VC_CHAINS[L.k]; const a=(typeof ch.lv==='function'?ch.lv():(ch.lv|0)), b=L.lv|0; return Math.max(a,b); };
     const SCR=['home','market','shadymarket','wishing','rankings','dungeon','arena','skyisland','province','emberdraft','guild','skyfall','watchtower','wall','world','tech','forge','temple','well','campaign','heroesPanel','heroDetail'];
     const heard=new Set();
     try{
-      window.wishGemUnlocked=()=>true; window.portalCleared=()=>999; G.guild={id:'g1'}; G.wishGemFirstDone=false; VC.tapped={vireo_wish_06:1};
+      window.wishGemUnlocked=()=>true; window.portalCleared=()=>999; G.guild={id:'g1'}; G.xpPotions={minor:3}; window.iwcGet=(k,m)=>k==='hut'?{heroes:['vael']}:iwc(k,m); G.wishGemFirstDone=false; VC.tapped={vireo_wish_06:1};
       for(let lv=1;lv<=80;lv++){ window.playerLevel=()=>lv; G.ftutSeen={}; let n=0;
         for(const at of SCR) for(const ht of (at==='heroDetail'?['stats','glyphs','skills','equip']:[heroTab])) for(const wt2 of (at==='wall'||at==='home'?['wall','cauldron']:[WALL_TAB])){
           heroTab=ht; WALL_TAB=wt2; for(let i=0;i<60;i++){ VC.hubDone=false; const L=vcPick(at); if(!L) break; n++; heard.add(L.c);
@@ -175,7 +190,7 @@ async function gating(srv){
       /* other languages keep the text guides */
       const lc=LANG.cur; LANG.cur='fr'; out.fr=vcOn(); out.frPick=vcPick('home'); LANG.cur=lc;
       G.ftutOff=true; out.off=vcOn(); G.ftutOff=false;
-    } finally { window.playerLevel=keep.pl; window.saveG=keep.sv; window.wishGemUnlocked=keep.gem; window.portalCleared=keep.pc; G.guild=guild; G.wishGemFirstDone=wf; heroTab=tab; WALL_TAB=wt; G.ftutSeen={}; VC.tapped={}; }
+    } finally { window.playerLevel=keep.pl; window.saveG=keep.sv; window.wishGemUnlocked=keep.gem; window.portalCleared=keep.pc; G.guild=guild; G.wishGemFirstDone=wf; G.xpPotions=pots; window.iwcGet=iwc; heroTab=tab; WALL_TAB=wt; G.ftutSeen={}; VC.tapped={}; }
     return out; });
   ok(r.bad.length===0,'no line ever plays before its unlock level (levels 1-80, every screen, hero tab and wall tab)',r.bad.slice(0,10));
   ok(!r.lv8.some(c=>/_(skyisland|arena|dungeon|province|emberdraft|guild|skyfall|watchtower|wall|world|hut|tech|forge|temple|well|gear)_/.test(c)),'level 8: no Island of Trials / Arena / Vault / any later building line',r.lv8);
