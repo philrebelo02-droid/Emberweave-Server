@@ -180,7 +180,7 @@ async function gating(srv){
           heroTab=ht; WALL_TAB=wt2; for(let i=0;i<60;i++){ VC.hubDone=false; const L=vcPick(at); if(!L) break; n++; heard.add(L.c);
             if(need(L)>lv) out.bad.push(L.c+'@'+lv+'<'+need(L)); if(lv===8) out.lv8.push(L.c); vcMarkLine(L.c); } }
         out.count[lv]=n; }
-      out.never=Object.keys(VC_LINE).filter(c=>!heard.has(c));
+      out.never=Object.keys(VC_LINE).filter(c=>!heard.has(c)&&!VC_LINE[c].skipIf);   /* a "tap this tab" line is skipped when you are already on that tab */
       /* the conditions: no Diamond Wish yet, no guild, Elite not open */
       window.playerLevel=()=>80; G.ftutSeen={};
       window.wishGemUnlocked=()=>false; out.gem=['vireo_wish_06','vex_wish_08','vael_wish_10','sylthaine_wish_09'].filter(c=>vcLineOpen(VC_LINE[c]));
