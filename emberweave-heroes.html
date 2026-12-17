@@ -22863,7 +22863,7 @@ const FTUT_GUIDES=[
   {k:'elite',at:'campaign',ok:()=>portalCleared('normal')>=10},{k:'veteran',at:'campaign',ok:()=>!portalChapterLockMsg('veteran',1)},
   {k:'bonus',at:'campaign',ok:()=>(G.campaignCleared|0)>=3},{k:'affinity',at:'campaign',pos:'bottom',ok:()=>typeof AFFINITIES_LIVE==='undefined'||AFFINITIES_LIVE}
 ];
-const FTUT={cur:null,i:0,tick:0,retry:0};
+const FTUT={cur:null,i:0,tick:0,retry:0,miss:{}};
 /* v1377 F1b (Claude 12 Nov: "never place the bar over the control the current line HIGHLIGHTs"): FTUT_HL['<guide>.<line>'] = a CSS selector inside the
    guide's screen (the v3 script's [HIGHLIGHT: ...] cues fill it); ftutPlace keeps the box and the portrait off that control. */
 const FTUT_HL={'bonus.5':'.cbonus[data-bonus-stage="1-3"]','bonus13f.2':'button[data-claim-hourly]'};   /* v1442: these two are also lit (.ftut-hl) while their line shows */
@@ -22968,7 +22968,8 @@ function ftutCheck(at){ try{
   ftutStart(g); }catch(e){ console.warn('ftut',e); } }
 function ftutStart(g){ FTUT.cur=g; FTUT.i=0; FTUT.retryN=0;
   let bar=document.getElementById('ftutBar'); if(!bar){ bar=document.createElement('div'); bar.id='ftutBar'; document.body.appendChild(bar); }
-  bar.innerHTML=`<div class="ftut-row" role="dialog" aria-live="polite"><div class="ftut-por"><video class="ftut-media" playsinline preload="none" hidden aria-hidden="true"></video></div>
+  bar.classList.toggle('ftut-legacy',!g.vc);
+  bar.innerHTML=`<div class="ftut-row" role="dialog" aria-live="polite"><div class="ftut-por">${g.vc?'':'<img class="ftut-img" alt="">'}<video class="ftut-media" playsinline preload="none" hidden aria-hidden="true"></video></div>
     <div class="ftut-box ewFrame"><div class="ftut-head"><span class="ftut-name"></span><span class="ftut-step"></span></div><div class="ftut-text"></div>
     <div class="ftut-foot"><button type="button" class="btn xs secondary ftut-skip"></button><button type="button" class="btn xs ftut-next"></button></div></div></div>`;
   bar.querySelector('.ftut-skip').onclick=e=>{ e.stopPropagation(); ftutEnd(true); };
@@ -22992,6 +22993,17 @@ function ftutRender(){ const g=FTUT.cur, bar=document.getElementById('ftutBar');
   if(g.vc){ VC.want=null; clearInterval(VC.poll); vcGlowOff(); const h=ftutHost(g.at); if(h&&ftutBlocked(h)){ ftutVoiceStop(); g.vcDefer=true; } else vcPlay(g); }   /* v1554: speaks once the screen is clear */
   else ftutVoicePlay(g.k+'.'+n,bar.querySelector('.ftut-media'));
   ftutHLClear(); { const sel=!g.vc&&FTUT_HL[g.k+'.'+n]; if(sel){ try{ const h=ftutHost(g.at), e=h&&[...h.querySelectorAll(sel)].find(x=>x.getClientRects().length); if(e) e.classList.add('ftut-hl'); }catch(e){} } }   /* v1442 */
+  const portrait=bar.querySelector('.ftut-img');
+  if(portrait){
+    const por=portrait.parentElement;
+    const fallback=()=>{ por.classList.add('ftut-fb'); portrait.onerror=null; portrait.src=HERO_PORTRAITS[who]||''; };
+    por.classList.remove('ftut-fb');
+    if(FTUT.miss[who]) fallback();
+    else {
+      portrait.onerror=()=>{ FTUT.miss[who]=1; if(bar.dataset.speaker===who) fallback(); };
+      portrait.src='/assets/img/ui/guides/guide-'+who+'-v1.webp';
+    }
+  }
   ftutPlace(); }
 function ftutAdvance(){ const g=FTUT.cur; if(!g) return; if(g.vc&&!G.ftutOff){ vcAdvance(g); return; }   /* v1554: Next on a chain line = heard, on to the next */
   if(G.ftutOff||FTUT.i+1>=ftutSpeakers(g).length){ ftutEnd(true); return; }   /* Phil 16 Dec: Skip all future dialogue - the next Next closes it as Skip */
@@ -23521,6 +23533,11 @@ function vcSkipAll(g){ const ch=VC_CHAINS[g.k]; if(ch) ch.L.forEach(L=>{ if(vcLi
       width:var(--ftut-speaker-width);aspect-ratio:3/2;
       pointer-events:none;z-index:2
     }
+    /* Text-only guides keep their existing illustration. A voiced chain has no still substitute. */
+    #ftutBar.ftut-legacy .ftut-por{width:var(--ftut-por);height:var(--ftut-portrait-height);aspect-ratio:auto}
+    #ftutBar .ftut-img{width:100%;height:100%;object-fit:cover;object-position:center top;filter:drop-shadow(0 4px 8px #0008)}
+    #ftutBar .ftut-por.ftut-fb .ftut-img{object-fit:contain;object-position:center bottom}
+    #ftutBar .ftut-por:has(.ftut-media:not([hidden])) .ftut-img{visibility:hidden}
     #ftutBar .ftut-media{
       position:absolute;left:0;bottom:0;width:100%;height:100%;
       object-fit:contain;object-position:left bottom;filter:drop-shadow(0 2px 3px #0008)
