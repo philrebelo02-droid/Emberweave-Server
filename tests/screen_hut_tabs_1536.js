@@ -34,10 +34,11 @@ async function measure(pg){ await H.prep(pg); return pg.evaluate(()=>{
       const rg=document.createRange(); rg.selectNodeContents(n); const rs=[...rg.getClientRects()].filter(q=>q.height>0); if(!rs.length) continue; hs.push(Math.min(...rs.map(q=>q.height))); low=Math.max(low,...rs.map(q=>q.bottom)); }
     for(const e of body.querySelectorAll('button,.btn,img,video,canvas')) if(SL.vis(e)) low=Math.max(low,e.getBoundingClientRect().bottom);
     hs.sort((x,y)=>x-y); return {z:+body.dataset.hutZ||null,lines:hs.length,lineMin:Math.round(hs[0]||0),lineMed:Math.round(hs[hs.length>>1]||0),fill:Math.round((low-br.top)/Math.max(1,br.height)*100)}; })(),
-    under:(()=>{ const bs=[...body.querySelectorAll('button,.btn')].filter(SL.vis).map(b=>[b,b.getBoundingClientRect()]), out=[];   /* text drawn under a button (seen 15 Dec: Heal on a hero's name) */
+    master:document.getElementById('wall').classList.contains('hutMaster'),
+    under:(()=>{ const ms=Math.max(1,parseFloat(document.getElementById('wall').style.getPropertyValue('--hut-master-scale'))||1), lim=2*ms;   /* v1552: the locked master is scaled whole - 2 MASTER px (sub-pixel line boxes grow with the scale) */ const bs=[...body.querySelectorAll('button,.btn')].filter(SL.vis).map(b=>[b,b.getBoundingClientRect()]), out=[];   /* text drawn under a button (seen 15 Dec: Heal on a hero's name) */
       const w=document.createTreeWalker(body,NodeFilter.SHOW_TEXT); for(let n=w.nextNode();n;n=w.nextNode()){ if(!n.textContent.trim()||!n.parentElement||!SL.vis(n.parentElement)) continue;
         const rg=document.createRange(); rg.selectNodeContents(n); for(const q of rg.getClientRects()){ if(!(q.width>0)) continue;
-          for(const [b,r] of bs){ if(b.contains(n)) continue; const ox=Math.min(q.right,r.right)-Math.max(q.left,r.left), oy=Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top); if(ox>2&&oy>2) out.push(n.textContent.trim().slice(0,20)+' under '+SL.txt(b).slice(0,12)); } } }
+          for(const [b,r] of bs){ if(b.contains(n)) continue; const ox=Math.min(q.right,r.right)-Math.max(q.left,r.left), oy=Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top); if(ox>lim&&oy>lim) out.push(n.textContent.trim().slice(0,20)+' under '+SL.txt(b).slice(0,12)); } } }
       return out.slice(0,5); })()}; }); }
 
 /* coordinator 15 Dec: the bar for "readable" is the game's own building screens at the same size - the typical text line on Temple of Ash and
@@ -69,6 +70,7 @@ async function sizeRun(s,S){
       C.ok(!m.under.length,S.tag+' '+tab+' tab: no text is drawn under a button',m.under);
       C.ok(!m.offBtns.length,S.tag+' '+tab+' tab: every button on screen and tappable ('+m.btns.length+')',{off:m.offBtns});
       { const msg=S.tag+' '+tab+' tab: the text is as readable as the other building screens - typical line '+m.read.lineMed+' px (Temple of Ash '+bars.temple.lineMed+', Forge '+bars.forge.lineMed+')';
+        if(phoneSize&&m.master&&!(m.read.lineMed>=bar)) C.look(msg+' - the text size is the locked master (Phil 17 Dec: "no other resizing is authorized")',Object.assign({bar},m.read));
         if(phoneSize) C.ok(bar>0&&m.read.lineMed>=bar,msg,Object.assign({bar},m.read));
         else if(!(m.read.lineMed>=bar)) C.look(msg+' - below the bar on a size this pass left as it was (coordinator 15 Dec: phones + pop-out only; desktop not touched)',Object.assign({bar},m.read));
         else C.ok(true,msg,Object.assign({bar},m.read)); }
