@@ -76,12 +76,22 @@ const bar=pg=>pg.evaluate(()=>{ const b=document.getElementById('ftutBar'); if(!
 async function waitFor(pg,fn,ms,arg){ const end=Date.now()+ms; while(Date.now()<end){ const r=await pg.evaluate(fn,arg).catch(()=>null); if(r) return r; await wait(150); } return null; }
 const waitClip=(pg,clip,ms)=>waitFor(pg,c=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip===c?{clip:c}:null; },ms||9000,clip);
 const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); const L=document.getElementById('ftutGuideGlow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60),bronze:!!(L&&L.querySelector('canvas')),shown:!!(L&&L.querySelector('canvas')&&!L.querySelector('canvas').hidden)}:null; },ms||20000);
-/* every chain screen marked heard except `keep` */
-const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen={};
+/* every chain screen marked heard except `keep` (lines already heard stay heard: a heard line never plays again) */
+const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen=G.ftutSeen||{};
   Object.keys(VC_CHAINS).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; VC_CHAINS[k].L.forEach(L=>{ G.ftutSeen['vc:'+L.c]=1; }); });
   Object.keys(FTUT_LINES).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; }); VC.hubDone=false; VC.cont=null; VC.tapped={}; },keep);
 async function tapGlow(pg){ await wait(2500);   /* hold on the glow so the proof video shows it */
   const loc=pg.locator('.vc-glow').first(); await loc.click({timeout:8000}); }
+/* the glow against its target, in screen pixels, plus a close-up shot of both (taken 1.2 s into the glow, at full strength) for the phone / PC
+   side-by-side: printed as "@@SHOT glow-<name>-<tag> <base64 png>" */
+const GLOW={};
+async function glowShot(pg,tag,name){ await wait(1200);
+  const m=await pg.evaluate(()=>{ const e=document.querySelector('.vc-glow'), c=document.querySelector('#ftutGuideGlow canvas'); if(!e||!c) return null;
+    const a=e.getBoundingClientRect(), b=c.getBoundingClientRect(); return {tw:a.width,th:a.height,cw:b.width,ch:b.height,x:a.left,y:a.top,hidden:c.hidden,vw:innerWidth,vh:innerHeight}; });
+  if(!m) return null; m.rw=+(m.cw/m.tw).toFixed(3); m.rh=+(m.ch/m.th).toFixed(3);
+  const pad=Math.max(m.tw*0.6,m.th*1.6,40), x=Math.max(0,m.x-pad), y=Math.max(0,m.y-pad), w=Math.min(m.vw-x,m.tw+2*pad), h=Math.min(m.vh-y,m.th+2*pad);
+  try{ const b=await pg.screenshot({type:'png',clip:{x,y,width:w,height:h}}); console.log('@@SHOT glow-'+name+'-'+tag+' '+b.toString('base64')); }catch(e){}
+  (GLOW[name]=GLOW[name]||{})[tag]=m; return m; }
 
 /* clip play / glow timeline, page side (for the proof video's sound track and the "glow after the line ends" check) */
 const HOOK=()=>{ if(window._vcTL) return; window._vcTL=[];
@@ -92,17 +102,19 @@ async function chainRun(srv,tag,w,h,touch){
   const vdir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-vc-')); let t0=Date.now();
   const pg=await H.game(srv.port,{w,h,touch,dpr:1,ctxOpt:{recordVideo:{dir:vdir,size:{width:w,height:h}}}});   /* dpr 1: a recorded page at dpr 2 fills only a corner of the video */
   const errs=pg._errs; await H.clean(pg);
-  await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
+  await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.ftutSeen={}; VC.pend={}; G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
   await pg.evaluate(HOOK);
   /* phone proof: the page recorder films a phone-size page scaled into a corner, so the phone side of the proof is real screenshots (~3 a second) */
   const frames=[]; let rec=!!touch; const recDone=(async()=>{ while(rec){ const st=Date.now(); try{ const b=await pg.screenshot({type:'jpeg',quality:62}); frames.push([st-t0,b.toString('base64')]); }catch(e){} await wait(Math.max(0,330-(Date.now()-st))); } })();
   /* the test browser (open-source Chromium) has no AAC decoder: phones and Chrome do. Then a stand-in player "speaks" each clip for its real length,
      so the glow timing is still the real one (the proof video carries the real sound, laid in at these times). */
   const aac=await pg.evaluate(()=>!!new Audio().canPlayType('audio/mp4; codecs="mp4a.40.2"'));
-  if(!aac) await pg.evaluate(D=>{ const R=window.Audio; window.Audio=function(src){ const m=/voice\/chain\/([a-z_0-9]+)\.m4a/.exec(String(src||'')); if(!m) return new R(src);
+  /* _vcAct counts chain clips sounding at once (max must stay 1) */
+  if(!aac) await pg.evaluate(D=>{ const R=window.Audio; window._vcAct={n:0,max:0}; window.Audio=function(src){ const m=/voice\/chain\/([a-z_0-9]+)\.m4a/.exec(String(src||'')); if(!m) return new R(src);
+      const on=()=>{ _vcAct.n++; _vcAct.max=Math.max(_vcAct.max,_vcAct.n); }, off=()=>{ _vcAct.n--; };
       const a={src,paused:true,ended:false,muted:false,volume:1,preload:'',currentTime:0,onended:null,_t:0,
-        play(){ a.paused=false; a.ended=false; clearTimeout(a._t); a._t=setTimeout(()=>{ a.ended=true; a.paused=true; a.onended&&a.onended(); },D[m[1]]||3000); return Promise.resolve(); },
-        pause(){ a.paused=true; clearTimeout(a._t); }, removeAttribute(){}, load(){}, addEventListener(){}, removeEventListener(){} }; return a; }; },DUR);
+        play(){ if(a.paused) on(); a.paused=false; a.ended=false; clearTimeout(a._t); a._t=setTimeout(()=>{ if(!a.paused) off(); a.ended=true; a.paused=true; a.onended&&a.onended(); },D[m[1]]||3000); return Promise.resolve(); },
+        pause(){ if(!a.paused) off(); a.paused=true; clearTimeout(a._t); }, removeAttribute(){}, load(){}, addEventListener(){}, removeEventListener(){} }; return a; }; },DUR);
   console.log('  (clip sound: '+(aac?'decoded by the browser':'stand-in player, real clip lengths')+')');
   /* -- Shady Market from the base map -- */
   await pg.evaluate(()=>show('arena')); await wait(300);
@@ -118,6 +130,7 @@ async function chainRun(srv,tag,w,h,touch){
   ok(gl&&gl.txt.includes('Shady Market'),tag+': once the line has spoken, the Shady Market plate glows',gl);
   await wait(500); const gl2=await waitGlow(pg,2000);
   ok(gl2&&gl2.bronze&&gl2.shown,tag+': the glow is the approved Ember Bronze glow (guideGlow), drawn on screen',gl2);
+  await glowShot(pg,tag,'shady');
   const tl1=await pg.evaluate(()=>_vcTL.slice()); const gEv=tl1.find(e=>e.ev==='glow'&&e.clip==='vex_shadymarket_02');
   const pEv=tl1.filter(e=>e.ev==='play'&&e.clip==='vex_shadymarket_02').pop();
   ok(gEv&&!gEv.speaking&&pEv&&gEv.t-pEv.t>=DUR.vex_shadymarket_02-250,tag+': the glow comes after the line ends, not during it',{after_ms:gEv&&pEv?gEv.t-pEv.t:null,clip_ms:DUR.vex_shadymarket_02});
@@ -141,17 +154,9 @@ async function chainRun(srv,tag,w,h,touch){
   await wait(3500); await pg.click('#ftutBar .ftut-next');
   ok(!!await waitClip(pg,'sylthaine_rankings_04',4000),tag+': Next plays "pick a board like Arena"');
   const ga=await waitGlow(pg,20000); ok(ga&&/Arena/.test(ga.txt),tag+': the Arena tab glows',ga);
-  if(tag.startsWith('pc')){
-    /* a target that is not there never lights, and Next still moves on (here on PC: the Arena tab line is played again with a missing target) */
-    await pg.evaluate(()=>{ VC.want=null; clearInterval(VC.poll); vcGlowOff(); const L=VC_LINE.sylthaine_rankings_04; L._t=L.tap; L.tap=['#vcNoSuchThing']; vcPlay(FTUT.cur); });
-    await wait(9000); const none=await pg.evaluate(()=>document.querySelectorAll('.vc-glow').length);
-    ok(none===0,tag+': a target that is missing never lights (the talk does not wait on it)',none);
-    await pg.click('#ftutBar .ftut-next'); ok(!!await waitClip(pg,'vex_rankings_05',4000),tag+': Next moves on past a missing target');
-    await pg.evaluate(()=>{ const L=VC_LINE.sylthaine_rankings_04; L.tap=L._t; delete L._t; });
-  } else {
-    await tapGlow(pg);
-    ok(!!await waitClip(pg,'vex_rankings_05',6000),tag+': tapping the glowing Arena tab plays the next line');
-  }
+  await glowShot(pg,tag,'arena-tab');
+  await tapGlow(pg);
+  ok(!!await waitClip(pg,'vex_rankings_05',6000),tag+': tapping the glowing Arena tab plays the next line');
   const gg=await waitGlow(pg,20000); ok(gg&&/Guild/.test(gg.txt),tag+': the Guilds tab glows',gg);
   await tapGlow(pg);
   const r6=await waitClip(pg,'vael_rankings_06',6000); const br6=await bar(pg);
@@ -165,20 +170,31 @@ async function chainRun(srv,tag,w,h,touch){
   ok(!(await bar(pg)),tag+': one base-map talk per visit (none after the hub already talked)');
   await pg.evaluate(()=>show('arena'));
   const ar=await waitFor(pg,()=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip||null; },9000);
-  const ars0=await pg.evaluate(()=>({o1:!!G.ftutSeen['vc:vireo_arena_01'],o2:!!G.ftutSeen['vc:vael_arena_02']}));
-  ok(ar==='vex_arena_03'&&!ars0.o1&&!ars0.o2,tag+': walking into the Arena on your own skips its "open Arena" lines and starts inside (nothing marked yet)',{clip:ar,seen:ars0});
-  await wait(1500); await pg.click('#ftutBar .ftut-next'); await wait(400);
   const ars=await pg.evaluate(()=>({o1:!!G.ftutSeen['vc:vireo_arena_01'],o2:!!G.ftutSeen['vc:vael_arena_02'],o3:!!G.ftutSeen['vc:vex_arena_03']}));
-  ok(ars.o1&&ars.o2&&ars.o3,tag+': once the inside line is heard, the skipped "open Arena" lines count as heard too',ars);
-  /* a base-map line is talking and you walk into another building yourself: that building's line starts there */
-  await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); show('arena'); }); await wait(300);
-  await onlyChain(pg,['shadymarket','temple']); await pg.evaluate(()=>{ VC.hubDone=false; show('home'); });
-  const hs=await waitClip(pg,'vireo_shadymarket_01',9000);
-  await pg.evaluate(()=>show('temple'));
-  const tc=await waitFor(pg,()=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip&&b.dataset.clip!=='vireo_shadymarket_01'?b.dataset.clip:null; },9000);
-  ok(!!hs&&tc==='vireo_temple_01',tag+': leaving the base map mid-line, the next building\'s own line starts there',{hub:!!hs,then:tc});
-  await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); show('home'); }); await wait(600);
+  ok(ar==='vex_arena_03'&&ars.o1&&ars.o2&&ars.o3,tag+': walking into the Arena on your own skips its "open Arena" lines and starts inside; heard from the moment it starts',{clip:ar,seen:ars});
+  await wait(DUR.vex_arena_03+300); await pg.click('#ftutBar .ftut-skip'); await wait(400);
+  /* a base-map line is talking and you walk into another building yourself: the line speaks to its end, then that building's own line starts */
+  await pg.evaluate(()=>show('arena')); await wait(300);
+  await onlyChain(pg,['watchtower','temple','wishing','market','dungeon']); await pg.evaluate(()=>{ VC.hubDone=false; show('home'); });
+  const hs=await waitClip(pg,'vireo_watchtower_01',9000);
+  await wait(600); await pg.evaluate(()=>show('temple')); await wait(700);
+  const mid=await pg.evaluate(()=>({speaking:vcBusy(),clip:(document.getElementById('ftutBar')||{dataset:{}}).dataset.clip||''}));
+  ok(!!hs&&mid.speaking&&mid.clip!=='vireo_temple_01',tag+': leaving the base map mid-line: that line speaks on, the Temple line waits',mid);
+  const tc=await waitClip(pg,'vireo_temple_01',DUR.vireo_watchtower_01+6000);
+  const tlw=await pg.evaluate(()=>_vcTL.slice()); const pw=tlw.find(e=>e.ev==='play'&&e.clip==='vireo_watchtower_01'), pt=tlw.find(e=>e.ev==='play'&&e.clip==='vireo_temple_01');
+  ok(!!tc&&pw&&pt&&pt.t-pw.t>=DUR.vireo_watchtower_01-300,tag+': the Temple line starts only after the base-map line has ended',{gap_ms:pw&&pt?pt.t-pw.t:null,line_ms:DUR.vireo_watchtower_01});
+  /* rapid screen changes: never two lines at once, never a heard line again */
+  await wait(1000);
+  for(const s of ['home','wishing','market','home','dungeon','wishing','home','market']){ await pg.evaluate(s=>show(s),s); await wait(150); }
+  await wait(22000);
   const tl=await pg.evaluate(()=>_vcTL.slice());
+  const plays=tl.filter(e=>e.ev==='play').map(e=>e.clip), dup=plays.filter((c,i)=>plays.indexOf(c)!==i);
+  const act=await pg.evaluate(()=>window._vcAct||null);
+  ok(dup.length===0,tag+': no line ever plays twice in the whole run (heard lines are kept)',{plays:plays.length,dup});
+  ok(!act||act.max===1,tag+': rapid screen changes never sound two lines at once',act);
+  const ov=[]; tl.filter(e=>e.ev==='play').forEach((e,i,a)=>{ if(i&&e.t-a[i-1].t<300) ov.push(a[i-1].clip+'>'+e.clip); });
+  ok(ov.length===0,tag+': lines never start on top of each other (each waits for the one before, or Next / Skip)',ov);
+  await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); }); await wait(300);
   ok(errs.length===0,tag+': no page errors',errs.slice(0,3));
   rec=false; await recDone; for(const [ms,b64] of frames) console.log('@@FRAME '+tag+' '+ms+' '+b64);
   const vid=pg.video(); await pg._ctx.close(); let vp=null; try{ vp=await vid.path(); }catch(e){}
@@ -188,6 +204,20 @@ async function chainRun(srv,tag,w,h,touch){
   console.log('@@TL '+tag+' '+JSON.stringify(TL));
   if(vb){ console.log('@@VIDEO '+tag+' '+vb.toString('base64')); if(OUT){ fs.mkdirSync(OUT,{recursive:true}); fs.writeFileSync(path.join(OUT,tag+'.webm'),vb); fs.writeFileSync(path.join(OUT,tag+'.tl.json'),JSON.stringify(TL)); } }
   try{ fs.rmSync(vdir,{recursive:true,force:true}); }catch(e){}
+}
+
+/* a target that is not on screen never lights and holds nothing up: Next moves on (own page, not in the proof) */
+async function missingTarget(srv){
+  const pg=await H.game(srv.port,{w:1280,h:720}); await H.clean(pg);
+  await pg.evaluate(()=>{ G.ftutOff=false; G.tutDone=true; G.tutSkipped=true; G.ftutSeen={}; document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove());
+    Object.keys(FTUT_LINES).forEach(k=>{ if(k!=='rankings') G.ftutSeen[k]=1; }); Object.values(VC_LINE).forEach(L=>{ if(!['sylthaine_rankings_04','vex_rankings_05','vael_rankings_06'].includes(L.c)) G.ftutSeen['vc:'+L.c]=1; });
+    const L=VC_LINE.sylthaine_rankings_04; L._t=L.tap; L.tap=['#vcNoSuchThing']; show('rankings'); });
+  const s=await waitClip(pg,'sylthaine_rankings_04',12000);
+  await wait(9000); const none=await pg.evaluate(()=>document.querySelectorAll('.vc-glow').length);
+  ok(!!s&&none===0,'a target that is missing never lights (the talk does not wait on it)',{started:!!s,lit:none});
+  await pg.click('#ftutBar .ftut-next'); ok(!!await waitClip(pg,'vex_rankings_05',4000),'Next moves on past a missing target');
+  await pg.evaluate(()=>{ const L=VC_LINE.sylthaine_rankings_04; L.tap=L._t; delete L._t; if(FTUT.cur) ftutEnd(false); G.ftutSeen={}; saveG(); try{ flushCloud(); }catch(e){} });
+  await wait(1500); await pg._ctx.close();
 }
 
 async function gating(srv){
@@ -234,8 +264,13 @@ async function gating(srv){
     seed=H.seedDB({vael:60,vireo:60,sylthaine:60,vex:60,lumi:60},u=>{ u.led.camp.cleared=45; u.led.gems=5000; });
     srv=await H.server(seed.file);
     await gating(srv);
+    await missingTarget(srv);
     await chainRun(srv,'phone-857x396',857,396,true);
     await chainRun(srv,'pc-1280x720',1280,720,false);
+    /* the glow is the same size against its target on phone and PC (Phil approved one look): canvas / target, both ways, within 15% */
+    for(const n of Object.keys(GLOW)){ const p=GLOW[n]['phone-857x396'], c=GLOW[n]['pc-1280x720'];
+      const same=p&&c&&!p.hidden&&!c.hidden&&Math.abs(p.rw/c.rw-1)<=0.15&&Math.abs(p.rh/c.rh-1)<=0.15;
+      ok(same,'the '+n+' glow is as big against its target on PC as on phone, and drawn on both',{phone:p&&{target:[Math.round(p.tw),Math.round(p.th)],glow:[Math.round(p.cw),Math.round(p.ch)],rw:p.rw,rh:p.rh},pc:c&&{target:[Math.round(c.tw),Math.round(c.th)],glow:[Math.round(c.cw),Math.round(c.ch)],rw:c.rw,rh:c.rh}}); }
   }catch(e){ console.log('  ✗ test crashed: '+(e&&e.stack||e)); fail++; }
   finally{ await H.closeBrowser(); if(srv) await srv.stop(); try{ if(seed) fs.rmSync(seed.dir,{recursive:true,force:true}); }catch(e){}
     console.log('test_voice_chain_1554.js: PASS: '+pass+'  FAIL: '+fail); process.exitCode=fail?1:0; }

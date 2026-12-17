@@ -22950,14 +22950,15 @@ function ftutBlocked(host){ const r=host.ewGameRect(); if(r.width<40||r.height<4
     if(el&&(host.contains(el)||el===host)) inside++; }
   return inside<3; }
 function ftutOnScreen(name){ clearTimeout(FTUT.retry); FTUT.retryN=0; if(name!=='home') VC.hubDone=false;   /* v1554: one base-map talk per visit */
-  const g=FTUT.cur; if(g&&g.vc&&g.atName!==name&&!ftutHost(g.at)) ftutEnd(false);   /* v1554: a voice line of the screen you just left stops, so this screen's line can start */
+  clearTimeout(VC.wait); const g=FTUT.cur; if(g&&g.vc&&g.atName!==name&&!ftutHost(g.at)) vcQuietClose(g);   /* v1554: the strip of the screen you left closes; its line speaks to its end, then this screen's line starts */
   setTimeout(()=>ftutCheck(name),450); }
 function ftutCheck(at){ try{
   if(FTUT.cur) return; if(!ftutAllowed()) return;
   const only=ftutFirstRun();   /* v1442: during the first-run tutorial only the Bonus talk (its step was chosen) */
   const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&!(vcOn()&&vcStarted(x.k))&&ftutLive(x));
   const vl=only?null:vcPick(at);   /* v1554: the voice chain (English) - its line for this screen, if one is open, comes first */
-  if(vl){ const h=ftutHost(at); if(!h) return; if(ftutBlocked(h)){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; } vcStart(vl,at); return; }
+  if(vl){ if(vcBusy()){ clearTimeout(VC.wait); VC.wait=setTimeout(()=>ftutCheck(at),300); return; }   /* v1554: one line at a time - wait for the one still speaking */
+    const h=ftutHost(at); if(!h) return; if(ftutBlocked(h)){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; } vcStart(vl,at); return; }
   if(!g) return;
   if(ftutBlocked(ftutHost(at))){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; }
   ftutStart(g); }catch(e){ console.warn('ftut',e); } }
@@ -23108,10 +23109,10 @@ function ftutAdvance(){ const g=FTUT.cur; if(!g) return; if(g.vc&&!G.ftutOff){ v
 function ftutEnd(done){ ftutVoiceStop(); const g=FTUT.cur; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); ftutHLClear();
   if(g&&g.vc){ VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(done) vcSkipAll(g); }   /* v1554: Skip = every open line of this chain heard */
   if(g&&g.script){ const f=g.onDone; g.onDone=null; if(f){ try{ f(); }catch(e){ console.warn('ftut',e); } } return; }   /* v1442: a scripted talk hands back to the game */
-  if(g&&done){ ftutMark(g.k); setTimeout(()=>ftutCheck(g.at),500); } }
+  if(g&&done){ ftutMark(g.k); if(!g.vc) setTimeout(()=>ftutCheck(g.at),500); } }   /* v1554: after Skip on a voice line nothing new starts until the next screen */
 function ftutWatch(){ const g=FTUT.cur, bar=document.getElementById('ftutBar'); if(!g||!bar) return;
   if(g.script){ if(!ftutHost(g.at)){ ftutEnd(true); return; } bar.classList.remove('ftut-hold'); ftutPlace(); return; }   /* v1442 */
-  if(!ftutLive(g)||(g.vc&&!vcScrOk(g.vc))||['battle','result','tutorial'].includes(state)){ const at=g.at; ftutEnd(false); setTimeout(()=>{ ftutCheck(at); if(!FTUT.cur&&g.vc) ftutCheck(vcScreen()); },300); return; }
+  if(!ftutLive(g)||(g.vc&&!vcScrOk(g.vc))||['battle','result','tutorial'].includes(state)){ const at=g.at; if(g.vc&&!['battle','result','tutorial'].includes(state)) vcQuietClose(g); else ftutEnd(false); setTimeout(()=>{ ftutCheck(at); if(!FTUT.cur&&g.vc) ftutCheck(vcScreen()); },300); return; }
   const host=ftutHost(g.at), hide=ftutBlocked(host); bar.classList.toggle('ftut-hold',hide); if(!hide){ ftutPlace(); if(g.vc&&g.vcDefer) vcPlay(g); } }
 /* v1377 (Grok hunt F1; Claude 12 Nov: "the feature-guide bar must never cover a screen's top row (Back, title, counters)"): ftutTopRow measures that
    row - every visible Back button, button, title, icon or text whose top sits in the top 22% of the guide's screen - and the box AND the portrait stay
@@ -23381,7 +23382,7 @@ const VC_CHAINS={
 /* priority when several chains could talk on one screen (the existing guide order first) */
 const VC_ORDER=['heroes','xp','glyph','skills','gear','market','shadymarket','wishing','rankings','dungeon','arena','skyisland','province','emberdraft',
   'guild','skyfall','watchtower','wall','hut','world','tech','forge','temple','well','elite','veteran','affinity'];
-const VC={tapped:{},hubDone:false,trail:null,tgt:null,poll:0,cont:null,pend:{}};
+const VC={tapped:{},hubDone:false,trail:null,tgt:null,poll:0,cont:null,pend:{},wait:0};
 const VC_LINE={};   /* clip -> {c,k,who,say,at,...} */
 Object.keys(VC_CHAINS).forEach(k=>{ const ch=VC_CHAINS[k]; ch.k=k; ch.L=ch.lines.map(([c,say,o],i)=>{ const L=Object.assign({c,say,k,i,who:c.split('_')[0],at:ch.in},o||{}); VC_LINE[c]=L; return L; }); });
 const VC_VOICE={}; Object.keys(VC_LINE).forEach(c=>{ VC_VOICE['vc.'+c]='voice/chain/'+c+'.m4a?v='+(VC_CLIP_V[c]||VC_V); });   /* under assets/audio/ (a replaced clip gets a new version, so phones fetch it) */
@@ -23463,9 +23464,14 @@ function vcNextOrClose(g){ const host=ftutHost(g.at); const L=host?vcLineFor(g.k
   if(g.atName==='home') return; setTimeout(()=>{ try{ ftutCheck(g.atName); }catch(e){} },500); }
 /* the line's voice ended (or cannot play): light what it names */
 function vcLineEnded(g,L){ if(FTUT.cur!==g||g.vc!==L) return; if(!L.tap||!L.tap.length) return; VC.want={L,tap:L.tap,ti:0}; vcArm(); }
-function vcPlay(g){ const L=g.vc, bar=document.getElementById('ftutBar'); if(!L||!bar) return; g.vcDefer=false;
+function vcPlay(g){ const L=g.vc, bar=document.getElementById('ftutBar'); if(!L||!bar) return; g.vcDefer=false; vcMarkLine(L.c); VC.t0=Date.now();   /* a line counts as heard once it starts: it never plays twice */
   const ok=ftutVoicePlay('vc.'+L.c,bar.querySelector('.ftut-media'),()=>vcLineEnded(g,L));
   if(!ok) setTimeout(()=>vcLineEnded(g,L),900); }
+/* a chain clip is still speaking (its strip may already be closed) */
+function vcBusy(){ const a=_ftutVo.a; return !!(a&&String(_ftutVo.key||'').startsWith('vc.')&&!a.paused&&!a.ended&&Date.now()-VC.t0<25000); }   /* a stalled sound never holds the chain past 25 s */
+/* close the strip without cutting its voice (you walked off the screen mid-line) */
+function vcQuietClose(g){ if(FTUT.cur!==g) return; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); ftutHLClear();
+  VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(g.vc) VC.cont=g.k; }
 function vcStart(L,at){ if(at==='home') VC.hubDone=true; ftutStart({k:L.k,at,atName:at,vc:L,hl:()=>VC.tgt}); }
 function vcAdvance(g){ const L=g.vc; VC.want=null; clearInterval(VC.poll); vcGlowOff(); vcMarkLine(L.c); vcNextOrClose(g); }
 function vcSkipAll(g){ const ch=VC_CHAINS[g.k]; if(ch) ch.L.forEach(L=>{ if(vcLineOpen(L)) vcMarkLine(L.c); }); }
