@@ -54,8 +54,10 @@ ok(html.includes(W+"{background:linear-gradient(90deg,#080d1626,transparent 40%,
   'the wall art is drawn whole in height, anchored left, dark hall colour beyond it (was center/cover)');
 ok(!html.includes(W+"{background:linear-gradient(90deg,#080d1626,transparent 40%,#080b1450),url('/assets/img/ui/building-main/wall-hall.webp?v=1') center/cover"),'no City Wall rule still draws the wall art center/cover (the raid prep screen #atkPrep keeps its own)');
 ok(html.includes(W+' #wallBody>.panel{box-shadow:none!important}'),'the lines panel draws no box-shadow rectangle over the art');
-ok(html.includes('@media(min-width:701px){'+W+' #wallBody{width:max(380px,min(57%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 3%)))!important')
-  &&html.includes('@media(max-height:560px) and (min-width:701px){'+W+' #wallBody{width:max(380px,min(66%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 2%)))!important'),
+/* v1552 Hut locked master (Phil 17 Dec: "This is the ONLY approved version for ALL devices"): no @media split any more - every device draws
+   the one 857x396 master, scaled by hutFit(); the two column rules stay, unwrapped. */
+ok(html.includes(String.fromCharCode(10)+W+' #wallBody{width:max(380px,min(57%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 3%)))!important')
+  &&html.includes(String.fromCharCode(10)+W+' #wallBody{width:max(380px,min(66%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 2%)))!important'),
   'the lines column is never wider than the space right of the art banner (0.95 x the game height = #app min(H, W*572/1024)), on phones (560 px high) and larger screens');
 { // the geometry those rules give (the picture is 1672x941; the banner ends at x=910; the frame art starts 7.4% inside the panel box)
   const col=(W,VH)=>{ const H=Math.min(VH,W*572/1024), pct=H<=560?0.66:0.57, mr=H<=560?0.02:0.03; const w=Math.min(860,Math.max(380,Math.min(pct*W,W-0.95*H-mr*W))); return {left:W-mr*W-w, w, H}; };

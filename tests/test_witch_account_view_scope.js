@@ -10,7 +10,7 @@ function node(){const opts=new Map();return {isConnected:true,children:[],datase
 const c=vm.createContext({iwcGet:()=>null,iwcPut(){},   /* v1531: no Hut answer kept on this device */
   state:'wall',ACC:{id:'one',token:'old'},G:{res:{iron:20}},
   document:{createElement:node},api:(p,m,v)=>new Promise(resolve=>(m==='POST'?buys:loads).push({p,m,v,resolve})),
-  adoptLedger(){adopted++;},t:k=>k,ewT:k=>k,fmtDur:()=>'',statusIcon:()=>'',hudIcon:()=>'',heroIcon:()=>'',langMsg:x=>x,escapeHTML:x=>x,
+  adoptLedger(){adopted++;},t:k=>k,ewT:k=>k,fmtDur:()=>'',statusIcon:()=>'',hudIcon:()=>'',heroIcon:()=>'',langMsg:x=>x,escapeHTML:x=>x,escAttr:x=>x,
   bannerMsg:m=>notices.push(m),uid8:()=>String(++seq),setInterval:()=>1,clearInterval(){}});
 vm.runInContext(html.slice(a,b)+'\nWALL_TAB="cauldron";this.changeWallTab=k=>WALL_TAB=k;',c);
 const payload={ok:true,level:1,brew:10,capacity:100,heroes:[],offer:{tier:'first',gems:200}};

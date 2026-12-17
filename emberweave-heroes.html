@@ -3618,8 +3618,14 @@ body.ew-rotated #app{max-width:none;max-height:none;}
 #wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) .btn:disabled{background-image:url('/assets/img/ui/emberdraft-main/action-disabled.webp?v=1')!important;color:#a9a394!important;filter:none!important;opacity:1!important}
 #wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) button:focus-visible,#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) input:focus-visible{outline:2px solid #ffe1a0;outline-offset:3px}
 #wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) input{min-width:0;background:#0a1321!important;color:#eee0c4!important;border:1px solid #967140!important;border-radius:2px!important;box-shadow:inset 0 2px 6px #0008;padding:10px!important}
-@media(max-height:560px) and (min-width:701px){#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary)))>.hdrbox,#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary)))>.titlebar{top:25%;left:2%;width:27%!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) h1{font-size:26px!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:66%!important;margin-top:62px!important;margin-right:2%!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody>.panel{padding:30px 12%!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) .btn{font-size:12px;min-height:32px;padding:7px 12px!important}}
-@media(max-width:700px){#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))){background-position:30% top!important;background-attachment:fixed!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary)))>.hdrbox,#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary)))>.titlebar{position:relative!important;top:0!important;left:0!important;width:92%!important;margin:80px auto 0!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) h1{font-size:33px!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:94%!important;margin:130px auto 28px!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody>.panel{padding:32px 12%!important}#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) .btn{min-height:40px}}
+
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary)))>.hdrbox,#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary)))>.titlebar{top:25%;left:2%;width:27%!important}
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) h1{font-size:26px!important}
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:66%!important;margin-top:62px!important;margin-right:2%!important}
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody>.panel{padding:30px 12%!important}
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) .btn{font-size:12px;min-height:32px;padding:7px 12px!important}
+
+
 
 #wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))){background:linear-gradient(90deg,#080d1626,transparent 40%,#080b1450),url('/assets/img/ui/building-main/wall-hall.webp?v=1') left center/auto 100% no-repeat #0c0f17!important}
 /* v1429 THE WALL ART STAYS IN VIEW (tester Soul Eater 21 Nov 2026, Defense tab: "Art was lost here", arrow on the wall picture). wall-hall.webp
@@ -3630,8 +3636,12 @@ body.ew-rotated #app{max-width:none;max-height:none;}
    and the panel column is never wider than the space right of the banner (0.95 x the game's height - #app's height, min(H, W*572/1024)). The panel's box-shadow drew a dark
    rectangle 7% outside its painted frame, across the art - gone; the frame art carries its own edge. Stacked layout (<=700 px) unchanged. */
 #wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody>.panel{box-shadow:none!important}
-@media(min-width:701px){#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:max(380px,min(57%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 3%)))!important;max-width:860px!important;margin-right:3%!important}}
-@media(max-height:560px) and (min-width:701px){#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:max(380px,min(66%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 2%)))!important;margin-right:2%!important}}
+
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:max(380px,min(57%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 3%)))!important;max-width:860px!important;margin-right:3%!important}
+
+
+#wall:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody{width:max(380px,min(66%,calc(100% - min(var(--ew-game-height,100vh),var(--ew-game-width,100vw)*572/1024)*0.95 - 2%)))!important;margin-right:2%!important}
+
 #rankings{position:relative;display:none;min-height:100%;height:100%;padding:0!important;overflow-y:auto!important;align-items:initial!important;justify-content:initial!important;color:#eee0c4}
 #rankings.active{display:block}
 #rankings>.hdrbox,#rankings>.titlebar{position:absolute!important;left:3%;top:14%;width:35%!important;max-width:none!important;text-align:center;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
@@ -4594,7 +4604,9 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row>.btn::before,#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row>.btn::after{display:none}
 /* Grok bug hunt 12 Nov (Witches Hut): (1) the frame is 9-sliced like the v1349 Market cards - stretched whole, a tall list (several damaged heroes) grew its gold bar over the brew line and the last hero; (2) the column rule above is for the action buttons, a hero row stays one line: portrait, name, Heal */
 #wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row:has(>[data-witch-heal]){flex-direction:row!important;flex-wrap:nowrap;align-items:center;gap:8px!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row>.btn[data-witch-heal]{width:auto;flex:0 0 auto;min-width:92px;min-height:36px;padding:6px 14px}
-@media(max-width:700px){#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel{grid-template-columns:1fr;gap:9px;padding:35px 12%!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>div{grid-column:1}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>video{grid-column:1;grid-row:2;width:80%!important;max-width:230px;margin:auto!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>div:first-child{font-size:17px!important;text-align:center}#skyisland>.titlebar h1{font-size:20px!important}}
+@media(max-width:700px){
+#skyisland>.titlebar h1{font-size:20px!important}
+}
 
 #forge .fgRow{background:url('/assets/img/ui/emberdraft-main/dialog-frame.webp?v=1') center/100% 100%!important;min-height:125px!important;padding:25px 11%!important;gap:12px!important;align-items:center!important}
 #forge .fgMain{min-width:0}
@@ -4605,8 +4617,161 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #forge .fgWrap{align-items:flex-start}
 #forge #forgeBody>.panel:last-child{padding:38px 9%!important}
 #wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row>.btn:disabled{opacity:1!important;color:#b9b2a2!important;filter:none!important}
+/* v1536 HUT BOX (Phil 14 Dec: "I want all 3 of these to be larger so they don't change in size when you swap between tabs ... fitting them all the screen so you
+   don't have to scroll"): Defense, Cauldron and City Wall draw their panels in ONE box - hutFit() sets its place and size from the screen (the same on all
+   three tabs: right of the gatehouse art, from under the top row to the bottom, above the guide bar while it shows). The tab row stays on top; the
+   panels below it are shrunk together (zoom) until they fit, and the last one stretches to the bottom, so the gold frame ends at the same line on every tab.
+   The Cauldron keeps its own art - only its title moves to the left column like the other two tabs. */
+#wall.hut1536.hut1536.hut1536 #wallBody{position:absolute!important;inset:auto!important;margin:0!important;max-width:none!important;min-height:0!important;padding:0!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;box-sizing:border-box}
+#wall.hut1536.hut1536.hut1536 #wallBody>[data-hut-tabs]{flex:0 0 auto!important;margin:0 0 10px!important}
+#wall.hut1536.hut1536.hut1536 #wallBody>:not([data-hut-tabs]){zoom:var(--hutZ,1);flex:0 0 auto!important;box-sizing:border-box}
+#wall.hut1536.hut1536.hut1536 #wallBody>:not([data-hut-tabs]):last-child{flex:1 1 auto!important;margin-bottom:0!important}
+#wall.hut1536.hut1536.hut1536 #wallBody.hutMeasure>:not([data-hut-tabs]):last-child{flex:0 0 auto!important}
+#wall.hut1536.hutMaster.active{
+  position:absolute!important;inset:50% auto auto 50%!important;margin:0!important;
+  width:857px!important;min-width:857px!important;max-width:857px!important;
+  height:396px!important;min-height:396px!important;max-height:396px!important;
+  transform:translate(-50%,-50%) scale(var(--hut-master-scale,1))!important;
+  --ew-game-width:857px;--ew-game-height:396px;
+}
+/* Paint to the viewport edge without moving the fixed Hut UI or resizing the game stage. */
+body:not(.ew-rotated,.gated):has(>#app>#wall.hutMaster.hutBackdrop.active)::before,
+body.ew-rotated #app:has(>#wall.hutMaster.hutBackdrop.active)::before{
+  content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(90deg,#080d1626,transparent 40%,#080b1450),url('/assets/img/ui/building-main/wall-hall.webp?v=1') left center/cover no-repeat #0c0f17;
+}
+body:not(.ew-rotated,.gated):has(>#app>#wall.hutMaster.hutBackdrop.active[data-hut-view="cauldron"])::before,
+body.ew-rotated #app:has(>#wall.hutMaster.hutBackdrop.active[data-hut-view="cauldron"])::before{
+  background:linear-gradient(90deg,#12101438,#0c1019ad 70%),url('/assets/img/witches-hut/brew-room-1215.webp') left center/cover no-repeat #0c1019;
+}
+body:not(.ew-rotated,.gated) #app:has(>#wall.hutMaster.hutBackdrop.active){background:transparent!important}
+body.ew-rotated #app:has(>#wall.hutMaster.hutBackdrop.active)::before{position:absolute;z-index:19}
+#wall.hut1536.hutMaster.hutBackdrop.active{background:none!important}
+#wall.hut1536 #wallBody.hutMeasure .wlDefense .wlHead>:is(span,.btn){translate:none!important}
+#wall.hut1536.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))) #wallBody>.panel:nth-child(2)>div{padding-top:6px!important;padding-bottom:6px!important}#wall.hut1536.hut1536.hut1536 #wallBody .wlLine{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}#wall.hut1536.hut1536.hut1536 #wallBody .wlLine>.wlHead{flex:1 1 170px;margin:0!important}#wall.hut1536.hut1536.hut1536 #wallBody .wlLine>.row{flex:0 0 auto}   /* v1536 (coordinator 15 Dec: readable, not shrunk by default): inside the one box the rows sit closer (6 px, not 14) and a Defense line puts its heroes beside its name - the gold laurel frames and their padding stay as they are (Phil 9 Nov: lettering clear of the borders) */
+
+#wall.hut1536.hut1536.hut1536:has([data-wall-tab="cauldron"]:not(.secondary))>.titlebar,#wall.hut1536.hut1536.hut1536:has([data-wall-tab="cauldron"]:not(.secondary))>.hdrbox{position:absolute!important;left:3%;top:14%;width:35%!important;max-width:none!important;margin:0!important;text-align:center}
+
+#wall.hut1536.hutWide.hut1536.hut1536 #wallBody>.panel.wdPanel{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;align-content:start;padding:60px 15% 72px!important}#wall.hut1536.hutWide.hut1536.hut1536 #wallBody>.panel.wdPanel>.wdHead,#wall.hut1536.hutWide.hut1536.hut1536 #wallBody>.panel.wdPanel>.wdBar{grid-column:1/-1}#wall.hut1536.hutWide.hut1536.hut1536 #wallBody>.panel.wdPanel>.patBtns{grid-column:1/-1;order:99;margin:8px 0 0!important}#wall.hut1536.hutWide.hut1536.hut1536 #wallBody>.panel.wdPanel>.patRow{padding:3px 0!important}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody{display:grid!important;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);grid-template-rows:auto minmax(min-content,1fr);column-gap:8px}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody>[data-hut-tabs]{grid-column:1/-1}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody>.panel{margin:0!important;align-self:stretch}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody .wlLine{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody .wlLine>.wlHead{flex-wrap:wrap;margin:0!important;row-gap:2px}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody .wlLine>.wlHead>span:nth-of-type(2){font-size:14px!important}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody .wlLine>.wlHead>span:nth-of-type(3){order:5;flex:1 0 100%;font-size:12px!important}#wall.hut1536.hutWide.hut1536.hut1536:not(:has([data-wall-tab="cauldron"]:not(.secondary))):not(:has([data-wall-tab="dur"]:not(.secondary))) #wallBody .wlLine>.row{flex-wrap:nowrap!important}
+
+#wall.hut1536.hut1536.hut1536:has([data-wall-tab="cauldron"]:not(.secondary))>.titlebar,#wall.hut1536.hut1536.hut1536:has([data-wall-tab="cauldron"]:not(.secondary))>.hdrbox{top:25%;left:2%;width:27%!important}
+
 
 #forge .fgWrap{display:flex!important;flex-direction:column!important;gap:12px!important}
+/* Witches Hut: one set of navigation and carved frame proportions for all three tabs. */
+#wall.hut1536[data-hut-view]{
+  --hut-edge:#8c6433;--hut-fade:#312820;--hut-ink:#101824;
+  --hut-button:url('/assets/img/ui/emberdraft-main/action-secondary.webp?v=1');
+  --hut-gold:url('/assets/img/ui/building-main/action-primary.webp?v=1');
+  --hut-off:url('/assets/img/ui/emberdraft-main/action-disabled.webp?v=1');
+  overflow:clip!important;color:#e9dfca;
+}
+#wall.hut1536[data-hut-view="cauldron"]{
+  background:linear-gradient(90deg,#12101438,#0c1019ad 70%),url('/assets/img/witches-hut/brew-room-1215.webp') left center/cover #0c1019!important;
+}
+#wall.hut1536[data-hut-view]>:is(.titlebar,.hdrbox){
+  border:0!important;background:none!important;box-shadow:none!important;
+  padding:0 10px!important;text-shadow:0 2px 6px #08070a;
+}
+#wall.hut1536[data-hut-view]>:is(.titlebar,.hdrbox) h1{
+  font:700 25.71px/1.05 Georgia,serif!important;letter-spacing:.01em;color:#ffdda1!important;
+  -webkit-text-fill-color:#ffdda1!important;text-shadow:0 2px 2px #2e1710,0 2px 13px #07080b;
+}
+#wall.hut1536[data-hut-view]>:is(.titlebar,.hdrbox) h1::after{display:none;}
+
+#wall.hut1536.hut1536[data-hut-view]>:is(.titlebar,.hdrbox),#wall.hut1536.hut1536[data-hut-view]>.sub{
+    position:absolute!important;left:1.5%!important;width:22%!important;max-width:none!important;
+    margin:0!important;padding:0!important;text-align:center;transform:none!important;
+  }
+#wall.hut1536.hut1536[data-hut-view]>:is(.titlebar,.hdrbox){top:25%!important;}
+#wall.hut1536.hut1536[data-hut-view]>.sub{top:35%!important;font-size:13px!important;}
+
+#wall.hut1536[data-hut-view]>.backbtn,#wall.hut1536[data-hut-view]>button:not(.backbtn){
+  color:#ffe6b5!important;background:var(--hut-button) center/100% 100% no-repeat!important;
+  border:0!important;box-shadow:none!important;font:700 14px/1 Georgia,serif!important;
+}
+#wall.hut1536[data-hut-view] #wallBody>[data-hut-tabs]{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px!important;margin-bottom:8px!important;
+}
+#wall.hut1536[data-hut-view] #wallBody>[data-hut-tabs]>.btn{
+  min-height:39px!important;min-width:0!important;max-width:none!important;width:100%!important;
+  padding:6px 12px!important;border:0!important;box-shadow:none!important;white-space:normal;
+  color:#f6dfad!important;text-shadow:0 2px 3px #0d0a06;font:700 14.9975px/1.1 Georgia,serif!important;
+  background:var(--hut-button) center/100% 100% no-repeat!important;
+}
+#wall.hut1536[data-hut-view] #wallBody>[data-hut-tabs]>.btn:not(.secondary){
+  background-image:var(--hut-gold)!important;color:#fff6d6!important;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody>.panel:is(.whPanel,.wdPanel,.wlDefense,.wlRegion){
+  min-width:0;border:0!important;border-radius:0!important;
+  border-image:url('/assets/img/ui/emberdraft-main/dialog-frame.webp?v=1') 270 / 23px / 0 stretch!important;
+  background:linear-gradient(145deg,#1e2230 0%,var(--hut-ink) 54%,#171821 100%)!important;
+  padding:18px 20px!important;box-shadow:0 5px 14px #0608118c!important;color:#e9dfca;
+}
+#wall.hut1536[data-hut-view] #wallBody>.panel .btn{
+  min-height:28px!important;min-width:0;border:0!important;box-shadow:none!important;
+  background:var(--hut-gold) center/100% 100% no-repeat!important;
+  padding:5px 13px!important;color:#ffedc4!important;font:700 13px/1.17 Georgia,serif!important;white-space:normal;
+}
+#wall.hut1536[data-hut-view] #wallBody>.panel .btn.secondary{background-image:var(--hut-button)!important;}
+#wall.hut1536[data-hut-view] #wallBody>.panel .btn:disabled{background-image:var(--hut-off)!important;color:#c6bdae!important;opacity:1!important;}
+#wall.hut1536[data-hut-view] .btn:focus-visible{outline:2px solid #f8d88c!important;outline-offset:2px;}
+#wall.hut1536[data-hut-view] .wlDefense{display:flex;flex-direction:column;justify-content:space-between;gap:7px;}
+#wall.hut1536[data-hut-view] .wlDefense .wlLine{
+  background:linear-gradient(90deg,#292631bb,#171f2a 62%,#251e24);
+  padding:6px 8px!important;border:1px solid #624823!important;border-radius:6px;
+}
+#wall.hut1536[data-hut-view] .wlHead>span:first-child{color:#f2c77c!important;}
+#wall.hut1536[data-hut-view] .wlRegion #xferRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr));align-content:start;justify-content:stretch!important;}
+#wall.hut1536[data-hut-view] #wallBody .wlRegion #xferRow>.btn{display:flex;align-items:center;justify-content:center;gap:3px;width:100%;padding:4px!important;white-space:nowrap;font-size:12px!important;}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody>.whPanel{
+  display:grid!important;grid-template-columns:minmax(0,.68fr) minmax(0,1.55fr)!important;
+  align-content:stretch!important;align-items:stretch!important;gap:14px!important;
+}
+#wall.hut1536[data-hut-view] .whWorkshop,#wall.hut1536[data-hut-view] .whCare{min-width:0;display:grid;align-content:start;gap:6px;}
+#wall.hut1536[data-hut-view] .whCare{grid-template-rows:auto auto 1fr;}
+#wall.hut1536[data-hut-view] .whWorkshop{
+  padding:5px 8px 8px;background:radial-gradient(ellipse at 50% 50%,#392520,#111623 70%);
+  border:1px solid #765030;border-radius:8px;
+}
+#wall.hut1536[data-hut-view] :is(.whTitle,.whRosterTitle){
+  color:#f5d69a;font:700 15px/1.18 Georgia,serif;margin:0;
+}
+#wall.hut1536[data-hut-view] .whWorkshop video{
+  display:block;width:min(100%,126px)!important;aspect-ratio:1;margin:0 auto!important;border-radius:50%;
+  object-fit:cover;mask-image:radial-gradient(circle,#000 51%,#000b 65%,transparent 73%);
+}
+#wall.hut1536[data-hut-view] .whWorkshop :is(.whBrewTxt,.whFull){margin:0;font:600 12px/1.2 system-ui,sans-serif!important;}
+#wall.hut1536[data-hut-view] .whGauge{height:10px;border:1px solid #746143;border-radius:4px;background:#111923;overflow:hidden;}
+#wall.hut1536[data-hut-view] .whGauge .whBrewBar{height:100%;background:linear-gradient(90deg,#287f63,#7ed7a4,#d4eaa1);}
+#wall.hut1536[data-hut-view] .whActions{display:flex;gap:6px;flex-wrap:wrap;align-items:start;}
+#wall.hut1536[data-hut-view] .whUpgrade{display:flex;align-items:center;flex:1 1 100%;gap:6px 8px;flex-wrap:wrap;}
+#wall.hut1536[data-hut-view] .whCosts{color:#decba7;font:600 11px/1.2 system-ui,sans-serif;}
+#wall.hut1536[data-hut-view] .whRoster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;min-width:0;grid-auto-rows:minmax(35px,1fr);}
+#wall.hut1536[data-hut-view] .whHero{
+  display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:3px 5px;
+  min-width:0;padding:4px;background:#0b131f;border:1px solid #513d2b;border-radius:5px;
+}
+#wall.hut1536[data-hut-view] .whHero>.ascw{width:30px!important;height:30px!important;}
+#wall.hut1536[data-hut-view] .whHero>b{min-width:0;overflow-wrap:anywhere;font:700 13px/1.12 system-ui,sans-serif;color:#f6e5bd;}
+#wall.hut1536[data-hut-view] #wallBody .whHero .btn{font-size:11px!important;padding:3px 6px!important;min-height:23px!important;}
+#wall.hut1536[data-hut-view] .whHeroStats{grid-column:1/-1;color:#bfc9d5;font:500 11px/1.2 system-ui,sans-serif;}
+#wall.hut1536.hut1536[data-hut-view="dur"] #wallBody .wdHead{
+  display:flex;justify-content:space-between;align-items:center;color:#f6dfae;font:700 21px/1.1 Georgia,serif;
+}
+#wall.hut1536.hut1536[data-hut-view="dur"] #wallBody .wdPct{font:bold 29px/1 Georgia,serif;}
+#wall.hut1536.hut1536[data-hut-view="dur"] #wallBody .wdPanel>.wdBar{
+  position:relative;height:24px!important;border:1px solid #bd9960!important;border-radius:4px;box-shadow:0 1px 5px #02050a;
+  background:repeating-linear-gradient(90deg,#191a22 0 10px,#14151e 10px 12px)!important;
+}
+#wall.hut1536.hut1536[data-hut-view="dur"] #wallBody .wdBar>i{
+  display:block!important;position:absolute;inset:0 auto 0 0;height:auto!important;min-height:0!important;
+  box-shadow:inset 0 3px 4px #ffffff45,inset 0 -4px 6px #0b1718a0;
+}
+#wall.hut1536.hut1536[data-hut-view="dur"] #wallBody .wdBar>i::after{
+  content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 16px,#09152039 16px 18px);
+}
+
 #forge .fgTabs{order:-1;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));width:100%!important;flex:none!important;gap:6px!important}
 #forge .fgTabs .fgQ{min-height:34px;white-space:normal!important;overflow-wrap:anywhere}
 #forge .fgList{width:100%!important;flex:none!important}
@@ -4772,9 +4937,20 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the Floor Description window */
 @media(max-height:430px) and (min-width:701px){#dungeon #dungeonBody>div>div>div.vtDrops:nth-child(3):not(.panel){height:96px}}
 
-@media(max-width:700px){#skyisland>.titlebar{max-width:62%!important;margin-left:auto!important;margin-right:10px!important;padding:9px 20px!important}#skyisland>.titlebar h1{font-size:16px!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel{padding:35px 16%!important}}
+@media(max-width:700px){
+#skyisland>.titlebar{max-width:62%!important;margin-left:auto!important;margin-right:10px!important;padding:9px 20px!important}
+#skyisland>.titlebar h1{font-size:16px!important}
+}
 
-@media(max-height:560px) and (min-width:701px){#wall:has([data-wall-tab="cauldron"]:not(.secondary)) .hdrbox{padding:8px 25px!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel{padding:24px 9%!important;gap:6px 22px}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>video{width:210px!important;max-width:100%;height:210px!important;object-fit:contain!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>div:first-child{font-size:17px!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody .whBrewTxt{font-size:13px!important;margin:2px 0!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row{margin:4px 0!important;gap:5px!important}#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row>.btn{min-height:32px;padding:7px 15px!important;font-size:12px!important}}
+
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) .hdrbox{padding:8px 25px!important}
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel{padding:24px 9%!important;gap:6px 22px}
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>video{width:210px!important;max-width:100%;height:210px!important;object-fit:contain!important}
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>div:first-child{font-size:17px!important}
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody .whBrewTxt{font-size:13px!important;margin:2px 0!important}
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row{margin:4px 0!important;gap:5px!important}
+#wall:has([data-wall-tab="cauldron"]:not(.secondary)) #wallBody>.panel>.row>.btn{min-height:32px;padding:7px 15px!important;font-size:12px!important}
+
 
 /* v1326 (Phil 9 Nov, Forge list screenshot): the rollout stretched the laurel dialog frame over the WHOLE item-list panel, so on a long list
    its wreaths sat mid-list over the cards. A panel holding item rows drops it - every row keeps its own frame. */
@@ -5167,6 +5343,107 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 .rally-breakdown summary{cursor:pointer;color:#f3d59e}
 .rally-breakdown>div{white-space:pre-line}
 .rally-badge:not([hidden]){display:inline-flex;background:#ba2030;color:white;border:1px solid #ff9696;border-radius:99px;justify-content:center;min-width:17px;padding:0 4px;margin-inline-start:4px;font:700 10px/15px system-ui;vertical-align:middle}
+</style>
+<style id="hutTemplePaint1216">
+#wall.hut1536.hut1536.hut1536[data-hut-view]{
+  --hut-temple-frame:url('/assets/img/temple/v2/ctl-auto-panel-v1.webp');
+  --hut-temple-portrait:url('/assets/img/temple/v2/ctl-hero-frame-v1.webp');
+  --hut-temple-navy:url('/assets/img/temple/v2/button-navy-v1.webp');
+  --hut-temple-gold:url('/assets/img/temple/v2/button-gold-v1.webp');
+  --hut-temple-gauge:url('/assets/img/temple/v2/ctl-exp-frame-v1.webp');
+  --hut-temple-fill:url('/assets/img/temple/v2/ctl-exp-fill-v1.webp');
+  --hut-temple-fire:url('/assets/img/temple/v2/hero-window-v1.webp');
+  --hut-temple-ember:url('/assets/img/temple/v2/bar-fill-v1.webp');
+  --hut-bevel:inset 0 0 0 2px #251109,inset 0 0 0 3px #ac6e31,inset 0 0 0 4px #4b2a17;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody>.panel:is(.whPanel,.wdPanel,.wlDefense,.wlRegion){
+  border-image:var(--hut-temple-frame) 110 / 30px / 0 stretch!important;
+  background:linear-gradient(105deg,#140e12e8 0%,#0c1421ed 48%,#1f120de3 100%),
+    var(--hut-temple-ember) center bottom/100% 55% no-repeat,#0e111b!important;
+  box-shadow:inset 0 0 0 4px #2c190b,inset 0 0 0 9px #ad752d,
+    inset 0 0 0 11px #3a2212,inset 0 0 0 13px #d5a154,0 5px 14px #0608118c!important;
+  color:#f6e9ce;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody :is(.whWorkshop,.whHero,.wlLine){
+  border-image:var(--hut-temple-frame) 100 / 8px / 0 stretch!important;
+  background:linear-gradient(106deg,#150f12 0%,#23202be8 53%,#311711cf 100%),
+    var(--hut-temple-ember) center/cover no-repeat,#111522!important;
+  box-shadow:var(--hut-bevel);
+  color:#fff1ce;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .whWorkshop{
+  border-image-width:13px!important;
+  background:linear-gradient(#160d11e8 0%,#1d1318a3 26%,#2c1716a3 57%,#110f18f5 78%),
+    var(--hut-temple-fire) center 42%/100% 100% no-repeat,#0f101a!important;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody :is(.whHero>.ascw,.wlSlot){
+  border-image:var(--hut-temple-portrait) 45 / 5px / 0 round!important;
+  box-shadow:0 0 0 1px #1a110e,inset 0 0 0 1px #996537;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .whWorkshop video{
+  grid-area:2 / 1;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .whWorkshop::after{
+  content:'';grid-area:2 / 1;place-self:center;min-width:0;min-height:0;
+  width:min(100%,126px);aspect-ratio:1;box-sizing:border-box;border-radius:50%;
+  background:radial-gradient(circle,transparent 58%,#5f2d13 59%,#ffd481 61%,#4b2611 62%,transparent 63%,transparent 67%,#ffd691 68%,#ad5d25 69%,#32190d 71%),
+    repeating-conic-gradient(from 24deg,#44200d 0deg,#fbce76 4deg,#ad5d25 8deg,#271709 12deg);
+  mask-image:radial-gradient(circle,transparent 58%,#000 59%,#000 69%,transparent 71%);
+  pointer-events:none;z-index:1;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody :is(.whGauge,.wdBar){
+  border-image:var(--hut-temple-gauge) 11 43 / 2px 6px / 0 round!important;
+  background-color:#170f1a!important;box-shadow:inset 0 2px 3px #09070c;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .whBrewBar{
+  background:linear-gradient(#b9e8af,#3db998 49%,#21674e),var(--hut-temple-fill) left center/auto 100% repeat-x!important;
+  background-blend-mode:color;box-shadow:inset 0 1px 0 #d2f0cb;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .wdBar>i{
+  background-image:var(--hut-temple-fill)!important;
+  background-repeat:repeat-x!important;background-size:auto 100%!important;background-blend-mode:luminosity;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] :is(#wallBody .btn,.backbtn,[data-nav="world"]){
+  background:#111a29!important;
+  border-image:var(--hut-temple-navy) 69 110 fill / 49% 11px / 0 round!important;
+  color:#fff2d3!important;text-shadow:0 1px 2px #100b09,0 0 3px #100b09!important;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .btn:not(.secondary):not(:disabled){
+  background:linear-gradient(#ffecb2,#f4ca7d 49%,#d1994f) center/calc(100% - 10px) calc(100% - 4px) no-repeat!important;
+  border-image:var(--hut-temple-gold) 38 110 / 5px 9px / 0 round!important;
+  color:#271507!important;text-shadow:0 1px 1px #ffdfa2!important;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .btn:disabled{
+  background:linear-gradient(#392d2f,#201c23) center/calc(100% - 10px) calc(100% - 4px) no-repeat!important;
+  border-image:var(--hut-temple-navy) 38 110 / 5px 9px / 0 round!important;color:#f4dfbd!important;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody .whHero .btn[data-witch-heal]{
+  border-image-width:3px 2px!important;
+  background-size:calc(100% - 3px) calc(100% - 3px)!important;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody :is(.whTitle,.whRosterTitle,.wlHead>span:first-child,.wdHead>b){
+  color:#ffe0a2!important;text-shadow:0 1px 3px #15100c;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody :is(.whHeroStats,.wlRegion>div:nth-of-type(2)){
+  color:#e5dece!important;text-shadow:0 1px 2px #121017;
+}
+#wall.hut1536[data-hut-view] #wallBody .hutRimLabel{display:inline-block;transform:scaleX(.76);}
+#wall.hut1536[data-hut-view] #wallBody [data-witch-all] .hutRimLabel{
+  transform:scaleX(.76);color:#1c0e05;text-shadow:none;
+}
+#wall.hut1536[data-hut-view] #wallBody [data-witch-heal] .hutRimLabel{
+  transform:scaleX(.85);color:#211005;text-shadow:.3px 0 #211005;
+}
+#wall.hut1536[data-hut-view] #wallBody :is([data-witch-all],[data-witch-heal]):disabled .hutRimLabel{
+  color:#f4dfbd;-webkit-text-stroke:0;text-shadow:0 1px 2px #100b09;
+}
+#wall.hut1536.hut1536.hut1536[data-hut-view] #wallBody [data-hut-tabs]>[data-wall-tab].btn:not(.secondary):not(:disabled){
+  border-image:var(--hut-temple-gold) 59 105 fill / 48% 18px / 0 stretch!important;
+  background:#3d1b08!important;color:#fff2c8!important;
+  text-shadow:0 1px 2px #190a04,0 0 4px #210b04!important;
+}
+#wall.hut1536[data-hut-view] #wallBody [data-wall-tab] .hutRimLabel{transform:scaleY(.88);}
+
 </style>
 <style id="ewLangCss">
   /* v1265 LANGUAGES step 1: Thai, Japanese, Korean, Chinese and Hindi text uses the matching Noto Sans face (loaded only for that language);
@@ -22697,6 +22974,7 @@ function ftutTopRow(host,r,L,W){ const lim=r.top+r.height*.22, T=Math.max(0,r.to
    full height on the right): a guide with foot:'por' moves Skip / Next out of the box to sit just above the portrait in the screen's left gutter, but only
    when the normal bottom bar would put them on a button. Everything else is unchanged. */
 function ftutPlace(){ const g=FTUT.cur, bar=document.getElementById('ftutBar'); if(!g||!bar) return; const host=ftutHost(g.at); if(!host) return;
+  if(host.id==='wall'&&typeof hutFitSoon==='function') setTimeout(hutFitSoon,0);   /* v1536: the hut box sits above the guide bar - refit as soon as the bar is placed */
   bar.classList.remove('ftut-footpor'); bar.style.removeProperty('--ftut-foot-dx'); ftutPlace0(g,bar,host);
   if(g.foot==='por'&&ftutFootHit(host,bar)){ bar.classList.add('ftut-footpor'); ftutPlace0(g,bar,host);
     /* the portrait itself can reach the gear rows (PC): slide the stack left, never past the view's left edge, until it is clear */
@@ -32137,7 +32415,7 @@ const WITCH_RID={}, WITCH_BUSY=new Set();
 async function renderCauldron(body){
   const token=ACC.token, account=ACC.id, owns=()=>ACC.token===token&&ACC.id===account;
   if(!ACC.token){ body.innerHTML+='<div class="panel" style="text-align:center"><button class="btn" data-nav="account">'+t('hut.sign_in_register')+'</button></div>'; bindNav(body); return; }
-  const panel=document.createElement('div'); panel.className='panel'; panel.innerHTML=t('hut.loading'); body.appendChild(panel);
+  const panel=document.createElement('div'); panel.className='panel whPanel'; panel.innerHTML=t('hut.loading'); body.appendChild(panel);
   const visible=()=>owns()&&panel.isConnected&&WALL_TAB==='cauldron'&&(typeof state==='undefined'||state==='wall');
   /* v1531 INSTANT WINDOWS: the Hut drew "Loading cauldron" for a whole round trip on every open. It now draws at once from its last answer on
      this device (under 1 h old; the time to full counted down by the time since), reads again and redraws in place - the cauldron video is
@@ -32165,23 +32443,26 @@ async function renderCauldron(body){
   const rows=(w.heroes||[]).map(h=>{
     const name=(HERO_TYPES[h.key]||{}).name||t('hut.unknown_hero');
     const away=h.returnAt>now;
-    return `<div class="row" style="align-items:center;gap:8px;padding:7px 0;border-top:1px solid #253047">
-      ${heroIcon(h.key,38)}<div style="flex:1;min-width:0"><b>${name}</b><br><span style="font-size:11px;color:#aeb8c8">${t('hut.hp',{n:(h.hp/100).toFixed(1)})} · ${statusIcon('attack')} ${h.power.toLocaleString()} · ${t('hut.brew_n',{n:h.healCost})}${away?'<span class="whRet" data-at="'+h.returnAt+'"> · '+t('hut.returns_in',{t:fmtDur(h.returnAt-now)})+'</span>':''}</span></div>
-      <button class="btn xs" data-witch-heal="${h.key}" ${w.brew<=0||away?'disabled':''}>${away?t('hut.marching'):t('hut.heal')}</button></div>`;
+    return `<div class="whHero">${heroIcon(h.key,38)}<b>${escapeHTML(name)}</b>
+      <button class="btn xs" data-witch-heal="${h.key}" ${w.brew<=0||away?'disabled':''}><span class="hutRimLabel">${away?t('hut.marching'):t('hut.heal')}</span></button>
+      <span class="whHeroStats">${t('hut.hp',{n:(h.hp/100).toFixed(1)})} &middot; ${statusIcon('attack')} ${h.power.toLocaleString()} &middot; ${t('hut.brew_n',{n:h.healCost})}${away?'<span class="whRet" data-at="'+h.returnAt+'"> &middot; '+t('hut.returns_in',{t:fmtDur(h.returnAt-now)})+'</span>':''}</span></div>`;
   }).join('');
   const offer=w.offer, up=w.upgrade;
-  if(!fromKept&&w.res&&typeof w.res==='object') G.res=Object.assign(G.res||{},w.res);   /* the Hut spends the Academy's resources (Phil 3 Oct) */
+  if(!fromKept&&w.res&&typeof w.res==='object') G.res=Object.assign(G.res||{},w.res);
   const oldVid=panel.querySelector('video');
-  const upBtn=(!up||up.maxed)?'':(up.needPlayerLevel?`<button class="btn sm secondary" disabled>${t('hut.lv_need_player',{n:up.level,p:up.needPlayerLevel})}</button>`
-    :`<button class="btn sm secondary" data-witch-upgrade ${up.affordable?'':'disabled'}>${t('hut.upgrade_lv',{n:up.level})} · ${resCostStr(up.cost)} · 🫙 −${Math.floor(w.brew*up.brewFraction).toLocaleString()}</button>`);
-  panel.innerHTML=`<div style="font-weight:800;font-size:15px">🫙 ${t('hut.cauldron_lv',{n:w.level})}</div>
-    <video src="/assets/img/witches-hut/${brewScene}?v=20261216" poster="/assets/img/witches-hut/cauldron-base.png?v=1" autoplay muted loop playsinline preload="metadata" aria-label="${t('hut.aria',{n:Math.round(pct)})}" style="display:block;width:min(100%,320px);aspect-ratio:1;margin:10px auto;border-radius:12px;object-fit:cover;background:#111"></video>
-    <div class="whBrewTxt" style="font-size:12px;color:#aeb8c8;margin:6px 0">${t('hut.brew_of',{n:Math.floor(w.brew).toLocaleString(),cap:w.capacity.toLocaleString()})}</div>
-    <div style="height:10px;border-radius:6px;background:#26334a;overflow:hidden"><div class="whBrewBar" style="width:${pct}%;height:100%;background:#77d3b5"></div></div>
-    <div class="whFull" style="font-size:12px;color:#9fd9c3;margin:6px 0 0">${whFullTxt(whFullAt-Date.now())}</div>
-    <div class="row" style="margin:12px 0;gap:8px;flex-wrap:wrap"><button class="btn sm" data-witch-all ${canHeal&&w.brew>0?'':'disabled'}>${t('hut.heal_all')}</button>
-    ${offer?`<button class="btn sm secondary" data-witch-buy="${offer.tier}" ${w.brew>w.capacity*0.8+1e-6?'disabled':''}>${t('hut.buy_brew',{pct:20})} · ${hudIcon('gem')} ${offer.gems}</button>`:''}${upBtn}</div>
-    <div style="font-size:12px;font-weight:700;margin-bottom:5px">${t('hut.damaged')}</div>${rows||'<div style="font-size:12px;color:#aeb8c8">'+t('hut.all_healthy')+'</div>'}`;
+  const upBtn=(!up||up.maxed)?'':(up.needPlayerLevel?`<button class="btn sm secondary" disabled><span class="hutRimLabel">${t('hut.lv_need_player',{n:up.level,p:up.needPlayerLevel})}</span></button>`
+    :`<div class="whUpgrade"><button class="btn sm secondary" data-witch-upgrade aria-describedby="whUpgradeCost" ${up.affordable?'':'disabled'}><span class="hutRimLabel">${t('hut.upgrade_lv',{n:up.level})}</span></button><span class="whCosts" id="whUpgradeCost">${resCostStr(up.cost)} &middot; &#x1FAD9; &minus;${Math.floor(w.brew*up.brewFraction).toLocaleString()}</span></div>`);
+  panel.innerHTML=`<section class="whWorkshop">
+      <h2 class="whTitle">${t('hut.cauldron_lv',{n:w.level})}</h2>
+      <video src="/assets/img/witches-hut/${brewScene}?v=20261216" poster="/assets/img/witches-hut/cauldron-base.png?v=1" autoplay muted loop playsinline preload="metadata" aria-label="${escAttr(t('hut.aria',{n:Math.round(pct)}))}"></video>
+      <div class="whBrewTxt">${t('hut.brew_of',{n:Math.floor(w.brew).toLocaleString(),cap:w.capacity.toLocaleString()})}</div>
+      <div class="whGauge"><div class="whBrewBar" style="width:${pct}%"></div></div>
+      <div class="whFull">${whFullTxt(whFullAt-Date.now())}</div>
+    </section><section class="whCare">
+      <div class="whActions"><button class="btn sm" data-witch-all ${canHeal&&w.brew>0?'':'disabled'}><span class="hutRimLabel">${t('hut.heal_all')}</span></button>
+      ${offer?`<button class="btn sm secondary" data-witch-buy="${offer.tier}" ${w.brew>w.capacity*0.8+1e-6?'disabled':''}><span class="hutRimLabel">${t('hut.buy_brew',{pct:20})} &middot; ${hudIcon('gem')} ${offer.gems}</span></button>`:''}${upBtn}</div>
+      <h2 class="whRosterTitle">${t('hut.damaged')}</h2><div class="whRoster">${rows||`<div>${t('hut.all_healthy')}</div>`}</div>
+    </section>`;
   { const nv=panel.querySelector('video'); if(oldVid&&nv&&oldVid.getAttribute('src')===nv.getAttribute('src')) nv.replaceWith(oldVid); }   /* v1531: the same scene keeps playing */
   const act=async(btn,path,extra)=>{
     const rk=(account||token)+'|'+path+'|'+JSON.stringify(extra||{});
@@ -32239,12 +32520,11 @@ function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow
     '<div class="wdBar"><i style="width:'+pct+'%;background:'+col+'"></i></div>'+
     '<div class="patRow" id="wdAcademyStats">'+escapeHTML(t('wall.academy_stats',{pct:pct+'%',wall:pct+'%'}))+'</div>'+
     row(t('wall.dur_regen'),'+'+W.regenPerHour+'% / h')+(W.edpWallBonus?row(t('wall.dur_edp'),'+'+W.edpWallBonus+'%'):'')+(W.fullInMs>0?row(t('wall.dur_full_in'),fmtDur(W.fullInMs)):'')+row(t('wall.dur_loss'),(W.hitByLine||[]).slice(1).reverse().map((x,i)=>(5-i)+'·'+x+'%').join('  '))+row(t('wall.dur_city'),t('wall.dur_city_v',{lv:W.cityLevel|0,pct:(W.mitigatePerLevel||5)+'%'}))+
-    '<div class="patBtns">'+(W.freeRepairPct?'<button class="btn secondary" id="wdFreeRepair">'+t('wall.free_repair',{pct:W.freeRepairPct+'%'})+'</button>':'')+
-    '<button class="btn" id="wdRepair"'+(pct>=100||gems<W.repairCost?' disabled':'')+'>'+t('wall.dur_repair',{pct:W.repairPct+'%',cost:hudIcon('gem')+W.repairCost})+'</button>'+
-    (A&&A.buysMax>0?'<button class="btn" id="wdBuyAtk"'+((A.buys|0)>=A.buysMax||gems<A.pack.cost?' disabled':'')+'>'+t('patron.buy_attacks',{n:A.pack.n,cost:hudIcon('gem')+A.pack.cost})+'</button>':'')+'</div>'+
+    '<div class="patBtns">'+(W.freeRepairPct?'<button class="btn secondary" id="wdFreeRepair"><span class="hutRimLabel">'+t('wall.free_repair',{pct:W.freeRepairPct+'%'})+'</span></button>':'')+
+    '<button class="btn" id="wdRepair"'+(pct>=100||gems<W.repairCost?' disabled':'')+'><span class="hutRimLabel">'+t('wall.dur_repair',{pct:W.repairPct+'%',cost:hudIcon('gem')+W.repairCost})+'</span></button>'+
+    '</div>'+   /* v1536 (Phil 14 Dec: "Attacks are not buyable with diamonds, only attack cards refresh"): the +10 attacks diamond button is gone */
     (W.freeRepairPct?'<div id="wdFreeWait" style="margin-top:5px;font-size:11px;color:#9fc0d6" hidden></div>':'')+
-    (A?row(t('patron.city_attacks_today'),Math.max(0,A.cap-A.used)+' / '+A.cap)+row(t('patron.attack_buys'),A.buysMax>0?((A.buys|0)+' / '+A.buysMax):t('wall.dur_buys_egp3')):'');
-  const act=(route,ok)=>api(route,'POST',{requestId:'wd:'+Date.now()+':'+Math.random().toString(36).slice(2,8)}).then(r=>{ if(r&&r.ok){ if(r.ledger) adoptLedger(r.ledger); updateHubChrome(); bannerMsg(ok); } else bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('patron.server_unreachable')); if(WALL_TAB==='dur') renderWall(); });
+    (A?row(t('patron.city_attacks_today'),Math.max(0,A.cap-A.used)+' / '+A.cap):'');   /* v1536: the Attack buys a day row counted only diamond buys - gone with them */
   const free=panel.querySelector('#wdFreeRepair'), wait=panel.querySelector('#wdFreeWait');
   if(free){
     let busy=false, freeAt=+W.freeRepairAt||0;
@@ -32307,8 +32587,84 @@ function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow
       }
     };
   }
-  const ba=panel.querySelector('#wdBuyAtk'); if(ba) ba.onclick=()=>{ ba.disabled=true; act('/api/patron/buy-attacks',t('patron.plus_attacks',{n:A.pack.n})); }; }
+  }
+/* v1536 HUT BOX (CSS note above): the box's place = the same on all three tabs; the panels inside shrink together until they fit. Re-run on a resize,
+   when a tab's content changes (the Cauldron loads late) and when the guide bar comes or goes. */
+function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall.ewGameRect(), k=R.width>0?W/R.width:1; let top,left,width,bottom=10;
+  if(W<=700){ const hd=wall.querySelector(':scope>.titlebar,:scope>.hdrbox'), sb=document.getElementById('wallSub'); let hb=0;
+    for(const e of [hd,sb]) if(e&&e.offsetParent){ const q=e.ewGameRect(); if(q.height>0) hb=Math.max(hb,(q.bottom-R.top)*k); }
+    top=Math.round(Math.max(120,hb+10)); left=Math.round(W*.03); width=W-2*left; }
+  else if(hutWideOf(W,H)){ const mr=Math.round(W*.02); left=Math.round(W*.25); width=W-left-mr; top=54; }   /* v1536 (coordinator 15 Dec, Phil "larger" + "fitting them all the screen so you dont have to scroll"): phones and the small pop-out - the box runs from 25% of the width to the right margin, the content in columns */
+  else { const art=Math.min(H,W*572/1024)*0.95, short=H<=560, mr=Math.round(W*(short?.02:.03));
+    width=Math.round(Math.max(380,Math.min(W*(short?.66:.6),W-art-mr))); left=W-mr-width; top=short?54:66; }
+  const fb=document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box');
+  if(fb){ const q=fb.ewGameRect(); if(q.height>0&&q.top<R.bottom) bottom=Math.max(bottom,Math.round((R.bottom-q.top)*k)+8); }
+  return {left,top,width,height:Math.max(120,H-top-bottom)}; }
+let _hutFitRaf=0, _hutFitKey=''; const HUT_ZMAX=1.8;
+function hutWideOf(W,H){ return W>700&&W<=1000&&H<=560; }
+function hutFitSoon(){ if(_hutFitRaf) return; _hutFitRaf=requestAnimationFrame(()=>{ _hutFitRaf=0; hutFit(); }); }
+function hutFit(){ const wall=document.getElementById('wall'), body=document.getElementById('wallBody'); if(!wall||!body||!wall.classList.contains('active')) return;
+  const stage=wall.parentElement, width=stage.clientWidth, height=stage.clientHeight;
+  const masterScale=Math.min(width/857,height/396);
+  wall.classList.add('hut1536','hutWide','hutMaster');
+  wall.classList.toggle('hutBackdrop',Math.max(width-857*masterScale,height-396*masterScale)>1);
+  wall.style.setProperty('--hut-master-scale',masterScale);
+  const g=hutBoxGeom(wall);
+  for(const [p,v] of [['left',g.left],['top',g.top],['width',g.width],['height',g.height]]) body.style.setProperty(p,v+'px','important');
+  const tabs=body.querySelector(':scope>[data-hut-tabs]'); body.classList.add('hutMeasure');
+  /* v1536 (Phil via coordinator 15 Dec: the content must USE the box - readable, real-size buttons; it shrinks only when it truly does not fit):
+     the largest zoom (0.3 - HUT_ZMAX) at which the whole tab fits the box with no scroll, found by measuring (layouts do not scale in proportion). */
+  const heroRows=[...body.querySelectorAll('.whHero')];   /* v1536: a hurt hero's row never runs wider than its column (the name under Heal) */
+  const fits=z=>{ body.style.setProperty('--hutZ',z.toFixed(4)); return body.scrollHeight<=body.clientHeight+0.5&&body.scrollWidth<=body.clientWidth+0.5&&heroRows.every(r=>r.scrollWidth<=r.clientWidth+1); };
+  // Keep the Cauldron at the approved phone scale where it fits. Browser pixel rounding
+  // can otherwise let the same master content grow on displays with a lower pixel density.
+  const maxZoom=wall.dataset.hutView==='cauldron'?0.9079:HUT_ZMAX;
+  let z; if(fits(maxZoom)) z=maxZoom; else if(!fits(0.3)) z=0.3; else { let lo=0.3, hi=maxZoom; for(let i=0;i<10;i++){ const m=(lo+hi)/2; if(fits(m)) lo=m; else hi=m; } z=lo; }
+  body.style.setProperty('--hutZ',z.toFixed(4)); body.dataset.hutZ=z.toFixed(3);
+  body.classList.remove('hutMeasure');
+  if(wall.dataset.hutView==='wall') hutSpaceDefenseLabels(body,masterScale);
+  _hutFitKey=hutFitKey(wall,body); }
+function hutSpaceDefenseLabels(body,masterScale){
+  const cards=[...body.querySelectorAll('.wlDefense .wlLine')].map(card=>({
+    card, labels:[...card.querySelectorAll('.wlHead>span')], edit:card.querySelector('.wlHead [data-wc]')
+  })).filter(({labels})=>labels.length===3);
+  for(const {labels,edit} of cards){
+    for(const label of labels) label.style.translate='';
+    if(edit) edit.style.translate='';
+  }
+  const shifts=cards.map(({card,labels,edit})=>{
+    const frame=card.getBoundingClientRect(), scale=frame.width/card.offsetWidth;
+    if(!scale) return [];
+    const rects=labels.map(label=>label.getBoundingClientRect());
+    const [number,title,ready]=rects;
+    const inset=Math.max(13*masterScale,5*scale+7*masterScale);
+    const left=frame.left+inset;
+    const top=frame.top+inset;
+    const dx=left-number.left, dy=top-Math.min(number.top,title.top);
+    const readyOnNewRow=ready.top>=Math.max(number.bottom,title.bottom)-1;
+    const readyY=readyOnNewRow
+      ? Math.min(ready.top+dy,frame.bottom-inset-ready.height)
+      : ready.top+dy;
+    const offsets=labels.map((label,i)=>[label,dx/scale,(i===2?readyY-ready.top:dy)/scale]);
+    if(edit){
+      const button=edit.getBoundingClientRect();
+      const x=title.right+dx+8*masterScale-button.left;
+      const y=(title.top+title.bottom-button.top-button.bottom)/2+dy;
+      offsets.push([edit,x/scale,y/scale]);
+    }
+    return offsets;
+  });
+  for(const row of shifts) for(const [label,x,y] of row) label.style.translate=x+'px '+y+'px';
+}
+function hutFitKey(wall,body){ const fb=document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box'), q=fb?fb.ewGameRect():null;
+  return [wall.parentElement.clientWidth,wall.parentElement.clientHeight,q?Math.round(q.top):-1,body.scrollHeight>body.clientHeight+1?Date.now():0].join(','); }
+(function(){ if(typeof window==='undefined'||typeof MutationObserver==='undefined') return; let mo=null;   /* the server's headless replay (server/sim-host.js) has no MutationObserver */
+  const hook=()=>{ const body=document.getElementById('wallBody'); if(!body||mo) return; mo=new MutationObserver(()=>hutFitSoon()); mo.observe(body,{childList:true,subtree:true,characterData:true}); };
+  window.addEventListener('resize',()=>hutFitSoon());
+  setInterval(()=>{ const wall=document.getElementById('wall'), body=document.getElementById('wallBody'); if(!wall||!body||!wall.classList.contains('active')) return; hook();
+    if(hutFitKey(wall,body)!==_hutFitKey) hutFit(); },400); })();
 function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}   /* v1376 feature guides (City Wall / Witches Hut) */
+  document.getElementById('wall').dataset.hutView=WALL_TAB;
   const whTitle=document.querySelector('#wall h1');if(whTitle){const key=WALL_TAB==='cauldron'?'bld.witches_hut':'bld.city_wall';whTitle.dataset.i18n=key;whTitle.textContent=t(key);}   /* v1325 ChatGPT rollout: the heading names the tab's building */
   const lv=playerLevel(), body=document.getElementById('wallBody'); body.innerHTML='';
   const locked = lv<WALL_UNLOCK_LEVEL;
@@ -32316,21 +32672,21 @@ function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}  
   document.getElementById('wallSub').innerHTML = locked ? `${hudIcon('lock')} ${t('hub.unlocks_at',{n:WALL_UNLOCK_LEVEL})} — ${t('wall.audit_view')}` : (WALL_TAB==='cauldron'?'':t('wall.sub'));
   const tabs=document.createElement('div'); tabs.className='row'; tabs.style.cssText='gap:8px;margin:8px 0 12px';
   /* v1323 (Phil 9 Nov: "If you see city wall (change to defense), cauldron, make a third tab called city wall"): Defense · Cauldron · City Wall */
-  tabs.innerHTML=`<button class="btn sm ${WALL_TAB==='wall'?'':'secondary'}" data-wall-tab="wall">${t('wall.tab_defense')}</button><button class="btn sm ${WALL_TAB==='cauldron'?'':'secondary'}" data-wall-tab="cauldron">${t('hut.cauldron')}</button><button class="btn sm ${WALL_TAB==='dur'?'':'secondary'}" data-wall-tab="dur">${t('bld.city_wall')}</button>`;
-  body.appendChild(tabs);
+  tabs.innerHTML=`<button class="btn sm ${WALL_TAB==='wall'?'':'secondary'}" data-wall-tab="wall"><span class="hutRimLabel">${t('wall.tab_defense')}</span></button><button class="btn sm ${WALL_TAB==='cauldron'?'':'secondary'}" data-wall-tab="cauldron"><span class="hutRimLabel">${t('hut.cauldron')}</span></button><button class="btn sm ${WALL_TAB==='dur'?'':'secondary'}" data-wall-tab="dur"><span class="hutRimLabel">${t('bld.city_wall')}</span></button>`;
+  tabs.dataset.hutTabs='1'; body.appendChild(tabs); hutFitSoon();   /* v1536 HUT BOX */
   tabs.querySelectorAll('[data-wall-tab]').forEach(btn=>btn.onclick=()=>{ WALL_TAB=btn.dataset.wallTab; renderWall(); });
   if(WALL_TAB==='cauldron'){ renderCauldron(body); return; }
   if(WALL_TAB==='dur'){ renderWallDur(body); return; }
   const busyNow=committedHeroes();
-  const defP=document.createElement('div'); defP.className='panel';
+  const defP=document.createElement('div'); defP.className='panel wlDefense';
   let dh=``;   // Wall Defense header + tips removed (Phil) — lines bump up to the top of the panel
   WALL_CTXS.forEach((ctx,i)=>{ const arr=wallArr(ctx), num=['①','②','③'][i];
     const slots=arr.length?arr.map(k=>{ const away=busyNow.has(k);
         return `<div style="position:relative;width:42px;height:42px;border-radius:9px;overflow:hidden;border:1px solid ${away?'#5a2a2a':'#2a3550'};opacity:${away?.4:1}">${heroIcon(k,42)}${away?'<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:14px">⛓</div>':''}</div>`; }).join('')
       : `<div style="font-size:11px;color:#6f7d90;padding:10px 0">${t('wall.empty_line')}</div>`;
     const activeN=arr.filter(k=>!busyNow.has(k)).length;
-    dh+=`<div style="border-top:1px solid #1c2434;padding:8px 0">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><span style="font-size:16px;color:#ffd45e;font-weight:800">${num}</span><span style="font-weight:700;font-size:12px">${t('wall.line',{n:i+1})}</span><span style="font-size:10px;color:#8b98a9">${t('wall.ready_n',{n:activeN,of:arr.length||0})} · ${statusIcon('attack')} ${marchPower(arr.filter(k=>!busyNow.has(k)))||0}</span><button class="btn xs secondary" data-wc="${ctx}" style="margin-left:auto">${t('wall.edit')}</button></div>
+    dh+=`<div class="wlLine" style="border-top:1px solid #1c2434;padding:8px 0">
+      <div class="wlHead" style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><span style="font-size:16px;color:#ffd45e;font-weight:800">${num}</span><span style="font-weight:700;font-size:12px">${t('wall.line',{n:i+1})}</span><span style="font-size:10px;color:#8b98a9">${t('wall.ready_n',{n:activeN,of:arr.length||0})} · ${statusIcon('attack')} ${marchPower(arr.filter(k=>!busyNow.has(k)))||0}</span><button class="btn xs secondary" data-wc="${ctx}" style="margin-left:auto">${t('wall.edit')}</button></div>
       <div class="row" style="justify-content:flex-start;gap:5px;flex-wrap:wrap">${slots}</div></div>`;
   });
   defP.innerHTML=dh;
@@ -32340,7 +32696,7 @@ function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}  
   // ---- kingdom transfer ----
   const home=G.regionChosen?escapeHTML(worldZoneDisplayName(myRegion())):t('wall.not_chosen');
   const free=transferFree();
-  const tp=document.createElement('div'); tp.className='panel';
+  const tp=document.createElement('div'); tp.className='panel wlRegion';
   tp.innerHTML=`<div style="font-weight:700;margin-bottom:4px">${uiIcon('map-pin')} ${t('wall.region')}</div>
     <div style="font-size:12px;color:#8b98a9;margin-bottom:8px">${t('wall.live_in',{home:'<b style="color:#ffd45e">'+home+'</b>',cost:'<b>'+(free?t('wall.free_monthly'):hudIcon('gem')+' '+TRANSFER_COST)+'</b>'})}</div>
     <div class="row" id="xferRow" style="gap:6px;justify-content:center;flex-wrap:wrap"></div>
@@ -32348,7 +32704,7 @@ function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}  
   body.appendChild(tp);
   const xr=tp.querySelector('#xferRow');
   REGION_KEYS.forEach(rk=>{ const cur=(rk===myRegion());
-    const btn=document.createElement('button'); btn.className='btn sm'+(cur?'':' secondary'); btn.innerHTML=(cur?uiIcon('map-pin')+' ':'')+escapeHTML(worldZoneDisplayName(rk)); btn.disabled=cur;
+    const btn=document.createElement('button'); btn.className='btn sm'+(cur?'':' secondary'); btn.innerHTML=(cur?uiIcon('map-pin')+' ':'')+'<span class="hutRimLabel">'+escapeHTML(worldZoneDisplayName(rk))+'</span>'; btn.disabled=cur;
     btn.onclick=()=>doTransfer(rk); xr.appendChild(btn); });
 }
 let wmRegionTransfer=null;
