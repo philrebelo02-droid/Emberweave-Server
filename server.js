@@ -9559,6 +9559,7 @@ function dailyAmount(rank){ if(rank<=1)return 1000; if(rank<=10)return 600; if(r
    fsync, so unbounded writes are a real cost). This is per ACCOUNT as well as per IP, so one token
    cannot spread its load across addresses. */
 const MUT_PER_MIN=+(process.env.MUT_PER_MIN||240);
+const SKILL_UP_PER_MIN=Math.max(60,+(process.env.SKILL_UP_PER_MIN||900)||900);   /* v1567: /api/skill/upgrade's own limit (hold + = up to 600 a minute) */
 function mutationLimited(req){
   const who=(req.headers['x-token']?tokHash(String(req.headers['x-token'])).slice(0,16):('ip:'+clientIP(req)));
   return rateLimited(req,'mut|'+who, MUT_PER_MIN, 60000);
@@ -9782,7 +9783,9 @@ async function api(req,res,url){
   /* v1184 SIGN-UP GATE: Server 1's account calls from Servers 2-5 (link secret checked) are not counted against the per-address limit -
      every player of a server arrives from that ONE address, so a sign-up burst on Server 2 met 240 a minute and its players were told
      "Slow down" (seen on the load-test copies). Each satellite still limits its own players per address before it calls Server 1. */
-  if(req.method==='POST' && !/^\/api\/(register|login|guest|reset)/.test(p) && !(p.startsWith('/api/internal/account/') && linkSecretOk(req)) && mutationLimited(req))
+  /* v1567: /api/skill/upgrade has its own limit (SKILL_UP_PER_MIN at the route) - holding the Skills + buys up to 10 a second,
+     600 a minute, which this 240 blanket would refuse after ~25 s of holding */
+  if(req.method==='POST' && !/^\/api\/(register|login|guest|reset)/.test(p) && !(p.startsWith('/api/internal/account/') && linkSecretOk(req)) && p!=='/api/skill/upgrade' && mutationLimited(req))
     return send(res,429,{error:'Slow down — too many requests.'});
   if(req.method==='OPTIONS'){ const h={}; if(_corsReqOrigin&&CORS_ORIGINS.has(_corsReqOrigin)){ h['Access-Control-Allow-Origin']=_corsReqOrigin; h['Vary']='Origin'; h['Access-Control-Allow-Headers']='content-type,x-token'; h['Access-Control-Allow-Methods']='GET,POST,OPTIONS'; } res.writeHead(204,h); res.end(); return; }
 
@@ -12991,6 +12994,10 @@ async function api(req,res,url){
      sync overwrote, so the gold was spent and the level came back. The server now holds led.skill,
      charges the same curve the client shows, and returns the ledger. */
   if(p==='/api/skill/upgrade' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);   /* v1526f */
+    /* v1567 HOLD + (Phil 17 Dec 2026): the page sends one upgrade at a time, at most 10 a second while the + is held (600 a minute).
+       This route is outside the 240-a-minute blanket and has its own per-account limit instead, 900 a minute (15 a second). Every
+       upgrade still costs its gold, so the limit only bounds the save work, never what can be bought. */
+    if(rateLimited(req,'skillup:'+me.id,Math.round(SKILL_UP_PER_MIN*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=idem(me.id+':skillup:'+reqId,()=>{
       const led=ensureLedger(me);

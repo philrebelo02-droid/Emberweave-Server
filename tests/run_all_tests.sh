@@ -162,6 +162,8 @@ note "test_tutorial_text_1217.js (v1551: three guide lines say the live rules - 
 node tests/test_tutorial_text_1217.js || FAILED=1
 note "test_shop_text_1217.js (v1553: three shop / guild texts say the live rules - the Arena shop sells Grosk and Zahri fragments, Spire Coins also come from the Shady Market, a max-level guild keeps building points for research; 16 languages, sources, error-codes.js, EW_LANG_EN / EW_LANG_V / EW_LANG_CV)"
 node tests/test_shop_text_1217.js || FAILED=1
+note "test_skill_hold_1567.js (v1567 Phil 17 Dec: hold the Skills + - first buy at 1 s, then gaps 0.5/0.4/0.3/0.2/0.1 s on a fake clock, stops at no gold / cap / error / release, never two requests open; contextmenu stop + touch-callout; /api/skill/upgrade own 900-a-minute limit, 600 a minute never refused)"
+node tests/test_skill_hold_1567.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
 note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
 node tests/test_world_march_picker_stability_1488.js || FAILED=1
@@ -1077,6 +1079,8 @@ note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defens
 node tests/screen_hut_tabs_1536.js || FAILED=1
 note "screen_hut_locked_paint_1216.js (v1552 Hut locked master, needs playwright: locked 857x396 Witches Hut geometry at every size, Edit beside each Line title, backdrop to the viewport edges)"
 node tests/screen_hut_locked_paint_1216.js || FAILED=1
+note "screen_skill_hold_1567.js (v1567 Phil 17 Dec, needs playwright: a real hold on the Skills + at phone 2340x1080, phone 857x396, PC 1280x720 - tap = 1, 0.9 s = 1, 3.2 s hold speeds up, level / price / gold bar / server agree, never two requests open, leaving the + stops it, no browser long-press / right-click menu; videos)"
+node tests/screen_skill_hold_1567.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
