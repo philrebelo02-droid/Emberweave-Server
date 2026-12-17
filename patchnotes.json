@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.112","date":"17 December 2026","time":"00:00 ET","title":"Guide no longer covers the hero screen","items":["When a guide talks, the hero window now stops above the guide box, and you can scroll to see all of it.","The arrows that switch heroes are no longer cut off at the top of the hero window."]},
     {"ver":"1.9.92","date":"17 December 2026","time":"04:07 ET","title":"Witches Hut: a richer look","items":["The Witches Hut has a richer look, with the same layout on every screen size.","On the Defense tab, each Edit button now sits next to its line's title.","The City Wall tab no longer shows the diamond button for extra attacks."]},
     {"ver":"1.9.91","date":"17 December 2026","time":"02:43 ET","title":"Guide lines fixed","items":["Fixed three guide lines that described old rules (Veteran unlock, guild contributions, Market stock)."]},
     {"ver":"1.9.90","date":"16 December 2026","time":"23:25 ET","title":"Hero Stats: every bonus by source","items":["Hero Stats now show the real numbers your hero fights with.","A tab for each stat shows where every bonus comes from: base stats, level, stars, glyphs, ascension, gear, Academy, Temple and talents.","Glyphs now show what each glyph and each ascension step adds."]},
