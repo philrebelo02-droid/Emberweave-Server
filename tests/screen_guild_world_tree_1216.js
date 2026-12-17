@@ -18,7 +18,7 @@ function snapshot(){
       {guildId:'dusk',guildName:'Dusk Mantle',title:'Keepers of the Road'},
       {guildId:'dawn',guildName:'Dawnwatch',title:'Shield of the Vale'}
     ],
-    activeRuleIds:['golden_fields','open_roads','mercy_of_the_crown','rich_veins','guild_spirit'],
+    activeRuleIds:['golden_fields','open_roads','mercy_of_the_crown','war_spoils','guild_spirit'],   /* v1562: rich_veins is not selectable on the server (18 rules) */
     giftsRemaining:{mythical:4,legendary:9,epic:12,rare:18,uncommon:26,common:36},
     giftLimits:{mythical:1,legendary:1,epic:1,rare:1,uncommon:1,common:1},
     giftLog:[{id:'g1',tier:'mythical',fromName:'Velora',toName:'Brightmoor',toGuildName:'Iron Oath',sentAt:Date.now()-2700000}],
@@ -139,7 +139,7 @@ async function run(){
         await after.locator('.gwt-gift-grid').scrollIntoViewIfNeeded();
         await shot(after,size+'-03c-gift-section');
         await after.locator('[data-wt-action="rules"]').click();
-        C.ok(await after.locator('.gwt-modal input[type="checkbox"]').count()===20,size+' exposes 20 rule choices');
+        C.ok(await after.locator('.gwt-modal input[type="checkbox"]').count()===18,size+' exposes the 18 server rule choices');   /* v1562: the server's 18 rules (Phil 16 Dec: 5 of 18) */
         await shot(after,size+'-04-rule-dialog');
         const checked=after.locator('.gwt-modal input[type="checkbox"]:checked');
         await checked.first().uncheck();
