@@ -15,7 +15,7 @@
 const H=require('./helpers/screens-lockdown.js');
 const TEST='screen_defense_tabs_1563.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
-const SIZES=[{w:857,h:396,touch:true,tag:'Phil phone 857x396'},H.SIZES.popout,H.SIZES.desktop,H.SIZES.full];
+const SIZES=[{w:857,h:396,touch:true,tag:'Phil phone 857x396'},{w:891,h:411,touch:true,dpr:2.625,tag:'Phil phone 2340x1080 (891x411 css)'},H.SIZES.popout,H.SIZES.desktop,H.SIZES.full];
 const ONLY_SIZE=process.env.DEF_SIZES?new RegExp(process.env.DEF_SIZES):null, ONLY_STATE=process.env.DEF_STATES?new RegExp(process.env.DEF_STATES):null;
 const TABS=['wall','cauldron','dur'];
 const PERMS=[['wall','cauldron','dur'],['wall','dur','cauldron'],['cauldron','wall','dur'],['cauldron','dur','wall'],['dur','wall','cauldron'],['dur','cauldron','wall']];
@@ -33,7 +33,8 @@ const STATES=[
 
 /* page side: a recorder of every painted frame + a counter of Cauldron reads */
 const REC=()=>{ if(window.__DT) return true;
-  const D=window.__DT={frames:[],reads:0,inflight:0,maxInflight:0,on:true};
+  const D=window.__DT={frames:[],reads:0,inflight:0,maxInflight:0,on:true,fits:0};
+  if(typeof hutFit==='function'){ const f0=hutFit; window.hutFit=function(){ D.fits++; return f0.apply(this,arguments); }; }   /* how often the box is re-fitted */
   const of=window.fetch; window.fetch=function(u,...a){ const s=String(u&&u.url||u); const w=/\/api\/witch\/state/.test(s);
     if(w){ D.reads++; D.inflight++; D.maxInflight=Math.max(D.maxInflight,D.inflight); } const p=of.call(this,u,...a); if(w) p.then(()=>D.inflight--,()=>D.inflight--); return p; };
   const R=e=>{ const r=e.getBoundingClientRect(); return [Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10,Math.round(r.height*10)/10]; };
@@ -46,7 +47,7 @@ const REC=()=>{ if(window.__DT) return true;
     const tabsRow=body.querySelector(':scope>[data-hut-tabs]');
     return {tab:WALL_TAB,view:wall.dataset.hutView,hl,kinds,n:panels.length,body:R(body),span,panels:panels.map(p=>(p.className||'').replace('panel ','')+':'+R(p).join(',')),
       edits:[...body.querySelectorAll('.wlDefense [data-wc]')].map(R),tabs:tabsRow?R(tabsRow):null,z:body.dataset.hutZ||null,
-      scroll:[body.scrollTop,body.scrollLeft],title:(document.querySelector('#wall h1')||{}).textContent||''}; };
+      scroll:[body.scrollTop,body.scrollLeft],sig:panels.map(p=>p.className).join('|')+':'+body.getElementsByTagName('*').length,fits:D.fits,guide:!!document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box'),title:(document.querySelector('#wall h1')||{}).textContent||''}; };
   D.snap=snap;
   const mc=new MessageChannel(); mc.port1.onmessage=()=>{ if(!D.on) return; const s=snap(); if(s){ s.t=Math.round(performance.now()); D.frames.push(s); if(D.frames.length>30000) D.frames.splice(0,5000); } };
   const loop=()=>{ mc.port2.postMessage(0); requestAnimationFrame(loop); }; requestAnimationFrame(loop);   /* posted from rAF = runs after that frame's paint */
@@ -56,8 +57,11 @@ const sameR=(a,b,tol)=>!!a&&!!b&&a.length===b.length&&a.every((v,i)=>Math.abs(v-
 const sameList=(a,b,tol)=>!!a&&!!b&&a.length===b.length&&a.every((r,i)=>sameR(r,b[i],tol));
 
 /* the frame-by-frame checks over a stretch of recorded frames */
-function frameIssues(frames,ref){ const out=[];
+function frameIssues(frames,ref){ const out=[]; let prev=null;
   for(const f of frames){ const why=[];
+    /* the content's size (zoom) is set once per tab: it never changes while the same tab and the same content show (Phil's video: the City
+       Wall / Defense content drew big for a moment, then shrank) */
+    if(prev&&prev.tab===f.tab&&prev.sig===f.sig&&prev.z!==f.z) why.push('content size jumped (zoom '+prev.z+' -> '+f.z+') on the same tab');
     if(f.hl.length!==1) why.push('highlighted tabs '+JSON.stringify(f.hl));
     else if(f.hl[0]!==f.tab) why.push('highlight '+f.hl[0]+' but WALL_TAB '+f.tab);
     if(f.view!==f.tab) why.push('screen view '+f.view+' but tab '+f.tab);
@@ -69,7 +73,7 @@ function frameIssues(frames,ref){ const out=[];
     if(ref.tabs&&f.tabs&&!sameR(f.tabs,ref.tabs)) why.push('tab row moved '+f.tabs+' vs '+ref.tabs);
     if(ref.frame&&f.span&&!sameR(f.span,ref.frame,1.5)) why.push('gold frame '+f.span+' vs '+ref.frame);
     if(f.tab==='wall'&&ref.edits&&f.edits.length&&!sameList(f.edits,ref.edits,1)) why.push('Edit buttons at '+JSON.stringify(f.edits)+' vs '+JSON.stringify(ref.edits));
-    if(why.length) out.push({t:f.t,tab:f.tab,why}); }
+    if(why.length) out.push({t:f.t,tab:f.tab,why}); prev=f; }
   return out; }
 
 const press=(pg,S,tab)=>S.touch?pg.tap('#wallBody [data-wall-tab="'+tab+'"]',{timeout:10000}):pg.click('#wallBody [data-wall-tab="'+tab+'"]',{timeout:10000});
@@ -81,7 +85,7 @@ const framesFrom=(pg,i)=>pg.evaluate(i=>window.__DT.frames.slice(i),i);
 const snapNow=pg=>pg.evaluate(()=>window.__DT.snap());
 
 async function stateRun(s,S,ST){
-  const pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch});
+  const pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch,dpr:S.dpr});
   const tag=S.tag+' ['+ST.name+']';
   try{
     await H.openBuilding(pg,'wall',S.touch);
@@ -155,6 +159,25 @@ async function stateRun(s,S,ST){
       if(ST.name==='repairing'){ await press(pg,S,'dur'); await H.wait(600); const c1=await pg.evaluate(()=>(document.getElementById('wdFreeWait')||{}).textContent||''); await press(pg,S,'wall'); await H.wait(500); await press(pg,S,'dur'); await H.wait(2300);
         const c2=await pg.evaluate(()=>(document.getElementById('wdFreeWait')||{}).textContent||'');
         C.ok(c1&&c2&&c1!==c2,tag+' the free-repair clock keeps running after switching away and back',{c1,c2}); } }
+    /* 7b. idle on each tab: nothing re-fits the box over and over (each re-fit re-placed the Edit buttons) */
+    for(const tab of TABS){ await press(pg,S,tab); await settle(pg); const a=await pg.evaluate(()=>__DT.fits); i0=await mark(pg); await H.wait(4000); const b=await pg.evaluate(()=>__DT.fits);
+      fr=await framesFrom(pg,i0); bad=frameIssues(fr,ref);
+      C.ok(b-a<=1&&!bad.length,tag+' idle 4 s on '+tab+': the box is not re-fitted again and again ('+(b-a)+' re-fits) and every frame stays right',{fits:b-a,bad:bad.slice(0,4)}); }
+    /* 7c. Phil's video: the Vael guide strip open at the bottom while switching. The box sits above it - still ONE rect on all three tabs,
+       and switching / idling never moves the Edit buttons or the frame */
+    { const g=await pg.evaluate(async()=>{ try{ ftutEnd(false); }catch(e){} G.ftutOff=false; G.ftutSeen=Object.assign({},G.ftutSeen||{}); delete G.ftutSeen.wall; delete G.ftutSeen.hut; FTUT.retryN=0; ftutCheck('wall');
+        for(let i=0;i<40&&!document.querySelector('#ftutBar .ftut-box');i++) await new Promise(r=>setTimeout(r,150)); return !!document.querySelector('#ftutBar .ftut-box'); });
+      if(!g) C.look(tag+' the guide strip did not open - the guide pass is skipped');
+      else { await H.wait(1500); const gs={};
+        for(const tab of TABS){ await press(pg,S,tab); await settle(pg); gs[tab]=await snapNow(pg); if(S.w===857||/2340/.test(S.tag)) await shot(pg,tag+' '+tab+' with the guide strip'); }
+        console.log('DTDATA '+JSON.stringify({size:S.tag,state:ST.name,guide:true,settled:Object.fromEntries(TABS.map(t=>[t,{body:gs[t].body,frame:gs[t].span,edits:gs[t].edits,z:gs[t].z,guide:gs[t].guide}]))}));
+        const gref={body:gs.wall.body,tabs:gs.wall.tabs,edits:gs.wall.edits,frame:gs.wall.span};
+        C.ok(TABS.every(t=>sameR(gs[t].body,gref.body)&&sameR(gs[t].span,gref.frame,1.5)),tag+' guide strip open: ONE box + gold frame on all three tabs',TABS.map(t=>t+' '+gs[t].span).join(' | '));
+        i0=await mark(pg); for(const p of PERMS) for(const tab of p){ await press(pg,S,tab); await H.wait(700); }
+        await press(pg,S,'wall'); await settle(pg); const a=await pg.evaluate(()=>__DT.fits); await H.wait(4000); const b=await pg.evaluate(()=>__DT.fits);
+        fr=await framesFrom(pg,i0); bad=frameIssues(fr.filter(f=>f.guide),gref);
+        C.ok(!bad.length,tag+' guide strip open: all 6 orders + 4 s idle on Defense, every painted frame right ('+fr.length+' frames, '+(b-a)+' idle re-fits)',bad.slice(0,6));
+        await pg.evaluate(()=>{ try{ ftutEnd(false); }catch(e){} G.ftutOff=true; }); await H.wait(600); } }
     /* 8. one last settled pass: the same rects as the reference; no scroll left in the box */
     for(const tab of TABS){ await press(pg,S,tab); await settle(pg); const f=await snapNow(pg);
       C.ok(sameR(f.body,ref.body)&&sameR(f.span,ref.frame,1.5)&&f.scroll[0]===0&&f.scroll[1]===0,tag+' after all the switching, '+tab+' sits in the same box + frame, scrolled to the top',{body:f.body,frame:f.span,scroll:f.scroll});
