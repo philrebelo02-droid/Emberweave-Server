@@ -27,7 +27,7 @@
  "wall.tab_defense": "Difesa",
  "wall.dur_edp": "Il tuo danno EDP alle mura",
  "patron.wall_recover": "Le mura della città si riprendono più in fretta",
- "patron.wall_damage": "Danno alle mura per colpo (aggiuntivo)",
+ "patron.wall_damage": "Più danni alle mura per colpo",
  "wall.dur_fell_subj": "{name} ha distrutto il tuo castello",
  "wall.dur_fell_body": "Le tue mura sono scese allo 0%: il tuo castello è stato ricostruito in X{x} Y{y} nella tua regione.",
  "wall.dur_left": "Le tue mura sono al {pct}.",

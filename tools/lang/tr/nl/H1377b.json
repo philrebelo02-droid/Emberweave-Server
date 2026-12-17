@@ -27,7 +27,7 @@
  "wall.tab_defense": "Verdediging",
  "wall.dur_edp": "Jouw EDP-muurschade",
  "patron.wall_recover": "De stadsmuur herstelt sneller",
- "patron.wall_damage": "Muurschade per treffer (extra)",
+ "patron.wall_damage": "Meer muurschade per treffer",
  "wall.dur_fell_subj": "{name} heeft je kasteel verwoest",
  "wall.dur_fell_body": "Je muur viel naar 0% - je kasteel is herbouwd op X{x} Y{y} in je regio.",
  "wall.dur_left": "Je muur staat op {pct}.",

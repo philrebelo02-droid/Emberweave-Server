@@ -27,7 +27,7 @@
  "wall.tab_defense": "Defensa",
  "wall.dur_edp": "Tu daño EDP a la muralla",
  "patron.wall_recover": "La muralla de la ciudad se recupera más rápido",
- "patron.wall_damage": "Daño a la muralla por golpe (añadido)",
+ "patron.wall_damage": "Más daño a la muralla por golpe",
  "wall.dur_fell_subj": "{name} destruyó tu castillo",
  "wall.dur_fell_body": "Tu muralla cayó al 0%: tu castillo se reconstruyó en X{x} Y{y} de tu región.",
  "wall.dur_left": "Tu muralla está al {pct}.",

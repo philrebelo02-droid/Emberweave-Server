@@ -27,7 +27,7 @@
  "wall.tab_defense": "Verteidigung",
  "wall.dur_edp": "Dein EDP-Mauerschaden",
  "patron.wall_recover": "Die Stadtmauer erholt sich schneller",
- "patron.wall_damage": "Mauerschaden pro Treffer (zusätzlich)",
+ "patron.wall_damage": "Mehr Mauerschaden pro Treffer",
  "wall.dur_fell_subj": "{name} hat deine Burg zerstört",
  "wall.dur_fell_body": "Deine Mauer ist auf 0 % gefallen – deine Burg wurde bei X{x} Y{y} in deiner Region neu errichtet.",
  "wall.dur_left": "Deine Mauer steht bei {pct}.",

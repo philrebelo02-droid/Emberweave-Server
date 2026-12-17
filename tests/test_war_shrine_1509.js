@@ -67,7 +67,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   ok(/tearsForHp\(fallen\(k\.bOut\),la,ld\)/.test(fs.readFileSync(path.join(root,'server.js'),'utf8')),'castle fights pass both commander levels into the Tears');
   ok(W.tearsForHp(5000+4000+3000)===600&&W.tearsForHp(0)===0,'Tears = 5% of the defeated heroes\' full HP added up (5k+4k+3k HP -> 600)');
   { const big=W.fresh(); for(const n of W.NODES) if(n.path==='utility') big.r[n.id]=n.ranks;
-    ok(W.pct(big,'wallDmgPct')===150&&W.hasBreach(big)&&W.pct(big,'attacks')===3,'Utility full: +150% castle damage, Breach, +3 attacks a day'); }
+    ok(W.pct(big,'wallDmgPct')===50&&W.pct(big,'wallPct')===0&&W.pct(big,'wallTakenPct')===30&&W.hasBreach(big)&&W.pct(big,'attacks')===3,'Utility full: +50% of the base castle hit (v1560, was +150% and +11 points), -30% wall damage taken (was -55%), Breach, +3 attacks a day'); }
   const t=W.fresh(); ok(W.trickle(t,'2026-12-07')===0&&t.day==='2026-12-07','first visit starts the daily trickle');
   ok(W.trickle(t,'2026-12-09')===500,'2 game days later the Shrine has made 2 x 250 Tears');
   ok(W.trickle(t,'2026-12-30')===1750,'missed days bank up to 7');
@@ -82,7 +82,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
   ok(/function patronMarchMs\(led,ms\)\{[^\n]*WAR_SHRINE\.pct\(led&&led\.shrine,'marchPct'\)/.test(S),'march time counts Forced March');
   ok(/'gatherPct'/.test(S)&&/'haulPct'/.test(S)&&/'doubleHaulPct'/.test(S),'gather time, haul and Golden Haul are wired');
   ok(/'wallDmgPct'/.test(S)&&/'vaultPct'/.test(S)&&/'tearsPct'/.test(S)&&/techCrit=/.test(S),'castle damage %, Vault Guard, Tear Harvest and War crit are wired');
-  ok(/'wallPct'\),me\.name/.test(S)&&/'wallTakenPct'/.test(S)&&/'regenPct'/.test(S)&&/'plunderPct'/.test(S)&&/'attacks'\)\)/.test(S),'wall damage, wall taken, wall repair, plunder and daily attacks are wired');
+  ok(/wallHit\(d,ids\.length,battleAt,ledPlayerLevel\(ensureLedger\(me\)\),0,me\.name/.test(S)&&/hit\.mult=shrineBreach\(me,battleAt\)/.test(S)&&/'wallTakenPct'/.test(S)&&/'regenPct'/.test(S)&&/'plunderPct'/.test(S)&&/'attacks'\)\)/.test(S),'wall damage, wall taken, wall repair, plunder and daily attacks are wired');
   ok(/shrineSettle\(me,d,ids,defOwned,shrineKills,won,wallPct,battleAt\)/.test(S),'a castle fight settles Tears of Blood and the Shrine Flame');
   ok(/credit\.tears=n; debit\.tears=n\?-n:0;/.test(S),'Tears of Blood are plundered with the 4 minerals');
 }

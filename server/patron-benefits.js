@@ -119,81 +119,81 @@
    "Keeps every EGP 15 benefit",
    "EDP badge and diamond name color",
    "125% rebate on purchases",
-   "+0.7% wall damage on every city attack hit (added)"
+   "+0.7% more wall damage on every city attack hit"
   ],
   [
    "City wall recovers 10% faster",
    "130% rebate on purchases",
-   "+1.3% wall damage on every city attack hit (added)"
+   "+1.3% more wall damage on every city attack hit"
   ],
   [
    "21 city attacks a day",
    "6 attack buys a day",
    "135% rebate on purchases",
-   "+2% wall damage on every city attack hit (added)"
+   "+2% more wall damage on every city attack hit"
   ],
   [
    "Armies march 5% faster on the world map",
    "140% rebate on purchases",
-   "+2.7% wall damage on every city attack hit (added)"
+   "+2.7% more wall damage on every city attack hit"
   ],
   [
    "+1 army out on the world map at once (6)",
    "City wall recovers 22% faster",
    "Armies march 8% faster",
    "145% rebate on purchases",
-   "+3.3% wall damage on every city attack hit (added)"
+   "+3.3% more wall damage on every city attack hit"
   ],
   [
    "22 city attacks a day",
    "7 attack buys a day",
    "150% rebate on purchases",
-   "+4% wall damage on every city attack hit (added)"
+   "+4% more wall damage on every city attack hit"
   ],
   [
    "Armies march 12% faster",
    "155% rebate on purchases",
-   "+4.7% wall damage on every city attack hit (added)"
+   "+4.7% more wall damage on every city attack hit"
   ],
   [
    "City wall recovers 35% faster",
    "160% rebate on purchases",
-   "+5.3% wall damage on every city attack hit (added)"
+   "+5.3% more wall damage on every city attack hit"
   ],
   [
    "23 city attacks a day",
    "8 attack buys a day",
    "Armies march 16% faster",
    "165% rebate on purchases",
-   "+6% wall damage on every city attack hit (added)"
+   "+6% more wall damage on every city attack hit"
   ],
   [
    "+1 army out on the world map at once (7)",
    "City wall recovers 50% faster",
    "Armies march 20% faster",
    "170% rebate on purchases",
-   "+6.7% wall damage on every city attack hit (added)"
+   "+6.7% more wall damage on every city attack hit"
   ],
   [
    "Mines gather for 8 extra hours",
    "175% rebate on purchases",
-   "+7.3% wall damage on every city attack hit (added)"
+   "+7.3% more wall damage on every city attack hit"
   ],
   [
    "24 city attacks a day",
    "9 attack buys a day",
    "180% rebate on purchases",
-   "+8% wall damage on every city attack hit (added)"
+   "+8% more wall damage on every city attack hit"
   ],
   [
    "Mines gather for 10 extra hours",
    "185% rebate on purchases",
-   "+8.7% wall damage on every city attack hit (added)"
+   "+8.7% more wall damage on every city attack hit"
   ],
   [
    "Armies march 25% faster",
    "190% rebate on purchases",
-   "+9.3% wall damage on every city attack hit (added)"
+   "+9.3% more wall damage on every city attack hit"
   ],
   [
    "25 city attacks a day",
@@ -201,9 +201,9 @@
    "+1 army out on the world map at once (8)",
    "Exclusive EDP chat bubble and frame",
    "195% rebate on purchases",
-   "+10% wall damage on every city attack hit (added)"
+   "+10% more wall damage on every city attack hit"
   ],
-   "+10% wall damage on every city attack hit (added)"
+   "+10% more wall damage on every city attack hit"
  ]
 };
   if(typeof module!=='undefined'&&module.exports) module.exports=PATRON_BENEFITS; else root.PATRON_BENEFITS=PATRON_BENEFITS;

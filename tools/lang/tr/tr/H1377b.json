@@ -27,7 +27,7 @@
  "wall.tab_defense": "Savunma",
  "wall.dur_edp": "EDP sur hasarın",
  "patron.wall_recover": "Şehir suru daha hızlı toparlanır",
- "patron.wall_damage": "Vuruş başına sur hasarı (ek)",
+ "patron.wall_damage": "Vuruş başına daha fazla sur hasarı",
  "wall.dur_fell_subj": "{name} kaleni yıktı",
  "wall.dur_fell_body": "Surun %0'a düştü - kalen bölgende X{x} Y{y} konumunda yeniden kuruldu.",
  "wall.dur_left": "Surun: {pct}.",

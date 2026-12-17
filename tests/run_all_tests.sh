@@ -924,6 +924,8 @@ node tests/test_shrine_fight_1509.js || FAILED=1
 node tests/test_war_shrine_final_1510.js || FAILED=1
 note "test_shrine_flame_steal_1513.js (v1513 Phil 9 Dec: Shrine Flame stealing - 5 % a wall-damaging hit, Flame Thief to 30 %, hold 10, all Shrine bonuses off while stolen, holder Tears an hour, 5-day return + 24 h, send back, wall damage frees all, protection table, Group Attack leader)"
 node tests/test_shrine_flame_steal_1513.js || FAILED=1
+note "test_shrine_wall_1560.js (v1560 Phil 17 Dec: \"That 50% should be 50% of that 10%\" - War Shrine wall damage +50 % of the base hit at most, Breach +50 % on the first won hit of the day, EDP +10 % of the hit, castle protection -30 % at most; every combination, both castle-hit paths, texts in 16 languages + patch note; CONTROL live 6052c7f2b)"
+node tests/test_shrine_wall_1560.js || FAILED=1
 node tests/test_guild_buildings_1510.js || FAILED=1
 node tests/test_embassy_garrison_1510.js || FAILED=1
 node tests/test_embassy_attack_1513.js || FAILED=1

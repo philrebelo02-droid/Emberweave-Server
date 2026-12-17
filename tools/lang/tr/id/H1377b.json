@@ -27,7 +27,7 @@
  "wall.tab_defense": "Pertahanan",
  "wall.dur_edp": "Kerusakan tembok EDP-mu",
  "patron.wall_recover": "Tembok kota pulih lebih cepat",
- "patron.wall_damage": "Kerusakan tembok per serangan (tambahan)",
+ "patron.wall_damage": "Kerusakan tembok per serangan lebih besar",
  "wall.dur_fell_subj": "{name} menghancurkan kastelmu",
  "wall.dur_fell_body": "Tembokmu jatuh ke 0% - kastelmu dibangun ulang di X{x} Y{y} di wilayahmu.",
  "wall.dur_left": "Tembokmu di {pct}.",

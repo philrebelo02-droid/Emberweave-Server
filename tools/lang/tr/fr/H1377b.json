@@ -27,7 +27,7 @@
  "wall.tab_defense": "Défense",
  "wall.dur_edp": "Vos dégâts EDP au rempart",
  "patron.wall_recover": "Le rempart de la ville se rétablit plus vite",
- "patron.wall_damage": "Dégâts au rempart par coup (ajoutés)",
+ "patron.wall_damage": "Plus de dégâts au rempart par coup",
  "wall.dur_fell_subj": "{name} a détruit votre château",
  "wall.dur_fell_body": "Votre rempart est tombé à 0 % - votre château a été reconstruit en X{x} Y{y} dans votre région.",
  "wall.dur_left": "Votre rempart est à {pct}.",

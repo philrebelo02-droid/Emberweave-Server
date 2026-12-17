@@ -27,7 +27,7 @@
  "wall.tab_defense": "Оборона",
  "wall.dur_edp": "Ваш урон стенам (EDP)",
  "patron.wall_recover": "Городская стена восстанавливается быстрее",
- "patron.wall_damage": "Урон стене за удар (добавочный)",
+ "patron.wall_damage": "Больше урона стене за удар",
  "wall.dur_fell_subj": "{name} разрушил ваш замок",
  "wall.dur_fell_body": "Ваша стена упала до 0% — ваш замок отстроен заново в X{x} Y{y} в вашем регионе.",
  "wall.dur_left": "Ваша стена: {pct}.",

@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.100","date":"17 December 2026","time":"00:00 ET","title":"Castle wall damage rebalanced","items":["War Shrine wall damage upgrades now add a share of the normal castle hit instead of extra points, up to half more with every upgrade.","Breach now adds half of the normal hit to your first won castle hit each day, instead of doubling it.","EDP wall damage is now a share of the normal hit as well, up to a tenth more at the top EDP level.","War Shrine wall protection is lowered to match the new attack upgrades."]},
     {"ver":"1.9.93","date":"17 December 2026","time":"07:30 ET","title":"Shop and guild messages fixed","items":["Fixed three shop and guild messages that described old rules."]},
     {"ver":"1.9.92","date":"17 December 2026","time":"07:16 ET","title":"Witches Hut: a richer look","items":["The Witches Hut has a richer look, with the same layout on every screen size.","On the Defense tab, each Edit button now sits next to its line's title.","The City Wall tab no longer shows the diamond button for extra attacks."]},
     {"ver":"1.9.91","date":"17 December 2026","time":"02:43 ET","title":"Guide lines fixed","items":["Fixed three guide lines that described old rules (Veteran unlock, guild contributions, Market stock)."]},

@@ -121,7 +121,7 @@ const TREES = {
    'returnMarchPct' (Road Network + Horse Lines - the trip home takes less time: siegeLineHome + the Defend recall). */
 const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'crit', 'atkApPct', 'hpPct', 'mine:hpPct', 'mine:atkAp',
   'tearsPct', 'haulPct', 'gatherPct', 'doubleHaulPct', 'vaultPct', 'trickleAdd', 'marchPct', 'wallTakenPct', 'wallDmgPct', 'regenPct',
-  'wallPct', 'plunderPct', 'attacks', 'breach', 'repairCostPct', 'returnMarchPct',
+  'plunderPct', 'attacks', 'breach', 'repairCostPct', 'returnMarchPct',   /* v1560: 'wallPct' (added wall points) is gone - see WALL_FX_1560 */
   /* stage 2b (8 Dec): marches, Group Attacks, walls, defence, Tears */
   'mineMarchPct', 'guildMarchPct', 'groupMarchPct', 'firstMarchPct', 'mineMarches', 'groupGatherPct', 'groupSlots', 'freeRepairMin', 'moat',
   'lastGate', 'tearsDefPct', 'shrineWard', 'tearsVaultPct', 'spikedPct', 'counterPct', 'tearsGroupPct', 'peaceCdH', 'trickleDays', 'trickleMulPct', 'rich5Pct', 'rich8Pct', 'harvestMoon', 'mineTears',
@@ -134,6 +134,27 @@ const WIRED = Object.freeze(new Set(['hp', 'atkAp', 'armor', 'mr', 'armorMr', 'c
   'credPct', 'guardBuildPct', 'mine:atkApPct',
   /* v1513 Shrine Flame stealing: Flame Thief - read by flameChance (server.js shrineFlameHit) */
   'flameSteal']));
+
+/* v1560 WALL DAMAGE RESCALE (Phil 17 Dec 2026 13:0x, shown that a maxed Shrine made a 5-hero castle hit 52.5 % of a wall: "No" / "That
+   50% should be 50% of that 10%"): every War Shrine wall bonus is a percent OF the base hit, never points added to it. The four
+   'wallPct' upgrades (+1/+2/+3/+5 points) and the eight 'wallDmgPct' ones (+10..+30 %) are now ONE key, wallDmgPct = % of the base hit,
+   scaled so the whole tree at max is +50 % (each upgrade keeps its share of the old total: a point was +10 % of a full line's 10 %;
+   260 -> 50, largest-remainder rounding). Castle protection (wallTakenPct, was 55 % in all) is scaled the same way to 30 % in all.
+   Breach keeps its +50 % on the first won castle hit of the day in server.js (shrineBreach / wallBonusMul), no longer a double.
+   The values here replace the table above for these 17 upgrades only (kept apart so the march-speed rows above merge untouched). */
+const WALL_ATK_MAX_PCT = 50, WALL_TAKEN_MAX_PCT = 30;
+const WALL_FX_1560 = Object.freeze({
+  siegecraft: [['wallDmgPct', 2]], wallbreaker: [['wallDmgPct', 2]], batteringram: [['wallDmgPct', 2]], sapper: [['wallDmgPct', 3]],
+  catapult: [['wallDmgPct', 4]], firebrand: [['wallDmgPct', 3]], siegeengineer: [['wallDmgPct', 4]], torchbearer: [['wallDmgPct', 5]],
+  trebuchet: [['wallDmgPct', 5]], doombringer: [['wallDmgPct', 6]], wreckingball: [['wallDmgPct', 9]], breach: [['breach', 1], ['wallDmgPct', 5]],
+  irongates: [['wallTakenPct', 3]], stoneskin: [['wallTakenPct', 3]], bastion: [['wallTakenPct', 5]], fortress: [['wallTakenPct', 8]], citadel: [['wallTakenPct', 11]]
+});
+{ const seen = new Set(), sum = { wallDmgPct: 0, wallTakenPct: 0, wallPct: 0 };
+  for (const row of TREES.utility) for (const n of row.hub ? [row].concat(row.side ? [row.side] : []) : row.lane) {
+    if (WALL_FX_1560[n.k]) { n.fx = WALL_FX_1560[n.k].map(e => e.slice()); seen.add(n.k); }
+    for (const [k, v] of n.fx) if (k in sum) sum[k] += v; }
+  if (seen.size !== Object.keys(WALL_FX_1560).length) throw Error('war-shrine: a v1560 wall upgrade is missing from the Utility tree');
+  if (sum.wallDmgPct !== WALL_ATK_MAX_PCT || sum.wallTakenPct !== WALL_TAKEN_MAX_PCT || sum.wallPct) throw Error('war-shrine: v1560 wall totals ' + JSON.stringify(sum)); }
 
 /* v1510: what each effect does, in player words ({v} = the value). The client shows it on every upgrade; a test checks every key has one. */
 const FX_TEXT = Object.freeze({
@@ -154,13 +175,13 @@ const FX_TEXT = Object.freeze({
   tearsGroupPct: "+{v}% Tears of Blood from Group Attacks", freeRepairMin: '-{v} min free wall repair wait', mineMarches: '+{v} mine march at a time',
   tearsVaultPct: "+{v}% of your Tears of Blood safe from plunder", harvestMoon: 'Once a day, a won mine march pays double',
   credPct: '+{v}% Diplomatic Credentials from guild mines', guardBuildPct: '+{v}% build points from your Embassy guards',
-  marchPct: '-{v}% march time', wallTakenPct: '-{v}% wall damage taken', wallDmgPct: '+{v}% damage to enemy walls',
+  marchPct: '-{v}% march time', wallTakenPct: '-{v}% wall damage taken', wallDmgPct: '+{v}% wall damage per castle hit',
   firstMarchPct: '-{v}% march time on your first march each day', regenPct: '+{v}% wall repair speed', wallPct: '+{v} wall damage on each castle hit',
   peaceCdH: '+{v} h on every peace shield', returnMarchPct: '-{v}% march time home', groupGatherPct: '-{v}% Group Attack gathering time',
   plunderPct: '+{v}% minerals plundered', attacks: '+{v} castle attack a day', spikedPct: 'Attackers start fights at your castle with {v}% less health',
   groupSlots: '+{v} army in your Group Attacks', moat: 'The first hit on your wall each day does up to half damage', guildMarchPct: '-{v}% march time to guild sites',
   lastGate: 'One hit never takes your wall below {v}%', shrineWard: 'Your Shrine Flame cannot dim twice in 3 days',
-  counterPct: 'Attackers who fail at your castle lose {v}% more health', flameSteal: '+{v}% chance to take a Shrine Flame on each wall hit', groupMarchPct: '-{v}% Group Attack march time', breach: 'Your first won castle hit each day does double wall damage'
+  counterPct: 'Attackers who fail at your castle lose {v}% more health', flameSteal: '+{v}% chance to take a Shrine Flame on each wall hit', groupMarchPct: '-{v}% Group Attack march time', breach: 'Your first won castle hit each day does +50% wall damage'
 });
 function fxText(key, v) { const t = FX_TEXT[key]; return t ? t.replace('{v}', String(Math.round(v * 100) / 100)) : ''; }
 const NODES = Object.freeze((() => {

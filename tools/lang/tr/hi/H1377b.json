@@ -27,7 +27,7 @@
  "wall.tab_defense": "रक्षा",
  "wall.dur_edp": "आपकी EDP दीवार क्षति",
  "patron.wall_recover": "नगर दीवार तेज़ी से ठीक होती है",
- "patron.wall_damage": "प्रति वार दीवार क्षति (अतिरिक्त)",
+ "patron.wall_damage": "प्रति वार अधिक दीवार क्षति",
  "wall.dur_fell_subj": "{name} ने आपका किला नष्ट कर दिया",
  "wall.dur_fell_body": "आपकी दीवार 0% पर गिर गई - आपका किला आपके क्षेत्र में X{x} Y{y} पर फिर से बनाया गया।",
  "wall.dur_left": "आपकी दीवार {pct} पर है।",

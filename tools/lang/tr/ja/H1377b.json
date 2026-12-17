@@ -27,7 +27,7 @@
  "wall.tab_defense": "防衛",
  "wall.dur_edp": "あなたのEDP城壁ダメージ",
  "patron.wall_recover": "城壁の回復が速くなる",
- "patron.wall_damage": "1撃あたりの城壁ダメージ（追加）",
+ "patron.wall_damage": "1撃あたりの城壁ダメージ増加",
  "wall.dur_fell_subj": "{name}があなたの城を破壊しました",
  "wall.dur_fell_body": "城壁が0%になりました。城は地域内のX{x} Y{y}に再建されました。",
  "wall.dur_left": "城壁：{pct}",
