@@ -102,7 +102,7 @@ async function chainRun(srv,tag,w,h,touch){
   const vdir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-vc-')); let t0=Date.now();
   const pg=await H.game(srv.port,{w,h,touch,dpr:1,ctxOpt:{recordVideo:{dir:vdir,size:{width:w,height:h}}}});   /* dpr 1: a recorded page at dpr 2 fills only a corner of the video */
   const errs=pg._errs; await H.clean(pg);
-  await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.ftutSeen={}; VC.pend={}; G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
+  await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.ftutSeen={}; VC.pend={}; G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); try{ saveG(); flushCloud(); }catch(e){} });
   await pg.evaluate(HOOK);
   /* phone proof: the page recorder films a phone-size page scaled into a corner, so the phone side of the proof is real screenshots (~3 a second) */
   const frames=[]; let rec=!!touch; const recDone=(async()=>{ while(rec&&!pg.isClosed()){ const st=Date.now(); try{ const b=await pg.screenshot({type:'jpeg',quality:62}); frames.push([st-t0,b.toString('base64')]); }catch(e){} await wait(Math.max(0,330-(Date.now()-st))); } })();
