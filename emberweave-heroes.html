@@ -37135,7 +37135,7 @@ function renderGuild(){
   tabs.splice(grCan('members_accept')?2:1,0,['ranks',uiIcon('rank-gold'),t('grank.tab')]);   /* v1372: everyone sees the ranks; only the leader edits them */
   if(g.rallyEnabled===true)tabs.push(['rally',uiIcon('rally-flag'),ewT('rally.tab')]);
   tabs.push(['duel',statusIcon('attack'),t('duel.tab')]);   /* v1527 (Phil 12 Dec): Duel, the far right tab */
-  tabs.splice(1,0,['worldtree',uiIcon('crown'),langDesc('World Tree')]);
+  tabs.splice(tabs.length-1,0,['worldtree',uiIcon('crown'),langDesc('World Tree')]);   /* v1562 (Phil 17 Dec 15:2x "The world tree tab should be 2nd to last"): just before the last tab (Duel) */
   if(!tabs.some(t=>t[0]===guildTab)) guildTab='chat';
   b.classList.toggle('gh-chat',guildTab==='chat');
   const _grManage=!!(g.youLeader||grCan('notice_edit')||grCan('banner_edit'));

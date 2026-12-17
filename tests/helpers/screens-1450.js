@@ -50,6 +50,7 @@ async function game(port,o){ o=o||{}; const b=await browser(); const w=o.w||1280
   const pg=await ctx.newPage(); pg._errs=[]; pg.on('pageerror',e=>pg._errs.push(String(e.message)));
   pg.on('dialog',d=>d.dismiss().catch(()=>{}));
   await pg.route(/fonts\.(googleapis|gstatic)\.com/,r=>r.abort());
+  if(o.playHTML) await pg.route('**/play',route=>route.fulfill({body:o.playHTML,contentType:'text/html; charset=utf-8'}));
   await pg.goto('http://127.0.0.1:'+port+'/play',{waitUntil:'domcontentloaded',timeout:180000});
   await pg.waitForFunction(()=>typeof renderHeroDetail==='function'&&typeof api==='function'&&typeof adoptLedger==='function'&&typeof LANG==='object',null,{timeout:180000});
   await wait(1500); await pg.evaluate(()=>{ const p=document.querySelector('.splashPlay'); if(p) p.click(); }); await wait(1000);
