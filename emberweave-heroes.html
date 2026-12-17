@@ -4630,9 +4630,9 @@ img.stIc.dshop-ctl{width:20px!important;height:20px!important;}
 #wall.hut1536.hutMaster.active{
   position:absolute!important;inset:50% auto auto 50%!important;margin:0!important;
   width:857px!important;min-width:857px!important;max-width:857px!important;
-  height:396px!important;min-height:396px!important;max-height:396px!important;
+  height:var(--hut-master-height,396px)!important;min-height:396px!important;max-height:none!important;
   transform:translate(-50%,-50%) scale(var(--hut-master-scale,1))!important;
-  --ew-game-width:857px;--ew-game-height:396px;
+  --ew-game-width:857px;--ew-game-height:var(--hut-master-height,396px);
 }
 /* Paint to the viewport edge without moving the fixed Hut UI or resizing the game stage. */
 body:not(.ew-rotated,.gated):has(>#app>#wall.hutMaster.hutBackdrop.active)::before,
@@ -5455,6 +5455,34 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
   text-shadow:0 1px 2px #190a04,0 0 4px #210b04!important;
 }
 #wall.hut1536[data-hut-view] #wallBody [data-wall-tab] .hutRimLabel{transform:scaleY(.88);}
+
+/* One unscaled frame for all three tabs. The contents can resize inside it. */
+#wall.hut1536[data-hut-view] #wallBody{isolation:isolate}
+#wall.hut1536[data-hut-view] #wallBody::before{
+  content:'';position:absolute;inset:var(--hut-frame-top,49px) 0 0;z-index:-1;pointer-events:none;
+  border-image:var(--hut-temple-frame) 110 / 30px / 0 stretch;
+  background:linear-gradient(105deg,#160d12d4,#101928ce 52%,#28150db8),
+    var(--hut-temple-ember) center bottom/cover no-repeat,#0e111b;
+  box-shadow:inset 0 0 0 4px #2c190b,inset 0 0 0 9px #ad752d,
+    inset 0 0 0 11px #3a2212,inset 0 0 0 13px #d5a154;
+}
+#wall.hut1536.hutWide.hut1536.hut1536[data-hut-view] #wallBody>.panel:is(.whPanel,.wdPanel,.wlDefense,.wlRegion){
+  border-image:none!important;background:none!important;box-shadow:none!important;
+  padding:24px!important;
+}
+#wall.hut1536.hutWide.hut1536.hut1536[data-hut-view="wall"] #wallBody>.wlDefense{padding-right:8px!important}
+#wall.hut1536.hutWide.hut1536.hut1536[data-hut-view="wall"] #wallBody>.wlRegion{padding-left:10px!important}
+#wall.hut1536[data-hut-view] #wallBody .wlLine{flex:1 0 auto}
+#wall.hut1536[data-hut-view] #wallBody .whWorkshop video,
+#wall.hut1536[data-hut-view] #wallBody .whWorkshop::after{width:min(100%,150px)!important}
+#wall.hut1536[data-hut-view] #wallBody .whHero{
+  grid-template-columns:34px minmax(0,1fr) auto;grid-auto-rows:auto;
+}
+#wall.hut1536[data-hut-view] #wallBody .whHero>.ascw{width:34px!important;height:34px!important}
+#wall.hut1536.hutWide.hut1536.hut1536[data-hut-view="dur"] #wallBody>.wdPanel{
+  align-content:space-evenly;row-gap:8px;
+}
+#wall.hut1536.hut1536[data-hut-view="dur"] #wallBody .wdPanel>.wdBar{height:28px!important}
 
 </style>
 <style id="ewLangCss">
@@ -32608,11 +32636,11 @@ function renderWallDur(body){ const W=(LED&&LED.st&&LED.st.wall)||null, P=patNow
   }
 /* v1536 HUT BOX (CSS note above): the box's place = the same on all three tabs; the panels inside shrink together until they fit. Re-run on a resize,
    when a tab's content changes (the Cauldron loads late) and when the guide bar comes or goes. */
-function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall.ewGameRect(), k=R.width>0?W/R.width:1; let top,left,width,bottom=10;
+function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall.ewGameRect(), k=R.width>0?W/R.width:1; let top,left,width,bottom=8;
   if(W<=700){ const hd=wall.querySelector(':scope>.titlebar,:scope>.hdrbox'), sb=document.getElementById('wallSub'); let hb=0;
     for(const e of [hd,sb]) if(e&&e.offsetParent){ const q=e.ewGameRect(); if(q.height>0) hb=Math.max(hb,(q.bottom-R.top)*k); }
     top=Math.round(Math.max(120,hb+10)); left=Math.round(W*.03); width=W-2*left; }
-  else if(hutWideOf(W,H)){ const mr=Math.round(W*.02); left=Math.round(W*.25); width=W-left-mr; top=54; }   /* v1536 (coordinator 15 Dec, Phil "larger" + "fitting them all the screen so you dont have to scroll"): phones and the small pop-out - the box runs from 25% of the width to the right margin, the content in columns */
+  else if(hutWideOf(W,H)){ const mr=Math.round(W*.02); left=Math.round(W*.235); width=W-left-mr; top=44; }   /* v1536 (coordinator 15 Dec, Phil "larger" + "fitting them all the screen so you dont have to scroll"): phones and the small pop-out - the box runs from 25% of the width to the right margin, the content in columns */
   else { const art=Math.min(H,W*572/1024)*0.95, short=H<=560, mr=Math.round(W*(short?.02:.03));
     width=Math.round(Math.max(380,Math.min(W*(short?.66:.6),W-art-mr))); left=W-mr-width; top=short?54:66; }
   const fb=document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box');
@@ -32627,16 +32655,18 @@ function hutFit(){ const wall=document.getElementById('wall'), body=document.get
   wall.classList.add('hut1536','hutWide','hutMaster');
   wall.classList.toggle('hutBackdrop',Math.max(width-857*masterScale,height-396*masterScale)>1);
   wall.style.setProperty('--hut-master-scale',masterScale);
+  // Fill the extra vertical space on taller pop-outs and monitors at the same readable scale.
+  wall.style.setProperty('--hut-master-height',Math.max(396,height/Math.max(masterScale,.01))+'px');
   const g=hutBoxGeom(wall);
   for(const [p,v] of [['left',g.left],['top',g.top],['width',g.width],['height',g.height]]) body.style.setProperty(p,v+'px','important');
-  const tabs=body.querySelector(':scope>[data-hut-tabs]'); body.classList.add('hutMeasure');
+  const tabs=body.querySelector(':scope>[data-hut-tabs]');
+  body.style.setProperty('--hut-frame-top',(tabs?tabs.offsetHeight+parseFloat(getComputedStyle(tabs).marginBottom):0)+'px');
+  body.classList.add('hutMeasure');
   /* v1536 (Phil via coordinator 15 Dec: the content must USE the box - readable, real-size buttons; it shrinks only when it truly does not fit):
      the largest zoom (0.3 - HUT_ZMAX) at which the whole tab fits the box with no scroll, found by measuring (layouts do not scale in proportion). */
   const heroRows=[...body.querySelectorAll('.whHero')];   /* v1536: a hurt hero's row never runs wider than its column (the name under Heal) */
   const fits=z=>{ body.style.setProperty('--hutZ',z.toFixed(4)); return body.scrollHeight<=body.clientHeight+0.5&&body.scrollWidth<=body.clientWidth+0.5&&heroRows.every(r=>r.scrollWidth<=r.clientWidth+1); };
-  // Keep the Cauldron at the approved phone scale where it fits. Browser pixel rounding
-  // can otherwise let the same master content grow on displays with a lower pixel density.
-  const maxZoom=wall.dataset.hutView==='cauldron'?0.9079:HUT_ZMAX;
+  const maxZoom=wall.dataset.hutView==='cauldron'?1.15:HUT_ZMAX;
   let z; if(fits(maxZoom)) z=maxZoom; else if(!fits(0.3)) z=0.3; else { let lo=0.3, hi=maxZoom; for(let i=0;i<10;i++){ const m=(lo+hi)/2; if(fits(m)) lo=m; else hi=m; } z=lo; }
   /* v1563: the same tab with the same content in the same box keeps its size - a re-fit (a ticking clock, a redraw, the guide strip placing
      itself) that lands within 4 % of the size already on screen, and the content still fits at it, does not nudge the text up or down. The key
