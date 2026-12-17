@@ -35,7 +35,7 @@
  "wall.dur_full_in": "가득 차기까지",
  "wall.dur_loss": "잃은 방어력(영웅 · 피해)",
  "wall.dur_city": "도시 레벨",
- "wall.dur_city_v": "아카데미 {lv} · 공격자보다 높은 레벨당 피해 -{pct} (최대 -90%)",
+ "wall.dur_city_v": "아카데미 {lv} · 공격자보다 높은 레벨당 피해 -{pct} (최대 -30%), 낮은 레벨당 +{pct} (최대 +30%)",
  "wall.dur_repair": "수리 +{pct} · {cost}",
  "wall.dur_repaired": "성벽 수리 +{pct}",
  "wall.dur_buys_egp3": "EGP 3부터",

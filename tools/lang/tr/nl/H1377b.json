@@ -35,7 +35,7 @@
  "wall.dur_full_in": "Vol over",
  "wall.dur_loss": "Verloren verdediging (helden · schade)",
  "wall.dur_city": "Stadsniveau",
- "wall.dur_city_v": "Academie {lv} · -{pct} schade per niveau boven dat van de aanvaller (max. -90%)",
+ "wall.dur_city_v": "Academie {lv} · -{pct} schade per niveau boven dat van de aanvaller (max. -30%), +{pct} per niveau eronder (max. +30%)",
  "wall.dur_repair": "Repareren +{pct} · {cost}",
  "wall.dur_repaired": "Muur gerepareerd +{pct}",
  "wall.dur_buys_egp3": "vanaf EGP 3",

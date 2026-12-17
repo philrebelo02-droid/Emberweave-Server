@@ -35,7 +35,7 @@
  "wall.dur_full_in": "Voll in",
  "wall.dur_loss": "Verlorene Verteidigung (Helden · Schaden)",
  "wall.dur_city": "Stadtstufe",
- "wall.dur_city_v": "Akademie {lv} · -{pct} Schaden pro Stufe über der des Angreifers (max. -90 %)",
+ "wall.dur_city_v": "Akademie {lv} · -{pct} Schaden pro Stufe über der des Angreifers (max. -30 %), +{pct} pro Stufe darunter (max. +30 %)",
  "wall.dur_repair": "Reparieren +{pct} · {cost}",
  "wall.dur_repaired": "Mauer repariert +{pct}",
  "wall.dur_buys_egp3": "ab EGP 3",

@@ -51,7 +51,7 @@ const stocks=(db,a)=>db.users[a.id].led.acad.res;
   const carry=p.loot&&p.loot.plunder&&p.loot.plunder.iron;
   assert(carry>0&&carry<150000,'standing heroes carry 5% of their HP: '+JSON.stringify(p.loot));
   const expected={iron:carry,crystal:carry,silver:2,coal:250,tears:0};
-  assert(p.ok&&p.won&&p.replay,JSON.stringify(p).slice(0,250));assert.equal(p.wallPct,92);
+  assert(p.ok&&p.won&&p.replay,JSON.stringify(p).slice(0,250));assert.equal(p.wallPct,90); /* v1560: attacker 10+ levels above a level-0 city: 4-hero hit 8 % x 1.30 = 10.4 % (Phil 17 Dec "Actually make it max 10 levels"; was 92) */
   assert.deepEqual(p.loot.plunder,expected,'each resource takes the same carry, capped by what the base holds');
   assert.equal(p.loot.gold,0);assert.equal(p.loot.guildCoins,0,'v1508 Phil: a player castle pays only minerals');
   assert.deepEqual(await settle(m,'hit1'),p);

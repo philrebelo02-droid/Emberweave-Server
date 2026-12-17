@@ -35,7 +35,7 @@
  "wall.dur_full_in": "満タンまで",
  "wall.dur_loss": "失った防衛力（ヒーロー・ダメージ）",
  "wall.dur_city": "都市レベル",
- "wall.dur_city_v": "アカデミー{lv}・攻撃側のレベルを上回る1レベルごとにダメージ-{pct}（最大-90%）",
+ "wall.dur_city_v": "アカデミー{lv}・攻撃側のレベルを上回る1レベルごとにダメージ-{pct}（最大-30%）、下回る1レベルごとに+{pct}（最大+30%）",
  "wall.dur_repair": "修理 +{pct}・{cost}",
  "wall.dur_repaired": "城壁を修理 +{pct}",
  "wall.dur_buys_egp3": "EGP 3から",

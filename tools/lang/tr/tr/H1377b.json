@@ -35,7 +35,7 @@
  "wall.dur_full_in": "Dolmasına",
  "wall.dur_loss": "Kaybedilen savunma (kahramanlar · hasar)",
  "wall.dur_city": "Şehir seviyesi",
- "wall.dur_city_v": "Akademi {lv} · saldıranın seviyesinin üstündeki her seviye için -{pct} hasar (en fazla -%90)",
+ "wall.dur_city_v": "Akademi {lv} · saldıranın seviyesinin üstündeki her seviye için -{pct} hasar (en fazla -%30), altındaki her seviye için +{pct} (en fazla +%30)",
  "wall.dur_repair": "Onar +{pct} · {cost}",
  "wall.dur_repaired": "Sur onarıldı +{pct}",
  "wall.dur_buys_egp3": "EGP 3'ten itibaren",

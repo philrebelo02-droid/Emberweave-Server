@@ -8376,20 +8376,26 @@ const WALL_DUR=Object.freeze({ regenPerHour:100/30, hitByLine:[0,2,4,6,8,10], re
 function patronWallBonus(u){ try{ const L=patronLevels(ensureLedger(u)); return L.prestiged?Math.round(50*Math.min(15,L.edp)/15*10)/10:0; }catch(e){ return 0; } }   /* v1560: +% OF the base hit, EDP 15 = +50 % (Phil 17 Dec 13:4x "Raise edp to 50% at edp15"), see WALL_BONUS */
 /* v1560 WALL DAMAGE RESCALE (Phil 17 Dec 2026 13:0x, shown that a maxed War Shrine made a 5-hero castle hit 52.5 % of a wall and EDP 15 77.5 %:
    "No" / "That 50% should be 50% of that 10%"): every attacker wall bonus is a percent OF the base hit (hitByLine x the city-level mitigation),
-   never points added to it. One path for every castle hit (city attacks + Group Attacks): shrineBreach -> hit.mult -> wallHit -> wallHitPct.
+   never points added to it (the city-level gap, WALL_LEVEL above, then multiplies the hit). One path for every castle hit (city attacks + Group Attacks): shrineBreach -> hit.mult -> wallHit -> wallHitPct.
    - War Shrine attack upgrades (wallDmgPct, server/war-shrine.js): at most +50 % of the base hit with the whole tree (a 5-hero hit 10 % -> 15 %).
    - Breach: the first won castle hit of the game day gets +50 % of the base hit more (added to the Shrine's %, so a maxed first hit is x2.0 = 20 %).
    - EDP: +50*edp/15 % of the base hit, multiplied on top (Phil 17 Dec 13:4x: "Raise edp to 50% at edp15" - EDP 15 x1.50: alone 15 %, maxed
      Shrine 22.5 %, first hit 30 %). Was +10 points ("added", 9 Nov).
    - Defender War Shrine protection (wallTakenPct): at most -30 % of each hit (was -55 %). Moat and Last Gate unchanged.
    The Shrine Flame steal reads hit.drop, so it follows. maxMul = the most any hit can be multiplied: (1 + 0.50 + 0.50) x 1.50 = 3.0 (a 5-hero hit 30 %). */
+/* v1560 CITY-LEVEL GAP (Phil 17 Dec 2026 14:xx: "Both ways, 5% a level", "Make is 3%", "Max should be 5 levels...", then "Actually make it
+   max 10 levels"): gap = defender's Academy level - the attacker's player level, counted -10..+10 (more acts as 10). 3 % of the hit a level
+   both ways: defender ahead x0.97 .. x0.70, behind x1.03 .. x1.30, equal x1 (was 5 % off a level ahead, down to -90 %, Phil 9 Nov). The most
+   any hit can do: 10 x 3.0 x 1.30 = 39 %. */
+const WALL_LEVEL=Object.freeze({ pct:3, levels:10 });
+function wallLevelMul(gap){ const g=Math.max(-WALL_LEVEL.levels,Math.min(WALL_LEVEL.levels,Math.round(+gap||0))); return 1-WALL_LEVEL.pct/100*g; }
 const WALL_BONUS=Object.freeze({ shrineMaxPct:50, breachPct:50, edpMaxPct:50, takenMaxPct:30, maxMul:3 });
 function wallBonusMul(shrinePct=0,edpPct=0,breach=false){ const c=(v,m)=>Math.max(0,Math.min(m,+v||0));
   return (1+(c(shrinePct,WALL_BONUS.shrineMaxPct)+(breach?WALL_BONUS.breachPct:0))/100)*(1+c(edpPct,WALL_BONUS.edpMaxPct)/100); }
 function wallTakenMul(takenPct=0){ return 1-Math.max(0,Math.min(WALL_BONUS.takenMaxPct,+takenPct||0))/100; }
 function wallRegenRate(u){ try{ const led=ensureLedger(u), L=patronLevels(led); return WALL_DUR.regenPerHour*(1+(L.prestiged?(PATRON_EDP_ROWS.wallRecover[Math.min(15,L.edp)]|0):0)/100+WAR_SHRINE.pct(led.shrine,'regenPct')/100); }catch(e){ return WALL_DUR.regenPerHour; } }   /* v1509: + War Shrine Mason's Haste */
 function wallRepairCost(u){ try{ const led=ensureLedger(u); return Math.max(0,Math.round(WALL_DUR.repairCost*(1-WAR_SHRINE.pct(led.shrine,'repairCostPct')/100))); }catch(e){ return WALL_DUR.repairCost; } }   /* v1509 stage 2 (Ember 8 Dec): War Shrine Mason Guild (f_masonguild) - repairCostPct off the 200-diamond repair; the /api/wall/repair route and wallView both use this */
-function wallHitPct(n,defLv=0,atkLv=0,mult=1){ const k=Math.max(0,Math.min(5,n|0)), above=Math.max(0,(defLv|0)-(atkLv|0)), m=Math.max(1,Math.min(WALL_BONUS.maxMul,+mult||1)); return WALL_DUR.hitByLine[k]*m*Math.max(0.1,1-0.05*above); }   /* v1560: mult = the attacker's bonuses as a multiplier of the base hit (wallBonusMul, x1..x3), never points added */   /* Phil 9 Nov (final): "Mitigation is 5% per city wall ahead" - at most 90 % off, so a 5-hero line always does 1 % */   /* Phil 9 Nov: "The max reduced damage is 90%" */
+function wallHitPct(n,defLv=0,atkLv=0,mult=1){ const k=Math.max(0,Math.min(5,n|0)), gap=(defLv|0)-(atkLv|0), m=Math.max(1,Math.min(WALL_BONUS.maxMul,+mult||1)); return WALL_DUR.hitByLine[k]*m*wallLevelMul(gap); }   /* v1560: mult = the attacker's bonuses as a multiplier of the base hit (wallBonusMul, x1..x3), never points added */
 function cityLevel(u){ try{ return (ensureAcad(u).lv.academy|0); }catch(e){ return 0; } }
 function wallDur(u,now=Date.now()){ if(u.wallGraceUntil) return u.wallDur={pct:0,t:now}; let w=u.wallDur; if(!w||typeof w!=='object'||!Number.isFinite(+w.pct)) w=u.wallDur={pct:100,t:now};
   const t=Number.isFinite(+w.t)?+w.t:now; if(now>t){ w.pct=Math.min(100,(+w.pct)+wallRegenRate(u)*(now-t)/3600000); w.t=now; } else w.t=Math.max(t,now);
@@ -8398,7 +8404,7 @@ function wallView(u,now=Date.now()){ const rr=wallRegenRate(u), s=u&&u.wallDur, 
   const graceUntil=+u.wallGraceUntil||0; if(graceUntil) w.pct=0;
   const fullInMs=graceUntil||w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000);
   return { pct:Math.round(w.pct*10)/10, regenPerHour:Math.round(rr*100)/100, edpWallBonus:patronWallBonus(u),
-  repairPct:WALL_DUR.repairPct, repairCost:wallRepairCost(u), freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
+  repairPct:WALL_DUR.repairPct, repairCost:wallRepairCost(u), freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:WALL_LEVEL.pct, boostMaxPct:WALL_LEVEL.pct*WALL_LEVEL.levels, mitigateMaxPct:WALL_LEVEL.pct*WALL_LEVEL.levels, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
 function wallFreeRepair(u,now=Date.now()){
   const view=wallView(u,now);
   if(view.graceUntil) return {ok:false,code:'relocating',error:'The castle is waiting to relocate.',wall:view};

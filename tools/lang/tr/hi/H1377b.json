@@ -35,7 +35,7 @@
  "wall.dur_full_in": "भरने में",
  "wall.dur_loss": "खोई हुई रक्षा (नायक · क्षति)",
  "wall.dur_city": "नगर स्तर",
- "wall.dur_city_v": "अकादमी {lv} · हमलावर के स्तर से ऊपर हर स्तर पर -{pct} क्षति (अधिकतम -90%)",
+ "wall.dur_city_v": "अकादमी {lv} · हमलावर के स्तर से ऊपर हर स्तर पर -{pct} क्षति (अधिकतम -30%), नीचे हर स्तर पर +{pct} (अधिकतम +30%)",
  "wall.dur_repair": "मरम्मत +{pct} · {cost}",
  "wall.dur_repaired": "दीवार की मरम्मत हुई +{pct}",
  "wall.dur_buys_egp3": "EGP 3 से",

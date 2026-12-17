@@ -35,7 +35,7 @@
  "wall.dur_full_in": "Cheia em",
  "wall.dur_loss": "Defesa perdida (heróis · dano)",
  "wall.dur_city": "Nível da cidade",
- "wall.dur_city_v": "Academia {lv} · -{pct} de dano por nível acima do nível do atacante (máx. -90%)",
+ "wall.dur_city_v": "Academia {lv} · -{pct} de dano por nível acima do nível do atacante (máx. -30%), +{pct} por nível abaixo (máx. +30%)",
  "wall.dur_repair": "Reparar +{pct} · {cost}",
  "wall.dur_repaired": "Muralha reparada +{pct}",
  "wall.dur_buys_egp3": "a partir do EGP 3",

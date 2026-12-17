@@ -36,7 +36,7 @@
   "wall.dur_full_in": "Full in",
   "wall.dur_loss": "Lost defense (heroes · damage)",
   "wall.dur_city": "City level",
-  "wall.dur_city_v": "Academy {lv} · -{pct} damage per level above the attacker's level (max -90%)",
+  "wall.dur_city_v": "Academy {lv} · -{pct} damage per level above the attacker's level (max -30%), +{pct} per level below (max +30%)",
   "wall.dur_repair": "Repair +{pct} · {cost}",
   "wall.dur_repaired": "Wall repaired +{pct}",
   "wall.dur_buys_egp3": "from EGP 3",

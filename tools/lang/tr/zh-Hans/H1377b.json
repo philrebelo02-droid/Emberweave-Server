@@ -35,7 +35,7 @@
  "wall.dur_full_in": "回满还需",
  "wall.dur_loss": "损失的防御（英雄 · 伤害）",
  "wall.dur_city": "城市等级",
- "wall.dur_city_v": "学院 {lv} · 每高于攻击者 1 级，伤害 -{pct}（最多 -90%）",
+ "wall.dur_city_v": "学院 {lv} · 每高于攻击者 1 级，伤害 -{pct}（最多 -30%）；每低 1 级，+{pct}（最多 +30%）",
  "wall.dur_repair": "修复 +{pct} · {cost}",
  "wall.dur_repaired": "城墙已修复 +{pct}",
  "wall.dur_buys_egp3": "EGP 3 起",

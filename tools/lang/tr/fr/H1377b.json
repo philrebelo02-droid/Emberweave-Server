@@ -35,7 +35,7 @@
  "wall.dur_full_in": "Plein dans",
  "wall.dur_loss": "Défense perdue (héros · dégâts)",
  "wall.dur_city": "Niveau de la ville",
- "wall.dur_city_v": "Académie {lv} · -{pct} de dégâts par niveau au-dessus de celui de l’attaquant (max. -90 %)",
+ "wall.dur_city_v": "Académie {lv} · -{pct} de dégâts par niveau au-dessus de celui de l’attaquant (max. -30 %), +{pct} par niveau en dessous (max. +30 %)",
  "wall.dur_repair": "Réparer +{pct} · {cost}",
  "wall.dur_repaired": "Rempart réparé +{pct}",
  "wall.dur_buys_egp3": "dès EGP 3",

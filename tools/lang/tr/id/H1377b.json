@@ -35,7 +35,7 @@
  "wall.dur_full_in": "Penuh dalam",
  "wall.dur_loss": "Pertahanan hilang (pahlawan · kerusakan)",
  "wall.dur_city": "Level kota",
- "wall.dur_city_v": "Akademi {lv} · -{pct} kerusakan per level di atas level penyerang (maks. -90%)",
+ "wall.dur_city_v": "Akademi {lv} · -{pct} kerusakan per level di atas level penyerang (maks. -30%), +{pct} per level di bawahnya (maks. +30%)",
  "wall.dur_repair": "Perbaiki +{pct} · {cost}",
  "wall.dur_repaired": "Tembok diperbaiki +{pct}",
  "wall.dur_buys_egp3": "mulai EGP 3",

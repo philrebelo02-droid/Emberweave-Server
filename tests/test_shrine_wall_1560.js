@@ -68,9 +68,11 @@ const rows = [
   ['normal hit vs maxed defender (-30 %)', { defShrine: true }, 7],
   ['maxed War Shrine vs maxed defender', { atkShrine: true, defShrine: true }, 10.5],
   ['everything maxed, first hit, vs maxed defender', { atkShrine: true, edp: 15, first: true, defShrine: true }, 21],
-  ['maxed + EDP 15, city 4 levels above (-20 %)', { atkShrine: true, edp: 15, defLv: 44, atkLv: 40 }, 18],
-  ['maxed + EDP 15, city 18+ levels above (-90 %)', { atkShrine: true, edp: 15, defLv: 60, atkLv: 40 }, 2.25],
-  ['maxed, attacker ABOVE the city (no bonus for that)', { atkShrine: true, defLv: 30, atkLv: 40 }, 15]
+  ['maxed + EDP 15, city 4 levels above (-12 %, 3 % a level)', { atkShrine: true, edp: 15, defLv: 44, atkLv: 40 }, 19.8],
+  ['maxed + EDP 15, city 30 levels above (counted as 10: -30 %)', { atkShrine: true, edp: 15, defLv: 70, atkLv: 40 }, 15.75],
+  ['maxed + EDP 15, city 10 levels above (-30 %, the most it cuts)', { atkShrine: true, edp: 15, defLv: 50, atkLv: 40 }, 15.75],
+  ['maxed, attacker 15 levels ABOVE the city (counted as 10: +30 %)', { atkShrine: true, defLv: 25, atkLv: 40 }, 19.5],
+  ['everything maxed, first hit, attacker 10+ levels above: the most any hit can do', { atkShrine: true, edp: 15, first: true, defLv: 0, atkLv: 10 }, 39]
 ];
 for (const [name, o, want] of rows) {
   const t = T0;   // every row uses a fresh attacker, so its first hit of the day IS the Breach hit (unless marked used below)
@@ -100,9 +102,16 @@ for (const [name, o, want] of rows) {
 // the multiplier can never go past the rules, whatever is passed
 { const c = E.ctx;
   ok(c.WALL_BONUS && c.WALL_BONUS.shrineMaxPct === 50 && c.WALL_BONUS.breachPct === 50 && c.WALL_BONUS.edpMaxPct === 50 && c.WALL_BONUS.takenMaxPct === 30 && c.WALL_BONUS.maxMul === 3, 'WALL_BONUS: Shrine 50, Breach 50, EDP 50, defence 30 (percent of the base hit), x3 at most');
-  ok(near(c.wallHitPct(5, 0, 0, 99), 30) && c.wallHitPct(5, 0, 0, 0) === 10 && c.wallHitPct(5, 0, 0, 0.5) === 10 && c.wallHitPct(5) === 10, 'wallHitPct: the multiplier is held between x1 and x3 (a 5-hero hit is never above 30 %, never below 10 %)');
+  ok(near(c.wallHitPct(5, 0, 0, 99), 30) && near(c.wallHitPct(5, 0, 50, 99), 39) && c.wallHitPct(5, 0, 0, 0) === 10 && c.wallHitPct(5, 0, 0, 0.5) === 10 && c.wallHitPct(5) === 10, 'wallHitPct: the multiplier is held between x1 and x3 (a 5-hero hit at equal levels is never above 30 %, never below 10 %; with the +30 % level gap never above 39 %)');
   const over = W.fresh(); for (const n of W.NODES) over.r[n.id] = n.ranks; const fake = { led: { shrine: over, edp: 99 } };
-  ok(near(castleHit(E, { atk: fake }).drop, 30), 'every node + an out-of-range EDP still hits 30 % at most'); }
+  ok(near(castleHit(E, { atk: fake }).drop, 30) && near(castleHit(E, { atk: { led: { shrine: { r: Object.assign({}, over.r) }, edp: 99 } }, atkLv: 99 }).drop, 39), 'every node + an out-of-range EDP + a huge level gap still hits 39 % at most'); }
+// v1560 city-level gap, BOTH ways at 3 % a level (Phil 17 Dec 14:xx: "Both ways, 5% a level" / "Make is 3%" / "Actually make it max 10 levels"): a normal 5-hero hit
+{ const g = [-40, -15, -11, -10, -8, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 15, 30, 40].map(d => castleHit(E, { defLv: 50 + d, atkLv: 50 }).drop);
+  const want = [13, 13, 13, 13, 12.4, 11.5, 11.2, 10.9, 10.6, 10.3, 10, 9.7, 9.4, 9.1, 8.8, 8.5, 8.2, 7.3, 7, 7, 7, 7, 7];
+  ok(want.every((v, i) => near(g[i], v)), 'defender BELOW: +3 % a level, 10 below = 13 % (x1.30), 11/15/40 below still 13 %; equal 10 %; ABOVE: -3 % a level, 10 above = 7 % (x0.70), 11/15/30/40 above still 7 %', g);
+  const r = d => castleHit(E, { defLv: 50 + d, atkLv: 50 }).drop / 10;
+  ok(near(r(10), 0.7) && near(r(15), 0.7) && near(r(-10), 1.3) && near(r(-15), 1.3), 'level factor: defender +10 / +15 = x0.70, -10 / -15 = x1.30 ("Actually make it max 10 levels")');
+  ok(/const WALL_LEVEL=Object\.freeze\(\{ pct:3, levels:10 \}\);/.test(srv) && /mitigatePerLevel:WALL_LEVEL\.pct, boostMaxPct:WALL_LEVEL\.pct\*WALL_LEVEL\.levels, mitigateMaxPct:WALL_LEVEL\.pct\*WALL_LEVEL\.levels/.test(srv), 'WALL_LEVEL 3 % a level, 10 levels each way (+-30 %); the City Wall tab gets the numbers'); }
 // a dimmed Shrine Flame halves the Shrine part (Breach stays a +50 %)
 { const a = { led: { shrine: maxed(W, ['wallDmgPct', 'wallPct', 'breach']), edp: 0 } }; a.led.shrine.dimUntil = T0 + 3600000;
   ok(near(castleHit(E, { atk: a }).drop, 17.5), 'dimmed flame: Shrine +25 % + Breach +50 % = 17.5 % on the first hit', castleHit(E, { atk: a, t: T0 + 1 }).drop); }
@@ -129,14 +138,14 @@ ok(/if\(out\)\{ out\.wallPct=wallPct; out\.drop=hit\.drop; \}/.test(srv) && /shr
   for (const c of CODES) {
     const raw = fs.readFileSync(path.join(ROOT, 'lang', c + '.json'), 'utf8'), L = JSON.parse(raw);
     const old = JSON.parse(cp.execSync('git show 6052c7f2b:lang/' + c + '.json', { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
-    const keys = ['wsfx.wall_dmg_pct', 'wsfx.breach', 'patron.wall_damage'];
+    const keys = ['wsfx.wall_dmg_pct', 'wsfx.breach', 'patron.wall_damage', 'wall.dur_city_v'];
     ok(keys.every(k => L[k] && L[k] !== old[k]) && /\{v\}/.test(L['wsfx.wall_dmg_pct']) && /50/.test(L['wsfx.breach']) && !/\{v\}/.test(L['wsfx.breach']) && V[c] === h8(raw),
       c + ': Shrine wall damage, Breach and the EDP row say the new rule; EW_LANG_V matches', keys.map(k => L[k]));
   }
   ok(/"wsfx\.wall_dmg_pct":"\+\{v\}% wall damage per castle hit"/.test(html) && /"wsfx\.breach":"Your first won castle hit each day does \+50% wall damage"/.test(html), 'the page\'s built-in English pack has the new lines');
   const tpl = t => { let n = 0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g, m => ('{<&'.includes(m[0]) ? m : '{' + (n++) + '}')); };
   const notes = JSON.parse(fs.readFileSync(path.join(ROOT, 'patchnotes.json'), 'utf8')).patches, note = notes.find(n => /castle wall damage/i.test(n.title));
-  ok(note && note.items.length === 4 && ![note.title, ...note.items].some(s => /\d/.test(s)), 'patch note "' + (note && note.title) + '": 4 items, no digits in the English', note);
+  ok(note && note.items.length === 5 && ![note.title, ...note.items].some(s => /\d/.test(s)), 'patch note "' + (note && note.title) + '": 5 items, no digits in the English', note);
   const edpKey = tpl('+10% more wall damage on every city attack hit');
   for (const c of CODES.filter(c => c !== 'en').concat(['en-XA'])) {
     const raw = fs.readFileSync(path.join(ROOT, 'lang', c + '.content.json'), 'utf8'), C = JSON.parse(raw);
