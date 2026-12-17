@@ -5161,22 +5161,53 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 </style>
 <style id="heroBonusPaint1216">
 #heroDetail .panel.sbd{
+  margin-top:8px;padding:14px 14px 12px;
   border-color:#98704b!important;
-  border-image:url('/assets/img/ui/emberdraft-main/dialog-frame.webp?v=1') 270 / 12px / 0 round!important;
-  background:linear-gradient(145deg,#273044,#142031 59%,#181c28)!important;
-  color:#f3e3c3;
+  border-image:url('/assets/img/temple/v2/ctl-auto-panel-v1.webp') 116 fill / 13px / 0 round!important;
+  background:#111925!important;color:#f3e3c3;
 }
-#heroDetail .sbd>div:first-child,
-#heroDetail .sbd .sbd-stat,
-#heroDetail .sbd :is(.sbd-other,.sbd-sit)>b{
-  color:#f9d899!important;text-shadow:0 1px 2px #101019;
+#heroDetail .sbd h2{
+  margin:0 0 7px;color:#f9d899;font:700 14px Georgia,serif;text-shadow:0 1px 2px #101019;
 }
-#heroDetail .sbd .sbd-row{border-bottom-color:#695036!important;}
-#heroDetail .sbd .sbd-src{color:#e0d9ca!important;}
-#heroDetail .sbd .sbd-sit{
-  color:#e5d9c0!important;background:linear-gradient(90deg,#403125,#2d2930);
-  box-shadow:0 1px #8f7048;
+#heroDetail .sbd-tabs{
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;
 }
+#heroDetail .sbd-tabs>.btn{
+  min-width:0;min-height:34px;padding:4px 5px;border:0;box-shadow:none;
+  border-image:url('/assets/img/temple/v2/button-navy-v1.webp') 38 110 fill / 5px 7px / 0 round;
+  background:#141d2b;color:#fff0d2;font:700 11px/1.1 Georgia,serif;white-space:normal;overflow-wrap:anywhere;
+}
+#heroDetail .sbd-tabs>.btn[aria-pressed="true"]{
+  border-image-source:url('/assets/img/temple/v2/button-gold-v1.webp');
+  border-image-slice:38 110;background:linear-gradient(#ffebac,#e0a34f);color:#251407;text-shadow:none;
+}
+#heroDetail .sbd-tabs>.btn:focus-visible,
+#heroDetail .sbd-other select:focus-visible{outline:2px solid #ffe197;outline-offset:1px;}
+#heroDetail .sbd-pane{
+  margin-top:5px;padding:7px 10px;border:1px solid #8e623b;
+  background:linear-gradient(110deg,#172839,#0e1725);
+}
+#heroDetail .sbd [hidden]{display:none!important;}
+#heroDetail .sbd :is(.sbd-src,.sbd-total,.sbd-other){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+}
+#heroDetail .sbd-src{
+  padding:3px 0;border-bottom:1px solid #59442d;font-size:12px;color:#eee6d7;
+}
+#heroDetail .sbd-src .ic{vertical-align:middle;margin-right:3px;}
+#heroDetail .sbd-src>b,#heroDetail .sbd-total>b:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;}
+#heroDetail .sbd-src>b{color:#f5ddaa;}
+#heroDetail .sbd-total{
+  margin-top:3px;padding:6px 5px 4px;background:linear-gradient(90deg,#432f23,#332a29);color:#ffe3a8;font-size:12px;
+}
+#heroDetail .sbd-other{margin-bottom:6px;font-size:12px;}
+#heroDetail .sbd-other select{
+  min-width:0;max-width:65%;padding:4px;border:1px solid #88633c;border-radius:3px;background:#171c29;color:#fff0d4;font:inherit;
+}
+#heroDetail .sbd-sit{
+  margin-top:5px;padding:4px 5px;border-top:1px solid #745637;color:#e5d9c0;font-size:11px;
+}
+#heroDetail .sbd-empty{padding:4px 0;color:#d7cfc0;font-size:12px;}
 #heroDetail .g2-gbonus{
   color:#f4dfb7!important;background:linear-gradient(90deg,#303341,#1d2737);
   box-shadow:0 1px #765a3c;
@@ -38315,14 +38346,47 @@ function heroGlyphBonuses(key){ const b=g2board(key), list=o=>Object.entries(o||
     slots:(b.slots||[]).map((so,i)=>so?{slot:i,name:so.name,quality:so.quality,stats:(so.stats||[]).map(s=>({stat:s.stat,val:+s.val||0}))}:null),
     ascended:list(b.ascended), hero:(b.personalBonuses||[]).map(s=>({stat:s.stat,val:+s.val||0})).filter(x=>x.val), next:b.nextAscensionBonus||null }; }
 function statBdAmt(p,unit){ const v=+p.amt||0, n=new Intl.NumberFormat(LANG.cur==='en'?'en-US':LANG.cur,{maximumFractionDigits:2}).format(Math.abs(v)); return (v<0?'−':'+')+n+(unit==='%'?'%':''); }
-function statBdLine(parts,unit){ return parts.filter(p=>+p.amt).slice().sort((a,b)=>STAT_SRC_ORDER.indexOf(a.src)-STAT_SRC_ORDER.indexOf(b.src)).map(p=>escapeHTML(statSrcLabel(p.src))+' '+statBdAmt(p,unit)).join(' · '); }
-/* plain rendering under the Stats tab (ChatGPT styles it: .sbd panel, .sbd-row, .sbd-stat, .sbd-src, .sbd-other, .sbd-sit) */
-function statBreakdownHTML(key){ let bd; try{ bd=heroStatBreakdown(key); }catch(e){ return ''; } if(!bd) return '';
-  const rows=Object.values(bd.stats).map(s=>`<div class="sbd-row" data-stat="${s.id}" style="padding:3px 0;border-bottom:1px solid #1c2434"><b class="sbd-stat">${ewT(s.label)}</b> <span style="color:#e8edf5">${escapeHTML(statBdAmt({amt:s.total},s.unit).replace(/^\+/,''))}${s.unit==='/s'?' /s':''}</span>
-      <div class="sbd-src" style="color:#c3ccd8">${statBdLine(s.parts,s.unit)}</div></div>`).join('');
-  const other=bd.extra.length?`<div class="sbd-other" style="margin-top:6px"><b>${ewT('statsrc.other')}</b>${bd.extra.map(x=>`<div class="sbd-row" data-stat="${escapeHTML(x.id)}" style="padding:2px 0"><span class="sbd-stat">${ewT(x.label)}</span> ${escapeHTML(statBdAmt({amt:x.total},x.unit))} <span class="sbd-src" style="color:#8b98a9">(${statBdLine(x.parts,x.unit)})</span></div>`).join('')}</div>`:'';
-  const sit=bd.situational.length?`<div class="sbd-sit" style="margin-top:6px;color:#8b98a9"><b>${ewT('statsrc.some_fights')}</b> ${bd.situational.map(k=>escapeHTML(ewT(k))).join(' · ')}</div>`:'';   // ewT: statsrc.sit_* keys
-  return `<div class="panel sbd" style="margin-top:8px;font-size:11px"><div style="font-weight:800;margin-bottom:4px">${ewT('statsrc.title')}</div>${rows}${other}${sit}</div>`; }
+const STAT_SOURCE_ICONS={base:'chart',level:'level-up',stars:'star-filled', glyphs:'glyph-frag',glyphAsc:'glyph-frag',heroAsc:'star-filled',
+  gear:'mode-forge',temper:'mode-forge',resonance:'mode-forge',oldGear:'mode-forge',academy:'chart',temple:'star-filled',talents:'level-up',passive:'star-filled',cap:'chart'};
+function statBreakdownHTML(key){
+  let bd; try{ bd=heroStatBreakdown(key); }catch(e){ return ''; }
+  if(!bd) return '';
+  const tabs=[['hp','hero.stat_health'],['armor','hero.stat_armor'],['mr','hero.stat_mr','Magic Res'],
+    ['atk','hero.attack'],['apow','hero.stat_apow'],['crit','gear.stat_crit'],['aps','hero.stat_atk_spd','Speed'],['other','hero2.row_other']];
+  const primary=new Set(tabs.map(([id])=>id));
+  const extras=[...Object.values(bd.stats).filter(stat=>!primary.has(stat.id)),...bd.extra];
+  const showStat=stat=>{
+    const bySource=new Map();
+    for(const part of stat.parts) bySource.set(part.src,(bySource.get(part.src)||0)+(+part.amt||0));
+    const sources=STAT_SRC_ORDER.filter(src=>bySource.get(src)).map(src=>({src,amt:bySource.get(src)}));
+    const amount=part=>escapeHTML(statBdAmt(part,stat.unit))+(stat.unit==='/s'?' /s':'');
+    const rows=sources.map(part=>`<div class="sbd-src"><span>${part.src==='glyphs'||part.src==='glyphAsc'?iconImg('a','glyph-frag'):uiIcon(STAT_SOURCE_ICONS[part.src]||'chart')} ${escapeHTML(statSrcLabel(part.src))}</span><b>${amount(part)}</b></div>`).join('');
+    const total=statBdAmt({amt:stat.total},stat.unit).replace(/^\+/,'')+(stat.unit==='/s'?' /s':'');
+    return `<div class="sbd-row" data-stat="${escapeHTML(stat.id)}">${rows||`<div class="sbd-empty">${ewT('set.none')}</div>`}
+      <div class="sbd-total"><b>${ewT(stat.label)}</b><b>${escapeHTML(total)}</b></div></div>`;
+  };
+  const sit=bd.situational.length?`<div class="sbd-sit"><b>${ewT('statsrc.some_fights')}</b> ${bd.situational.map(k=>escapeHTML(ewT(k))).join(' | ')}</div>`:'';
+  const other=extras.length?`<label class="sbd-other"><span>${ewT('statsrc.other')}</span>
+    <select data-stat-extra>${extras.map((stat,i)=>`<option value="${i}">${ewT(stat.label)}</option>`).join('')}</select></label>
+    ${extras.map((stat,i)=>`<div data-stat-extra-panel="${i}" ${i?'hidden':''}>${showStat(stat)}</div>`).join('')}`:'';
+  const list=tabs.map(([id,label,english],i)=>`<button type="button" class="btn secondary" data-stat-source="${id}" aria-pressed="${i===0}" aria-controls="sbd-${id}">${LANG.cur==='en'&&english?english:ewT(label)}</button>`).join('');
+  const panels=tabs.map(([id],i)=>`<div class="sbd-pane" id="sbd-${id}" data-stat-pane="${id}" ${i?'hidden':''}>${id==='other'?other+sit:bd.stats[id]?showStat(bd.stats[id]):''}</div>`).join('');
+  return `<section class="panel sbd"><h2>${ewT('statsrc.title')}</h2><div class="sbd-tabs">${list}</div>${panels}</section>`;
+}
+function statBreakdownWire(body){
+  const root=body.querySelector('.sbd');
+  if(!root) return;
+  const tabs=[...root.querySelectorAll('[data-stat-source]')];
+  const panes=[...root.querySelectorAll('[data-stat-pane]')];
+  tabs.forEach(tab=>tab.addEventListener('click',()=>{
+    tabs.forEach(button=>button.setAttribute('aria-pressed',String(tab===button)));
+    panes.forEach(pane=>{ pane.hidden=pane.dataset.statPane!==tab.dataset.statSource; });
+  }));
+  const extras=root.querySelector('[data-stat-extra]');
+  if(extras) extras.addEventListener('change',()=>{
+    root.querySelectorAll('[data-stat-extra-panel]').forEach(pane=>{ pane.hidden=pane.dataset.statExtraPanel!==extras.value; });
+  });
+}
 function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDetail'),350); }catch(e){}   /* v1376 feature guides (the tab decides which) */
   const key=detailHero,t=HERO_TYPES[key]; if(!key)return;
   if(!(heroTab==='lore'&&_lore.key===key)) loreStop();   // v1048: the story stops when the player leaves this hero's lore
@@ -38401,9 +38465,9 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
       [statIcon('range')+ewT('hero.stat_type'),t.range>=60?ewT('hero.ranged'):ewT('hero.melee')],[ewT('hero.stat_row'),t.combatRow],[ewT('hero.stat_class'),ewT(('herolist.role_'+String(t.role).toLowerCase()))||t.role],[ewT('mcard.element'),affElemWord(affElemOf(key))],[ewT('hero.stat_damage'),t.damageProfile],[ewT('hero.stat_scaling'),t.primaryScaling]];
     tab=`<div class="panel"><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;font-size:12px">${rows.map(([n,v])=>`<div style="display:flex;justify-content:space-between;border-bottom:1px solid #1c2434;padding-bottom:4px"><span style="color:#8b98a9">${n}</span><b>${heroProfWord(v)}</b></div>`).join('')}</div>
       <div style="font-size:10px;color:#6f7d90;margin-top:8px">${ewT('hero.totals_note')}</div></div>
-      ${statBreakdownHTML(key)}
       ${(owned&&!HVO.on)?`<div class="panel" style="margin-top:8px"><div style="font-weight:800;margin-bottom:4px">${uiIcon('res-xp-potion')} ${ewT('hero.level_with_potions',{hero:escapeHTML(t.name)})}</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">${XP_POTION_LABELS.map(([id,name,amt])=>{ const own=(G.xpPotions||{})[id]|0, ok=own>0&&!capped&&ACC.token;   /* v1290 (Phil 5 Nov): enter how many to use, 1-999 */
-        return `<div style="display:flex;gap:4px;align-items:center"><button class="btn secondary" data-xp-potion="${id}" ${ok?'':'disabled'} style="font-size:11px;padding:6px;flex:1;min-width:0">${name} +${amt.toLocaleString()} XP · ×${own}</button><input type="number" inputmode="numeric" data-xp-qty="${id}" min="1" max="${Math.max(1,Math.min(999,own))}" value="1" ${ok?'':'disabled'} style="width:52px;padding:5px 4px;font-size:12px;background:#0f1420;color:#e8edf5;border:1px solid #2a3448;border-radius:6px" aria-label="${ewT('bag.use')}"></div>`; }).join('')}</div></div>`:''}`;
+        return `<div style="display:flex;gap:4px;align-items:center"><button class="btn secondary" data-xp-potion="${id}" ${ok?'':'disabled'} style="font-size:11px;padding:6px;flex:1;min-width:0">${name} +${amt.toLocaleString()} XP · ×${own}</button><input type="number" inputmode="numeric" data-xp-qty="${id}" min="1" max="${Math.max(1,Math.min(999,own))}" value="1" ${ok?'':'disabled'} style="width:52px;padding:5px 4px;font-size:12px;background:#0f1420;color:#e8edf5;border:1px solid #2a3448;border-radius:6px" aria-label="${ewT('bag.use')}"></div>`; }).join('')}</div></div>`:''}
+      ${statBreakdownHTML(key)}`;
   } else if(heroTab==='skills'){
     const skills=[
       {idx:0,name:skillDisplayName(t.abilityName),tier:ewT('glyphrank.grey'),col:RANK_COLOR[0]},
@@ -38475,6 +38539,7 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
       const summoned=await doSummon(key); if(summoned){ bannerMsg(uiIcon('sparkle-new')+' '+ewT('hero.summoned_at',{hero:t.name,stars:summonStars(key)+uiIcon('star-filled')})); renderHeroDetail(); checkTutorial(); tutReturnAfterAction(); }
       else { renderHeroDetail(); } }; }
   heroDetailWireTabs(body,key,focusTab);
+  statBreakdownWire(body);
   talentsWire(body,key);
   { const lb=body.querySelector('#loreBtn'); if(lb){ loreBtnSync(lb); lb.onclick=()=>loreToggle(key,lb); if(_lore.a&&_lore.key===key){ const a=_lore.a; a.onplay=a.onpause=a.onended=()=>loreBtnSync(lb); } } }   // v1048 lore narration
   // clicking an equipment slot on the left jumps to the Equipment tab focused on that slot
