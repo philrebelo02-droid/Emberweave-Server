@@ -27,7 +27,7 @@ let rq=0; const R=()=>'m'+(rq++);
   const w0=await call('/api/pool/wish',{pool:'myth',requestId:R()});
   ok(w0.data.ok===false&&/EGP 11/.test(w0.data.error||''),'the Mythical Pool is closed below EGP 11 ('+(w0.data.error||'')+')');
   const b0=await call('/api/patron/buy-attacks',{requestId:R()});
-  ok(b0.data.ok===false&&/EGP 3/.test(b0.data.error||''),'attack buying is closed at EGP 0 ('+(b0.data.error||'')+')');
+  ok(b0.data.ok===false&&b0.data.code==='no_diamond_attacks'&&/cannot be bought with diamonds/.test(b0.data.error||''),'attack buying is refused (v1558: never with diamonds) ('+(b0.data.error||'')+')');
   await editDB(u=>{ u.led.patron={v:1,base:3000,prestiged:false,edpBase:0}; });   // EGP 11
   let L=await led(); ok(L.patron.egp===11&&L.patron.mythPool===true,'EGP 11 opens the Mythical Pool (EGP '+L.patron.egp+')');
   const gems0=L.gems, types={}, heroKeys=new Set(); let total=0;
@@ -45,9 +45,9 @@ let rq=0; const R=()=>'m'+(rq++);
   ok(heroKeys.size>0&&[...heroKeys].every(k=>MY.has(k)),'every hero and fragment prize is a mythical hero ('+[...heroKeys].join(',')+')');
   ok((types.prayer|0)>=17&&(types.prayer|0)<=55,'Temple prayers come out near 11 % ('+(types.prayer|0)+' of 300)');
   ok(((L.patron.attacks.cards|0)+0)===(types.attackCard||0),'attack cards are kept on the ledger ('+L.patron.attacks.cards+')');
-  // attack buys at EGP 11: 3 a day
-  let okBuys=0; for(let i=0;i<4;i++){ const r=await call('/api/patron/buy-attacks',{requestId:R()}); if(r.data.ok) okBuys++; }
-  ok(okBuys===3,'EGP 11 buys attacks 3 times a day, the 4th is refused ('+okBuys+')');
+  // v1558 (Phil 14 Dec: "Attacks are not buyable with diamonds, only attack cards refresh"): even at EGP 11 every diamond attack buy is refused
+  { const g0=(await led()).gems; let okBuys=0; for(let i=0;i<4;i++){ const r=await call('/api/patron/buy-attacks',{requestId:R()}); if(r.data.ok) okBuys++; }
+    ok(okBuys===0&&(await led()).gems===g0,'EGP 11 cannot buy attacks with diamonds ('+okBuys+' bought, no diamonds taken)'); }
   if((L.patron.attacks.cards|0)>0){ const before=(await led()).patron.attacks.cap; const c=await call('/api/patron/use-attack-card',{requestId:R()}); const after=(await led()).patron.attacks.cap;
     ok(c.data.ok===true&&after===before+10,'an attack card adds 10 attacks today ('+before+' -> '+after+')'); }
   else { await editDB(u=>{ u.led.cards={attack:1}; }); const before=(await led()).patron.attacks.cap; const c=await call('/api/patron/use-attack-card',{requestId:R()}); const after=(await led()).patron.attacks.cap;

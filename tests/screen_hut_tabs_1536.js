@@ -109,7 +109,7 @@ async function sizeRun(s,S){
   const s=await H.server(file);
   try{
     /* v1552 Hut-only port: the server-side refusal of POST /api/patron/buy-attacks (v1536 line) is NOT in this release - only the Hut's
-       City Wall tab drops the diamond button (the locked master picture has none). The server check is left out until that change ships. */
+       City Wall tab drops the diamond button (the locked master picture has none). The server check is left out until that change ships. v1558: it ships - the route refuses (checked in test_wall_dur_1323 / test_patron_1092). */
     for(const S of SIZES){ if(ONLY&&!ONLY.test(S.tag)) continue; try{ await sizeRun(s,S); }catch(e){ C.ok(false,S.tag+' ran to the end',String(e&&e.stack||e).slice(0,600)); } }
   }catch(e){ C.ok(false,'the test ran to the end',String(e&&e.stack||e).slice(0,600)); }
   finally{ await H.closeBrowser(); await s.stop(); }

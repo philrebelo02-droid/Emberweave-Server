@@ -32,8 +32,14 @@ let n=0; const buy=offerId=>call('/api/shop/purchase',{offerId,provider:'test',r
   ok(L.patron.base===330&&L.patron.egp===5,'a $50 pack adds 300 base -> 330 = EGP 5 (EGP '+L.patron.egp+')');
   ok(L.gems===gems1+6600+21,'the rebate is paid at the level held before the buy: 7 % of 300 base = 21 (gems +'+(L.gems-gems1)+')');
   ok(L.patron.attacks.free===16&&L.patron.rebatePct===20,'EGP 5: 16 daily attacks, 20 % rebate');
-  const ba=await call('/api/patron/buy-attacks',{requestId:'ba1'}); L=await led();
-  ok(ba.data.ok===true&&L.patron.attacks.cap===26&&L.patron.attacks.bought===10,'10 attacks for 400 diamonds raise today\'s cap to 26 ('+L.patron.attacks.cap+')');
+  { const g0=L.gems; const ba=await call('/api/patron/buy-attacks',{requestId:'ba1'}); L=await led();   /* v1558 (Phil 14 Dec): attacks are not buyable with diamonds */
+    ok(ba.status===400&&ba.data.ok===false&&ba.data.code==='no_diamond_attacks'&&L.patron.attacks.cap===16&&L.patron.attacks.bought===0&&L.patron.attacks.buysMax===0&&L.gems===g0,'attacks cannot be bought with diamonds: the old route refuses with a clear message, cap stays 16, no diamonds taken ('+ba.status+', cap '+L.patron.attacks.cap+')');
+    /* attacks bought before the change (pvpDay.extra) still count today; an attack card still adds 10 */
+    await editDB(u=>{ u.led.cards={attack:1}; }); const uc=await call('/api/patron/use-attack-card',{requestId:'uc1'}); L=await led();
+    ok(uc.data.ok===true&&L.patron.attacks.cap===26,'an attack card still adds 10 attacks today (cap '+L.patron.attacks.cap+')');
+    await editDB(u=>{ u.pvpDay.extra=(u.pvpDay.extra|0)+10; u.pvpDay.buys=1; }); L=await led();
+    ok(L.patron.attacks.cap===36&&L.patron.attacks.bought===20,'10 attacks bought with diamonds earlier today still count (cap '+L.patron.attacks.cap+')');
+    await editDB(u=>{ u.pvpDay.extra=0; u.pvpDay.buys=0; }); L=await led(); }
   // phase 3 rows: nobody below today's numbers; EGP 3 still at today's
   ok(JSON.stringify(L.patron.rows)===JSON.stringify({meals:6,goldBuys:8,eliteResets:4,arenaResets:3,vaultExtraSweeps:0,marches:3,marchSpeed:0,shadyOff:0,doubleGold:false,attackBuys:2}),'EGP 5 rows = Phil\'s chart (v1093 standard) ('+JSON.stringify(L.patron.rows)+')');
   ok(L.shop&&L.shop.foodMax===6&&L.shop.goldMax===8,'the shop view publishes the daily meal and gold limits (EGP 5: 6 / 8)');

@@ -220,6 +220,7 @@ const EXACT=[
   ["clear_stage_1_5_to_unlock","Clear Stage 1-5 to unlock your first Diamond wish."],
   ["unknown_pool","Unknown pool."],
   ["buying_attacks_opens_at_egp_3","Buying attacks opens at EGP 3."],
+  ["attacks_cannot_be_bought_with","Attacks cannot be bought with diamonds. Use an attack card."],   // v1558
   ["elite_stage_resets_open_at_egp","Elite stage resets open at EGP 2."],
   ["that_stage_has_all_its_runs","That stage has all its runs today."],
   ["arena_resets_open_at_egp_3","Arena resets open at EGP 3."],

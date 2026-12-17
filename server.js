@@ -9004,7 +9004,7 @@ function patronView(me,led){ const p=patronState(led), L=patronLevels(led), dk=n
   const ladder=L.prestiged?PATRON.edp:PATRON.egp, lvl=L.prestiged?L.edp:L.egp, have=L.prestiged?p.edpBase:p.base, next=lvl<15?ladder[lvl+1]:null;
   return { egp:L.egp, edp:L.edp, prestiged:L.prestiged, canPrestige:!L.prestiged&&L.egp>=15, base:p.base, edpBase:p.edpBase|0,
     next, toNext:next==null?0:Math.max(0,next-have), rebatePct:patronRebatePct(led),
-    attacks:{ free:patronFreeAttacks(led), bought:(d&&d.extra)|0, used:(d&&d.n)|0, cap:attackCap(me), pack:PATRON.attackPack, buys:(d&&d.buys)|0, buysMax:patronAttackBuys(led), cards:((led.cards||{}).attack)|0 },
+    attacks:{ free:patronFreeAttacks(led), bought:(d&&d.extra)|0, used:(d&&d.n)|0, cap:attackCap(me), pack:PATRON.attackPack, buys:(d&&d.buys)|0, buysMax:0 /* v1558: no diamond attack buys (an old page shows its row as '-') */, cards:((led.cards||{}).attack)|0 },
     mythPool:L.egp>=MYTH_UNLOCK_EGP,
     rows:{ meals:patronRow(led,'meals'), goldBuys:patronRow(led,'goldBuys'), eliteResets:patronRow(led,'eliteResets'), arenaResets:patronRow(led,'arenaResets'), vaultExtraSweeps:patronRow(led,'vaultExtra'),
       marches:patronRow(led,'marches'), marchSpeed:patronMarchSpeed(led), shadyOff:patronRow(led,'shadyOff'), doubleGold:L.egp>=PATRON_DOUBLE_GOLD_EGP, attackBuys:patronAttackBuys(led) },
@@ -12815,17 +12815,11 @@ async function api(req,res,url){
       return {ok:true, shrine:WAR_SHRINE.view(s), tears:led.tears|0, ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   /* v1092 EGP / EDP routes (blueprint 25) */
-  if(p==='/api/patron/buy-attacks' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
-    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
-    const out=durableCommit(me,me.id+':patronatk:'+reqId,(me)=>{ const led=ensureLedger(me), pk=PATRON.attackPack;
-      const d=pvpDayOf(me), maxBuys=patronAttackBuys(led);
-      if(maxBuys<=0) return {ok:false,error:'Buying attacks opens at EGP 3.'};
-      if((d.buys|0)>=maxBuys) return {ok:false,error:'No more attack buys today ('+maxBuys+' a day at your level).'};
-      if((led.gems|0)<pk.cost) return {ok:false,error:'You need '+pk.cost+' diamonds.'};
-      led.gems-=pk.cost; d.extra=(d.extra|0)+pk.n; d.buys=(d.buys|0)+1;
-      ledTx(me,'patron:buy-attacks',{gems:-pk.cost,attacks:pk.n});
-      return {ok:true, bought:pk.n, ledger:ledgerView(me)}; });
-    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  /* v1558 (Phil 14 Dec 2026: "Attacks are not buyable with diamonds" / "only attack cards refresh"): the diamond attack buy is gone. The old
+     route still answers (an old page gets a clear refusal, not a 404): no diamonds taken, no attacks added. Attacks already bought today
+     stay in pvpDay.extra and keep counting in attackCap. Attack cards (/api/patron/use-attack-card) are unchanged. */
+  if(p==='/api/patron/buy-attacks'){ if(!me)return send(res,401,{error:'auth'});
+    return send(res,400,{ok:false,error:'Attacks cannot be bought with diamonds. Use an attack card.',code:'no_diamond_attacks'}); }
   /* v1093 EGP resets (Phil's chart): an Elite stage's 3 daily runs back (EGP 2+), the Arena's 5 free attempts back (EGP 3+) */
   if(p==='/api/patron/elite-reset' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
