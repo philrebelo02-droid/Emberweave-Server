@@ -22953,9 +22953,10 @@ function ftutOnScreen(name){ clearTimeout(FTUT.retry); FTUT.retryN=0; if(name!==
 function ftutCheck(at){ try{
   if(FTUT.cur) return; if(!ftutAllowed()) return;
   const only=ftutFirstRun();   /* v1442: during the first-run tutorial only the Bonus talk (its step was chosen) */
-  const vl=only?null:vcPick(at);   /* v1554: the voice chain (English) - its line for this screen, if one is open */
+  const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&!(vcOn()&&VC_CHAINS[x.k])&&ftutLive(x));
+  const vl=only?null:vcPick(at);   /* v1554: the voice chain (English) - its line for this screen, if one is open, comes first */
   if(vl){ const h=ftutHost(at); if(!h) return; if(ftutBlocked(h)){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; } vcStart(vl,at); return; }
-  const g=FTUT_GUIDES.find(x=>x.at===at&&!ftutSeen(x.k)&&FTUT_LINES[x.k]&&(!only||x.k==='bonus')&&!(vcOn()&&VC_CHAINS[x.k])&&ftutLive(x)); if(!g) return;
+  if(!g) return;
   if(ftutBlocked(ftutHost(at))){ clearTimeout(FTUT.retry); if((FTUT.retryN=(FTUT.retryN|0)+1)<40) FTUT.retry=setTimeout(()=>ftutCheck(at),1200); return; }
   ftutStart(g); }catch(e){ console.warn('ftut',e); } }
 function ftutStart(g){ FTUT.cur=g; FTUT.i=0; FTUT.retryN=0;
