@@ -53,7 +53,7 @@ ok([10, 20, 40, 70, 100].every(L => mineDay(L, oldHaul) / buyDay(L) < 0.2), 'CON
 console.log('== 3. what must not change ==');
 ok(/\nfunction resShopAmount\(level\)\{ return Math\.max\(100,Math\.round\(ACADEMY_ECON\.levelCost\(Math\.max\(1,Math\.min\(120,level\|0\)\)\)\*\.01\)\*10\); \}/.test(SRC), 'top-bar buy amount: resShopAmount is v1533 (10 packs = one Academy level)');
 ok(/\nconst SHOP_RES_COSTS=\[20,20,30,30,50,50,100,100\];/.test(SRC) && /resBuys: {5}\[4,4,5,5,6,6,7,7,8,8,8,8,8,8,8,8\],/.test(SRC), 'top-bar buy prices and buys a day (4-8 by Patron level) are v1533');
-ok(/return \{day:sh\.day,used,max,eligible,cost:eligible\?SHOP_RES_COSTS\[used\]:null,each:resShopAmount\(ledPlayerLevel\(led\)\)\};/.test(SRC), 'the top-bar quote still pays resShopAmount of each resource');
+ok(/return \{day:sh\.day,used,max,eligible,cost:eligible\?SHOP_RES_COSTS\[used\]:null,each:acadBuyAmount\(ledPlayerLevel\(led\)\)\};/.test(SRC), 'v1565 (Phil 17 Dec): the top-bar quote pays acadBuyAmount (1% of levelCost); the hauls above still read the unchanged resShopAmount');
 const h = f => crypto.createHash('sha1').update(rd(f).replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
 ok(h('server/world-city-pay.js') === '1fc515051663', 'city garrison pay (server/world-city-pay.js) is byte-for-byte v1533', h('server/world-city-pay.js'));
 { /* the Resource Crate / Chest entries (every shop-pools.json item with a haul) are the a7b917097 ones - deals (7833cc65f) and the step-down fix

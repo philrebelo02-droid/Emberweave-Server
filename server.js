@@ -8937,6 +8937,14 @@ const STAM_CEIL=1e9;
 const SHOP_FOOD_COSTS=[50,50,100,100,200,200,400,400,600,600],   /* v1064 Phil 8 Oct: "It should be 50, 50, 100, 100, 200, 200, 400" / "There is 2 400s, then 600, 600 is last" - ten meals a day */ SHOP_GOLD_COSTS=[20,20,40,40,60,60,100,100], SHOP_FOOD_STAMINA=120;
 const SHOP_RES_COSTS=[20,20,30,30,50,50,100,100];
 function resShopAmount(level){ return Math.max(100,Math.round(ACADEMY_ECON.levelCost(Math.max(1,Math.min(120,level|0)))*.01)*10); }
+/* v1565 (Phil 17 Dec 2026: "i just bought resources in academy just now it's WAYYY too much" / "You are pretty much donating people stuff" /
+   "It should be based on commander level not academy level"): ONE Academy/Market resource buy (the 'Buy resources' button, /api/shop/buy what:'res')
+   pays ACAD_BUY_SHARE (1%) of ACADEMY_ECON.levelCost(commander level) of EACH resource, rounded to 10, minimum 10 - 8 buys a day = 8% of that
+   level's Academy upgrade (was resShopAmount = 10% a buy, 80% a day). The level is the player's COMMANDER level (ledPlayerLevel), never the
+   Academy building's level. resShopAmount itself is UNCHANGED: mine hauls (server/mine-haul.js), Skyfall season rewards and the daily-shop
+   curves still read it. Change ACAD_BUY_SHARE alone to move the buy. */
+const ACAD_BUY_SHARE=0.01;
+function acadBuyAmount(level){ return Math.max(10,Math.round(ACADEMY_ECON.levelCost(Math.max(1,Math.min(120,level|0)))*ACAD_BUY_SHARE/10)*10); }
 /* v1533 (SHOP PITCH 1: "meal = a full stamina bar (59 + level, minimum 120) instead of a flat 120") */
 function shopFoodStamina(led){ return Math.max(SHOP_FOOD_STAMINA,ledStamMax(led)); }
 function goldShopAmount(level){
@@ -8950,7 +8958,7 @@ const WAR_CHEST_DIAMONDS=250;
 function warChestGold(level){ return Math.round(goldShopAmount(level)*WAR_CHEST_DIAMONDS/SHOP_GOLD_COSTS[0]); }
 function resShopQuote(led,sh){
   const used=Math.max(0,sh.res|0), max=patronRow(led,'resBuys'), eligible=used<max;
-  return {day:sh.day,used,max,eligible,cost:eligible?SHOP_RES_COSTS[used]:null,each:resShopAmount(ledPlayerLevel(led))};
+  return {day:sh.day,used,max,eligible,cost:eligible?SHOP_RES_COSTS[used]:null,each:acadBuyAmount(ledPlayerLevel(led))};   /* v1565: commander level, 1% a buy */
 }
 function shopState(u){ const led=ensureLedger(u); if(!led.shop) led.shop={day:'',food:0,gold:0,res:0};
   const dk=nyDayKey(); if(led.shop.day!==dk){ led.shop={day:dk,food:0,gold:0,res:0}; } return led.shop; }
