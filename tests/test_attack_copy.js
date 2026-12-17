@@ -20,8 +20,11 @@ const IDS = /^(id|marchId|mid|requestId|rid|key|engine|sz|wallPct|wallFell|newLo
 /* v1509 War Shrine (Phil 7 Dec): Tears of Blood earned per kill are new bookkeeping the old tree never wrote - the fights still compare */
 const SHRINE_KEYS = /^(tears|shrine|shrineDimmed)$/;
 function unShrine(v) { if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs)) return v; const n = v.txs.filter(t => t && t.src === 'shrine-tears').length; if (!n) return v; return { ...v, txs: v.txs.filter(t => !(t && t.src === 'shrine-tears')), rev: typeof v.rev === 'number' ? v.rev - n : v.rev }; }
+/* v1556 Achievement Journal (Phil 17 Dec): feats earned in these fights (or credited at boot for what the save already proves) are new
+   bookkeeping the old tree never wrote - led.ach, its journal:<id> ledger rows and gain-log lines, the diamonds they paid and the rev bumps (rev left out of every ledger, old and new). The fights still compare. */
+function unJournal(v) { if (v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.gainLog)) v = { ...v, gainLog: v.gainLog.filter(g => !(g && g.r === 'journal')) }; if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs) || !('rev' in v)) return v; const paid = Object.values((v.ach && v.ach.paid) || {}).reduce((s, p) => s + ((p && p.gems) | 0), 0); const o = { ...v, txs: v.txs.filter(t => !(t && typeof t.src === 'string' && /^journal:/.test(t.src))) }; delete o.ach; delete o.rev; if (typeof o.gems === 'number') o.gems -= paid; return o; }
 function norm(v, k) {
-  v = unShrine(v);
+  v = unShrine(unJournal(v));
   if (Array.isArray(v)) return v.map(x => norm(x));
   if (v && typeof v === 'object') { const o = {}; for (const kk of Object.keys(v).sort()) { if (CLOCK.test(kk) || IDS.test(kk) || SHRINE_KEYS.test(kk)) continue; o[kk] = norm(v[kk], kk); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>';
@@ -86,7 +89,7 @@ function compare(a, b) {
   const diffs = [];
   a.replies.forEach((r, i) => { if (digest(r) !== digest(b.replies[i])) diffs.push('attack ' + i); });
   for (const id of Object.keys(a.accounts)) if (digest(a.accounts[id]) !== digest(b.accounts[id])) { diffs.push('account ' + id.slice(0, 6));
-    if (process.env.DBG && diffs.length === 1) { const x = norm(a.accounts[id]), y = norm(b.accounts[id]); const walk = (p, u, v) => { if (JSON.stringify(u) === JSON.stringify(v)) return; if (u && v && typeof u === 'object' && typeof v === 'object') { for (const k of new Set([...Object.keys(u), ...Object.keys(v)])) walk(p + '.' + k, u[k], v[k]); } else console.log('DIFF', p, JSON.stringify(u).slice(0, 150), '|', JSON.stringify(v).slice(0, 150)); }; walk('', x, y); } }
+    if (process.env.DBG && diffs.length === 1) { const x = norm(a.accounts[id]), y = norm(b.accounts[id]); const walk = (p, u, v) => { if (JSON.stringify(u) === JSON.stringify(v)) return; if (u && v && typeof u === 'object' && typeof v === 'object') { for (const k of new Set([...Object.keys(u), ...Object.keys(v)])) walk(p + '.' + k, u[k], v[k]); } else console.log('DIFF', p, String(JSON.stringify(u)).slice(0, 150), '|', String(JSON.stringify(v)).slice(0, 150)); }; walk('', x, y); } }
   return diffs;
 }
 

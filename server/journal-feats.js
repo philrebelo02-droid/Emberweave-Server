@@ -125,6 +125,9 @@ function stats(led){ const o={hp:0,armor:0,mr:0,atk:0,apow:0}; for(const id of d
 /* the ranking score: achievements earned, ties to the higher tiers (Ember, then Gold, Silver, Bronze) */
 function rankScore(led){ const n=earnedCount(led), t=tierCounts(led); return n*1e8+t.E*1e6+t.G*1e4+t.S*1e2+t.B; }
 
+/* the ledger row's id: the same for a player + achievement every time (each is earned once), so two ways of settling the same fights
+   write byte-identical ledgers (test_siege_batch_1522) - 16 hex like uid() */
+function txId(u,id){ return require('crypto').createHash('sha1').update('journal:'+String((u&&u.id)||'')+':'+id).digest('hex').slice(0,16); }
 let DEPS=null;   // {creditGems(u,led,n,reason), uid()} - set once by server.js
 function init(deps){ DEPS=deps; }
 /* earn one achievement for u (the account the route commits). true = newly earned now. The diamonds are paid once, by the server, with a
@@ -135,7 +138,7 @@ function earn(u,id,now,why){ const led=u&&u.led; if(!led||!BY_ID[id]) return fal
   if(!A.paid[id]){ const want=gemsOf(id); let got=0;
     try{ got=DEPS&&DEPS.creditGems?DEPS.creditGems(u,led,want,'journal'):0; }catch(e){ got=0; }
     A.paid[id]={t:now,gems:got|0};
-    if(Array.isArray(led.txs)){ led.txs.push({id:DEPS&&DEPS.uid?DEPS.uid():String(now),t:now,src:'journal:'+id,d:{gems:got|0,why:why||undefined}});
+    if(Array.isArray(led.txs)){ led.txs.push({id:txId(u,id),t:now,src:'journal:'+id,d:{gems:got|0,why:why||undefined}});
       if(led.txs.length>300) led.txs=led.txs.slice(-300); } }
   led.rev=(led.rev|0)+1; return true; }
 function earnAll(u,ids,now,why){ const out=[]; for(const id of ids||[]) if(earn(u,id,now,why)) out.push(id); return out; }

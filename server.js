@@ -13170,7 +13170,7 @@ async function api(req,res,url){
   if(p==='/api/ledger'){ if(!me)return send(res,401,{error:'auth'});
     if(rateLimited(req,'ledgerGet:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #1) */
     const _sig=()=>JSON.stringify([me.led?me.led.stam:null, me.led?me.led.rev:null, me.worldLocation||null, !!me.led]);
-    _saveScope(me.id); const _b=_sig(); try{ achSweep(me,'ledger'); }catch(e){} const v=ledgerView(me);   /* v1556 Journal: what is provable now (milestones, a raid boss / Skyfall season shared with the guild) earns here - paid once */ if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
+    _saveScope(me.id); const _b=_sig(); try{ achSweep(me,'ledger'); }catch(e){} const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1556 Journal: what is provable now (milestones, a raid boss / Skyfall season shared with the guild) earns here - paid once */   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
   if(p==='/api/temple/pray'||p==='/api/temple/save'||p==='/api/temple/discard'||p==='/api/temple/auto'){
     if(!me)return send(res,401,{error:'auth'});
     if(req.method!=='POST')return send(res,404,{error:'temple'});

@@ -76,7 +76,10 @@ const SHRINE_KEYS = /^(tears|shrine|shrineDimmed|flame)$/;
    three runs, base too by chance). The old tree has no flame; the fights, loot and injuries still compare whole. */
 const FLAME_MAIL = x => !!(x && typeof x === 'object' && typeof x.kind === 'string' && /^flame-/.test(x.kind));
 function unShrine(v) { if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs)) return v; const n = v.txs.filter(t => t && t.src === 'shrine-tears').length; if (!n) return v; return { ...v, txs: v.txs.filter(t => !(t && t.src === 'shrine-tears')), rev: typeof v.rev === 'number' ? v.rev - n : v.rev }; }
-function norm(v) { v = unShrine(v); if (Array.isArray(v)) return v.filter(x => !FLAME_MAIL(x)).map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k) || SHRINE_KEYS.test(k)) continue; o[k] = norm(v[k]); } return o; }
+/* v1556 Achievement Journal (Phil 17 Dec): feats earned in these fights (or credited at boot for what the save already proves) are new
+   bookkeeping the old tree never wrote - led.ach, its journal:<id> ledger rows and gain-log lines, the diamonds they paid and the rev bumps (rev left out of every ledger, old and new). The fights still compare. */
+function unJournal(v) { if (v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.gainLog)) v = { ...v, gainLog: v.gainLog.filter(g => !(g && g.r === 'journal')) }; if (!v || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.txs) || !('rev' in v)) return v; const paid = Object.values((v.ach && v.ach.paid) || {}).reduce((s, p) => s + ((p && p.gems) | 0), 0); const o = { ...v, txs: v.txs.filter(t => !(t && typeof t.src === 'string' && /^journal:/.test(t.src))) }; delete o.ach; delete o.rev; if (typeof o.gems === 'number') o.gems -= paid; return o; }
+function norm(v) { v = unShrine(unJournal(v)); if (Array.isArray(v)) return v.filter(x => !FLAME_MAIL(x)).map(norm); if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).sort()) { if (CLOCK.test(k) || IDS.test(k) || PAY.test(k) || SHRINE_KEYS.test(k)) continue; o[k] = norm(v[k]); } return o; }
   if (typeof v === 'string' && /^[0-9a-f]{16}$/.test(v)) return '<id>'; return v; }
 const digest = v => JSON.stringify(norm(v));
 async function seedWorld() {
