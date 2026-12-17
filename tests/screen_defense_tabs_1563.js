@@ -116,6 +116,28 @@ async function stateRun(s,S,ST){
     const sameFrame=TABS.every(t=>sameR(settled[t].span,settled.wall.span,1.5));
     C.ok(sameFrame,tag+' the gold frame is ONE identical rect on Defense / Cauldron / City Wall (Phil: "They jump in size")',TABS.map(t=>t+' '+settled[t].span).join(' | '));
     ref.frame=settled.wall.span;
+    if(process.argv.includes('--layout-proof')){
+      for(const tab of TABS){
+        await press(pg,S,tab); await settle(pg);
+        const metrics=await pg.evaluate(()=>{
+          const body=document.getElementById('wallBody'), tabs=body.querySelector('[data-hut-tabs]');
+          const {top}=getComputedStyle(body,'::before'), frameTop=body.offsetTop+parseFloat(top);
+          return {top:frameTop,bottom:body.offsetTop+body.clientHeight,tabsBottom:body.offsetTop+tabs.offsetHeight,
+            overflow:[body.scrollWidth-body.clientWidth,body.scrollHeight-body.clientHeight],
+            limit:body.offsetParent.clientHeight,
+            browserSize:[innerWidth,innerHeight,devicePixelRatio]};
+        });
+        C.ok(metrics.top>=metrics.tabsBottom&&metrics.limit-metrics.bottom<=9&&metrics.overflow.every(n=>n<=1),
+          tag+' '+tab+' uses the room below the tabs without clipping',metrics);
+      }
+      const i=await mark(pg);
+      for(const seq of PERMS) await fastSeq(pg,seq,120);
+      await settle(pg);
+      const issues=frameIssues(await framesFrom(pg,i),ref);
+      C.ok(!issues.length,tag+' switches keep the shared frame and Edit buttons steady',issues.slice(0,4));
+      C.ok(pg._errs.length===0,tag+' no page errors',pg._errs.slice(0,3));
+      return;
+    }
     /* 2. every order, slow (real taps, 1.2 s) and fast (in-page taps 0 / 60 / 150 ms apart), many times */
     let i0=await mark(pg); const slowSeen=[];
     for(const p of PERMS){ for(const tab of p){ await press(pg,S,tab); await H.wait(1200); const f=await snapNow(pg); slowSeen.push(f); } }
@@ -206,7 +228,8 @@ async function stateRun(s,S,ST){
 
 (async()=>{
   try{
-    for(const ST of STATES){ if(ONLY_STATE&&!ONLY_STATE.test(ST.name)) continue;
+    for(const ST of STATES){ if(process.argv.includes('--layout-proof')&&ST.name!=='damaged') continue;
+      if(ONLY_STATE&&!ONLY_STATE.test(ST.name)) continue;
       const {file}=H.seedDB(HEROES,u=>{ u.wall=['vael','aureth','sylthaine','vireo','brannus']; ST.seed(u); });
       const s=await H.server(file);
       try{
