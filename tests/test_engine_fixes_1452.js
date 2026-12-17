@@ -396,7 +396,7 @@ console.log('== 27. recipe-tree cores with a grade word or Worldfire find their 
 console.log('== 28. the ASCEND button, the bonuses line and the Bag speak the player\'s language ==');
 { ok(/ewT\('hero\.ascend_to',\{q:\(cat\.ladder\[idx\+1\]\?g2QualName\(cat\.ladder\[idx\+1\]\):ewT\('hero\.max'\)\)/.test(html), 'the ASCEND tier name goes through g2QualName (was the English ladder word)');
   ok(/ewT\('hero\.bonus',\{n:g2Num\(bonus\.amount\),stat:g2StatLabel\(bonus\.stat\)\}\)/.test(html), 'its bonus stat through the translated glyph stat names, its number in the player\'s format');
-  ok(/asc\.map\(\(\[k,v\]\)=>glyphStatText\(\{stat:k,val:v\.val\}\)\)/.test(html), 'the bonuses line through glyphStatText (was the English stat key)');
+  ok(/function g2AscBonusHTML\(key\)\{[^\n]*const tx=l=>escapeHTML\(l\.map\(glyphStatText\)/.test(html) && /function heroGlyphBonuses\(key\)\{[^\n]*list=o=>Object\.entries\(o\|\|\{\}\)\.map\(\(\[stat,v\]\)=>\(\{stat,val:/.test(html), 'the bonuses line through glyphStatText (was the English stat key; 16 Dec: beside the badge, g2AscBonusHTML)');
   ok(/function g2FragmentName\(key\)\{[^\n]*return escapeHTML\(langDesc\(name\)\); \}/.test(html), 'a Bag fragment shows its translated name only (the English family word is gone)');
   const raw = require(path.join(root, 'server', 'glyph-source.json')), fams = new Set(raw.map(d => d.family)), names = {};
   for (const d of raw) { const k = d.quality + ' ' + d.family; const n = (d.material || d.name) + ''; (names[n] = names[n] || new Set()).add(k); }

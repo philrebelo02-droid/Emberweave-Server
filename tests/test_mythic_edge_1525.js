@@ -91,8 +91,10 @@ for (const k of TOUGH) for (const team of ['ally', 'enemy']) {
 }
 { const html = fs.readFileSync(path.join(ROOT, 'emberweave-heroes.html'), 'utf8');
   const i = html.indexOf("if(heroTab==='stats'){"), seg = html.slice(i, i + 4000);
-  ck('hero screen Armor and Magic Resist show the x1.10 (the fight\'s number)', seg.includes("*(1+(+t.armorPct||0)))") && seg.includes("*(1+(+t.mrPct||0)))"));
-  ck('hero screen Crit Resist shows the +5%', seg.includes('Math.round(Math.min(0.75,(mul.critRes||0)+(+t.critRes0||0))*100)'));
+  /* 16 Dec (stat breakdown): the tab reads heroShownStats, whose numbers come from heroStatBreakdown (= makeUnit) */
+  const bdSeg = html.slice(html.indexOf('function heroStatBreakdown('), html.indexOf('function heroGlyphBonuses('));
+  ck('hero screen Armor and Magic Resist show the x1.10 (the fight\'s number)', seg.includes('const armorFlat=_SS.armor;') && seg.includes('const mrFlat=_SS.mr;') && bdSeg.includes("['armor','hero.stat_armor','armor','armorPct'") && bdSeg.includes("['mr','hero.stat_mr','mr','mrPct'") && bdSeg.includes('const f=1+(+t[pctK]||0)'));
+  ck('hero screen Crit Resist shows the +5%', seg.includes("_SS.critRes+'%'") && bdSeg.includes('Math.min(0.75,(mul.critRes||0)+(+t.critRes0||0))'));
   const rowsOf = h => { const j = h.indexOf("if(heroTab==='stats'){"), g = h.slice(j, j + 4000), r0 = g.indexOf('const rows=[');
     return (g.slice(r0, g.indexOf('];', r0)).match(/\[statIcon\(|\['<span|\[ewT\(/g) || []).length; };
   let baseHtml = ''; try { baseHtml = cp.execSync('git show e54faf51c:emberweave-heroes.html', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch (e) {}
