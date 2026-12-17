@@ -156,6 +156,8 @@ node tests/test_power_sources.js || FAILED=1
 node tests/test_prayer_authority.js || FAILED=1
 node tests/test_world_mine_durable.js || FAILED=1
 node tests/test_watch_privacy.js || FAILED=1
+note "test_watch_eta_1216.js (v1543 Watch Tower: a reported march stays until it arrives and its ETA counts down; arrived marches go; a reported eta is capped at 24 h)"
+node tests/test_watch_eta_1216.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
 note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
 node tests/test_world_march_picker_stability_1488.js || FAILED=1

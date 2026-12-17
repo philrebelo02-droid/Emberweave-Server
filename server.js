@@ -4950,7 +4950,7 @@ const MAIL_TAB_KEEP=100;   // v1515: the same 100 for the War tab's march report
      worldMineMarches); past 100 the oldest uncollected report goes (its march keeps the small receipt while inside the 2 days).
      Marches settled before this build (DB.reportsEpoch1515) were delivered the old way and keep the old 2-day rule.
      Scouts: the server holds no scout report - a scout result is the answer to the device's own request (1 h request receipt).
-   - DB.watch (Watch Tower activity, shown only while < 10 min old): an entry over an hour old is let go.
+   - DB.watch (Watch Tower activity, shown while < 10 min old or while a reported march is on its way - v1543): an entry over an hour old with nothing on its way is let go.
    Shared replays (the Share button) carry the whole fight inside the chat message, so they never needed the server copy.
    Ember's feedback / cheat queue (DB.feedback, DB.reports) and the 1 h request receipts are not touched. */
 const REPORT_SERVER_MS=3600000;
@@ -5012,7 +5012,7 @@ function warPruneFights(t,keep,now){ let ch=false; try{ now=now||warNow();
     for(const id of Object.keys((t&&t.matches)||{})){ const m2=t.matches[id]; if(!m2||m2===keep||!m2.fights) continue;
       delete m2.fights; m2.fightsExpiredAt=now; ch=true; } }catch(e){} return ch; }
 function watchPrune(now){ let ch=false; if(!DB.watch||typeof DB.watch!=='object') return false;
-  for(const k of Object.keys(DB.watch)){ const w=DB.watch[k]; if(!w||now-(+w.t||0)>REPORT_SERVER_MS){ delete DB.watch[k]; typeof _dpk==='function'&&_dpk('watch',k); ch=true; } }
+  for(const k of Object.keys(DB.watch)){ const w=DB.watch[k]; if(!w||now-(+w.t||0)>REPORT_SERVER_MS&&!['attacks','defends','scouts'].some(q=>Array.isArray(w[q])&&w[q].some(s=>s&&!s.ret&&typeof s.eta==='number'&&(+(w.rt??w.t)||0)+Math.min(s.eta,86400000)>now))){ delete DB.watch[k];   /* v1543: not while a reported march is on its way */ typeof _dpk==='function'&&_dpk('watch',k); ch=true; } }
   return ch; }
 function reportsSweepAll(now){ now=now||Date.now();
   if(_worldSettlementPlanning||PG_BOOT_PENDING) return {users:0};
@@ -14966,7 +14966,7 @@ async function api(req,res,url){
 
   /* ------------------------------- WATCH TOWER ------------------------------
      Guild members publish their live world-map activity (attacks/defends/scouts)
-     to DB.watch keyed by user id. GET /api/watch aggregates fresh (<10min) entries
+     to DB.watch keyed by user id. GET /api/watch aggregates fresh (<10min, or a march still on its way - v1543) entries
      for everyone in the caller's guild, plus who is scouting the caller. */
   if(p==='/api/watch/world' && req.method==='GET'){
     if(!me) return send(res,401,{error:'auth'});
@@ -14979,12 +14979,20 @@ async function api(req,res,url){
     DB.watch = DB.watch || {};
     const WFRESH = 10*60*1000;
     function watchEntries(rows){
+      const WATCH_ETA_CAP=24*60*60*1000;   /* v1543: a reported eta is capped at 24 h, so a bad report cannot stay forever */
       if(!Array.isArray(rows))return [];
       return rows.slice(0,20).filter(s=>s&&typeof s==='object'&&!Array.isArray(s)&&
         typeof s.name==='string'&&s.name.length>0&&s.name.length<=160&&
         (s.eta===undefined||(typeof s.eta==='number'&&Number.isFinite(s.eta)&&s.eta>=0&&s.eta<=Number.MAX_SAFE_INTEGER))&&
-        (s.ret===undefined||typeof s.ret==='boolean')).map(s=>({name:s.name,eta:s.eta??0,ret:s.ret??false}));
+        (s.ret===undefined||typeof s.ret==='boolean')).map(s=>({name:s.name,eta:Math.min(WATCH_ETA_CAP,s.eta??0),ret:s.ret??false}));
     }
+    /* v1543 (16 Dec, Watch Tower ETA fix): a reported march is LIVE while it is still on its way (report time + eta > now). A report stays
+       while it is under 10 min old OR any of its marches is live; rows are sent with the real time left, and arrived marches are dropped. */
+    function watchLiveRow(w,s,now){ return !s.ret&&(w.rt??w.t??0)+(s.eta||0)>now; }   // rt = when these rows were reported (a won attack moves t, not rt)
+    function watchHasLive(w,now){ return ['attacks','defends','scouts'].some(k=>watchEntries(w[k]).some(s=>watchLiveRow(w,s,now))); }
+    function watchNow(w,now,fresh){ const rows=k=>watchEntries(w[k]).filter(s=>watchLiveRow(w,s,now)||(fresh&&s.ret))
+        .map(s=>s.ret?s:{...s,eta:Math.max(0,(w.rt??w.t??0)+s.eta-now)});
+      return {...w,attacks:rows('attacks'),defends:rows('defends'),scouts:rows('scouts')}; }
 
     if(p==='/api/watch/report' && req.method==='POST'){
       const b=await body(req)||{};
@@ -14997,14 +15005,14 @@ async function api(req,res,url){
          synchronous full-database save. An UNCHANGED report only refreshes its time in memory (the next routine save keeps it) and answers {ok:true} like a save;
          a changed one is limited to 12 a minute per player. */
       { const cur=DB.watch&&DB.watch[me.id], same=k=>JSON.stringify(watchEntries(b[k]))===JSON.stringify((cur&&cur[k])||[]);
-        if(cur&&cur.name===me.name&&(cur.guildId||null)===(me.guildId||null)&&same('attacks')&&same('defends')&&same('scouts')){ cur.t=Date.now(); _dpk('watch',me.id); return send(res,200,{ok:true}); }   // v1134: marked - the next save writes this one entry   /* the same body as a saved report: a retry answers like the first */
+        if(cur&&cur.name===me.name&&(cur.guildId||null)===(me.guildId||null)&&same('attacks')&&same('defends')&&same('scouts')){ cur.t=cur.rt=Date.now(); _dpk('watch',me.id); return send(res,200,{ok:true}); }   // v1134: marked - the next save writes this one entry   /* the same body as a saved report: a retry answers like the first */
         if(rateLimited(req,'wreport:'+me.id,12,60000)) return send(res,429,{ok:false,error:'Slow down.'}); }
       const stagedWatch={...DB.watch,[me.id]:{
         id:me.id, name:me.name, guildId:me.guildId||null,
         attacks:watchEntries(b.attacks),
         defends:watchEntries(b.defends),
         scouts:watchEntries(b.scouts),
-        t:Date.now()
+        t:Date.now(), rt:Date.now()   // v1543: rt = the time these etas count from
       }};
       // Persist the complete snapshot before publishing this report or acknowledging.
       if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ const prevWatch=DB.watch; DB.watch=stagedWatch; _dpk('watch',me.id);   // v1036: group save; a failed save restores the watch list
@@ -15023,8 +15031,8 @@ async function api(req,res,url){
     if(p==='/api/watch'){
       const now=Date.now();
       // prune stale entries
-      for(const k of Object.keys(DB.watch)){ if(now-(DB.watch[k].t||0) > WFRESH){ _dpk('watch',k); delete DB.watch[k]; } }
-      const fresh=Object.values(DB.watch).filter(w=>now-(w.t||0)<=WFRESH);
+      for(const k of Object.keys(DB.watch)){ if(now-(DB.watch[k].t||0) > WFRESH&&!watchHasLive(DB.watch[k],now)){ _dpk('watch',k); delete DB.watch[k]; } }   /* v1543: not while a march is on its way */
+      const fresh=Object.values(DB.watch).filter(w=>now-(w.t||0)<=WFRESH||watchHasLive(w,now)).map(w=>watchNow(w,now,now-(w.t||0)<=WFRESH));   /* v1543: real time left */
       // Reported activity must use CURRENT membership, not a cached report guild.
       const guild=me.guildId&&Object.prototype.hasOwnProperty.call(DB.guilds||{},me.guildId)?DB.guilds[me.guildId]:null;
       const roster=Array.isArray(guild?.members)?guild.members:[];
