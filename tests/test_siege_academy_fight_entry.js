@@ -6,7 +6,8 @@ const read=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);r
 const c=vm.createContext({academyWallPct:u=>u.pct,
   academyMarchChanged:(a,u,pct)=>a.pct!==pct,academyMarchCurrent:a=>({full:a.full}),
   worldFightSnaps:(source,u,_host,_now,pct=u.pct)=>source.snaps.map(s=>({...s,wall:pct})),
-  worldAcademySpecs:(academy,pct)=>academy.specs.map(s=>({...s,wall:pct})),kingSheltered:()=>false});   /* v1547: no World Tree Shelter Law here */
+  worldAcademySpecs:(academy,pct)=>academy.specs.map(s=>({...s,wall:pct})),kingSheltered:()=>false,   /* v1547: no World Tree Shelter Law here */
+  WORLD_TREE_SIEGE:require('../server/world-tree-siege.js')});   /* v1558: v1546 skips a World Tree / oasis line past its 8 h / 12 h stay (none here) */
 vm.runInContext(read(server,'function cityPayExpired(','function cityPayClock(')+read(server,'function siegeDefenders(','/* v1240'),c);
 const A={id:'a',pct:70}, B={id:'b',pct:20}, base={pct:100,specs:[{key:'vael'}]};
 const sources=[],fought=[];
