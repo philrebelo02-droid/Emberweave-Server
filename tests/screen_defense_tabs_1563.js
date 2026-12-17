@@ -17,6 +17,7 @@ const TEST='screen_defense_tabs_1563.js', C=H.checker(TEST), shot=H.shooter(TEST
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
 const SIZES=[{w:857,h:396,touch:true,tag:'Phil phone 857x396'},{w:891,h:411,touch:true,dpr:2.625,tag:'Phil phone 2340x1080 (891x411 css)'},H.SIZES.popout,H.SIZES.desktop,H.SIZES.full];
 const ONLY_SIZE=process.env.DEF_SIZES?new RegExp(process.env.DEF_SIZES):null, ONLY_STATE=process.env.DEF_STATES?new RegExp(process.env.DEF_STATES):null;
+const LAYOUT_PROOF=process.argv.includes('--layout-proof');
 const TABS=['wall','cauldron','dur'];
 const PERMS=[['wall','cauldron','dur'],['wall','dur','cauldron'],['cauldron','wall','dur'],['cauldron','dur','wall'],['dur','wall','cauldron'],['dur','cauldron','wall']];
 const KIND={wall:'wlDefense',cauldron:'whPanel',dur:'wdPanel'};
@@ -108,7 +109,10 @@ async function stateRun(s,S,ST){
     /* 1. the reference: each tab opened slowly (tap, settle), measured */
     const ref={}, settled={};
     for(const tab of TABS){ await press(pg,S,tab); await settle(pg); await H.clean(pg); settled[tab]=await snapNow(pg);
-      if(ST.name==='damaged'||S.w===857) await shot(pg,tag+' '+tab+' settled'); }
+      if(ST.name==='damaged'||S.w===857){
+        const capture=await shot(pg,tag+' '+tab+' settled',LAYOUT_PROOF&&S.dpr?{scale:'device',quality:85}:undefined);
+        if(LAYOUT_PROOF) C.ok(!!capture,tag+' '+tab+' screenshot saved',capture);
+      } }
     console.log('DTDATA '+JSON.stringify({size:S.tag,state:ST.name,settled:Object.fromEntries(TABS.map(t=>[t,{body:settled[t].body,frame:settled[t].span,tabs:settled[t].tabs,panels:settled[t].panels,edits:settled[t].edits,z:settled[t].z}]))}));
     ref.body=settled.wall.body; ref.tabs=settled.wall.tabs; ref.edits=settled.wall.edits; ref.title=settled.wall.title; ref.chrome=settled.wall.chrome;
     C.ok(TABS.every(t=>settled[t].title===ref.title&&settled[t].chrome===ref.chrome),tag+' opened from the City Wall: the title, sub line, backdrop and Base / World buttons stay the same on all three tabs',TABS.map(t=>t+': '+settled[t].title+' | '+settled[t].chrome).join(' || '));
@@ -116,6 +120,41 @@ async function stateRun(s,S,ST){
     const sameFrame=TABS.every(t=>sameR(settled[t].span,settled.wall.span,1.5));
     C.ok(sameFrame,tag+' the gold frame is ONE identical rect on Defense / Cauldron / City Wall (Phil: "They jump in size")',TABS.map(t=>t+' '+settled[t].span).join(' | '));
     ref.frame=settled.wall.span;
+    if(LAYOUT_PROOF){
+      const paintedFrames=[];
+      for(const tab of TABS){
+        await press(pg,S,tab); await settle(pg);
+        const metrics=await pg.evaluate(()=>{
+          const body=document.getElementById('wallBody'), tabs=body.querySelector('[data-hut-tabs]');
+          const frame=getComputedStyle(body,'::before');
+          const bounds=body.getBoundingClientRect(), scale=bounds.width/body.offsetWidth;
+          const rect=[bounds.left+parseFloat(frame.left)*scale,bounds.top+parseFloat(frame.top)*scale,
+            bounds.right-parseFloat(frame.right)*scale,bounds.bottom-parseFloat(frame.bottom)*scale];
+          const editButtons=[...body.querySelectorAll('.wlDefense [data-wc]')];
+          const editsReachable=editButtons.every(button=>{
+            const b=button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint((b.left+b.right)/2,(b.top+b.bottom)/2));
+          });
+          return {rect,tabsBottom:tabs.getBoundingClientRect().bottom,
+            footGap:body.offsetParent.clientHeight-body.offsetTop-body.clientHeight,
+            overflow:[body.scrollWidth-body.clientWidth,body.scrollHeight-body.clientHeight],
+            decorated:frame.content!=='none'&&frame.borderImageSource!=='none',editsReachable,
+            browserSize:[innerWidth,innerHeight,devicePixelRatio]};
+        });
+        paintedFrames.push(metrics.rect);
+        C.ok(metrics.decorated&&metrics.rect[1]>=metrics.tabsBottom-.5&&metrics.footGap>=0&&metrics.footGap<=9
+          &&metrics.overflow.every(n=>n<=1)&&metrics.editsReachable,
+          tag+' '+tab+' shows the carved frame, fits below the tabs and keeps Edit reachable',metrics);
+      }
+      C.ok(paintedFrames.every(rect=>sameR(rect,paintedFrames[0])),tag+' the painted frame has one set of edges',paintedFrames);
+      const i=await mark(pg);
+      for(const seq of PERMS) await fastSeq(pg,seq,120);
+      await settle(pg);
+      const issues=frameIssues(await framesFrom(pg,i),ref);
+      C.ok(!issues.length,tag+' switches keep the shared frame and Edit buttons steady',issues.slice(0,4));
+      C.ok(pg._errs.length===0,tag+' no page errors',pg._errs.slice(0,3));
+      return;
+    }
     /* 2. every order, slow (real taps, 1.2 s) and fast (in-page taps 0 / 60 / 150 ms apart), many times */
     let i0=await mark(pg); const slowSeen=[];
     for(const p of PERMS){ for(const tab of p){ await press(pg,S,tab); await H.wait(1200); const f=await snapNow(pg); slowSeen.push(f); } }
@@ -206,7 +245,8 @@ async function stateRun(s,S,ST){
 
 (async()=>{
   try{
-    for(const ST of STATES){ if(ONLY_STATE&&!ONLY_STATE.test(ST.name)) continue;
+    for(const ST of STATES){ if(LAYOUT_PROOF&&ST.name!=='damaged') continue;
+      if(ONLY_STATE&&!ONLY_STATE.test(ST.name)) continue;
       const {file}=H.seedDB(HEROES,u=>{ u.wall=['vael','aureth','sylthaine','vireo','brannus']; ST.seed(u); });
       const s=await H.server(file);
       try{
