@@ -1079,6 +1079,8 @@ note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defens
 node tests/screen_hut_tabs_1536.js || FAILED=1
 note "screen_hut_locked_paint_1216.js (v1552 Hut locked master, needs playwright: locked 857x396 Witches Hut geometry at every size, Edit beside each Line title, backdrop to the viewport edges)"
 node tests/screen_hut_locked_paint_1216.js || FAILED=1
+note "screen_hero_guide_1566.js (Phil 17 Dec, needs playwright: a guide talk over the hero window - nothing of the window under the strip for every hero on Stats and every tab, the end of the content scrolls above the strip, frame size unchanged, the < > hero arrows fully inside the window and on top; 780x360@3 phone, 857x396, 1280x720, pop-out + show())"
+node tests/screen_hero_guide_1566.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
