@@ -5458,9 +5458,9 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 
 /* One unscaled frame for all three tabs. The contents can resize inside it. */
 #wall.hut1536[data-hut-view] #wallBody{isolation:isolate}
-#wall.hut1536[data-hut-view] #wallBody::before{
+#wall.hut1536[data-hut-view] #wallBody:has(>[data-hut-tabs])::before{
   content:'';position:absolute;inset:var(--hut-frame-top,49px) 0 0;z-index:-1;pointer-events:none;
-  border-image:var(--hut-temple-frame) 110 / 30px / 0 stretch;
+  border:1px solid transparent;border-image:var(--hut-temple-frame) 110 / 30px / 0 stretch;
   background:linear-gradient(105deg,#160d12d4,#101928ce 52%,#28150db8),
     var(--hut-temple-ember) center bottom/cover no-repeat,#0e111b;
   box-shadow:inset 0 0 0 4px #2c190b,inset 0 0 0 9px #ad752d,
@@ -32656,7 +32656,7 @@ function hutFit(){ const wall=document.getElementById('wall'), body=document.get
   wall.classList.toggle('hutBackdrop',Math.max(width-857*masterScale,height-396*masterScale)>1);
   wall.style.setProperty('--hut-master-scale',masterScale);
   // Fill the extra vertical space on taller pop-outs and monitors at the same readable scale.
-  wall.style.setProperty('--hut-master-height',Math.max(396,height/Math.max(masterScale,.01))+'px');
+  wall.style.setProperty('--hut-master-height',Math.min(540,Math.max(396,height/Math.max(masterScale,.01)))+'px');
   const g=hutBoxGeom(wall);
   for(const [p,v] of [['left',g.left],['top',g.top],['width',g.width],['height',g.height]]) body.style.setProperty(p,v+'px','important');
   const tabs=body.querySelector(':scope>[data-hut-tabs]');
