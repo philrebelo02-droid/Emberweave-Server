@@ -23139,10 +23139,16 @@ function ftutTopRow(host,r,L,W){ const lim=r.top+r.height*.22, T=Math.max(0,r.to
    but its content stops at the strip's top edge - nothing is drawn (or tapped) under the strip - and the content gets that much room at its end, so it
    scrolls all the way up above the strip (the short Talents layout refits its board into the space above it, the way the Witches Hut box sits above the
    bar). --ftut-cover = how far the strip's box reaches up into the window, in the window's own px; the CSS applies only while a strip is on screen. */
-function ftutCoverHero(){ try{ const hd=document.getElementById('heroDetail'); if(!hd) return; const bar=document.getElementById('ftutBar'); let px=0;
+function ftutCoverHero(){ try{ const hd=document.getElementById('heroDetail'); if(!hd) return; const bar=document.getElementById('ftutBar'); let px=0, clip='';
   if(bar&&FTUT.cur&&!bar.classList.contains('ftut-hold')&&hd.classList.contains('active')&&hd.offsetHeight){ const f=hd.ewGameRect(), b=bar.querySelector('.ftut-box').ewGameRect();
-    if(b.height>0&&b.right>f.left+1&&b.left<f.right-1&&b.top<f.bottom-1) px=Math.ceil((f.bottom-Math.max(b.top,f.top))*hd.offsetHeight/Math.max(1,f.height))+4; }
+    /* only a strip that sits on the window's bottom edge (where it always sits unless a lit control leaves it no room there) */
+    if(b.height>0&&b.right>f.left+1&&b.left<f.right-1&&b.top<f.bottom-1&&b.bottom>=f.bottom-2){ const ky=hd.offsetHeight/Math.max(1,f.height), kx=hd.offsetWidth/Math.max(1,f.width), W=hd.offsetWidth, H=hd.offsetHeight;
+      px=Math.ceil((f.bottom-Math.max(b.top,f.top))*ky)+4;
+      /* the cut is the strip box's own width only: a strip narrowed beside a lit control (the voice chain's Stats tab glow) leaves that control drawn and tappable */
+      const L=Math.max(0,Math.floor((b.left-f.left)*kx)-4), R=Math.min(W,Math.ceil((b.right-f.left)*kx)+4), T=Math.max(0,H-px);
+      clip=(L<=0&&R>=W)?`inset(0 0 ${px}px 0)`:`polygon(0 0,${W}px 0,${W}px ${H}px,${R}px ${H}px,${R}px ${T}px,${L}px ${T}px,${L}px ${H}px,0 ${H}px)`; } }
   const was=hd.style.getPropertyValue('--ftut-cover'), now=px>0?px+'px':'';
+  if(clip) hd.style.setProperty('--ftut-clip',clip); else hd.style.removeProperty('--ftut-clip');
   if(was===now) return; if(now) hd.style.setProperty('--ftut-cover',now); else hd.style.removeProperty('--ftut-cover'); hd.classList.toggle('ftut-cover',!!now);
   if(hd.classList.contains('tl-short')&&typeof talentsFit==='function') requestAnimationFrame(()=>{ try{ talentsFit(); }catch(e){} });
   try{ heroNavPlace(); }catch(e){} }catch(e){} }
@@ -23552,7 +23558,7 @@ function vcSkipAll(g){ const ch=VC_CHAINS[g.k]; if(ch) ch.L.forEach(L=>{ if(vcLi
     }
     #ftutBar.ftut-footpor .ftut-box.ewFrame{grid-template-columns:minmax(0,1fr)}
     /* v1566: the hero window's content stops above the talk strip (ftutCoverHero) - same frame, same size; the room at the end lets it scroll clear */
-    body:has(> #ftutBar:not(.ftut-hold)) #heroDetail.popout.ftut-cover{clip-path:inset(0 0 var(--ftut-cover,0px) 0);padding-bottom:calc(var(--ftut-cover,0px) + 6px)!important;scroll-padding-bottom:var(--ftut-cover,0px)}
+    body:has(> #ftutBar:not(.ftut-hold)) #heroDetail.popout.ftut-cover{clip-path:var(--ftut-clip,inset(0 0 var(--ftut-cover,0px) 0));padding-bottom:calc(var(--ftut-cover,0px) + 6px)!important;scroll-padding-bottom:var(--ftut-cover,0px)}
   `;
   document.head.appendChild(st);
 })();

@@ -56,17 +56,24 @@ const shot=async(page,name)=>{ try{ const b=await page.screenshot({type:'jpeg',q
       const scrollers=[]; [hd,...hd.querySelectorAll('*')].forEach(e=>{ if(e.closest('#ftutBar')) return; const cs=getComputedStyle(e); if(/(auto|scroll)/.test(cs.overflowY)&&e.scrollHeight>e.clientHeight+2) scrollers.push(e); });
       if(scrollEnd) scrollers.forEach(s=>{ s.scrollTop=s.scrollHeight; });
       /* the part of an element the player can see: its box cut by every ancestor that clips (scroll boxes, the window) */
-      /* a clip-path: inset(...) on an ancestor cuts it too (its px are the ancestor's own - scaled to game px by its drawn height) */
-      const clipR=a=>{ const cp=getComputedStyle(a).clipPath||''; const m=/^inset\(([^)]*)\)/.exec(cp); if(!m) return null; const v=m[1].split(/\s+round\s+/)[0].trim().split(/\s+/).map(x=>parseFloat(x)||0);
-        const [t,r_,b,l]=[v[0],v[1]??v[0],v[2]??v[0],v[3]??v[1]??v[0]]; const q=R(a), k=a.offsetHeight?q.height/a.offsetHeight:1; return {left:q.left+l*k,top:q.top+t*k,right:q.right-r_*k,bottom:q.bottom-b*k}; };
-      const vis=e=>{ let r=R(e); for(let a=e.parentElement;a&&a!==document.body;a=a.parentElement){ const cs=getComputedStyle(a); if(cs.overflowX!=='visible'||cs.overflowY!=='visible'||a===hd) r=ix(r,R(a)); const c=clipR(a); if(c) r=ix(r,c); if(a===hd) break; } return r; };
+      /* clip-path on an ancestor (inset or polygon, in the ancestor's own px - scaled to game px by its drawn size): a point is drawn only inside it */
+      const clipFn=a=>{ const cp=getComputedStyle(a).clipPath||''; if(!cp||cp==='none') return null; const q=R(a), ky=a.offsetHeight?q.height/a.offsetHeight:1, kx=a.offsetWidth?q.width/a.offsetWidth:1;
+        let m=/^inset\(([^)]*)\)/.exec(cp); if(m){ const v=m[1].split(/\s+round\s+/)[0].trim().split(/\s+/).map(x=>parseFloat(x)||0); const [t,r_,b,l]=[v[0],v[1]??v[0],v[2]??v[0],v[3]??v[1]??v[0]];
+          return (x,y)=>x>=q.left+l*kx&&x<=q.right-r_*kx&&y>=q.top+t*ky&&y<=q.bottom-b*ky; }
+        m=/^polygon\((.*)\)$/.exec(cp); if(m){ const pts=m[1].split(',').map(s=>s.trim().split(/\s+/).map(x=>parseFloat(x)||0)).map(([x,y])=>[q.left+x*kx,q.top+y*ky]);
+          return (x,y)=>{ let inside=false; for(let i=0,j=pts.length-1;i<pts.length;j=i++){ const [xi,yi]=pts[i],[xj,yj]=pts[j]; if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) inside=!inside; } return inside; }; }
+        return null; };
+      const clips=e=>{ const out=[]; for(let a=e.parentElement;a&&a!==document.body;a=a.parentElement){ const f=clipFn(a); if(f) out.push(f); if(a===hd) break; } return out; };
+      /* does any drawn point of x (visible box, inside every clip) fall under rect q? sampled on a 7x7 grid of the overlap */
+      const under=(x,q)=>{ const o=ix(x.v,q); if(o.right-o.left<=2||o.bottom-o.top<=2) return false; for(let i=0;i<7;i++) for(let j=0;j<7;j++){ const px=o.left+1+(o.right-o.left-2)*i/6, py=o.top+1+(o.bottom-o.top-2)*j/6; if(x.c.every(f=>f(px,py))) return true; } return false; };
+      const vis=e=>{ let r=R(e); for(let a=e.parentElement;a&&a!==document.body;a=a.parentElement){ const cs=getComputedStyle(a); if(cs.overflowX!=='visible'||cs.overflowY!=='visible'||a===hd) r=ix(r,R(a)); if(a===hd) break; } return r; };
       const shown=e=>{ if(!e.getClientRects().length) return false; const cs=getComputedStyle(e); if(cs.visibility==='hidden'||+cs.opacity===0) return false; for(let a=e;a&&a!==hd;a=a.parentElement){ if(+getComputedStyle(a).opacity===0) return false; } return true; };
       const items=[]; hd.querySelectorAll('*').forEach(e=>{ if(e.closest('#ftutBar')) return; const own=e.matches('button,.btn,input,select,[onclick],.hd-tab,img,canvas,svg,[role=button]')||[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>1); if(!own||!shown(e)) return;
-        if(e.closest('svg')&&!e.matches('svg')) return; const r=R(e); if(r.width<3||r.height<3) return; items.push({e,r,v:vis(e)}); });
+        if(e.closest('svg')&&!e.matches('svg')) return; const r=R(e); if(r.width<3||r.height<3) return; items.push({e,r,v:vis(e),c:clips(e)}); });
       const label=e=>((e.textContent||'').trim().replace(/\s+/g,' ').slice(0,28)||e.id||String(e.className&&e.className.baseVal!==undefined?e.className.baseVal:e.className).slice(0,28)||e.tagName);
-      o.covered=bar?items.filter(x=>x.v.right-x.v.left>2&&x.v.bottom-x.v.top>2&&hit(x.v,box)).map(x=>label(x.e)):[];
+      o.covered=bar?items.filter(x=>under(x,box)).map(x=>label(x.e)):[];
       /* the speaker's chest-up cut-out (ChatGPT's approved strip: 25% of the width, half the height) can reach the window's left edge on narrow screens - reported, not failed */
-      o.underPortrait=bar?items.filter(x=>x.v.right-x.v.left>2&&x.v.bottom-x.v.top>2&&hit(x.v,por)&&!hit(x.v,box)).map(x=>label(x.e)):[];
+      o.underPortrait=bar?items.filter(x=>under(x,por)&&!under(x,box)).map(x=>label(x.e)):[];
       o.n=items.length; o.stripTop=box?Math.round(box.top):null; o.boxTop=box?Math.round(box.top):null;
       /* the content's last line (lowest element inside a scroll box) after scrolling to the end: fully above the strip */
       if(scrollEnd){ let low=null; items.forEach(x=>{ if(!scrollers.some(s=>s.contains(x.e))) return; if(!low||x.r.bottom>low.r.bottom) low=x; });
