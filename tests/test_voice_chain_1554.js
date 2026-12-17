@@ -144,7 +144,7 @@ async function chainRun(srv,tag,w,h,touch){
   ok(!sk.bar&&sk.seen,tag+': Skip closes the talk and the rest of the chain counts as heard',sk);
   STAGE=tag+' bulletin';
   /* -- Bulletin Board: plate -> inside -> Arena tab -> Guilds tab -- */
-  await pg.evaluate(()=>show('arena')); await wait(300);
+  /* still inside the Shady Market: straight back to the base map (walking into the Arena here would count the Board's 'open' lines as heard) */
   await onlyChain(pg,['rankings']); await pg.evaluate(()=>show('home'));
   const r1=await waitClip(pg,'vael_rankings_01',9000);
   const why=r1?null:await pg.evaluate(()=>{ let pick=null, blk=null; try{ const L=vcPick('home'); pick=L&&L.c; }catch(e){ pick='err '+e.message; } try{ const h=ftutHost('home'); blk=h?ftutBlocked(h):'no host'; }catch(e){ blk='err '+e.message; }
