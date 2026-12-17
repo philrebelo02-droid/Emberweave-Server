@@ -5305,6 +5305,7 @@ function resetProgressOf(u){
     camp:{ cleared:0, stars:{}, att:null },
     stam:{ v:60, ts:Date.now() },
     txs:[] };
+  led.ach={ v:1, at:{}, paid:{}, c:{}, seededAt:Date.now() };   /* v1556: a new ledger has nothing to backfill - the boot's one-time Journal backfill (migrateJournal1556) skips it */
   for(const k of Object.keys(SIM.HERO_BASE)){
     if(STARTER_HEROES.includes(k)) led.unlocked[k]=true;
     led.hero[k]={ xp:0, stars:SIM.HERO_BASE[k].stars, pips:0, ref:0 };
@@ -5440,6 +5441,7 @@ function ensureLedger(u){
     camp:{ cleared:Math.max(0,Math.min(100,(sv.campaignCleared|0)||0)), stars:{}, att:null },
     stam:{ v:60, ts:Date.now() }, temple:TEMPLE.newState(),
     txs:[] };
+  led.ach={ v:1, at:{}, paid:{}, c:{}, seededAt:Date.now() };   /* v1556: a new ledger has nothing to backfill - the boot's one-time Journal backfill (migrateJournal1556) skips it */
   const hx=sv.heroXP||{}, st=sv.starLevel||{}, sp=sv.starPip||{}, un=sv.unlocked||{}, fr=sv.heroFrag||sv.heroFrags||{}, rf=sv.starRefine||{};
   for(const k of Object.keys(SIM.HERO_BASE)){
     const anyx=(hx[k]|0)||0;

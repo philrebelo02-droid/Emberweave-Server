@@ -206,9 +206,13 @@ console.log('== 4. backfill ==');
   ck('the backfill reads what the server already keeps (milestones, ledger log, kept march receipts)', same(S.achBackfillIds(u), want), S.achBackfillIds(u));
   const flagOnly = mkUser(['vael']); flagOnly.led.txs = [{ id: 'f0', t: now - 1000, src: 'emberdraft:flag', d: { paid: 1 } }, { id: 'f1', t: now - 500, src: 'emberdraft:place1', d: { stamina: 20 } }];
   ck('...a 1st place a review flag filed just before it is not credited', !S.achBackfillIds(flagOnly).includes('drafted_victor'));
+  const fresh = mkUser(['vael']); fresh.led.camp.cleared = 12;
+  ck('a ledger made by this build is born seeded (nothing to backfill - the boot leaves it alone)', fresh.led.ach && fresh.led.ach.seededAt > 0 && JF.earnedCount(fresh.led) === 0);
+  for (const x of [u, bare, flagOnly]) delete x.led.ach;   // these stand for accounts made before v1556 (no Journal on the ledger yet)
   const g0 = led.gems | 0, gb = bare.led.gems | 0, wantGems = want.reduce((s, id) => s + JF.gemsOf(id), 0);
   const r1 = S.migrateJournal1556();
   ck('boot backfill pays every credited achievement its diamonds (' + wantGems + ')', (led.gems | 0) - g0 === wantGems && led.ach.seededAt > 0 && r1.n >= 2, [(led.gems | 0) - g0, r1]);
+  ck('...a ledger born seeded is skipped by the boot (camp 12 is not paid here; the next ledger read credits it)', JF.earnedCount(fresh.led) === 0);
   ck('...an account with nothing provable gets nothing (but is marked done)', (bare.led.gems | 0) === gb && JF.earnedCount(bare.led) === 0 && bare.led.ach.seededAt > 0);
   const g1 = led.gems | 0; const r2 = S.migrateJournal1556();
   ck('a second boot pays nothing', (led.gems | 0) === g1 && r2.n === 0, r2);
