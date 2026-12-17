@@ -23050,8 +23050,21 @@ function ftutPlace0(g,bar,host){
   const at=(L,Wd,slim)=>{ bar.classList.toggle('ftut-slim',!!slim); put(L,Wd,0); if(!slim&&H<bh()*2.6) bar.classList.add('ftut-slim'); put(L,Wd,H-bh()); };
   at(0,W,false); if(!onHL()) return;
   at(0,W,true); if(!onHL()) return;
-  const cx=(hq.left+hq.right)/2, nL=cx<W/2?Math.min(Math.ceil(hq.right)+10,Math.round(W*.5)):0, nW=cx<W/2?W-nL:Math.max(Math.floor(hq.left)-10,Math.round(W*.5));
-  at(nL,nW,false); if(onHL()) at(nL,nW,true); }
+  // Keep the approved full-width strip unless it would cover the guide's next control.
+  const left=Math.max(0,Math.floor(hq.left)-10), right=Math.min(W,Math.ceil(hq.right)+10);
+  const sideOnLeft=left>=W-right, sideWidth=sideOnLeft?left:W-right;
+  if(sideWidth>=Math.min(280,W*.46)){
+    at(sideOnLeft?0:right,sideWidth,true);
+    if(!onHL()) return;
+  }
+  // A wide control may leave no usable gutter. Move the compact strip just above it.
+  at(0,W,true);
+  const preferred=Math.floor(hq.top)-bh()-6;
+  const box=bar.querySelector('.ftut-box'), por=bar.querySelector('.ftut-por');
+  const current=bar.ewGameRect().top;
+  const topInset=FTUT.row.y-current+Math.max(0,current-box.ewGameRect().top,current-por.ewGameRect().top);
+  put(0,W,Math.min(current,Math.max(current+topInset,preferred)));
+}
 function ftutReplayAll(){ G.ftutSeen={}; try{ saveG(); }catch(e){} }
 (function(){
   const st=document.createElement('style');
