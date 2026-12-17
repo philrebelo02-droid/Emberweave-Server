@@ -30,12 +30,24 @@ async function wallArt(pg,S){ await H.openBuilding(pg,'wall',S.touch);
       let art=null; if(im&&im.ok){ const h=B.height, w=h*im.w/im.h; art={x:B.left,y:B.top,w,h,gateEnd:B.left+w*760/im.w,bannerEnd:B.left+w*910/im.w}; }
       const pieces=[...document.querySelectorAll('#wallBody>*')].filter(SL.vis).map(e=>({cls:(e.className||e.tagName).toString().slice(0,30),...SL.R(e)}));
       const cover=art?pieces.filter(p=>p.x<art.gateEnd-1&&p.r>art.x&&p.y<Math.min(art.y+art.h,V.height)&&p.b>Math.max(0,art.y)):[];
+      /* v1552 Hut locked master (Phil 17 Dec: "This is the ONLY approved version for ALL devices" / "no other resizing is authorized"): every size
+         draws the one 857x396 master scaled whole; its panels start at 214/857 of it, over the right part of the gatehouse, exactly as the approved
+         pictures. Wider screens paint the hall art on the viewport backdrop (body / #app ::before) instead of #wall. So under the master the check
+         is: the hall art is drawn (either place) and the left quarter of the master (art + title) stays clear of every panel. */
+      const master=scr.classList.contains('hutMaster');
+      if(master){ const rot=document.body.classList.contains('ew-rotated'), bd=getComputedStyle(rot?scr.parentElement:document.body,'::before');
+        const drawn=!!hall||/wall-hall/.test(bd.backgroundImage||''), clearTo=B.left+B.width*214/857;
+        const cover=pieces.filter(p=>p.x<clearTo-1&&p.r>B.left);
+        return {master:true,tab:document.querySelector('#wallBody [data-wall-tab]:not(.secondary)')&&document.querySelector('#wallBody [data-wall-tab]:not(.secondary)').dataset.wallTab,
+          heading:SL.txt(document.querySelector('#wall h1')),bg:urls.map(u=>u.replace(location.origin,'')).concat(bd.backgroundImage&&bd.backgroundImage!=='none'?['::before '+bd.backgroundImage.replace(location.origin,'').slice(0,160)]:[]),
+          hall:drawn,pos,size,art:{x:B.left,y:B.top,w:B.width,h:B.height,gateEnd:clearTo},gateOnScreen:drawn&&B.left<V.width,
+          pieces:pieces.map(p=>p.cls+'@'+Math.round(p.x)+'-'+Math.round(p.r)),cover:cover.map(p=>p.cls+' x'+Math.round(p.x)+'-'+Math.round(p.r))}; }
       const ttl=document.querySelector('#wall h1');
       return {tab:document.querySelector('#wallBody [data-wall-tab]:not(.secondary)')&&document.querySelector('#wallBody [data-wall-tab]:not(.secondary)').dataset.wallTab,
         heading:SL.txt(ttl),bg:urls.map(u=>u.replace(location.origin,'')),hall:!!(im&&im.ok),hallSize:im&&im.ok?im.w+'x'+im.h:null,pos,size,art,
         gateOnScreen:!!art&&art.gateEnd>0&&art.x<V.width&&art.gateEnd<=V.width+1,pieces:pieces.map(p=>p.cls+'@'+Math.round(p.x)+'-'+Math.round(p.r)),cover:cover.map(p=>p.cls+' x'+Math.round(p.x)+'-'+Math.round(p.r))}; });
     const s=await shot(pg,S.tag+' Wall art stays in view '+tab+' tab');
-    C.ok(r.hall&&r.gateOnScreen&&r.cover.length===0,S.tag+' Wall art stays in view, '+tab+' tab ("'+r.heading+'"): the painted gatehouse is drawn'+(r.art?' (gate + towers 0-'+Math.round(r.art.gateEnd)+' px)':'')+' and no panel covers it',
+    C.ok(r.hall&&r.gateOnScreen&&r.cover.length===0,S.tag+' Wall art stays in view, '+tab+' tab ("'+r.heading+'"): the painted gatehouse is drawn'+(r.master?' (locked master: panels start at 214/857, left quarter '+Math.round(r.art.gateEnd)+' px clear)':(r.art?' (gate + towers 0-'+Math.round(r.art.gateEnd)+' px)':'')+' and no panel covers it'),
       {bg:r.bg,size:r.size,pos:r.pos,art:r.art&&{w:Math.round(r.art.w),h:Math.round(r.art.h),gateEnd:Math.round(r.art.gateEnd)},panels:r.pieces,covering:r.cover,shot:s}); }
   await press(pg,S,'#wallBody [data-wall-tab="wall"]').catch(()=>{}); await H.wait(500); }
 
