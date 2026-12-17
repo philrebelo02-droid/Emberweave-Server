@@ -288,9 +288,10 @@ setTimeout(()=>{ console.log('  ✗ watchdog: still running after 15 min, stuck 
     seed=H.seedDB({vael:60,vireo:60,sylthaine:60,vex:60,lumi:60},u=>{ u.led.camp.cleared=45; u.led.gems=5000; });
     srv=await H.server(seed.file);
     STAGE='gating'; await gating(srv);
-    STAGE='missingTarget'; await missingTarget(srv);
     STAGE='chainRun phone'; await chainRun(srv,'phone-857x396',857,396,true);
     STAGE='chainRun pc'; await chainRun(srv,'pc-1280x720',1280,720,false);
+    /* after the chain runs: this page's heard lines reach the same account's cloud save and must not leak into the chain runs */
+    STAGE='missingTarget'; await missingTarget(srv);
     STAGE='glow compare';
     /* the glow is the same size against its target on phone and PC (Phil approved one look): canvas / target, both ways, within 15% */
     for(const n of Object.keys(GLOW)){ const p=GLOW[n]['phone-857x396'], c=GLOW[n]['pc-1280x720'];
