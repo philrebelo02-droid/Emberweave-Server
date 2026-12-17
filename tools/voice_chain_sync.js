@@ -14,6 +14,10 @@ const args=process.argv.slice(2), check=args.includes('--check');
 const DIR=args.find(a=>!a.startsWith('--'))||path.join(ROOT,'..','..','..','..','5 Crew','Claude','vo-remakes-1216');
 const APPROVED=(args.find(a=>a.startsWith('--approved='))||'').slice(11)||path.join(ROOT,'..','..','..','3 Art and Audio','Voice-overs approved by Phil');
 const REMAKES=['guild_02_vex','wish_04_sylthaine','forge_03_sylthaine'];   /* Phil-approved remakes used by the chain */
+/* Phil 17 Dec 15:00 ("Grok finished last voice over" / "Push them in the game"): every chain clip that has an approved final in his folder is checked too */
+const CHAIN=path.join(ROOT,'assets','audio','voice','chain');
+const _ap=fs.existsSync(APPROVED)?fs.readdirSync(APPROVED):[];
+for(const f of fs.readdirSync(CHAIN)){ const c=f.replace(/[.]m4a$/,''); if(!_ap.includes(c+'_approved.mp4')) continue; const [who,topic,nn]=c.split('_'); const r=topic+'_'+nn+'_'+who; if(!REMAKES.includes(r)) REMAKES.push(r); }
 const HTML=path.join(ROOT,'emberweave-heroes.html');
 let html=fs.readFileSync(HTML,'utf8'); const m=/const VC_CLIP_V=(\{[^}]*\});/.exec(html); if(!m) throw new Error('VC_CLIP_V not found');
 const V=Function('return '+m[1])(); let behind=0, changed=0;

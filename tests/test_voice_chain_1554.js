@@ -77,6 +77,9 @@ async function waitFor(pg,fn,ms,arg){ const end=Date.now()+ms; while(Date.now()<
 const waitClip=(pg,clip,ms)=>waitFor(pg,c=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip===c?{clip:c}:null; },ms||9000,clip);
 const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); const L=document.getElementById('ftutGuideGlow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60),bronze:!!(L&&L.querySelector('canvas')),shown:!!(L&&L.querySelector('canvas')&&!L.querySelector('canvas').hidden)}:null; },ms||20000);
 /* every chain screen marked heard except `keep` (lines already heard stay heard: a heard line never plays again) */
+/* every page here signs in as the same seeded player: a page leaves that player's heard lines empty in the cloud before it closes, so the next page
+   starts fresh (heard lines stay heard within a page - that is what the tests check) */
+const leaveClean=async pg=>{ await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); G.ftutSeen={}; VC.pend={}; try{ saveG(); flushCloud(); }catch(e){} }).catch(()=>{}); await wait(1500); };
 const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen=G.ftutSeen||{};
   Object.keys(VC_CHAINS).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; VC_CHAINS[k].L.forEach(L=>{ G.ftutSeen['vc:'+L.c]=1; }); });
   Object.keys(FTUT_LINES).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; }); VC.hubDone=false; VC.cont=null; VC.tapped={}; },keep);
@@ -207,7 +210,7 @@ async function chainRun(srv,tag,w,h,touch){
   await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); }); await wait(300);
   ok(errs.length===0,tag+': no page errors',errs.slice(0,3));
   rec=false; await recDone; for(const [ms,b64] of frames) console.log('@@FRAME '+tag+' '+ms+' '+b64);
-  const vid=pg.video(); await pg._ctx.close(); let vp=null; try{ vp=await vid.path(); }catch(e){}
+  await leaveClean(pg); const vid=pg.video(); await pg._ctx.close(); let vp=null; try{ vp=await vid.path(); }catch(e){}
   const vb=vp&&fs.existsSync(vp)?fs.readFileSync(vp):null;
   STAGE=tag+' timeline';
   /* the timeline in ms from the start of the video */
@@ -278,7 +281,7 @@ async function gating(srv){
   ok(r.elite===false,'Elite lines wait until 10 Normal stages are cleared');
   ok(r.w7===false,'"Welcome to the squad" only follows a Diamond Wish tapped from its line');
   ok(r.fr===false&&!r.frPick&&r.off===false,'other languages and "Skip all future dialogue": no voice chain',{fr:r.fr,off:r.off});
-  await pg._ctx.close();
+  await leaveClean(pg); await pg._ctx.close();
 }
 
 let STAGE='start'; const STAGE_T0=Date.now();
