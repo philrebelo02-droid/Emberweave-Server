@@ -2,7 +2,7 @@
 // (105 % on the first hit with Breach, 77.5 % / 155 % with EDP 15), Phil: "No" / "That 50% should be 50% of that 10%".
 // Every attacker wall bonus is now a percent OF the base hit (hitByLine x city-level mitigation):
 //   War Shrine attack upgrades (one key, wallDmgPct) at most +50 %; Breach first won hit of the day +50 % more (x2.0 at max);
-//   EDP up to +10 % multiplied on top; defender War Shrine protection (wallTakenPct) at most -30 % (was -55 %); Moat / Last Gate unchanged.
+//   EDP up to +50 % at EDP 15 multiplied on top (Phil 17 Dec 13:4x: "Raise edp to 50% at edp15"); defender War Shrine protection (wallTakenPct) at most -30 % (was -55 %); Moat / Last Gate unchanged.
 // The server's own code runs here: server/war-shrine.js (the tree) + server.js WALL_DUR..PATRON_COSTS (wallHit, shrineBreach, ...).
 // CONTROL: live v1553 6052c7f2b - the same castle hit with the old code gives the old 52.5 / 105 / 77.5 / 155 %.
 'use strict';
@@ -61,15 +61,15 @@ const rows = [
   ['normal 5-hero hit', {}, 10],
   ['maxed War Shrine (+50 % of 10 %)', { atkShrine: true }, 15],
   ['maxed War Shrine, first won hit of the day (Breach +50 %)', { atkShrine: true, first: true }, 20],
-  ['EDP 15 alone (+10 % of 10 %)', { edp: 15 }, 11],
-  ['EDP 6 alone (+4 %)', { edp: 6 }, 10.4],
-  ['maxed War Shrine + EDP 15', { atkShrine: true, edp: 15 }, 16.5],
-  ['maxed War Shrine + EDP 15, first hit', { atkShrine: true, edp: 15, first: true }, 22],
+  ['EDP 15 alone (+50 % of 10 %, Phil 13:4x \"Raise edp to 50% at edp15\")', { edp: 15 }, 15],
+  ['EDP 6 alone (+20 %)', { edp: 6 }, 12],
+  ['maxed War Shrine + EDP 15', { atkShrine: true, edp: 15 }, 22.5],
+  ['maxed War Shrine + EDP 15, first hit', { atkShrine: true, edp: 15, first: true }, 30],
   ['normal hit vs maxed defender (-30 %)', { defShrine: true }, 7],
   ['maxed War Shrine vs maxed defender', { atkShrine: true, defShrine: true }, 10.5],
-  ['everything maxed, first hit, vs maxed defender', { atkShrine: true, edp: 15, first: true, defShrine: true }, 15.4],
-  ['maxed + EDP 15, city 4 levels above (-20 %)', { atkShrine: true, edp: 15, defLv: 44, atkLv: 40 }, 13.2],
-  ['maxed + EDP 15, city 18+ levels above (-90 %)', { atkShrine: true, edp: 15, defLv: 60, atkLv: 40 }, 1.65],
+  ['everything maxed, first hit, vs maxed defender', { atkShrine: true, edp: 15, first: true, defShrine: true }, 21],
+  ['maxed + EDP 15, city 4 levels above (-20 %)', { atkShrine: true, edp: 15, defLv: 44, atkLv: 40 }, 18],
+  ['maxed + EDP 15, city 18+ levels above (-90 %)', { atkShrine: true, edp: 15, defLv: 60, atkLv: 40 }, 2.25],
   ['maxed, attacker ABOVE the city (no bonus for that)', { atkShrine: true, defLv: 30, atkLv: 40 }, 15]
 ];
 for (const [name, o, want] of rows) {
@@ -82,9 +82,9 @@ for (const [name, o, want] of rows) {
 // heroes 1-5, plain and fully maxed (first hit) - fewer heroes scale as before
 { const base = [1, 2, 3, 4, 5].map(n => castleHit(E, { n }).drop), top = [1, 2, 3, 4, 5].map(n => castleHit(E, { n, atkShrine: true, edp: 15 }).drop);
   ok(base.join() === '2,4,6,8,10', 'heroes 1-5, no bonus: 2 / 4 / 6 / 8 / 10 %', base);
-  ok([4.4, 8.8, 13.2, 17.6, 22].every((v, i) => near(top[i], v)), 'heroes 1-5, everything maxed, first hit: 4.4 / 8.8 / 13.2 / 17.6 / 22 % (x2.2 of each line)', top);
+  ok([6, 12, 18, 24, 30].every((v, i) => near(top[i], v)), 'heroes 1-5, everything maxed, first hit: 6 / 12 / 18 / 24 / 30 % (x3 of each line)', top);
   const later = [1, 2, 3, 4, 5].map(n => { const a = { led: { shrine: maxed(W, ['wallDmgPct', 'wallPct', 'breach']), edp: 15 } }; a.led.shrine.breachDay = '2026-12-17'; return castleHit(E, { n, atk: a }).drop; });
-  ok([3.3, 6.6, 9.9, 13.2, 16.5].every((v, i) => near(later[i], v)), 'heroes 1-5, maxed + EDP 15, later hits: 3.3 / 6.6 / 9.9 / 13.2 / 16.5 %', later); }
+  ok([4.5, 9, 13.5, 18, 22.5].every((v, i) => near(later[i], v)), 'heroes 1-5, maxed + EDP 15, later hits: 4.5 / 9 / 13.5 / 18 / 22.5 %', later); }
 // Breach: only the first won hit of the game day, and it is only +50 % of the base hit
 { const a = { led: { shrine: maxed(W, ['wallDmgPct', 'wallPct', 'breach']), edp: 0 } };
   const h = [castleHit(E, { atk: a, t: T0 }).drop, castleHit(E, { atk: a, t: T0 + 60000 }).drop, castleHit(E, { atk: a, t: T0 + 864e5 }).drop];
@@ -96,13 +96,13 @@ for (const [name, o, want] of rows) {
   const def = { acadLv: 0, worldLocation: { region: 'none', x: 1, y: 1 }, wallDur: { pct: 100, t: T0 }, led: { shrine: moat } };
   const h1 = { drop: 0 }; h1.mult = E.ctx.shrineBreach(a, T0); E.ctx.wallHit(def, 5, T0, 0, 0, 'x', null, h1);
   const h2 = { drop: 0 }; h2.mult = E.ctx.shrineBreach(a, T0 + 1000); E.ctx.wallHit(def, 5, T0 + 1000, 0, 0, 'x', null, h2);
-  ok(near(h1.drop, 11) && near(h2.drop, 16.5), 'Moat (max) halves the first hit of its day: 22 % -> 11 %, the next one 16.5 %', [h1.drop, h2.drop]); }
+  ok(near(h1.drop, 15) && near(h2.drop, 22.5), 'Moat (max) halves the first hit of its day: 30 % -> 15 %, the next one 22.5 %', [h1.drop, h2.drop]); }
 // the multiplier can never go past the rules, whatever is passed
 { const c = E.ctx;
-  ok(c.WALL_BONUS && c.WALL_BONUS.shrineMaxPct === 50 && c.WALL_BONUS.breachPct === 50 && c.WALL_BONUS.edpMaxPct === 10 && c.WALL_BONUS.takenMaxPct === 30, 'WALL_BONUS: Shrine 50, Breach 50, EDP 10, defence 30 (percent of the base hit)');
-  ok(near(c.wallHitPct(5, 0, 0, 99), 22) && c.wallHitPct(5, 0, 0, 0) === 10 && c.wallHitPct(5, 0, 0, 0.5) === 10 && c.wallHitPct(5) === 10, 'wallHitPct: the multiplier is held between x1 and x2.2 (a 5-hero hit is never above 22 %, never below 10 %)');
+  ok(c.WALL_BONUS && c.WALL_BONUS.shrineMaxPct === 50 && c.WALL_BONUS.breachPct === 50 && c.WALL_BONUS.edpMaxPct === 50 && c.WALL_BONUS.takenMaxPct === 30 && c.WALL_BONUS.maxMul === 3, 'WALL_BONUS: Shrine 50, Breach 50, EDP 50, defence 30 (percent of the base hit), x3 at most');
+  ok(near(c.wallHitPct(5, 0, 0, 99), 30) && c.wallHitPct(5, 0, 0, 0) === 10 && c.wallHitPct(5, 0, 0, 0.5) === 10 && c.wallHitPct(5) === 10, 'wallHitPct: the multiplier is held between x1 and x3 (a 5-hero hit is never above 30 %, never below 10 %)');
   const over = W.fresh(); for (const n of W.NODES) over.r[n.id] = n.ranks; const fake = { led: { shrine: over, edp: 99 } };
-  ok(near(castleHit(E, { atk: fake }).drop, 22), 'every node + an out-of-range EDP still hits 22 % at most'); }
+  ok(near(castleHit(E, { atk: fake }).drop, 30), 'every node + an out-of-range EDP still hits 30 % at most'); }
 // a dimmed Shrine Flame halves the Shrine part (Breach stays a +50 %)
 { const a = { led: { shrine: maxed(W, ['wallDmgPct', 'wallPct', 'breach']), edp: 0 } }; a.led.shrine.dimUntil = T0 + 3600000;
   ok(near(castleHit(E, { atk: a }).drop, 17.5), 'dimmed flame: Shrine +25 % + Breach +50 % = 17.5 % on the first hit', castleHit(E, { atk: a, t: T0 + 1 }).drop); }
@@ -117,9 +117,10 @@ ok(/if\(out\)\{ out\.wallPct=wallPct; out\.drop=hit\.drop; \}/.test(srv) && /shr
 
 // 4. player text: the effect lines, the EDP lines, the patch note
 { const PB = require(path.join(ROOT, 'server', 'patron-benefits.js')); const B = PB.PATRON_BENEFITS || PB;
-  ok([1, 15].every(e => (B.edp[e] || []).some(s => /more wall damage on every city attack hit$/.test(s))) && B.edp[15].some(s => s === '+10% more wall damage on every city attack hit') && !JSON.stringify(B).includes('(added)'),
-    'the EDP chart: "+10% more wall damage on every city attack hit" (no more "(added)")');
+  ok([1, 15].every(e => (B.edp[e] || []).some(s => /more wall damage on every city attack hit$/.test(s))) && B.edp[15].some(s => s === '+50% more wall damage on every city attack hit') && B.edp[3].some(s => s === '+10% more wall damage on every city attack hit') && B.edp[1].some(s => s === '+3.3% more wall damage on every city attack hit') && !JSON.stringify(B).includes('(added)'),
+    'the EDP chart: "+50% more wall damage on every city attack hit" at EDP 15 (EDP 3 +10 %, EDP 1 +3.3 %; no more "(added)")');
   const html = fs.readFileSync(path.join(ROOT, 'emberweave-heroes.html'), 'utf8');
+  ok(/row\(t\('patron\.wall_damage'\),'\+'\+\(Math\.round\(50\*e\/15\*10\)\/10\)\+'%'\)/.test(html), 'the Patron screen row shows the same +50*edp/15 % as the server');
   ok(!/of total wall durability as damage per city attack/.test(html), 'the page no longer rewrites the EDP line into "of total wall durability" (that was the added-points rule)');
   const CODES = ['en', 'es', 'pt-BR', 'fr', 'de', 'it', 'nl', 'ru', 'tr', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'th', 'id', 'hi'];
   const enOld = JSON.parse(cp.execSync('git show 6052c7f2b:lang/en.json', { cwd: ROOT, maxBuffer: 64 << 20 }).toString());
