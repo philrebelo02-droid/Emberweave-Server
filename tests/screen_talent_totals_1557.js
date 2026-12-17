@@ -37,10 +37,13 @@ async function look(pg,size,mode,rank){ const tag=size.tag+' '+mode+' '+rank+'/3
     tag+': the tooltip shows the total beside the rank, keeps the per-rank sentence, fits its plate (same plate size), on screen',Object.assign({how,shot:file},m||{})); }
 
 (async()=>{
-  const {file}=H.seedDB({askel:30,vael:30},u=>{ u.led.talents={askel:ASKEL1}; });
-  const s=await H.server(file);
+  let s=null;
   try{
     for(const size of [{w:857,h:396,touch:true,tag:'phone 857x396'},{w:1280,h:720,touch:false,tag:'PC 1280x720'}]){
+      /* v1562: a fresh seeded server per size - the phone pass learns Close the Ranks to 3/3, so the PC pass must start again at 1/3 */
+      if(s) await s.stop();
+      const {file}=H.seedDB({askel:30,vael:30},u=>{ u.led.talents={askel:ASKEL1}; });
+      s=await H.server(file);
       const pg=await H.game(s.port,size);
       for(const mode of ['popout','full']) await look(pg,size,mode,1);
       /* two more ranks the way a player learns them: select the talent, press Learn (the server answers each point) */
@@ -51,5 +54,5 @@ async function look(pg,size,mode,rank){ const tag=size.tag+' '+mode+' '+rank+'/3
       C.ok(pg._errs.length===0,size.tag+': no page errors',pg._errs.slice(0,3));
       await pg._ctx.close(); }
   }catch(e){ C.ok(false,'ran to the end',String(e&&e.stack||e).replace(/Error:/g,'Err').slice(0,600)); }
-  await H.closeBrowser(); await s.stop(); C.done();
+  await H.closeBrowser(); if(s) await s.stop(); C.done();
 })();

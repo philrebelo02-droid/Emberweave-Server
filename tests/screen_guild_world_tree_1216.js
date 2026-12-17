@@ -73,7 +73,7 @@ async function run(){
       try{
         await open(after,S);
         const width=await after.locator('#guildBody').evaluate(el=>el.clientWidth);
-        C.ok(width>beforeWidth&&width>=S.w*.88,size+' larger Guild frame',{beforeWidth,width});
+        C.ok((size==='desktop'?width>=beforeWidth:width>beforeWidth)&&width>=S.w*.88,size+' larger Guild frame (desktop 1280: already full width before, so not smaller)',{beforeWidth,width});   /* v1562: on the 1280 desktop the old frame was already 1229 px */
         const composer=await after.evaluate(()=>{
           const within=(rect,bounds)=>rect.top>=bounds.top&&rect.left>=bounds.left&&rect.right<=bounds.right&&rect.bottom<=bounds.bottom;
           const frame=document.querySelector('#guild').getBoundingClientRect();
@@ -99,6 +99,9 @@ async function run(){
           await shot(after,size+'-tab-'+String(i+1).padStart(2,'0')+'-'+gt);
         }
         await after.locator('#guildBody [data-gt="chat"]').click();
+        /* v1562: the tab is wired to the server now (refreshGuildWorldTree reads /api/world-tree/reign on every tab click) - serve the fixture there */
+        const fixture=snapshot();
+        await after.route('**/api/world-tree/reign',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,serverNow:Date.now(),worldTree:fixture})}));
         await after.evaluate(data=>{
           GS.guild.worldTree=data;
           GS.worldTreeAction=async payload=>{
@@ -106,8 +109,9 @@ async function run(){
             return {...GS.guild.worldTree,activeRuleIds:payload.ruleIds||data.activeRuleIds};
           };
           renderGuild();
-        },snapshot());
+        },fixture);
         await after.locator('#guildBody [data-gt="worldtree"]').click();
+        await after.waitForTimeout(500);
         C.ok(await after.locator('.gwt-role').count()===10,size+' displays all 10 roles');
         C.ok(await after.locator('.gwt-gift').count()===6,size+' displays all six gift tiers');
         C.ok(await after.locator('[data-wt-action="crown"]').count()===0,size+' monarch lacks leader-only crown control');
