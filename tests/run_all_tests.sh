@@ -989,6 +989,8 @@ note "screen_war_shrine_full_1523.js (v1523, needs playwright: the War Shrine fu
 node tests/screen_war_shrine_full_1523.js || FAILED=1
 note "screen_guild_duel_1527.js (v1527, needs playwright: guild tab row fits with Duel at the far right, roster last online, Duel list / line pop-out / view-only hero panel / your duel line + builder / a duel + reports; phone + full screen + German)"
 node tests/screen_guild_duel_1527.js || FAILED=1
+note "screen_guild_world_tree_1216.js (ChatGPT Guild Hall + World Tree reign view, needs playwright: larger Guild frame than before, chat composer in view, tabs fit, World Tree 2nd-to-last (v1562), every tab shot, 10 roles / 6 gift tiers, crown + rule + gift permissions; desktop + 2 phones + German)"
+node tests/screen_guild_world_tree_1216.js || FAILED=1
 note "test_cred_mine_fx_1513.js (v1513: credential guild mines sparkle - strip config, cred flag reaches the map, inline scripts parse)"
 node tests/test_cred_mine_fx_1513.js || FAILED=1
 note "screen_cred_mine_fx_1513.js (v1513, needs playwright: a credential guild mine animates on the World Map, a normal one does not; card icon; desktop + phone)"

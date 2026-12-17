@@ -89,6 +89,16 @@ async function run(){
         C.ok(!clippedTabs.length,size+' every Guild tab and label fits the frame',clippedTabs);
         C.ok(await after.locator('.gTabStrip .gTab img').evaluateAll(icons=>icons.every(icon=>icon.complete&&icon.naturalWidth>0)),size+' tab artwork loaded');
         await shot(after,size+'-02-after-guild');
+        /* v1562 (Phil 17 Dec 15:2x "The world tree tab should be 2nd to last"): World Tree just before the last tab (Duel), and every tab opens its own page */
+        const order=await after.locator('.gTabStrip .gTab').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.gt));
+        C.ok(order.length>=3&&order[order.length-2]==='worldtree'&&order[order.length-1]==='duel',size+' World Tree is the 2nd-to-last Guild tab, Duel last',order);
+        for(const [i,gt] of order.entries()){
+          await after.locator('#guildBody [data-gt="'+gt+'"]').click();
+          await after.waitForTimeout(700);
+          C.ok(await after.locator('#guildBody .gTab.on').getAttribute('data-gt')===gt,size+' tab '+gt+' opens its own page');
+          await shot(after,size+'-tab-'+String(i+1).padStart(2,'0')+'-'+gt);
+        }
+        await after.locator('#guildBody [data-gt="chat"]').click();
         await after.evaluate(data=>{
           GS.guild.worldTree=data;
           GS.worldTreeAction=async payload=>{
