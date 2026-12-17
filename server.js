@@ -706,6 +706,20 @@ function loginId(name){ const k=String(name||'').trim().toLowerCase(); if(!k) re
     for(const v of Object.values(DB.users||{})){ if(v&&v.id&&!v.isNpc){ const vk=loginKeyOf(v); if(vk&&!_loginIdx.m.has(vk)) _loginIdx.m.set(vk,v.id); } }
     const id2=_loginIdx.m.get(k), u2=id2&&DB.users[id2]; if(u2&&!u2.isNpc&&loginKeyOf(u2)===k) return id2; }
   return null; }
+/* v1562 (Phil 17 Dec 2026: "Set all current players to reset on voice over"): every existing player hears the guide talks and the whole voice chain
+   again from the start - each line still waits for its own unlock. Once per account (u.voReset1562 stamp; restart-safe, each server its own players):
+   the stored save's heard list (ftutSeen) is emptied and the save stamped voReset=1562, which the client checks too (an older copy on a device starts
+   fresh as well). Nothing else changes: "Skip all future dialogue" (ftutOff), the tutorial, rewards and progress are left as they are. */
+const VO_RESET=1562;
+function voResetSave(g){ if(!g||typeof g!=='object'||(g.voReset|0)>=VO_RESET) return false;
+  if(!g.ftutSeen||typeof g.ftutSeen!=='object'||!Object.keys(g.ftutSeen).length) return false;   /* nothing heard: the save is left byte for byte (an explicit empty reset save stays '{}') */
+  g.ftutSeen={}; g.voReset=VO_RESET; return true; }
+function migrateVoReset1562(){ let n=0;
+  for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||u.voReset1562) continue;
+    if(u.roster&&typeof u.roster.__save==='string'){ let g=null; try{ g=JSON.parse(u.roster.__save); }catch(e){ g=null; }
+      if(g&&typeof g==='object'&&voResetSave(g)) u.roster.__save=JSON.stringify(g); }
+    u.voReset1562=Date.now(); n++; }
+  if(n){ console.log('[voice] '+n+' account(s): guide + voice chain heard lines reset (v1562, once per account)'); writeDB(); } return n; }
 function migrateLogins1253(){ let n=0;
   for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||u.guest||u.login||!(u.renames>0)) continue;
     const tx=((u.led&&Array.isArray(u.led.txs))?u.led.txs:[]).filter(t=>t&&t.src==='account:rename'&&t.d&&t.d.from).sort((a,b)=>(a.t||0)-(b.t||0))[0];
@@ -16923,7 +16937,7 @@ function bootFinish(){ if(_booted) return;
   _booted=true; PG_BOOT_PENDING=false;
   if(WORLD_CITY_PAY_ENABLED&&!DB.cityPayActivatedAt){DB.cityPayActivatedAt=Date.now();_bootDirty=true;}
   if(!DB.reportsEpoch1515){DB.reportsEpoch1515=Date.now();_bootDirty=true;}   /* v1515: marches settled from now on keep an uncollected report past the 2 days (REPORTS block) */
-  seed(); migrateAdminRoles(); testerLaunchSweep(); /* v1376: PREBETA off = the test accounts leave the live world */ migrateLogins1253(); /* v1253 */ migrateTokenHashes(); migrateDeviceKeys(); migrateHeroKeys1023();   /* v1023: first, so every later migration sees the new keys */ migrateTankGlyphPath();   /* v1019 */ migrateGlyphPaths1022();   /* v1022 */ migrateGlyphDefenseAv2();   /* Academy v2 */ migrateAurethGlyphPath();   /* v1369 */   // stamp role:admin from ADMIN_IDS; hash any plaintext tokens (v241: the Vault, like the Campaign, refuses to boot without its authored table)
+  seed(); migrateAdminRoles(); testerLaunchSweep(); /* v1376: PREBETA off = the test accounts leave the live world */ migrateLogins1253(); /* v1253 */ migrateVoReset1562(); /* v1562 */ migrateTokenHashes(); migrateDeviceKeys(); migrateHeroKeys1023();   /* v1023: first, so every later migration sees the new keys */ migrateTankGlyphPath();   /* v1019 */ migrateGlyphPaths1022();   /* v1022 */ migrateGlyphDefenseAv2();   /* Academy v2 */ migrateAurethGlyphPath();   /* v1369 */   // stamp role:admin from ADMIN_IDS; hash any plaintext tokens (v241: the Vault, like the Campaign, refuses to boot without its authored table)
   migrateLegacyFeedback();
   migrateBlockedWorldCastles();
   for(const u of Object.values(DB.users)) if(u.wallGraceUntil) wallGraceAccounts.add(u.id);

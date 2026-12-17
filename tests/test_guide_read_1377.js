@@ -1,15 +1,12 @@
-// v1377 F1b (Claude 12 Nov: "the guide text now sits over panel content ... hard to read. Keep the box at 20% (Phil). Give .ftut-name and .ftut-text a strong
-// dark outline ... Also never place the bar over the control the current line HIGHLIGHTs"). At 844x390 and 1280x720 on Market, Wishing, Arena, Forge and
-// the Bulletin Board: (1) the speaker name and the line carry a hard black outline (stroke painted under the fill) and, measured on the screenshot, nearly
-// every bright letter pixel has a dark pixel within 2 px; (2) with FTUT_HL pointing line 1 at a screen button the bar covered, the box and portrait move off
-// it and stay clear of the top row; (3) the box frame stays 20%. CONTROL: FAILS on e341d35e. Chromium: --disable-audio-output, never --mute-audio.
+// Ember Bronze guide art: check the framed strip, readable parchment text, and left portrait at the approved sizes.
+// Keep the existing control-clearance checks on narrow/portrait and wide views.
 const fs=require('fs'),os=require('os'),path=require('path'),net=require('net'),{spawn}=require('child_process');
 const ROOT=process.env.EW_ROOT?path.resolve(process.env.EW_ROOT):path.join(__dirname,'..');
 const {chromium}=require(require.resolve('playwright',{paths:[ROOT,__dirname]}));
 const SHOTS=process.env.GREAD_SHOTS||''; const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ew-gread-')); const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const freePort=()=>new Promise((res,rej)=>{const s=net.createServer();s.once('error',rej);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>res(p));});});
 let child,browser,fails=0,checks=0; const ok=(c,m)=>{checks++; if(c) console.log('  ok   '+m); else { fails++; console.log('  FAIL '+m); } };
-const VIEWS=[['844x390',{width:844,height:390},true],['1280x720',{width:1280,height:720},false],['390x844',{width:390,height:844},true],['1440x900',{width:1440,height:900},false]];
+const VIEWS=[['857x396',{width:857,height:396},true],['1280x720',{width:1280,height:720},false],['390x844',{width:390,height:844},true],['1440x900',{width:1440,height:900},false]];
 const CASES=[['market','market'],['wishing','wishing'],['arena','arena'],['forge','forge'],['rankings','rankings']];
 (async()=>{ try{
   const port=await freePort(),base='http://127.0.0.1:'+port;
@@ -28,6 +25,41 @@ const CASES=[['market','market'],['wishing','wishing'],['arena','arena'],['forge
     await delay(900);
     await page.evaluate(()=>{ G.tutStarted=true; G.tutDone=true; try{_whatsNewDone=true;}catch(e){} G.tutSkipped=true; document.querySelectorAll('#tutOffer').forEach(n=>n.remove()); document.body.classList.remove('gated');
       playerLevel=()=>99; G.campaignCleared=Math.max(G.campaignCleared|0,30); G.ftutOff=false; });
+
+    if(['857x396','1280x720'].includes(tag)){
+      for(const scene of ['building','button']){
+        const active=await page.evaluate(scene=>{
+          const sceneId=scene==='building'?'home':'wishing';
+          G.ftutOff=true; show(sceneId);
+          const label=document.querySelector('#townHots .townlbl[data-nav="shadymarket"]');
+          const target=scene==='building'?label?.previousElementSibling:document.getElementById('wpGold');
+          if(!target) return false;
+          target.scrollIntoView({block:'nearest',inline:'nearest'});
+          const started=window.guideGlow(target);
+          if(scene==='button') renderWishing();
+          return started;
+        },scene);
+        const glow=page.locator('#ftutGuideGlow canvas');
+        const visible=active&&await glow.isVisible().catch(()=>false);
+        if(active){
+          await glow.waitFor({state:'visible',timeout:2500}).catch(()=>{});
+          await delay(300);
+        }
+        const pixels=active&&await glow.evaluate(c=>{
+          const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          return data.some((opacity,index)=>index%4===3&&opacity>70)&&getComputedStyle(c).pointerEvents==='none';
+        }).catch(()=>false);
+        ok(pixels,tag+': '+scene+' glow draws a click-through effect ('+visible+')');
+        if(pixels){
+          const image=await page.screenshot({type:'jpeg',quality:90});
+          if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,tag+'-glow-'+scene+'.jpg'),image); }
+          console.log('@@SHOT '+tag+'-glow-'+scene+'.jpg '+image.toString('base64'));
+        }
+        await page.evaluate(()=>window.guideGlowClear());
+        ok(await glow.count()===0,tag+': '+scene+' glow clears');
+      }
+      await page.evaluate(()=>{ G.ftutOff=false; });
+    }
     for(const [sc,k] of CASES){
       const r=await page.evaluate(async([sc,k])=>{ const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
         try{ ftutEnd(false); }catch(e){} show('home'); await sleep(500); try{ if(typeof FTUT_HL!=='undefined') for(const x in FTUT_HL) delete FTUT_HL[x]; }catch(e){}
@@ -35,24 +67,26 @@ const CASES=[['market','market'],['wishing','wishing'],['arena','arena'],['forge
         G.ftutSeen={}; FTUT_GUIDES.forEach(x=>{ if(x.k!==k) G.ftutSeen[x.k]=1; }); show(sc);
         let bar=null; for(let i=0;i<40;i++){ await sleep(200); bar=document.getElementById('ftutBar'); if(bar&&bar.dataset.guide===k&&!bar.classList.contains('ftut-hold')) break; bar=null; } if(!bar) return {fired:false};
         await sleep(800);
-        const st=el=>{ const c=getComputedStyle(el); return {stroke:parseFloat(c.webkitTextStrokeWidth||c.getPropertyValue('-webkit-text-stroke-width'))||0,order:c.paintOrder||'',color:c.webkitTextStrokeColor||''}; };
-        const name=st(bar.querySelector('.ftut-name')), text=st(bar.querySelector('.ftut-text'));
-        const frame=+getComputedStyle(bar.querySelector('.ftut-box'),'::before').opacity;
-        const tr=bar.querySelector('.ftut-text').getBoundingClientRect();   /* screen pixels: on a portrait phone the game is turned, so the clip uses the screen rect */
-        return {fired:true,name,text,frame,textRect:{x:tr.left,y:tr.top,w:tr.width,h:tr.height}}; },[sc,k]);
+        const box=bar.querySelector('.ftut-box'), name=bar.querySelector('.ftut-name'), text=bar.querySelector('.ftut-text');
+        const portrait=bar.querySelector('.ftut-por'), media=bar.querySelector('.ftut-media');
+        const rect=e=>{ const q=R(e); return {left:q.left,top:q.top,right:q.right,bottom:q.bottom,width:q.width,height:q.height}; };
+        return {fired:true,box:rect(box),portrait:rect(portrait),bar:rect(bar),name:getComputedStyle(name).color,
+          text:getComputedStyle(text).color,frame:getComputedStyle(box,'::before').borderImageSource,
+          skip:bar.querySelector('.ftut-skip').textContent,next:bar.querySelector('.ftut-next').textContent,
+          mediaHidden:media.hidden, art:portrait.querySelector('img').complete&&portrait.querySelector('img').naturalWidth>0,
+          view:ewGameView()}; },[sc,k]);
       ok(r.fired, tag+': '+k+' guide fires');
       if(!r.fired) continue;
-      ok(r.name.stroke>=2&&/^stroke/.test(r.name.order)&&r.text.stroke>=2&&/^stroke/.test(r.text.order), tag+': '+k+' name + line have a black outline under the letters (stroke '+r.name.stroke+'/'+r.text.stroke+'px, paint-order "'+r.text.order+'")');
-      ok(Math.abs(r.frame-0.2)<0.01, tag+': '+k+' box frame still 20% ('+r.frame+')');
-      // measured on the screenshot: bright letter pixels with a dark pixel within 2 px
-      const png=await page.screenshot({clip:{x:Math.max(0,r.textRect.x-3),y:Math.max(0,r.textRect.y-3),width:Math.min(r.textRect.w+6,vp.width),height:Math.min(r.textRect.h+6,vp.height)}});
-      const edge=await page.evaluate(async b64=>{ const img=new Image(); img.src='data:image/png;base64,'+b64; await img.decode(); const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; const x=c.getContext('2d'); x.drawImage(img,0,0);
-        const d=x.getImageData(0,0,c.width,c.height).data, W=c.width, H=c.height, lum=i=>0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2]; let bright=0, ringed=0;
-        for(let y=2;y<H-2;y++) for(let x2=2;x2<W-2;x2++){ const i=(y*W+x2)*4; if(lum(i)<215) continue; bright++; let dark=false;
-          for(let dy=-2;dy<=2&&!dark;dy++) for(let dx=-2;dx<=2&&!dark;dx++){ if(lum(((y+dy)*W+x2+dx)*4)<45) dark=true; } if(dark) ringed++; }
-        return {bright,ringed,share:bright?ringed/bright:0}; },png.toString('base64'));
-      ok(edge.bright>50&&edge.share>=0.8, tag+': '+k+' on the screenshot '+Math.round(edge.share*100)+'% of '+edge.bright+' bright letter pixels have a dark edge within 2 px (need 80%)');
-      if(SHOTS){ try{ fs.mkdirSync(SHOTS,{recursive:true}); await page.screenshot({path:path.join(SHOTS,tag+'-'+k+'.png')}); }catch(e){} }
+      ok(r.frame.includes('ember-bronze-strip.webp')&&r.name==='rgb(102, 50, 27)'&&r.text==='rgb(33, 19, 7)',
+        tag+': '+k+' uses the Ember Bronze parchment and dark text');
+      ok(r.skip==='Skip'&&r.next==='Next'&&r.mediaHidden&&r.art, tag+': '+k+' defaults to portrait art with actionable Skip and Next',r);
+      ok(Math.abs(r.box.left-r.bar.left-r.bar.width*.25)<=2&&Math.abs(r.portrait.width-r.bar.width*.25)<=2&&r.box.bottom<=r.view.height+.5,
+        tag+': '+k+' uses the quarter portrait and bottom strip',r);
+      if(SHOTS||k==='market'&&['857x396','1280x720'].includes(tag)){
+        const image=await page.screenshot({type:'jpeg',quality:82});
+        if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,tag+'-'+k+'.jpg'),image); }
+        if(k==='market'&&['857x396','1280x720'].includes(tag)) console.log('@@SHOT '+tag+'-'+k+'.jpg '+image.toString('base64'));
+      }
       // highlight: point line 1 at a screen button the bar covers now, re-place, it must move off it
       const h=await page.evaluate(async([sc,k])=>{ const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
         const bar=document.getElementById('ftutBar'), host=ftutHost(FTUT.cur.at), hr=R(host); const parts=()=>[R(bar.querySelector('.ftut-box')),R(bar.querySelector('.ftut-por'))];
