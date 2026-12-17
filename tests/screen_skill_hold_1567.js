@@ -64,7 +64,7 @@ async function review(pg,size,app){
   const times=h.lv.map(x=>x[0]), n=s3.lv-s2.lv, gaps=times.slice(1).map((t,i)=>t-times[i]);
   console.log('HOLD '+tag+' '+JSON.stringify({n,times,gaps,sent:sent-sentBefore,maxOpen}));
   C.ok(times.length>0&&times[0]>=950&&times[0]<=1600,tag+' the first hold buy lands about 1 s into the hold (request + reply included)',times[0]);
-  C.ok(n>=6&&n<=12,tag+' a 3.2 s hold bought '+n+' (the clock allows 11: 1.0, 1.5, 1.9, 2.2, 2.4, then every 0.1 s)',n);
+  C.ok(n>=8&&n<=14,tag+' a 3.2 s hold bought '+n+' (the clock allows 13: 1.0, 1.5, 1.9, 2.2, 2.4, then every 0.1 s to 3.2; slow replies may drop a few)',n);
   C.ok(gaps.length>=4&&gaps[0]>=300&&gaps.slice(-3).every(g=>g<=gaps[0]),tag+' it speeds up: the last gaps are shorter than the first',gaps);
   C.ok(maxOpen===1,tag+' never two upgrade requests open at once',maxOpen);
   C.ok(sent-sentBefore===n,tag+' one request per upgrade, none refused',{sent:sent-sentBefore,n});
