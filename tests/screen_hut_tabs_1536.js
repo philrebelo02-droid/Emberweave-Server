@@ -71,7 +71,7 @@ async function sizeRun(s,S){
       C.ok(!m.offBtns.length,S.tag+' '+tab+' tab: every button on screen and tappable ('+m.btns.length+')',{off:m.offBtns});
       { const msg=S.tag+' '+tab+' tab: the text is as readable as the other building screens - typical line '+m.read.lineMed+' px (Temple of Ash '+bars.temple.lineMed+', Forge '+bars.forge.lineMed+')';
         if(phoneSize&&m.master&&!(m.read.lineMed>=bar)) C.look(msg+' - the text size is the locked master (Phil 17 Dec: "no other resizing is authorized")',Object.assign({bar},m.read));
-        if(phoneSize) C.ok(bar>0&&m.read.lineMed>=bar,msg,Object.assign({bar},m.read));
+        else if(phoneSize) C.ok(bar>0&&m.read.lineMed>=bar,msg,Object.assign({bar},m.read));
         else if(!(m.read.lineMed>=bar)) C.look(msg+' - below the bar on a size this pass left as it was (coordinator 15 Dec: phones + pop-out only; desktop not touched)',Object.assign({bar},m.read));
         else C.ok(true,msg,Object.assign({bar},m.read)); }
       C.ok(m.read.fill>=70||m.read.z>=1.79,S.tag+' '+tab+' tab: the content uses the box - it reaches '+m.read.fill+'% of the way down (zoom '+m.read.z+')',m.read);
