@@ -19,18 +19,20 @@ async function serverPart(){
     u.roster={__save:JSON.stringify({ftutSeen:OLD_SEEN(),ftutOff:false,tutDone:true,tutSkipped:true,tutRewarded:{wish:1,forge:1},playerName:'Old Player',gems:1000})}; });
   const db=JSON.parse(fs.readFileSync(seed.file,'utf8')); const o=JSON.parse(JSON.stringify(db.users[H.UID])); o.id=OTHER; o.name=OTHER_NAME;
   o.roster={__save:JSON.stringify({ftutSeen:OLD_SEEN(),ftutOff:true,tutDone:true})}; db.users[OTHER]=o; db.byName[OTHER_NAME.toLowerCase()]=OTHER;
+  const e=JSON.parse(JSON.stringify(o)); e.id='vo-reset-empty'; e.name='Fresh Reset'; e.roster={__save:'{}'}; db.users[e.id]=e; db.byName['fresh reset']=e.id;
   fs.writeFileSync(seed.file,JSON.stringify(db));
   const before=JSON.parse(JSON.stringify(db.users[H.UID].led));
   let srv=await H.server(seed.file); let u=null, v=null;
   try{
-    for(let i=0;i<50;i++){ const d=JSON.parse(fs.readFileSync(seed.file,'utf8')); u=d.users[H.UID]; v=d.users[OTHER]; if(u.voReset1562&&v.voReset1562) break; await wait(200); }
+    for(let i=0;i<50;i++){ const d=JSON.parse(fs.readFileSync(seed.file,'utf8')); u=d.users[H.UID]; v=d.users[OTHER]; var em=d.users['vo-reset-empty']; if(u.voReset1562&&v.voReset1562) break; await wait(200); }
     const g=JSON.parse(u.roster.__save), g2=JSON.parse(v.roster.__save);
     ok(!!u.voReset1562&&!!v.voReset1562,'the reset is stamped on every account (u.voReset1562)');
     ok(Object.keys(g.ftutSeen||{}).length===0&&g.voReset===1562,'an old account with every line heard has an empty heard list after the update',{left:Object.keys(g.ftutSeen||{}).length,stamp:g.voReset});
     ok(g.tutDone===true&&g.tutSkipped===true&&JSON.stringify(g.tutRewarded)==='{"wish":1,"forge":1}'&&g.playerName==='Old Player','tutorial state, tutorial rewards and the rest of the save are unchanged',{tutRewarded:g.tutRewarded});
     ok(u.led.gems===before.gems&&u.led.gold===before.gold&&u.led.px===before.px&&JSON.stringify(u.led.quests)===JSON.stringify(before.quests),'diamonds, gold, level and quests are unchanged (nothing paid again)',{gems:[before.gems,u.led.gems],gold:[before.gold,u.led.gold]});
     ok(g2.ftutOff===true&&Object.keys(g2.ftutSeen||{}).length===0,'"Skip all future dialogue" ON stays ON (only the heard list is emptied)',{off:g2.ftutOff});
-    ok(/\[voice\] 2 account\(s\)/.test(srv.log()),'the server logs the reset once',srv.log().split('\n').filter(l=>/\[voice\]/.test(l)));
+    ok(em&&em.roster.__save==='{}','a save with nothing heard is left as it is (an explicit empty save stays as it is)',em&&em.roster.__save);
+    ok(/\[voice\] 3 account\(s\)/.test(srv.log()),'the server logs the reset once',srv.log().split('\n').filter(l=>/\[voice\]/.test(l)));
     /* the player hears two lines after the update, then the server restarts: they stay heard */
     await srv.stop(); srv=null;
     const d=JSON.parse(fs.readFileSync(seed.file,'utf8')); const gg=JSON.parse(d.users[H.UID].roster.__save); gg.ftutSeen={['vc:'+CLIPS[0]]:1,market:1}; d.users[H.UID].roster.__save=JSON.stringify(gg);

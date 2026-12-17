@@ -708,7 +708,9 @@ function loginId(name){ const k=String(name||'').trim().toLowerCase(); if(!k) re
    the stored save's heard list (ftutSeen) is emptied and the save stamped voReset=1562, which the client checks too (an older copy on a device starts
    fresh as well). Nothing else changes: "Skip all future dialogue" (ftutOff), the tutorial, rewards and progress are left as they are. */
 const VO_RESET=1562;
-function voResetSave(g){ if(!g||typeof g!=='object'||(g.voReset|0)>=VO_RESET) return false; g.ftutSeen={}; g.voReset=VO_RESET; return true; }
+function voResetSave(g){ if(!g||typeof g!=='object'||(g.voReset|0)>=VO_RESET) return false;
+  if(!g.ftutSeen||typeof g.ftutSeen!=='object'||!Object.keys(g.ftutSeen).length) return false;   /* nothing heard: the save is left byte for byte (an explicit empty reset save stays '{}') */
+  g.ftutSeen={}; g.voReset=VO_RESET; return true; }
 function migrateVoReset1562(){ let n=0;
   for(const u of Object.values(DB.users||{})){ if(!u||u.isNpc||u.voReset1562) continue;
     if(u.roster&&typeof u.roster.__save==='string'){ let g=null; try{ g=JSON.parse(u.roster.__save); }catch(e){ g=null; }
