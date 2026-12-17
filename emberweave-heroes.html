@@ -4708,7 +4708,10 @@ body.ew-rotated #app:has(>#wall.hutMaster.hutBackdrop.active)::before{position:a
     margin:0!important;padding:0!important;text-align:center;transform:none!important;
   }
 #wall.hut1536.hut1536[data-hut-view]>:is(.titlebar,.hdrbox){top:25%!important;}
-#wall.hut1536.hut1536[data-hut-view]>.sub{top:35%!important;font-size:13px!important;}
+#wall.hut1536.hut1536[data-hut-view]>.sub{
+  top:calc(var(--hut-master-height,396px)*.35)!important;bottom:auto!important;
+  font:italic 13px/19.5px Georgia,serif!important;translate:none!important;
+}
 
 #wall.hut1536[data-hut-view]>.backbtn,#wall.hut1536[data-hut-view]>button:not(.backbtn){
   color:#ffe6b5!important;background:var(--hut-button) center/100% 100% no-repeat!important;
@@ -33365,7 +33368,7 @@ function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall
   const fb=document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box');
   if(fb){ const q=fb.ewGameRect(); if(q.height>0&&q.top<R.bottom) bottom=Math.max(bottom,Math.round((R.bottom-q.top)*k)+8); }
   return {left,top,width,height:Math.max(120,H-top-bottom)}; }
-let _hutFitRaf=0, _hutFitKey='', _hutZKey='', _hutZ=0; const HUT_ZMAX=1.8;
+let _hutFitRaf=0, _hutFitKey=''; const HUT_ZMAX=1.8, _hutZoomByTab=new Map();
 function hutWideOf(W,H){ return W>700&&W<=1000&&H<=560; }
 function hutFitSoon(){ if(_hutFitRaf) return; _hutFitRaf=requestAnimationFrame(()=>{ _hutFitRaf=0; hutFit(); }); }
 function hutFit(){ const wall=document.getElementById('wall'), body=document.getElementById('wallBody'); if(!wall||!body||!wall.classList.contains('active')) return;
@@ -33391,8 +33394,9 @@ function hutFit(){ const wall=document.getElementById('wall'), body=document.get
      itself) that lands within 4 % of the size already on screen, and the content still fits at it, does not nudge the text up or down. The key
      ignores digits (a countdown) but not new content (a hero added), so every visit of the same content gets the same size. */
   const zKey=[wall.dataset.hutView,g.left,g.top,g.width,g.height,body.getElementsByTagName('*').length,body.textContent.replace(/[\d\s.,:]/g,'').length].join(',');
-  if(zKey===_hutZKey&&_hutZ&&z!==_hutZ&&Math.abs(z-_hutZ)<0.04&&fits(_hutZ)) z=_hutZ;
-  _hutZKey=zKey; _hutZ=z;
+  const last=_hutZoomByTab.get(wall.dataset.hutView);
+  if(last?.key===zKey&&z!==last.zoom&&Math.abs(z-last.zoom)<.04&&fits(last.zoom)) z=last.zoom;
+  _hutZoomByTab.set(wall.dataset.hutView,{key:zKey,zoom:z});
   body.style.setProperty('--hutZ',z.toFixed(4)); body.dataset.hutZ=z.toFixed(3);
   body.classList.remove('hutMeasure');
   if(wall.dataset.hutView==='wall') hutSpaceDefenseLabels(body,masterScale);
