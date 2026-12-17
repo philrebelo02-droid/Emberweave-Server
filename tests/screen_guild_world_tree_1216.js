@@ -63,11 +63,23 @@ async function run(){
   try{
     for(const size of ['desktop','phone','phone2']){
       const S=H.SIZES[size];
-      const before=await H.game(base.port,{...S,playHTML:baseline});
-      await open(before,S);
-      const beforeWidth=await before.locator('#guildBody').evaluate(el=>el.clientWidth);
-      await shot(before,size+'-01-before-guild');
-      await before.context().close();
+      /* v1562: the old (baseline) page can reload itself while it boots (its build is not the server's) - try it up to 3 times */
+      let beforeWidth=0;
+      for(let tries=0;;tries++){
+        let before=null;
+        try{
+          before=await H.game(base.port,{...S,playHTML:baseline});
+          await open(before,S);
+          beforeWidth=await before.locator('#guildBody').evaluate(el=>el.clientWidth);
+          await shot(before,size+'-01-before-guild');
+          await before.context().close();
+          break;
+        }catch(error){
+          try{ if(before) await before.context().close(); }catch(_){}
+          if(tries>=2) throw error;
+          console.log('  (retry the baseline page for '+size+': '+String(error.message||error).split(String.fromCharCode(10))[0]+')');
+        }
+      }
 
       const after=await H.game(base.port,S);
       try{

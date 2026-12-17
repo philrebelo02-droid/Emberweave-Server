@@ -76,7 +76,7 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   rows=res.vault.data.rows; ok(rows.map(r=>r.name).join()===[C.name,B.name,A.name].join(),'vault: C (100 complete), B (60), A (20); banned E absent');
   ok(res.vault.data.me&&res.vault.data.me.rank===3&&res.vault.data.me.value===20,'vault: my rank #3');
   // --- spire: Story stage, NPC on stage 10 absent
-  rows=res.spire.data.rows; ok(rows[0]&&rows[0].name===C.name&&rows[0].value===9,'spire: C first on Story stage 9 (NPC on stage 10 absent; A's tower floor 99 ignored)'); ok(sortedDesc(rows,r=>r.value)&&rows.length===100,'spire: sorted, 100 rows');
+  rows=res.spire.data.rows; ok(rows[0]&&rows[0].name===C.name&&rows[0].value===9,'spire: C first on Story stage 9 (NPC on stage 10 absent; tower floor 99 of A ignored)'); ok(sortedDesc(rows,r=>r.value)&&rows.length===100,'spire: sorted, 100 rows');
   // --- bonus
   rows=res.bonus.data.rows; ok(rows.map(r=>r.name+':'+r.value).join()===[B.name+':3',A.name+':1'].join(),'bonus: B 3 distinct stages, A 1');
   // --- power

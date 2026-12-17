@@ -9,8 +9,8 @@ ck('marchOutMs found', a>0&&b>a);
 const fn=src.slice(a,b);
 ck('server sends rows.marchSpeed from patronMarchSpeed', srv.includes('marchSpeed:patronMarchSpeed(led)'));
 ck('server march time = ms*(1-speed/100)', srv.includes("function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)); }"));
-const run=(speed,ctype)=>{ const f=new Function('LED','GEO','MARCH_MS_PER_SQUARE','marchZoneMul','myCastlePos','window', fn+'\nreturn marchOutMs('+JSON.stringify(ctype)+',10,0);');
-  return f(speed==null?{st:{}}:{st:{patron:{rows:{marchSpeed:speed}}}}, {marchSquares:()=>10}, 60000, ()=>1, ()=>({x:0,y:0}), {}); };
+const run=(speed,ctype)=>{ const f=new Function('LED','GEO','MARCH_MS_PER_SQUARE','marchZoneMul','myCastlePos','window','wtPreviewPct', fn+'\nreturn marchOutMs('+JSON.stringify(ctype)+',10,0);');
+  return f(speed==null?{st:{}}:{st:{patron:{rows:{marchSpeed:speed}}}}, {marchSquares:()=>10}, 60000, ()=>1, ()=>({x:0,y:0}), {}, ()=>0); };   /* v1562: no World Tree reign here (wtPreviewPct) */
 ck('no patron: unchanged (10 squares = 600000 ms)', run(null,'attack')===600000, run(null,'attack'));
 ck('EDP march speed 0: unchanged', run(0,'attack')===600000);
 ck('EDP march speed 10%: 540000 ms, as the server', run(10,'attack')===Math.round(600000*(1-10/100)), run(10,'attack'));
