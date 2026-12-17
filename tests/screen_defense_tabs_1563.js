@@ -27,8 +27,8 @@ const STATES=[
     u.witch={level:20,brew:4000,tickAt:now,hp:{vael:2500,aureth:4000,sylthaine:6000,vireo:1000,brannus:7000},spent:[],surgeUntil:0,shopDay:'',shopUses:{first:0,second:0}}; }},
   {name:'full-empty',lines:false,seed:u=>{ u.led.gems=50000; u.wallDur={pct:100,t:now};
     u.witch={level:1,brew:0,tickAt:now,hp:{},spent:[],surgeUntil:0,shopDay:'',shopUses:{first:0,second:0}}; }},
-  {name:'repairing',lines:true,seed:u=>{ u.led.gems=50000; u.wallDur={pct:31,t:now}; u.wallFreeAt=now+5*60000;
-    u.witch={level:8,brew:900,tickAt:now,hp:{vael:5000},spent:[],surgeUntil:0,shopDay:'',shopUses:{first:0,second:0}}; }},
+  {name:'repairing',lines:true,seed:u=>{ const seededAt=Date.now(); u.led.gems=50000; u.wallDur={pct:31,t:seededAt}; u.wallFreeAt=seededAt+60*60000;
+    u.witch={level:8,brew:900,tickAt:seededAt,hp:{vael:5000},spent:[],surgeUntil:0,shopDay:'',shopUses:{first:0,second:0}}; }},
   {name:'locked',locked:true,seed:u=>{ u.led.px=0; }},
 ];
 
