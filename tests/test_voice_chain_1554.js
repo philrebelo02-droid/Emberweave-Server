@@ -65,12 +65,13 @@ const bar=pg=>pg.evaluate(()=>{ const b=document.getElementById('ftutBar'); if(!
   next:(b.querySelector('.ftut-next')||{}).textContent||'',glow:[...document.querySelectorAll('.vc-glow')].map(e=>(e.textContent||'').trim().slice(0,30)),state:state}; });
 async function waitFor(pg,fn,ms,arg){ const end=Date.now()+ms; while(Date.now()<end){ const r=await pg.evaluate(fn,arg).catch(()=>null); if(r) return r; await wait(150); } return null; }
 const waitClip=(pg,clip,ms)=>waitFor(pg,c=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip===c?{clip:c}:null; },ms||9000,clip);
-const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); const L=document.getElementById('ftutGuideGlow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60),bronze:!!(L&&L.querySelector('canvas'))}:null; },ms||20000);
+const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); const L=document.getElementById('ftutGuideGlow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60),bronze:!!(L&&L.querySelector('canvas')),shown:!!(L&&L.querySelector('canvas')&&!L.querySelector('canvas').hidden)}:null; },ms||20000);
 /* every chain screen marked heard except `keep` */
 const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen={};
   Object.keys(VC_CHAINS).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; VC_CHAINS[k].L.forEach(L=>{ G.ftutSeen['vc:'+L.c]=1; }); });
   Object.keys(FTUT_LINES).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; }); VC.hubDone=false; VC.cont=null; VC.tapped={}; },keep);
-async function tapGlow(pg){ const loc=pg.locator('.vc-glow').first(); await loc.click({timeout:8000}); }
+async function tapGlow(pg){ await wait(2500);   /* hold on the glow so the proof video shows it */
+  const loc=pg.locator('.vc-glow').first(); await loc.click({timeout:8000}); }
 
 /* clip play / glow timeline, page side (for the proof video's sound track and the "glow after the line ends" check) */
 const HOOK=()=>{ if(window._vcTL) return; window._vcTL=[];
@@ -78,8 +79,8 @@ const HOOK=()=>{ if(window._vcTL) return; window._vcTL=[];
   const W=window.vcGlowOn; window.vcGlowOn=function(el){ _vcTL.push({t:Date.now(),ev:'glow',clip:(FTUT.cur&&FTUT.cur.vc&&FTUT.cur.vc.c)||(VC.want&&VC.want.L.c)||'',speaking:!!(_ftutVo.a&&!_ftutVo.a.paused&&!_ftutVo.a.ended)}); return W.apply(this,arguments); }; };
 
 async function chainRun(srv,tag,w,h,touch){
-  const vdir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-vc-')); const t0=Date.now();
-  const pg=await H.game(srv.port,{w,h,touch,ctxOpt:{recordVideo:{dir:vdir,size:{width:w,height:h}}}});
+  const vdir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-vc-')); let t0=Date.now();
+  const pg=await H.game(srv.port,{w,h,touch,dpr:1,ctxOpt:{recordVideo:{dir:vdir,size:{width:w,height:h}}}});   /* dpr 1: a recorded page at dpr 2 fills only a corner of the video */
   const errs=pg._errs; await H.clean(pg);
   await pg.evaluate(()=>{ SND_MUTE.on=false; try{ SND.cfg.voice.on=true; }catch(e){} G.tutDone=true; G.tutSkipped=true; try{ _whatsNewDone=true; }catch(e){} document.querySelectorAll('#patchNotesOv,#tutOffer').forEach(n=>n.remove()); });
   await pg.evaluate(HOOK);
@@ -103,7 +104,8 @@ async function chainRun(srv,tag,w,h,touch){
   ok(!!s2&&/Open Shady Market/.test(b2.text),tag+': Next plays "Open Shady Market" on the base map',b2&&b2.text);
   const gl=await waitGlow(pg,20000);
   ok(gl&&gl.txt.includes('Shady Market'),tag+': once the line has spoken, the Shady Market plate glows',gl);
-  ok(gl&&gl.bronze,tag+': the glow is the approved Ember Bronze glow (guideGlow)',gl);
+  await wait(500); const gl2=await waitGlow(pg,2000);
+  ok(gl2&&gl2.bronze&&gl2.shown,tag+': the glow is the approved Ember Bronze glow (guideGlow), drawn on screen',gl2);
   const tl1=await pg.evaluate(()=>_vcTL.slice()); const gEv=tl1.find(e=>e.ev==='glow'&&e.clip==='vex_shadymarket_02');
   const pEv=tl1.filter(e=>e.ev==='play'&&e.clip==='vex_shadymarket_02').pop();
   ok(gEv&&!gEv.speaking&&pEv&&gEv.t-pEv.t>=DUR.vex_shadymarket_02-250,tag+': the glow comes after the line ends, not during it',{after_ms:gEv&&pEv?gEv.t-pEv.t:null,clip_ms:DUR.vex_shadymarket_02});
