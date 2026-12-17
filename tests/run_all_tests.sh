@@ -158,6 +158,8 @@ node tests/test_world_mine_durable.js || FAILED=1
 node tests/test_watch_privacy.js || FAILED=1
 note "test_watch_eta_1216.js (v1543 Watch Tower: a reported march stays until it arrives and its ETA counts down; arrived marches go; a reported eta is capped at 24 h)"
 node tests/test_watch_eta_1216.js || FAILED=1
+note "test_tutorial_text_1217.js (v1551: three guide lines say the live rules - Veteran needs 3 stars on all ten Elite stages, guild Contribute = pick 1 of 3 offers up to 10 a day, Market = hero fragments + glyph fragments + two completed glyphs; 16 languages, sources, EW_LANG_EN / EW_LANG_V)"
+node tests/test_tutorial_text_1217.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
 note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
 node tests/test_world_march_picker_stability_1488.js || FAILED=1
