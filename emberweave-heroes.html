@@ -10277,6 +10277,9 @@ function migrateG(){
   // the server also translates old ids in request bodies, so a not-yet-updated client still talks to the
   // renamed game. `tallow` as Waxen's passive id is not a hero id and is absent from the map.
   if((G.idv||0)<2){ migrateHeroIdsG(); G.idv=2; }
+  /* v1562 (Phil 17 Dec: "Set all current players to reset on voice over"): a save from before the reset hears every guide talk and voice line again
+     (each still waits for its unlock); "Skip all future dialogue" (ftutOff) stays as the player set it. Mirror of server.js migrateVoReset1562. */
+  if((G.voReset|0)<1562){ G.ftutSeen={}; G.voReset=1562; }
   // STARTING ROSTER (Phil 2026-08-21): every account begins with Vael, Sylthaine and Vireo.
   // Vex is the 4th hero and is earned from the 'Blade in the Dark' quest, not granted here.
   { const vh=k=>!!HERO_TYPES[k], D=['vael','sylthaine','vireo'];
