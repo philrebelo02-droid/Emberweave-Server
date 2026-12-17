@@ -1119,6 +1119,8 @@ note "screen_talent_totals_1557.js (v1557 Phil 17 Dec, needs playwright: Askel's
 node tests/screen_talent_totals_1557.js || FAILED=1
 note "test_bag_discard_1216.js (Phil 16 Dec: POST /api/bag/discard - XP potion tiers, Ember Roast, glyph fragment stacks; new count in the reply, over-count / bad count / unknown item refused with codes, idempotent requestId, counts persist across a restart, bag:discard ledger rows, replies under 1 s, 16 languages)"
 node tests/test_bag_discard_1216.js || FAILED=1
+note "screen_hero_guide_1566.js (Phil 17 Dec, needs playwright: a guide talk over the hero window - nothing of the window under the strip for every hero on Stats and every tab, the end of the content scrolls above the strip, frame size unchanged, the < > hero arrows fully inside the window and on top; 780x360@3 phone, 857x396, 1280x720, pop-out + show())"
+node tests/screen_hero_guide_1566.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
