@@ -22993,6 +22993,115 @@ function ftutAdvance(){ const g=FTUT.cur; if(!g) return; if(g.vc&&!G.ftutOff){ v
   if(G.ftutOff||FTUT.i+1>=ftutSpeakers(g).length){ ftutEnd(true); return; }   /* Phil 16 Dec: Skip all future dialogue - the next Next closes it as Skip */
   FTUT.i++; ftutRender(); }
 /* done=true: finished or skipped - seen for good. false: its screen was left - it plays again next time. */
+
+/* Ember Bronze guide cue. The voice chain owns when to start and clear it. */
+(() => {
+  let target=null, layer=null, canvas=null, ctx=null, frame=0, start=0;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const tau=2*Math.PI;
+  const degrees=Math.PI/180;
+  const rect=e=>typeof e.ewGameRect==='function'?e.ewGameRect():e.getBoundingClientRect();
+
+  function clear(){
+    cancelAnimationFrame(frame); frame=0; target=null;
+    if(layer) layer.remove();
+    layer=canvas=ctx=null;
+  }
+
+  function paint(now){
+    if(!target?.isConnected&&target?.id){
+      // The shop renderer replaces controls such as #wpGold while a cue is active.
+      const restored=document.getElementById(target.id);
+      if(restored) target=restored;
+    }
+    if(!target?.isConnected||!layer?.isConnected){ clear(); return; }
+    frame=requestAnimationFrame(paint);
+    const bounds=target.getBoundingClientRect(), r=rect(target), root=rect(layer);
+    const top=document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2);
+    const visible=r.width>0&&r.height>0&&top&&(target.contains(top)||top.contains(target));
+    canvas.hidden=!visible;
+    if(!visible) return;
+
+    const rx=Math.max(17,r.width/2+4), ry=Math.max(11,r.height/2+3);
+    const margin=32, w=Math.ceil(2*(rx+margin)), h=Math.ceil(2*(ry+margin));
+    const x=w/2, y=h/2;
+    const scale=Math.min(window.devicePixelRatio||1,2);
+    const pixelWidth=Math.ceil(w*scale), pixelHeight=Math.ceil(h*scale);
+    if(canvas.width!==pixelWidth||canvas.height!==pixelHeight){
+      canvas.width=pixelWidth; canvas.height=pixelHeight;
+      canvas.style.width=w+'px'; canvas.style.height=h+'px';
+    }
+    canvas.style.transform='translate('+(r.left-root.left+r.width/2-x)+'px,'+(r.top-root.top+r.height/2-y)+'px)';
+    ctx.setTransform(scale,0,0,scale,0,0);
+    ctx.clearRect(0,0,w,h);
+    const seconds=(now-start)/1000;
+    const still=reduced.matches;
+    const elapsed=still?0:seconds;
+    const strength=still?1:Math.min(1,seconds/.26);
+    const wave=.83+.17*Math.cos(tau*elapsed/1.8);
+
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(rx+7,ry+8);
+    const haze=ctx.createRadialGradient(0,0,0,0,0,1.42);
+    haze.addColorStop(0,'rgba(255,146,26,0)');
+    haze.addColorStop(.55,'rgba(255,146,26,'+(.19*strength*wave)+')');
+    haze.addColorStop(.72,'rgba(255,146,26,'+(.27*strength*wave)+')');
+    haze.addColorStop(1,'rgba(255,146,26,0)');
+    ctx.fillStyle=haze; ctx.fillRect(-1.42,-1.42,2.84,2.84);
+    ctx.restore();
+
+    function arc(ax,ay,from,to,color,width,blur){
+      ctx.beginPath(); ctx.ellipse(x,y,ax,ay,0,from,to);
+      ctx.strokeStyle=color; ctx.lineWidth=width;
+      ctx.shadowColor=color; ctx.shadowBlur=blur*scale;
+      ctx.stroke(); ctx.shadowBlur=0;
+    }
+    ctx.globalAlpha=strength*wave;
+    arc(rx*1.05,ry*1.05,0,tau,'rgba(255,81,14,.23)',Math.max(3,ry*.19),13);
+    arc(rx*1.02,ry*1.02,0,tau,'rgba(255,175,39,.36)',Math.max(3,ry*.16),6);
+    arc(rx*.98,ry*.98,0,tau,'rgba(255,226,133,.38)',2,2);
+    for(let i=0;i<3;i++){
+      const angle=(elapsed*115+i*121)*degrees;
+      const ax=rx*(1+.09*i), ay=ry*(1+.12*i);
+      arc(ax,ay,angle,angle+69*degrees,'rgba(255,177,60,.72)',3,3);
+      arc(ax,ay,angle+50*degrees,angle+66*degrees,'rgba(255,241,177,.96)',2,2);
+    }
+    ctx.globalAlpha=1;
+    if(still) return;
+    for(let i=0;i<25;i++){
+      const age=(elapsed*.65+i*.381)%1, angle=i*2.399+age*1.15;
+      const px=x+Math.cos(angle)*rx*(.83+.29*age);
+      const py=y+Math.sin(angle)*ry*(.76+.30*age)-age*(10+ry*.32);
+      const alpha=Math.pow(Math.sin(age*Math.PI),1.25)*strength*(.48+(i%3)*.16);
+      ctx.beginPath(); ctx.moveTo(px-1,py+4); ctx.lineTo(px,py);
+      ctx.lineWidth=1; ctx.strokeStyle='rgba(255,122,26,'+(alpha/2)+')'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(px,py,i%3===0?2:1,0,tau);
+      ctx.fillStyle='rgba(255,214,131,'+alpha+')'; ctx.fill();
+    }
+  }
+
+  window.guideGlowClear=clear;
+  window.guideGlow=el=>{
+    if(!(el instanceof Element)||!el.isConnected) return false;
+    if(target===el&&layer?.isConnected) return true;
+    clear();
+    layer=document.createElement('div');
+    layer.id='ftutGuideGlow';
+    layer.setAttribute('aria-hidden','true');
+    layer.style.cssText='position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:9000';
+    canvas=document.createElement('canvas');
+    canvas.style.cssText='position:absolute;top:0;left:0;pointer-events:none';
+    ctx=canvas.getContext('2d');
+    if(!ctx){ clear(); return false; }
+    target=el;
+    layer.appendChild(canvas);
+    (document.getElementById('app')||document.body).appendChild(layer);
+    start=performance.now();
+    frame=requestAnimationFrame(paint);
+    return true;
+  };
+})();
 function ftutEnd(done){ ftutVoiceStop(); const g=FTUT.cur; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); ftutHLClear();
   if(g&&g.vc){ VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(done) vcSkipAll(g); }   /* v1554: Skip = every open line of this chain heard */
   if(g&&g.script){ const f=g.onDone; g.onDone=null; if(f){ try{ f(); }catch(e){ console.warn('ftut',e); } } return; }   /* v1442: a scripted talk hands back to the game */

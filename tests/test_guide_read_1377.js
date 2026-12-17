@@ -25,6 +25,41 @@ const CASES=[['market','market'],['wishing','wishing'],['arena','arena'],['forge
     await delay(900);
     await page.evaluate(()=>{ G.tutStarted=true; G.tutDone=true; try{_whatsNewDone=true;}catch(e){} G.tutSkipped=true; document.querySelectorAll('#tutOffer').forEach(n=>n.remove()); document.body.classList.remove('gated');
       playerLevel=()=>99; G.campaignCleared=Math.max(G.campaignCleared|0,30); G.ftutOff=false; });
+
+    if(['857x396','1280x720'].includes(tag)){
+      for(const scene of ['building','button']){
+        const active=await page.evaluate(scene=>{
+          const sceneId=scene==='building'?'home':'wishing';
+          G.ftutOff=true; show(sceneId);
+          const label=document.querySelector('#townHots .townlbl[data-nav="shadymarket"]');
+          const target=scene==='building'?label?.previousElementSibling:document.getElementById('wpGold');
+          if(!target) return false;
+          target.scrollIntoView({block:'nearest',inline:'nearest'});
+          const started=window.guideGlow(target);
+          if(scene==='button') renderWishing();
+          return started;
+        },scene);
+        const glow=page.locator('#ftutGuideGlow canvas');
+        const visible=active&&await glow.isVisible().catch(()=>false);
+        if(active){
+          await glow.waitFor({state:'visible',timeout:2500}).catch(()=>{});
+          await delay(300);
+        }
+        const pixels=active&&await glow.evaluate(c=>{
+          const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          return data.some((opacity,index)=>index%4===3&&opacity>70)&&getComputedStyle(c).pointerEvents==='none';
+        }).catch(()=>false);
+        ok(pixels,tag+': '+scene+' glow draws a click-through effect ('+visible+')');
+        if(pixels){
+          const image=await page.screenshot({type:'jpeg',quality:90});
+          if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,tag+'-glow-'+scene+'.jpg'),image); }
+          console.log('@@SHOT '+tag+'-glow-'+scene+'.jpg '+image.toString('base64'));
+        }
+        await page.evaluate(()=>window.guideGlowClear());
+        ok(await glow.count()===0,tag+': '+scene+' glow clears');
+      }
+      await page.evaluate(()=>{ G.ftutOff=false; });
+    }
     for(const [sc,k] of CASES){
       const r=await page.evaluate(async([sc,k])=>{ const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
         try{ ftutEnd(false); }catch(e){} show('home'); await sleep(500); try{ if(typeof FTUT_HL!=='undefined') for(const x in FTUT_HL) delete FTUT_HL[x]; }catch(e){}
