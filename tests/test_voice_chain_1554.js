@@ -46,7 +46,7 @@ ok(lines.filter(L=>L.o.tap).every(L=>tapWord.test(L.say)),'a line lights somethi
    PC), the game holds the newest _vN of each - a v3 dropped in without a sync fails here */
 const cv=/const VC_CLIP_V=(\{[^}]*\});/.exec(HTML); let CV=null; try{ CV=Function('return '+cv[1])(); }catch(e){}
 ok(CV&&['vex_guild_02','sylthaine_wish_04','sylthaine_forge_03'].every(c=>Number.isInteger(CV[c])&&CV[c]>=2)&&/VC_CLIP_V\[c\]\|\|VC_V/.test(HTML),'remade clips carry their own version in the sound address (phones fetch a new take)',CV);
-{ const R='E:/Emberweave Archive/5 Crew/Claude/vo-remakes-1216';
+{ const R=process.env.VC_REMAKES||path.join(ROOT,'..','..','..','..','5 Crew','Claude','vo-remakes-1216');   /* the crew's remake folder beside the code repos (absent on a CT: skipped) */
   if(fs.existsSync(R)){ const r=require('child_process').spawnSync(process.execPath,[path.join(ROOT,'tools','voice_chain_sync.js'),R,'--check'],{encoding:'utf8'});
     ok(r.status===0,'the game holds the newest take of every remade clip (v3 over v2)',(r.stdout||'').trim().split(/\r?\n/)); }
   else console.log('  (remake folder not on this machine: newest-take check runs on the crew PC)'); }
