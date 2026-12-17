@@ -81,6 +81,8 @@ const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glo
    starts fresh (heard lines stay heard within a page - that is what the tests check) */
 const leaveClean=async pg=>{ await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); G.ftutSeen={}; VC.pend={}; try{ saveG(); flushCloud(); }catch(e){} }).catch(()=>{}); await wait(1500); };
 const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen=G.ftutSeen||{};
+  /* the chains kept start fresh (an earlier onlyChain marked them heard to keep them quiet); lines heard from here on stay heard */
+  keep.forEach(k=>{ delete G.ftutSeen[k]; (VC_CHAINS[k]?VC_CHAINS[k].L:[]).forEach(L=>{ delete G.ftutSeen['vc:'+L.c]; }); });
   Object.keys(VC_CHAINS).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; VC_CHAINS[k].L.forEach(L=>{ G.ftutSeen['vc:'+L.c]=1; }); });
   Object.keys(FTUT_LINES).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; }); VC.hubDone=false; VC.cont=null; VC.tapped={}; },keep);
 async function tapGlow(pg){ await wait(2500);   /* hold on the glow so the proof video shows it */

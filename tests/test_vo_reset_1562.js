@@ -10,7 +10,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let pass=0, fail=0;
 const ok=(c,msg,d)=>{ if(c){ pass++; console.log('  ok   '+msg+(d!==undefined?'  '+JSON.stringify(d).slice(0,300):'')); } else { fail++; console.log('  ✗ '+msg+(d!==undefined?'  '+JSON.stringify(d).slice(0,600):'')); } };
 const HTML=fs.readFileSync(path.join(H.ROOT,'emberweave-heroes.html'),'utf8');
-const CLIPS=[...new Set((HTML.match(/c:'[a-z]+_[a-z]+_[0-9]+'/g)||[]).map(x=>x.slice(3,-1)))];
+const CLIPS=[...new Set((HTML.slice(HTML.indexOf('const VC_CHAINS={')).match(/\['[a-z]+_[a-z]+_[0-9]+',/g)||[]).map(x=>x.slice(2,-2)))];   /* ['<clip>',"words",{...}] rows */
 const OLD_SEEN=()=>{ const s={}; CLIPS.forEach(c=>{ s['vc:'+c]=1; }); ['market','shadymarket','wishing','rankings','arena','hut','guild','forge','elite','bonus','bonus13f','skyisland'].forEach(k=>{ s[k]=1; }); return s; };
 const OTHER='vo-reset-other', OTHER_NAME='Skip Setter';
 
