@@ -162,6 +162,8 @@ note "test_tutorial_text_1217.js (v1551: three guide lines say the live rules - 
 node tests/test_tutorial_text_1217.js || FAILED=1
 note "test_shop_text_1217.js (v1553: three shop / guild texts say the live rules - the Arena shop sells Grosk and Zahri fragments, Spire Coins also come from the Shady Market, a max-level guild keeps building points for research; 16 languages, sources, error-codes.js, EW_LANG_EN / EW_LANG_V / EW_LANG_CV)"
 node tests/test_shop_text_1217.js || FAILED=1
+note "test_spire_board_1555.js (v1555: the Bulletin Board Spire rankings go by the highest Swarm Spire Story stage cleared (led.spire.first), not the old tower floor; Stage {n} in 16 languages; patch note 1.9.94 in 15 languages + en-XA)"
+node tests/test_spire_board_1555.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
 note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
 node tests/test_world_march_picker_stability_1488.js || FAILED=1
