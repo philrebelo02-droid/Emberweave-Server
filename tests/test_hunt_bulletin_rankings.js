@@ -103,7 +103,7 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   ok(res.emberdraft.data.rows.length===0&&res.emberdraft.data.reason==='no-record','emberdraft: empty with reason "'+res.emberdraft.data.reason+'"');
   // --- cache + build time with 3,000+ players
   ok((res.power.data.buildMs|0)<1500&&(res.campaign.data.buildMs|0)<1500,'build time with '+(N+8)+' players: campaign '+res.campaign.data.buildMs+' ms, power '+res.power.data.buildMs+' ms, journal '+res.journal.data.buildMs+' ms');
-  const again=await get('campaign'); ok(again.data.builtAt===res.campaign.data.builtAt,'a second read inside a minute is the cached board');
+  const once=await get('campaign'), again=await get('campaign'); ok(again.data.builtAt===once.data.builtAt,'a second read straight after is the cached board');   // v1556: the list is kept 5 s, not a minute
   const ledA=(await call('/api/ledger',tok[names[0]])).data;
   const ledB=(await call('/api/ledger',tok[names[1]])).data;
   ok(ledA.journalAdventure?.bonus===1&&ledB.journalAdventure?.bonus===3,'personal journal gets only the authenticated account bonus count');

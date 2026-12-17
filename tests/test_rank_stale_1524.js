@@ -7,7 +7,7 @@ const root=path.join(__dirname,'..'), dir=fs.mkdtempSync(path.join(os.tmpdir(),'
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const freePort=()=>new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
 let port,base,child,checks=0,fails=0; const ok=(c,m)=>{ checks++; if(c) console.log('  ok   '+m); else { fails++; console.log('  FAIL '+m); } };
-async function start(env){ child=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,ALLOW_NEW_GUESTS:'1',DATABASE_URL:'',PORT:String(port),DB_FILE:dbFile,REG_PER_MIN:'500',REG_ACCOUNTS_PER_IP:'500',BB_RANK_TTL_MS:'1500',...(env||{})},stdio:'ignore',windowsHide:true});
+async function start(env){ child=spawn(process.execPath,['server.js'],{cwd:root,env:{...process.env,ALLOW_NEW_GUESTS:'1',DATABASE_URL:'',PORT:String(port),DB_FILE:dbFile,REG_PER_MIN:'500',REG_ACCOUNTS_PER_IP:'500',BB_RANK_TTL_MS:'1500',BB_RANK_WAIT_MS:'0',...(env||{})},stdio:'ignore',windowsHide:true});
   for(const t0=Date.now();Date.now()-t0<90000&&!(child&&child.exitCode!==null);){ try{ if((await fetch(base+'/health')).ok)return; }catch(_){} await delay(100); } throw Error('no start'); }
 async function stop(){ if(!child)return; child.kill(); for(let i=0;i<400&&child.exitCode===null&&child.signalCode===null;i++){ if(i===200) try{ child.kill('SIGKILL'); }catch(_){} await delay(50); } child=null; }
 async function call(route,tok){ const t0=Date.now(); const r=await fetch(base+route,{headers:{'x-token':tok||''}}); let j={}; try{ j=await r.json(); }catch(_){} return {status:r.status,data:j,ms:Date.now()-t0}; }

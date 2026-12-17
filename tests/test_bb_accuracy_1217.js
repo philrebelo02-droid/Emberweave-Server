@@ -42,7 +42,7 @@ function pinMatches(d,name){ const me=d.me; if(!me) return !rowOf(d,name); if(!(
   // the arena opponent: a seeded ladder bot at rank 60 (weak); P is offered him
   const bot=Object.values(db.users).find(u=>u.isNpc&&u.rank===60); U.P._arenaOffer=[{id:bot.id,t:now}];
   // W: five weak heroes and five Major XP potions (his top-five card power moves when one is drunk)
-  U.W.led.px=60000000; for(const k of heroKeys.slice(10,15)){ U.W.led.unlocked[k]=true; U.W.led.hero[k]={xp:0,stars:1,pips:0}; } U.W.led.xpPotions={major:5};
+  U.W.led.px=60000000; for(const k of heroKeys.slice(10,15)){ U.W.led.unlocked[k]=true; U.W.led.hero[k]={xp:0,stars:1,pips:0}; } U.W.led.xpPotions={major:10};
   U.O.led.camp.cleared=20; U.R.led.camp.cleared=40;                        // R leads the campaign before P's clear
   for(const k of ['X1','X2','X3']) strong(U[k],150);                      // banned / pending deletion / test account: must never show
   U.X1.bannedUntil=now+30*86400000; U.X2.delReq={wipeAt:now+5*86400000,at:now}; U.X3.role='tester';
@@ -96,14 +96,18 @@ function pinMatches(d,name){ const me=d.me; if(!me) return !rowOf(d,name); if(!(
   { const s=await call('/api/arena/start',tok.P,{oppId:bot.id,team:squad.slice(0,5),requestId:'bb-as-'+tag});
     const r=await call('/api/arena/result',tok.P,{oppId:bot.id,fightId:s.data.fightId,requestId:'bb-ar-'+tag});
     const won=!!(r.data.won||(r.data.result&&r.data.result.won)); ok(s.data.ok!==false&&r.status===200&&won,'arena: the rank-60 bot beaten through /api/arena/start + result ('+(s.data.error||r.data.error||'rank '+r.data.rank)+')'); }
-  await realtime('arena','arena','P',(d,n)=>{ const r=rowOf(d,n); return !!(r&&r.rank===60); },'O');
+  await realtime('arena','arena','P',(d,n)=>{ const r=rowOf(d,n); return !!(r&&r.rank===60&&!rowOf(d,bot.name)); },'O');   // the beaten bot left the top 100 (he took P's old rank)
 
   // power: W drinks five Major XP potions
   const p0=(await board('power',tok.W)).me;
   { const r=await call('/api/hero/xp-potion',tok.W,{tier:'major',heroKey:heroKeys[10],qty:5,requestId:'bb-xp-'+tag});
     ok(r.data.ok,'power: five Major XP potions drunk through /api/hero/xp-potion ('+(r.data.error||'ok')+')'); }
   { const p1=(await board('power',tok.W)).me; ok(p0&&p1&&p1.value>p0.value,'power: the card power went up ('+(p0&&p0.value)+' -> '+(p1&&p1.value)+')');
-    await realtime('power','power','W',(d,n)=>{ const r=rowOf(d,n); return !!(r&&p1&&r.value===p1.value); },'O'); }
+    await realtime('power','power','W',(d,n)=>{ const r=rowOf(d,n); return !!(r&&p1&&r.value===p1.value); },'O');
+    /* a board opened after a quiet spell: nobody reads it, W grows again, the list is past its age - the very next single read is the new list */
+    const r2=await call('/api/hero/xp-potion',tok.W,{tier:'major',heroKey:heroKeys[10],qty:5,requestId:'bb-xp2-'+tag}); const p2ok=!!r2.data.ok;   // W does not look: only O reads, once
+    await delay(6000); const q=await board('power',tok.O), qr=rowOf(q,names.W);
+    ok(p2ok&&p1&&qr&&qr.value>p1.value,'power: after a quiet spell the next single read is the new list (W '+(qr&&qr.value)+' > '+(p1&&p1.value)+', list '+Math.round((Date.now()-q.builtAt)/1000)+' s old)'); }
 
   // guilds: P founds a guild for real; guild raid: P fights its boss for real
   const gname='Bbacc'+tag;
