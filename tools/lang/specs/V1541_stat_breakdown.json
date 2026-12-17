@@ -1,0 +1,15 @@
+{
+  "keys": {
+    "statsrc.title": "Bonuses by source",
+    "statsrc.base": "Base stats",
+    "statsrc.level": "Level growth",
+    "statsrc.hero_asc": "Hero ascension",
+    "statsrc.hero_asc_bonuses": "Hero ascension bonuses:",
+    "statsrc.cap": "Cap",
+    "statsrc.other": "Other bonuses",
+    "statsrc.some_fights": "In some fights:",
+    "statsrc.sit_guild": "Guild banner bonus inside your guild's area",
+    "statsrc.sit_talents": "Talents that trigger during a fight",
+    "statsrc.sit_element": "Element matchups"
+  }
+}
