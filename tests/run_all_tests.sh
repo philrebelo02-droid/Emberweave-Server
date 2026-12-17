@@ -1079,6 +1079,8 @@ note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defens
 node tests/screen_hut_tabs_1536.js || FAILED=1
 note "screen_hut_locked_paint_1216.js (v1552 Hut locked master, needs playwright: locked 857x396 Witches Hut geometry at every size, Edit beside each Line title, backdrop to the viewport edges)"
 node tests/screen_hut_locked_paint_1216.js || FAILED=1
+note "screen_talent_totals_1557.js (v1557 Phil 17 Dec, needs playwright: Askel's Close the Ranks tooltip at 1/3 and 3/3 on the phone 857x396 and PC 1280x720, pop-out and full screen: total beside the rank, per-rank sentence kept, text fits the same plate)"
+node tests/screen_talent_totals_1557.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
