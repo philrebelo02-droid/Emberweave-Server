@@ -166,6 +166,8 @@ note "test_spire_board_1555.js (v1555: the Bulletin Board Spire rankings go by t
 node tests/test_spire_board_1555.js || FAILED=1
 note "test_talent_rank_totals_1557.js (v1557 Phil 17 Dec: talent tooltips show the total at the rank - Close the Ranks 1.5 m at 3/3; every per-rank amount of every talent of every hero equals the fight's own number, in a straight line, at ranks 0 / middle / max; CONTROL)"
 node tests/test_talent_rank_totals_1557.js || FAILED=1
+note "test_skill_hold_1567.js (v1567 Phil 17 Dec: hold the Skills + - first buy at 1 s, then gaps 0.5/0.4/0.3/0.2/0.1 s on a fake clock, stops at no gold / cap / error / release, never two requests open; contextmenu stop + touch-callout; /api/skill/upgrade own 900-a-minute limit, 600 a minute never refused)"
+node tests/test_skill_hold_1567.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
 note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
 node tests/test_world_march_picker_stability_1488.js || FAILED=1
@@ -1121,6 +1123,8 @@ note "test_bag_discard_1216.js (Phil 16 Dec: POST /api/bag/discard - XP potion t
 node tests/test_bag_discard_1216.js || FAILED=1
 note "screen_hero_guide_1566.js (Phil 17 Dec, needs playwright: a guide talk over the hero window - nothing of the window under the strip for every hero on Stats and every tab, the end of the content scrolls above the strip, frame size unchanged, the < > hero arrows fully inside the window and on top; 780x360@3 phone, 857x396, 1280x720, pop-out + show())"
 node tests/screen_hero_guide_1566.js || FAILED=1
+note "screen_skill_hold_1567.js (v1567 Phil 17 Dec, needs playwright: a real hold on the Skills + at phone 2340x1080, phone 857x396, PC 1280x720 - tap = 1, 0.9 s = 1, 3.2 s hold speeds up, level / price / gold bar / server agree, never two requests open, leaving the + stops it, no browser long-press / right-click menu; videos)"
+node tests/screen_skill_hold_1567.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
