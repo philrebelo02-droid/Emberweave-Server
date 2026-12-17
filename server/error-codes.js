@@ -492,6 +492,8 @@ const EXACT=[
   ["account_banned_permanently","Account banned permanently."],
   ["elite_chapter_1_opens_after_completing","Elite Chapter 1 opens after completing Normal 1-10."],
   ["veteran_chapter_1_opens_after_completing","Veteran Chapter 1 opens after completing Elite 1-10."],
+  /* v1543 (Phil 16 Dec 2026): Veteran chapter c opens only when every Elite stage of chapter c holds 3 stars */
+  ["veteran_ch1_needs_elite_3_stars","Earn 3 stars on every Elite stage of Chapter 1 to open Veteran Chapter 1."],
   ["the_prayer_failed","The prayer failed."],
   /* v1433 (23 Nov 2026): a Temple prayer past its reach, or a hero at the Temple cap - refused, nothing spent */
   ["this_hero_has_outgrown_that_prayer","This hero has outgrown that prayer. Use a higher prayer."],
@@ -649,6 +651,7 @@ const PATTERNS=[
   ["hero_cannot_wear_that_item","{name} cannot wear that item.","^([\\s\\S]*?) cannot wear that item\\.$",["name"]],
   ["you_need_diamonds_for_this_rename","You need {cost} diamonds for this rename.","^You need ([\\s\\S]*?) diamonds for this rename\\.$",["cost"]],
   ["complete_10_to_unlock_chapter","Complete {portal} {ch}-10 to unlock {portal2} Chapter {ch2}.","^Complete ([\\s\\S]*?) ([\\s\\S]*?)-10 to unlock ([\\s\\S]*?) Chapter ([\\s\\S]*?)\\.$",["portal","ch","portal2","ch2"]],
+  ["veteran_needs_elite_3_stars","Earn 3 stars on every Elite stage of Chapter {ch} to open Veteran Chapter {ch2} ({n}/10 stages at 3 stars).","^Earn 3 stars on every Elite stage of Chapter ([\\s\\S]*?) to open Veteran Chapter ([\\s\\S]*?) \\(([\\s\\S]*?)/10 stages at 3 stars\\)\\.$",["ch","ch2","n"]],
   ["auto_pray_opens_at_temple_level","Auto pray opens at Temple level {auto_pray_temple}.","^Auto pray opens at Temple level ([\\s\\S]*?)\\.$",["auto_pray_temple"]],
   ["a_glyph_does_not_fit_the","A {family} glyph does not fit the {slot} slot.","^A ([\\s\\S]*?) glyph does not fit the ([\\s\\S]*?) slot\\.$",["family","slot"]],
   ["placement_for_this_round_opens","Placement for this round opens {when}.","^Placement for this round opens ([\\s\\S]*?)\\.$",["when"]],

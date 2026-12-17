@@ -435,6 +435,8 @@
   "err.account_banned_permanently": "Account banned permanently.",
   "err.elite_chapter_1_opens_after_completing": "Elite Chapter 1 opens after completing Normal 1-10.",
   "err.veteran_chapter_1_opens_after_completing": "Veteran Chapter 1 opens after completing Elite 1-10.",
+  "err.veteran_ch1_needs_elite_3_stars": "Earn 3 stars on every Elite stage of Chapter 1 to open Veteran Chapter 1.",
+  "err.veteran_needs_elite_3_stars": "Earn 3 stars on every Elite stage of Chapter {ch} to open Veteran Chapter {ch2} ({n}/10 stages at 3 stars).",
   "err.the_prayer_failed": "The prayer failed.",
   "err.this_hero_has_outgrown_that_prayer": "This hero has outgrown that prayer. Use a higher prayer.",
   "err.this_hero_is_full_for_your": "This hero is full for your Temple level.",
