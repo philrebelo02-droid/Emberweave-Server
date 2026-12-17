@@ -1076,7 +1076,7 @@ node tests/screen_mail_1538.js || FAILED=1
 note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defense / Cauldron / City Wall - one panel box, fits with no scroll at every size, no diamond attack buy on the City Wall tab, guide bar off the buttons)"
 node tests/screen_hut_tabs_1536.js || FAILED=1
 note "screen_defense_tabs_1563.js (v1563 Phil 17 Dec 'They jump in size' / 'edit button keeps bouncing', needs playwright: Defense / Cauldron / City Wall switched in every order fast + slow, every painted frame - one box + frame, Edit fixed, title steady, no stale / stacked tab, late Cauldron reply, timers)"
-node tests/screen_defense_tabs_1563.js || FAILED=1
+node tests/screen_defense_tabs_1563.js --layout-proof || FAILED=1
 note "screen_hut_locked_paint_1216.js (v1552 Hut locked master, needs playwright: locked 857x396 Witches Hut geometry at every size, Edit beside each Line title, backdrop to the viewport edges)"
 node tests/screen_hut_locked_paint_1216.js || FAILED=1
 rm -f probe-db-*.json
