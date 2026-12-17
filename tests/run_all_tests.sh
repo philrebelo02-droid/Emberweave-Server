@@ -279,6 +279,12 @@ note "test_rank_stale_1524.js (v1524: a rankings reader past the minute is answe
 node tests/test_rank_stale_1524.js || FAILED=1
 note "test_bb_accuracy_1217.js (v1556 candidate, Phil 17 Dec: every Bulletin Board board accurate - sorted, top 100, no bot/banned/deleting/test rows, Your rank = its row - and real time: progress made through the real game routes shows at once for the player and within a few seconds for others; the open board re-reads its tab)"
 node tests/test_bb_accuracy_1217.js || FAILED=1
+note "test_hunt_bulletin_rankings.js (v1376: every Bulletin Board board from the server records, bots/banned/deleting left out, top 100; joined the suite with v1556)"
+node tests/test_hunt_bulletin_rankings.js || FAILED=1
+note "test_bulletin_board_retry_scope.js (v1484: a failed tab read is fetched again; a reply is drawn only on the same account and tab; joined the suite with v1556)"
+node tests/test_bulletin_board_retry_scope.js || FAILED=1
+note "test_bulletin_journal_progress.js (v1484: the personal Journal uses the server counts; joined the suite with v1556)"
+node tests/test_bulletin_journal_progress.js || FAILED=1
 note "test_reply_wait_1524.js (v1524: save-stats speed.replyWait splits a reply that waited for its save into handler / queued / trip; speed.ckpt wall vs work and save log MB)"
 node tests/test_reply_wait_1524.js || FAILED=1
 note "test_group_commit_1490.js (v1490: the io worker appends every waiting save and makes them durable with ONE journal fsync before answering any; a failed group fsync fails them all and breaks the journal until a full save; 60 saves at once read back)"
