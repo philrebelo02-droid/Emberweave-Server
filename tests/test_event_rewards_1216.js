@@ -80,8 +80,8 @@ async function seasonMail(p) { for (let i = 0; i < 60; i++) { const r = ((await 
 
 async function server() {
   await start();
-  const a = await register('ErLead', 11), b = await register('ErMate', 12), c = await register('ErRival', 13);
-  for (const p of [a, b, c]) await req('/api/ledger', p);
+  const a = await register('ErLead', 11), b = await register('ErMate', 12), c = await register('ErRival', 13), d = await register('ErLoner', 14);
+  for (const p of [a, b, c, d]) await req('/api/ledger', p);
   await stop();
   const world = JSON.parse(fs.readFileSync(db, 'utf8')), now = Date.now();
   const [g1, g2] = ['er-guild-dawn', 'er-guild-dusk'];
@@ -115,6 +115,9 @@ async function server() {
   const coinsA0 = (await req('/api/ledger', a)).data.arenaCoins;
   let r = await req('/api/guild-war/claim-reward', a, { requestId: 'er-a-1' });
   ok(r.status === 400 && !r.data.ok, 'weekly Skyfall coins: a bracket that ends now escrows nothing (the champion leader has nothing to claim: ' + r.data.error + ')');
+  ok(r.data.error === 'Nothing to claim.', 'v1558: the champion who fought and has nothing to claim is told "Nothing to claim.", not "You did not take part" (' + r.data.error + ')');
+  { const rd = await req('/api/guild-war/claim-reward', d, { requestId: 'er-d-1' });
+    ok(rd.status === 400 && rd.data.error === 'Nothing to claim.', 'v1558: with the weekly coins off, a player with no line in the bracket is told "Nothing to claim." too (' + rd.data.error + ')'); }
   r = await req('/api/guild-war/claim-reward', b, { requestId: 'er-b-1' });
   ok(r.data.ok === true && r.data.amount === 2000 && r.data.coins === 2200, 'weekly Skyfall coins escrowed before the change still pay once (+2000 -> 2200)');
   const again = await req('/api/guild-war/claim-reward', b, { requestId: 'er-b-1' }), fresh = await req('/api/guild-war/claim-reward', b, { requestId: 'er-b-2' });

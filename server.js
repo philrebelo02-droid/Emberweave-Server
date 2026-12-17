@@ -11602,7 +11602,11 @@ async function api(req,res,url){
       if(t.state==='finished') warEscrowRewards(t);   // idempotent; also settles a bracket that finished before this build
       const pend=(me.pendingWarRewards||[]).filter(x=>x&&(x.amt|0)>0);
       const claimedHere=!!(t.rewards&&Object.keys(t.rewards).some(k=>k.endsWith(':'+me.id)));   /* v1009: a second claim said "You did not take part" to a player who had */
-      if(!pend.length) return send(res,400,{error:claimedHere?'Already claimed.':t.state==='finished'?'You did not take part in this tournament.':'Nothing to claim.'});
+      /* v1558: since v1546 a bracket escrows no weekly coins, so a member who fought (even the champion) has nothing pending and was told
+         'You did not take part'. With the weekly coins off the answer is 'Nothing to claim.'; with them on (SKYFALL_WEEKLY_COINS=1) the
+         take-part line is only for a player with no line in this bracket. */
+      const tookPart=(t.entrants||[]).some(e=>(e.lines||[]).some(l=>l&&String(l.memberId)===String(me.id)));
+      if(!pend.length) return send(res,400,{error:claimedHere?'Already claimed.':(SKYFALL_WEEKLY_COINS&&t.state==='finished'&&!tookPart)?'You did not take part in this tournament.':'Nothing to claim.'});
       const total=pend.reduce((s,x)=>s+(x.amt|0),0), last=pend[pend.length-1];
       /* v1455 lockdown (guild-06 "Claim reward"): the claim pays ARENA coins, so it stops at their cap (ECON_CAP.arenaCoins, as the Arena daily
          claim does) and leaves a ledger transaction; `amount` is what was really added. */
