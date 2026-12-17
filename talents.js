@@ -98,7 +98,7 @@
   function numsIn(seg){ const out=[]; const re=/\d+(?:\.\d+)?/g; let m;
     while((m=re.exec(seg))){ const a=m.index, z=a+m[0].length, pre=seg[a-1]||'', nxt=seg.slice(z);
       if(/[\w\/.]/.test(pre)||/^[\/]/.test(nxt)) continue;                        // 5/5, 1/3, part of a word
-      let u=''; if(nxt[0]==='%') u='%'; else { const w=/^ (m|s)\b/.exec(nxt); if(w) u=w[1]; else if(/^[A-Za-z]/.test(nxt)) continue; }   // 3rd
+      let u=''; if(nxt[0]==='%'||/^ percentage points?\b/.test(nxt)) u='%'; else { const w=/^ (m|s)\b/.exec(nxt); if(w) u=w[1]; else if(/^[A-Za-z]/.test(nxt)) continue; }   // 3rd
       out.push({n:+m[0],u,at:a,end:z}); }
     return out; }
   function perRankText(text){ const s=String(text||''), out=[]; const re=/per rank/g; let m;
