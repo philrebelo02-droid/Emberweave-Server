@@ -23189,7 +23189,7 @@ function ftutReplayAll(){ G.ftutSeen={}; try{ saveG(); }catch(e){} }
    prompt at level 8"). Plan + reasons per line: 5 Crew/Claude/VOICE CHAIN PLAN 17DEC2026.md.
    In English the screen guides are spoken by Phil's approved clips (voice/chain/<clip>.m4a, the audio of the approved talking videos; the strip shows
    the clip's speaker and the words it says). A line that tells you to tap something lights that thing once the line ends (guideGlow, ChatGPT's approved
-   glow; .ftut-hl until it is in) and your tap on it plays the next line. A line that only explains lights nothing - Next moves on, as before. Next and
+   Ember Bronze glow) and your tap on it plays the next line. A line that only explains lights nothing - Next moves on, as before. Next and
    Skip always stay on the strip, so nothing waits on a glow; a missing / disabled target simply never lights.
    "Open X" lines play on the base map (lit building plate) - never inside X. Walk into X on your own and they are skipped for good. Each line waits
    until what it talks about is open to the player (the game's own unlock levels / conditions); a line about a later part (Emberdraft at 25, Drill at
@@ -23419,7 +23419,8 @@ function vcSpecDone(sp){ return !!(sp&&typeof sp==='object'&&sp.done&&_vcFn(sp.d
 /* a base-map plate off the side of the town view scrolls into view before it lights */
 function vcReveal(el){ try{ const w=document.getElementById('townWrap'); if(!w||!w.contains(el)) return; const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
   const a=R(w), b=R(el); if(b.left>=a.left+8&&b.right<=a.right-8) return; w.scrollLeft+=((b.left+b.right)/2-(a.left+a.right)/2); }catch(e){} }
-function vcGlowOn(el){ if(!el) return; vcReveal(el); try{ if(typeof window.guideGlow==='function'){ window.guideGlow(el); return; } }catch(e){} el.classList.add('ftut-hl','vc-glow'); }
+function vcGlowOn(el){ if(!el) return; vcReveal(el); let on=false; try{ on=typeof window.guideGlow==='function'&&window.guideGlow(el)===true; }catch(e){}
+  el.classList.add('vc-glow'); if(!on) el.classList.add('ftut-hl'); }   /* vc-glow only marks the lit target (no look of its own); the Ember Bronze glow is guideGlow, .ftut-hl if that cannot draw */
 function vcGlowOff(){ try{ if(typeof window.guideGlowClear==='function') window.guideGlowClear(); }catch(e){} document.querySelectorAll('.vc-glow').forEach(e=>e.classList.remove('ftut-hl','vc-glow')); VC.tgt=null; }
 /* arm the line's next tap target: light it (again whenever the screen repaints it) until it is tapped */
 function vcArm(){ clearInterval(VC.poll); const w=VC.want; if(!w) return;

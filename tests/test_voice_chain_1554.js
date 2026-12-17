@@ -60,7 +60,7 @@ const bar=pg=>pg.evaluate(()=>{ const b=document.getElementById('ftutBar'); if(!
   next:(b.querySelector('.ftut-next')||{}).textContent||'',glow:[...document.querySelectorAll('.vc-glow')].map(e=>(e.textContent||'').trim().slice(0,30)),state:state}; });
 async function waitFor(pg,fn,ms,arg){ const end=Date.now()+ms; while(Date.now()<end){ const r=await pg.evaluate(fn,arg).catch(()=>null); if(r) return r; await wait(150); } return null; }
 const waitClip=(pg,clip,ms)=>waitFor(pg,c=>{ const b=document.getElementById('ftutBar'); return b&&b.dataset.clip===c?{clip:c}:null; },ms||9000,clip);
-const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60)}:null; },ms||20000);
+const waitGlow=(pg,ms)=>waitFor(pg,()=>{ const e=document.querySelector('.vc-glow'); const L=document.getElementById('ftutGuideGlow'); return e?{txt:(e.textContent||'').trim().slice(0,40),tag:e.tagName,cls:e.className.slice(0,60),bronze:!!(L&&L.querySelector('canvas'))}:null; },ms||20000);
 /* every chain screen marked heard except `keep` */
 const onlyChain=(pg,keep)=>pg.evaluate(keep=>{ if(FTUT.cur) ftutEnd(false); G.ftutOff=false; G.ftutSeen={};
   Object.keys(VC_CHAINS).filter(k=>!keep.includes(k)).forEach(k=>{ G.ftutSeen[k]=1; VC_CHAINS[k].L.forEach(L=>{ G.ftutSeen['vc:'+L.c]=1; }); });
@@ -90,6 +90,7 @@ async function chainRun(srv,tag,w,h,touch){
   ok(!!s2&&/Open Shady Market/.test(b2.text),tag+': Next plays "Open Shady Market" on the base map',b2&&b2.text);
   const gl=await waitGlow(pg,20000);
   ok(gl&&gl.txt.includes('Shady Market'),tag+': once the line has spoken, the Shady Market plate glows',gl);
+  ok(gl&&gl.bronze,tag+': the glow is the approved Ember Bronze glow (guideGlow)',gl);
   const tl1=await pg.evaluate(()=>_vcTL.slice()); const gEv=tl1.find(e=>e.ev==='glow'&&e.clip==='vex_shadymarket_02');
   ok(gEv&&!gEv.speaking,tag+': the glow comes after the line ends, not during it',gEv);
   await tapGlow(pg);
