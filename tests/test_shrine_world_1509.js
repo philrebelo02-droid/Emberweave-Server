@@ -20,7 +20,7 @@ const PARKED=[];   /* v1510: none left - the 15 that waited now use World Map ef
   ok(PARKED.every(k=>!wired.has(k)),'parked effects are not claimed as wired');
   const fight=new Set(['pierce','lifesteal','block','dodge','ccRes','haste','aspd','critDmg','startEnergy','energyRegen','dmgTaken','ability','enemyCrit',
     'hp','atk','ap','armor','mr','crit','atkAp','armorMr','atkApPct','hpPct','atkPct']);
-  const inMod=['trickleAdd','trickleDays','trickleMulPct','breach','flameSteal'];   /* v1513: Flame Thief is read by flameChance */   // read inside war-shrine.js itself
+  const inMod=['trickleAdd','trickleDays','trickleMulPct','breach','flameSteal','returnMarchPct'];   /* v1513: Flame Thief is read by flameChance; v1559: the trip home by homeFactor (30 % cap) */   // read inside war-shrine.js itself
   for(const k of wired){ const bare=k.includes(':')?k.split(':')[1]:k; if(fight.has(bare)||k.includes(':')||inMod.includes(k)) continue;
     ok(new RegExp("'"+k+"'").test(srv),'server.js reads '+k); }
 }
@@ -61,10 +61,10 @@ const PARKED=[];   /* v1510: none left - the 15 that waited now use World Map ef
   ok(Math.abs(g.wallDur.pct-10)<1e-9,'Last Gate: one hit cannot take the wall below 10 %');
 }
 // 6. the places each perk is read (source checks - these routes need a full world to run)
-{ ok(/function shrineMarchMs\(u,ms,kind,now=Date\.now\(\)\)/.test(srv)&&/firstMarchDay!==dk/.test(srv),'Vanguard: the first march of the game day only');
-  ok(/shrineMarchMs\(me,patronMarchMs\(led,distance\*60000\),'mine',now\)/.test(srv),'Long Haul on mine marches');
-  ok((srv.match(/shrineMarchMs\(me,patronMarchMs\(led,distance\*(60000|30000)\),'guild',now\)/g)||[]).length===3,'Relay Posts on defend, garrison and Embassy guard marches');
-  ok(/'groupMarchPct'\)\/100\)\);   \/\* v1509: War Shrine Warpath/.test(srv),'Warpath on Group Attack marches');
+{ ok(/function shrineMarchMs\(u,ms,kind,now=Date\.now\(\),out\)/.test(srv)&&/firstMarchDay!==dk/.test(srv),'Vanguard: the first march of the game day only');
+  ok(/shrineMarchMs\(me,patronMarchMs\(led,distance\*60000\),'mine',now,sh\)/.test(srv),'Long Haul on mine marches');
+  ok((srv.match(/shrineMarchMs\(me,patronMarchMs\(led,distance\*(60000|30000)\),'guild',now,sh\)/g)||[]).length===3,'Relay Posts on defend, garrison and Embassy guard marches');
+  ok(/marchFactor\(led&&led\.shrine,\['marchPct','groupMarchPct'\]\);   \/\* v1509: War Shrine Warpath/.test(srv),'Warpath on Group Attack marches');
   ok((srv.match(/shrineBackMs\((me|actor),travel|shrineBackMs\(actor,timing\.travel/g)||[]).length>=4,'Road Network / Horse Lines on every normal trip home');
   ok(/'mineMarches',now\)/.test(srv),'Caravan Master / MIDAS raise the mine march cap');
   ok(/aSnaps=shrineSpikes\(d,aSnaps,battleAt\)/.test(srv)&&/if\(castleU\) snaps=shrineSpikes\(castleU,snaps,at\)/.test(srv),'Spiked Walls: castle attacks and Group Attacks');

@@ -920,6 +920,8 @@ node tests/test_guild_panel_fast_1517.js || FAILED=1
 node tests/test_tech_sum_1518.js || FAILED=1
 node tests/test_war_shrine_1509.js || FAILED=1
 node tests/test_shrine_world_1509.js || FAILED=1
+note "test_shrine_march_cap_1559.js"
+node tests/test_shrine_march_cap_1559.js || FAILED=1
 node tests/test_shrine_fight_1509.js || FAILED=1
 node tests/test_war_shrine_final_1510.js || FAILED=1
 note "test_shrine_flame_steal_1513.js (v1513 Phil 9 Dec: Shrine Flame stealing - 5 % a wall-damaging hit, Flame Thief to 30 %, hold 10, all Shrine bonuses off while stolen, holder Tears an hour, 5-day return + 24 h, send back, wall damage frees all, protection table, Group Attack leader)"

@@ -18,14 +18,14 @@ ok(W.NODES.length===163&&W.NODES.every(n=>n.wired),'all 163 War Shrine upgrades 
 // 2. the replacement table (old -> new); names and places kept
 const NEW={f_quarryworks:['gatherPct',5],f_treasury:['vaultPct',10],f_monsterbounty:['mine:atkApPct',10],f_scholar:['credPct',10],f_oresense:['rich8Pct',10],
   f_overseer:['gatherPct',10],f_ironcladcarts:['mine:hpPct',15],f_mourningbell:['tearsDefPct',15],f_archive:['credPct',15],f_royalmint:['haulPct',15],
-  f_bountyhunter:['mine:atkApPct',20],f_grandacademy:['credPct',20],f_goldenage:['haulPct',25],u_garrisonhall:['guardBuildPct',15],u_ghostroad:['returnMarchPct',20]};
+  f_bountyhunter:['mine:atkApPct',20],f_grandacademy:['credPct',20],f_goldenage:['haulPct',25],u_garrisonhall:['guardBuildPct',15],u_ghostroad:['returnMarchPct',4]};
 for(const [id,[k,v]] of Object.entries(NEW)){ const n=W.BY_ID[id]; ok(n&&n.fx.length===1&&n.fx[0][0]===k&&n.fx[0][1]===v&&n.wired,n.name+' -> '+W.fxText(k,v)); }
 // 3. they count in the game
 { const s=W.fresh(); s.r.f_monsterbounty=1; s.r.f_ironcladcarts=5;
   const mine=W.fightAdd(s,'Mage','mine'), pvp=W.fightAdd(s,'Mage','pvp');
   ok(mine.atkPct===10&&mine.hpPct===15&&pvp.atkPct===0&&pvp.hpPct===0,'Monster Bounty / Ironclad Carts count in mine fights only (+10% AD/AP, +15% health)'); }
 { const s=W.fresh(); s.r.f_scholar=5; s.r.f_archive=5; s.r.f_grandacademy=5; s.r.u_garrisonhall=5; s.r.u_ghostroad=5;
-  ok(W.pct(s,'credPct')===45&&W.pct(s,'guardBuildPct')===15&&W.pct(s,'returnMarchPct')===20,'credentials +45%, guard build points +15%, trip home -20% at max');
+  ok(W.pct(s,'credPct')===45&&W.pct(s,'guardBuildPct')===15&&W.pct(s,'returnMarchPct')===4,'credentials +45%, guard build points +15%, trip home -4% at max (v1559: Ghost Road 20 -> 4)');
   s.dimUntil=Date.now()+60000; ok(W.pct(s,'credPct')===22.5,'a dimmed Shrine Flame halves them too'); }
 ok(GB.lineRate({power:100000})===GB.lineRate({power:100000,boost:0})&&GB.lineRate({power:100000,boost:15})===Math.floor(GB.lineRate({power:100000})*1.15+1e-9)||GB.lineRate({power:100000,boost:15})===Math.floor(100000*GB.BUILD_PER_POWER_HOUR*1.15),
   'a guard team sent with Garrison Hall earns +15% build points an hour ('+GB.lineRate({power:100000})+' -> '+GB.lineRate({power:100000,boost:15})+')');
