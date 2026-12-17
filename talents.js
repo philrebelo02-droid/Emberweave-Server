@@ -85,5 +85,37 @@
   }
   const talent=(hero,id)=>{ const ix=index(hero); return (ix&&ix.byId[id])||null; };
   const trees=hero=>{ const ix=index(hero); return ix?ix.trees:[]; };
-  return Object.freeze({FIRST_LEVEL,MAX_POINTS,POINTS_PER_TIER,TIERS,COLS,has,pointsTotal,rankOf,spent,tierOpenAt,whyNot,canLearn,anyLearnable,learn,invalid,learned,talent,trees});
+  /* v1557 RANK TOTALS (Phil 17 Dec 2026, Close the Ranks at 3/3: "Talents when you click a rank should show the compounding amount, it is meant to be
+     1.5 meters at the end of the 3/3 so it should show that"). The amounts a talent's card gives "per rank", read from its English card in order:
+     [{n, u}] with u '%', 'm', 's', '' (a count) or '/3' (thirds). Ranks never compound in a fight: talents-fx.js adds them in a straight line
+     (a stat talent's fraction x rank; a mechanic value base + per-rank x rank; a by-rank list moves by the same step each rank; named numbers are
+     sums of those), so the total at rank k is k x the per-rank amount. tests/test_talent_rank_totals_1557.js checks every amount of every
+     talent against the numbers the fight uses. The rule: the per-rank amount is the last number in front of "per rank" in its clause (two
+     when the clause is "N more X and M less Y per rank"); PR_FIX holds the few cards where that reading would pick the wrong number. */
+  const PR_FIX={'mellan:rm_8_3':[{n:2,u:''}],                          // "can grow 2 past 100 per rank": the 2, not the 100
+    'sorrel:sd_n2':[{n:10,u:'%'}]};                                    // the second "per rank" is a worked example, not another amount
+  const PR_WORDS=[[/\bonce\b|\bone\b/i,1,''],[/\ba third\b/i,1,'/3'],[/\bhalf\b/i,50,'%']];
+  function numsIn(seg){ const out=[]; const re=/\d+(?:\.\d+)?/g; let m;
+    while((m=re.exec(seg))){ const a=m.index, z=a+m[0].length, pre=seg[a-1]||'', nxt=seg.slice(z);
+      if(/[\w\/.]/.test(pre)||/^[\/]/.test(nxt)) continue;                        // 5/5, 1/3, part of a word
+      let u=''; if(nxt[0]==='%') u='%'; else { const w=/^ (m|s)\b/.exec(nxt); if(w) u=w[1]; else if(/^[A-Za-z]/.test(nxt)) continue; }   // 3rd
+      out.push({n:+m[0],u,at:a,end:z}); }
+    return out; }
+  function perRankText(text){ const s=String(text||''), out=[]; const re=/per rank/g; let m;
+    while((m=re.exec(s))){ let lo=m.index, got=null, seg='';
+      for(let tries=0;tries<2&&!got;tries++){ const pre=s.slice(0,lo);
+        const cut=Math.max(pre.lastIndexOf('. '),pre.lastIndexOf('; '),pre.lastIndexOf(': '),pre.lastIndexOf('('),pre.lastIndexOf(')'),pre.lastIndexOf(', '),pre.lastIndexOf(' - '));
+        seg=s.slice(cut+1,m.index); const ns=numsIn(seg);
+        if(ns.length){ const last=ns[ns.length-1]; got=[last];
+          const prev=ns[ns.length-2]; if(prev&&/^(%| m| s)? (more|less) .* and $/.test(seg.slice(prev.end,last.at))) got.unshift(prev); }
+        else lo=cut;                                                     // "0.4 s after ..., per rank": the clause before
+        if(lo<=0) break; }
+      if(!got){ for(const [w,n,u] of PR_WORDS) if(w.test(seg)){ got=[{n,u}]; break; } }
+      if(got) for(const g of got) out.push({n:g.n,u:g.u}); }
+    return out; }
+  /* the per-rank amounts of one talent ([] when its card gives none) */
+  function perRank(hero,id){ const t=talent(hero,id); if(!t) return []; const fx=PR_FIX[hero+':'+id]; return fx?fx.map(x=>({n:x.n,u:x.u})):perRankText(t.text); }
+  /* the total of each amount at rank k (0..max): k x per rank, rounded to 4 decimals so 0.1 x 3 reads 0.3 */
+  const rankTotals=(hero,id,k)=>perRank(hero,id).map(p=>({n:Math.round(p.n*Math.max(0,k|0)*1e4)/1e4,u:p.u}));
+  return Object.freeze({FIRST_LEVEL,MAX_POINTS,POINTS_PER_TIER,TIERS,COLS,has,pointsTotal,rankOf,spent,tierOpenAt,whyNot,canLearn,anyLearnable,learn,invalid,learned,talent,trees,perRankText,perRank,rankTotals});
 });
