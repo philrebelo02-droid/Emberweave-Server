@@ -210,8 +210,8 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
         ck('page: Apply stars 4 - every owned hero shows 4 stars (or its base) without a reload', /at 4 stars/.test(s.msg) && s.stars.every((x, i) => x === Math.max(4, s.base[i])), JSON.stringify(s));
         const box = await pg.evaluate(async () => { const el = document.querySelector('[data-ramt="temper"]'); el.value = ''; document.getElementById('devDone').textContent = ''; document.querySelector('#dvpOv [data-dev="ro_temper"]').click(); await new Promise(r => setTimeout(r, 300)); return document.getElementById('devDone').textContent; });
         ck('page: an empty number box asks for a number in its range and sends nothing', /Enter a number 0-30/.test(box), box);
-        const j = await pg.evaluate(() => { const c = bbProgress(); return BB_TRACKS.every(([n, th]) => c[n] >= th[th.length - 1]); });
-        ck('page: the Achievement Journal shows every milestone of all ' + 21 + ' tracks completed', j === true);
+        const j = await pg.evaluate(() => { const J = (LED.st || {}).journal; return !!(J && J.rows.length === 58 && J.rows.every(r => r.done) && J.dev === 1); });   /* v1556: 58 achievements (server rows) */
+        ck('page: the Achievement Journal shows all 58 achievements earned (dev unlock)', j === true);
       }
       await pg.context().close();
     }

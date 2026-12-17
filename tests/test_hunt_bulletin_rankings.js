@@ -34,9 +34,12 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   C.led.tower={floor:40,trib:'',mig:0,srv:0}; A.led.tower={floor:15,trib:'',mig:0,srv:0};
   // Bonus stages: B 3 distinct, A 1
   B.led.bonus={done:{'1-3':{stars:3,at:1},'2-3':{stars:1,at:1},'3-3':{stars:2,at:1}},ts:0,att:null}; A.led.bonus={done:{'1-3':{stars:1,at:1}},ts:0,att:null};
-  // Journal: H level ~ high + five-star heroes; A has Normal 45 -> 4 chapters (1 milestone), Elite 20 -> 2 chapters (0), Vault 20 (1), bonus 1 (1)
+  // Journal (v1556: achievements, credited by the boot backfill from what the server already keeps): H = Island Mastered + Spire Climber +
+  // Drafted Victor + Twice Crowned (4: two unflagged 1st places a day apart in the ledger log); A = Normal 45 -> First Ember only (1); C = Normal 12 + Vault complete (2)
   const keys=Object.keys(H.led.unlocked).filter(k=>H.led.unlocked[k]);
   for(const k of keys){ H.led.hero[k].stars=5; H.led.hero[k].xp=5000000; } H.led.px=60000000;
+  H.led.prov={gold:{stage:12},rune:{stage:12}}; H.led.spire={first:{5:1}}; const _t1=Date.now()-3*86400000;
+  H.led.txs=(H.led.txs||[]).concat([{id:'ed1',t:_t1,src:'emberdraft:place1',d:{stamina:20}},{id:'ed2',t:_t1+86400000,src:'emberdraft:place1',d:{stamina:20}}]);
   // Guilds: Iron (A,B; level 3), Oak (C; level 5), Ember (D,G; level 1); raid + Skyfall records
   const now=Date.now(), gmk=(id,name,level,members,raid)=>({id,name,level,exp:0,members:members.map(u=>u.id),leader:members[0].id,officers:[],reqs:[],log:[],created:now,raid});
   db.guilds=db.guilds||{};
@@ -84,8 +87,8 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   ok(rows[0].name===H.name,'power: H (every hero five-star, high level) is first');
   ok(res.power.data.me&&res.power.data.me.value>0&&res.power.data.me.rank>=2,'power: my rank and value ('+JSON.stringify(res.power.data.me)+')');
   // --- journal
-  rows=res.journal.data.rows; ok(rows[0]&&rows[0].name===H.name&&rows[0].value>rows[rows.length-1].value,'journal: H has the most milestones ('+(rows[0]&&rows[0].value)+' of '+res.journal.data.of+')');
-  ok(res.journal.data.me&&res.journal.data.me.value===3,'journal: A has 3 milestones (Normal 4 chapters, Vault 20, 1 bonus stage) (got '+JSON.stringify(res.journal.data.me)+')');
+  rows=res.journal.data.rows; ok(rows[0]&&rows[0].name===H.name&&rows[0].value===4&&res.journal.data.of===58&&rows[0].value>rows[rows.length-1].value,'journal: H has the most achievements ('+(rows[0]&&rows[0].value)+' of '+res.journal.data.of+')');
+  ok(res.journal.data.me&&res.journal.data.me.value===1,'journal: A has 1 achievement (First Ember: Normal 1-10 cleared) (got '+JSON.stringify(res.journal.data.me)+')');
   // --- guild boards list guilds
   ok(res.guilds.data.guild&&res.guildraid.data.guild&&res.skyfall.data.guild,'guild boards say they are guild boards');
   rows=res.guilds.data.rows; ok(rows.map(r=>r.name).join()===['Oak'+tag,'Iron'+tag,'Ember'+tag].join(),'guilds: Oak (L5), Iron (L3), Ember (L1); the empty guild absent');
@@ -108,10 +111,10 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   const ledB=(await call('/api/ledger',tok[names[1]])).data;
   ok(ledA.journalAdventure?.bonus===1&&ledB.journalAdventure?.bonus===3,'personal journal gets only the authenticated account bonus count');
   ok(ledA.journalAdventure?.wellNormal===0&&ledA.journalAdventure?.wellHard===0,'personal journal reports confirmed zero Well progress');
-  // --- server Journal thresholds = the client's BB_TRACKS
-  const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'), i0=html.indexOf('const BB_TRACKS=');
-  const tracks=i0<0?[]:JSON.parse(html.slice(i0+16,html.indexOf('];',i0)+1)); const srv=fs.readFileSync(path.join(root,srvFile),'utf8');
-  const m=srv.match(/const BB_JOURNAL_TRACKS=\[([\s\S]*?)\];/); let st=[]; try{ st=m?JSON.parse('['+m[1].replace(/'/g,'"')+']'):[]; }catch(e){}
-  ok(st.length>0&&st.every(([n,th])=>{ const c=tracks.find(t=>t[0]===n); return c&&JSON.stringify(c[1])===JSON.stringify(th); }),'journal: the server tracks use the client BB_TRACKS thresholds ('+st.length+' tracks)');
+  // --- v1556: the personal Journal is the server's 58 rows (the old count tracks are gone from both sides)
+  const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'), srv=fs.readFileSync(path.join(root,srvFile),'utf8');
+  const fe=(ledA.journal&&ledA.journal.rows||[]).find(r=>r.id==='first_ember');
+  ok(ledA.journal&&ledA.journal.rows.length===58&&ledA.journal.earned===1&&fe&&fe.done&&ledA.journal.stats.hp===60,'journal: the ledger of A view lists 58 achievements, First Ember earned, +60 Health on every hero');
+  ok(html.indexOf('const BB_TRACKS=')<0&&!/const BB_JOURNAL_TRACKS=/.test(srv),'journal: the old count tracks are gone from the page and the server');
 } catch(e){ console.error('ERROR',e&&e.stack||e); fails++; } finally{ await stop(); try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(_){}
   console.log('test_hunt_bulletin_rankings.js: '+(checks-fails)+'/'+checks+' checks passed, '+fails+' failed (server '+srvFile+')'); if(fails) process.exitCode=1; } })();

@@ -1063,6 +1063,8 @@ note "test_shop_stepdown_1215.js (coordinator 15 Dec: no shop amount ever steps 
 node tests/test_shop_stepdown_1215.js || FAILED=1
 note "test_stat_breakdown_1216.js (Phil 16 Dec + coordinator: Stats tab shows what the hero fights with - shown == makeUnit for all 61 heroes at 5 setups, breakdown sums exactly, Skills text follows, AP only where the fight uses it, glyph + ascension bonuses as data, In some fights note, 16 languages)"
 node tests/test_stat_breakdown_1216.js || FAILED=1
+note "test_journal_feats_1556.js (Phil 17 Dec: Achievement Journal rework - 58 achievements, every feat only under its condition, diamonds once, ship-day backfill once, stats in fights server = page, card power without double count, Journal board count)"
+node tests/test_journal_feats_1556.js || FAILED=1
 note "screen_stat_source_tabs_1216.js (needs playwright: compact Stats sources and original geometry)"
 node tests/screen_stat_source_tabs_1216.js || FAILED=1
 note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs playwright: Market, Shady, Arena, Spire Items + Run Upgrades, Diamond shop at L5/35/75 (+ L75 German) x phone portrait / phone landscape / tablet / desktop - text inside cards, no cut text, no overlapping or covered tap targets, icons, prices, SOLD after a real buy, restock timer, re-roll, MAX; screenshots + a contact sheet per shop)"
