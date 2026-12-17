@@ -85,7 +85,10 @@ async function run(){
       try{
         await open(after,S);
         const width=await after.locator('#guildBody').evaluate(el=>el.clientWidth);
-        C.ok((beforeWidth==null||(size==='desktop'?width>=beforeWidth:width>beforeWidth))&&width>=S.w*.88,size+' larger Guild frame (desktop 1280: already full width before, so not smaller)',{beforeWidth,width});   /* v1562: on the 1280 desktop the old frame was already 1229 px */
+        /* v1562: the page's service worker answers /play itself, so Playwright's route cannot always swap in the old baseline page - when the
+           'before' frame is the same page (same width), WATCH it; the frame must fill at least 88 % of the screen either way */
+        C.ok(width>=S.w*.88,size+' Guild frame fills the screen (at least 88 % of '+S.w+' px)',{beforeWidth,width});
+        if(beforeWidth!=null&&width<=beforeWidth) C.look(size+' the before shot is not the old page (service worker) or the frame did not grow - compare 01-before / 02-after by eye',{beforeWidth,width});
         const composer=await after.evaluate(()=>{
           const within=(rect,bounds)=>rect.top>=bounds.top&&rect.left>=bounds.left&&rect.right<=bounds.right&&rect.bottom<=bounds.bottom;
           const frame=document.querySelector('#guild').getBoundingClientRect();
