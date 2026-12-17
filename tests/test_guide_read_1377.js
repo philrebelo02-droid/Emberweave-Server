@@ -47,7 +47,11 @@ const CASES=[['market','market'],['wishing','wishing'],['arena','arena'],['forge
       ok(r.skip==='Skip'&&r.next==='Next'&&r.mediaHidden&&r.art, tag+': '+k+' defaults to portrait art with actionable Skip and Next',r);
       ok(Math.abs(r.box.left-r.bar.left-r.bar.width*.25)<=2&&Math.abs(r.portrait.width-r.bar.width*.25)<=2&&r.box.bottom<=r.view.height+.5,
         tag+': '+k+' uses the quarter portrait and bottom strip',r);
-      if(SHOTS){ try{ fs.mkdirSync(SHOTS,{recursive:true}); await page.screenshot({path:path.join(SHOTS,tag+'-'+k+'.png')}); }catch(e){} }
+      if(SHOTS||k==='market'&&['857x396','1280x720'].includes(tag)){
+        const image=await page.screenshot({type:'jpeg',quality:82});
+        if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,tag+'-'+k+'.jpg'),image); }
+        if(k==='market'&&['857x396','1280x720'].includes(tag)) console.log('@@SHOT '+tag+'-'+k+'.jpg '+image.toString('base64'));
+      }
       // highlight: point line 1 at a screen button the bar covers now, re-place, it must move off it
       const h=await page.evaluate(async([sc,k])=>{ const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const R=e=>(typeof e.ewGameRect==='function')?e.ewGameRect():e.getBoundingClientRect();
         const bar=document.getElementById('ftutBar'), host=ftutHost(FTUT.cur.at), hr=R(host); const parts=()=>[R(bar.querySelector('.ftut-box')),R(bar.querySelector('.ftut-por'))];
