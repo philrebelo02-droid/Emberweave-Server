@@ -23141,8 +23141,8 @@ function ftutTopRow(host,r,L,W){ const lim=r.top+r.height*.22, T=Math.max(0,r.to
    bar). --ftut-cover = how far the strip's box reaches up into the window, in the window's own px; the CSS applies only while a strip is on screen. */
 function ftutCoverHero(){ try{ const hd=document.getElementById('heroDetail'); if(!hd) return; const bar=document.getElementById('ftutBar'); let px=0, clip='';
   if(bar&&FTUT.cur&&!bar.classList.contains('ftut-hold')&&hd.classList.contains('active')&&hd.offsetHeight){ const f=hd.ewGameRect(), b=bar.querySelector('.ftut-box').ewGameRect();
-    /* only a strip that sits on the window's bottom edge (where it always sits unless a lit control leaves it no room there) */
-    if(b.height>0&&b.right>f.left+1&&b.left<f.right-1&&b.top<f.bottom-1&&b.bottom>=f.bottom-2){ const ky=hd.offsetHeight/Math.max(1,f.height), kx=hd.offsetWidth/Math.max(1,f.width), W=hd.offsetWidth, H=hd.offsetHeight;
+    /* only a strip that sits on the window's bottom edge (its small gap under it allowed) - where it always sits unless a lit control leaves it no room there */
+    if(b.height>0&&b.right>f.left+1&&b.left<f.right-1&&b.top<f.bottom-1&&b.bottom>=f.bottom-Math.max(12,f.height*.05)){ const ky=hd.offsetHeight/Math.max(1,f.height), kx=hd.offsetWidth/Math.max(1,f.width), W=hd.offsetWidth, H=hd.offsetHeight;
       px=Math.ceil((f.bottom-Math.max(b.top,f.top))*ky)+4;
       /* the cut is the strip box's own width only: a strip narrowed beside a lit control (the voice chain's Stats tab glow) leaves that control drawn and tappable */
       const L=Math.max(0,Math.floor((b.left-f.left)*kx)-4), R=Math.min(W,Math.ceil((b.right-f.left)*kx)+4), T=Math.max(0,H-px);
