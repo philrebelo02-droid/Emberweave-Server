@@ -1067,7 +1067,7 @@ note "test_journal_feats_1556.js (Phil 17 Dec: Achievement Journal rework - 58 a
 node tests/test_journal_feats_1556.js || FAILED=1
 note "screen_stat_source_tabs_1216.js (needs playwright: compact Stats sources and original geometry)"
 node tests/screen_stat_source_tabs_1216.js || FAILED=1
-note "screen_journal_feats_1556.js (v1556 Achievement Journal, needs playwright: mid-progress + new account, phone 857x396 / 2340x1080 / PC 1280x720, pop-out + full screen, hero stat breakdown Journal lines - shots for Phil)"
+note "screen_journal_feats_1556.js (v1556 Achievement Journal, needs playwright: mid-progress + new account, phone 857x396 / 2340x1080 / PC 1280x720 / pop-out 960x540 / full screen 1920x1080, hero stat breakdown Journal lines - shots for Phil)"
 node tests/screen_journal_feats_1556.js || FAILED=1
 note "test_shop_screens_1533.js (v1533 shop screens in the real page, needs playwright: Market, Shady, Arena, Spire Items + Run Upgrades, Diamond shop at L5/35/75 (+ L75 German) x phone portrait / phone landscape / tablet / desktop - text inside cards, no cut text, no overlapping or covered tap targets, icons, prices, SOLD after a real buy, restock timer, re-roll, MAX; screenshots + a contact sheet per shop)"
 node tests/test_shop_screens_1533.js || FAILED=1
