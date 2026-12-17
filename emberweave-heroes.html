@@ -27860,7 +27860,7 @@ function bbOpenJournal(){
   if(!journal.open){ journal.showModal(); journal.querySelector('.bb-tracks').scrollTop=0; }
 }
 
-function bbDraw(){
+function bbDraw(keep){   /* v1556: keep = a re-read of the open tab redraws without jumping the list back to the top */
   const [modeKey,metricKey,guild]=BB_MODES[bbMode], id=BB_IDS[bbMode], got=bbData[id];
   const first=bbPage*25, last=first+25;
   const entries=got&&Array.isArray(got.rows)?got.rows:[];
@@ -27878,7 +27878,7 @@ function bbDraw(){
   panel.innerHTML=`<div class="bb-row"><b>${escapeHTML(t('bb.rank'))}</b><b>${escapeHTML(t(guild?'nav.guild':'bb.player'))}</b><b>${escapeHTML(t(metricKey))}</b></div>`+
     (rows||`<div class="bb-caption">${escapeHTML(empty)}</div>`);
   if(DEV.on) panel.querySelectorAll('[data-bbn]').forEach(r=>r.onclick=(ev)=>{ ev.stopPropagation(); adminPlayerMenu(r,{name:r.dataset.bbn}); });   /* v1376: admin - tester button */
-  panel.scrollTop=0;
+  if(!keep) panel.scrollTop=0;
   document.getElementById('bbRange').textContent=t('bb.range',{first:first+1,last,page:bbPage+1});
   document.getElementById('bbBack').disabled=bbPage===0;
   document.getElementById('bbNext').disabled=bbPage===3;
@@ -27918,9 +27918,15 @@ async function bbFetch(i){
   bbData[id]=fresh||{error:true};
   if(fresh) iwcPut('bb:'+id,fresh);
   const same=!!(fresh&&before&&before.rows&&JSON.stringify([before.rows,before.me,before.reason])===JSON.stringify([fresh.rows,fresh.me,fresh.reason]));
-  if(isVisible()&&!same) bbDraw();
+  if(isVisible()&&!same) bbDraw(true);
 }
 bbFetch._busy={};
+/* v1556 (Phil 17 Dec: "updates in real time"): while the board stays open, its open tab is read again every BB_POLL_MS (not while the
+   app is hidden or signed out); an unchanged answer draws nothing, a changed one redraws in place. */
+const BB_POLL_MS=10000;
+function bbPoll(){ if(bbPoll._t) return;
+  bbPoll._t=setInterval(()=>{ if(state!=='rankings'||document.hidden||!ACC.token) return; const id=BB_IDS[bbMode], d=bbData[id];
+    if(d&&d.rows&&!d.stale) bbData[id]=Object.assign({},d,{stale:true}); bbFetch(bbMode); },BB_POLL_MS); }
 
 async function renderRankings(){
   const tabs=document.getElementById('bbTabs');
@@ -27947,6 +27953,7 @@ async function renderRankings(){
   for(const k in bbData){ const d=bbData[k]; if(d&&d.rows) bbData[k]=Object.assign({},d,{stale:true}); else delete bbData[k]; }
   bbFetch(bbMode);
   bbDraw();
+  bbPoll();
 }
 
 /* ---------------- WATCH TOWER: live guild activity feed ---------------- */

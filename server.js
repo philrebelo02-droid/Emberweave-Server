@@ -1820,8 +1820,12 @@ function allUsersByRank(){ return Object.values(DB.users).filter(u=>!testerTagge
      emberdraft NO lasting record - led.edraft is today's attempts only and the place claims live in the 300-entry ledger log - so it
                 answers an empty board with a reason.
    Player boards leave out NPC bots (except Arena, whose ladder is bots + players), banned accounts, accounts pending deletion and accounts
-   that never built a ledger. Each board is built at most once a minute (BB_RANK_TTL), in slices that hand the event loop back every few ms. */
-const BB_RANK_TTL=Math.max(1000,+process.env.BB_RANK_TTL_MS||60000), BB_RANK_TOP=100, BB_RANK_SLICE_MS=8;
+   that never built a ledger. Each board is built at most once every BB_RANK_TTL, in slices that hand the event loop back every few ms.
+   v1556 (Phil 17 Dec: "verify the leaderboard is accurate and updates in real time"): the list is kept 5 s, not 60 s; a read past that waits
+   up to BB_RANK_WAIT_MS (500) for the new list before it falls back to the last finished one (bbRankGet); and the caller's own entry is
+   always placed live into the list he is sent (bbRankLive), so his own progress shows at once, at the same place as his "Your rank". */
+const BB_RANK_TTL=Math.max(1000,+process.env.BB_RANK_TTL_MS||5000), BB_RANK_TOP=100, BB_RANK_SLICE_MS=8;
+const BB_RANK_WAIT_MS=Math.max(0,process.env.BB_RANK_WAIT_MS!=null&&process.env.BB_RANK_WAIT_MS!==''?(+process.env.BB_RANK_WAIT_MS||0):500);
 const BB_RANK_GUILD=new Set(['guildraid','skyfall','guilds']);
 const BB_RANK_BOARDS=['campaign','vault','arena','emberdraft','guildraid','skyfall','spire','bonus','power','guilds','journal'];
 /* the Journal tracks the server can check from its own records, with the client's BB_TRACKS thresholds (tests/test_hunt_bulletin_rankings.js
@@ -1933,7 +1937,10 @@ function bbRankStart(board){ const slot=_bbRank[board]||(_bbRank[board]={}); if(
   return slot.building; }
 async function bbRankGet(board){ const c=_bbRank[board];
   if(c&&c.data&&Date.now()-c.data.t<BB_RANK_TTL) return c.data;
-  if(RANK_STALE&&c&&c.data){ bbRankStart(board).catch(()=>{}); BB_RANK_STATS.staleServed++; return c.data; }   // the last finished list; a new one is on its way
+  if(RANK_STALE&&c&&c.data){ const job=bbRankStart(board); job.catch(()=>{});
+    /* v1556: a new list normally takes a few ms - wait for it (at most BB_RANK_WAIT_MS), so a board opened after a quiet spell is not an old one */
+    if(BB_RANK_WAIT_MS>0){ let tm=null; const d=await Promise.race([job.catch(()=>null),new Promise(r=>{ tm=setTimeout(()=>r(null),BB_RANK_WAIT_MS); })]); clearTimeout(tm); if(d) return d; }
+    BB_RANK_STATS.staleServed++; return c.data; }   // the last finished list; a new one is on its way
   return bbRankStart(board); }
 /* the caller's own place: their entry now (live), ranked against the cached board */
 function bbRankMe(board,data,me){
@@ -1945,6 +1952,31 @@ function bbRankMe(board,data,me){
   const nm=String(x.name||''); let ahead=0;
   for(const o of data.all){ if(o.id===x.id) continue; if(o.s>e.s||(o.s===e.s&&o.name<nm)) ahead++; }
   const out=Object.assign({},e); delete out.s; out.rank=ahead+1; out.name=nm; return out; }
+/* v1556: the rows sent to the caller, with HIS entry (or his guild's) as it is now - the list and "Your rank" always agree, and his own
+   progress shows the moment he looks. Everyone else's entries are the cached list's (at most BB_RANK_TTL old). Nothing is stored. */
+function bbRankRow(o,rank){ const r=Object.assign({},o); delete r.s; delete r.id; r.rank=rank; return r; }
+function bbRankLive(board,data,me){
+  if(board==='arena'){ const mine={ rank:me.rank|0, value:arenaPower(me) };
+    /* the ladder rows with each listed account's rank as it is now (an arena win swaps two ranks at once) and the caller placed by his own */
+    let moved=false; const list=[];
+    for(const o of data.all){ const u=DB.users[o.id]; if(!u||u.delReq||testerTagged(u)){ moved=true; continue; } const r=u.rank|0;
+      if(u.id===me.id){ if(r!==o.rank||o.value!==mine.value) moved=true; list.push(Object.assign({},o,{rank:r,value:mine.value})); continue; }
+      if(r!==o.rank){ moved=true; list.push(Object.assign({},o,{rank:r})); } else list.push(o); }
+    if(!me.delReq&&!testerTagged(me)&&mine.rank>0&&!data.all.some(o=>o.id===me.id)){ const last=data.all.length?data.all[data.all.length-1].rank:Infinity;
+      if(data.all.length<BB_RANK_TOP||mine.rank<last){ moved=true; list.push({ id:me.id, name:me.name, s:-mine.rank, value:mine.value, rank:mine.rank, npc:false }); } }
+    if(!moved) return { rows:data.rows, me:mine };
+    list.sort((a,b)=>a.rank-b.rank); const cut=data.all.length>=BB_RANK_TOP?data.all[data.all.length-1].rank:Infinity;   // one who fell below the listed window leaves it
+    return { rows:list.filter(o=>o.rank<=cut).slice(0,BB_RANK_TOP).map(o=>bbRankRow(o,o.rank)), me:mine }; }
+  const mine=bbRankMe(board,data,me), guild=BB_RANK_GUILD.has(board), xid=guild?(me.guildId||null):me.id;
+  let old=null; for(const o of data.all){ if(o.id===xid){ old=o; break; } }
+  if(!mine){ if(!old||guild) return { rows:data.rows, me:null };   // a player with no entry now (banned, test, nothing left): his old row leaves the list
+    const rows=[]; for(const o of data.all){ if(rows.length>=BB_RANK_TOP) break; if(o.id!==xid) rows.push(bbRankRow(o,rows.length+1)); } return { rows, me:null }; }
+  const x=guild?DB.guilds[xid]:me, e=bbRankEntry(board,x); if(!e) return { rows:data.rows, me:mine };
+  if(old&&old.s===e.s&&old.name===mine.name) return { rows:data.rows, me:mine };   // unchanged since the list was built
+  const live=Object.assign({},e,{ id:xid, name:mine.name }), at=mine.rank-1, rows=[];
+  for(const o of data.all){ if(rows.length>=BB_RANK_TOP) break; if(o.id===xid) continue; if(rows.length===at) rows.push(bbRankRow(live,rows.length+1)); if(rows.length<BB_RANK_TOP) rows.push(bbRankRow(o,rows.length+1)); }
+  if(rows.length===at&&rows.length<BB_RANK_TOP) rows.push(bbRankRow(live,rows.length+1));
+  return { rows, me:mine }; }
 /* v272 (full-game audit): the account's REAL power, derived from the ledger alone. `me.team` is a
    client-authored array — /api/save takes it verbatim — so anything that PAYS OUT must never read a
    level or rank out of it. This reads the roster keys only, and takes every stat from the ledger. */
@@ -15418,7 +15450,8 @@ async function api(req,res,url){
     const guild=BB_RANK_GUILD.has(board);
     if(board==='emberdraft') return send(res,200,{ ok:true, board, guild, rows:[], me:null, reason:'no-record', note:'Emberdraft keeps no lasting record of first places yet.' });
     let data; try{ data=await bbRankGet(board); }catch(e){ return send(res,503,{error:'Rankings are busy - try again.'}); }
-    return send(res,200,{ ok:true, board, guild, rows:data.rows, me:bbRankMe(board,data,me), builtAt:data.t, buildMs:data.ms, ttl:BB_RANK_TTL, ...(board==='journal'?{of:BB_JOURNAL_TOTAL}:{}) }); }
+    let view; try{ view=bbRankLive(board,data,me); }catch(e){ view={ rows:data.rows, me:bbRankMe(board,data,me) }; }   /* v1556: his own entry live in the list */
+    return send(res,200,{ ok:true, board, guild, rows:view.rows, me:view.me, builtAt:data.t, buildMs:data.ms, ttl:BB_RANK_TTL, ...(board==='journal'?{of:BB_JOURNAL_TOTAL}:{}) }); }
 
   /* v986 (4 Oct City Wall audit #3, P0): /api/daily is RETIRED - no client calls it, and it paid 60-1,000 arena coins, 12 glyph
      fragments and 3 gear fragments every 20 hours to any account (no requestId, rolling clock, delayed save). */
