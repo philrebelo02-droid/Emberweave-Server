@@ -1,0 +1,6 @@
+{
+  "keys": {
+    "set.skip_dialogue": "Skip all future dialogue",
+    "set.skip_dialogue_hint": "Hero talks on each screen won't play. Turn this off to see the ones you haven't seen yet."
+  }
+}
