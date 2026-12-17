@@ -146,7 +146,12 @@ async function chainRun(srv,tag,w,h,touch){
   /* -- Bulletin Board: plate -> inside -> Arena tab -> Guilds tab -- */
   await pg.evaluate(()=>show('arena')); await wait(300);
   await onlyChain(pg,['rankings']); await pg.evaluate(()=>show('home'));
-  ok(!!await waitClip(pg,'vael_rankings_01',9000),tag+': Bulletin Board talk starts on the base map');
+  const r1=await waitClip(pg,'vael_rankings_01',9000);
+  const why=r1?null:await pg.evaluate(()=>{ let pick=null, blk=null; try{ const L=vcPick('home'); pick=L&&L.c; }catch(e){ pick='err '+e.message; } try{ const h=ftutHost('home'); blk=h?ftutBlocked(h):'no host'; }catch(e){ blk='err '+e.message; }
+    const b=document.getElementById('ftutBar'); return {state,popout:typeof _popout!=='undefined'?_popout:'',bar:b?b.dataset.guide+'/'+(b.dataset.clip||''):'',cur:FTUT.cur?FTUT.cur.k:'',pick,blocked:blk,busy:vcBusy(),vo:_ftutVo.key||'',hubDone:VC.hubDone,trail:VC.trail,cont:VC.cont,
+      seen:Object.keys(G.ftutSeen||{}).filter(k=>/rankings/.test(k)),off:G.ftutOff,allowed:typeof ftutAllowed==='function'?ftutAllowed():null,ovl:[...document.querySelectorAll('.modal.active,[id$=Ov],[id$=Modal].active')].map(e=>e.id||e.className).slice(0,6)}; });
+  ok(!!r1,tag+': Bulletin Board talk starts on the base map',why);
+  if(!r1) throw new Error('no Bulletin Board talk - state above');
   await wait(2500); await pg.click('#ftutBar .ftut-next');
   ok(!!await waitClip(pg,'vex_rankings_02',4000),tag+': "open the Bulletin Board" plays on the base map');
   const gb=await waitGlow(pg,20000); ok(gb&&gb.txt.includes('Bulletin Board'),tag+': the Bulletin Board plate glows after the line',gb);
