@@ -7038,11 +7038,11 @@ function rallyCheckedLine(owner,line,r,host,at){
   return {march:m,snaps,specs,academy:freezeWorldAcademy(owner,specs,pct)};
 }
 function rallyRoute(from,to,led,u=null){   /* v1547: u = the marching player (World Tree Pathfinder / Open Roads) */
-  const normal=kingMarchMs(u,Math.round(patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1))
-    *(1-WAR_SHRINE.pct(led&&led.shrine,'groupMarchPct')/100)),'group');   /* v1509: War Shrine Warpath - Group Attack marches faster */
+  const shF=WAR_SHRINE.marchFactor(led&&led.shrine,['marchPct','groupMarchPct']);   /* v1509: War Shrine Warpath + Forced March & co; v1559: under the 30 % cap */
+  const normal=kingMarchMs(u,Math.round(patronMarchMs(led,WORLD_LOCATION.marchSquares(from,to)*60000/(to.type==='city'?WORLD_SIEGE.ATTACK_SPEED:1))*shF),'group');   /* v1547: World Tree Pathfinder / Open Roads (outside the War Shrine cap) */
   const fixture=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
   const regular=WORLD_VOID_TIMING.plan(from,to,normal),paced=WORLD_VOID_TIMING.plan(from,to,normal,WORLD_RALLY.SLOWDOWN);
-  return {normal:regular.travelMs,travel:fixture?WORLD_RALLY.travelMs(fixture):paced.travelMs,pacing:fixture?undefined:paced.pacing};
+  return {normal:regular.travelMs,travel:fixture?WORLD_RALLY.travelMs(fixture):paced.travelMs,pacing:fixture?undefined:paced.pacing,shF};
 }
 function rallyLaunch(actor,r,other,at){
   const stop=reason=>{
@@ -7164,7 +7164,7 @@ function rallyTurnHome(actor,r,line,now){
   const m=worldCityMarches(actor,now).find(x=>x.id===line.marchId);
   if(!m) return null;
   const home=worldLocation(actor)||r.origin,timing=rallyRoute(home,r.target,ensureLedger(actor),actor);
-  const back=shrineBackMs(actor,timing.travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
+  const back=shrineBackMs(actor,timing.travel,now,timing.shF);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only; v1559: capped with the trip out */
   Object.assign(m,{depart:now-timing.travel,arriveAt:now,homeAt:now+back,
     route:WORLD_MARCH_ROUTE.capture(home,r.target,r.target.name,timing.travel,0,timing.pacing,back),resolved:true,resolvedAt:now});
   r.homeAt=Math.max(r.homeAt,m.homeAt);
@@ -7885,8 +7885,8 @@ function siegeDurable(user,key,fn){
    own battle receipt, so a late retry of the siege result still gets the battle receipt). */
 function siegeLineHome(march,now,why,ownerU){
   const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
-  const rp=ownerU?WAR_SHRINE.pct(ownerU.led&&ownerU.led.shrine,'returnMarchPct'):0;   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - they cut the trip home only, never the trip out */
-  const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
+  const hf=ownerU?shrineHomeF(ownerU.led&&ownerU.led.shrine,march,now):1;   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - they cut the trip home only, never the trip out; v1559: 30 % cap */
+  const back=Math.max(1,Math.round(travel*f*hf)), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
   const route=turn?WORLD_MARCH_ROUTE.capture(r0.from,turn,r0.targetName,back,0):null;
   const fields={depart:now-back,arriveAt:now,homeAt:now+back,route,recall:{at:now,stationed:f>=1,returnMs:back,why},resolved:true,resolvedAt:now};
   fields.recallReceipt={ok:true,recalled:true,marchId:march.id,heroIds:(march.heroIds||[]).slice(),depart:fields.depart,arriveAt:fields.arriveAt,homeAt:fields.homeAt,route,siteId:march.station||march.siteId||null,why};
@@ -8469,8 +8469,8 @@ function defendArrivals(defId,now){ const d=DB.users[defId]; if(!d) return 0; co
   let n=all.filter(x=>x.m.stationed&&mate(x.u)).length, turned=0;
   for(const {u,m} of due){
     if(!mate(u)||n<DEFEND_CASTLE_CAP){ m.stationed=true; m.stationedAt=+m.arriveAt; if(mate(u)) n++; defendQueueSave(u.id); continue; }
-    const T=+m.arriveAt, r0=m.route||{}, travel=Math.max(1,T-(+m.depart)), rp=WAR_SHRINE.pct(ensureLedger(u).shrine,'returnMarchPct');   // the same trip home as a recall from the castle
-    const back=Math.max(1,Math.round(travel*(1-rp/100))), dn=String(d.name||'?').slice(0,40);
+    const T=+m.arriveAt, r0=m.route||{}, travel=Math.max(1,T-(+m.depart)), hf=shrineHomeF(ensureLedger(u).shrine,m,now);   // the same trip home as a recall from the castle (v1559: 30 % cap)
+    const back=Math.max(1,Math.round(travel*hf)), dn=String(d.name||'?').slice(0,40);
     const receipt={ok:true,turnedAway:true,marchId:m.id,heroIds:(m.heroIds||[]).slice(),defId,name:dn,cap:DEFEND_CASTLE_CAP,depart:T-back,arriveAt:T,homeAt:T+back};
     Object.assign(m,{depart:T-back,arriveAt:T,homeAt:T+back,route:(r0.from&&r0.to)?WORLD_MARCH_ROUTE.capture(r0.from,r0.to,r0.targetName,back,0):null,
       recall:{at:T,stationed:false,returnMs:back,turnedAway:true},turnedAway:true,resolved:true,resolvedAt:now,receipt});
@@ -8500,8 +8500,8 @@ function embassyGarrisonPrune(g,now=Date.now()){
 function guildGuardMarchHome(u,march,now){
   if(!u||!march||march.resolved) return false;
   const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
-  const rp=WAR_SHRINE.pct(u.led&&u.led.shrine,'returnMarchPct');
-  const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
+  const hf=shrineHomeF(u.led&&u.led.shrine,march,now);   /* v1559: 30 % cap */
+  const back=Math.max(1,Math.round(travel*f*hf)), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
   Object.assign(march,{route:turn?WORLD_MARCH_ROUTE.capture(r0.from,turn,r0.targetName,back,0):null,depart:now-back,arriveAt:now,homeAt:now+back,
     recall:{at:now,stationed:f>=1,returnMs:back,sent:true},resolved:true,resolvedAt:now});
   return true; }
@@ -9018,13 +9018,20 @@ function patronChatTag(led){ const L=patronLevels(led); if(!L.prestiged&&L.egp<1
 function patronMarchSpeed(led){ const L=patronLevels(led); return L.prestiged?(PATRON_EDP_ROWS.marchSpeed[Math.min(15,L.edp)]|0):0; }
 /* v1509 War Shrine march perks (world map only): Long Haul (to mines), Relay Posts (to guild castles and held sites), Warpath (Group
    Attacks), Vanguard (the first march of each game day); Road Network + Horse Lines cut the trip home only. */
-function shrineMarchMs(u,ms,kind,now=Date.now()){ const s=shrineOf(u); let f=1;
-  const k={mine:'mineMarchPct',guild:'guildMarchPct',group:'groupMarchPct'}[kind]; if(k) f*=1-WAR_SHRINE.pct(s,k,now)/100;
-  { const gm=guildResPct(u,'technology','march',now); if(gm>0) f*=1-gm/100; }   /* v1510 guild Technology: March Speed +2 % a level (every World Map march that goes through here) */
-  const v=WAR_SHRINE.pct(s,'firstMarchPct',now), dk=nyDayKey(now); if(v>0&&s.firstMarchDay!==dk){ s.firstMarchDay=dk; f*=1-v/100; }
-  return Math.max(0,kingMarchMs(u,Math.round(ms*f),kind,now)); }   /* v1547: World Tree Pathfinder / Open Roads / Swift Aid */
-function shrineBackMs(u,travel,now=Date.now()){ return Math.max(1,Math.round(travel*(1-WAR_SHRINE.pct(shrineOf(u),'returnMarchPct',now)/100))); }
-function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)*(1-WAR_SHRINE.pct(led&&led.shrine,'marchPct')/100)); }   /* v1509: + War Shrine Forced March */
+/* v1559 (Phil 17 Dec 12:4x, "way too fast"): every War Shrine key on the trip out (Forced March & co + the trip's own key + Vanguard) is
+   multiplied in WAR_SHRINE.marchFactor - at most 30 % off (x0.70). out.shF = that factor, kept on the march so its trip home is capped too. */
+function shrineMarchMs(u,ms,kind,now=Date.now(),out){ const s=shrineOf(u);
+  const k={mine:'mineMarchPct',guild:'guildMarchPct',group:'groupMarchPct'}[kind], keys=['marchPct',k];
+  const v=WAR_SHRINE.pct(s,'firstMarchPct',now), dk=nyDayKey(now); if(v>0&&s.firstMarchDay!==dk){ s.firstMarchDay=dk; keys.push('firstMarchPct'); }
+  let f=WAR_SHRINE.marchFactor(s,keys,now); if(out) out.shF=f;
+  { const gm=guildResPct(u,'technology','march',now); if(gm>0) f*=1-gm/100; }   /* v1510 guild Technology: March Speed +2 % a level (every World Map march that goes through here) - not War Shrine, outside its cap */
+  return Math.max(0,kingMarchMs(u,Math.round(ms*f),kind,now)); }   /* v1547: World Tree Pathfinder / Open Roads / Swift Aid (outside the War Shrine cap) */
+/* the trip home: Road Network / Horse Lines / Ghost Road on top of the War Shrine factor the march out had (outF; old marches: worked out) - never past the 30 % cap */
+function shrineBackMs(u,travel,now=Date.now(),outF){ return Math.max(1,Math.round(travel*WAR_SHRINE.homeFactor(shrineOf(u),outF,now))); }
+const SHRINE_KIND_KEY={defend:'guildMarchPct',embassy:'guildMarchPct',garrison:'guildMarchPct'};
+/* a march planned before v1559 has no shF: count its trip out as the most it can be today (Vanguard too), so its trip home stays under the cap */
+function shrineHomeF(s,m,now=Date.now()){ const o=(m&&+m.shF>0)?+m.shF:WAR_SHRINE.marchFactor(s,['marchPct',SHRINE_KIND_KEY[m&&m.kind],'firstMarchPct'],now); return WAR_SHRINE.homeFactor(s,o,now); }
+function patronMarchMs(led,ms){ return Math.round(ms*(1-patronMarchSpeed(led)/100)); }   /* the Hut Patron's EDP march speed only (v1559: the War Shrine part moved into shrineMarchMs / rallyRoute, under its cap) */
 function shrineOf(u){ const led=ensureLedger(u); return led.shrine=WAR_SHRINE.norm(led.shrine); }   /* v1509 War Shrine state lives in the ledger */
 /* v1533 (SHOP PITCH 2: "EGP discount stays (2 offers a day), now using the same unpredictable seed"): 2 of today's Shady offers - the War Chest and
    the 3 rotating ones - picked with the server secret (srvSeed), not a hash anyone could work out from a player id. */
@@ -12635,10 +12642,10 @@ async function api(req,res,url){
         const wx=castle.x,wy=castle.y;
         const distance=WORLD_LOCATION.marchSquares({x:wx,y:wy},node);   // v1227: castle to mine in 220-grid squares (march times never follow the grid)
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_MINE_TEST_MS||0):0;
-        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
+        const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(castle,node,shrineMarchMs(me,patronMarchMs(led,distance*60000),'mine',now,sh));   /* v1093: EDP march speed; v1509 War Shrine Long Haul / Vanguard */
         const travel=fixtureMs||timing.travelMs, gather=fixtureMs||kingGatherMs(me,Math.round((20+node.level*18)*60000*(1-WAR_SHRINE.pct(led.shrine,'gatherPct')/100)*(1-GUILD_BLD.quarrySpeedPct(me.guildId&&DB.guilds[me.guildId],node.x,node.y)/100)),now);   /* v1547: World Tree Harvester (farm speed = gathering) */   /* v1509: War Shrine Quick Hands; v1510: Guild Quarry +4% a level inside the sanctuary */
-        const back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
-        const march={id:uid(),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
+        const back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF);   /* v1509: War Shrine Road Network / Horse Lines - the trip home only */
+        const march={id:uid(),...(sh.shF<1?{shF:sh.shF}:{}),node,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel+gather,
           homeAt:now+travel+gather+back,resolved:false,power,recPower,   /* v1535: the odds the guardians are met with */
           route:WORLD_MARCH_ROUTE.capture(castle,node,null,travel,gather,timing?.pacing,back)};
         me.worldMineMarches.push(march); me.mineClaims.ids.push(node.id);
@@ -14736,8 +14743,8 @@ async function api(req,res,url){
     let planned;
     if(march.kind==='defend'||march.kind==='embassy'){   /* v1097 (sweep #12): before arrival it turns round where it is; stationed, it makes the full trip home */
       const r0=march.route||{}, travel=Math.max(1,(+march.arriveAt)-(+march.depart)), f=now<march.arriveAt?Math.max(0,Math.min(1,(now-march.depart)/travel)):1;
-      const rp=WAR_SHRINE.pct(draft.led&&draft.led.shrine,'returnMarchPct');   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - the trip home only, never the trip out */
-      const back=Math.max(1,Math.round(travel*f*(1-rp/100))), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
+      const hf=shrineHomeF(draft.led&&draft.led.shrine,march,now);   /* v1509 stage 2 (Ember 8 Dec): War Shrine Road Network + Horse Lines - the trip home only, never the trip out; v1559: 30 % cap */
+      const back=Math.max(1,Math.round(travel*f*hf)), turn=(r0.from&&r0.to)?{x:r0.from.x+(r0.to.x-r0.from.x)*f,y:r0.from.y+(r0.to.y-r0.from.y)*f}:null;
       planned={ok:true,route:turn?WORLD_MARCH_ROUTE.capture(r0.from,turn,r0.targetName,back,0):null,depart:now-back,arriveAt:now,homeAt:now+back,recall:{at:now,stationed:f>=1,returnMs:back}};
     } else planned=require('./server/world-city-recall.js').plan(march,now);
     if(!planned.ok)return send(res,400,planned);
@@ -14776,9 +14783,9 @@ async function api(req,res,url){
       if(bkind==='infirmary'&&(!w||ids.some(k=>WITCH.health(w.state,k)<WITCH.HP_FULL))) return {ok:false,error:'Only teams at full health can build the Infirmary.',code:'not-full'};   /* Phil 8 Dec: "Infirmary can only be built by full health troops" */
       const target={x:bld.x,y:bld.y}, distance=WORLD_LOCATION.marchSquares(loc,target);
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now));   // like defend: half the attack time a square
+      const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now,sh));   // like defend: half the attack time a square
       const travel=fixtureMs||timing.travelMs;
-      const march={id:uid(),kind:'embassy',bkind,gid:g.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
+      const march={id:uid(),kind:'embassy',...(sh.shF<1?{shF:sh.shF}:{}),bkind,gid:g.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
         target,route:WORLD_MARCH_ROUTE.capture(loc,target,bname,travel,0,timing?.pacing)};
       marches.push(march);
       return {ok:true,marchId:march.id,gid:g.id,bkind,name:bname,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,power:siegeLinePower(me,ids),used:used+1,cap};
@@ -14829,9 +14836,9 @@ async function api(req,res,url){
       if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
       const distance=WORLD_LOCATION.marchSquares(loc,target);
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000),'',now));   // a castle attack's pace
-      const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now), gname=String(tg.name||'Guild').slice(0,40);
-      const march={id:uid(),kind:'embattack',gid:tg.id,gname,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,homeAt:now+travel+back,resolved:false,
+      const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000),'',now,sh));   // a castle attack's pace
+      const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF), gname=String(tg.name||'Guild').slice(0,40);
+      const march={id:uid(),kind:'embattack',...(sh.shF<1?{shF:sh.shF}:{}),gid:tg.id,gname,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,homeAt:now+travel+back,resolved:false,
         target,route:WORLD_MARCH_ROUTE.capture(loc,target,gname,travel,0,timing?.pacing,back)};
       marches.push(march); breakOwnShield(me);   /* the castle rule: attacking breaks your own shield and beginner peace */
       return {ok:true,marchId:march.id,gid:tg.id,guild:gname,target,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids};
@@ -14871,9 +14878,9 @@ async function api(req,res,url){
       if(w&&ids.some(k=>WITCH.health(w.state,k)<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
       const distance=WORLD_LOCATION.marchSquares(loc,d.worldLocation);   // v1227: 220-grid squares
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d.worldLocation,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now));   /* v1509: War Shrine Relay Posts / Vanguard */   // defend = half the attack time per square
+      const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d.worldLocation,shrineMarchMs(me,patronMarchMs(led,distance*30000),'guild',now,sh));   /* v1509: War Shrine Relay Posts / Vanguard */   // defend = half the attack time per square
       const travel=fixtureMs||timing.travelMs;
-      const march={id:uid(),kind:'defend',defId:d.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
+      const march={id:uid(),kind:'defend',...(sh.shF<1?{shF:sh.shF}:{}),defId:d.id,heroIds:ids,depart:now,arriveAt:now+travel,homeAt:now+WORLD_DEFEND_STATION_MS,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d.worldLocation,d.name,travel,0,timing?.pacing)};
       marches.push(march);
       return {ok:true,marchId:march.id,defId:d.id,depart:now,arriveAt:march.arriveAt,homeAt:march.homeAt,travel,heroIds:ids,defenders:{n:defendCount(d.id,now),cap:DEFEND_CASTLE_CAP}};   /* v1513: sending stays open when full - the line is decided when it arrives */
@@ -14953,9 +14960,9 @@ async function api(req,res,url){
       if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
       const distance=WORLD_LOCATION.marchSquares(loc,d?d.worldLocation:bot);   // v1227: 220-grid squares
       const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-      const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,shrineMarchMs(me,patronMarchMs(ensureLedger(me),distance*60000),'',now));   /* v1093: EDP march speed; v1509 War Shrine Vanguard */
-      const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now);   /* v1509: War Shrine Road Network / Horse Lines */
-      const march={id:uid(),rid,defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,   /* v1514: rid = the start request - the fight's seed */
+      const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,d?d.worldLocation:bot,shrineMarchMs(me,patronMarchMs(ensureLedger(me),distance*60000),'',now,sh));   /* v1093: EDP march speed; v1509 War Shrine Vanguard */
+      const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF);   /* v1509: War Shrine Road Network / Horse Lines */
+      const march={id:uid(),rid,...(sh.shF<1?{shF:sh.shF}:{}),defId:targetId,heroIds:ids,snaps,academy:freezeWorldAcademy(me,specs,wallPct),depart:now,arriveAt:now+travel,   /* v1514: rid = the start request - the fight's seed */
         homeAt:now+travel+back,resolved:false,
         route:WORLD_MARCH_ROUTE.capture(loc,d?d.worldLocation:bot,d?d.name:null,travel,0,timing?.pacing,back)};
       if(bot) march.botTeam=bot.team.map(h=>({key:h.key,level:h.level,rank:h.rank}));
@@ -15012,10 +15019,10 @@ async function api(req,res,url){
         if(snaps.some(s=>s.hp<=0)) return {ok:false,error:'A selected hero has 0% HP. Heal them before this march.'};
         const target={x:site.x,y:site.y}, distance=WORLD_LOCATION.marchSquares(loc,target);
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000),'guild',now));   /* v1509: War Shrine Relay Posts / Vanguard */
+        const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000),'guild',now,sh));   /* v1509: War Shrine Relay Posts / Vanguard */
         const travel=fixtureMs||timing.travelMs;
         const pay=cityPaySite(site)?WORLD_CITY_PAY.stay(now+travel):null, stay=WORLD_TREE_SIEGE.stayMs(site);   /* v1546: a Tree line goes home 12 h after it arrives, an oasis line 8 h */
-        const march={id:uid(),kind:'garrison',siteId:site.id,siteName:site.name,station:site.id,heroIds:ids,depart:now,arriveAt:now+travel,
+        const march={id:uid(),kind:'garrison',...(sh.shF<1?{shF:sh.shF}:{}),siteId:site.id,siteName:site.name,station:site.id,heroIds:ids,depart:now,arriveAt:now+travel,
           homeAt:pay?pay.expiresAt+travel:stay?now+travel+stay+travel:now+WORLD_DEFEND_STATION_MS,resolved:false,target,route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing)};
         marches.push(march);
         const rec=sieges.sites[site.id]; rec.garrison=(Array.isArray(rec.garrison)?rec.garrison:[]).concat([{marchId:march.id,uid:me.id,name:String(me.name||'Player').slice(0,40),
@@ -15051,9 +15058,9 @@ async function api(req,res,url){
         const target={x:site.x,y:site.y};   // Phil 30 Oct: "should march to the center of the city"
         const distance=WORLD_LOCATION.marchSquares(loc,target);   // march time in 220-grid squares, like every march
         const fixtureMs=process.env.NODE_ENV==='test'?Math.max(0,+process.env.WORLD_CITY_TEST_MS||0):0;
-        const timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000/WORLD_SIEGE.ATTACK_SPEED),'',now))   /* v1248 (Phil 1 Nov): an attack on a city, oasis or the World Tree marches at 2x speed - it goes to the site centre */;
-        const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now), seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;   /* v1509: War Shrine Road Network / Horse Lines */
-        const march={id:uid(),kind:'siege',siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,academy:freezeWorldAcademy(me,specs,wallPct),foeAcademy,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',foeLines:fought,
+        const sh={}, timing=fixtureMs?null:WORLD_VOID_TIMING.plan(loc,target,shrineMarchMs(me,patronMarchMs(led,distance*60000/WORLD_SIEGE.ATTACK_SPEED),'',now,sh))   /* v1248 (Phil 1 Nov): an attack on a city, oasis or the World Tree marches at 2x speed - it goes to the site centre */;
+        const travel=fixtureMs||timing.travelMs, back=fixtureMs?travel:shrineBackMs(me,travel,now,sh.shF), seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;   /* v1509: War Shrine Road Network / Horse Lines */
+        const march={id:uid(),kind:'siege',...(sh.shF<1?{shF:sh.shF}:{}),siteId:site.id,siteName:site.name,heroIds:ids,snaps,foe,academy:freezeWorldAcademy(me,specs,wallPct),foeAcademy,seed,engine:host.buildVersion||null,defenders:defenders.length?'garrison':'guards',foeLines:fought,
           depart:now,arriveAt:now+travel,homeAt:now+travel+back,resolved:false,target,
           route:WORLD_MARCH_ROUTE.capture(loc,target,site.name,travel,0,timing?.pacing,back)};
         marches.push(march);

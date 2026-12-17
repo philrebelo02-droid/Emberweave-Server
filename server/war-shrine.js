@@ -68,7 +68,7 @@ const TREES = {
     L(N('deepveins', 'Deep Veins', [['haulPct', 10]]), N('tearwell', 'Tear Well', [['trickleAdd', 100]]), N('quarryworks', 'Quarry Works', [['gatherPct', 5]])),
     L(N('steadyhands', 'Steady Hands', [['gatherPct', 5]]), N('tearharvest', 'Tear Harvest', [['tearsPct', 5]]), N('vaultguard', 'Vault Guard', [['vaultPct', 10]])),
     H('goldenvein', 'Golden Vein', [['doubleHaulPct', 5]]),
-    L(N('longhaul', 'Long Haul', [['mineMarchPct', 10]]), N('weepingstones', 'Weeping Stones', [['mineTears', 1]]), N('masonguild', 'Mason Guild', [['repairCostPct', 15]])),
+    L(N('longhaul', 'Long Haul', [['mineMarchPct', 5]]), N('weepingstones', 'Weeping Stones', [['mineTears', 1]]), N('masonguild', 'Mason Guild', [['repairCostPct', 15]])),
     L(N('minergrit', 'Miner Grit', [['mine:hpPct', 15]]), N('tearlantern', 'Tear Lantern', [['trickleDays', 3]]), N('treasury', 'Treasury', [['vaultPct', 10]])),
     H('monsterbounty', 'Monster Bounty', [['mine:atkApPct', 10]]),
     L(N('pickbreaker', 'Pickbreaker', [['mine:atkAp', 100]]), N('sorrowspring', 'Sorrow Spring', [['trickleAdd', 150]]), N('scholar', 'Scholar', [['credPct', 10]])),
@@ -90,29 +90,29 @@ const TREES = {
     H('midas', 'MIDAS', [['haulPct', 50], ['vaultPct', 50], ['mineMarches', 1]], true)
   ],
   utility: [
-    H('galemarch', 'Gale March', [['marchPct', 5]]),
-    L(N('forcedmarch', 'Forced March', [['marchPct', 5]]), N('irongates', 'Iron Gates', [['wallTakenPct', 5]]), N('siegecraft', 'Siegecraft', [['wallDmgPct', 10]])),
-    L(N('vanguard', 'Vanguard', [['firstMarchPct', 25]]), N('mason', 'Mason', [['regenPct', 5]]), N('wallbreaker', 'Wallbreaker', [['wallPct', 1]])),
+    H('galemarch', 'Gale March', [['marchPct', 1.5]]),
+    L(N('forcedmarch', 'Forced March', [['marchPct', 1.5]]), N('irongates', 'Iron Gates', [['wallTakenPct', 5]]), N('siegecraft', 'Siegecraft', [['wallDmgPct', 10]])),
+    L(N('vanguard', 'Vanguard', [['firstMarchPct', 5]]), N('mason', 'Mason', [['regenPct', 5]]), N('wallbreaker', 'Wallbreaker', [['wallPct', 1]])),
     H('peacepact', 'Peace Pact', [['peaceCdH', 2]]),
-    L(N('roadnetwork', 'Road Network', [['returnMarchPct', 10]]), N('stoneskin', 'Stone Skin', [['wallTakenPct', 5]]), N('batteringram', 'Battering Ram', [['wallDmgPct', 10]])),
+    L(N('roadnetwork', 'Road Network', [['returnMarchPct', 2]]), N('stoneskin', 'Stone Skin', [['wallTakenPct', 5]]), N('batteringram', 'Battering Ram', [['wallDmgPct', 10]])),
     L(N('quickmuster', 'Quick Muster', [['groupGatherPct', 20]]), N('garrisonhall', 'Garrison Hall', [['guardBuildPct', 15]]), N('plunderer', 'Plunderer', [['plunderPct', 10]])),
     H('extraassault', 'Extra Assault', [['attacks', 1]]),
-    L(N('pathfinder', 'Pathfinder', [['marchPct', 5]]), N('spikedwalls', 'Spiked Walls', [['spikedPct', 5]]), N('sapper', 'Sapper', [['wallDmgPct', 15]])),
+    L(N('pathfinder', 'Pathfinder', [['marchPct', 1.5]]), N('spikedwalls', 'Spiked Walls', [['spikedPct', 5]]), N('sapper', 'Sapper', [['wallDmgPct', 15]])),
     L(N('supplywagons', 'Supply Wagons', [['group:hpPct', 5]]), N('rebuild', 'Rebuild', [['regenPct', 8]]), N('looter', 'Looter', [['plunderPct', 10]])),
     H('siegecamp', 'Siege Camp', [['groupSlots', 1]]),
-    L(N('swiftbanners', 'Swift Banners', [['marchPct', 10]]), N('bastion', 'Bastion', [['wallTakenPct', 10]]), N('catapult', 'Catapult', [['wallPct', 2]])),
-    H('wardrums', 'WAR DRUMS', [['marchPct', 15]], true, N('flamethief', 'Flame Thief', [['flameSteal', 25]])),   /* v1513 (Phil 9 Dec): halfway down Utility, beside WAR DRUMS; +5 % flame steal chance a level (5 % base -> 30 % at max) */
-    L(N('nightmarch', 'Night March', [['marchPct', 5]]), N('moat', 'Moat', [['moat', 1]]), N('firebrand', 'Firebrand', [['wallDmgPct', 15]])),
-    L(N('relayposts', 'Relay Posts', [['guildMarchPct', 25]]), N('guardtowers', 'Guard Towers', [['def:hpPct', 10]]), N('raider', 'Raider', [['plunderPct', 15]])),
+    L(N('swiftbanners', 'Swift Banners', [['marchPct', 3]]), N('bastion', 'Bastion', [['wallTakenPct', 10]]), N('catapult', 'Catapult', [['wallPct', 2]])),
+    H('wardrums', 'WAR DRUMS', [['marchPct', 4]], true, N('flamethief', 'Flame Thief', [['flameSteal', 25]])),   /* v1513 (Phil 9 Dec): halfway down Utility, beside WAR DRUMS; +5 % flame steal chance a level (5 % base -> 30 % at max) */
+    L(N('nightmarch', 'Night March', [['marchPct', 1.5]]), N('moat', 'Moat', [['moat', 1]]), N('firebrand', 'Firebrand', [['wallDmgPct', 15]])),
+    L(N('relayposts', 'Relay Posts', [['guildMarchPct', 5]]), N('guardtowers', 'Guard Towers', [['def:hpPct', 10]]), N('raider', 'Raider', [['plunderPct', 15]])),
     H('secondassault', 'Second Assault', [['attacks', 1]]),
-    L(N('horselines', 'Horse Lines', [['returnMarchPct', 20]]), N('stonewright', 'Stonewright', [['regenPct', 10]]), N('siegeengineer', 'Siege Engineer', [['wallDmgPct', 20]])),
+    L(N('horselines', 'Horse Lines', [['returnMarchPct', 4]]), N('stonewright', 'Stonewright', [['regenPct', 10]]), N('siegeengineer', 'Siege Engineer', [['wallDmgPct', 20]])),
     L(N('rallyhorn', 'Rally Horn', [['groupGatherPct', 40]]), N('lastgate', 'Last Gate', [['lastGate', 10]]), N('torchbearer', 'Torchbearer', [['wallPct', 3]])),
     H('shrineward', 'Shrine Ward', [['shrineWard', 1]]),
-    L(N('windrider', 'Windrider', [['marchPct', 10]]), N('fortress', 'Fortress', [['wallTakenPct', 15]]), N('trebuchet', 'Trebuchet', [['wallDmgPct', 25]])),
-    L(N('ghostroad', 'Ghost Road', [['returnMarchPct', 20]]), N('counterstrike', 'Counterstrike', [['counterPct', 10]]), N('pillager', 'Pillager', [['plunderPct', 20]])),
+    L(N('windrider', 'Windrider', [['marchPct', 3]]), N('fortress', 'Fortress', [['wallTakenPct', 15]]), N('trebuchet', 'Trebuchet', [['wallDmgPct', 25]])),
+    L(N('ghostroad', 'Ghost Road', [['returnMarchPct', 4]]), N('counterstrike', 'Counterstrike', [['counterPct', 10]]), N('pillager', 'Pillager', [['plunderPct', 20]])),
     H('thirdassault', 'Third Assault', [['attacks', 1]]),
-    L(N('lightningmarch', 'Lightning March', [['marchPct', 15]]), N('unbreakablewall', 'Unbreakable Wall', [['regenPct', 12]]), N('doombringer', 'Doombringer', [['wallDmgPct', 30]])),
-    L(N('warpath', 'Warpath', [['groupMarchPct', 20]]), N('citadel', 'Citadel', [['wallTakenPct', 20]]), N('wreckingball', 'Wrecking Ball', [['wallPct', 5]])),
+    L(N('lightningmarch', 'Lightning March', [['marchPct', 4]]), N('unbreakablewall', 'Unbreakable Wall', [['regenPct', 12]]), N('doombringer', 'Doombringer', [['wallDmgPct', 30]])),
+    L(N('warpath', 'Warpath', [['groupMarchPct', 5]]), N('citadel', 'Citadel', [['wallTakenPct', 20]]), N('wreckingball', 'Wrecking Ball', [['wallPct', 5]])),
     H('breach', 'BREACH', [['breach', 1], ['wallDmgPct', 25]], true)
   ]
 };
@@ -313,6 +313,17 @@ function pct(s, stat, now) {
   for (const n of NODES) { const r = rank(s, n.id); if (r) for (const [st, max] of n.fx) if (st === stat) t += max * share(n, r); }
   return Math.round(t * mul(s, now) * 100) / 100;
 }
+/* v1559 (Phil 17 Dec 2026 12:4x: War Shrine march speed is "way too fast"): every War Shrine march bonus on one march, multiplied
+   together (marchPct + the trip's own key + Vanguard out; the trip home also keeps what the march out had), never takes more than
+   MARCH_CAP_PCT off the march time - a time factor of 0.70 at the least (1.4x speed). Not War Shrine (outside the cap): the Hut
+   Patron's EDP march speed and the guild's March Speed research. Every War Shrine march path in server.js goes through these two. */
+const MARCH_CAP_PCT = 30, MARCH_MIN_F = 1 - MARCH_CAP_PCT / 100;
+/* the time factor (0.70-1) of the War Shrine keys on one trip out, multiplied together and capped */
+function marchFactor(s, keys, now) { let f = 1; for (const k of keys || []) if (k) f *= 1 - pct(s, k, now) / 100; return Math.min(1, Math.max(MARCH_MIN_F, f)); }
+/* the time factor for the trip home on top of outF (the War Shrine factor the march out already had - the trip home is measured from
+   it): Road Network + Horse Lines + Ghost Road, cut back so outF x this is never under 0.70 */
+function homeFactor(s, outF, now) { const o = +outF > 0 && +outF <= 1 ? +outF : 1;
+  return Math.min(1, Math.max(marchFactor(s, ['returnMarchPct'], now), MARCH_MIN_F / o)); }
 const hasBreach = (s, now) => rank(s, 'u_breach') > 0 && !flameAway(s, now);   /* v1513: off while your flame is away */
 /* v1513: the steal chance (in %) on each hit that damages an enemy wall: 5 % + Flame Thief, at most 30 % (your own Shrine rules apply) */
 function flameChance(s, now) { return Math.min(FLAME.maxPct, FLAME.basePct + pct(s, 'flameSteal', now)); }
@@ -371,10 +382,10 @@ function view(s, now) { const t = now || Date.now();
 const TREE = Object.freeze({ version: 'v5c', unlockLevel: UNLOCK_LEVEL, classes: CLASSES, paths: PATHS, rows: ROWS, cols: COLS,
   laneLevels: LANE_LEVELS, openAt: OPEN_AT, hubRows: HUB_ROWS, bigRows: BIG_ROWS, rowCost: ROW_COST, hubMul: HUB_MUL, bigMul: BIG_MUL,
   nodes: NODES.map(n => ({ ...n, needs: NEEDS[n.id], cost: nextCost(n), text: n.fx.map(([k, v]) => fxText(k, v)).join(', ') })), fxText: FX_TEXT, dimWallPct: DIM_WALL_PCT, dimHours: DIM_MS / 3600000,
-  trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT, flame: FLAME });
+  marchCapPct: MARCH_CAP_PCT, trickleBase: TRICKLE_BASE, tearsHpPct: TEARS_HP_PCT, levelBelowPct: LEVEL_BELOW_PCT, levelAbovePct: LEVEL_ABOVE_PCT, flame: FLAME });
 
 module.exports = { UNLOCK_LEVEL, CLASSES, NODES, BY_ID, NEEDS, PATHS, TREE, ROWS, COLS, LANE_LEVELS, OPEN_AT, HUB_ROWS, BIG_ROWS, ROW_COST,
   HUB_MUL, BIG_MUL, REPICK_COST, WIRED, DIM_WALL_PCT, DIM_MS, DIM_ATTACKER_BONUS, fresh, norm, rank, pathSpent, totalRanks, nextCost,
   treeCost, whyNot, learn, dimmed, fightAdd, fightRatings, pct, hasBreach, tearsForHp, levelMul, LEVEL_BELOW_PCT, LEVEL_ABOVE_PCT, TEARS_HP_PCT,
-  trickle, view, nodeAt, FX_TEXT, fxText,
+  trickle, view, nodeAt, FX_TEXT, fxText, MARCH_CAP_PCT, MARCH_MIN_F, marchFactor, homeFactor,
   FLAME, flameGuardMs, flameAway, flameGuardUntil, flameChance, flameRoll, flameTph, flamePay, flameExpire, flameHomeByTime, flameOwed, flameAwayDays };

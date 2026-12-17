@@ -79,7 +79,7 @@ async function edit(fn){await sleep(400);await stop();const db=disk();fn(db);fs.
 { const S=fs.readFileSync(path.join(root,'server.js'),'utf8');
   ok(/campaignHeroSpec\(me,k,\{wallPct,shrine:'mine'(,at:node)?\}\)/.test(S),'mine fights build heroes with the Shrine (mine)');
   ok((S.match(/shrine:'pvp'/g)||[]).length>=6,'castle attack, Group Attack, garrison, siege and castle defenders build heroes with the Shrine (player fights)');
-  ok(/function patronMarchMs\(led,ms\)\{[^\n]*WAR_SHRINE\.pct\(led&&led\.shrine,'marchPct'\)/.test(S),'march time counts Forced March');
+  ok(/function shrineMarchMs\(u,ms,kind,now=Date\.now\(\),out\)\{[^\n]*\n[^\n]*keys=\['marchPct',k\]/.test(S),'march time counts Forced March (v1559: in shrineMarchMs, under the 30 % cap)');
   ok(/'gatherPct'/.test(S)&&/'haulPct'/.test(S)&&/'doubleHaulPct'/.test(S),'gather time, haul and Golden Haul are wired');
   ok(/'wallDmgPct'/.test(S)&&/'vaultPct'/.test(S)&&/'tearsPct'/.test(S)&&/techCrit=/.test(S),'castle damage %, Vault Guard, Tear Harvest and War crit are wired');
   ok(/'wallPct'\),me\.name/.test(S)&&/'wallTakenPct'/.test(S)&&/'regenPct'/.test(S)&&/'plunderPct'/.test(S)&&/'attacks'\)\)/.test(S),'wall damage, wall taken, wall repair, plunder and daily attacks are wired');

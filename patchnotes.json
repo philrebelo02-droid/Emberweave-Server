@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.99","date":"17 December 2026","time":"00:00 ET","title":"War Shrine march speed lowered","items":["War Shrine march upgrades now give smaller speed bonuses. All together they cut march time by at most 30%.","Marches already on the road keep their times.","You keep your upgrade levels and the Tears of Blood you spent; each upgrade now gives a smaller bonus."]},
     {"ver":"1.9.94","date":"17 December 2026","time":"00:00 ET","title":"Talent totals at every rank","items":["Talent tooltips now show the total a talent gives at your rank, and what the next rank brings it to."]},
     {"ver":"1.9.94","date":"17 December 2026","time":"00:00 ET","title":"Spire rankings fixed","items":["The Bulletin Board's Spire rankings now go by the highest Swarm Spire Story stage each player has cleared."]},
     {"ver":"1.9.98","date":"17 December 2026","time":"00:00 ET","title":"City attacks: attack cards only","items":["City attacks can no longer be bought with diamonds. Attack cards still add attacks, and attacks you already bought today still count."]},
