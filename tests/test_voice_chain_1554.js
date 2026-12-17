@@ -239,7 +239,7 @@ async function gating(srv){
       /* the conditions: no Diamond Wish yet, no guild, Elite not open */
       window.playerLevel=()=>80; G.ftutSeen={};
       window.wishGemUnlocked=()=>false; out.gem=['vireo_wish_06','vex_wish_08','vael_wish_10','sylthaine_wish_09'].filter(c=>vcLineOpen(VC_LINE[c]));
-      G.guild=null; out.guild=['vex_guild_02','vael_guild_03','sylthaine_guild_04'].filter(c=>vcLineOpen(VC_LINE[c]));
+      G.guild=null; out.guild=['vex_guild_02','vael_guild_03','sylthaine_guild_04'].filter(c=>vcLineOpen(VC_LINE[c])); out.sky=!!vcHead('skyfall');
       window.portalCleared=()=>3; out.elite=!!vcHead('elite');
       VC.tapped={}; window.wishGemUnlocked=()=>true; out.w7=vcLineOpen(VC_LINE.vireo_wish_07);
       /* other languages keep the text guides */
@@ -253,6 +253,7 @@ async function gating(srv){
   ok(r.count[1]<r.count[80],'more lines open as the level rises',{lv1:r.count[1],lv10:r.count[10],lv25:r.count[25],lv80:r.count[80]});
   ok(r.gem.length===0,'Diamond Wish lines wait until the Diamond Wish is open',r.gem);
   ok(r.guild.length===0,'guild lines (Contribute, Raid, Embassy) wait until you are in a guild',r.guild);
+  ok(r.sky===false,'Skyfall lines wait until you are in a guild (a guild war: server.js /api/guild-war/register)');
   ok(r.elite===false,'Elite lines wait until 10 Normal stages are cleared');
   ok(r.w7===false,'"Welcome to the squad" only follows a Diamond Wish tapped from its line');
   ok(r.fr===false&&!r.frPick&&r.off===false,'other languages and "Skip all future dialogue": no voice chain',{fr:r.fr,off:r.off});

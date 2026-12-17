@@ -23275,7 +23275,7 @@ const VC_CHAINS={
     ['vex_guild_02',"Contribute to grow your guild. Each time, pick one of three offers that cost various amounts of resources, up to ten times a day.",{late:1,ok:_vcGuild,tap:['[data-gt="contribute"]']}],
     ['vael_guild_03',"Tap Raid when you're ready to fight. Each guild member gets two attempts a day online.",{late:1,ok:_vcGuild,tap:['[data-gt="raid"]']}],
     ['sylthaine_guild_04',"Embassy opens at guild level 4. Skyfall is here too, and the war runs every other week.",{late:1,ok:_vcGuild}]]},
-  skyfall:{in:'skyfall', lv:13, lines:[
+  skyfall:{in:'skyfall', lv:13, ok:_vcGuild, lines:[   /* Skyfall is a guild war: you have to be in a guild (server.js /api/guild-war/register) */
     ['vael_skyfall_01',"Three enemy citadels to win. How do I get a line on a bridge?"],
     ['sylthaine_skyfall_02',"Tap Edit Team. That opens the list of lines you can send into war.",{tap:['#skyEditTeam']}],
     ['vael_skyfall_03',"Now tap Add Line. Pick five heroes. Give me the front.",{tap:['[data-act="add"]']}],
