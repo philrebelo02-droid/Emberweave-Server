@@ -1811,7 +1811,7 @@ function allUsersByRank(){ return Object.values(DB.users).filter(u=>!testerTagge
    show top 25, then show a back or Beck button on the bottom to open next 25 going until 100 max"). GET /api/rankings?board=<id> answers
    the top 100 of one board plus the caller's own place. Every number is read from what the server already keeps - nothing is invented:
      campaign   led.camp.cleared (Normal), then led.portals.elite/veteran.cleared      vault   DB.dungeonProgress[id].highestClearedFloor
-     arena      the arena ladder (u.rank, bots included, as /api/arena/ladder)          spire   led.tower.floor (server-owned /api/tower/*)
+     arena      the arena ladder (u.rank, bots included, as /api/arena/ladder)          spire   highest led.spire.first Story stage (v1555)
      bonus      led.bonus.done (distinct bonus stages cleared)                          power   top five cardPower() of the heroes owned
      journal    milestones reached on the Journal tracks the server can verify (BB_JOURNAL_TRACKS, the client's BB_TRACKS thresholds)
      guildraid  g.raid.kills (bosses felled), then the damage on the boss now standing (sum of g.raid.contrib)
@@ -1861,12 +1861,17 @@ function bbJournalCounts(u){ if(u&&u.led&&u.led.devJournal) return Object.fromEn
     'Starless Well Normal':adventure.wellNormal, 'Starless Well Hard':adventure.wellHard }; }
 function bbJournalEarned(u){ const c=bbJournalCounts(u); let n=0; for(const [name,th] of BB_JOURNAL_TRACKS) for(const x of th) if((c[name]|0)>=x) n++; return n; }
 const BB_JOURNAL_TOTAL=BB_JOURNAL_TRACKS.reduce((s,r)=>s+r[1].length,0);
+/* v1555 (Phil 17 Dec 11:2x, Bulletin Board > Spire: "since when does spire go by floors"): the Spire board read led.tower.floor, the old tower
+   climb (/api/tower/*), not the Swarm Spire. It now ranks the highest Swarm Spire Story stage first-cleared (led.spire.first, set by
+   /api/spire/run/end, stages 1..DSHOP.SPIRE_STAGES). Survive keeps no best time on the server, so ties sort by name like the other boards. */
+function bbSpireStage(led){ const F=led&&led.spire&&typeof led.spire==='object'&&led.spire.first; if(!F||typeof F!=='object') return 0; let n=0;
+  for(const k of Object.keys(F)){ const v=Number(k); if(F[k]&&Number.isInteger(v)&&v>=1&&v<=DSHOP.SPIRE_STAGES&&v>n) n=v; } return n; }
 /* one player's (or guild's) entry: {s: sort score, ...display fields}; null = not on this board */
 function bbRankEntry(board,x){
   if(board==='campaign'){ const led=x.led, n=(led.camp&&led.camp.cleared)|0, P=led.portals||{}, e=(P.elite&&P.elite.cleared)|0, v=(P.veteran&&P.veteran.cleared)|0;
     return n>0?{ s:n*1e6+e*1e3+v, value:n, elite:e, veteran:v }:null; }
   if(board==='vault'){ const dp=(DB.dungeonProgress||{})[x.id], f=dp?(dp.highestClearedFloor|0):0; return f>0?{ s:f*10+(dp.vaultStatus==='complete'?1:0), value:f }:null; }
-  if(board==='spire'){ const tw=x.led.tower, f=(tw&&typeof tw==='object')?(tw.floor|0):0; return f>0?{ s:f, value:f }:null; }
+  if(board==='spire'){ const n=bbSpireStage(x.led); return n>0?{ s:n, value:n }:null; }   /* v1555: the Swarm Spire Story stage (bbSpireStage) */
   if(board==='bonus'){ const d=(x.led.bonus&&x.led.bonus.done)||{}, n=Object.keys(d).filter(k=>d[k]).length; return n>0?{ s:n, value:n }:null; }
   if(board==='power'){ const ps=bbOwnedKeys(x.led).map(k=>bbCardPower(x,k)).sort((a,b)=>b-a); let p=0; for(const v of ps.slice(0,5)) p+=v; p=Math.round(p); return p>0?{ s:p, value:p }:null; }
   if(board==='journal'){ if(x.led&&x.led.devJournal) return null;   /* v1438: a dev-unlocked Journal is not a ranking */
