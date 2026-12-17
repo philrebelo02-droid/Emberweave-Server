@@ -50,8 +50,12 @@ const REC=()=>{ if(window.__DT) return true;
       chrome:[wall.querySelector(':scope>.backbtn'),wall.querySelector(':scope>[data-nav="world"]'),wall.querySelector(':scope>.titlebar')].map(e=>e?R(e).join(','):'-').join(' | ')+' | sub '+((document.getElementById('wallSub')||{}).textContent||'').trim().slice(0,30)+' | bg '+(getComputedStyle(wall).backgroundImage.match(/[\w-]+\.webp/g)||[]).join('+')+'/'+(getComputedStyle(document.body,'::before').backgroundImage.match(/[\w-]+\.webp/g)||[]).join('+'),
       scroll:[body.scrollTop,body.scrollLeft],sig:panels.map(p=>p.className).join('|')+':'+body.getElementsByTagName('*').length,fits:D.fits,guide:!!document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box'),title:(document.querySelector('#wall h1')||{}).textContent||''}; };
   D.snap=snap;
-  const mc=new MessageChannel(); mc.port1.onmessage=()=>{ if(!D.on) return; const s=snap(); if(s){ s.t=Math.round(performance.now()); D.frames.push(s); if(D.frames.length>30000) D.frames.splice(0,5000); } };
-  const loop=()=>{ mc.port2.postMessage(0); requestAnimationFrame(loop); }; requestAnimationFrame(loop);   /* posted from rAF = runs after that frame's paint */
+  /* sample what is PAINTED: a ResizeObserver callback runs after every rAF callback of the frame (the page's own re-fit included) and after
+     layout, right before paint. A 1-px probe changes width every frame so the observer fires once per frame. (A task posted from rAF can run
+     after a later tap's redraw and before that redraw's re-fit - a state never painted.) */
+  const probe=document.createElement('div'); probe.style.cssText='position:fixed;left:0;top:0;height:1px;width:1px;pointer-events:none;opacity:0;z-index:-1'; document.body.appendChild(probe);
+  let alt=false; new ResizeObserver(()=>{ if(!D.on) return; const s=snap(); if(s){ s.t=Math.round(performance.now()); D.frames.push(s); if(D.frames.length>30000) D.frames.splice(0,5000); } }).observe(probe);
+  const loop=()=>{ alt=!alt; probe.style.width=(alt?2:1)+'px'; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
   return true; };
 
 const sameR=(a,b,tol)=>!!a&&!!b&&a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<=(tol==null?1:tol));
@@ -130,7 +134,7 @@ async function stateRun(s,S,ST){
       C.ok(!bad.length,tag+' 40 random taps 40 ms apart: every painted frame right',bad.slice(0,6)); }
     /* 4. the Cauldron does not pile up reads: one read per open */
     { const r0=await pg.evaluate(()=>({reads:__DT.reads,max:__DT.maxInflight})); await press(pg,S,'cauldron'); await settle(pg); const r1=await pg.evaluate(()=>({reads:__DT.reads,max:__DT.maxInflight}));
-      C.ok(r1.reads-r0.reads===1,tag+' one Cauldron open = one server read',{before:r0,after:r1}); }
+      C.ok(r1.reads-r0.reads<=1&&r1.max<=2,tag+' one Cauldron open = at most one server read (none within 5 s of the last), never a pile of reads in flight',{before:r0,after:r1}); }
     /* 5. a slow server: the Cauldron read lands AFTER the player left the tab - it must not draw over Defense / City Wall */
     await pg.route('**/api/witch/state',async r=>{ await new Promise(z=>setTimeout(z,1500)); await r.continue().catch(()=>{}); });
     for(const away of ['wall','dur']){ await press(pg,S,away); await H.wait(300); await pg.evaluate(()=>{ try{ iwcPut('hut',null); }catch(e){} });
@@ -156,8 +160,9 @@ async function stateRun(s,S,ST){
       const back=await snapNow(pg);
       C.ok(inMenu==='menu'&&back.tab==='wall'&&sameList(back.edits,ref.edits,1)&&sameR(back.span,ref.frame,1.5),tag+' Edit opens the team screen; back on Defense the frame and Edit buttons are where they were',{inMenu,edits:back.edits,frame:back.span}); }
     /* 7. timers keep running across switches */
-    { await press(pg,S,'cauldron'); await settle(pg); const a=await pg.evaluate(()=>(document.querySelector('#wallBody .whFull')||{}).textContent||'');
-      await press(pg,S,'dur'); await H.wait(600); await press(pg,S,'cauldron'); await settle(pg); await H.wait(2200);
+    { const full=()=>pg.waitForFunction(()=>!!document.querySelector('#wallBody .whFull'),null,{timeout:15000}).catch(()=>{});
+      await press(pg,S,'cauldron'); await settle(pg); await full(); const a=await pg.evaluate(()=>(document.querySelector('#wallBody .whFull')||{}).textContent||'');
+      await press(pg,S,'dur'); await H.wait(600); await press(pg,S,'cauldron'); await settle(pg); await full(); await H.wait(2200);
       const b=await pg.evaluate(()=>(document.querySelector('#wallBody .whFull')||{}).textContent||'');
       if(ST.name==='full-empty'||ST.name==='damaged'||ST.name==='repairing') C.ok(a!==''&&b!==''&&(a!==b||/full/i.test(a)),tag+' the brew countdown keeps running after switching away and back',{a,b});
       if(ST.name==='repairing'){ await press(pg,S,'dur'); await H.wait(600); const c1=await pg.evaluate(()=>(document.getElementById('wdFreeWait')||{}).textContent||''); await press(pg,S,'wall'); await H.wait(500); await press(pg,S,'dur'); await H.wait(2300);
@@ -166,7 +171,8 @@ async function stateRun(s,S,ST){
     /* 7b. idle on each tab: nothing re-fits the box over and over (each re-fit re-placed the Edit buttons) */
     for(const tab of TABS){ await press(pg,S,tab); await settle(pg); const a=await pg.evaluate(()=>__DT.fits); i0=await mark(pg); await H.wait(4000); const b=await pg.evaluate(()=>__DT.fits);
       fr=await framesFrom(pg,i0); bad=frameIssues(fr,ref);
-      C.ok(b-a<=1&&!bad.length,tag+' idle 4 s on '+tab+': the box is not re-fitted again and again ('+(b-a)+' re-fits) and every frame stays right',{fits:b-a,bad:bad.slice(0,4)}); }
+      const zs=[...new Set(fr.map(f=>f.z))], es=[...new Set(fr.filter(f=>f.tab==='wall').map(f=>JSON.stringify(f.edits)))];
+      C.ok(!bad.length&&zs.length<=1&&es.length<=1,tag+' idle 4 s on '+tab+': nothing moves or resizes ('+(b-a)+' re-fits, e.g. the brew clock; zoom '+zs.join('/')+')',{fits:b-a,zs,edits:es.length,bad:bad.slice(0,4)}); }
     /* 7c. Phil's video: the Vael guide strip open at the bottom while switching. The box sits above it - still ONE rect on all three tabs,
        and switching / idling never moves the Edit buttons or the frame */
     { const g=await pg.evaluate(async()=>{ try{ ftutEnd(false); }catch(e){} G.ftutOff=false; G.ftutSeen=Object.assign({},G.ftutSeen||{}); delete G.ftutSeen.wall; delete G.ftutSeen.hut; FTUT.retryN=0; ftutCheck('wall');

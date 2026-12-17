@@ -32438,7 +32438,10 @@ async function renderCauldron(body){
      go to the server as before. */
   let painted=null;
   const kept=iwcGet('hut',3600000);
-  if(kept&&typeof kept==='object'){ const w0=Object.assign({},kept), age=Math.max(0,Date.now()-(+kept._at||Date.now())); if(w0.fullInMs!=null) w0.fullInMs=Math.max(0,(+w0.fullInMs||0)-age); paint(w0,true); }
+  if(kept&&typeof kept==='object'){ const w0=Object.assign({},kept), age=Math.max(0,Date.now()-(+kept._at||Date.now())); if(w0.fullInMs!=null) w0.fullInMs=Math.max(0,(+w0.fullInMs||0)-age); paint(w0,true);
+    /* v1563: tabbing back within 5 s of the last answer draws that answer and does not read again - quick Defense / Cauldron / City Wall
+       switching piled up reads (the server allows 60 a minute) and could end on "unreachable". An action clears the kept answer, so it always reads. */
+    if(age<5000) return; }
   let w; try{w=await api('/api/witch/state');}catch(e){}
   if(!visible())return; // a stale response cannot mutate the current Hut or wallet
   if(!w||w.error){ if(!painted) panel.textContent=t('hut.unreachable'); return; }   /* v1200: api() answers {error} on a lost or timed-out reply, never null */
@@ -32635,9 +32638,10 @@ function hutFit(){ const wall=document.getElementById('wall'), body=document.get
   // can otherwise let the same master content grow on displays with a lower pixel density.
   const maxZoom=wall.dataset.hutView==='cauldron'?0.9079:HUT_ZMAX;
   let z; if(fits(maxZoom)) z=maxZoom; else if(!fits(0.3)) z=0.3; else { let lo=0.3, hi=maxZoom; for(let i=0;i<10;i++){ const m=(lo+hi)/2; if(fits(m)) lo=m; else hi=m; } z=lo; }
-  /* v1563: the same tab in the same box keeps its size - a re-fit (a ticking clock, a redraw, the guide strip placing itself) that lands within 4 %
-     of the size already on screen, and the content still fits at it, does not nudge the text up or down */
-  const zKey=[wall.dataset.hutView,g.left,g.top,g.width,g.height].join(',');
+  /* v1563: the same tab with the same content in the same box keeps its size - a re-fit (a ticking clock, a redraw, the guide strip placing
+     itself) that lands within 4 % of the size already on screen, and the content still fits at it, does not nudge the text up or down. The key
+     ignores digits (a countdown) but not new content (a hero added), so every visit of the same content gets the same size. */
+  const zKey=[wall.dataset.hutView,g.left,g.top,g.width,g.height,body.getElementsByTagName('*').length,body.textContent.replace(/[\d\s.,:]/g,'').length].join(',');
   if(zKey===_hutZKey&&_hutZ&&z!==_hutZ&&Math.abs(z-_hutZ)<0.04&&fits(_hutZ)) z=_hutZ;
   _hutZKey=zKey; _hutZ=z;
   body.style.setProperty('--hutZ',z.toFixed(4)); body.dataset.hutZ=z.toFixed(3);
