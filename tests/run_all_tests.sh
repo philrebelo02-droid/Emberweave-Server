@@ -189,6 +189,8 @@ note "test_well_state_read.js (3 Oct audit: a Well state read saves only when it
 node tests/test_well_state_read.js || FAILED=1
 note "test_well_sweep_1110.js (v1110: a Well sweep pays 80% of a played run; every fight a potion; every chest diamonds)"
 node tests/test_well_sweep_1110.js || FAILED=1
+note "test_well_balance_1561.js (v1561 Phil 17 Dec It needs a similar balance: Starless Well enemies at the player level, one row per level 61..100, Normal last boss = 24 Nov spec point measured with talents, smooth over levels, bosses 20-35% over the fights before them, live in-run ramp kept, Hard same k; CONTROL)"
+node tests/test_well_balance_1561.js || FAILED=1
 note "test_engine_fixes_1114.js (v1114: chantzone/hornetswarm level once, Magic counters off AP, airborne counts down)"
 node tests/test_engine_fixes_1114.js || FAILED=1
 note "test_battle_load_1120.js (v1120: spell plates share one sheet, auto-attack balls / Fritz bolt / void zone on the loading list, stall-based load gate with 45 s ceiling; control: v1119 fails all)"
