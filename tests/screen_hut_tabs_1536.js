@@ -83,7 +83,7 @@ async function sizeRun(s,S){
     /* the guide voice-over over each tab: never on a panel button */
     for(const tab of TABS){
       await press(pg,S,'#wallBody [data-wall-tab="'+tab+'"]'); await H.wait(1500);
-      const g=await pg.evaluate(async k=>{ try{ ftutEnd(false); }catch(e){} G.ftutOff=false; G.ftutSeen=Object.assign({},G.ftutSeen||{}); delete G.ftutSeen.wall; delete G.ftutSeen.hut; FTUT.retryN=0; ftutCheck('wall');
+      const g=await pg.evaluate(async k=>{ try{ ftutEnd(false); }catch(e){} /* v1563: in English the voice chain owns the Hut / City Wall talk once it has started (vcOn); this check measures the TEXT guide bar every other language gets, so the chain is switched off here (its own bar is checked by test_voice_chain_1554.js) */ if(typeof vcOn==='function') window.vcOn=()=>false; G.ftutOff=false; G.ftutSeen=Object.assign({},G.ftutSeen||{}); delete G.ftutSeen.wall; delete G.ftutSeen.hut; FTUT.retryN=0; ftutCheck('wall');
         for(let i=0;i<40&&!document.querySelector('#ftutBar .ftut-box');i++) await new Promise(r=>setTimeout(r,150));
         await new Promise(r=>setTimeout(r,900)); const bar=document.getElementById('ftutBar'); if(!bar) return {bar:false};
         const parts=['.ftut-box','.ftut-por img','.ftut-foot .btn'].flatMap(s=>[...bar.querySelectorAll(s)]).filter(SL.vis).map(e=>({s:e.className||e.tagName,R:SL.R(e)}));
