@@ -4708,7 +4708,10 @@ body.ew-rotated #app:has(>#wall.hutMaster.hutBackdrop.active)::before{position:a
     margin:0!important;padding:0!important;text-align:center;transform:none!important;
   }
 #wall.hut1536.hut1536[data-hut-view]>:is(.titlebar,.hdrbox){top:25%!important;}
-#wall.hut1536.hut1536[data-hut-view]>.sub{top:35%!important;font-size:13px!important;}
+#wall.hut1536.hut1536[data-hut-view]>.sub{
+  top:calc(var(--hut-master-height,396px)*.35)!important;bottom:auto!important;
+  font:italic 13px/19.5px Georgia,serif!important;translate:none!important;
+}
 
 #wall.hut1536[data-hut-view]>.backbtn,#wall.hut1536[data-hut-view]>button:not(.backbtn){
   color:#ffe6b5!important;background:var(--hut-button) center/100% 100% no-repeat!important;

@@ -44,7 +44,13 @@ const REC=()=>{ if(window.__DT) return true;
     const kinds={}; for(const k of ['wlDefense','wlRegion','whPanel','wdPanel']) kinds[k]=body.querySelectorAll(':scope>.'+k).length;
     const panels=[...body.children].filter(e=>!e.hasAttribute('data-hut-tabs')&&e.getBoundingClientRect().height>0);
     const rs=panels.map(p=>p.getBoundingClientRect());
-    const span=rs.length?[Math.round(Math.min(...rs.map(r=>r.left))*10)/10,Math.round(Math.min(...rs.map(r=>r.top))*10)/10,Math.round(Math.max(...rs.map(r=>r.right))*10)/10,Math.round(Math.max(...rs.map(r=>r.bottom))*10)/10]:null;
+    const frame=getComputedStyle(body,'::before'), bounds=body.getBoundingClientRect();
+    const sx=bounds.width/body.offsetWidth, sy=bounds.height/body.offsetHeight;
+    const hasFrame=frame.content!=='none'&&frame.borderImageSource!=='none';
+    const span=hasFrame?[
+      bounds.left+parseFloat(frame.left)*sx,bounds.top+parseFloat(frame.top)*sy,
+      bounds.right-parseFloat(frame.right)*sx,bounds.bottom-parseFloat(frame.bottom)*sy
+    ].map(n=>Math.round(n*10)/10):rs.length?[Math.round(Math.min(...rs.map(r=>r.left))*10)/10,Math.round(Math.min(...rs.map(r=>r.top))*10)/10,Math.round(Math.max(...rs.map(r=>r.right))*10)/10,Math.round(Math.max(...rs.map(r=>r.bottom))*10)/10]:null;
     const tabsRow=body.querySelector(':scope>[data-hut-tabs]');
     return {tab:WALL_TAB,view:wall.dataset.hutView,hl,kinds,n:panels.length,body:R(body),span,panels:panels.map(p=>(p.className||'').replace('panel ','')+':'+R(p).join(',')),
       edits:[...body.querySelectorAll('.wlDefense [data-wc]')].map(R),tabs:tabsRow?R(tabsRow):null,z:body.dataset.hutZ||null,
