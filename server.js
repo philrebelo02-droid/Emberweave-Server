@@ -6623,7 +6623,7 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
         if(won&&defSnaps.length) loot={gold:0,guildCoins:0};
         /* v1323: a won attack takes the wall's durability; at 0 % the castle is destroyed and teleported in its region */
         const hit={drop:0}; let wallFell=null;
-        if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),patronWallBonus(me)+WAR_SHRINE.pct(ensureLedger(me).shrine,'wallPct'),me.name,march.depart,hit); }
+        if(won&&!d.isNpc){ hit.mult=shrineBreach(me,battleAt); wallFell=wallHit(d,ids.length,battleAt,ledPlayerLevel(ensureLedger(me)),0,me.name,march.depart,hit); }   /* v1560: EDP + Shrine ride in hit.mult */
         const plunder=won&&defSnaps.length&&!d.isNpc?cityPlunder(me,d,hit.drop,battleAt,plunderCarry(shrineKills&&shrineKills.aOut),hit.loc):null;
         const flameHit=won&&!d.isNpc&&hit.drop>0?shrineFlameHit(me,d,hit.drop,battleAt,id=>flameSet.has(id)?DB.users[id]:null,srvSeed('shrineflame',me.id,march.id)):null;   /* v1513 Shrine Flame: wall damage sends home d's held flames, then the 5-30 % steal */
         if(plunder) loot.plunder=plunder;   /* the attacker's PLAYER level (Phil: "academy level is 44 and the player that hits your wall is level 40" -> 40 %) */
@@ -7151,7 +7151,7 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
   }
   if(real){
     const hit={drop:0};
-    hit.mult=shrineBreach(actor,at); const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),patronWallBonus(actor)+WAR_SHRINE.pct(ensureLedger(actor).shrine,'wallPct'),actor.name,r.departAt,hit);
+    hit.mult=shrineBreach(actor,at); const fell=wallHit(real,winning.heroIds.length,at,ledPlayerLevel(led),0,actor.name,r.departAt,hit);   /* v1560: EDP + Shrine ride in hit.mult */
     const plunder=defended?cityPlunder(actor,real,hit.drop,at,carryHp,hit.loc):null;
     if(plunder) loot.plunder=plunder;
     const wallPct=Math.round(Number.isFinite(hit.pct)?hit.pct:wallDur(real,at).pct);   /* v1512: read before an instant relocation resets the wall to 100 */
@@ -8812,10 +8812,29 @@ const WALL_DUR=Object.freeze({ regenPerHour:100/30, hitByLine:[0,2,4,6,8,10], re
 /* v1324 EDP WALL DAMAGE (Phil 9 Nov: "Damage should get 10% total damage increase by EDP 15 climbing slowly. And thats added not a percent of the 10%"
    / "So an EDP15 player does 20% damage on the wall of a player. 5 hits should destroy someones castle if they land full 5 heroes"): an EDP n attacker
    adds 10*n/15 points (EDP 15 = +10) to a full line's hit, a smaller line its share (n heroes = n/5); the defender's Academy mitigation then applies */
-function patronWallBonus(u){ try{ const L=patronLevels(ensureLedger(u)); return L.prestiged?Math.round(10*Math.min(15,L.edp)/15*10)/10:0; }catch(e){ return 0; } }
+function patronWallBonus(u){ try{ const L=patronLevels(ensureLedger(u)); return L.prestiged?Math.round(50*Math.min(15,L.edp)/15*10)/10:0; }catch(e){ return 0; } }   /* v1560: +% OF the base hit, EDP 15 = +50 % (Phil 17 Dec 13:4x "Raise edp to 50% at edp15"), see WALL_BONUS */
+/* v1560 WALL DAMAGE RESCALE (Phil 17 Dec 2026 13:0x, shown that a maxed War Shrine made a 5-hero castle hit 52.5 % of a wall and EDP 15 77.5 %:
+   "No" / "That 50% should be 50% of that 10%"): every attacker wall bonus is a percent OF the base hit (hitByLine x the city-level mitigation),
+   never points added to it (the city-level gap, WALL_LEVEL above, then multiplies the hit). One path for every castle hit (city attacks + Group Attacks): shrineBreach -> hit.mult -> wallHit -> wallHitPct.
+   - War Shrine attack upgrades (wallDmgPct, server/war-shrine.js): at most +50 % of the base hit with the whole tree (a 5-hero hit 10 % -> 15 %).
+   - Breach: the first won castle hit of the game day gets +50 % of the base hit more (added to the Shrine's %, so a maxed first hit is x2.0 = 20 %).
+   - EDP: +50*edp/15 % of the base hit, multiplied on top (Phil 17 Dec 13:4x: "Raise edp to 50% at edp15" - EDP 15 x1.50: alone 15 %, maxed
+     Shrine 22.5 %, first hit 30 %). Was +10 points ("added", 9 Nov).
+   - Defender War Shrine protection (wallTakenPct): at most -30 % of each hit (was -55 %). Moat and Last Gate unchanged.
+   The Shrine Flame steal reads hit.drop, so it follows. maxMul = the most any hit can be multiplied: (1 + 0.50 + 0.50) x 1.50 = 3.0 (a 5-hero hit 30 %). */
+/* v1560 CITY-LEVEL GAP (Phil 17 Dec 2026 14:xx: "Both ways, 5% a level", "Make is 3%", "Max should be 5 levels...", then "Actually make it
+   max 10 levels"): gap = defender's Academy level - the attacker's player level, counted -10..+10 (more acts as 10). 3 % of the hit a level
+   both ways: defender ahead x0.97 .. x0.70, behind x1.03 .. x1.30, equal x1 (was 5 % off a level ahead, down to -90 %, Phil 9 Nov). The most
+   any hit can do: 10 x 3.0 x 1.30 = 39 %. */
+const WALL_LEVEL=Object.freeze({ pct:3, levels:10 });
+function wallLevelMul(gap){ const g=Math.max(-WALL_LEVEL.levels,Math.min(WALL_LEVEL.levels,Math.round(+gap||0))); return 1-WALL_LEVEL.pct/100*g; }
+const WALL_BONUS=Object.freeze({ shrineMaxPct:50, breachPct:50, edpMaxPct:50, takenMaxPct:30, maxMul:3 });
+function wallBonusMul(shrinePct=0,edpPct=0,breach=false){ const c=(v,m)=>Math.max(0,Math.min(m,+v||0));
+  return (1+(c(shrinePct,WALL_BONUS.shrineMaxPct)+(breach?WALL_BONUS.breachPct:0))/100)*(1+c(edpPct,WALL_BONUS.edpMaxPct)/100); }
+function wallTakenMul(takenPct=0){ return 1-Math.max(0,Math.min(WALL_BONUS.takenMaxPct,+takenPct||0))/100; }
 function wallRegenRate(u){ try{ const led=ensureLedger(u), L=patronLevels(led); return WALL_DUR.regenPerHour*(1+(L.prestiged?(PATRON_EDP_ROWS.wallRecover[Math.min(15,L.edp)]|0):0)/100+WAR_SHRINE.pct(led.shrine,'regenPct')/100); }catch(e){ return WALL_DUR.regenPerHour; } }   /* v1509: + War Shrine Mason's Haste */
 function wallRepairCost(u){ try{ const led=ensureLedger(u); return Math.max(0,Math.round(WALL_DUR.repairCost*(1-WAR_SHRINE.pct(led.shrine,'repairCostPct')/100))); }catch(e){ return WALL_DUR.repairCost; } }   /* v1509 stage 2 (Ember 8 Dec): War Shrine Mason Guild (f_masonguild) - repairCostPct off the 200-diamond repair; the /api/wall/repair route and wallView both use this */
-function wallHitPct(n,defLv=0,atkLv=0,bonus=0){ const k=Math.max(0,Math.min(5,n|0)), above=Math.max(0,(defLv|0)-(atkLv|0)); return (WALL_DUR.hitByLine[k]+(+bonus||0)*k/5)*Math.max(0.1,1-0.05*above); }   /* Phil 9 Nov (final): "Mitigation is 5% per city wall ahead" - at most 90 % off, so a 5-hero line always does 1 % */   /* Phil 9 Nov: "The max reduced damage is 90%" */
+function wallHitPct(n,defLv=0,atkLv=0,mult=1){ const k=Math.max(0,Math.min(5,n|0)), gap=(defLv|0)-(atkLv|0), m=Math.max(1,Math.min(WALL_BONUS.maxMul,+mult||1)); return WALL_DUR.hitByLine[k]*m*wallLevelMul(gap); }   /* v1560: mult = the attacker's bonuses as a multiplier of the base hit (wallBonusMul, x1..x3), never points added */
 function cityLevel(u){ try{ return (ensureAcad(u).lv.academy|0); }catch(e){ return 0; } }
 function wallDur(u,now=Date.now()){ if(u.wallGraceUntil) return u.wallDur={pct:0,t:now}; let w=u.wallDur; if(!w||typeof w!=='object'||!Number.isFinite(+w.pct)) w=u.wallDur={pct:100,t:now};
   const t=Number.isFinite(+w.t)?+w.t:now; if(now>t){ w.pct=Math.min(100,(+w.pct)+wallRegenRate(u)*(now-t)/3600000); w.t=now; } else w.t=Math.max(t,now);
@@ -8824,7 +8843,7 @@ function wallView(u,now=Date.now()){ const rr=wallRegenRate(u), s=u&&u.wallDur, 
   const graceUntil=+u.wallGraceUntil||0; if(graceUntil) w.pct=0;
   const fullInMs=graceUntil||w.pct>=100?0:Math.ceil((100-w.pct)/rr*3600000);
   return { pct:Math.round(w.pct*10)/10, regenPerHour:Math.round(rr*100)/100, edpWallBonus:patronWallBonus(u),
-  repairPct:WALL_DUR.repairPct, repairCost:wallRepairCost(u), freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:5, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
+  repairPct:WALL_DUR.repairPct, repairCost:wallRepairCost(u), freeRepairPct:WALL_DUR.freeRepairPct, freeRepairAt:+u.wallFreeAt||0, hitByLine:WALL_DUR.hitByLine, cityLevel:cityLevel(u), mitigatePerLevel:WALL_LEVEL.pct, boostMaxPct:WALL_LEVEL.pct*WALL_LEVEL.levels, mitigateMaxPct:WALL_LEVEL.pct*WALL_LEVEL.levels, fullInMs, fullAt:now+fullInMs, graceUntil, fellAt:+u.wallFellAt||0 }; }
 function wallFreeRepair(u,now=Date.now()){
   const view=wallView(u,now);
   if(view.graceUntil) return {ok:false,code:'relocating',error:'The castle is waiting to relocate.',wall:view};
@@ -8861,11 +8880,11 @@ function wallSettleGrace(d,now=Date.now(),returning=false){
   }
   return next;
 }
-function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null){
+function wallHit(d,n,now=Date.now(),atkLv=0,_bonus=0,from='',depart=null,hit=null){   /* v1560: _bonus is unused (the old added points) - every attacker bonus rides in hit.mult (shrineBreach) */
   if(hit){ hit.drop=0; delete hit.pct; delete hit.loc; }
   if(!d||d.isNpc||d.wallGraceUntil||(d.wallGraceRelocatedAt&&Number.isFinite(depart)&&depart<=d.wallGraceRelocatedAt)) return null;
   const w=wallDur(d,now);
-  let drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,bonus)*((hit&&hit.mult)||1)*(1-WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')/100));
+  let drop=Math.min(w.pct,wallHitPct(n,cityLevel(d),atkLv,(hit&&hit.mult)||1)*wallTakenMul(WAR_SHRINE.pct(ensureLedger(d).shrine,'wallTakenPct')));   /* v1560: Shrine protection at most -30 % */
   { const sd=shrineOf(d), moat=Math.min(1,WAR_SHRINE.pct(sd,'moat',now)), dk=nyDayKey(now);   /* v1509: War Shrine Moat - the first hit of the game day does half (a fifth of that per level) */
     if(moat>0&&drop>0&&sd.moatDay!==dk){ sd.moatDay=dk; drop*=1-0.5*moat; }
     const lg=WAR_SHRINE.pct(sd,'lastGate',now); if(lg>0&&w.pct>lg) drop=Math.min(drop,w.pct-lg); }   /* v1509: War Shrine Last Gate */   /* v1509: War Shrine Breach (attacker) / Iron Gates (defender) */
@@ -8879,8 +8898,11 @@ function wallHit(d,n,now=Date.now(),atkLv=0,bonus=0,from='',depart=null,hit=null
   return wallRelocate(d,now);
 }
 // The World Map settlement planner commits both sides and the march receipt atomically.
-/* v1509 War Shrine Breach: the first won castle hit of the game day does double wall damage. */
-function shrineBreach(u,now){ const s=shrineOf(u), m=1+WAR_SHRINE.pct(s,'wallDmgPct',now)/100; if(!WAR_SHRINE.hasBreach(s,now)) return m; const dk=nyDayKey(now); if(s.breachDay===dk) return m; s.breachDay=dk; return 2*m; }   /* v1509: Siegecraft / Battering Ram (% castle damage) x Breach */
+/* v1509 War Shrine Breach: the first won castle hit of the game day does more wall damage. v1560: the attacker's whole wall multiplier for one
+   won castle hit - War Shrine wallDmgPct (max +50 %) + Breach's first hit of the day (+50 %), x EDP (max +50 %); all % of the base hit. */
+function shrineBreach(u,now){ const s=shrineOf(u); let first=false;
+  if(WAR_SHRINE.hasBreach(s,now)){ const dk=nyDayKey(now); if(s.breachDay!==dk){ s.breachDay=dk; first=true; } }
+  return wallBonusMul(WAR_SHRINE.pct(s,'wallDmgPct',now),patronWallBonus(u),first); }   /* v1509: Siegecraft / Battering Ram (% castle damage) x Breach */
 /* v1509 War Shrine castle defence: Spiked Walls - attacking heroes enter the fight a share of max HP lower (never below 1);
    Counterstrike - attackers who fail lose that share of max HP more after the fight. d = the castle owner. */
 function shrineSpikes(d,snaps,now){ const sp=d&&!d.isNpc?WAR_SHRINE.pct(shrineOf(d),'spikedPct',now):0; if(!(sp>0)) return snaps;
