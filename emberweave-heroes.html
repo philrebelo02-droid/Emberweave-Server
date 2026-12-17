@@ -23198,7 +23198,7 @@ function ftutReplayAll(){ G.ftutSeen={}; try{ saveG(); }catch(e){} }
    G.ftutSeen['vc:<clip>'] (cloud save, Replay all guides, Skip all future dialogue all apply). A screen whose text guide was already finished only
    plays its later-unlock lines. Other languages keep the text guides exactly as before. Base map: one talk per visit. */
 const VC_V=1;
-const VC_CLIP_V={vex_guild_02:2,sylthaine_wish_04:2,sylthaine_forge_03:2};   /* remade clips: the remake's version (tools/voice_chain_sync.js keeps the newest _vN in and stamps it here) */
+const VC_CLIP_V={vex_guild_02:3,sylthaine_wish_04:2,sylthaine_forge_03:2};   /* remade clips: the remake's version (tools/voice_chain_sync.js keeps the newest _vN in and stamps it here) */
 const _vcGem=()=>{ try{ return wishGemUnlocked(); }catch(e){ return false; } };
 const _vcGuild=()=>{ try{ return !!(G.guild&&G.guild.id); }catch(e){ return false; } };
 const _vcTab=id=>()=>{ try{ return heroTab===id; }catch(e){ return false; } };
