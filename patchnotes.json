@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.90","date":"16 December 2026","time":"00:00 ET","title":"Hero Stats: every bonus by source","items":["Hero Stats now show the real numbers your hero fights with.","A tab for each stat shows where every bonus comes from: base stats, level, stars, glyphs, ascension, gear, Academy, Temple and talents.","Glyphs now show what each glyph and each ascension step adds."]},
     {"ver":"1.9.89","date":"16 December 2026","time":"21:54 ET","title":"A new look for Settings","items":["Settings has a new look: gold sliders and switches, and painted cards around each section."]},
     {"ver":"1.9.88","date":"16 December 2026","time":"20:27 ET","title":"Witches Hut: smoother cauldron","items":["The Witches Hut cauldron now bubbles in a smooth loop."]},
     {"ver":"1.9.87","date":"16 December 2026","time":"20:27 ET","title":"New setting: skip all future dialogue","items":["Settings has a new switch, Skip all future dialogue. When it is on, the hero talks on each screen no longer play.","Turn it off at any time to see the talks you have not seen yet."]},
