@@ -26,8 +26,10 @@ async function review(pg,size){
   const sizeKey=size.w+'x'+size.h;
   await source.evaluate(el=>{el.hidden=true;document.getElementById('heroDetail').scrollTop=0;});
   const before=await existingBoxes(pg);
+  await shot(pg,sizeKey+'-locked-before',{quality:92});
   await source.evaluate(el=>{el.hidden=false;document.getElementById('heroDetail').scrollTop=0;});
   const after=await existingBoxes(pg);
+  await shot(pg,sizeKey+'-locked-after',{quality:92});
   console.log('STATLOCK '+sizeKey+' '+JSON.stringify({before,after}));
   C.ok(before.length>=9&&JSON.stringify(before)===JSON.stringify(after),sizeKey+' all existing hero panels, tabs and potion controls retain their exact coordinates',after.length);
   const visible=async()=>source.evaluate(el=>[...el.querySelectorAll('[data-stat-pane]:not([hidden])')].map(p=>p.dataset.statPane));
