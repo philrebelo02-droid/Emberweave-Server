@@ -1,0 +1,10 @@
+{
+  "keys": {
+    "talent.tot_first": "First rank: {v}",
+    "talent.tot_next": "Now {v}, next rank {n}",
+    "talent.tot_max": "Total {v}",
+    "talent.u_pct": "{v}%",
+    "talent.u_m": "{v} m",
+    "talent.u_s": "{v} s"
+  }
+}

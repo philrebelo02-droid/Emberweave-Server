@@ -164,6 +164,8 @@ note "test_shop_text_1217.js (v1553: three shop / guild texts say the live rules
 node tests/test_shop_text_1217.js || FAILED=1
 note "test_spire_board_1555.js (v1555: the Bulletin Board Spire rankings go by the highest Swarm Spire Story stage cleared (led.spire.first), not the old tower floor; Stage {n} in 16 languages; patch note 1.9.94 in 15 languages + en-XA)"
 node tests/test_spire_board_1555.js || FAILED=1
+note "test_talent_rank_totals_1557.js (v1557 Phil 17 Dec: talent tooltips show the total at the rank - Close the Ranks 1.5 m at 3/3; every per-rank amount of every talent of every hero equals the fight's own number, in a straight line, at ranks 0 / middle / max; CONTROL)"
+node tests/test_talent_rank_totals_1557.js || FAILED=1
 node tests/test_world_city_recall.js || FAILED=1
 note "test_world_march_picker_stability_1488.js (stable rally actions and visible refusal without losing the selection)"
 node tests/test_world_march_picker_stability_1488.js || FAILED=1
@@ -1097,6 +1099,8 @@ note "test_wild_tp_1216.js (v1543 Phil 16 Dec 2026: \"6 for cooldown on scroll, 
 node tests/test_wild_tp_1216.js || FAILED=1
 note "test_launch_welcome_1216.js (v1544 launch welcome gift, Phil 16 Dec: 1,000 diamonds once per account to every account signed in 1-8 Jan 2027 ET - two real servers with a moved clock: before / inside / after the week, second read + sign-in, reads at once, tester / NPC / admin / guest left out, free not paid, reset + restart keep the flag, once across Server 1 and 2)"
 node tests/test_launch_welcome_1216.js || FAILED=1
+note "screen_talent_totals_1557.js (v1557 Phil 17 Dec, needs playwright: Askel's Close the Ranks tooltip at 1/3 and 3/3 on the phone 857x396 and PC 1280x720, pop-out and full screen: total beside the rank, per-rank sentence kept, text fits the same plate)"
+node tests/screen_talent_totals_1557.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

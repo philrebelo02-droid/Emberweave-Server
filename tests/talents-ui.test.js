@@ -117,6 +117,10 @@ test('flag on: tab order, the trees, the card, learn to the signature, a locked 
   assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cn').textContent),first[3]);
   assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-ct').textContent),first[5],'the talent text exactly as the data file has it');
   assert.equal(await pg.evaluate(()=>document.querySelector('#tlCard .tl-cr').textContent),'Rank 0 / '+first[4]);
+  /* v1557 (Phil 17 Dec 2026: "Talents when you click a rank should show the compounding amount"): beside the rank, what the first rank gives */
+  { const pr=T.perRank('vael',first[0]), cv=await pg.evaluate(()=>{ const e=document.querySelector('#tlCard .tl-cv'); return e?e.textContent:null; });
+    if(pr.length) assert.equal(cv,' · First rank: '+T.rankTotals('vael',first[0],1).map(p=>p.n+(p.u==='%'?'%':p.u?' '+p.u:'')).join(' / '),'rank 0: the total of the first rank beside the rank');
+    else assert.equal(cv,null,'no per-rank amount: no total'); }
   assert.equal(await pg.evaluate(()=>!!document.querySelector('#tlCard button')),false,'the tooltip has no button');
   await pg.evaluate(id=>document.getElementById('tl_'+id).scrollIntoView({block:'nearest'}),deep[0]); await wait(300);   /* v1489: the wide board is bigger - its second row starts below the fold; scroll it in first (the scroll puts a hover tip away) */
   await pg.hover('#tl_'+deep[0]);

@@ -35,7 +35,8 @@
   "vault.info",
   "hud.zoom",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "talent.tot_max"
  ],
  "pt-BR": [
   "arena.league_bronze",
@@ -85,7 +86,8 @@
   "hud.zoom",
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
-  "aff.chart_classes"
+  "aff.chart_classes",
+  "talent.tot_max"
  ],
  "fr": [
   "arena.league_bronze",
@@ -197,7 +199,8 @@
   "skyreward.champion",
   "duel.tab",
   "duel.fight",
-  "shops.up_max"
+  "shops.up_max",
+  "talent.tot_max"
  ],
  "de": [
   "arena.league_bronze",
@@ -693,7 +696,8 @@
   "bb.track_veteran_short",
   "duel.tab",
   "duel.fight",
-  "shops.up_magnet"
+  "shops.up_magnet",
+  "talent.tot_max"
  ],
  "hi": [
   "arena.npc",
