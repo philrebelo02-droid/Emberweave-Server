@@ -223,7 +223,7 @@ async function missingTarget(srv){
   ok(!!s&&none===0,'a target that is missing never lights (the talk does not wait on it)',{started:!!s,lit:none});
   await pg.click('#ftutBar .ftut-next'); ok(!!await waitClip(pg,'vex_rankings_05',4000),'Next moves on past a missing target');
   await pg.evaluate(()=>{ const L=VC_LINE.sylthaine_rankings_04; L.tap=L._t; delete L._t; if(FTUT.cur) ftutEnd(false); G.ftutSeen={}; saveG(); try{ flushCloud(); }catch(e){} });
-  STAGE=tag+' hut';
+  STAGE='missingTarget hut';
   /* the Witches Hut talk on the wall's Hut tab, walked in from the base map with a base-map line still up (as tests/test_guide_clear_1377.js does) */
   await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); G.ftutSeen={}; show('home'); }); await wait(500);
   await pg.evaluate(()=>{ G.ftutSeen={}; FTUT_GUIDES.forEach(x=>{ if(x.k!=='hut') G.ftutSeen[x.k]=1; }); WALL_TAB='cauldron'; show('wall'); });
