@@ -47,6 +47,7 @@ const REC=()=>{ if(window.__DT) return true;
     const tabsRow=body.querySelector(':scope>[data-hut-tabs]');
     return {tab:WALL_TAB,view:wall.dataset.hutView,hl,kinds,n:panels.length,body:R(body),span,panels:panels.map(p=>(p.className||'').replace('panel ','')+':'+R(p).join(',')),
       edits:[...body.querySelectorAll('.wlDefense [data-wc]')].map(R),tabs:tabsRow?R(tabsRow):null,z:body.dataset.hutZ||null,
+      chrome:[wall.querySelector(':scope>.backbtn'),wall.querySelector(':scope>[data-nav="world"]'),wall.querySelector(':scope>.titlebar')].map(e=>e?R(e).join(','):'-').join(' | ')+' | sub '+((document.getElementById('wallSub')||{}).textContent||'').trim().slice(0,30)+' | bg '+(getComputedStyle(wall).backgroundImage.match(/[\w-]+\.webp/g)||[]).join('+')+'/'+(getComputedStyle(document.body,'::before').backgroundImage.match(/[\w-]+\.webp/g)||[]).join('+'),
       scroll:[body.scrollTop,body.scrollLeft],sig:panels.map(p=>p.className).join('|')+':'+body.getElementsByTagName('*').length,fits:D.fits,guide:!!document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box'),title:(document.querySelector('#wall h1')||{}).textContent||''}; };
   D.snap=snap;
   const mc=new MessageChannel(); mc.port1.onmessage=()=>{ if(!D.on) return; const s=snap(); if(s){ s.t=Math.round(performance.now()); D.frames.push(s); if(D.frames.length>30000) D.frames.splice(0,5000); } };
@@ -69,6 +70,8 @@ function frameIssues(frames,ref){ const out=[]; let prev=null;
     if(f.kinds[want]>1) why.push(f.kinds[want]+' '+want+' stacked');
     if(f.tab!=='wall'&&f.kinds.wlRegion) why.push('leftover wlRegion');
     if(!f.n) why.push('blank (no panel)');
+    if(ref.title!=null&&f.title!==ref.title) why.push('screen title "'+f.title+'" vs "'+ref.title+'"');
+    if(ref.chrome!=null&&f.chrome!==ref.chrome) why.push('screen around the box changed: '+f.chrome+' vs '+ref.chrome);
     if(ref.body&&!sameR(f.body,ref.body)) why.push('box moved/resized '+f.body+' vs '+ref.body);
     if(ref.tabs&&f.tabs&&!sameR(f.tabs,ref.tabs)) why.push('tab row moved '+f.tabs+' vs '+ref.tabs);
     if(ref.frame&&f.span&&!sameR(f.span,ref.frame,1.5)) why.push('gold frame '+f.span+' vs '+ref.frame);
@@ -103,7 +106,8 @@ async function stateRun(s,S,ST){
     for(const tab of TABS){ await press(pg,S,tab); await settle(pg); await H.clean(pg); settled[tab]=await snapNow(pg);
       if(ST.name==='damaged'||S.w===857) await shot(pg,tag+' '+tab+' settled'); }
     console.log('DTDATA '+JSON.stringify({size:S.tag,state:ST.name,settled:Object.fromEntries(TABS.map(t=>[t,{body:settled[t].body,frame:settled[t].span,tabs:settled[t].tabs,panels:settled[t].panels,edits:settled[t].edits,z:settled[t].z}]))}));
-    ref.body=settled.wall.body; ref.tabs=settled.wall.tabs; ref.edits=settled.wall.edits;
+    ref.body=settled.wall.body; ref.tabs=settled.wall.tabs; ref.edits=settled.wall.edits; ref.title=settled.wall.title; ref.chrome=settled.wall.chrome;
+    C.ok(TABS.every(t=>settled[t].title===ref.title&&settled[t].chrome===ref.chrome),tag+' opened from the City Wall: the title, sub line, backdrop and Base / World buttons stay the same on all three tabs',TABS.map(t=>t+': '+settled[t].title+' | '+settled[t].chrome).join(' || '));
     C.ok(TABS.every(t=>sameR(settled[t].body,ref.body)),tag+' the box (#wallBody) is one rect on all three tabs',TABS.map(t=>t+' '+settled[t].body).join(' | '));
     const sameFrame=TABS.every(t=>sameR(settled[t].span,settled.wall.span,1.5));
     C.ok(sameFrame,tag+' the gold frame is ONE identical rect on Defense / Cauldron / City Wall (Phil: "They jump in size")',TABS.map(t=>t+' '+settled[t].span).join(' | '));
@@ -171,13 +175,21 @@ async function stateRun(s,S,ST){
       else { await H.wait(1500); const gs={};
         for(const tab of TABS){ await press(pg,S,tab); await settle(pg); gs[tab]=await snapNow(pg); if(S.w===857||/2340/.test(S.tag)) await shot(pg,tag+' '+tab+' with the guide strip'); }
         console.log('DTDATA '+JSON.stringify({size:S.tag,state:ST.name,guide:true,settled:Object.fromEntries(TABS.map(t=>[t,{body:gs[t].body,frame:gs[t].span,edits:gs[t].edits,z:gs[t].z,guide:gs[t].guide}]))}));
-        const gref={body:gs.wall.body,tabs:gs.wall.tabs,edits:gs.wall.edits,frame:gs.wall.span};
+        const gref={body:gs.wall.body,tabs:gs.wall.tabs,edits:gs.wall.edits,frame:gs.wall.span,title:ref.title,chrome:ref.chrome};
         C.ok(TABS.every(t=>sameR(gs[t].body,gref.body)&&sameR(gs[t].span,gref.frame,1.5)),tag+' guide strip open: ONE box + gold frame on all three tabs',TABS.map(t=>t+' '+gs[t].span).join(' | '));
         i0=await mark(pg); for(const p of PERMS) for(const tab of p){ await press(pg,S,tab); await H.wait(700); }
         await press(pg,S,'wall'); await settle(pg); const a=await pg.evaluate(()=>__DT.fits); await H.wait(4000); const b=await pg.evaluate(()=>__DT.fits);
         fr=await framesFrom(pg,i0); bad=frameIssues(fr.filter(f=>f.guide),gref);
         C.ok(!bad.length,tag+' guide strip open: all 6 orders + 4 s idle on Defense, every painted frame right ('+fr.length+' frames, '+(b-a)+' idle re-fits)',bad.slice(0,6));
         await pg.evaluate(()=>{ try{ ftutEnd(false); }catch(e){} G.ftutOff=true; }); await H.wait(600); } }
+    /* 7d. opened from the Witches Hut building (lands on the Cauldron tab): the Hut's own title + backdrop, steady on all three tabs, same box + frame */
+    { await H.openBuilding(pg,'cauldron',S.touch); await pg.waitForFunction(()=>document.getElementById('wall').classList.contains('active')&&WALL_TAB==='cauldron',null,{timeout:20000}).catch(()=>{}); await settle(pg);
+      const hs={}; for(const tab of ['cauldron','wall','dur','cauldron']){ await press(pg,S,tab); await settle(pg); hs[tab]=await snapNow(pg); }
+      const hut=hs.cauldron; i0=await mark(pg); for(const p of PERMS) await fastSeq(pg,p,60); await press(pg,S,'cauldron'); await settle(pg);
+      fr=await framesFrom(pg,i0); bad=frameIssues(fr,Object.assign({},ref,{title:hut.title,chrome:hut.chrome}));
+      C.ok(/witch/i.test(hut.title)&&TABS.every(t=>hs[t].title===hut.title&&hs[t].chrome===hut.chrome)&&!bad.length,tag+' opened from the Witches Hut: its title + backdrop stay on all three tabs, the box + frame match the City Wall\'s, every frame right',{title:TABS.map(t=>hs[t].title+' | '+hs[t].chrome),bad:bad.slice(0,4)});
+      if(S.w===857||/2340/.test(S.tag)) await shot(pg,tag+' opened from the Witches Hut, cauldron tab after switching');
+      await H.openBuilding(pg,'wall',S.touch); await settle(pg); }
     /* 8. one last settled pass: the same rects as the reference; no scroll left in the box */
     for(const tab of TABS){ await press(pg,S,tab); await settle(pg); const f=await snapNow(pg);
       C.ok(sameR(f.body,ref.body)&&sameR(f.span,ref.frame,1.5)&&f.scroll[0]===0&&f.scroll[1]===0,tag+' after all the switching, '+tab+' sits in the same box + frame, scrolled to the top',{body:f.body,frame:f.span,scroll:f.scroll});
