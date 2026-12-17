@@ -3,7 +3,7 @@
 // climb (/api/tower/*) - not the Swarm Spire. It now ranks the highest Swarm Spire Story stage first-cleared (led.spire.first, written by
 // /api/spire/run/end, stages 1..DSHOP.SPIRE_STAGES) and the page shows it as "Stage {n}" (bb.v_spire_stage, 16 packs).
 // Checks: 1. the server's board entry (the real bbSpireStage + bbRankEntry from server.js, run in a sandbox): tower floor no longer feeds it,
-// stage order, unranked with no stage, junk keys ignored; 2. the page's value cell + 16 packs + EW_LANG_EN / EW_LANG_V; 3. patch note 1.9.94
+// stage order, unranked with no stage, junk keys ignored; 2. the page's value cell + 16 packs + EW_LANG_EN / EW_LANG_V; 3. patch note 1.9.99 (v1562 release; was 1.9.94 on the branch)
 // in 15 languages + en-XA, EW_LANG_CV. CONTROL: the live v1553 spire line (led.tower.floor) is fed to the same checks and must fail them.
 // The full-server ranking (bots / banned absent, 100 rows, sorted) is tests/test_hunt_bulletin_rankings.js.
 'use strict';
@@ -61,15 +61,15 @@ ok(html.includes('const EW_LANG_EN='+rd('lang/en.json')+';'),'EW_LANG_EN = lang/
 const h8=f=>crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,8);
 { const V=JSON.parse(html.match(/\nconst EW_LANG_V=(\{[^}]*\});/)[1]); ok(CODES.every(c=>V[c]===h8('lang/'+c+'.json')),'EW_LANG_V = the 16 pack hashes'); }
 
-console.log('== 3. patch note 1.9.94 ==');
-const feed=JSON.parse(rd('patchnotes.json')).patches, pn=feed[0];
-ok(pn.ver==='1.9.94'&&feed[1].ver==='1.9.93','1.9.94 is the newest note, after 1.9.93');
+console.log('== 3. patch note 1.9.99 ==');
+const feed=JSON.parse(rd('patchnotes.json')).patches, pn=feed.find(p=>p.ver==='1.9.99')||{};   /* v1562: shipped with the combined release, not the newest note any more */
+ok(pn.title==='Spire rankings fixed'&&feed.findIndex(p=>p.ver==='1.9.99')<10,'1.9.99 is the Spire note, among the latest 10 notes');
 ok(pn.title==='Spire rankings fixed'&&pn.items.length===1&&/Swarm Spire Story stage/.test(pn.items[0]),'the note says the Spire board ranks by Swarm Spire Story stage',pn);
 const lines=[pn.title,...pn.items];
 ok(lines.every(s=>!/\d/.test(s)),'no digits in the English (keys stay exact)');
 for(const c of CODES.slice(1).concat('en-XA')){ const C=JSON.parse(rd('lang/'+c+'.content.json'));
   ok(lines.every(s=>typeof C[s]==='string'&&C[s].trim()&&(c==='en-XA'||C[s]!==s)),c+': the note is translated'); }
 { const CV=JSON.parse(html.match(/\nconst EW_LANG_CV=(\{[^}]*\});/)[1]); ok(Object.keys(CV).length===16&&Object.keys(CV).every(c=>CV[c]===h8('lang/'+(c==='qps'?'en-XA':c)+'.content.json')),'EW_LANG_CV = the content pack hashes'); }
-{ const S=JSON.parse(rd('patchnotes-sources.json')).patches.find(p=>p.ver==='1.9.94'); ok(S&&S.releases==='v1555'&&S.items.length===1,'patchnotes-sources has 1.9.94 -> v1555'); }
+{ const S=JSON.parse(rd('patchnotes-sources.json')).patches.find(p=>p.ver==='1.9.99'); ok(S&&S.releases==='v1562'&&S.items.length===1&&/spire-board-1555/.test(S.items[0].text),'patchnotes-sources has 1.9.99 -> v1562 (the Spire board)'); }
 
 console.log('\n'+pass+' passed');

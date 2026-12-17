@@ -162,7 +162,7 @@ note "test_tutorial_text_1217.js (v1551: three guide lines say the live rules - 
 node tests/test_tutorial_text_1217.js || FAILED=1
 note "test_shop_text_1217.js (v1553: three shop / guild texts say the live rules - the Arena shop sells Grosk and Zahri fragments, Spire Coins also come from the Shady Market, a max-level guild keeps building points for research; 16 languages, sources, error-codes.js, EW_LANG_EN / EW_LANG_V / EW_LANG_CV)"
 node tests/test_shop_text_1217.js || FAILED=1
-note "test_spire_board_1555.js (v1555: the Bulletin Board Spire rankings go by the highest Swarm Spire Story stage cleared (led.spire.first), not the old tower floor; Stage {n} in 16 languages; patch note 1.9.94 in 15 languages + en-XA)"
+note "test_spire_board_1555.js (v1555: the Bulletin Board Spire rankings go by the highest Swarm Spire Story stage cleared (led.spire.first), not the old tower floor; Stage {n} in 16 languages; patch note 1.9.99 (v1562) in 15 languages + en-XA)"
 node tests/test_spire_board_1555.js || FAILED=1
 note "test_talent_rank_totals_1557.js (v1557 Phil 17 Dec: talent tooltips show the total at the rank - Close the Ranks 1.5 m at 3/3; every per-rank amount of every talent of every hero equals the fight's own number, in a straight line, at ranks 0 / middle / max; CONTROL)"
 node tests/test_talent_rank_totals_1557.js || FAILED=1
