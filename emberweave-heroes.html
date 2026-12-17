@@ -22885,6 +22885,7 @@ function ftutVoiceStop(){
 function ftutVoiceCan(){ try{ return (LANG.cur||'en')==='en'&&!!SND.cfg.voice.on&&sndGain('voice')>0&&!SND_MUTE.on&&!window._p2guard&&!splashOn()&&typeof Audio==='function'; }catch(e){ return false; } }
 function ftutVoicePlay(k,video,onEnd){   /* v1554: onEnd = the line finished speaking (or its sound failed) - the voice chain lights the next tap then */
   const fin=()=>{ const f=onEnd; onEnd=null; if(f){ try{ f(); }catch(e){} } };
+  const failed=()=>{ try{ if(_ftutVo.a) _ftutVo.a._vcFail=1; }catch(e){} fin(); };   /* a sound that cannot play is not 'still speaking' (vcBusy) */
   ftutVoiceStop();
   if(!ftutVoiceCan()) return false;
   const audioFile=FTUT_VOICE[k]||VC_VOICE[k];
@@ -22903,7 +22904,7 @@ function ftutVoicePlay(k,video,onEnd){   /* v1554: onEnd = the line finished spe
     if(_ftutVo.a!==video) return;
     ftutVoiceStop();
     if(audioFile&&ftutVoiceCan()){
-      try{ start(new Audio('/assets/audio/'+audioFile))?.catch(fin); }catch(e){ fin(); }
+      try{ start(new Audio('/assets/audio/'+audioFile))?.catch(failed); }catch(e){ fin(); }
     } else fin();
   };
   try{
@@ -22912,7 +22913,7 @@ function ftutVoicePlay(k,video,onEnd){   /* v1554: onEnd = the line finished spe
       video.onerror=fallback;
       video.src=videoSrc;
       start(video)?.catch(fallback);
-    }else start(new Audio('/assets/audio/'+audioFile))?.catch(fin);
+    }else start(new Audio('/assets/audio/'+audioFile))?.catch(failed);
     return true;
   }catch(e){ if(videoSrc) fallback(); return false; }
 }
@@ -23468,7 +23469,7 @@ function vcPlay(g){ const L=g.vc, bar=document.getElementById('ftutBar'); if(!L|
   const ok=ftutVoicePlay('vc.'+L.c,bar.querySelector('.ftut-media'),()=>vcLineEnded(g,L));
   if(!ok) setTimeout(()=>vcLineEnded(g,L),900); }
 /* a chain clip is still speaking (its strip may already be closed) */
-function vcBusy(){ const a=_ftutVo.a; return !!(a&&String(_ftutVo.key||'').startsWith('vc.')&&!a.paused&&!a.ended&&Date.now()-VC.t0<25000); }   /* a stalled sound never holds the chain past 25 s */
+function vcBusy(){ const a=_ftutVo.a; return !!(a&&String(_ftutVo.key||'').startsWith('vc.')&&!a.paused&&!a.ended&&!a.error&&!a._vcFail&&Date.now()-VC.t0<25000); }   /* a stalled sound never holds the chain past 25 s */
 /* close the strip without cutting its voice (you walked off the screen mid-line) */
 function vcQuietClose(g){ if(FTUT.cur!==g) return; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); ftutHLClear();
   VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(g.vc) VC.cont=g.k; }
