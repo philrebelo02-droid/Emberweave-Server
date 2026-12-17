@@ -103,6 +103,8 @@ async function run(){
         const fixture=snapshot();
         await after.route('**/api/world-tree/reign',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,serverNow:Date.now(),worldTree:fixture})}));
         await after.evaluate(data=>{
+          /* v1562: the 6 s Guild poll (/api/guild/mine) would swap the fixture for the test server's real (empty) reign and redraw under the clicks */
+          stopGuildPoll(); window.startGuildPoll=()=>{}; window.guildRefresh=async()=>{};
           GS.guild.worldTree=data;
           GS.worldTreeAction=async payload=>{
             window.fixtureWorldTreeAction=payload;
