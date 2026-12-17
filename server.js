@@ -1261,7 +1261,7 @@ function launchWelcomeServerClaim(b){ const u=DB.users[String((b&&b.gid)||'')], 
   if(!launchWelcomeOpen()) return { status:200, body:{ ok:true, grant:false, closed:true } };
   if(!launchWelcomeEligible(u)) return { status:200, body:{ ok:true, grant:false, skip:true } };
   const out=durableCommit(u, u.id+':launchwelcome-claim:'+sv, d=>{ if(!d.launchWelcome) d.launchWelcome={ t:Date.now(), gems:0, sv }; return { ok:true, sv:d.launchWelcome.sv }; });
-  if(!out || out.ok!==true) return { status:out&&out.storageFailed?503:400, body:{ error:(out&&out.error)||'Could not save.' } };
+  if(!out || out.ok!==true) return { status:out&&out.storageFailed?503:400, body:{ error:(out&&out.error)||'Save failed - try again.' } };
   return { status:200, body:{ ok:true, done:true, grant:out.sv===sv, sv:out.sv } }; }
 // v946: the account checks, shared by this server's own endpoints and the account-server endpoints (bodies moved unchanged
 // from /api/login, /api/register, /api/reset-request and /api/reset-verify). Callers write the DB.
