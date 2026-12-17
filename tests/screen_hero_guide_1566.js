@@ -120,8 +120,8 @@ const shot=async(page,name)=>{ try{ const b=await page.screenshot({type:'jpeg',q
       for(const k of keys){ await page.evaluate(async k=>{ detailHero=k; heroTab='stats'; renderHeroDetail(); await new Promise(r=>setTimeout(r,120)); try{ ftutPlace(); }catch(e){} await new Promise(r=>setTimeout(r,80)); },k);
         if(!(await page.evaluate(()=>!!document.getElementById('ftutBar')))) await talk(false);
         const r=await measure(false); const r2=await measure(true);
-        if(r.covered.length||r2.covered.length||(r2.lastBottom!=null&&r2.lastBottom>r2.stripTop+2)||!r.nav.every(n=>n.shown&&n.inside&&n.whole&&n.onTop&&!n.clash.length)) bad.push(k+': '+[...r.covered,...r2.covered].slice(0,3).join('|')+(r2.lastBottom>r2.stripTop+2?' end '+r2.lastBottom+'>'+r2.stripTop:'')+(r.nav.every(n=>n.inside&&n.whole&&n.onTop)?'':' arrows')); }
-      ok(bad.length===0, key+': all '+keys.length+' heroes on Stats - nothing under the strip, end reachable, arrows shown ('+bad.length+' bad: '+bad.slice(0,5).join(' ; ')+')');
+        if(r.covered.length||r2.covered.length||(r2.lastBottom!=null&&r2.lastBottom>r2.stripTop+2)||!r.nav.every(n=>n.shown&&n.inside&&n.whole&&n.onTop&&!n.clash.length)) bad.push(k+': '+[...r.covered,...r2.covered].slice(0,3).join('|')+(r2.lastBottom>r2.stripTop+2?' end '+r2.lastBottom+'>'+r2.stripTop:'')+(r.nav.every(n=>n.inside&&n.whole&&n.onTop&&!n.clash.length)?'':' arrows '+JSON.stringify(r.nav.map(n=>[n.r,n.inside,n.whole,n.onTop,n.clash.join('/')])))); }
+      ok(bad.length===0, key+': all '+keys.length+' heroes on Stats - nothing under the strip, end reachable, arrows shown ('+bad.length+' bad: '+bad.slice(0,3).join(' ; ')+')');
       await page.evaluate(()=>{ try{ ftutEnd(false); }catch(e){} });
       // the talk gone: the window is back as it was (no space left over)
       const after=await measure(false); ok(JSON.stringify(after.frame)===JSON.stringify(bare.frame), key+': frame unchanged after the talk ends');

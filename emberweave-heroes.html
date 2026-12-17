@@ -23144,7 +23144,7 @@ function ftutCoverHero(){ try{ const hd=document.getElementById('heroDetail'); i
   if(bar&&FTUT.cur&&!bar.classList.contains('ftut-hold')&&hd.classList.contains('active')&&hd.offsetHeight){ const f=hd.ewGameRect(), b=bar.querySelector('.ftut-box').ewGameRect();
     /* only a strip that sits on the window's bottom edge (its small gap under it allowed) - where it always sits unless a lit control leaves it no room there */
     if(b.height>0&&b.right>f.left+1&&b.left<f.right-1&&b.top<f.bottom-1&&b.bottom>=f.bottom-Math.max(12,f.height*.05)){ const ky=hd.offsetHeight/Math.max(1,f.height), kx=hd.offsetWidth/Math.max(1,f.width), W=hd.offsetWidth, H=hd.offsetHeight;
-      px=Math.ceil((f.bottom-Math.max(b.top,f.top))*ky)+4;
+      px=Math.ceil((f.bottom-Math.max(b.top,f.top))*ky);   /* the cut line = the box's top edge (no gap that shows the map through) */
       /* the cut is the strip box's own width only: a strip narrowed beside a lit control (the voice chain's Stats tab glow) leaves that control drawn and tappable */
       const L=Math.max(0,Math.floor((b.left-f.left)*kx)-4), R=Math.min(W,Math.ceil((b.right-f.left)*kx)+4), T=Math.max(0,H-px);
       clip=(L<=0&&R>=W)?`inset(0 0 ${px}px 0)`:`polygon(0 0,${W}px 0,${W}px ${H}px,${R}px ${H}px,${R}px ${T}px,${L}px ${T}px,${L}px ${H}px,0 ${H}px)`; } }
