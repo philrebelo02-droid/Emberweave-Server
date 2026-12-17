@@ -22845,11 +22845,12 @@ const FTUT_LINES={market:'vireo,vex,sylthaine,vael',shadymarket:'vex,vireo,vex',
   affinity:'sylthaine,vireo,vex,vael',heroes:'vael,vireo,vex,sylthaine',
   xp:'vireo,vael,sylthaine,vex',glyph:'sylthaine,vex,vael,vireo,vex',skills:'vireo,vael,sylthaine',gear:'vex,vael,sylthaine'};
 const _ftLv=()=>{ try{ return playerLevel(); }catch(e){ return 0; } };
+const _ftCapped=()=>{ try{ return !!detailHero&&!!G.unlocked[detailHero]&&heroCapped(detailHero); }catch(e){ return false; } };
 const _ftPots=()=>{ const p=G.xpPotions||{}; return (p.minor|0)+(p.greater|0)+(p.major|0)+(p.superior|0); };
 /* at = the screen (show() state / pop-out) or overlay it plays on; lv = its unlock level; ok = any other condition. Order = priority on one screen. */
 const FTUT_GUIDES=[
   {k:'heroes',at:'heroesPanel'},
-  {k:'xp',at:'heroDetail',ok:()=>heroTab==='stats'&&_ftPots()>0},
+  {k:'xp',at:'heroDetail',ok:()=>heroTab==='stats'&&_ftPots()>0&&!_ftCapped()},   /* v1566 (Phil 17 Dec: the XP Potions talk played on a level-100 hero at its cap): only on a hero that can still use a potion */
   {k:'glyph',at:'heroDetail',ok:()=>heroTab==='glyphs'},
   {k:'skills',at:'heroDetail',ok:()=>heroTab==='skills'},
   {k:'gear',at:'heroDetail',ok:()=>heroTab==='equip'},
