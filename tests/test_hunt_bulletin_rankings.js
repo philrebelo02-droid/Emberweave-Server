@@ -110,7 +110,7 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   ok(ledA.journalAdventure?.wellNormal===0&&ledA.journalAdventure?.wellHard===0,'personal journal reports confirmed zero Well progress');
   // --- server Journal thresholds = the client's BB_TRACKS
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'), i0=html.indexOf('const BB_TRACKS=');
-  const tracks=i0<0?[]:JSON.parse(html.slice(i0+16,html.indexOf('];',i0)+1)); const srv=fs.readFileSync(path.join(root,srvFile),'utf8');
+  const tracks=i0<0?[]:JSON.parse(html.slice(i0+16,html.indexOf('];',i0)+1).replace(/\/\*[\s\S]*?\*\//g,''))   /* v1556: BB_TRACKS rows carry comments since v1511 */; const srv=fs.readFileSync(path.join(root,srvFile),'utf8');
   const m=srv.match(/const BB_JOURNAL_TRACKS=\[([\s\S]*?)\];/); let st=[]; try{ st=m?JSON.parse('['+m[1].replace(/'/g,'"')+']'):[]; }catch(e){}
   ok(st.length>0&&st.every(([n,th])=>{ const c=tracks.find(t=>t[0]===n); return c&&JSON.stringify(c[1])===JSON.stringify(th); }),'journal: the server tracks use the client BB_TRACKS thresholds ('+st.length+' tracks)');
 } catch(e){ console.error('ERROR',e&&e.stack||e); fails++; } finally{ await stop(); try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(_){}
