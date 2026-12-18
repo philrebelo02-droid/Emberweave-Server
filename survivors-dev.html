@@ -2302,7 +2302,8 @@
       const action = (windup || recovery > 0) && enemyActionSprite(m.skin, casting ? CAST_SKIN : STRIKE_SKIN);
       const sp = action || SPR[m.skin];
       if (!sp) { g.fillStyle = COL[m.type] || '#888'; g.beginPath(); g.arc(X(m.x), Y(m.y), m.r * sc, 0, 7); g.fill(); return; }
-      const q = windup ? 1 - windup.left / windup.wind : 1 - recovery / (casting ? C.CAST.recovery : C.STRIKE.recovery);
+      const recoveryDuration = casting ? m.castRecoveryMax || C.CAST.recovery : C.STRIKE.recovery;
+      const q = windup ? 1 - windup.left / windup.wind : Math.max(0, 1 - recovery / recoveryDuration);
       const fr = action ? (windup ? Math.min(5, Math.floor(q * 6)) : 6 + Math.min(5, Math.floor(q * 6))) : windup || recovery > 0 ? 0 : Math.floor(tnow * 10 + m.id * 0.37) % 12;
       const hpx = HM[m.type] * sc * (m.r / C.MONSTERS[m.type].r), scale = hpx / (sp.h || sp.fh);
       const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing) : null;

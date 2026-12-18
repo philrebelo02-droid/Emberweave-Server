@@ -1493,7 +1493,7 @@
     if (cast.left > 1e-9) return;
     m.cast = null;
     m.facingCast = cast.angle;
-    m.castRecovery = cast.kind === "anvil" ? BRUKK.anvilLife : BRUKK.chainTime;
+    m.castRecovery = m.castRecoveryMax = cast.kind === "anvil" ? BRUKK.anvilLife : BRUKK.chainTime;
     m.cdT = 2;
     if (cast.kind === "anvil") {
       m.anvilReady = S.t + BRUKK.anvilCd;
