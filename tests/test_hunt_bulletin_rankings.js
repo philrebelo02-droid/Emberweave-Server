@@ -36,6 +36,7 @@ const sortedDesc=(rows,f)=>rows.every((r,i)=>i===0||f(rows[i-1])>=f(r));
   B.led.bonus={done:{'1-3':{stars:3,at:1},'2-3':{stars:1,at:1},'3-3':{stars:2,at:1}},ts:0,att:null}; A.led.bonus={done:{'1-3':{stars:1,at:1}},ts:0,att:null};
   // Journal (v1556: achievements, credited by the boot backfill from what the server already keeps): H = Island Mastered + Spire Climber +
   // Drafted Victor + Twice Crowned (4: two unflagged 1st places a day apart in the ledger log); A = Normal 45 -> First Ember only (1); C = Normal 12 + Vault complete (2)
+  for(const u of [A,B,C,D,E,F,G,H]) delete u.led.ach;   // v1564: a ledger made since v1556 is born seeded (led.ach.seededAt) - these stand for pre-v1556 accounts, so the boot backfill credits them
   const keys=Object.keys(H.led.unlocked).filter(k=>H.led.unlocked[k]);
   for(const k of keys){ H.led.hero[k].stars=5; H.led.hero[k].xp=5000000; } H.led.px=60000000;
   H.led.prov={gold:{stage:12},rune:{stage:12}}; H.led.spire={first:{5:1}}; const _t1=Date.now()-3*86400000;

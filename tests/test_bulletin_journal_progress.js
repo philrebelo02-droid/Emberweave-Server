@@ -4,7 +4,7 @@
 // (Before v1556 this test read bbProgress(), the old count tracks.)
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const html=fs.readFileSync(process.argv[2]||'emberweave-heroes.html','utf8');
-const a=html.indexOf('const ACH_CATS='),b=html.indexOf('\nfunction bbDraw(){',a);
+const a=html.indexOf('const ACH_CATS='),b=html.indexOf('\nfunction bbDraw(',a);   /* v1564: bbDraw(keep) since the v1562 real-time board */
 assert(a>=0&&b>a,'the Journal renderer is found');
 assert(html.indexOf('const BB_TRACKS=')<0&&html.indexOf('function bbProgress(')<0,'the old count tracks are gone');
 const en=JSON.parse(fs.readFileSync('lang/en.json','utf8'));

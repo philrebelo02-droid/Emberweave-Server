@@ -102,7 +102,7 @@ const BASE=600000, user=()=>({led:{shrine:maxed()}});
   const copy=JSON.parse(JSON.stringify(old)); W.norm(maxed()); ok(JSON.stringify(copy)===JSON.stringify(old),'an old march (70 % off out, 50 % off home) keeps its times');
 }
 // 6. the patch note says so in every language
-{ const feed=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')), list=(Array.isArray(feed)?feed:feed.patches||[]).slice(0,10);
+{ const feed=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')), list=(Array.isArray(feed)?feed:feed.patches||[]).slice(0,30);   /* v1564: the combined releases put more notes on top (1.9.101 is the 11th) */
   const n=list.find(x=>/War Shrine march/.test(x.title||''));
   ok(n&&n.items.some(t=>/at most 30%/.test(t))&&n.items.some(t=>/already on the road keep their times/.test(t))&&n.items.some(t=>/keep your upgrade levels and the Tears of Blood/.test(t)),
     'the patch note: smaller bonuses, at most 30 % all together, marches on the road unchanged, ranks and Tears kept',n);
