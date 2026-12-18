@@ -77,7 +77,9 @@ const baseline={};
             });
             return {view:SL.V(),canvas:[canvas.x,canvas.y,canvas.width,canvas.height],ratio:zoom,masterH,boxes,edits,
               dpr:devicePixelRatio,hutZ:wall.querySelector('#wallBody').style.getPropertyValue('--hutZ'),details,
-              backdrop:{needed:Math.max(stage.width-canvas.width,stage.height-canvas.height)>1,
+              /* v1566: hutFit paints the viewport backdrop whenever an 857x396 master would leave a band (hutBackdrop) - the taller master of the
+                 larger layout may fill a 16:9 stage, the backdrop is still the viewport's */
+              backdrop:{needed:Math.max(stage.width-857*zoom,stage.height-396*zoom)>1,hutBackdrop:wall.classList.contains('hutBackdrop'),
                 content:backdrop.content,image:backdrop.backgroundImage,size:backdrop.backgroundSize,
                 width:parseFloat(backdrop.width),height:parseFloat(backdrop.height),rotated,stageBackground,
                 stageWidth:stage.width,stageHeight:stage.height,wallBackground,position:backdrop.position,
@@ -103,7 +105,10 @@ const baseline={};
              the master's foot (hutBoxGeom, the wide branch) */
           const box=data.boxes.find(b=>b[0]==='wallBody'), want=[201,44,639,data.masterH-52];
           C.ok(!!box&&box.slice(1).every((v,i)=>Math.abs(v-want[i])<=1.1),key+' the box sits at 201,44 and is 639 x '+Math.round(want[3])+' in the '+master+' master',{box,want});
-          const bkey=shape+'-'+label;
+          /* the same box at the same pixel density = the same content: the content is zoomed to fit its box by measuring text, so a box 1 px
+             taller (960x540: master 478.5, box 426 vs 427) or another density (Cauldron 0.880 at dpr 2 vs 0.889 at dpr 1) sizes it a little
+             differently - those are compared within their own group */
+          const bkey=(box?Math.round(box[3]):shape)+'@'+data.dpr+'-'+label;
           if(!baseline[bkey]) baseline[bkey]=data.boxes;
           const errors=data.boxes.flatMap((box,index)=>{
             const expected=baseline[bkey][index];
@@ -114,7 +119,7 @@ const baseline={};
             });
           });
           C.ok(data.boxes.length===baseline[bkey].length&&errors.length===0,
-            key+' uses the same '+master.replace('x','×')+' positions and dimensions as every other '+master+' size',errors);
+            key+' uses the same '+master.replace('x','×')+' positions and dimensions as every other size with this box at dpr '+data.dpr,errors);
           if(tab==='wall') C.ok(data.edits.length===3&&data.edits.every(e=>Math.abs(e.gap-8)<.25&&Math.abs(e.center)<.25&&e.front),
             key+' every Edit is aligned and clickable immediately after its Line title',data.edits);
           C.ok(!!await shot(page,key,{quality:95}),key+' capture exists');

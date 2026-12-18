@@ -203,7 +203,8 @@ async function mine(pg,S,s,node){ await openWorld(pg,S);
   await pg.waitForFunction(id=>!(activeMarches()||[]).some(m=>m.ctype==='mine'&&m.mineId===id&&Date.now()<m.arrive),node.id,{timeout:MINE_MS*2+30000,polling:1000}).catch(()=>{});
   for(let i=0;i<40;i++){ const ms=(s.disk().worldMineMarches||[]).filter(m=>m.node&&m.node.id===node.id); if(ms.length>=2&&ms.every(m=>m.resolved)) break; await H.wait(1000); }
   await H.wait(4000); await centre(); await H.wait(2500);
-  const left2=((await s.api('/api/world/mines')).body.nodes||[]).find(n=>n.id===node.id).left;
+  /* v1566: since v1565 (mines by the second) an emptied mine leaves the server's mine list at once (it read .left of undefined and threw): not listed = 0 left */
+  const n2=((await s.api('/api/world/mines')).body.nodes||[]).find(n=>n.id===node.id), left2=n2?n2.left:0;
   let v2=await view('empty'), gone=null; const tE=Date.now();
   /* the emptied mine may wait for the map's next mine refresh: give it until the squad is home + 20 s, and print when it went */
   for(let i=0;i<70&&v2.mine;i++){ await H.wait(1000); if(i%10===9){ await centre(); } v2=await view('empty'); if(!v2.mine){ gone=Math.round((Date.now()-tE)/1000); break; } }
