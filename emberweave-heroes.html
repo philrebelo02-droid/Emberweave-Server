@@ -33040,7 +33040,7 @@ function renderArena(){ arenaViewer(); const b=document.getElementById('arenaBod
      (POST /api/patron/arena-reset - EGP 3+, PATRON_COSTS.arenaReset diamonds, the Patron level's resets a day, the day's 5 free chances back) shows
      only at 0 chances left. Below EGP 3 or with today's resets used it is greyed; a tap still asks the server and its reason opens the OK pop-up. */
   const PZ=ACC.token?patNow():null, arMax=(PZ&&PZ.rows&&PZ.rows.arenaResets)|0, arLeft=Math.max(0,arMax-((PZ&&PZ.used&&PZ.used.arenaResets)|0)), arCost=(PZ&&PZ.costs&&PZ.costs.arenaReset)||50;
-  const resetBtn=(noAtt&&PZ)?`<button class="arMini${arLeft>0?'':' off'}" id="arenaResetCh" aria-disabled="${arLeft>0?'false':'true'}">${t('arena.reset_chances',{cost:arCost})}${arMax>0?' '+t('arena.resets_left',{left:arLeft,max:arMax}):''}</button>`:'';
+  const resetBtn=(noAtt&&PZ)?`<button class="arMini${arLeft>0?'':' off'}" id="arenaResetCh" aria-disabled="${arLeft>0?'false':'true'}"${arLeft>0?'':' disabled'}>${t('arena.reset_chances',{cost:arCost})}${arMax>0?' '+t('arena.resets_left',{left:arLeft,max:arMax}):''}</button>`:'';
   const top3=arenaLeaderboard().slice(0,3);
   const pcol=(e,h)=>{ if(!e)return ''; const t=rankTier(e.rank);
     return `<div style="flex:1;text-align:center;min-width:0">
