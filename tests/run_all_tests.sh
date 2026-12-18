@@ -1113,6 +1113,8 @@ note "test_mine_rules_1216.js (v1548 Phil 16 Dec: an empty mine spends no daily 
 node tests/test_mine_rules_1216.js || FAILED=1
 note "test_mine_haul_total_1565.js (v1565 Phil 17 Dec: with per-second mining a full hold of every mine level 1-10 pays exactly the haul table - levels 2-10 cut; a retreat pays what was mined; three holds empty the mine exactly)"
 node tests/test_mine_haul_total_1565.js || FAILED=1
+note "shots_mines_1565.js (v1565 release shots for Phil, needs playwright: a held mine ticking (card + Marches), the retreat mail, the guild-mate send-home notice + mail at phone 2340x1080 / 857x396 / PC 1280x720)"
+node tests/shots_mines_1565.js || FAILED=1
 note "screen_mail_1538.js (v1538 Mail remake + MENU, needs playwright: MENU shows every entry with no scroll; Mail at the dev panel size, solid header + X, fixed tabs, only the list scrolls, compact rows (5+ on a phone), tap opens the full mail, Watch/Share, 4 tabs, empty state, full screen; 8 sizes)"
 node tests/screen_mail_1538.js || FAILED=1
 note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defense / Cauldron / City Wall - one panel box, fits with no scroll at every size, no diamond attack buy on the City Wall tab, guide bar off the buttons)"

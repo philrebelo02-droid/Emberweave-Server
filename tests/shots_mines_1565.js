@@ -1,5 +1,5 @@
 'use strict';
-/* v1565 release shots for Phil (not in run_all_tests.sh - a proof run only). Phone 2340x1080 (891x411 CSS at 2.625x), phone 857x396,
+/* v1565 release shots for Phil (in run_all_tests.sh like shots_release_1563). Phone 2340x1080 (891x411 CSS at 2.625x), phone 857x396,
    PC 1280x720 (the Mines mail in the pop-out and full screen; the World Map itself only opens full):
      1. a mine being held: the mine card ("left" counting down) and the Marches window with "mined so far" ticking up, two shots apart
      2. the retreat mail: retreat at the mine, the Mines tab report (what came home)
