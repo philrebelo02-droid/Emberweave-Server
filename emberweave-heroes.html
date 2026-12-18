@@ -18252,6 +18252,7 @@ function hero61Effect(u,target,slot){
   if(q&&q.vk===vk&&q.u===u){q.d=hero61FxStyle(slot);q.mir=false;}
 }
 function hero61Controlled(u){return !u.alive||(u.stunned||0)>0||(u.fearT||0)>0||(u.silencedT||0)>0||(u._sleepT||0)>0;}
+const MORVAYNE_IMMUNITY_SECONDS = 4;
 function hero61Cast(u,slot,target){
   if(hero61Controlled(u))return false;
   if(slot==='ult'&&u.energy<100)return false;
@@ -18265,7 +18266,7 @@ function hero61Cast(u,slot,target){
     if(slot==='ult'){
       if(u._tal&&u._tal.on.skillTgt) target=TalentFx.skillTgt(u,'h61ult',target)||target;   /* TALENT HOOK skillTgt: whom None Shall Fall protects (Morvayne's talents) */
       if(u._tal) TalentFx.partPre(u,target,'h61ult');   /* TALENT HOOK partPre: None Shall Fall resolving (Morvayne's talents) */
-      if(target.alive&&target.team===u.team){target._openGateImmuneUntil=battleTime+((u._tal&&u._tal.on.num)?TalentFx.num(u,'h61imm',4,target):4);try{hero61Effect(u,target,'ult');}catch(_e){}}   /* TALENT HOOK num 'h61imm': how long it protects */
+      if(target.alive&&target.team===u.team){target._openGateImmuneUntil=battleTime+((u._tal&&u._tal.on.num)?TalentFx.num(u,'h61imm',MORVAYNE_IMMUNITY_SECONDS,target):MORVAYNE_IMMUNITY_SECONDS);try{hero61Effect(u,target,'ult');}catch(_e){}}   /* TALENT HOOK num 'h61imm': how long it protects */
       if(u._tal) TalentFx.part(u,target,'h61ult');   /* TALENT HOOK part: None Shall Fall released */
     }else{
       let ally=HERO61.weakest(u,units);
@@ -41983,6 +41984,7 @@ function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,sl
   const atk=mainAttack?{ d:mainAttack, fr:0, crop:hk==='umbris'?[44,64,101,85]:null }:at?.img?{ img:at.img }:null;
   const uS=/^summon/.test(T.ability||'')&&ULT_DEF[T.ability]&&ULT_DEF[T.ability].key, ult={ name:skillDisplayName(T.abilityName)||ewT('skdesc.ultimate'), fx:survArt(hk,0) };   /* 29/31 Oct (Phil: "Aldrens doesnt"): a summon ult summons in the Spire too (Aldren's Final Volume = the Elder Ink Horror) */
   if(uS) ult.summon={ unit:uS, n:1, dur:+ULT_DEF[T.ability].dur||20, power:0.8, unitArt:survUnitArt(uS) };
+  if(hk===HERO61.KEY) ult.immune=MORVAYNE_IMMUNITY_SECONDS;
   return { skills:[row(K.green,'green'),row(K.blue,'blue')].filter(Boolean), ult, atk,
     melee:(T.range||0)<60||!!SURV_MELEE[hk], reach:Math.max(2.2,Math.max(T.reach||0,(T.minimumReachMeters||0)*METER)/METER*0.6) }; }   /* Phil 26 Oct: melee heroes swing, punch or stab (the game's range under 60); reach in Spire metres (a long melee like Zahri's 7 m lance -> 4.2) */
 /* the basic-attack projectile in the Spire: its own art ({img}, one element pointing RIGHT) or a frame of the hero's sheet ({k, fr}) - the fight still

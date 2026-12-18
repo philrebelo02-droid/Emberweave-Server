@@ -640,11 +640,14 @@
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;
     if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
     window._resumeTok = null;
+    seenFx = 0;
+    ART_NOW.length = 0;
     SKILL_CONTACTS.length = 0;
     S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY) => {
       if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
@@ -772,7 +775,7 @@
   const travelingArt = kind => /proj|glide/.test(kind);
   function startSpellArt(list, f, kind) {
     if (!list || !S) return;
-    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward';
+    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || !!f.immune;
     const artExtent = onSelf ? HERO_2D_M * 1.5 : f.artExtent;
     const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
     const dx = f.dx || 0, dy = f.dy || 0;
@@ -804,7 +807,7 @@
       const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
       const boltFan = kind === 'bolt' && !projectile && e.d.cone;
       const angle = onSelf ? 0 : boltFan ? Math.atan2(dy, dx) : Math.atan2(ty - oy, tx - ox);
-      queued.push({ e, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
+      queued.push({ e: f.immune ? { ...e, L: f.immune } : e, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
         self: onSelf || e.at !== 'target', onSelf, castSeq, artExtent });
     });
     // Start with the Spire cast and keep the order of the authored follow-up effects.
@@ -1829,7 +1832,7 @@
     for (const event of S.fx) {
       const ultimate = event.kind === 'ult';
       if (!ultimate && event.kind !== 'cast') continue;
-      if (ultimate && (event.summon || hero.ultSummon)) continue;
+      if (ultimate && (event.summon || event.immune || hero.ultSummon)) continue;
       const skill = !ultimate && hero.kit[event.slot];
       const kind = ultimate ? 'ult' : skill && skill.kind;
       const authored = window._heroKit && !ultimate && window._heroKit.skills[event.slot]?.fx?.length;

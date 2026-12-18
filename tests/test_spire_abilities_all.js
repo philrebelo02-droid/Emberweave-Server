@@ -8,13 +8,13 @@
      heal types (mendburst, hot, heal, ...)   -> the hero's HP goes up
      shield types (lastbreath, ...)           -> the ward is up (HP cannot drop below 1)
      every other skill                        -> a dummy takes damage or a control/debuff (stun, slow, dot, vuln, moved)
-     an ult whose game ult is a summon        -> that unit (Aldren's Final Volume = the Elder Ink Horror); any other ult hurts a dummy
+     a summon ult raises its unit; Morvayne's ult grants four seconds of self immunity; an offensive ult hurts a dummy.
    Self/ally BUFF skills (haste, banner, ...) have no ally to buff in a one-hero mode; the Spire plays them as a burst. They pass if they
    do something and are listed as DESIGN for Phil. Prints a hero x ability table; exit 1 on any FAIL.
    Control: on claude/v1232 3cf22180 (before this fix) Aldren's ULT fails (no Ink Horror), with the dash and 'shot' skills.
    Run: node tests/test_spire_abilities_all.js   (NODE_PATH not needed) */
 'use strict';
-const path = require('path'), vm = require('vm');
+const path = require('path'), vm = require('vm'), assert = require('node:assert/strict');
 const ROOT = path.join(__dirname, '..');
 const host = require(path.join(ROOT, 'server', 'sim-host.js')).load(process.env.AUD_HTML || path.join(ROOT, 'emberweave-heroes.html'));
 const C = require(path.join(ROOT, 'server', 'survivors-core.js'));
@@ -32,7 +32,7 @@ const SEC = s => Math.round(s / C.TICK);
 function arena(h) {
   const k = h.kit;
   const S = C.create({ key: h.key, cls: h.cls, maxHp: 3000, atk: 260, armor: 300, crit: 0, critDmg: 0.6,
-    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon,
+    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune,
     melee: !!k.melee, mixed: !!k.mixed, reach: k.reach }, { mode: 'story', stage: 1, seed: 11 });
   S.noSpawn = true; S._baseT = 1e9; S.hero.hp = S.hero.maxHp * 0.5;
   DUMMIES.forEach(([x, y]) => S.monsters.push({ id: S.nextId++, type: 'brute', x, y, hp: 1e7, maxHp: 1e7, dmg: 0, spd: 0, r: 0.6 }));
@@ -50,8 +50,37 @@ function press(h, which, secs) {
   const used = which === 'ult' ? S.fx.some(f => f.kind === 'ult' && f.seq) : S.hero.kit[which].cdLeft > 0;
   for (let t = 0; t < SEC(secs); t++) { C.step(S, {}); look(); }
   const dmg = S.monsters.reduce((a, m) => a + (1e7 - m.hp), 0);
-  return { used, dmg, deb, healed, ward, allies, units, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
+  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
 }
+
+function assertMorvayneImmunity() {
+  const hero = roster.find(hero => hero.key === "hero61");
+  assert.equal(hero.kit.ult.immune, 4);
+  const initial = arena(hero);
+  initial.hero.ult = initial.hero.ultMax;
+  initial.monsters.push({ id: initial.nextId++, type: "swarmer", x: 0.65, y: 0, hp: 1e7, maxHp: 1e7, dmg: 40, spd: 0, r: 0.6 });
+  const hp = initial.hero.hp;
+  const addEnemyBolt = S => S.eshots.push({ x: -0.55, y: 0, vx: 20, vy: 0, r: 0.3, dmg: 90, life: 0.1 });
+  addEnemyBolt(initial);
+  C.step(initial, { ult: true });
+  assert.equal(initial.hero.ult, 0);
+  assert.equal(initial.hero.hp, hp);
+  assert.equal(initial.dealt, 0);
+  assert.ok(initial.fx.some(f => f.kind === "ult" && f.immune === 4));
+  for (let t = 1; t < SEC(2); t++) C.step(initial, {});
+  const restored = C.restore(C.snapshot(initial), []);
+  assert.ok(restored.hero.iframes > 1.9 && restored.hero.iframes < 2.1);
+  assert.ok(restored.fx.some(f => f.kind === "ult" && f.immune === 4));
+  for (let t = SEC(2); t < SEC(4); t++) {
+    addEnemyBolt(restored);
+    C.step(restored, {});
+    assert.equal(restored.hero.hp, hp);
+  }
+  for (let t = 0; t < 2; t++) { addEnemyBolt(restored); C.step(restored, {}); }
+  assert.ok(restored.hero.hp < hp);
+  assert.ok(!restored.fx.some(f => f.kind === "ult" && f.immune));
+}
+assertMorvayneImmunity();
 
 const rows = [], fails = [], design = [];
 let ok = 0;
@@ -73,6 +102,7 @@ for (const h of roster) {
     let why = '';
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.units.has(h.game.ultKey)) why = 'no ' + h.game.ultKey + ' (game ult is a summon)'; else if (!(r.dmg > 0)) why = h.game.ultKey + ' never struck'; }
+    else if (h.key === 'hero61') { if (r.dmg !== 0 || r.immune <= 0) why = 'expected active self immunity and no damage'; }
     else if (!(r.dmg > 0)) why = 'no hit on an enemy';
     cells.push(['ULT ' + nm, why]); why ? fails.push(h.key + ' ULT ' + nm + ': ' + why) : ok++; }
   rows.push([h.key, cells]);
