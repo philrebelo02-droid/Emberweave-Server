@@ -1,1 +1,1 @@
-{"arena.reset_chances":"重置次數 · {cost} 鑽石","arena.resets_left":"（剩餘 {left}/{max}）","patron.skyfall_lines":"Skyfall 隊伍","skyfall.lines_unlock":"{lv} 可派 {n} 支隊伍","err.your_patron_level_lets_you_field":"你的贊助者等級可派出 {n} 支隊伍。"}
+{"arena.reset_chances":"重置次數 · {cost} 鑽石","arena.reset_short":"重置","arena.resets_left":"（剩餘 {left}/{max}）","patron.skyfall_lines":"Skyfall 隊伍","skyfall.lines_unlock":"{lv} 可派 {n} 支隊伍","err.your_patron_level_lets_you_field":"你的贊助者等級可派出 {n} 支隊伍。"}

@@ -1,1 +1,1 @@
-{"arena.reset_chances":"重置次数 · {cost} 钻石","arena.resets_left":"（剩余 {left}/{max}）","patron.skyfall_lines":"Skyfall 队伍","skyfall.lines_unlock":"{lv} 可派 {n} 支队伍","err.your_patron_level_lets_you_field":"你的赞助等级可派出 {n} 支队伍。"}
+{"arena.reset_chances":"重置次数 · {cost} 钻石","arena.reset_short":"重置","arena.resets_left":"（剩余 {left}/{max}）","patron.skyfall_lines":"Skyfall 队伍","skyfall.lines_unlock":"{lv} 可派 {n} 支队伍","err.your_patron_level_lets_you_field":"你的赞助等级可派出 {n} 支队伍。"}
