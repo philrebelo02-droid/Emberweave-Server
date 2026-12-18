@@ -733,6 +733,7 @@ const PATTERNS=[
   ["shrine_raise_first","Raise {name} to level {n} first.","^Raise ([\\s\\S]*?) to level ([\\s\\S]*?) first\\.$",["name","n"]],
   ["names_max_chars","Names are {n} characters at most.","^Names are ([\\s\\S]*?) characters at most\\.$",["n"]],   // v1528: sign-up / rename over CHAR_NAME_MAX (charNameTooLong)
   ["contributing_costs","Contributing costs {n} {res}.","^Contributing costs ([\\s\\S]*?) ([\\s\\S]*?)\\.$",["n","res"]],
+  ["help_building_again_in","You can help this building again in {time}.","^You can help this building again in ([\\s\\S]*?)\\.$",["time"]],   // v1569 (Phil 18 Dec): guild research Help - the player's own cooldown (it was already_helped_today)
 ];
 const BY_TEXT=new Map(EXACT.map(([code,en])=>[en,code]));
 BY_TEXT.set('The fighting has started — lines locked at 18:00 EST. They reopen at the next prep.','lines_locked_reopen_next_prep');

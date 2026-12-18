@@ -2885,7 +2885,7 @@ function gshopLeftView(led){ const o={}; for(const k in GSHOP_WEEK_LIMIT) o[k]=g
 /* v1425: Academy Scrolls and the diamond speed-up - each takes ONE HOUR off the research in progress */
 const ACAD_SPEED_HOUR_MS=3600000, ACAD_SPEED_GEMS_PER_HOUR=30;
 function acadGrantScrolls(u,n){ const A=ensureAcad(u); A.scrolls=Math.max(0,(A.scrolls|0)+Math.max(0,n|0)); return A.scrolls; }   // event rewards call this
-const GUILD_SHOP_SRV={15:{cost:300,acadScroll:1},12:{cost:1200,tele:1},13:{cost:600,wild:1},14:{cost:1000,attackCard:1},0:{cost:800,shields:1},9:{cost:2000,shields:3},1:{cost:300,gold:5000},2:{cost:600,gems:50},3:{cost:200,refill:true},4:{cost:500,arenaCoins:2000},6:{cost:700,gold:15000},7:{cost:350,res:100},8:{cost:1500,gems:150},10:{cost:1200,arenaCoins:6000},11:{cost:2500,gold:50000}};   /* v1079: 4 and 10 (arena coins) were client grants - now the server credits its own arena coins */   /* 7: v1008 (re-audit Guild #1) - the Resource Crate's +100 of each map resource lands in the Academy store (it was granted in the browser and the next Academy sync erased it) */
+const GUILD_SHOP_SRV={15:{cost:300,acadScroll:1},12:{cost:1000,tele:1},13:{cost:600,wild:1},14:{cost:2500,attackCard:1},0:{cost:800,shields:1},9:{cost:2000,shields:3},1:{cost:300,gold:5000},2:{cost:600,gems:50},3:{cost:200,refill:true},4:{cost:500,arenaCoins:2000},6:{cost:700,gold:15000},7:{cost:350,res:100},8:{cost:1500,gems:150},10:{cost:1200,arenaCoins:6000},11:{cost:2500,gold:50000}};   /* v1079: 4 and 10 (arena coins) were client grants - now the server credits its own arena coins */   /* 7: v1008 (re-audit Guild #1) - the Resource Crate's +100 of each map resource lands in the Academy store (it was granted in the browser and the next Academy sync erased it) */
 function heroNotSold(k){ return HERO_NOT_SOLD.has(k); }
 /* v1533 (Phil 14 Dec 2026: Grosk, Zahri, Meridian, Oakmir come ONLY from their shops - Arena Shop / Spire Shop): one test for every random or
    free hero source (sign-in Saturday hero, campaign star chest, quest fragments, tx/earn, daily shops) - never a shop hero, never a mythical,
@@ -16434,12 +16434,13 @@ async function api(req,res,url){
       writeDBNow([me.id]);
       return send(res,200,{ok:true,line,to:out.to,cost:out.cost,endsAt:out.endsAt,guild:guildView(g)}); }
 
-    if(p==='/api/guild/research/help' && req.method==='POST'){   /* v1510: every member, once a day per building - 1 hour off the running research */
+    if(p==='/api/guild/research/help' && req.method==='POST'){   /* v1510: every member, once a day per building - 1 hour off the running research; v1569: each player's own cooldown, (25 - building level) h (server/guild-buildings.js researchHelpCdMs) */
       if(rateLimited(req,'gresh:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});
       const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
       const kind=String(b.building||''), now=Date.now(); guildResearchSettle(g,now);
       const out=GUILD_BLD.researchHelp(g,kind,me.id,now);
-      if(!out.ok) return send(res,400,{error:{kind:'Unknown building.',none:'No research is running here.',helped:'You already helped today.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0});
+      if(!out.ok){ const _hm=(()=>{ const mn=Math.max(1,Math.ceil(((out.readyAt||now)-now)/60000)); return Math.floor(mn/60)+'h '+(mn%60)+'m'; })();   /* v1569 (Phil 18 Dec): the player's own cooldown, not 'today' - the page shows its own translated time from readyAt */
+        return send(res,400,{error:{kind:'Unknown building.',none:'No research is running here.',helped:'You can help this building again in '+_hm+'.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0}); }
       for(const f of out.finished||[]){ g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:GUILD_RES_LINE_LOG[f.kind]+' research finished: '+GUILD_BLD.RESEARCH[f.kind][f.line].name+' level '+f.level+'.',t:now}); guildLogCap(g); }
       writeDBNow([me.id]);
       return send(res,200,{ok:true,endsAt:out.endsAt,finished:(out.finished||[]).length>0,guild:guildView(g)}); }

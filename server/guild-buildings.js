@@ -329,7 +329,14 @@ const RESEARCH = Object.freeze({
   bloodbanner: Object.freeze({ atk: { name: 'Attack Damage', pct: 1.5 }, ap: { name: 'Ability Power', pct: 1.5 }, hp: { name: 'Health', pct: 1.5 },
     armor: { name: 'Armor', pct: 1.5 }, mr: { name: 'Magic Resistance', pct: 1.5 } }),
 });
-const RESEARCH_HELP_MS = 3600000, RESEARCH_HELP_EVERY_MS = 864e5;
+const RESEARCH_HELP_MS = 3600000, RESEARCH_HELP_EVERY_MS = 864e5;   // RESEARCH_HELP_EVERY_MS = the LONGEST help cooldown (level 1); stale entries are pruned with it
+/* v1569 (Phil 18 Dec 2026 07:3x: research Help "should reset 24 hours after the person clicks help so everyone has their own cd"; 07:4x: "The help
+   cooldown goes down 1 hour per level the building gains"): each player's own cooldown on a building = (25 - building level) h - 24 h at level 1,
+   15 h at level 10. The level is the helped building's level AT THE CLICK; it is saved with the click (g.researchHelpCd[kind][uid], ms), so a
+   building that levels up during a cooldown shortens the NEXT cooldown, not the running one. A click saved before v1569 has no entry = 24 h. */
+function researchHelpCdMs(level) { return (25 - Math.max(1, Math.min(MAX_LEVEL, level | 0 || 1))) * 3600000; }
+function researchHelpReadyAt(g, kind, uid) { const last = +(g && g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0; if (!last) return 0;
+  const cd = +(g.researchHelpCd && g.researchHelpCd[kind] && g.researchHelpCd[kind][uid]) || RESEARCH_HELP_EVERY_MS; return last + cd; }
 function researchCost(level) { const L = Math.max(1, level | 0); return 5000 * L * L; }
 function researchMs(level) { return Math.max(1, level | 0) * 8 * 3600000; }
 function researchOf(g, kind) { if (!g.research || typeof g.research !== 'object') g.research = {};
@@ -359,24 +366,27 @@ function researchStart(g, kind, line, now) {
 function researchHelp(g, kind, uid, now) {
   if (!RESEARCH[kind]) return { code: 'kind' }; researchSettle(g, now); const r = researchOf(g, kind);
   if (!r.run) return { code: 'none' };
-  const last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
-  if (last > 0 && now - last < RESEARCH_HELP_EVERY_MS) return { code: 'helped', readyAt: last + RESEARCH_HELP_EVERY_MS };
+  const readyAt = researchHelpReadyAt(g, kind, uid);
+  if (readyAt && now < readyAt) return { code: 'helped', readyAt };
   if (!g.researchHelp || typeof g.researchHelp !== 'object') g.researchHelp = {};
   if (!g.researchHelp[kind] || typeof g.researchHelp[kind] !== 'object') g.researchHelp[kind] = {};
-  for (const [id, t] of Object.entries(g.researchHelp[kind])) if (now - (+t || 0) >= RESEARCH_HELP_EVERY_MS) delete g.researchHelp[kind][id];
-  g.researchHelp[kind][uid] = now; r.run.endsAt = Math.max(now, (+r.run.endsAt || now) - RESEARCH_HELP_MS);
+  if (!g.researchHelpCd || typeof g.researchHelpCd !== 'object') g.researchHelpCd = {};
+  if (!g.researchHelpCd[kind] || typeof g.researchHelpCd[kind] !== 'object') g.researchHelpCd[kind] = {};
+  for (const [id, t] of Object.entries(g.researchHelp[kind])) if (now - (+t || 0) >= RESEARCH_HELP_EVERY_MS) { delete g.researchHelp[kind][id]; delete g.researchHelpCd[kind][id]; }
+  for (const id of Object.keys(g.researchHelpCd[kind])) if (!(id in g.researchHelp[kind])) delete g.researchHelpCd[kind][id];
+  g.researchHelp[kind][uid] = now; g.researchHelpCd[kind][uid] = researchHelpCdMs(researchCap(g, kind)); r.run.endsAt = Math.max(now, (+r.run.endsAt || now) - RESEARCH_HELP_MS);
   const finished = researchSettle(g, now);
   return { ok: true, endsAt: r.run ? r.run.endsAt : now, finished };
 }
 function researchView(g, kind, uid, now) {
-  const cap = researchCap(g, kind), r = (g.research && g.research[kind]) || { lv: {} }, last = +(g.researchHelp && g.researchHelp[kind] && g.researchHelp[kind][uid]) || 0;
+  const cap = researchCap(g, kind), r = (g.research && g.research[kind]) || { lv: {} }, helpReadyAt = researchHelpReadyAt(g, kind, uid);
   return { kind, cap, placed: !!cap, points: Math.floor(+g.exp || 0), pointsMax: guildPointsMax(g),   /* v1513: 0 = no max below guild level 10; at 10 = the most expensive next research level's cost, min 12,600 */
     run: r.run ? { line: r.run.line, to: r.run.to, endsAt: +r.run.endsAt || 0, startAt: +r.run.startAt || 0 } : null,
-    helpedToday: last > 0 && now - last < RESEARCH_HELP_EVERY_MS, helpReadyAt: last ? last + RESEARCH_HELP_EVERY_MS : 0, helpHours: RESEARCH_HELP_MS / 3600000,
+    helpedToday: helpReadyAt > 0 && now < helpReadyAt, helpReadyAt, helpHours: RESEARCH_HELP_MS / 3600000, helpCdHours: cap ? researchHelpCdMs(cap) / 3600000 : 24,   /* v1569: helpedToday = on cooldown (name kept for older pages) */
     lines: Object.entries(RESEARCH[kind]).map(([id, d]) => { const lv = (r.lv && r.lv[id]) | 0;
       return { id, name: d.name, pctPer: d.pct, level: lv, pct: +(lv * d.pct).toFixed(2), next: lv < cap ? { level: lv + 1, cost: researchCost(lv + 1), hours: researchMs(lv + 1) / 3600000 } : null }; }) };
 }
 function guildMineKeys(guilds, now) { const out = new Set();
   for (const g of Object.values(guilds || {})) for (const n of guildMines(g, now, true)) for (const k of GEO.mineCellsAt(n.gx, n.gy)) out.add(k[0] + ',' + k[1]);
   return out; }
-module.exports = { guildNextResearchCost, GUILD_MAX_LEVEL, GUILD_LEVEL_COST_PER, BUILD_POINTS_PER_GUILD_POINT, GUILD_LV_WAIT_MS, GUILD_POINTS_MAX, guildLevelCost, guildPointsMax, guildLvReady, guildLvReadyAt, guildLevelUp, addGuildPoints, creditBuildPoints, ATTACK_CREDENTIALS, RED_HP_PCT, RED_REPAIR_MUL, embassyBar, redFor, embassyHit, redNow, CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
+module.exports = { guildNextResearchCost, GUILD_MAX_LEVEL, GUILD_LEVEL_COST_PER, BUILD_POINTS_PER_GUILD_POINT, GUILD_LV_WAIT_MS, GUILD_POINTS_MAX, guildLevelCost, guildPointsMax, guildLvReady, guildLvReadyAt, guildLevelUp, addGuildPoints, creditBuildPoints, ATTACK_CREDENTIALS, RED_HP_PCT, RED_REPAIR_MUL, embassyBar, redFor, embassyHit, redNow, CRED_CHANCE, smallAutoLevel, SMALL_GARRISON_BASE, garrisonCapOf, garrisonOf, setGarrisonOf, allLines, accrueKind, accrueAll, buildRateOf, upgradeFor, INFIRMARY_BASE_PCT, INFIRMARY_PER_LEVEL_PCT, STOREHOUSE_PER_LEVEL_PCT, STOREHOUSE_TEARS_PER_LEVEL_PCT, smallLevel, infirmaryPctPerHour, infirmaryPct, storehousePct, RESEARCH, RESEARCH_HELP_MS, RESEARCH_HELP_EVERY_MS, researchHelpCdMs, researchHelpReadyAt, researchCost, researchMs, researchCap, researchSettle, researchLevel, researchPct, researchStart, researchHelp, researchView, GARRISON_BASE, garrisonCap, garrison, lineRate, accrue, buildRate, embassyView, cellsOf, keysAt, BUILD_PER_POWER_HOUR, EMBASSY_UP, embassyUpgrade, credentialsFor, guildMineCount, firstWave, TRICKLE_MS, OPEN_GUILD_LEVEL, QUARRY_SPEED_PCT, GUILD_MINE_MS, GUILD_MINE_HAULS, MINE_RES, quarryLevel, quarrySpeedPct, openMinesCooldownMs, guildMineLevel, openMinesReadyAt, guildMines, guildMineLeft, guildMineById, openMines, guildMineKeys, AREA_BASE, AREA_PER_LEVEL, MAX_LEVEL, KINDS, SMALL, radius, dist, inArea, norm, whyNot, place, blockedKeys, mapView, cellOf };
