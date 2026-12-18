@@ -1153,6 +1153,8 @@ note "test_attack_cards_day_1570.js (v1570 Phil 15 + 18 Dec: attack cards USABLE
 node tests/test_attack_cards_day_1570.js || FAILED=1
 note "screen_attack_cards_day_1570.js (v1570, needs playwright: World Map attack screen (pop-out + full screen) at phone 2340x1080, PC 1280x720 and PC German - Attack cards left today 1/1 then 0/1 over the attack button, a 2nd card refused and kept, Patron screen EGP 3 / EDP 15 shows Attack cards a day 1 / 10 with no uses-left counter)"
 node tests/screen_attack_cards_day_1570.js || FAILED=1
+note "screen_refusal_popup_1573.js (v1573 Phil 18 Dec: \"Make is a mid screen pop up, they have to hit ok\" - refusals (attack-card daily limit, Prestige before EGP 15, not enough diamonds) open the centred OK pop-up over the open panel at phone 2340x1080, PC 1280x720 and PC German; no flying banner; OK / Enter / Escape close it; two in a row = one pop-up; a success keeps the banner)"
+node tests/screen_refusal_popup_1573.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
