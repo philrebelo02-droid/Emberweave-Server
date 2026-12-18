@@ -41928,11 +41928,17 @@ const SURV_2D_STATES=['idle','walk','attack','crit','green','blue','ult'];
 function survHeroArt(k){ const A=BATTLE_ANIM[k]; if(!A) return null; const o={};
   SURV_2D_STATES.forEach(st=>{ const d=A[st]; if(d&&d.u) o[st]=Object.fromEntries(['u','n','fw','fh','cols','rows','figH','feet','cx','fps','flip','loop','pingpong','top'].filter(x=>d[x]!=null&&typeof d[x]!=='function').map(x=>[x,d[x]])); });
   return o.walk&&o.idle?o:null; }
+function survFigureScale(key){
+  const source=key==='zahri mirage'?'zahri':key;
+  // The Spire uses the Elder Ink Horror's Bruiser silhouette so it reads bigger than Aldren.
+  const height=source==='ink horror'?ROLE_BATTLE_H[MONSTER_TYPES[source].role]:roleBattleH(source);
+  return height*(HERO_BATTLE_SCALE[source]||1)/ROLE_BATTLE_H.Mage;
+}
 function survivorsRoster(){ const all=Object.keys(HERO_TYPES), own=k=>heroOwned(k), pw=k=>{ try{ return heroPower(k)||0; }catch(e){ return 0; } };
   const PL=survPlayable(), rest=all.filter(k=>PL.indexOf(k)<0).sort((a,b)=>(own(b)-own(a))||(pw(b)-pw(a))||a.localeCompare(b));
   const first=PL.slice().sort((a,b)=>(own(b)-own(a))||(pw(b)-pw(a))||a.localeCompare(b));   /* v1319: owned and strongest first */
   return first.concat(rest).map(k=>{ const t=HERO_TYPES[k]||{};   /* all heroes listed (was the first 20) */
-    return { key:k, name:t.name||k, sub:langDesc(HERO_SUBNAME[k]||''), cls:t.role||'', img:HERO_PORTRAITS[k]||'',
+    return { key:k, name:t.name||k, sub:langDesc(HERO_SUBNAME[k]||''), cls:t.role||'', img:HERO_PORTRAITS[k]||'', figureScale:survFigureScale(k),
       owned:own(k), lv:own(k)?heroLevel(k):0, stars:own(k)?heroStars(k):0, power:own(k)?pw(k):0, playable:PL.indexOf(k)>=0, model:SURV_3D_ON?(SURV_MODELS[k]||null):null, art2d:(!SURV_3D_ON&&PL.indexOf(k)>=0)?survHeroArt(k):null,
       kit:PL.indexOf(k)>=0?survivorsKit(k):null }; }); }
 /* the hero's real skills for the Spire: KITS rows -> {name, kind (heal / ward / dash / bolt / nova), cd, power, dur}, and each slot's spell
@@ -41990,7 +41996,7 @@ const SURV_SELF_FX={ hero61:1 };
 function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,slot)=>{ if(!r) return null; const kd=survKind(r), fe=survFk(r), u=kd==='summon'?survUnit(r):'';
     return { key:hk+'_'+slot, name:r.name||slot, displayName:skillDisplayName(r.name||slot), kind:kd, cd:Math.max(3,+r.cd||8),
     power:kd==='nectar'?(r.heal||0.14):kd==='incense'?(r.pct||0.25):kd==='counter'?(r.mul||1.8):kd==='taunt'?1-tauntDrOf(r,1):kd==='rally'?skLvNum('banner',r,1):kd==='energyGift'?skLvNum('energygift',r,1):kd==='lifeSteal'?(r.pct||0.25):kd==='mitigate'?skLvNum('defensive',r,1):kd==='attackRate'?skLvNum('haste',r,1):kd==='damageBuff'?skLvNum('dmgbuff',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||(kd==='taunt'?3:4)), fx:survArt(hk,slot==='green'?1:2),
-    fk:fe[0], fp:fe[1], n:r.n|0||1, jumps:r.jumps|0||4, unit:u, unitArt:u?survUnitArt(u):null,
+    fk:fe[0], fp:fe[1], n:r.n|0||1, jumps:r.jumps|0||4, unit:u, unitArt:u?survUnitArt(u):null, unitFigureScale:u?survFigureScale(u):null,
         ...(kd==='lifeSteal'?{ attackRate:r.atkSpd||1, critBonus:r.crit||0 }:{}),
     ...(kd==='taunt'?{ hitHeal:r.hitHeal||0 }:{}),
     ...(kd==='rally'?{ attackRate:r.haste||1.2 }:{}),
@@ -42001,7 +42007,7 @@ function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,sl
   const mainAttack=FX2_DEF[AUTO_PROJ_FX[hk]], at=SURV_ATK[hk];
   const atk=mainAttack?{ d:mainAttack, fr:0, crop:hk==='umbris'?[44,64,101,85]:null }:at?.img?{ img:at.img }:null;
   const uS=/^summon/.test(T.ability||'')&&ULT_DEF[T.ability]&&ULT_DEF[T.ability].key, ult={ name:skillDisplayName(T.abilityName)||ewT('skdesc.ultimate'), fx:survArt(hk,0) };   /* 29/31 Oct (Phil: "Aldrens doesnt"): a summon ult summons in the Spire too (Aldren's Final Volume = the Elder Ink Horror) */
-  if(uS) ult.summon={ unit:uS, n:1, dur:+ULT_DEF[T.ability].dur||20, power:0.8, unitArt:survUnitArt(uS) };
+  if(uS) ult.summon={ unit:uS, n:1, dur:+ULT_DEF[T.ability].dur||20, power:0.8, unitArt:survUnitArt(uS), unitFigureScale:survFigureScale(uS) };
   if(hk===HERO61.KEY) ult.immune=MORVAYNE_IMMUNITY_SECONDS;
   if(T.ability==='hivemind') { const hive=ULT_DEF.hivemind; ult.hive={ count:hive.n, hold:hive.hold, damage:hive.dmgMul, heal:hive.healMul, healPct:hive.healPct, sprite:FX2_DEF.bee.u }; }
   if(T.ability==='rewind') ult.rewind=ULT_DEF.rewind.back;

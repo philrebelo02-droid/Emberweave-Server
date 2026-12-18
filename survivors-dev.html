@@ -421,8 +421,8 @@
      walk moving, attack / crit on a blow, green / blue on a skill, ult on the ult - feet on the hero's spot, mirrored to face its way.
      The 3D path stays for the side project (the game sends a model only when SURV_3D_ON). */
   let H2 = null; const HERO_2D_M = 4.8;   // figure height in metres at the normal Spire camera
-  function mk2d(art) { Object.keys(art).forEach(k => sheetIm(art[k])); let act = null, t0 = 0, dur = 1;
-    return { art, faceL: false,
+  function mk2d(art, figureScale) { Object.keys(art).forEach(k => sheetIm(art[k])); let act = null, t0 = 0, dur = 1;
+    return { art, figureHeight: HERO_2D_M * (figureScale || 1), faceL: false,
       act(st, d2) { const s2 = art[st] ? st : !st ? null : art.green ? 'green' : art.blue ? 'blue' : art.attack ? 'attack' : null;   // Fritz has no cast sheets: his skills play his attack if (!s2) return;
         act = s2; t0 = performance.now() / 1000; dur = d2 || (s2 === 'ult' ? 1.4 : (s2 === 'attack' || s2 === 'crit') ? 1.0 : 1.2); },
       busy() { return !!act && performance.now() / 1000 - t0 < dur; },
@@ -605,7 +605,8 @@
     /* 25 Oct (Phil): the old Ascendant Spire button is gone - Hero Survivors replaces the old tower */
     const begin = resume => { document.getElementById('mode').value = mode; stS.value = lbS.value; HERO_PICK = resume ? resume.hero : pick;
       const hh = heroes.find(x => x.key === HERO_PICK); window._heroKit = hh && hh.kit && hh.kit.skills && hh.kit.skills.length ? hh.kit : null; window._heroCls = hh && hh.cls;
-      window._heroArt2d = (hh && hh.art2d) || null;
+      window._heroArt2d = hh?.art2d || null;
+      window._heroFigureScale = hh?.figureScale || 1;
       window._heroPortrait = (hh && hh.img) || '';
       window._heroModel = window._heroArt2d ? null : ((hh && hh.model) || (HERO_PICK === 'linnet' ? '/assets/survivors/linnet-1k.glb' : null));
       document.getElementById('use3d').checked = !!window._heroModel; window._resume = resume ? resume.state : null; window._resumeTok = resume ? (resume.tok || null) : null; L.hidden = true; document.getElementById('go').click(); };
@@ -678,7 +679,7 @@
     if (labCls) { const set = +(LAB.get('set') || 0), lv = +(LAB.get('lv') || 1);   // spell lab: five spells of a class at one level
       const only = LAB.get('only'); (only ? AURAS.filter(a => a.key === only) : AURAS.filter(a => a.cls === labCls).slice(set * 5, set * 5 + 5)).forEach(a => S.hero.auras[a.key] = lv); window._lab = true; window._labEcho = LAB.get('echo') === '1'; S._baseT = 1e9; }
     document.getElementById('start').style.display = 'none'; last = performance.now(); requestAnimationFrame(frame);
-    H2 = window._heroArt2d ? mk2d(window._heroArt2d) : null;
+    H2 = window._heroArt2d ? mk2d(window._heroArt2d, window._heroFigureScale) : null;
     if (!H2 && document.getElementById('use3d').checked) load3d(window._heroModel).catch(e => console.error('3D load failed', e));
   };
   function fillPickCopy(copy, option, aura) {
@@ -789,7 +790,7 @@
     if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d);
     for (const entry of [...kit.skills, kit.ult.summon]) {
       if (!entry?.unit || !entry.unitArt) continue;
-      allyArt.set(entry.unit, entry.unitArt);
+      allyArt.set(entry.unit, { sheets: entry.unitArt, height: entry.unitFigureScale ? HERO_2D_M * entry.unitFigureScale : 3.65 });
       Object.values(entry.unitArt).forEach(sheetIm);
     }
   }
@@ -2329,11 +2330,12 @@
       if (m.type === 'elite') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
     // summoned allies (26 Oct): their own game sheets - rise out of the ground, then walk, strike when they hit; feet on their spot
     if (S.allies?.length) {
-      S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const art = allyArt.get(al.unit); if (!art) return;
+      S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const entry = allyArt.get(al.unit); if (!entry) return;
+        const art = entry.sheets;
         const st = al.rise > 0 && art.rise ? 'rise' : al.hitT > 0 && art.attack ? 'attack' : 'walk', d = art[st], im = sheetIm(d); if (!im) return;
         const n = d.n || 1, tt = st === 'rise' ? (0.5 - al.rise) : st === 'attack' ? (0.4 - al.hitT) : tnow + al.id * 0.31, fps = d.fps || 12;
         const fr = st === 'walk' ? Math.floor(tt * fps) % n : Math.min(n - 1, Math.floor(tt / (st === 'rise' ? 0.5 : 0.4) * n));
-        const pxm = 3.65 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
+        const pxm = entry.height * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
         const x = X(al.x), y = Y(al.y);
         const boar = al.unit === 'boar warrior' || al.unit === 'boar shaman';
         g.save();
@@ -2348,7 +2350,7 @@
           el(contactArt('fx_scorch', '#789c89'), x, y, sc * (1.45 + rise), 0, (1 - rise) * 0.8);
         }
         g.save();
-        g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1);
+        g.globalAlpha = Math.min(1, al.life / 0.5);
         g.translate(x, y);
         if (mir) g.scale(-1, 1);
         const left = -(d.cx != null ? d.cx : d.fw / 2) * pxm;
@@ -2399,8 +2401,7 @@
       if (im) { const n = d.n || 1, fps = d.fps || 12; let fr;
         if (u < 0) { const k = Math.floor(tnow * fps); if (d.pingpong && n > 1) { const m = 2 * n - 2, q = k % m; fr = q < n ? q : m - q; } else fr = k % n; }
         else fr = Math.min(n - 1, Math.floor(u * n));
-        const figureHeight = h.key === 'hurne' ? HERO_2D_M * 1.12 : HERO_2D_M;
-        const cols = d.cols || 1, pxm = figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
+        const cols = d.cols || 1, pxm = H2.figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
         g.save();
         if (h.iframes > 0) g.globalAlpha = 0.65;
         g.translate(heroX, heroY + 0.3 * sc);
