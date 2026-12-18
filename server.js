@@ -7187,7 +7187,7 @@ function rallyLaunch(actor,r,other,at){
   WORLD_RALLY.launch(r,timing.normal,timing.travel);
   r.route=WORLD_MARCH_ROUTE.capture(loc,r.target,r.target.name,r.travel,0,timing.pacing);
   r.seed=crypto.randomBytes(4).readUInt32BE(0);
-  pvpDayOf(actor).n++;
+  pvpDayOf(actor).n++; r.atk={k:actor.pvpDay.k};   /* v1567: the leader's daily attack, spent at launch - its game day (given back once if no fight happens) */
   for(const {line,owner,data} of checked){
     if(!data){rallyRelease(owner,line);continue;}
     line.power=siegeLinePower(owner,line.heroIds);
@@ -7283,6 +7283,11 @@ function rallyCastleLoot(actor,r,def,winning,at,carryHp,out){
   }
   return loot;
 }
+/* v1567 (Ember audit 18 Dec 3.2; Phil: a daily attack is used only when a real fight happens - as a solo castle attack on a shield, "no fight, no
+   attack counted"): a launched Group Attack that ends with no fight (blocked at landing, or rolled back by the server) gives the leader's attack
+   back ONCE (r.atk.back, saved with the rally) and only on the game day it was spent (r.atk.k) - as mineAttackRefund. true = given back. */
+function rallyAttackRefund(u,r){ if(!r||!r.atk||r.atk.back) return false; r.atk.back=1;
+  if(!u||u.id!==r.starterId||!u.pvpDay||u.pvpDay.k!==r.atk.k||!((u.pvpDay.n|0)>0)) return false; u.pvpDay.n=(u.pvpDay.n|0)-1; return true; }
 function rallyTurnHome(actor,r,line,now){
   const m=worldCityMarches(actor,now).find(x=>x.id===line.marchId);
   if(!m) return null;
@@ -7345,11 +7350,12 @@ function rallyResolveEmbassy(actor,r,other,at){
   const h=plan&&plan.res;
   const result={won,winner:won?r.starterId:null,blocked:!can,embassy:h?{taken:h.taken,red:h.red,lost:h.lost,level:h.level,landedHp:plan.landed}:null};
   WORLD_RALLY.finish(r,at,result);
+  const atkBack=!can&&rallyAttackRefund(other(r.starterId),r);   /* v1567: no fight - the leader's attack is given back */
   for(const line of r.lines){
     const owner=other(line.uid); if(!owner) continue;
     if(line.uid===r.starterId&&outcomes){ const w=witchState(owner,at); if(w) WITCH.applyBattle(w.state,outcomes,line.heroIds); }
     rallyTurnHome(owner,r,line,at);
-    line.mailId=rallyMail(owner,{kind:'embassy-attack',to:gname,won,penetrated:won,taken:h?h.taken:0,red:h?h.red:0,lost:h?h.lost:0,level:h?h.level:((e&&e.level)|0||1),gone:!can,t:at,marchId:r.id,rallyPower:r.power||null,
+    line.mailId=rallyMail(owner,{kind:'embassy-attack',to:gname,won,penetrated:won,taken:h?h.taken:0,red:h?h.red:0,lost:h?h.lost:0,level:h?h.level:((e&&e.level)|0||1),gone:!can,t:at,marchId:r.id,rallyPower:r.power||null,...(line.uid===r.starterId&&atkBack?{atkBack:true}:{}),
       battle:line.uid===r.starterId&&replay?{...replay,won,attacker:owner.name,defender:gname,oppName:gname}:undefined});
     delete line.snaps;delete line.specs;delete line.academy;
   }
@@ -7372,13 +7378,14 @@ function rallyResolveCity(actor,r,other,at,extra){
     if(aSnaps.some(s=>s.hp>0)){ chain=siegeLineChain(sieges,site,land,at,aSnaps,r.seed>>>0,host,id=>other(id)); if(!chain) return rallyErr('battle'); } }
   const won=!!(chain&&chain.won), result={won,winner:won?r.starterId:null,blocked:!can};
   WORLD_RALLY.finish(r,at,result);
+  const atkBack=!can&&rallyAttackRefund(other(r.starterId),r);   /* v1567: no fight - the leader's attack is given back */
   const game=chain&&chain.replay?{v:2,seed:chain.replay.seed,mineSnap:chain.replay.snaps,foe:chain.replay.foe,won:chain.replay.won,engine:chain.replay.engine}:null;
   const original=DB.worldRallies?.[r.id]?.lines.find(l=>l.uid===r.starterId);
   for(const line of r.lines){
     const owner=other(line.uid); if(!owner) continue;
     if(line.uid===r.starterId&&chain&&chain.fights){ const w=witchState(owner,at); if(w) WITCH.applyBattle(w.state,chain.aSnaps.map(s=>({key:s.key,maxHp:s.maxHp,hp:Math.max(0,s.hp|0)})),line.heroIds); }
     rallyTurnHome(owner,r,line,at);
-    line.mailId=rallyMail(owner,{kind:'attack-report',to:r.target.name,won,t:at,marchId:r.id,rallyPower:r.power||null,rallySeized:won,
+    line.mailId=rallyMail(owner,{kind:'attack-report',to:r.target.name,won,t:at,marchId:r.id,rallyPower:r.power||null,rallySeized:won,...(line.uid===r.starterId&&atkBack?{atkBack:true}:{}),
       battle:line.uid===r.starterId&&game?{...game,attacker:owner.name,defender:r.target.name,oppName:r.target.name}:undefined});
     delete line.snaps;delete line.specs;delete line.academy;
   }
@@ -7443,6 +7450,7 @@ function rallyResolve(actor,r,other,at,extra){
   }):{won:false,winner:null,results:[],defenders:[]};
   const winner=r.lines.find(l=>l.uid===chain.winner), result={won:chain.won,winner:chain.winner,blocked:!def};
   WORLD_RALLY.finish(r,at,result);
+  const atkBack=!def&&rallyAttackRefund(other(r.starterId),r);   /* v1567: shielded / gone / no longer at war at landing - no fight, the leader's attack is given back */
   const winRes=chain.won?(chain.results||[]).find(x=>x.uid===chain.winner&&x.won):null;   /* the winning line's standing heroes carry the plunder */
   const wallOut={};
   const loot=def&&!def.site?rallyCastleLoot(actor,r,def,winner,at,plunderCarry(winRes&&winRes.outcomes),wallOut):null;
@@ -7470,7 +7478,7 @@ function rallyResolve(actor,r,other,at,extra){
       if(w) WITCH.applyBattle(w.state,fought.outcomes,line.heroIds);
     }
     rallyTurnHome(owner,r,line,at);
-    line.mailId=rallyMail(owner,{kind:'attack-report',to:r.target.name,won:chain.won,t:at,marchId:r.id,rallyPower:r.power||null,rallySeized:!!(def?.site&&winner),
+    line.mailId=rallyMail(owner,{kind:'attack-report',to:r.target.name,won:chain.won,t:at,marchId:r.id,rallyPower:r.power||null,rallySeized:!!(def?.site&&winner),...(line.uid===r.starterId&&atkBack?{atkBack:true}:{}),
       ...(line.uid===r.starterId&&loot?{loot}:{}),battle:fought?.game?{...fought.game,attacker:owner.name,defender:r.target.name,oppName:r.target.name}:undefined});
     delete line.snaps;delete line.specs;delete line.academy;
   }
@@ -7548,6 +7556,8 @@ function rallyRollbackRemainder(actor,table,other,now,id,reason){
   if(!r||!['assembling','marching'].includes(r.phase))return {ok:true};
   for(const line of r.lines){rallyRelease(other(line.uid),line);delete line.snaps;delete line.specs;delete line.academy;}
   r.phase='cancelled';r.reason=reason;r.endedAt=now;r.homeAt=now;r.rev++;
+  const leader=other(r.starterId);   /* v1567: a launched Group Attack rolled back by the server never fought - the leader's attack is given back, and a report says so */
+  if(rallyAttackRefund(leader,r)) rallyMail(leader,{kind:'attack-report',to:r.target?.name,won:false,t:now,marchId:r.id,rallyPower:r.power||null,rallyCancelled:true,atkBack:true});
   return {ok:true};
 }
 function rallyTick(){

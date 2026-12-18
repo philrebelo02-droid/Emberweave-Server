@@ -1111,6 +1111,8 @@ note "test_vo_reset_1562.js (Phil 17 Dec: every current player hears the guide t
 node tests/test_vo_reset_1562.js || FAILED=1
 note "test_mine_rules_1216.js (v1548 Phil 16 Dec: an empty mine spends no daily attack; a mine another player holds spends 1 at send (replay spends nothing more, recall before landing gives it back, none left = refused); a race lost to another player = a fight on arrival, no attack spent; a guild member's mine refused; a race lost to a guild member = sent home, no fight, a notice; restart while marches are in flight)"
 node tests/test_mine_rules_1216.js || FAILED=1
+note "test_rally_attack_refund_1567.js (v1567 Ember audit 18 Dec 3.2: no fight, no attack used - a Group Attack blocked at landing (shield) or rolled back by the server gives the leader's daily attack back once (r.atk.back, saved), same game day only (r.atk.k); a real fight keeps it spent; restarts and retries never refund twice; report line in 16 languages; CONTROL live 7d3a4b47a)"
+node tests/test_rally_attack_refund_1567.js || FAILED=1
 note "test_mine_haul_total_1565.js (v1565 Phil 17 Dec: with per-second mining a full hold of every mine level 1-10 pays exactly the haul table - levels 2-10 cut; a retreat pays what was mined; three holds empty the mine exactly)"
 node tests/test_mine_haul_total_1565.js || FAILED=1
 note "shots_mines_1565.js (v1565 release shots for Phil, needs playwright: a held mine ticking (card + Marches), the retreat mail, the guild-mate send-home notice + mail at phone 2340x1080 / 857x396 / PC 1280x720)"
