@@ -2209,7 +2209,7 @@
     const X = x => W / 2 + (x - h.x) * sc, Y = y => H / 2 + (y - h.y) * sc;
     drawArenaFloor(X, Y, sc, W, H, h);
     drawRhukkUltimateWave(X, Y, W, H);
-    S.zones.forEach(z => { if (z.delay > 0 || artFor(z.key) || z.kind === 'ripple' || z.kind === 'crack' || z.kind === 'roar') return; g.globalAlpha = 0.35; g.fillStyle = z.kind === 'puddle' ? '#ff6a2a' : '#ffd27a';
+    S.zones.forEach(z => { if (z.delay > 0 || artFor(z.key) || z.kind === 'choir' || z.kind === 'ripple' || z.kind === 'crack' || z.kind === 'roar') return; g.globalAlpha = 0.35; g.fillStyle = z.kind === 'puddle' ? '#ff6a2a' : '#ffd27a';
       const r = z.kind === 'ring' ? z.r0 + (z.r1 - z.r0) * Math.min(1, z.t / z.life) : (z.r || z.r1); g.beginPath(); g.arc(X(z.x), Y(z.y), r * sc, 0, 7); z.kind === 'ring' ? (g.strokeStyle = '#ffd27a', g.lineWidth = 4, g.stroke()) : g.fill(); g.globalAlpha = 1; });
     S.gems.forEach(m => { if (m.heal) { g.fillStyle = '#ff5a6a'; g.beginPath(); g.arc(X(m.x), Y(m.y), 0.45 * sc, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); return; }
       const x = X(m.x), y = Y(m.y);
