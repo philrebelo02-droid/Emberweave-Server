@@ -1,19 +1,12 @@
 'use strict';
-/* v1574 (Phil 18 Dec 2026 ~12:2x ET: "Arena reset still should exist, instead it is should be in arena, it should have a reset chances button. It is
-   available when you are out of chances"). A real browser on this checkout's server (temp DB, fresh for each case). The Arena only opens full screen
-   in the game (it has no pop-out form - popoutScreen('arena') draws an empty frame no player can reach), so "pop-out" here is the lockdown pop-out size
-   960x540, next to phone 2340x1080 (891x411 CSS at 2.625x) and PC 1280x720:
-   - EGP 5 (3 resets a day), 0 chances left: "Reset chances · 50 diamonds (3/3 left)" shows in the Claim row right of Claim (below the day panel, so the
-     panel keeps its size), on screen, tappable, its label fits, clear of the opponents; one tap gives the 5 free chances back (server: 5 left, 50 diamonds
-     gone, 1 reset used), the count reads 5 in place, the button goes (> 0 chances = no button), the success is the normal banner (no OK pop-up), and the
-     day panel keeps its size and place;
-   - EGP 2 (below EGP 3), 0 chances: the button is greyed; a tap gets the server's "Arena resets open at EGP 3." in the OK pop-up, nothing changes;
-   - EGP 3 with today's 1 reset used, 0 chances: greyed, "(0/1 left)"; a tap gets "No more Arena resets today (1 a day at your level)." in the pop-up.
-   One screenshot per view (SHOT64 lines; the cluster slot is wiped after the run). Run: node tests/screen_arena_reset_1574.js */
+/* Verify the same Arena action slot before and after a real reset, and check localized text against the frame.
+   The pop-out case uses its 960×540 viewport because Arena itself opens as a full-screen game panel. */
 const H=require('./helpers/screens-lockdown.js');
 const TEST='screen_arena_reset_1574.js', C=H.checker(TEST), shot=H.shooter(TEST);
 const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:1280,h:720,touch:false,tag:'PC 1280x720'},{w:960,h:540,touch:false,tag:'pop-out 960x540'}];
 const Q={quality:82};
+const LOCALES=['en','de','es','fr','hi','id','it','ja','ko','nl','pt-BR','ru','th','tr','zh-Hans','zh-Hant'];
+const stable=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1);
 const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60};
 const EGP=[0,1,6,36,100,200,400,600,1000,1400,2000,3000,4000,8000,16000,30000];
 const dayKey=()=>new Date(Date.now()-9*3600000).toLocaleDateString('en-CA',{timeZone:'America/New_York'});   /* the server's nyDayKey (game day from 09:00 ET) */
@@ -28,8 +21,34 @@ async function openArena(pg){
   return pg.evaluate(()=>{ const a=document.getElementById('arena'); return {state,active:a&&a.classList.contains('active'),pop:!!(a&&/popout/.test(a.className+' '+(a.parentElement&&a.parentElement.className||'')))||!!document.querySelector('.popoutWin #arena, #popout #arena')}; }); }
 const look=pg=>pg.evaluate(()=>{ const b=document.getElementById('arenaResetCh'), d=document.querySelector('#arena .arDay'), n=document.getElementById('arenaAttLeft');
   const br=b?SL.R(b):null, dr=SL.R(d);
-  return {btn:!!b&&SL.vis(b),txt:b?SL.txt(b):null,off:b?b.classList.contains('off'):null,disabled:b?b.disabled:null,inView:b?SL.inView(b):false,front:b?SL.front(b,.5,.5):false,fits:b?(b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+2):true,
-    inPanel:!b||(br.x>=dr.x-1&&br.r<=dr.r+1&&br.y>=dr.y-1&&br.b<=dr.b+1),buy:(()=>{ const q=document.getElementById('arenaBuyAtt'); return q?{vis:SL.vis(q),disabled:q.disabled,txt:SL.txt(q)}:null; })(),day:dr,left:n?SL.txt(n):null,pop:!!document.getElementById('ewRefusal'),popTxt:SL.txt('#ewRefusalMsg'),banner:document.getElementById('banner').classList.contains('show')?SL.txt('#banner'):''}; });
+  return {btn:!!b&&SL.vis(b),txt:b?b.getAttribute('aria-label'):null,off:b?b.classList.contains('off'):null,disabled:b?b.disabled:null,inView:b?SL.inView(b):false,front:b?SL.front(b,.5,.5):false,fits:b?(b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+2):true,
+    inPanel:!b||(br.x>=dr.x-1&&br.r<=dr.r+1&&br.y>=dr.y-1&&br.b<=dr.b+1),buy:(()=>{ const q=document.getElementById('arenaBuyAtt'); return q?{vis:SL.vis(q),disabled:q.disabled,txt:SL.txt(q)}:null; })(),day:dr,claim:SL.R(document.getElementById('claimDaily')),left:n?SL.txt(n):null,pop:!!document.getElementById('ewRefusal'),popTxt:SL.txt('#ewRefusalMsg'),banner:document.getElementById('banner').classList.contains('show')?SL.txt('#banner'):''}; });
+async function inspectLocales(pg,S,phase){
+  const result={};
+  for(const locale of LOCALES){
+    await pg.evaluate(async locale=>{ await langSet(locale); renderArena(); },locale);
+    await H.prep(pg);
+    const box=await pg.evaluate(()=>{
+      const action=document.querySelector('.arDayAction'), claim=document.getElementById('claimDaily');
+      const text=Array.from(action.children), br=action.getBoundingClientRect(), first=text[0].getBoundingClientRect();
+      const label=document.createRange(); label.selectNodeContents(text[0]);
+      const rects=Array.from(label.getClientRects());
+      const inner=rects.every(r=>r.left>=br.left+br.width*.15&&r.right<=br.right-br.width*.15
+        &&r.top>=br.top+2&&r.bottom<=br.bottom-2);
+      const cost=text[1].getBoundingClientRect();
+      const fitted=inner&&rects.length===1&&cost.top>=first.bottom-1&&cost.bottom<=br.bottom-2
+        &&cost.left>=br.left+br.width*.15&&cost.right<=br.right-br.width*.15;
+      return {action:SL.R(action),claim:SL.R(claim),day:SL.R(action.parentElement),fitted,caption:text[0].textContent,
+        locale:LANG.cur,lines:rects.length+1};
+    });
+    C.ok(box.fitted&&box.lines===2&&box.locale===locale,S.tag+' '+locale+' '+phase+': two lines inside the trim',box);
+    result[locale]=box;
+    if(locale==='de'||locale==='ru') await shot(pg,S.tag+' '+locale+' '+phase,Q);
+  }
+  await pg.evaluate(async()=>{ await langSet('en'); renderArena(); });
+  await H.prep(pg);
+  return result;
+}
 const srvState=async app=>{ const L=(await app.api('/api/ledger')).body, led=(L&&(L.ledger||L))||{}, P=led.patron||{}; const o=(await app.api('/api/arena/opponents')).body||{};
   return {left:(o.arena||{}).attemptsLeft,gems:led.gems,used:(P.used||{}).arenaResets,max:(P.rows||{}).arenaResets}; };
 
@@ -45,6 +64,7 @@ const srvState=async app=>{ const L=(await app.api('/api/ledger')).body, led=(L&
             C.ok(o.active&&r.left==='0'&&r.btn&&r.txt===want.lbl&&!r.off&&!r.buy,tag+': "'+want.lbl+'" shows at 0 chances, in place of Buy +5',{o,r});
             C.ok(r.inView&&r.front&&r.fits&&r.inPanel,tag+': the button sits inside the day panel in the framed Buy +5 spot, on screen, tappable, its label fits',r);
             await shot(pg,tag,Q); }
+          const regionalBefore=await inspectLocales(pg,S,'Reset');
           const before=await look(pg), s0=await srvState(app);
           await pg.evaluate(()=>{ document.getElementById('banner').classList.remove('show'); bannerMsg._html=null; window._bm=[]; const o=bannerMsg; window.bannerMsg=function(m,x){ window._bm.push({m:String(m),refusal:!!(x&&x.refusal)}); return o.apply(this,arguments); }; });   /* the banner holds 1.5 s: record what was shown */
           await tap(pg,S,'#arenaResetCh'); await H.wait(2500); await H.prep(pg);
@@ -53,6 +73,12 @@ const srvState=async app=>{ const L=(await app.api('/api/ledger')).body, led=(L&
           C.ok(r.left==='5'&&!r.btn&&r.buy&&r.buy.vis&&!r.pop&&r.shown.some(x=>x.m.includes(want.done)&&!x.refusal),S.tag+': the count reads 5 in place, Reset is gone and Buy +5 is back in its spot, the success is the normal banner',r);
           C.ok(Math.abs(r.day.w-before.day.w)<=1&&Math.abs(r.day.h-before.day.h)<=1&&Math.abs(r.day.x-before.day.x)<=1&&Math.abs(r.day.y-before.day.y)<=1,S.tag+': the day panel keeps its size and place with and without the button',{with:before.day,without:r.day});
           await shot(pg,S.tag+' Arena after Reset chances',Q);
+          const regionalAfter=await inspectLocales(pg,S,'Buy');
+          for(const locale of LOCALES){
+            const a=regionalBefore[locale], b=regionalAfter[locale];
+            C.ok(stable(a.action,b.action)&&stable(a.claim,b.claim)&&stable(a.day,b.day),
+              S.tag+' '+locale+': the shared action slot, day card and Claim stay in place',{reset:a,buy:b});
+          }
           C.ok(!pg._errs.length,S.tag+' A: no page errors',pg._errs.slice(0,3));
         }catch(e){ C.ok(false,S.tag+' A ran to the end',String(e.stack||e).slice(0,800)); }
         finally{ await pg._ctx.close(); await app.stop(); app=null; } }
