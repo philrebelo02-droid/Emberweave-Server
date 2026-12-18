@@ -73,7 +73,7 @@ async function capture(page, mode, hero) {
   if (process.env.SUITE_SIDE !== 'cluster') throw new Error('Use the cluster for the Talent panel browser check.');
   const roster = Object.keys(heroes).filter(key => heroes[key].trees?.length);
   if (!roster.length) throw new Error('The talent roster is empty.');
-  const seed = H.seedDB(Object.fromEntries(roster.map(key => [key, 30])));
+  const seed = H.seedDB(Object.fromEntries(roster.map(key => [key, key === 'vael' ? 5 : 30])));
   const server = await H.server(seed.file);
   try {
     for (const mode of modes) {

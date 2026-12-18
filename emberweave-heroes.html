@@ -1868,7 +1868,7 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 .tl-scroll::-webkit-scrollbar{display:none}
 .tl-board{position:relative;width:520px;background:0 0/520px 780px repeat-y}
 .tl-capb{width:520px;height:82px;background:0 0/520px 82px no-repeat}
-.tl-cell{position:absolute;z-index:2;width:64px;height:64px;padding:0;margin:0;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font:inherit;color:inherit}
+.tl-cell{position:absolute;z-index:2;width:56px;height:56px;padding:0;margin:0;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font:inherit;color:inherit}
 .tl-cell:focus{outline:none}
 /* Keep each icon inside the socket's rounded opening in every state. */
 .tl-cell .tl-ic{position:absolute;inset:9%;border-radius:9px;overflow:hidden;clip-path:inset(0 round 9px);background:radial-gradient(circle at 50% 40%,#2a2a33,#0c0c10)}
@@ -1894,13 +1894,13 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 /* reset confirm (desktop: over the board under the header; short layout: in the info column) */
 .tl-ask{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid #8a3b3b;border-radius:10px;background:#1d1216;font-size:12px;color:#f1d6d6}.tl-cost{color:#e8d9b0}.tl-cost.short{color:#ff9b8b}
 .tl-ask span{flex:1 1 140px;min-width:0}
-.tl-pnl > .tl-ask{position:absolute;left:24px;right:24px;top:110px;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.7)}
+.tl-pnl > .tl-ask{position:absolute;left:24px;right:24px;top:87px;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.7)}
 /* the tooltip: the kit's tooltip-notch art at its own shape, the notch facing the talent. Only on hover (mouse) or a double tap / double click.
    Laid out in the kit's logical pixels and scaled (talentTipPlace) so its text is readable; the text is fitted to the plate, never past it. */
 /* v1489 the talent board's own note (why a tap learned nothing): a small dark pill just under the board's header, on top of the talent grid (or at
    the top of the part of the board that is on screen when the header is scrolled away), in the board's font, inside its width, two lines at most,
    never over the header (banners / Points / Learn / Reset); it fades after 2.5 s and a new one replaces the old */
-#tlNoteMsg{position:absolute;left:30px;right:30px;top:112px;z-index:6;display:flex;justify-content:center;pointer-events:none;transition:opacity .35s}
+#tlNoteMsg{position:absolute;left:30px;right:30px;top:89px;z-index:6;display:flex;justify-content:center;pointer-events:none;transition:opacity .35s}
 #tlNoteMsg.out{opacity:0}
 #tlNoteMsg span{max-width:100%;box-sizing:border-box;padding:7px 16px;border-radius:16px;background:rgba(8,8,12,.9);box-shadow:0 0 0 1.5px var(--tl-hi),0 4px 14px rgba(0,0,0,.6);
   font:700 16px/1.25 Georgia,'Times New Roman',serif;color:#fff;text-align:center;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
@@ -39606,7 +39606,7 @@ function talentIconsLoad(){ if(TAL.iconsAsked) return; TAL.iconsAsked=true;
    pixels of its 520 x 780 panel: four columns centred at x 74 / 198 / 322 / 446, 106 px sockets, rows every 117 px, the first row's centre at y 167,
    a 105 px header. */
 const TAL_ELEMENTS=['Dark','Fire','Ice','Light','Lightning','Nature','Neutral','Water'], TAL_KIT_V='k1';
-const TLS={W:520,H:780,HEAD:82,COLX:[74,198,322,446],S:64,PITCH:72,TOP:5,CAPB:82,BN:152,BNGAP:4};
+const TLS={W:520,H:780,HEAD:82,COLX:[74,198,322,446],S:56,PITCH:62,TOP:4,CAPB:82,BN:152,BNGAP:4};
 function talentTreeElement(key,treeId){ let e=null;
   try{ const m=(typeof TALENT_TREE_ELEMENT!=='undefined'&&TALENT_TREE_ELEMENT)?TALENT_TREE_ELEMENT[key]:null; e=m?m[treeId]:null; }catch(x){}
   if(TAL_ELEMENTS.indexOf(e)<0){ try{ e=(typeof AFF_ELEMENT!=='undefined'&&AFF_ELEMENT)?AFF_ELEMENT[key]:null; }catch(x){ e=null; } }
