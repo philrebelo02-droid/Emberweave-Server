@@ -41944,6 +41944,8 @@ function survKind(row){ const ty=String((row&&row.type)||'').toLowerCase(), t=ty
   /* 31 Oct: heal / ward read the TYPE only, and 'hot' as the whole type - 'hot' matched the deliver 'shot', so 10 enemy shots (Absalie's
      Abyssal Needle, Sloe's Thornshot, Rafe's Grappling Hook, Brannus, Dandra, Meridian, Mirelle, Nerisse, Nox, Pyroclast) healed the hero */
   if(ty==='defensive') return 'mitigate';
+  if(ty==='haste') return 'attackRate';
+  if(ty==='dmgbuff') return 'damageBuff';
   if(/heal|mend|regen|bloom|^hot$|courage|renew|restor|cleanse|mercy/.test(ty)) return 'heal';   /* v1324 mercy: Morvayne's King's Mercy (kingsMercy) */
   if(/shield|ward|guard|lastbreath|barrier|bubble|aegis|stand|mantle|shell|fortify|armor|shelter/.test(ty)) return 'ward';   /* v1324 shelter: Morvayne's Shelter of the Crown (crownShelter) */
   if(/leap|dash|blink|charge|lunge|hook|burrow|pounce|jump/.test(t)) return 'dash';
@@ -41979,7 +41981,7 @@ const SURV_MELEE={ hero61:1 };
 const SURV_SELF_FX={ hero61:1 };
 function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,slot)=>{ if(!r) return null; const kd=survKind(r), fe=survFk(r), u=kd==='summon'?survUnit(r):'';
     return { key:hk+'_'+slot, name:r.name||slot, displayName:skillDisplayName(r.name||slot), kind:kd, cd:Math.max(3,+r.cd||8),
-    power:kd==='mitigate'?skLvNum('defensive',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||4), fx:survArt(hk,slot==='green'?1:2),
+    power:kd==='mitigate'?skLvNum('defensive',r,1):kd==='attackRate'?skLvNum('haste',r,1):kd==='damageBuff'?skLvNum('dmgbuff',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||4), fx:survArt(hk,slot==='green'?1:2),
     fk:fe[0], fp:fe[1], n:r.n|0||1, jumps:r.jumps|0||4, unit:u, unitArt:u?survUnitArt(u):null }; };
   const mainAttack=FX2_DEF[AUTO_PROJ_FX[hk]], at=SURV_ATK[hk];
   const atk=mainAttack?{ d:mainAttack, fr:0, crop:hk==='umbris'?[44,64,101,85]:null }:at?.img?{ img:at.img }:null;

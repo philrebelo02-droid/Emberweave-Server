@@ -232,6 +232,7 @@
   function pas(S, k) { return (S.hero.passives[k] | 0) * PASSIVES[k].per; }
   function heroDmg(S, mul) {
     var h = S.hero, d = h.atk * mul * (1 + pas(S, "might")) * (1 + up(S, "might"));
+    if (S.t + 1e-9 < h.damageBuffUntil) d *= h.damageBuffMul;
     if (S.rng() < h.crit + pas(S, "keen")) d *= 1 + h.critDmg;
     return S._echo ? d * S._echo : d;
   }
@@ -1133,6 +1134,8 @@
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
     mitigate: function (S, k, h) { h.mitigationUntil = S.t + k.dur; h.mitigationMul = clamp(k.power, 0, 1); },
+    attackRate: function (S, k, h) { h.attackRateUntil = S.t + k.dur; h.attackRateMul = Math.max(1, k.power); },
+    damageBuff: function (S, k, h) { h.damageBuffUntil = S.t + k.dur; h.damageBuffMul = Math.max(1, k.power); },
     nova: function (S, k, h) {
       var d = heroDmg(S, k.power), target = null;
       near(S, h.x, h.y, NOVA_RADIUS * areaMul(S), function (m) {
@@ -1374,18 +1377,19 @@
       near(S, ro.x, ro.y, ro.r, function (m) { if (ro.hit[m.id]) return; ro.hit[m.id] = 1; hit(S, m, ro.dmg, "none"); var vl = Math.sqrt(ro.vx * ro.vx + ro.vy * ro.vy) || 1; m.x += ro.vx / vl * 2.2; m.y += ro.vy / vl * 2.2; m.stunT = Math.max(m.stunT || 0, 0.3); });
       if (ro.life <= 0) { S.fx.push({ kind: "crumble", key: ro.key, x: ro.x, y: ro.y, r: ro.r, t: 0, life: 0.5 }); S.rollers.splice(ri, 1); } }
     // a base attack so a fresh hero is never helpless: a shot the way you move every 1.1 s
-    S._baseT = (S._baseT || 0) - dt;
+    var attackRate = S.t + 1e-9 < h.attackRateUntil ? h.attackRateMul : 1;
+    S._baseT = (S._baseT || 0) - dt * attackRate;
     // a melee hero (the game's range under 60) swings instead (Phil 26 Oct: "Melee heroes in game should swing their weapon, punch, or stab"):
     // it waits for a monster inside its reach, faces it, and the blow lands 0.45 s into the 1.0 s swing (the Attack clip's contact) on every
     // monster in a 120-degree arc in front - 1.3x a shot's damage, as it has to stand in the horde to land it
     if (h.melee) {
-      var sw = h.swing; if (sw) { sw.t += dt;
+      var sw = h.swing; if (sw) { sw.t += dt * (sw.rate || 1);
         if (!sw.done && sw.t >= 0.45) { sw.done = true; var R = h.reach * areaMul(S), ca = Math.cos(sw.a), sa = Math.sin(sw.a);
           near(S, h.x, h.y, R + 0.5, function (m, dx, dy) { var d = Math.sqrt(dx * dx + dy * dy) || 1; if (d > 0.9 && (dx * ca + dy * sa) / d < 0.5) return; hit(S, m, heroDmg(S, 1.3), "none"); }); }
         if (sw.t >= 1.0) h.swing = null; }
       if (S._baseT <= 0 && !h.swing) { var tg = nearest(S, h.x, h.y, h.reach * areaMul(S) + 0.6);
-        if (!tg) S._baseT = 0.1; else { S._baseT = 1.1 * cdMul(S); var ga = Math.atan2(tg.y - h.y, tg.x - h.x); h.swing = { a: ga, t: 0, done: false };
-          S.fx.push({ kind: "swing", key: "_swing", x: h.x, y: h.y, dx: Math.cos(ga), dy: Math.sin(ga), t: 0, life: 1.0 }); } }
+        if (!tg) S._baseT = 0.1; else { S._baseT = 1.1 * cdMul(S); var ga = Math.atan2(tg.y - h.y, tg.x - h.x); h.swing = { a: ga, t: 0, done: false, rate: attackRate };
+          S.fx.push({ kind: "swing", key: "_swing", x: h.x, y: h.y, dx: Math.cos(ga), dy: Math.sin(ga), t: 0, life: 1.0 / attackRate }); } }
     } else
     if (S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
       base(); echo(S, base); }
