@@ -15,13 +15,15 @@ const freePort=()=>new Promise((res,rej)=>{const s=net.createServer();s.once('er
 let child,browser,fails=0,checks=0; const ok=(c,m)=>{checks++; if(c) console.log('  ok   '+m); else { fails++; console.log('  FAIL '+m); } };
 const VIEWS=[['phone2340x1080',{width:780,height:360},3,true],['857x396',{width:857,height:396},1,true],['1280x720',{width:1280,height:720},1,false]];
 const MODES=['popout','full'];
+const SPEAKER_PROOF=process.argv.includes('--speaker-proof');
+const SPEAKERS=['vireo_xp_01','vex_xp_03','sylthaine_xp_04'];
 const TABS=['stats','glyphs','talents','equip','skills','lore'];
 const shot=async(page,name)=>{ try{ const b=await page.screenshot({type:'jpeg',quality:82}); console.log('@@SHOT '+name+' '+b.toString('base64')); if(SHOTS){ fs.mkdirSync(SHOTS,{recursive:true}); fs.writeFileSync(path.join(SHOTS,name+'.jpg'),b); } }catch(e){ console.log('  (shot '+name+' failed: '+e.message+')'); } };
 (async()=>{ try{
   const port=await freePort(),base='http://127.0.0.1:'+port;
   child=spawn(process.execPath,['server.js'],{cwd:ROOT,env:{...process.env,DATABASE_URL:'',DB_STORE:'',PORT:String(port),DB_FILE:path.join(temp,'db.json'),ALLOW_NEW_GUESTS:'1',REG_PER_MIN:'500',REG_ACCOUNTS_PER_IP:'500',SIM_WORKERS:'0'},stdio:'ignore',windowsHide:true});
   let up=false; for(let i=0;i<400&&!up;i++){ try{ up=(await fetch(base+'/api/health')).ok; }catch(_){} if(!up) await delay(150); } if(!up) throw new Error('throwaway server did not start');
-  browser=await chromium.launch({ ignoreDefaultArgs:['--mute-audio'], args:['--disable-audio-output','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu']});
+  browser=await chromium.launch({ ignoreDefaultArgs:['--mute-audio'], args:['--disable-audio-output','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-gpu',...(SPEAKER_PROOF?['--autoplay-policy=no-user-gesture-required']:[])]});
   for(const [tag,vp,dpr,touch] of VIEWS){
     const nm='hg'+Date.now().toString(36); const reg=await (await fetch(base+'/api/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:nm,pass:'password1'})})).json();
     const L={token:reg.token,id:reg.profile.id,name:nm};
@@ -43,6 +45,55 @@ const shot=async(page,name)=>{ try{ const b=await page.screenshot({type:'jpeg',q
       document.querySelectorAll('#tutOffer').forEach(n=>n.remove()); closePopout(); show('home'); await sl(250);
       G.ftutSeen={}; FTUT_GUIDES.forEach(x=>{ G.ftutSeen[x.k]=1; }); G.ftutOff=true;   /* no guide or voice-chain line of its own starts - the test puts the talk up itself */
       detailHero=k; heroTab=t; if(mode==='popout'){ popoutScreen('heroesPanel'); await sl(250); popoutScreen('heroDetail'); } else show('heroDetail'); await sl(500); },[mode,k,t]);
+    if(SPEAKER_PROOF){
+      const modes=touch?['popout']:MODES;
+      for(const mode of modes){
+        await open(mode,MV,'stats');
+        for(const clip of SPEAKERS){
+          await page.evaluate(clip=>{
+            ftutEnd(false);
+            G.ftutOff=false; SND.cfg.voice.on=true; SND.cfg.voice.vol=1; SND_MUTE.on=false;
+            const line=VC_CHAINS.xp.L.find(l=>l.c===clip);
+            if(!line) throw new Error('Missing voice-chain line '+clip);
+            ftutStart({k:'xp',at:'heroDetail',atName:'heroDetail',script:true,vc:line});
+          },clip);
+          let playing=false;
+          try{
+            await page.waitForFunction(clip=>{
+              const v=document.querySelector('.ftut-media');
+              return v&&!v.hidden&&v.currentSrc.includes('/'+clip+'.webm')&&v.currentTime>.25;
+            },clip,{timeout:12000});
+            playing=true;
+          }catch(_){}
+          const result=await page.evaluate(async playing=>{
+            const video=document.querySelector('.ftut-media'), bar=document.getElementById('ftutBar');
+            const panel=document.getElementById('heroDetail'), box=bar.querySelector('.ftut-box');
+            if(playing){
+              video.pause();
+              await new Promise(resolve=>{
+                video.addEventListener('seeked',resolve,{once:true});
+                video.currentTime=1.25;
+                setTimeout(resolve,2000);
+              });
+            }
+            const r=video.ewGameRect(), p=panel.ewGameRect(), b=box.ewGameRect(), css=getComputedStyle(video), game=ewGameView();
+            return {playing,source:[video.videoWidth,video.videoHeight],frame:[r.left,r.top,r.width,r.height,r.right,r.bottom],
+              panelLeft:p.left,boxLeft:b.left,fit:css.objectFit,game:[game.width,game.height],
+              stills:bar.querySelectorAll('.ftut-por img').length};
+          },playing);
+          const [x,y,w,h,right,bottom]=result.frame;
+          const [sw,sh]=result.source, [vw,vh]=result.game;
+          const clear=right<=result.panelLeft-1&&right<=result.boxLeft+1;
+          const inside=x>=-1&&y>=-1&&right<=vw+1&&bottom<=vh+1&&w>24&&h>16;
+          ok(result.playing&&result.fit==='contain'&&result.stills===0&&clear&&inside&&sw>0&&sh>0&&Math.abs(w/h-sw/sh)<.035,
+            tag+' '+mode+' '+clip+' full approved motion frame, in viewport and clear of panel '+JSON.stringify(result));
+          if(playing) await shot(page,'speaker-'+tag+'-'+mode+'-'+clip);
+        }
+      }
+      ok(!errs.length,tag+' speaker proof no page errors '+JSON.stringify(errs));
+      await ctx.close();
+      continue;
+    }
     const talk=(lit)=>page.evaluate(async(lit)=>{ const sl=ms=>new Promise(r=>setTimeout(r,ms)); try{ ftutEnd(false); }catch(e){}
       /* Vireo's XP Potions talk (ftut.xp, 1/4), as a scripted talk so it stays up on every tab; lit = the voice chain's lit tap target (Stats tab) */
       const g={k:'xp',at:'heroDetail',script:true}; if(lit) g.hl=()=>document.querySelector('#heroDetail .hd-tab[data-tab="stats"]');
