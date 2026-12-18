@@ -33365,10 +33365,15 @@ function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall
   if(fb){ const q=fb.ewGameRect(); if(q.height>0&&q.top<R.bottom) bottom=Math.max(bottom,Math.round((R.bottom-q.top)*k)+8); }
   /* v1563 (Phil 17 Dec 'They jump in size'): each tab has its own guide line, so the strip is 2 or 3 lines tall and the box above it grew and
      shrank on every tab change - while the strip stays open the box keeps the room of its tallest line (it never shrinks back until the strip closes) */
+  /* v1566 (screen_defense_tabs_1563 leftover: at 857x396 some Cauldron frames drew the box 9 px taller when a shorter guide line took over): the
+     room was forgotten whenever the strip was gone for a hand-off and the last re-fit WITH the strip was over 1.5 s ago (a strip that sits still
+     re-fits nothing) - the next, shorter line then set a smaller room. Now the tallest line's room is kept for the whole visit of the screen (same
+     screen size; cleared when the screen closes): with no strip the box uses the full height as before, and every line that comes back gets the
+     same room. The 1.5 s hand-off hold counts from the last time the strip was SEEN (the 400 ms check below), not the last re-fit. */
+  const gk=W+'x'+H; if(wall._hutGuideKey!==gk){ wall._hutGuideKey=gk; wall._hutGuideBottom=0; }
   if(bottom>8){ wall._hutGuideBottom=Math.max(wall._hutGuideBottom||0,bottom); bottom=wall._hutGuideBottom; wall._hutGuideAt=Date.now(); }
   else if(wall._hutGuideBottom&&((typeof FTUT!=='undefined'&&FTUT.cur)||Date.now()-(wall._hutGuideAt||0)<1500)){   /* the strip is only held for the tab change, or one talk hands over to the next */
     bottom=wall._hutGuideBottom; clearTimeout(wall._hutGuideT); wall._hutGuideT=setTimeout(()=>{ try{ hutFitSoon(); }catch(e){} },1600); }
-  else wall._hutGuideBottom=0;
   return {left,top,width,height:Math.max(120,H-top-bottom)}; }
 let _hutFitRaf=0, _hutFitKey=''; const HUT_ZMAX=1.8, _hutZoomByTab=new Map();
 function hutWideOf(W,H){ return W>700&&W<=1000&&H<=560; }
@@ -33441,7 +33446,10 @@ function hutFitKey(wall,body){ const fb=document.querySelector('#ftutBar:not(.ft
   const hook=()=>{ const body=document.getElementById('wallBody'); if(!body||mo) return; mo=new MutationObserver(()=>hutFitSoon()); mo.observe(body,{childList:true,subtree:true,characterData:true}); };
   window.addEventListener('resize',()=>hutFitSoon());
   try{ document.fonts.addEventListener('loadingdone',()=>hutFitSoon()); }catch(e){}   /* v1563: a late font changes the Defense label widths - place the Edit buttons again */
-  setInterval(()=>{ const wall=document.getElementById('wall'), body=document.getElementById('wallBody'); if(!wall||!body||!wall.classList.contains('active')) return; hook();
+  setInterval(()=>{ const wall=document.getElementById('wall'), body=document.getElementById('wallBody'); if(!wall||!body) return;
+    if(!wall.classList.contains('active')){ wall._hutGuideBottom=0; return; }   /* v1566: the guide room is kept for one visit of the screen */
+    if(document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box')) wall._hutGuideAt=Date.now();   /* v1566: the strip was seen now (see hutBoxGeom) */
+    hook();
     if(hutFitKey(wall,body)!==_hutFitKey) hutFit(); },400); })();
 function renderWall(){ try{ setTimeout(()=>ftutCheck('wall'),350); }catch(e){}   /* v1376 feature guides (City Wall / Witches Hut) */
   document.getElementById('wall').dataset.hutView=WALL_TAB;

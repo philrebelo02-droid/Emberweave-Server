@@ -51,6 +51,10 @@ const baseline={};
             const stageBackground=getComputedStyle(wall.parentElement).backgroundColor;
             const wallBackground=getComputedStyle(wall).backgroundImage;
             const zoom=canvas.width/857;
+            /* v1566: the larger layout (Phil 17 Dec 15:3x "Make them larger", live since v1563) - the master is 857 wide and as tall as the
+               stage allows at the same scale, 396-540 (hutFit: --hut-master-height = min(540, max(396, stage height / scale))) */
+            const stageW=wall.parentElement.clientWidth, stageH=wall.parentElement.clientHeight, scale=Math.min(stageW/857,stageH/396);
+            const masterH=Math.min(540,Math.max(396,stageH/Math.max(scale,.01)));
             const rect=el=>{
               const box=el.getBoundingClientRect();
               return [(box.x-canvas.x)/zoom,(box.y-canvas.y)/zoom,box.width/zoom,box.height/zoom];
@@ -71,7 +75,7 @@ const baseline={};
               const style=getComputedStyle(el);
               return [selector,rect(el),el.clientHeight,el.scrollHeight,style.borderTopWidth,style.borderLeftWidth,style.fontSize,style.lineHeight];
             });
-            return {view:SL.V(),canvas:[canvas.x,canvas.y,canvas.width,canvas.height],ratio:zoom,boxes,edits,
+            return {view:SL.V(),canvas:[canvas.x,canvas.y,canvas.width,canvas.height],ratio:zoom,masterH,boxes,edits,
               dpr:devicePixelRatio,hutZ:wall.querySelector('#wallBody').style.getPropertyValue('--hutZ'),details,
               backdrop:{needed:Math.max(stage.width-canvas.width,stage.height-canvas.height)>1,
                 content:backdrop.content,image:backdrop.backgroundImage,size:backdrop.backgroundSize,
@@ -92,18 +96,25 @@ const baseline={};
             !bg.image.includes(expectedArt)&&bg.wallBackground.includes(expectedArt),
             key+' paints the selected background across the viewport',bg);
           console.log('HUTMASTER '+key+' '+JSON.stringify(data));
-          C.ok(Math.abs(data.canvas[3]/data.ratio-396)<.05,key+' scales the entire master uniformly');
-          if(key==='857x396-'+label) baseline[label]=data.boxes;
+          /* v1566: the master is 857 x (396-540): 857x396 on Phil's phone shape, 857x482 on every 16:9 screen (pop-out, desktop, full screen) */
+          const shape=Math.round(data.masterH), master='857x'+shape;
+          C.ok(Math.abs(data.canvas[3]/data.ratio-data.masterH)<.05,key+' scales the entire '+master+' master uniformly',{canvas:data.canvas,ratio:data.ratio,masterH:data.masterH});
+          /* the box (#wallBody) is the larger layout's: from 23.5 % (201/857), 44 from the top, to 2 % from the right edge (639 wide), down to 8 above
+             the master's foot (hutBoxGeom, the wide branch) */
+          const box=data.boxes.find(b=>b[0]==='wallBody'), want=[201,44,639,data.masterH-52];
+          C.ok(!!box&&box.slice(1).every((v,i)=>Math.abs(v-want[i])<=1.1),key+' the box sits at 201,44 and is 639 x '+Math.round(want[3])+' in the '+master+' master',{box,want});
+          const bkey=shape+'-'+label;
+          if(!baseline[bkey]) baseline[bkey]=data.boxes;
           const errors=data.boxes.flatMap((box,index)=>{
-            const expected=baseline[label][index];
+            const expected=baseline[bkey][index];
             if(!expected||expected[0]!==box[0]) return [{box,expected}];
             return box.slice(1).flatMap((value,i)=>{
               const difference=Math.abs(value-expected[i+1]);
               return difference>1.1?[{control:box[0],dimension:i,difference,expected,value}]:[];
             });
           });
-          C.ok(data.boxes.length===baseline[label].length&&errors.length===0,
-            key+' uses the same 857×396 positions and dimensions',errors);
+          C.ok(data.boxes.length===baseline[bkey].length&&errors.length===0,
+            key+' uses the same '+master.replace('x','×')+' positions and dimensions as every other '+master+' size',errors);
           if(tab==='wall') C.ok(data.edits.length===3&&data.edits.every(e=>Math.abs(e.gap-8)<.25&&Math.abs(e.center)<.25&&e.front),
             key+' every Edit is aligned and clickable immediately after its Line title',data.edits);
           C.ok(!!await shot(page,key,{quality:95}),key+' capture exists');

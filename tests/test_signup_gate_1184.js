@@ -30,7 +30,13 @@ function start(name, port, env) {
   const log = fs.openSync(path.join(tmp, name + '.log'), 'a');
   procs[name] = cp.spawn(process.execPath, ['server.js'], { cwd: dir, env: e, stdio: ['ignore', log, log], windowsHide: true });
 }
-async function stop(name) { const p = procs[name]; if (!p) return; p.kill(); for (let i = 0; i < 80 && p.exitCode === null && p.signalCode === null; i++) await sleep(50); await sleep(300); delete procs[name]; }
+/* v1566: a stopped server saves its world on SIGTERM (writeDBSync) before it exits. Under a loaded suite host that took longer than the 4 s
+   this waited, so the restart below started while the old Server 1 still held the port: the new one exited at once (port in use) and Server 1
+   stayed down until the next restart - 7 checks failed in full suites (passed when run alone). Wait for the real exit (up to 60 s, then kill). */
+const gone = p => p.exitCode !== null || p.signalCode !== null;
+async function stop(name) { const p = procs[name]; if (!p) return; p.kill(); for (let i = 0; i < 1200 && !gone(p); i++) await sleep(50);
+  if (!gone(p)) { console.log('  note ' + name + ' still running 60 s after SIGTERM - killed'); try { p.kill('SIGKILL'); } catch (e) {} for (let i = 0; i < 100 && !gone(p); i++) await sleep(50); }
+  await sleep(300); delete procs[name]; }
 const agent = new http.Agent({ keepAlive: true, maxSockets: 1000 });
 function call(port, p, body, token, ip) {
   return new Promise(res => {
@@ -153,7 +159,7 @@ function nameIndexCheck() {
     await stop('s1');
     const amyNew = pw('amyChanged22');
     { const w = WS.readWorld(DB1); const id = Object.keys(w.users).find(k => w.users[k].name === 'gateAmy'); Object.assign(w.users[id], cred(amyNew, 210000), { iters: 210000 }); WS.writeWorld(DB1, w); }
-    start('s1', P1, S1env()); await up(P1); ATOK = (await call(P1, '/api/login', { name: 'dev1', pass: 'password1' }, null, '10.1.0.2')).body.token;
+    start('s1', P1, S1env()); ok(await up(P1), 'Server 1 is back up after its restart (password changed by a tool)'); ATOK = (await call(P1, '/api/login', { name: 'dev1', pass: 'password1' }, null, '10.1.0.2')).body.token;
     r = await call(P2, '/api/login', { name: 'gateAmy', pass: amyPw }, null, '10.4.0.1');
     ok(!r.body.token && r.status === 401, 'after a tool changed the password on Server 1, the OLD one no longer signs in on Server 2 (' + r.status + ')');
     ok(!(await call(P3, '/api/login', { name: 'gateAmy', pass: amyPw }, null, '10.4.0.2')).body.token, '... nor on Server 3');
@@ -167,7 +173,7 @@ function nameIndexCheck() {
     await stop('s1');
     const codeHash = c => { const salt = crypto.randomBytes(8).toString('hex'); return { hash: crypto.pbkdf2Sync(c, salt, 60000, 32, 'sha256').toString('hex'), salt, exp: Date.now() + 15 * 60000, tries: 0 }; };
     { const w = WS.readWorld(DB1); for (const u of Object.values(w.users)) { if (u.name === 'gateAmy') { u.email = 'amy@example.test'; u.reset = codeHash('123456'); } if (u.name === 'resetRay') { u.email = 'ray@example.test'; u.reset = codeHash('654321'); } } WS.writeWorld(DB1, w); }
-    start('s1', P1, S1env()); await up(P1); ATOK = (await call(P1, '/api/login', { name: 'dev1', pass: 'password1' }, null, '10.1.0.2')).body.token;
+    start('s1', P1, S1env()); ok(await up(P1), 'Server 1 is back up after its restart (reset codes set)'); ATOK = (await call(P1, '/api/login', { name: 'dev1', pass: 'password1' }, null, '10.1.0.2')).body.token;
     const amyReset = pw('amyResetPass3');
     ok((await call(P2, '/api/reset-verify', { name: 'gateAmy', code: '000000', newPass: amyReset }, null, '10.5.0.1')).status === 400, 'a wrong reset code through Server 2 is refused');
     h0 = await hashes(); r = await call(P2, '/api/reset-verify', { name: 'gateAmy', code: '123456', newPass: amyReset }, null, '10.5.0.1'); h1 = await hashes();

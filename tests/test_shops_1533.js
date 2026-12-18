@@ -19,7 +19,16 @@ const DS=require(path.join(root,'server','daily-shops.js'));
 let pass=0; const ok=(c,m,x)=>{ assert(c,m+(x!==undefined?' :: '+(typeof x==='string'?x:JSON.stringify(x)).slice(0,400):'')); pass++; console.log('  ok   '+m); };
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 fs.writeFileSync(path.join(dir,'clock.cjs'),"const RealDate=Date;let off=Number(process.env.FIXTURE_T0)-RealDate.now();global.Date=class extends RealDate{constructor(...a){super(...(a.length?a:[RealDate.now()+off]));}static now(){return RealDate.now()+off;}};process.on('message',m=>{if(m&&typeof m.add==='number'){off+=m.add;process.send({off});}});");
-const T0=Date.UTC(2026,11,15,15,30,0);   // 10:30 ET, Tuesday 15 Dec 2026 - a game day began 1.5 h ago
+/* v1566: T0 is relative to now (it was a fixed 15 Dec 2026, which failed once that day was past: the next reset it saw was before the real
+   clock). T0 = 10:30 ET of the latest game day that began (09:00 ET) at least 1.5 h ago, so a game day began exactly 1.5 h before T0; stepped
+   back a day while New York changes its clock within 4 days, so the +6 h / +17 h / +24 h steps below land where they say. */
+const ET_FMT=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const etOff=t=>{ const g={}; for(const p of ET_FMT.formatToParts(new Date(t))) g[p.type]=+p.value; return Date.UTC(g.year,g.month-1,g.day,g.hour%24,g.minute,g.second)-Math.floor(t/1000)*1000; };   // ET minus UTC (-5 h / -4 h)
+const gameDayKey=t=>new Date(t-9*3600000+etOff(t-9*3600000)).toISOString().slice(0,10);   // = server.js nyDayKey
+const gameDayStart=t=>{ const [Y,M,D]=gameDayKey(t).split('-').map(Number), loc=Date.UTC(Y,M-1,D,9); return loc-etOff(loc); };   // that day's 09:00 ET
+let T0=gameDayStart(Date.now()-1.5*3600000)+1.5*3600000;
+for(let i=0;i<10&&etOff(T0)!==etOff(T0+4*86400000);i++) T0=gameDayStart(T0-86400000)+1.5*3600000;
+const DAY0=gameDayKey(T0), RESET1=gameDayStart(T0)+86400000;   // the game day at T0 and its next 09:00 ET reset
 let port,base,child,log='';
 async function start(){ child=cp.spawn(process.execPath,['--require',path.join(dir,'clock.cjs'),'server.js'],{cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe','ipc'],
     env:{...process.env,ALLOW_NEW_GUESTS:'1',DATABASE_URL:'',PORT:String(port),DB_FILE:dbFile,FIXTURE_T0:String(T0+clockAdd),NODE_ENV:'test',GAME_URL:'http://127.0.0.1:1'}});
@@ -64,11 +73,11 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
   ok(aA.slots.filter(s=>!s.fixed).length===2&&bA.slots.filter(s=>!s.fixed).length===2,'an L30 Arena rolls its 2 rotating slots for each player');
   { const crypto=require('crypto'), secret=crypto.randomBytes(32), seed=(...p)=>crypto.createHmac('sha256',secret).update(p.join('|')).digest().readUInt32BE(0)>>>0;   // = server.js srvSeed
     const cx={L:30,gsa:3500,res:350,stamMax:120,shieldGems:150,minLevels:[0,1,5,10,15,20,30,40,50,60,70,80,90],tierName:q=>'T'+q,glyphPairs:()=>[{fam:'ember',slot:0}],heroes:[],fullGlyph:()=>null};
-    const stock=id=>DS.rollSlots('arena',cx,DS.slotIds('arena',30),[],sl=>seed('shop:arena',id,'2026-12-15',sl)).filter(s=>!s.fixed).map(s=>s.id).join(), N=300;
+    const stock=id=>DS.rollSlots('arena',cx,DS.slotIds('arena',30),[],sl=>seed('shop:arena',id,DAY0,sl)).filter(s=>!s.fixed).map(s=>s.id).join(), N=300;
     const rolls=[]; for(let i=0;i<N;i++) rolls.push(stock('p'+i));
     let same=0; for(let i=1;i<N;i++) if(rolls[i]===rolls[i-1]) same++;
     ok(new Set(rolls).size>=15&&same/(N-1)<0.12,'players get different Arena rotating items ('+new Set(rolls).size+' different stocks over '+N+' players; next-door players matched '+same+'x of '+(N-1)+')'); }
-  const day1=a1.day; ok(a1.nextReset>Date.now()-86400000&&typeof day1==='string','the view says the day and the next 09:00 ET reset ('+day1+')');
+  const day1=a1.day; ok(day1===DAY0&&a1.nextReset===RESET1,'the view says the day and the next 09:00 ET reset ('+day1+', '+new Date(a1.nextReset).toISOString()+')',{day1,DAY0,nextReset:a1.nextReset,RESET1});
   await advance(6*3600000);   // 16:30 ET, same game day
   ok(sigs(await shop('A','market'))===sigs(a1),'still the same stock six hours later');
   await stop(); await start();
