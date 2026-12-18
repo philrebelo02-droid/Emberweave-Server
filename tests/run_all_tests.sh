@@ -1113,6 +1113,8 @@ note "test_mine_rules_1216.js (v1548 Phil 16 Dec: an empty mine spends no daily 
 node tests/test_mine_rules_1216.js || FAILED=1
 note "test_rally_attack_refund_1567.js (v1567 Ember audit 18 Dec 3.2: no fight, no attack used - a Group Attack blocked at landing (shield) or rolled back by the server gives the leader's daily attack back once (r.atk.back, saved), same game day only (r.atk.k); a real fight keeps it spent; restarts and retries never refund twice; report line in 16 languages; CONTROL live 7d3a4b47a)"
 node tests/test_rally_attack_refund_1567.js || FAILED=1
+note "test_mine_capture_1571.js (v1571 Phil 1 Oct rule, OK 18 Dec: beat a mine's holder and take what they mined - holder home with 0 (lost N, by), the base ore leaves the mine once and rides with the winner, paid once at its settlement; loss = no transfer; guild member's mine refused; empty mine = no attack; restarts / retries / two settles at once never pay twice; mails +N captured / Lost N to name; CONTROL live cdf1e21f8)"
+node tests/test_mine_capture_1571.js || FAILED=1
 note "test_patron_chart_no_attack_buys_1568.js (v1568, Phil 14 Dec \"Attacks are not buyable with diamonds\"; v1570 attack-card USE lines at EGP 0/3/5/9/13/15 + EDP 3/6/9/12/15: the Patron chart has no attack-buy line in any language, no 400-diamond attack pack, egp/edp 16 levels each (stray 17th EDP string gone), every other chart line + translation unchanged vs live v1567, page content-pack hashes match, buy-attacks still refuses)"
 node tests/test_patron_chart_no_attack_buys_1568.js || FAILED=1
 note "test_gshop_attack_card_price_1569.js (v1569 Phil 18 Dec: \"Should take 4 days to get a attack card about to make it 2500 coins\" / \"Teleport cards 1000\": Guild Shop Attack Card 2500 (2499 refused, nothing taken; weekly limit holds), Teleport Scroll 1000 (999 refused; 72 h cooldown holds), Wild Teleport 600; client = server)"
@@ -1123,6 +1125,8 @@ note "test_mine_haul_total_1565.js (v1565 Phil 17 Dec: with per-second mining a 
 node tests/test_mine_haul_total_1565.js || FAILED=1
 note "shots_mines_1565.js (v1565 release shots for Phil, needs playwright: a held mine ticking (card + Marches), the retreat mail, the guild-mate send-home notice + mail at phone 2340x1080 / 857x396 / PC 1280x720)"
 node tests/shots_mines_1565.js || FAILED=1
+note "shots_mine_capture_1571.js (v1571 release shots for Phil, needs playwright: the attacker's Mines mail (+N captured, captured from name) after a won fight for a held mine + Retreat, and the beaten holder's notice + Mines mail (Lost N to name) at phone 2340x1080 / PC 1280x720, pop-out + full screen, row + opened)"
+node tests/shots_mine_capture_1571.js || FAILED=1
 note "screen_mail_1538.js (v1538 Mail remake + MENU, needs playwright: MENU shows every entry with no scroll; Mail at the dev panel size, solid header + X, fixed tabs, only the list scrolls, compact rows (5+ on a phone), tap opens the full mail, Watch/Share, 4 tabs, empty state, full screen; 8 sizes)"
 node tests/screen_mail_1538.js || FAILED=1
 note "screen_hut_tabs_1536.js (v1552 Hut locked master, needs playwright: Defense / Cauldron / City Wall - one panel box, fits with no scroll at every size, no diamond attack buy on the City Wall tab, guide bar off the buttons)"

@@ -1,0 +1,9 @@
+{
+  "keys": {
+    "mine.captured_line": "Of that, {amt} {res} was captured from {name}.",
+    "mine.held_captured_body": "{mine}: the guardians drove your squad off, but they brought home the {amt} {res} captured from {name}.",
+    "mine.pushed_out_lost_body": "{mine}: {name} beat your miners and took the mine, with the {amt} {res} your squad had mined. Your squad came home with nothing.",
+    "mail.sum_captured": "+{n} captured",
+    "mail.sum_lost_to": "Lost {amt} to {name}"
+  }
+}

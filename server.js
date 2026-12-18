@@ -8524,6 +8524,12 @@ function mineStockState(epoch){ let s=DB.mineStock; if(!s||s.epoch!==epoch){ s=D
    second by second. The trip home (or a retreat) turns what was mined into `used` and drops the reservation - never counted twice; a retreat
    before they reach the mine takes nothing. A new send is refused when nothing is free (stock - used - every reservation). */
 function mineTotal(node){ return mineHaulBase(node.level)*MINE_HAULS; }
+/* a player's mine haul multiplier: Miner's Charter (+3% a guild level), city bonus, War Shrine Rich Veins / Rich Seams (level 5+) / Motherlode
+   Map (level 8+), World Tree Treasurer / Golden Fields (v1571: moved here unchanged from the resolve route) */
+function mineMinerMul(me,mineLv,now){ const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
+  return (mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
+    +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0)
+    +kingHaulPct(me,now)/100; }   /* v1547: World Tree Treasurer +15% / Golden Fields +10% of the haul */   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
 function mineMiningOf(s){ if(!s.mining||typeof s.mining!=='object') s.mining={}; return s.mining; }
 function mineMinedAt(r,now){ if(!r) return 0; const t=now-(+r.at||0); if(t<=0) return 0; return Math.max(0,Math.min(r.take|0,Math.floor((r.haul||r.take||0)*t/Math.max(1,+r.g||1)))); }
 function mineNodeDrain(s,id,now){ let d=0; for(const r of Object.values(mineMiningOf(s))) if(r&&r.n===id) d+=mineMinedAt(r,now); return d; }
@@ -8778,6 +8784,22 @@ function mineTurnHome(u,m,at,why,by,extra){
   mineMarchRelease(m); if(why==='guild') mineAttackRefund(u,m);
   delete m.snaps; delete m.academy;
   m.receipt=marchStoreReceipt({ok:true,recalled:true,won:false,granted:0,mined:0,marchId:m.id,turned:why,by:String(by||'').slice(0,40),...(extra||{})}); }
+/* v1571 MINE CAPTURE (Phil 1 Oct 2026 ~00:00, verbatim: "if an attacker kills a defender and the defender mined 60% of the resources, the
+   attacker steals it. the attacker can then retreat from the mine after that to make sure they secure it"; Phil 18 Dec 2026 07:1x ET: "Yes 1 oct
+   rule"). A squad that beats the player holding a mine takes what the beaten squad had mined so far (the base amount: its reservation's mined
+   ore at the fight time + anything that squad had itself captured). That ore leaves the mine (DB.mineStock.used, through mineShared so a failed
+   save puts it back) and rides with the winner as march.captured (+ capFrom = the beaten player's name); the beaten squad goes home with
+   nothing (its receipt says lost / by). The winner is paid it once, at its own settlement (trip done or retreat), with ITS bonuses (the
+   miner multiplier, no Golden Haul / Harvest Moon doubles), whatever the guardians do - it was taken from a player, not from the guardians.
+   Until the winner leaves the mine it can be taken again by the next player who beats it (Phil: "retreat ... to make sure they secure it").
+   The landing is one durable commit for every player it changes (mineLandDurable / worldMineDurable), and a settled march answers with its
+   receipt - so a restart, a retry or two settlements at once never pay it twice. Returns the base amount moved. */
+function mineCapture(M,HM,at,fromName){
+  const s=DB.mineStock, hr=s&&s.mining?s.mining[HM.id]:null, own=hr?mineMinedAt(hr,at):0, carried=Math.max(0,HM.captured|0), lost=own+carried;
+  if(own>0&&s&&HM.node&&HM.node.id){ if(!s.used||typeof s.used!=='object') mineShared(s,'used',{}); mineShared(s.used,HM.node.id,(s.used[HM.node.id]|0)+own); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+  if(carried>0) HM.captured=0;
+  if(lost>0){ M.captured=(M.captured|0)+lost; M.capFrom=String(fromName||'').slice(0,40); }
+  return lost; }
 /* two squads fight for the mine; false = the fight could not be had now (left waiting, the tick tries again) */
 function mineLandFight(U,M,H,HM,at,r){
   const host=simHost(); if(!host) return false;
@@ -8795,8 +8817,8 @@ function mineLandFight(U,M,H,HM,at,r){
   const injA=wU?WITCH.applyBattle(wU.state,oA,M.heroIds):[], injH=wH?WITCH.applyBattle(wH.state,oB,HM.heroIds):[];
   const keep=(m,o)=>{ if(Array.isArray(m.snaps)) m.snaps=m.snaps.map(s=>{ const x=o.find(y=>y.key===s.key); if(!x) return s; const hp=Math.max(0,Math.floor((s.maxHp||0)*x.hp/Math.max(1,x.maxHp))); return {...s,hp,worldEntryHpCap:Math.min(s.worldEntryHpCap??hp,hp)}; }); };
   const fight={replay:digest?{seed,snaps:aA,foe:bA,engine:host.buildVersion,durationSec:digest.t}:null};
-  if(won){ keep(M,oA); mineTurnHome(H,HM,at,'lost',U.name,{injuries:injH}); mineShared(r,'l',1);
-    M.minePvp={at,won:true,foe:String(H.name||'').slice(0,40)}; }
+  if(won){ keep(M,oA); const lost=mineCapture(M,HM,at,H.name); mineTurnHome(H,HM,at,'lost',U.name,{injuries:injH,...(lost>0?{lost}:{})}); mineShared(r,'l',1);
+    M.minePvp={at,won:true,foe:String(H.name||'').slice(0,40),...(lost>0?{captured:lost}:{})}; }
   else { keep(HM,oB); mineTurnHome(U,M,at,'beaten',H.name,{injuries:injA,...(fight.replay?{replay:fight.replay}:{})});
     HM.mineHeld=((HM.mineHeld|0)+1); }
   return true; }
@@ -13073,10 +13095,7 @@ async function api(req,res,url){
            amount; a march is now a server battle on a server node, so nothing here comes from the client. The legacy
            /api/world/mine route (client-sent amount, unused by the client) keeps its 15 clamp. */
         const mineLv=Math.max(1,Math.min(10,march.node.level|0));
-        const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
-        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
-          +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0)
-          +kingHaulPct(me,now)/100;   /* v1547: World Tree Treasurer +15% / Golden Fields +10% of the haul */   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
+        const minerMul=mineMinerMul(me,mineLv,now);   /* v1571: one helper (the captured ore uses it too) - the same sum as before */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const _gm=march.node.res==='all'&&march.node.guild?DB.guilds[march.node.guild]:null, _gmLive=!!(_gm&&_gm.guildMines&&_gm.guildMines.nodes&&_gm.guildMines.nodes.some(n=>n.id===march.node.id));   /* v1510: a Guild Quarry mine keeps its own stock */
         const _res=(march.node.res!=='all'&&_st.epoch===_ep)?mineMiningOf(_st)[march.id]:null;   /* v1536: this squad's reservation */
@@ -13096,12 +13115,17 @@ async function api(req,res,url){
         if(_gm&&_gmCred&&granted>0){ let cr=GUILD_BLD.credentialsFor(mineLv); { const cp=WAR_SHRINE.pct(shrineOf(me),'credPct',now), L=ensureLedger(me); if(cp>0){ const x=cr*cp/100+(+L.credFrac||0), w=Math.floor(x+1e-9); L.credFrac=Math.round((x-w)*1000)/1000; cr+=w; } }   /* v1510 War Shrine Scholar / Archive / Grand Academy: +% credentials (the part under 1 carries to the next haul) */
           mineShared(_gm,'credentials',(_gm.credentials|0)+cr); march.credentials=cr; }   /* v1513: undone if the save fails */   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
+      /* v1571 MINE CAPTURE: ore this squad took from a player it beat at the mine - paid once, here, with this player's multiplier, won or lost */
+      let captured=0;
+      if((march.captured|0)>0&&march.node.res!=='all'){ captured=Math.floor((march.captured|0)*mineMinerMul(me,Math.max(1,Math.min(10,march.node.level|0)),now));
+        if(captured>0){ const cr=march.node.res; A.mineDay[cr]=(A.mineDay[cr]|0)+captured; A.res[cr]=(A.res[cr]|0)+captured; granted+=captured; } }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       if(battle.won){ const _js=JF.endSummary(digest,fightSnaps.map(s=>s&&s.key)); if(_js&&_js.won&&_js.n>0&&_js.down===0) achEarn(me,['clean_haul'],'mine'); }   /* v1556 Journal: every hero still standing at the end of the server's fight */
       march.resolved=true; march.resolvedAt=now;
       if(partial){ const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)); march.homeAt=now+Math.max(1000,travel); march.arriveAt=now; march.recalled=true; }   /* v1536: the retreat leaves from the mine: one trip home */
       if(march.node.res!=='all'){ mineMarchRelease(march); mineMoveIfLow(march.node,now); }   /* v1536: the reservation goes (what was mined is in used); the last squad out may move a low mine */
       march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,mined:battle.won?(march.mined|0):0,...(partial?{recalled:true,partial:true}:{}),credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,...(march.minePvp?{minePvp:march.minePvp}:{}),...(march.mineHeld?{mineHeld:march.mineHeld|0}:{}),   /* v1548: a player beaten for the mine / attackers held off */
+        ...((march.captured|0)>0?{captured,capturedBase:march.captured|0,capFrom:String(march.capFrom||'')}:{}),   /* v1571: the captured part of granted (paid), its base, from whom */
            /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
