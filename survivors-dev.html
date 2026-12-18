@@ -777,6 +777,7 @@
     const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
     const dx = f.dx || 0, dy = f.dy || 0;
     let nearby = null, best = 81, hasLiveArt = false;
+    const queued = [];
     if (list.some(e => e.at === 'target' && !travelingArt(e.kind) && e.kind !== 'beam' && e.kind !== 'drop')) {
       for (const m of S.monsters) {
         const distance = (m.x - f.x) ** 2 + (m.y - f.y) ** 2;
@@ -802,9 +803,18 @@
       const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
       const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
       const angle = onSelf ? 0 : Math.atan2(ty - oy, tx - ox);
-      ART_NOW.push({ e, t0: castSeq ? now : now + e.t0, sx: ox, sy: oy, tx, ty, a: angle,
+      queued.push({ e, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
         self: onSelf || e.at !== 'target', onSelf, castSeq, artExtent });
     });
+    // Start with the Spire cast and keep the order of the authored follow-up effects.
+    const timeline = queued.slice().sort((a, b) => a.t0 - b.t0);
+    let previous = timeline[0]?.t0 ?? 0, offset = 0;
+    for (const art of timeline) {
+      offset += Math.min(0.3, art.t0 - previous);
+      previous = art.t0;
+      art.t0 = now + offset;
+    }
+    ART_NOW.push(...queued);
   }
   const HOOK_RELEASE = 0.16, HOOK_END = 0.44;
   function hookPose(h) {
