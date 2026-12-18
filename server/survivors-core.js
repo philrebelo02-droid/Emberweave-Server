@@ -1093,11 +1093,12 @@
     var h = S.hero; if (h.ult < h.ultMax) return false;
     h.ult = 0;
     if (h.ultSummon) { SKILL_KINDS.summon(S, h.ultSummon, h); S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1, summon: 1 }); return true; }
-    var R = 7 * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6);
+    var R = 7 * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6), target = null;
     near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) {
+      target = nearerContact(target, m, h.x, h.y);
       hit(S, m, d, "knock", 2, "ult");
     } });
-    S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
+    S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, target: target, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
     echo(S, function () { var dd = heroDmg(S, 6); near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, dd, "knock", 2); });
       S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, echo: 1 }); });
     return true;
@@ -1116,15 +1117,38 @@
    *           for power x attack every 0.8 s, and follow you when nothing is near
    * fk / fp: what each hit does besides damage (the spell's own effect from the game: stun, slow, pull, dot, vuln, knock) and how hard */
   var FKS = { none: 1, knock: 1, pull: 1, stun: 1, slow: 1, dot: 1, vuln: 1 };
+  function nearerContact(target, monster, x, y) {
+    var distance = (monster.x - x) ** 2 + (monster.y - y) ** 2;
+    if (target && (distance > target.distance || (distance === target.distance && monster.id >= target.id))) return target;
+    return { id: monster.id, x: monster.x, y: monster.y, r: monster.r, distance: distance };
+  }
   var SKILL_KINDS = {
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
-    nova: function (S, k, h) { var d = heroDmg(S, k.power); near(S, h.x, h.y, 4 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1.5, k.key); }); },
-    bolt: function (S, k, h) { S.shots.push({ key: k.key, x: h.x, y: h.y, vx: h.dirx * 18, vy: h.diry * 18, r: 0.6 * areaMul(S), life: 1.0, pierce: 99, dmg: heroDmg(S, k.power), fk: k.fk || "none", fp: k.fp || 1, hit: {}, bounce: 0 }); },
-    // 31 Oct: a dash lands a strike - every game dash is an attack (Konwu Phantom Step, Korvux Comet Dash, Vex Hookline) and the
-    // Spire's only moved the hero: 2.5x attack to all within 2.2 m of the landing spot, with the spell's own effect (else a knock)
-    dash: function (S, k, h) { h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
-      var d = heroDmg(S, 2.5); near(S, h.x, h.y, 2.2 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1, k.key); }); },
+    nova: function (S, k, h) {
+      var d = heroDmg(S, k.power), target = null;
+      near(S, h.x, h.y, 4 * areaMul(S), function (m) {
+        target = nearerContact(target, m, h.x, h.y);
+        hit(S, m, d, k.fk || "knock", k.fp || 1.5, k.key);
+      });
+      return target;
+    },
+    bolt: function (S, k, h) {
+      var shot = { key: k.key, x: h.x, y: h.y, vx: h.dirx * 18, vy: h.diry * 18, r: 0.6 * areaMul(S), life: 1.0, pierce: 99, dmg: heroDmg(S, k.power), fk: k.fk || "none", fp: k.fp || 1, hit: {}, bounce: 0 };
+      S.shots.push(shot);
+      return shot;
+    },
+    // Preserve the original dash and landing strike. Record a target from the same hits for spell art.
+    dash: function (S, k, h) {
+      var sx = h.x, sy = h.y, target = null;
+      h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
+      var d = heroDmg(S, 2.5);
+      near(S, h.x, h.y, 2.2 * areaMul(S), function (m) {
+        target = nearerContact(target, m, sx, sy);
+        hit(S, m, d, k.fk || "knock", k.fp || 1, k.key);
+      });
+      return target;
+    },
     chain: function (S, k, h) {
       var d = heroDmg(S, k.power), fx = h.x, fy = h.y, m = nearest(S, h.x, h.y, 10), seen = {};
       for (var j = 0; m && j <= (k.jumps || 4); j++) {
@@ -1159,12 +1183,14 @@
   }
   function useSkill(S, i) {
     var h = S.hero, k = h.kit[i | 0]; if (!k || k.cdLeft > 0) return false;
-    SKILL_KINDS[k.kind](S, k, h); k.cdLeft = k.cd * cdMul(S);
+    var sx = h.x, sy = h.y, dx = h.dirx, dy = h.diry, seq = S.fxN = (S.fxN | 0) + 1;
+    var target = SKILL_KINDS[k.kind](S, k, h); k.cdLeft = k.cd * cdMul(S);
+    if (k.kind === "bolt") { target.castSeq = seq; target = null; }
     // a leap/jump (dash): each clone leaps to the enemy nearest IT and lands a strike there (Phil 24 Oct)
     if (k.kind === "dash") echo(S, function (c) { var m = nearest(S, c.x, c.y, 10); if (!m) return; S.fx.push({ kind: "dash", key: "shadow-clone", x: c.x, y: c.y, tx: m.x, ty: m.y, t: 0, life: 0.3, echo: 1 });
       c.x = m.x; c.y = m.y; var d = heroDmg(S, 2); near(S, c.x, c.y, 1.8 * areaMul(S), function (q) { hit(S, q, d, "knock", 1); }); });
     if (k.kind === "nova" || k.kind === "bolt") echo(S, function () { SKILL_KINDS[k.kind](S, k, h); S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, t: 0, life: 0.5, echo: 1 }); });
-    S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, t: 0, life: 0.5, seq: S.fxN = (S.fxN | 0) + 1 });
+    S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, sx: sx, sy: sy, dx: dx, dy: dy, t: 0, life: 0.5, seq: seq, target: target });
     return true;
   }
 

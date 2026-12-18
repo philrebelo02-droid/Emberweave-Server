@@ -269,7 +269,7 @@
 </div>
 <!-- Grok bug hunt 12 Nov (Spire): three.js is loaded only when a hero plays in 3D (load3d). It was a blocking <script> from cdnjs: on a network that
      blocks or stalls cdnjs the Spire sat on a black screen until the request timed out, though every hero plays in 2D (SURV_3D_ON false). -->
-<script src="/server/survivors-core.js?v=dev39"></script>
+<script src="/server/survivors-core.js?v=dev40"></script>
 <script>
 (async function () {
   const params = new URLSearchParams(location.search);
@@ -769,28 +769,117 @@
     }
   }
   // a heal / ward is on herself in the Spire (in a team fight it lands on an ally): it stays on her, unturned
-  function startSpellArt(list, f, kind) { if (!list || !S) return; const h = S.hero, now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward';
-    let tg = null, bd = 81; S.monsters.forEach(m => { const d = (m.x - h.x) ** 2 + (m.y - h.y) ** 2; if (d < bd && m.hp > 0) { bd = d; tg = m; } });
-    const tx = tg ? tg.x : h.x + h.dirx * 4, ty = tg ? tg.y : h.y + h.diry * 4;
-    list.forEach(e => ART_NOW.push({ e, t0: now + e.t0, sx: h.x, sy: h.y, tx, ty, a: onSelf ? 0 : Math.atan2(ty - h.y, tx - h.x), self: onSelf || e.at !== 'target', onSelf })); }
-  function drawSpellArt(X, Y, sc, W, H) { if (!S) return; const h = S.hero, now = S.t;
-    for (let i = ART_NOW.length - 1; i >= 0; i--) { const A = ART_NOW[i], e = A.e, d = e.d, u = (now - A.t0) / e.L; if (u < 0) continue; if (u >= 1) { ART_NOW.splice(i, 1); continue; }
-      const im = sheetIm(d); if (!im) continue; const n = d.n || 1, cols = d.cols || 1, fr = Math.min(n - 1, Math.floor(u * n)), fx0 = (fr % cols) * d.fw, fy0 = Math.floor(fr / cols) * d.fh;
+  const travelingArt = kind => /proj|glide/.test(kind);
+  function startSpellArt(list, f, kind) {
+    if (!list || !S) return;
+    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward';
+    const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
+    const dx = f.dx || 0, dy = f.dy || 0;
+    let nearby = null, best = 81, hasLiveArt = false;
+    if (list.some(e => e.at === 'target' && !travelingArt(e.kind) && e.kind !== 'beam' && e.kind !== 'drop')) {
+      for (const m of S.monsters) {
+        const distance = (m.x - f.x) ** 2 + (m.y - f.y) ** 2;
+        if (m.hp > 0 && distance < best) { nearby = m; best = distance; }
+      }
+    }
+    list.forEach(e => {
+      if (f.key === 'vex_green' && (e.kind === 'hook' || e.kind === 'slash')) {
+        if (!f.target) return;
+        const tx = f.target.x, ty = f.target.y;
+        ART_NOW.push({ e, t0: now + (e.kind === 'hook' ? 0 : 0.39), sx, sy, tx, ty,
+          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target.r }, self: false, onSelf: false });
+        return;
+      }
+      const projectile = travelingArt(e.kind);
+      const castSeq = projectile && kind === 'bolt' ? f.seq : 0;
+      const aimed = projectile || e.kind === 'beam' || e.kind === 'drop';
+      // Instant attacks use a real contact. A live shot gets one traveling sprite, even if the battle preview has a volley.
+      if (aimed && !castSeq && !f.target) return;
+      if (castSeq && hasLiveArt) return;
+      if (castSeq) hasLiveArt = true;
+      const target = aimed ? f.target : nearby;
+      const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
+      const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
+      const angle = onSelf ? 0 : Math.atan2(ty - oy, tx - ox);
+      ART_NOW.push({ e, t0: castSeq ? now : now + e.t0, sx: ox, sy: oy, tx, ty, a: angle,
+        self: onSelf || e.at !== 'target', onSelf, castSeq });
+    });
+  }
+  const HOOK_RELEASE = 0.16, HOOK_END = 0.44;
+  function hookPose(h) {
+    const cast = ART_NOW.findLast(a => a.e.kind === 'hook' && a.hook && S.t >= a.t0 && S.t < a.t0 + HOOK_END);
+    if (!cast) return { x: h.x, y: h.y };
+    const hook = cast.hook, elapsed = S.t - cast.t0;
+    const progress = Math.max(0, (elapsed - HOOK_RELEASE) / (HOOK_END - HOOK_RELEASE));
+    const remainder = 1 - progress * progress * (3 - 2 * progress);
+    return { x: h.x + (hook.sx - hook.lx) * remainder, y: h.y + (hook.sy - hook.ly) * remainder };
+  }
+  function drawHookline(im, A, elapsed, pose, X, Y, sc) {
+    const h = A.hook;
+    const aimX = X(h.tx), aimY = Y(h.ty - h.r);
+    const fromX = X(pose.x), fromY = Y(pose.y - HERO_2D_M * 0.53);
+    const angle = Math.atan2(aimY - fromY, aimX - fromX);
+    const grip = 0.42 * sc;
+    const distance = Math.max(0, Math.hypot(aimX - fromX, aimY - fromY) - grip);
+    const flight = Math.min(1, elapsed / HOOK_RELEASE);
+    const tip = distance * flight, headWidth = Math.min(1.5 * sc, tip);
+    if (headWidth < 0.1) return;
+    const headHeight = headWidth * 140 / 206;
+    g.save();
+    g.translate(fromX + Math.cos(angle) * grip, fromY + Math.sin(angle) * grip);
+    g.rotate(angle);
+    g.globalAlpha = Math.min(1, (HOOK_END - elapsed) / 0.065);
+    if (tip > headWidth) g.drawImage(im, 2 * 1180 + 170, 2 * 154 + 70, 180, 10, 0, -0.045 * sc, tip - headWidth, 0.09 * sc);
+    g.drawImage(im, 12, 8, 206, 140, tip - headWidth, -headHeight * 0.5, headWidth, headHeight);
+    g.restore();
+  }
+  function drawSpellArt(X, Y, sc, pose) { if (!S) return; const h = S.hero, now = S.t;
+    for (let i = ART_NOW.length - 1; i >= 0; i--) {
+      const A = ART_NOW[i], e = A.e, d = e.d;
+      const shot = A.castSeq ? S.shots.find(s => s.castSeq === A.castSeq) : null;
+      const elapsed = (now - A.t0) / e.L;
+      if (elapsed < 0) continue;
+      if (A.castSeq ? !shot : elapsed >= 1) { ART_NOW.splice(i, 1); continue; }
+      const u = shot ? Math.min(elapsed, 0.85) : elapsed;
+      const im = sheetIm(d); if (!im) continue;
+      if (A.hook && e.kind === 'hook') {
+        const elapsed = now - A.t0;
+        if (elapsed >= HOOK_END) ART_NOW.splice(i, 1);
+        else drawHookline(im, A, elapsed, pose, X, Y, sc);
+        continue;
+      }
+      const n = d.n || 1, cols = d.cols || 1, fr = Math.min(n - 1, Math.floor(u * n)), fx0 = (fr % cols) * d.fw, fy0 = Math.floor(fr / cols) * d.fh;
       const k = e.kind, follow = A.self && !/proj|glide|drop/.test(k), ox = follow ? h.x : A.sx, oy = follow ? h.y : A.sy;
       let x = A.self ? ox : A.tx, y = A.self ? oy : A.ty, w, hh, rot = 0, flat = /disc|flat|reap|ring|undertow|crescent|tempest/.test(k) || d.disc;
       if (/proj|glide/.test(k)) { const q = Math.min(1, u * 1.15), inw = k === 'projin';   // projin (26 Oct, Grosk's wisp): flies from the target in to the hero
-        x = inw ? A.tx + (h.x - A.tx) * q : A.sx + (A.tx - A.sx) * q; y = inw ? A.ty + (h.y - A.ty) * q : A.sy + (A.ty - A.sy) * q; w = Math.max(1, (e.scale || 2.6) * 0.5) * sc; hh = w * d.fh / d.fw; rot = inw ? A.a + Math.PI : A.a; }   // a long trail keeps its own shape
+        x = shot ? shot.x : inw ? A.tx + (h.x - A.tx) * q : A.sx + (A.tx - A.sx) * q;
+        y = shot ? shot.y : inw ? A.ty + (h.y - A.ty) * q : A.sy + (A.ty - A.sy) * q;
+        const width = Math.min(HERO_2D_M * 0.85, Math.max(0.24, (e.scale || 2.6) * 0.5));
+        const scale = width * sc / Math.max(d.fw, d.fh);
+        w = d.fw * scale; hh = d.fh * scale;
+        rot = shot ? Math.atan2(shot.vy, shot.vx) : inw ? Math.atan2(h.y - A.ty, h.x - A.tx) : A.a;
+      }
       else if (k === 'orbit') { const ang = u * Math.PI * 2 * (e.turns || 4), r = (e.R || 2.5) * FXS; x = h.x + Math.cos(ang) * r; y = h.y + Math.sin(ang) * r * 0.62; w = hh = Math.max(1, e.scale || 2) * sc; rot = ang * 2; }   // circles the hero (Seyla's serpent star, 26 Oct)
-      else if (k === 'drop') { x = A.tx; y = A.ty - (1 - Math.min(1, u * 1.4)) * 6; w = hh = Math.max(1.5, (e.scale || 3) * 0.6) * sc; }
+      else if (k === 'beam') {
+        x = (ox + A.tx) * 0.5; y = (oy + A.ty) * 0.5;
+        w = Math.hypot(A.tx - ox, A.ty - oy) * sc;
+        hh = Math.min(w * d.fh / d.fw, HERO_2D_M * 0.65 * sc);
+        rot = Math.atan2(A.ty - oy, A.tx - ox);
+      }
+      else if (k === 'drop') {
+        x = A.tx; y = A.ty - (1 - Math.min(1, u * 1.4)) * 6;
+        const scale = Math.max(1.5, (e.scale || 3) * 0.6) * sc / Math.max(d.fw, d.fh);
+        w = d.fw * scale; hh = d.fh * scale;
+      }
       else if (flat) { const r = Math.max(1.5, e.R || 2.4) * FXS; w = hh = r * 2 * sc; rot = d.cone ? A.a + Math.PI / 2 : 0; }
       else if (d.cone && !A.onSelf) { const r = Math.max(2, e.R || 3) * FXS; w = hh = r * 2 * sc; rot = A.a + Math.PI / 2; x = ox + Math.cos(A.a) * r * 0.5; y = oy + Math.sin(A.a) * r * 0.5; }
       else if (d.cone) { w = hh = 5.5 * FXS * sc; y -= 1.2; }   // a self-heal cone: the plate on her, centred on her body
       else { hh = 4.6 * (d.upSize || 1) * FXS * sc; w = hh * d.fw / d.fh; if (k === 'above' || d.upAbove) y -= 2.4; }   // upright: hero-sized (its own upSize); an 'above' plate at her head
-      if (H2) { w *= FXK2; hh *= FXK2; }   // v1323 (Phil 9 Nov: "also scaled to their hero"): the 2D hero is 3.6 m - an upright plate stands 1.2x her, not 6.9 m
+      if (H2 && k !== 'beam') { w *= FXK2; hh *= FXK2; }   // Beam length already measures its two world-space endpoints.
       const fade = Math.min(1, (1 - u) * 6, u * 12 + 0.2), cx = X(x), cy = Y(y);
       g.save(); g.globalAlpha = fade; g.translate(cx, cy); if (rot) g.rotate(rot);
       if (flat && !rot) g.scale(1, 0.62);   // a ground plate lies in the camera's tilt
-      const anchorY = flat || /proj|glide|drop/.test(k) || d.cone || k === 'above' || d.upAbove ? 0.5 : 0.92;   // upright plates stand on their feet; head plates centre on her head
+      const anchorY = flat || /proj|glide|drop|beam/.test(k) || d.cone || k === 'above' || d.upAbove ? 0.5 : 0.92;   // upright plates stand on their feet; head plates centre on her head
       g.drawImage(im, fx0, fy0, d.fw, d.fh, -w / 2, -hh * anchorY, w, hh); g.restore(); } }
   function frame(now) {
     if (!S) return;
@@ -2153,7 +2242,7 @@
     S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));
     // the basic attack and any shot without spell art (FX kit): a light mote with a short wake
     const AK = window._heroKit && window._heroKit.atk, aim = AK && (AK.img ? sheetIm({ u: AK.img }) : sheetIm(AK.d));   // the hero's own attack art (Linnet: her needle bolt)
-    S.shots.forEach(s => { if (artFor(s.key)) return; const x = X(s.x), y = Y(s.y), r = Math.max(0.3, s.r) * sc, a = Math.atan2(s.vy, s.vx);
+    S.shots.forEach(s => { if (artFor(s.key) || (s.castSeq && ART_NOW.some(a => a.castSeq === s.castSeq && sheetIm(a.e.d)))) return; const x = X(s.x), y = Y(s.y), r = Math.max(0.3, s.r) * sc, a = Math.atan2(s.vy, s.vx);
       if (aim && s.key === '_base') { const w = 3.2 * sc; g.save(); g.translate(x, y); g.rotate(a);
         if (AK.img) { const hh = w * aim.height / aim.width; g.drawImage(aim, -w / 2, -hh / 2, w, hh); /* its own shape (26 Oct: 2:1 and 3:1 art) */ } else { const d = AK.d, f = AK.fr | 0; g.drawImage(aim, (f % d.cols) * d.fw, Math.floor(f / d.cols) * d.fh, d.fw, d.fh, -w / 2, -w / 2, w, w); } g.restore(); return; }
       span('fx_wake', x - s.vx * 0.05 * sc, y - s.vy * 0.05 * sc, x, y, r * 1.4, 0.55); el(fx('fx_light_mote'), x, y, r * 2.2, 0, 1); });
@@ -2165,11 +2254,13 @@
         const hk = window._heroKit; if (hk) startSpellArt(f.kind === 'ult' ? hk.ult.fx : ((hk.skills[f.slot] || {}).fx || []), f, f.kind === 'ult' ? 'ult' : (KIT[f.slot] || {}).kind); } });
     drawSkillContact(X, Y, sc);
     drawXpCue(W / 2, H / 2, sc);
-    drawSpellArt(X, Y, sc, W, H);   // v1323 (Phil 9 Nov: "Spell art is to large and infront of the heroes. Should be behind"): drawn BEFORE the hero
+    const pose = hookPose(h);
+    drawSpellArt(X, Y, sc, pose);   // Draw ability art before the hero.
     if (H2) {
+      const heroX = X(pose.x), heroY = Y(pose.y);
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;
-      g.drawImage(ENEMY_SHADOW, W / 2 - sc * 1.15, H / 2 - sc * 0.03, sc * 2.3, sc * 0.68);
-      el(contactArt('fx_shock_ring', '#c9edff'), W / 2, H / 2 + sc * 0.28, sc * 1.7, 0, 0.78);
+      g.drawImage(ENEMY_SHADOW, heroX - sc * 1.15, heroY - sc * 0.03, sc * 2.3, sc * 0.68);
+      el(contactArt('fx_shock_ring', '#c9edff'), heroX, heroY + sc * 0.28, sc * 1.7, 0, 0.78);
       const swg = S.fx.find(f => f.kind === 'swing' && !seenShot.has(f));   // a melee swing plays the attack sheet even on the move
       if (swg) { S.fx.forEach(f => f.kind === 'swing' && seenShot.add(f)); H2.act('attack', 1.0); }
       else if (!moving && !H2.busy()) S.shots.forEach(s => { if (s.key === '_base' && !seenShot.has(s)) { seenShot.add(s); H2.act('attack', 0.8); } });
@@ -2183,7 +2274,7 @@
         const cols = d.cols || 1, pxm = figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
         g.save();
         if (h.iframes > 0) g.globalAlpha = 0.65;
-        g.translate(W / 2, H / 2 + 0.3 * sc);
+        g.translate(heroX, heroY + 0.3 * sc);
         if (mir) g.scale(-1, 1);
         const left = -(d.cx != null ? d.cx : d.fw / 2) * pxm;
         const top = -(d.feet != null ? d.feet : d.fh) * pxm;
