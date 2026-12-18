@@ -72,7 +72,7 @@ ok(H.includes("SKYTEAM.unlocks=Array.isArray(j.unlocks)?j.unlocks:[];")&&H.inclu
     const want=n==='e0'||n==='e4'?{n:4,lv:'EGP 5'}:n==='e5'||n==='e10'?{n:5,lv:'EGP 11'}:n==='e11'||n==='e15'?{n:6,lv:'EDP 1'}:n==='d1'||n==='d7'?{n:7,lv:'EDP 8'}:null;
     ok(want?JSON.stringify(w.unlocks[0])===JSON.stringify(want):w.unlocks.length===0,tag+': the next unlock is '+(want?want.n+' lines at '+want.lv:'none (top reached)'),w.unlocks); }
   { const tb=await req('/api/patron/table',who.e0); ok(JSON.stringify(tb.rows&&tb.rows.warLines)==='[3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5]'&&JSON.stringify(tb.edpRows&&tb.edpRows.warLines)==='[5,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7]','the browsed-level table carries both warLines rows'); }
-  ok(disk().tournaments.current.patronLines===1,'the tournament made on this server has the patronLines flag');
+  await edit(db=>{ ok(!!(db.tournaments&&db.tournaments.current&&db.tournaments.current.patronLines===1),'the tournament made on this server has the patronLines flag (read from disk after a clean stop)',db.tournaments&&db.tournaments.current&&{state:db.tournaments.current.state,patronLines:db.tournaments.current.patronLines}); });
 
   console.log('== 2. saving ==');
   { const r=await req('/api/guild-war/lines',who.e0,{lines:L7.slice(0,4)});

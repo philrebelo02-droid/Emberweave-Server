@@ -2,7 +2,7 @@
 /* v1574 (Phil 18 Dec 2026 ~12:3x ET: "Should be 3 lines in skyfall for egp 0-4, 4 lines unlocked at egp 5, 5 lines open at 11, 6 lines open at edp 1,
    7 unlock at edp 8" / "Make sure it reflects in patron descriptions"). A real browser on this checkout's server (temp DB, fresh per player), 40 heroes
    owned, at phone 2340x1080 (891x411 CSS at 2.625x) and PC 1280x720:
-   - Skyfall Edit Team (full screen and pop-out): EGP 0 reads "Lines: 3/3" with the lock "4 lines at EGP 5", Add line greyed; EDP 8 reads "7/7", no
+   - Skyfall Edit Team (full screen; also at the lockdown pop-out size 960x540 - Skyfall has no pop-out form in the game): EGP 0 reads "Lines: 3/3" with the lock "4 lines at EGP 5", Add line greyed; EDP 8 reads "7/7", no
      lock; the footer fits its panel;
    - the Patron screen: own page EGP 0 "Skyfall lines 3", browsed EGP 4 = 3, EGP 5 = 4, EGP 11 = 5, EDP 1 = 6, EDP 8 = 7 (each level's number row),
      and the "adds" lists of EGP 5 / 11 and EDP 1 / 8 name the new line count; own page EDP 8 = 7; no "Arena instant reset" or "5 heroes on a guild
@@ -11,7 +11,7 @@
 const path=require('path');
 const H=require('./helpers/screens-lockdown.js');
 const TEST='screen_patron_skyfall_1574.js', C=H.checker(TEST), shot=H.shooter(TEST);
-const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:1280,h:720,touch:false,tag:'PC 1280x720'}];
+const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:1280,h:720,touch:false,tag:'PC 1280x720'},{w:960,h:540,touch:false,tag:'pop-out 960x540'}];
 const Q={quality:82};
 const KEYS=Object.keys(require(path.join(H.ROOT,'server','sim.js')).HERO_BASE).slice(0,40);
 const HEROES=Object.fromEntries(KEYS.map(k=>[k,30]));
@@ -55,7 +55,7 @@ async function patron(pg,S,V,want){ const tag=S.tag+' Patron screen '+(V?'browse
       const pg=await H.game(app.port,{w:S.w,h:S.h,touch:S.touch,dpr:S.dpr});
       try{
         await H.prep(pg); await pg.evaluate(()=>{ try{ show('home'); updateHubChrome(); }catch(e){} }); await H.wait(800); await H.clean(pg);
-        for(const mode of ['full screen','pop-out']) await skyTeam(pg,S,Pl,mode);
+        await skyTeam(pg,S,Pl,'full screen');   /* Skyfall opens full screen only in the game (no pop-out form); the pop-out size 960x540 is a SIZE */
         await pg.evaluate(()=>{ try{ closePopout(); }catch(e){} show('home'); }); await H.wait(600);
         await patron(pg,S,null,{own:Pl.tag,n:Pl.cap});
         if(Pl.tag==='EGP 0') for(const V of BROWSE) await patron(pg,S,V,{n:V.n});
