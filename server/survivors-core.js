@@ -191,12 +191,12 @@
           return { key: String(k.key), name: String(k.name || k.key), kind: SKILL_KINDS[k.kind] ? k.kind : "nova",
                    cd: Math.max(1, +k.cd || 10), power: Math.max(0, +k.power || 1), dur: Math.max(0, +k.dur || 0), cdLeft: 0,
                    fk: FKS[k.fk] ? k.fk : "", fp: clamp(+k.fp || 0, 0, 5), n: clamp(k.n | 0 || 1, 1, 6), jumps: clamp(k.jumps | 0 || 4, 1, 8),
-                   unit: String(k.unit || "") };
+                   unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0 };
         }),
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -233,7 +233,9 @@
   function heroDmg(S, mul) {
     var h = S.hero, d = h.atk * mul * (1 + pas(S, "might")) * (1 + up(S, "might"));
     if (S.t + 1e-9 < h.damageBuffUntil) d *= h.damageBuffMul;
-    if (S.rng() < h.crit + pas(S, "keen")) d *= 1 + h.critDmg;
+    var crit = h.crit + pas(S, "keen");
+    if (S.t + 1e-9 < h.critBuffUntil) crit += h.critBuff;
+    if (S.rng() < crit) d *= 1 + h.critDmg;
     return S._echo ? d * S._echo : d;
   }
   // Shadow Clone: each living clone repeats what the hero just did from its own spot, the way the hero faces, at 20% damage.
@@ -337,8 +339,12 @@
     if (m.frozenT > 0 && amount > 0) { amount *= 2; m.frozenT = 0; m.shatter = 0.3; }        // Frost Nova: a frozen monster shatters
     if (m.marked) amount *= 2;                                                                 // Death Mark: double damage
     if (m.grudge) amount *= 1 + 0.25 * m.grudge;                                               // Grudge Mark: +25% per mark
+    var hpLost = Math.min(m.hp, amount);
     m.hp -= amount; S.dealt += amount; if (!S._echo) S.hero.ult = Math.min(S.hero.ultMax, S.hero.ult + amount * 0.002);
-    var ls = S.hero.lifesteal + pas(S, "leech"); if (ls > 0) S.hero.hp = Math.min(S.hero.maxHp, S.hero.hp + amount * ls * 0.1);
+    var h = S.hero, ls = h.lifesteal + pas(S, "leech");
+    var heal = ls > 0 ? amount * ls * 0.1 : 0;
+    if (!S._echo && S.t + 1e-9 < h.lifeStealUntil) heal += hpLost * h.lifeStealBuff;
+    if (heal > 0) h.hp = Math.min(h.maxHp, h.hp + heal);
     power = power || 1;
     if (kind === "dot") m.dot = Math.max(m.dot || 0, amount * 0.15 * power), m.dotT = 2.0;
     else if (kind === "slow") m.slowT = Math.max(m.slowT || 0, 1.0 * power);
@@ -1099,6 +1105,15 @@
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
+    if (h.ultLastStand) {
+      var stand = h.ultLastStand, missing = 1 - clamp(h.hp / h.maxHp, 0, 1);
+      var band = Math.min(19, Math.floor(missing * 20 + 1e-9));
+      SKILL_KINDS.heal(S, { power: stand.healing[band] }, h);
+      SKILL_KINDS.mitigate(S, { power: stand.taken, dur: stand.dur }, h);
+      SKILL_KINDS.lifeSteal(S, { power: stand.lifeSteal, dur: stand.dur }, h);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultHeal) {
       SKILL_KINDS.heal(S, { power: h.ultHeal.initial }, h);
       h.ultHealing = { pulseAt: S.t + 1, remaining: h.ultHeal.seconds, power: h.ultHeal.pulse };
@@ -1142,6 +1157,12 @@
     mitigate: function (S, k, h) { h.mitigationUntil = S.t + k.dur; h.mitigationMul = clamp(k.power, 0, 1); },
     attackRate: function (S, k, h) { h.attackRateUntil = S.t + k.dur; h.attackRateMul = Math.max(1, k.power); },
     damageBuff: function (S, k, h) { h.damageBuffUntil = S.t + k.dur; h.damageBuffMul = Math.max(1, k.power); },
+    lifeSteal: function (S, k, h) {
+      h.lifeStealUntil = S.t + k.dur;
+      h.lifeStealBuff = k.power;
+      if (k.attackRate > 1) SKILL_KINDS.attackRate(S, { power: k.attackRate, dur: k.dur }, h);
+      if (k.critBonus > 0) { h.critBuffUntil = S.t + k.dur; h.critBuff = k.critBonus; }
+    },
     nova: function (S, k, h) {
       var d = heroDmg(S, k.power), target = null;
       near(S, h.x, h.y, NOVA_RADIUS * areaMul(S), function (m) {

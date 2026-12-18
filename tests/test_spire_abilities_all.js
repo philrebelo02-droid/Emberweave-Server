@@ -25,14 +25,14 @@ const roster = JSON.parse(vm.runInContext(`JSON.stringify(survivorsRoster().filt
 
 const HEAL = new Set(['mendburst', 'linkheal', 'healbuff', 'orbheal', 'hot', 'heal', 'kingsMercy']);   // v1324: Morvayne's King's Mercy heals HIM in the Spire (Phil 9 Nov: "his heal abilities and ult shield should be on himself")
 const SHIELD = new Set(['lastbreath', 'harmonyshield', 'dawnward', 'burrowguard', 'thornguard', 'crownShelter']);   // v1324: Morvayne's Shelter of the Crown shields HIM
-const BUFF = new Set(['banner', 'lifestealbuff', 'energygift', 'honeyglob']);   // ally/self buffs: no ally here (DESIGN)
+const BUFF = new Set(['banner', 'energygift', 'honeyglob']);   // ally/self buffs: no ally here (DESIGN)
 const DUMMIES = [[3, 0], [4.5, 0.8], [2, -1.2], [6, -0.5], [-2.5, 1], [0, 3], [8, 0]];
 const SEC = s => Math.round(s / C.TICK);
 
 function arena(h) {
   const k = h.kit;
   const S = C.create({ key: h.key, cls: h.cls, maxHp: 3000, atk: 260, armor: 300, crit: 0, critDmg: 0.6,
-    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal,
+    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand,
     melee: !!k.melee, mixed: !!k.mixed, reach: k.reach }, { mode: 'story', stage: 1, seed: 11 });
   S.noSpawn = true; S._baseT = 1e9; S.hero.hp = S.hero.maxHp * 0.5;
   DUMMIES.forEach(([x, y]) => S.monsters.push({ id: S.nextId++, type: 'brute', x, y, hp: 1e7, maxHp: 1e7, dmg: 0, spd: 0, r: 0.6 }));
@@ -50,7 +50,7 @@ function press(h, which, secs) {
   const used = which === 'ult' ? S.fx.some(f => f.kind === 'ult' && f.seq) : S.hero.kit[which].cdLeft > 0;
   for (let t = 0; t < SEC(secs); t++) { C.step(S, {}); look(); }
   const dmg = S.monsters.reduce((a, m) => a + (1e7 - m.hp), 0);
-  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
+  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
 }
 
 function assertMorvayneImmunity() {
@@ -93,6 +93,7 @@ for (const h of roster) {
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.allies) why = 'no summon'; else if (!(r.dmg > 0)) why = 'summon never struck'; else if (s.unit && !r.units.has(s.unit)) why = 'wrong unit'; }
     else if (HEAL.has(type)) { if (!r.healed) why = 'no heal (' + s.kind + ')'; }
+    else if (type === 'lifestealbuff') { if (!(r.lifeSteal > 0) || r.dmg !== 0) why = 'expected lifesteal with no damage on cast'; }
     else if (type === 'haste') { if (!(r.attackRate > 1) || r.dmg !== 0) why = 'expected increased attack speed and no direct damage'; }
     else if (type === 'dmgbuff') { if (!(r.damageBuff > 1) || r.dmg !== 0) why = 'expected a damage buff and no direct damage'; }
     else if (type === 'defensive') { if (!(r.mitigated > 0 && r.mitigated < 1) || r.dmg !== 0) why = 'expected self damage reduction and no damage'; }
@@ -105,6 +106,7 @@ for (const h of roster) {
     let why = '';
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.units.has(h.game.ultKey)) why = 'no ' + h.game.ultKey + ' (game ult is a summon)'; else if (!(r.dmg > 0)) why = h.game.ultKey + ' never struck'; }
+    else if (h.key === 'vael') { if (!r.healed || r.dmg !== 0 || !(r.mitigated < 1) || r.lifeSteal !== 1) why = 'expected Last Stand self effects and no direct damage'; }
     else if (h.key === 'oakmir') { if (!r.healed || r.dmg !== 0) why = 'expected healing and no damage'; }
     else if (h.key === 'hero61') { if (r.dmg !== 0 || r.immune <= 0) why = 'expected active self immunity and no damage'; }
     else if (!(r.dmg > 0)) why = 'no hit on an enemy';

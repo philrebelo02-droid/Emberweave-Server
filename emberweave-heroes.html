@@ -41947,6 +41947,7 @@ function survKind(row){ const ty=String((row&&row.type)||'').toLowerCase(), t=ty
   if(ty==='defensive') return 'mitigate';
   if(ty==='haste') return 'attackRate';
   if(ty==='dmgbuff') return 'damageBuff';
+  if(ty==='lifestealbuff') return 'lifeSteal';
   if(/heal|mend|regen|bloom|^hot$|courage|renew|restor|cleanse|mercy/.test(ty)) return 'heal';   /* v1324 mercy: Morvayne's King's Mercy (kingsMercy) */
   if(/shield|ward|guard|lastbreath|barrier|bubble|aegis|stand|mantle|shell|fortify|armor|shelter/.test(ty)) return 'ward';   /* v1324 shelter: Morvayne's Shelter of the Crown (crownShelter) */
   if(/leap|dash|blink|charge|lunge|hook|burrow|pounce|jump/.test(t)) return 'dash';
@@ -41982,14 +41983,17 @@ const SURV_MELEE={ hero61:1 };
 const SURV_SELF_FX={ hero61:1 };
 function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,slot)=>{ if(!r) return null; const kd=survKind(r), fe=survFk(r), u=kd==='summon'?survUnit(r):'';
     return { key:hk+'_'+slot, name:r.name||slot, displayName:skillDisplayName(r.name||slot), kind:kd, cd:Math.max(3,+r.cd||8),
-    power:kd==='mitigate'?skLvNum('defensive',r,1):kd==='attackRate'?skLvNum('haste',r,1):kd==='damageBuff'?skLvNum('dmgbuff',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||4), fx:survArt(hk,slot==='green'?1:2),
-    fk:fe[0], fp:fe[1], n:r.n|0||1, jumps:r.jumps|0||4, unit:u, unitArt:u?survUnitArt(u):null }; };
+    power:kd==='lifeSteal'?(r.pct||0.25):kd==='mitigate'?skLvNum('defensive',r,1):kd==='attackRate'?skLvNum('haste',r,1):kd==='damageBuff'?skLvNum('dmgbuff',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||4), fx:survArt(hk,slot==='green'?1:2),
+    fk:fe[0], fp:fe[1], n:r.n|0||1, jumps:r.jumps|0||4, unit:u, unitArt:u?survUnitArt(u):null,
+    ...(kd==='lifeSteal'?{ attackRate:r.atkSpd||1, critBonus:r.crit||0 }:{} ) }; };
   const mainAttack=FX2_DEF[AUTO_PROJ_FX[hk]], at=SURV_ATK[hk];
   const atk=mainAttack?{ d:mainAttack, fr:0, crop:hk==='umbris'?[44,64,101,85]:null }:at?.img?{ img:at.img }:null;
   const uS=/^summon/.test(T.ability||'')&&ULT_DEF[T.ability]&&ULT_DEF[T.ability].key, ult={ name:skillDisplayName(T.abilityName)||ewT('skdesc.ultimate'), fx:survArt(hk,0) };   /* 29/31 Oct (Phil: "Aldrens doesnt"): a summon ult summons in the Spire too (Aldren's Final Volume = the Elder Ink Horror) */
   if(uS) ult.summon={ unit:uS, n:1, dur:+ULT_DEF[T.ability].dur||20, power:0.8, unitArt:survUnitArt(uS) };
   if(hk===HERO61.KEY) ult.immune=MORVAYNE_IMMUNITY_SECONDS;
   if(T.ability==='firstspring') { const spring=ULT_DEF.firstspring; ult.heal={ initial:spring.mul, pulse:FIRST_SPRING_PULSE, seconds:spring.dur }; }
+  if(T.ability==='laststand') { const stand=ULT_DEF.laststand; ult.lastStand={ dur:stand.dur, taken:lastStandTaken(stand,1), lifeSteal:stand.pct,
+    healing:Array.from({length:20},(_,i)=>lastStandHeal(stand,1,1-i*0.05)) }; }
   return { skills:[row(K.green,'green'),row(K.blue,'blue')].filter(Boolean), ult, atk,
     melee:(T.range||0)<60||!!SURV_MELEE[hk], reach:Math.max(2.2,Math.max(T.reach||0,(T.minimumReachMeters||0)*METER)/METER*0.6) }; }   /* Phil 26 Oct: melee heroes swing, punch or stab (the game's range under 60); reach in Spire metres (a long melee like Zahri's 7 m lance -> 4.2) */
 /* the basic-attack projectile in the Spire: its own art ({img}, one element pointing RIGHT) or a frame of the hero's sheet ({k, fr}) - the fight still

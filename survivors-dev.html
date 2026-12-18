@@ -333,8 +333,9 @@
   }
   const skillKinds = {heal: 'Healing', ward: 'Protection', dash: 'Dash', bolt: 'Projectile',
     nova: 'Area attack', chain: 'Chain attack', summon: 'Summon'};
-  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff']);
+  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff', 'lifeSteal']);
   function skillKindText(k) {
+    if (k.kind === 'lifeSteal') return t('wsfx.lifesteal', '+{v}% life steal', {v: Math.round(100 * k.power)});
     if (k.kind === 'mitigate') return t('wsfx.dmg_taken', '-{v}% damage taken', {v: Math.round(100 * (1 - k.power))});
     if (k.kind === 'attackRate') return t('bhud.atk_spd', 'atk spd +{n}%', {n: Math.round(100 * (k.power - 1))});
     if (k.kind === 'damageBuff') return t('hero.stat_atk', 'Attack') + ' +' + Math.round(100 * (k.power - 1)) + '%';
@@ -647,14 +648,15 @@
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.lastStand) S.hero.ultLastStand = window._heroKit.ult.lastStand;
     if (window._heroKit?.ult?.heal) S.hero.ultHeal = window._heroKit.ult.heal;
     if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;
     for (const slot of S.hero.kit) {
       const current = KIT.find(skill => skill.key === slot.key && selfBuffKinds.has(skill.kind));
-      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur });
+      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus });
     }
     if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
     window._resumeTok = null;
