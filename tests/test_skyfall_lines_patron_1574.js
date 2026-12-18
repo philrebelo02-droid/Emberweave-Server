@@ -103,7 +103,7 @@ ok(H.includes("SKYTEAM.unlocks=Array.isArray(j.unlocks)?j.unlocks:[];")&&H.inclu
   console.log('== 6. the next tournament uses the Patron caps ==');
   const wk0=disk().tournaments.current.weekKey;
   await edit(db=>{ delete db.tournaments.current.patronLines; db.warTimeOffset=(Number(db.warTimeOffset)||0)+29*86400000; });
-  { const w=await req('/api/guild-war/lines',who.e4), o=await req('/api/guild-war/lines',who.over), T=disk().tournaments.current;
+  { const w=await req('/api/guild-war/lines',who.e4), o=await req('/api/guild-war/lines',who.over); let T=null; await edit(db=>{ T=db.tournaments.current; });   /* read after a clean stop (saves are batched) */
     ok(T.weekKey!==wk0&&T.patronLines===1,'four weeks on: a new tournament, made with the flag',{wk0,wk:T.weekKey,flag:T.patronLines});
     ok(w.cap===3&&w.lines.length===3&&o.cap===3&&o.lines.length===3,'EGP 4 and the over-cap EGP 0 field 3 lines from the next Skyfall',{e4:w.cap,over:o.cap}); }
 
