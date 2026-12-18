@@ -41951,6 +41951,7 @@ function survKind(row){ const ty=String((row&&row.type)||'').toLowerCase(), t=ty
   if(ty==='taunt') return 'taunt';
   if(ty==='banner') return 'rally';
   if(ty==='energygift') return 'energyGift';
+  if(ty==='evadecounter') return 'counter';
   if(/heal|mend|regen|bloom|^hot$|courage|renew|restor|cleanse|mercy/.test(ty)) return 'heal';   /* v1324 mercy: Morvayne's King's Mercy (kingsMercy) */
   if(/shield|ward|guard|lastbreath|barrier|bubble|aegis|stand|mantle|shell|fortify|armor|shelter/.test(ty)) return 'ward';   /* v1324 shelter: Morvayne's Shelter of the Crown (crownShelter) */
   if(/leap|dash|blink|charge|lunge|hook|burrow|pounce|jump/.test(t)) return 'dash';
@@ -41986,12 +41987,13 @@ const SURV_MELEE={ hero61:1 };
 const SURV_SELF_FX={ hero61:1 };
 function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,slot)=>{ if(!r) return null; const kd=survKind(r), fe=survFk(r), u=kd==='summon'?survUnit(r):'';
     return { key:hk+'_'+slot, name:r.name||slot, displayName:skillDisplayName(r.name||slot), kind:kd, cd:Math.max(3,+r.cd||8),
-    power:kd==='taunt'?1-tauntDrOf(r,1):kd==='rally'?skLvNum('banner',r,1):kd==='energyGift'?skLvNum('energygift',r,1):kd==='lifeSteal'?(r.pct||0.25):kd==='mitigate'?skLvNum('defensive',r,1):kd==='attackRate'?skLvNum('haste',r,1):kd==='damageBuff'?skLvNum('dmgbuff',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||(kd==='taunt'?3:4)), fx:survArt(hk,slot==='green'?1:2),
+    power:kd==='counter'?(r.mul||1.8):kd==='taunt'?1-tauntDrOf(r,1):kd==='rally'?skLvNum('banner',r,1):kd==='energyGift'?skLvNum('energygift',r,1):kd==='lifeSteal'?(r.pct||0.25):kd==='mitigate'?skLvNum('defensive',r,1):kd==='attackRate'?skLvNum('haste',r,1):kd==='damageBuff'?skLvNum('dmgbuff',r,1):kd==='heal'?0.3:kd==='dash'?5:kd==='summon'?((r.n|0)>1?0.4:0.6):kd==='chain'?2:2.5, dur:kd==='summon'?(+r.dur||12):(r.dur||(kd==='taunt'?3:4)), fx:survArt(hk,slot==='green'?1:2),
     fk:fe[0], fp:fe[1], n:r.n|0||1, jumps:r.jumps|0||4, unit:u, unitArt:u?survUnitArt(u):null,
         ...(kd==='lifeSteal'?{ attackRate:r.atkSpd||1, critBonus:r.crit||0 }:{}),
     ...(kd==='taunt'?{ hitHeal:r.hitHeal||0 }:{}),
     ...(kd==='rally'?{ attackRate:r.haste||1.2 }:{}),
-    ...(kd==='energyGift'?{ damageRate:r.ultMul||1.25 }: {}) }; };
+    ...(kd==='energyGift'?{ damageRate:r.ultMul||1.25 }: {}),
+    ...(kd==='counter'?{ guardRate:skLvNum('evadecounter',r,1), frostCounter:!!r.frost, blinkCounter:!!r.bloom }: {}) }; };
   const mainAttack=FX2_DEF[AUTO_PROJ_FX[hk]], at=SURV_ATK[hk];
   const atk=mainAttack?{ d:mainAttack, fr:0, crop:hk==='umbris'?[44,64,101,85]:null }:at?.img?{ img:at.img }:null;
   const uS=/^summon/.test(T.ability||'')&&ULT_DEF[T.ability]&&ULT_DEF[T.ability].key, ult={ name:skillDisplayName(T.abilityName)||ewT('skdesc.ultimate'), fx:survArt(hk,0) };   /* 29/31 Oct (Phil: "Aldrens doesnt"): a summon ult summons in the Spire too (Aldren's Final Volume = the Elder Ink Horror) */

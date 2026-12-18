@@ -47,10 +47,11 @@ function press(h, which, secs) {
     (S.allies || []).forEach(a => units.add(a.unit)); allies = Math.max(allies, (S.allies || []).length);
     S.monsters.forEach((m, i) => { if (m.stunT > 0 || m.slowT > 0 || m.dotT > 0 || m.vuln > 0 || Math.hypot(m.x - pos0[i][0], m.y - pos0[i][1]) > 0.05) deb = 1; }); };
   C.step(S, which === 'ult' ? { ult: true } : { skill: which }); look();
+  const counter = S.hero.counter, castDamage = S.dealt;
   const used = which === 'ult' ? S.fx.some(f => f.kind === 'ult' && f.seq) : S.hero.kit[which].cdLeft > 0;
   for (let t = 0; t < SEC(secs); t++) { C.step(S, {}); look(); }
   const dmg = S.monsters.reduce((a, m) => a + (1e7 - m.hp), 0);
-  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, energy: S.hero.ult, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
+  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, energy: S.hero.ult, counter, castDamage, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
 }
 
 function assertMorvayneImmunity() {
@@ -93,6 +94,7 @@ for (const h of roster) {
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.allies) why = 'no summon'; else if (!(r.dmg > 0)) why = 'summon never struck'; else if (s.unit && !r.units.has(s.unit)) why = 'wrong unit'; }
     else if (HEAL.has(type)) { if (!r.healed) why = 'no heal (' + s.kind + ')'; }
+    else if (type === 'evadecounter') { if (!r.counter || r.castDamage !== 0) why = 'expected an armed counter and no immediate damage'; }
     else if (type === 'taunt' || type === 'banner') { if (!(r.mitigated < 1) || r.dmg !== 0 || type === 'banner' && !(r.attackRate > 1)) why = 'expected protection, rally haste as applicable, and no damage'; }
     else if (type === 'energygift') { if (!(r.energy > 0 && r.damageBuff > 1) || r.dmg !== 0) why = 'expected energy and typed damage buff'; }
     else if (type === 'lifestealbuff') { if (!(r.lifeSteal > 0) || r.dmg !== 0) why = 'expected lifesteal with no damage on cast'; }

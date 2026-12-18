@@ -333,9 +333,10 @@
   }
   const skillKinds = {heal: 'Healing', ward: 'Protection', dash: 'Dash', bolt: 'Projectile',
     nova: 'Area attack', chain: 'Chain attack', summon: 'Summon'};
-  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff', 'lifeSteal', 'taunt', 'rally', 'energyGift']);
+  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff', 'lifeSteal', 'taunt', 'rally', 'energyGift', 'counter']);
   function skillKindText(k) {
     if (k.kind === 'lifeSteal') return t('wsfx.lifesteal', '+{v}% life steal', {v: Math.round(100 * k.power)});
+    if (k.kind === 'counter') return t('gloss.abil_evadecounter', 'Evades the next attack and counters');
     if (k.kind === 'energyGift') return t('fx2.energy_delta', '{sign}{n} energy', {sign: '+', n: k.power});
     if (k.kind === 'mitigate' || k.kind === 'taunt' || k.kind === 'rally') return t('wsfx.dmg_taken', '-{v}% damage taken', {v: Math.round(100 * (1 - k.power))});
     if (k.kind === 'attackRate') return t('bhud.atk_spd', 'atk spd +{n}%', {n: Math.round(100 * (k.power - 1))});
@@ -657,7 +658,7 @@
     if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;
     for (const slot of S.hero.kit) {
       const current = KIT.find(skill => skill.key === slot.key && selfBuffKinds.has(skill.kind));
-      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus, hitHeal: current.hitHeal, damageRate: current.damageRate });
+      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus, hitHeal: current.hitHeal, damageRate: current.damageRate, guardRate: current.guardRate, frostCounter: current.frostCounter, blinkCounter: current.blinkCounter });
     }
     if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
     window._resumeTok = null;

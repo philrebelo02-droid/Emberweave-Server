@@ -191,7 +191,8 @@
           return { key: String(k.key), name: String(k.name || k.key), kind: SKILL_KINDS[k.kind] ? k.kind : "nova",
                    cd: Math.max(1, +k.cd || 10), power: Math.max(0, +k.power || 1), dur: Math.max(0, +k.dur || 0), cdLeft: 0,
                    fk: FKS[k.fk] ? k.fk : "", fp: clamp(+k.fp || 0, 0, 5), n: clamp(k.n | 0 || 1, 1, 6), jumps: clamp(k.jumps | 0 || 4, 1, 8),
-                   unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0, hitHeal: +k.hitHeal || 0, damageRate: +k.damageRate || 1 };
+                   unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0, hitHeal: +k.hitHeal || 0, damageRate: +k.damageRate || 1, guardRate: +k.guardRate || 1,
+                   frostCounter: !!k.frostCounter, blinkCounter: !!k.blinkCounter };
         }),
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
@@ -1151,6 +1152,24 @@
     if (target && (distance > target.distance || (distance === target.distance && monster.id >= target.id))) return target;
     return { id: monster.id, x: monster.x, y: monster.y, r: monster.r, distance: distance };
   }
+  function counterStrike(S, stance, source) {
+    if (!source || source.hp <= 0) return;
+    var h = S.hero;
+    if (stance.blink) {
+      var dir = source.x >= h.x ? 1 : -1, oldX = h.x, oldY = h.y;
+      h.x = source.x + dir * ((source.r || 0.6) + 0.45); h.y = source.y;
+      h.dirx = -dir; h.diry = 0;
+      S.fx.push({ kind: "dash", key: stance.key, x: oldX, y: oldY, tx: h.x, ty: h.y, t: 0, life: 0.35 });
+    }
+    hit(S, source, heroDmg(S, stance.power), stance.frost ? "slow" : "none", 1.2, stance.key);
+  }
+  function consumeCounter(S, source) {
+    var stance = S.hero.counter;
+    if (!stance || S.t + 1e-9 >= stance.until) return false;
+    S.hero.counter = null;
+    counterStrike(S, stance, source);
+    return true;
+  }
   var SKILL_KINDS = {
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
@@ -1170,6 +1189,10 @@
     energyGift: function (S, k, h) {
       h.ult = Math.min(h.ultMax, h.ult + k.power);
       SKILL_KINDS.damageBuff(S, { power: k.damageRate, dur: k.dur }, h);
+    },
+    counter: function (S, k, h) {
+      SKILL_KINDS.mitigate(S, { power: k.guardRate, dur: k.dur }, h);
+      h.counter = { until: S.t + k.dur, power: k.power, key: k.key, frost: k.frostCounter, blink: k.blinkCounter };
     },
     lifeSteal: function (S, k, h) {
       h.lifeStealUntil = S.t + k.dur;
@@ -1370,7 +1393,7 @@
         var aq = aim + (q - (n - 1) / 2) * CAST.fanAngle;
         S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed,
           r: CAST.r * (boss ? 1.6 : 1), life: CAST.life * (boss ? 1.6 : 1),
-          dmg: m.dmg * CAST.dmgMul, skin: m.skin, boss: boss });
+          dmg: m.dmg * CAST.dmgMul, ownerId: m.id, skin: m.skin, boss: boss });
       }
       m.facingCast = aim; m.cast = null; m.castRecovery = CAST.recovery;
       m.cdT = boss ? 4 : CAST.cd + S.rng() * CAST.cdRand;
@@ -1524,6 +1547,7 @@
         }
       }
       if (inContact && h.iframes <= 0) {
+        if (consumeCounter(S, m)) continue;
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
         else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.hp > 0 && S.t + 1e-9 < h.tauntHealUntil && h.tauntHeal > 0) SKILL_KINDS.heal(S, { power: h.tauntHeal }, h); if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
@@ -1535,11 +1559,18 @@
       var contact = sweepTouch(es.x, es.y, evx, evy, h.x, h.y, es.r + 0.45);
       es.x += evx; es.y += evy; es.life -= dt;
       if (contact >= 0) {
-        if (h.iframes <= 0) { if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
+        if (h.iframes <= 0 && h.counter && S.t + 1e-9 < h.counter.until) {
+          consumeCounter(S, S.monsters.find(function (m) { return m.id === es.ownerId; }));
+        } else if (h.iframes <= 0) { if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
           else { var ed = absorb(S, es.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= ed; S.taken += ed; S.shotTaken = (S.shotTaken || 0) + ed; h.iframes = 0.3; if (h.wardT > 0 && h.hp < 1) h.hp = 1; } }
         S.eshots.splice(ei, 1); continue;
       }
       if (es.life <= 0) S.eshots.splice(ei, 1);
+    }
+    if (h.counter && S.t + 1e-9 >= h.counter.until) {
+      var stance = h.counter;
+      h.counter = null;
+      if (stance.blink && h.hp > 0) counterStrike(S, stance, nearest(S, h.x, h.y, Math.hypot(VIEW.w, VIEW.h) / 2));
     }
     if (h.iframes > 0) h.iframes -= dt;
     if (h.ultHealing && S.t + 1e-9 >= h.ultHealing.pulseAt && h.hp > 0) {
