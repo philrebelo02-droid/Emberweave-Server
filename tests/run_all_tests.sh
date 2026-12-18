@@ -1169,6 +1169,8 @@ note "screen_patron_skyfall_1574.js (v1574 Phil 18 Dec: Skyfall Edit Team at EGP
 node tests/screen_patron_skyfall_1574.js || FAILED=1
 note "test_anchor_1575.js (v1575 Phil 18 Dec: heroes anchored in battle - 23 clips with new anchor numbers (stale / sign-flipped ax, Tick idle cx, Vulmar feet); everything else in BATTLE_ANIM = v1574; the measured body stays within the audit figure; Vulmar hovers at idle height, Tick starts where his idle stands; controls)"
 node tests/test_anchor_1575.js || FAILED=1
+note "screen_anchor_1575.js (v1575, needs playwright: Vex ult, Lysara hit, Rivet hit, Seyla green, Vesper ult, Tick / Vulmar idle -> attack filmed in a real fight at 1920x1080 on the v1574 page and this one; before / after shots with the ground point marked)"
+node tests/screen_anchor_1575.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

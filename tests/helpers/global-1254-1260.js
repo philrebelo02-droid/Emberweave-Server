@@ -11,6 +11,7 @@
 //                     changed since BASE" is still what the older tests check
 //   undoText(s)    -> the same rewrite on a source string (safe on an older page, and on one already rewritten)
 const fs = require('fs'), path = require('path');
+const ANCHOR_1575 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'anchor_1575_lines.json'), 'utf8')).lines;   /* v1575 hero anchoring: see undoText */
 const HP1397_SWAPS = [
   // v1397 (Phil 17 Nov: "raise the base health of all classes now" / "everyone double + 1000 for everyone but tanks" / "thats at 100"; branch v1397-hp): base HP x2 for
   //   heroes and monsters, +1000 by Lv 100 for every class but Tank - put back to x1 / +0 for the older BASE fights (tests/test_tank_hp.js and
@@ -245,6 +246,9 @@ function undoText(s) {
   // v1370 (Phil 11 Nov "large zhari"): Zahri's Solar Impalement light-spear heroPx 641.9 -> 738.2 (x1.15), put back for the older FX2_DEF == BASE checks
   // (tests/test_zahri_solar_1070.js checks the live size)
   s = s.replace(/(zahrisolar:\{u:'\/assets\/anim\/fx\/zahri_solar\.webp\?v=1',n:96,fw:341,fh:341,cols:12,rows:8,dur:4\.0,tip:\[0\.1674,0\.5000\],heroPx:)738\.2\},   \/\* v1370 \(Phil 11 Nov: "large zhari"[^*]*\*\/   /, '$1641.9},   ');
+  // v1575 (Phil 18 Dec, heroes anchored in battle): 23 BATTLE_ANIM lines got new anchor numbers (render data only) - their v1574 lines go back
+  // for the older BATTLE_ANIM == BASE checks (tests/test_anchor_1575.js checks v1575; tests/fixtures/anchor_1575_lines.json holds both lines)
+  for (const L of ANCHOR_1575) if (s.split(L.new).length === 2) s = s.replace(L.new, () => L.old);
   return s; }
 function page(htmlPath) {
   const out = path.join(path.dirname(htmlPath), '.test-global1260-page-' + process.pid + '-' + made.length + '.html');

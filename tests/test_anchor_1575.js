@@ -2,7 +2,7 @@
 // v1575 HERO ANCHORING (Phil 18 Dec 2026: all heroes properly anchored in battle - he saw heroes drift during casts / attacks; then: "make sure it's
 // legitimately a heinous drift" - a teleport, dash, leap, knock-back or a kneel is NOT drift). 23 battle clips get new anchor numbers; every one is a clip
 // whose skill does not move the hero (no dash / blink / pull of the caster in its text or its battle code) and whose old numbers threw the figure
-// out of its own spot (fixture tests/fixtures/anchor_1575.json, audit E:/Emberweave Archive/5 Crew/Claude/hero_anchor_1218/REPORT.md 'Phil check').
+// out of its own spot (fixture tests/fixtures/anchor_1575.json, audit: Claude's hero_anchor_1218 REPORT.md, 'Phil check').
 // Pure node (the page's own tables through server/sim-host.js, no browser, no server). This test:
 //   1. FIXTURE = PAGE: each of the 23 clips holds its new value, and with them put back (helpers/anchor-1575.js) the whole BATTLE_ANIM table is
 //      byte-identical to BASE (v1574) - nothing else moved.
