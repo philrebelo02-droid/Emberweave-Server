@@ -1,5 +1,6 @@
 {
-  "cannot buy attacks": "공격 횟수를 구매할 수 없음",
+  "cannot use attack cards": "공격 카드를 사용할 수 없음",
+  "Unlocks attack cards: {0} card a day (+{1} attacks each)": "공격 카드 해금: 하루 {0}장(장당 공격 +{1}회)",
   "Unlocks buying Arena resets: {0} purchase a day": "아레나 초기화 구매 해금: 하루 {0}회 구매",
   "Unlocks Arena instant reset": "아레나 즉시 초기화 해금",
   "Mines gather for {0} extra hours": "광산 채집 시간 {0}시간 연장",

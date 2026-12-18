@@ -1,5 +1,6 @@
 {
-  "cannot buy attacks": "Saldırı satın alınamaz",
+  "cannot use attack cards": "Saldırı kartı kullanılamaz",
+  "Unlocks attack cards: {0} card a day (+{1} attacks each)": "Saldırı kartları açılır: günde {0} kart (her biri +{1} saldırı)",
   "Unlocks buying Arena resets: {0} purchase a day": "Arena sıfırlaması satın alma açılır: günde {0} satın alma",
   "Unlocks Arena instant reset": "Anında Arena sıfırlaması açılır",
   "Mines gather for {0} extra hours": "Madenler {0} saat daha kaynak toplar",

@@ -1,5 +1,6 @@
 {
-  "cannot buy attacks": "无法购买攻击次数",
+  "cannot use attack cards": "无法使用进攻卡",
+  "Unlocks attack cards: {0} card a day (+{1} attacks each)": "解锁进攻卡：每天 {0} 张（每张 +{1} 次攻击）",
   "Unlocks buying Arena resets: {0} purchase a day": "解锁购买竞技场重置：每天可购买 {0} 次",
   "Unlocks Arena instant reset": "解锁竞技场即时重置",
   "Mines gather for {0} extra hours": "矿场额外采集 {0} 小时",

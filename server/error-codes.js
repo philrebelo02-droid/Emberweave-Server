@@ -221,7 +221,7 @@ const EXACT=[
   ["not_enough_gold","Not enough gold."],
   ["clear_stage_1_5_to_unlock","Clear Stage 1-5 to unlock your first Diamond wish."],
   ["unknown_pool","Unknown pool."],
-  ["buying_attacks_opens_at_egp_3","Buying attacks opens at EGP 3."],
+  ["attack_cards_open_at_egp_3","Attack cards can be used from EGP 3."],   // v1570 (replaces the dead attack-buy code)
   ["attacks_cannot_be_bought_with","Attacks cannot be bought with diamonds. Use an attack card."],   // v1558
   ["elite_stage_resets_open_at_egp","Elite stage resets open at EGP 2."],
   ["that_stage_has_all_its_runs","That stage has all its runs today."],
@@ -638,7 +638,7 @@ const PATTERNS=[
   ["illegal_board_slot_is_not_a","Illegal board — slot {i} is not a valid locked build.","^Illegal board — slot ([\\s\\S]*?) is not a valid locked build\\.$",["i"]],
   ["no_more_arena_resets_today_a","No more Arena resets today ({v} a day at your level).","^No more Arena resets today \\(([\\s\\S]*?) a day at your level\\)\\.$",["v"]],
   ["skill_level_cannot_pass_the_hero","Skill level cannot pass the hero level (hero is {hl}).","^Skill level cannot pass the hero level \\(hero is ([\\s\\S]*?)\\)\\.$",["hl"]],
-  ["no_more_attack_buys_today_a","No more attack buys today ({maxBuys} a day at your level).","^No more attack buys today \\(([\\s\\S]*?) a day at your level\\)\\.$",["maxBuys"]],
+  ["no_more_attack_cards_today_a","No more attack cards today ({max} a day at your level).","^No more attack cards today \\(([\\s\\S]*?) a day at your level\\)\\.$",["max"]],   // v1570
   ["all_your_armies_are_out_at","All your armies are out ({patronRow} at your patron level).","^All your armies are out \\(([\\s\\S]*?) at your patron level\\)\\.$",["patronRow"]],
   ["is_on_two_lines_a_hero","{key} is on two lines — a hero can only stand on one.","^([\\s\\S]*?) is on two lines — a hero can only stand on one\\.$",["key"]],
   ["that_run_is_missing_boon_window","That run is missing {windowsSeen} boon window(s) of evidence.","^That run is missing ([\\s\\S]*?) boon window\\(s\\) of evidence\\.$",["windowsSeen"]],
@@ -733,6 +733,7 @@ const PATTERNS=[
   ["shrine_raise_first","Raise {name} to level {n} first.","^Raise ([\\s\\S]*?) to level ([\\s\\S]*?) first\\.$",["name","n"]],
   ["names_max_chars","Names are {n} characters at most.","^Names are ([\\s\\S]*?) characters at most\\.$",["n"]],   // v1528: sign-up / rename over CHAR_NAME_MAX (charNameTooLong)
   ["contributing_costs","Contributing costs {n} {res}.","^Contributing costs ([\\s\\S]*?) ([\\s\\S]*?)\\.$",["n","res"]],
+  ["help_building_again_in","You can help this building again in {time}.","^You can help this building again in ([\\s\\S]*?)\\.$",["time"]],   // v1569 (Phil 18 Dec): guild research Help - the player's own cooldown (it was already_helped_today)
 ];
 const BY_TEXT=new Map(EXACT.map(([code,en])=>[en,code]));
 BY_TEXT.set('The fighting has started — lines locked at 18:00 EST. They reopen at the next prep.','lines_locked_reopen_next_prep');
