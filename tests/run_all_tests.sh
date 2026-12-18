@@ -1139,6 +1139,8 @@ note "screen_hero_guide_1566.js (Phil 17 Dec, needs playwright: a guide talk ove
 node tests/screen_hero_guide_1566.js || FAILED=1
 note "screen_skill_hold_1567.js (v1567 Phil 17 Dec, needs playwright: a real hold on the Skills + at phone 2340x1080, phone 857x396, PC 1280x720 - tap = 1, 0.9 s = 1, 3.2 s hold speeds up, level / price / gold bar / server agree, never two requests open, leaving the + stops it, no browser long-press / right-click menu; videos)"
 node tests/screen_skill_hold_1567.js || FAILED=1
+note "screen_patron_chart_1568.js (v1568, needs playwright: the Patron screen at phone 2340x1080, PC 1280x720 and PC 1280x720 in German - own EGP 2 page + browsed EGP 3/5/15 and EDP 3/15 - no line offers buying attacks or 10 attacks for 400 diamonds, every adds list = the chart lines for that level, no page errors)"
+node tests/screen_patron_chart_1568.js || FAILED=1
 note "shots_release_1563.js (v1563 release shots for Phil, needs playwright: the Bag tiles + item pop-up + discard question, a skill + held, at phone 2340x1080 / 857x396 / PC 1280x720 in the pop-out and full screen; Defense / Cauldron / City Wall switching incl. PC full screen 1920x1080 - SHOT64 lines carry the shots)"
 node tests/shots_release_1563.js || FAILED=1
 note "test_mine_per_second_1536.js (v1536 Phil 14 Dec: mines are mined per second - left counts the squads on it, a retreat at the mine brings home what was mined so far, a retreat mails the Mines tab, a mine at 15% or less moves when its last squad leaves)"
