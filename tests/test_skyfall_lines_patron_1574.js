@@ -39,7 +39,7 @@ const B=require(path.join(root,'server','patron-benefits.js')), EC=require(path.
 console.log('== 0. static ==');
 ok(/warLines:    \[3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5\] \}\);/.test(S)&&/warLines:    \[5,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7\] \}\);/.test(S),'PATRON_ROWS.warLines (EGP 0-15) and PATRON_EDP_ROWS.warLines (EDP 0-15) are Phil\'s ladder');
 ok(/^const WAR_LINES_MAX=7;/m.test(S),'WAR_LINES_MAX stays 7, the top');
-ok(S.includes("function warLinesCap(u){ const t=DB.tournaments&&DB.tournaments.current; if(!(t&&t.patronLines)) return WAR_LINES_MAX;")&&/state:'registration', patronLines:1,/.test(S),'the cap is the Patron row only in a tournament made from v1574 on (patronLines set when a new tournament is made)');
+ok(S.includes("function warLinesCap(u){ const t=DB.tournaments&&DB.tournaments.current; if(t&&!t.patronLines) return WAR_LINES_MAX;")&&/state:'registration', patronLines:1,/.test(S),'the cap is the Patron row only in a tournament made from v1574 on (patronLines set when a new tournament is made)');
 { const uses=[...S.matchAll(/WAR_LINES_MAX/g)].length, fns=['warLinesValidate','buildRegisteredLines','warLinesView'].map(f=>{ const a=S.indexOf('function '+f+'('); return S.slice(a,S.indexOf('\nfunction ',a+10)); });
   ok(!/out\.length>=WAR_LINES_MAX|Math\.min\(WAR_LINES_MAX, Math\.floor|out\.length<WAR_LINES_MAX/.test(fns[1])&&/const cap=warLinesCap\(u\);/.test(fns[1])&&/if\(raw\.length>cap\)/.test(fns[0])&&/cap:warLinesCap\(u\), capMax:WAR_LINES_MAX, unlocks:warLinesUnlocks\(u\)/.test(fns[2]),'the save check, the line builder (chosen, countOnly and automatic) and the Edit lines view all read the player\'s cap',uses); }
 { const sky=[]; B.egp.forEach((l,i)=>l.forEach(s=>/Skyfall lines/.test(s)&&sky.push('EGP '+i+': '+s))); B.edp.forEach((l,i)=>(l||[]).forEach(s=>/Skyfall lines/.test(s)&&sky.push('EDP '+i+': '+s)));
@@ -54,7 +54,7 @@ ok(H.includes("SKYTEAM.unlocks=Array.isArray(j.unlocks)?j.unlocks:[];")&&H.inclu
   const LV=[['e0',0,0],['e4',4,0],['e5',5,0],['e10',10,0],['e11',11,0],['e15',15,0],['d1',15,1],['d7',15,7],['d8',15,8],['d15',15,15],['over',0,0]];
   const WANT={e0:3,e4:3,e5:4,e10:4,e11:5,e15:5,d1:6,d7:6,d8:7,d15:7,over:3};
   const who={};
-  for(const [n] of LV){ const r=await req('/api/register',null,{name:'Sky1574'+n,pass:'Fixture123'}); assert(r.token,JSON.stringify(r)); who[n]={id:r.profile.id,token:r.token}; await req('/api/ledger',who[n]); }
+  for(const [n] of LV){ const r=await req('/api/register',null,{name:'S74'+n,pass:'Fixture123'}); assert(r.token,JSON.stringify(r)); who[n]={id:r.profile.id,token:r.token}; await req('/api/ledger',who[n]); }
   const L7=Array.from({length:7},(_,j)=>HEROES.slice(j*5,j*5+5));
   await edit(db=>{
     db.guilds=db.guilds||{}; db.guilds.sky74={id:'sky74',name:'Sky Lines',leader:who.e0.id,members:[who.e0.id,who.d15.id,who.over.id],level:1,exp:0};

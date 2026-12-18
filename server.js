@@ -9362,7 +9362,7 @@ function patronChatTag(led){ const L=patronLevels(led); if(!L.prestiged&&L.egp<1
 /* v1574 SKYFALL LINES BY PATRON LEVEL: EGP 0-4 = 3, EGP 5-10 = 4, EGP 11-15 = 5, EDP 1-7 = 6, EDP 8-15 = 7 (never past WAR_LINES_MAX). */
 function patronWarLines(led){ const L=patronLevels(led); return Math.min(WAR_LINES_MAX, L.prestiged?(PATRON_EDP_ROWS.warLines[Math.min(15,L.edp)]|0):(PATRON_ROWS.warLines[Math.min(15,L.egp)]|0)); }
 /* the cap a Skyfall uses: a tournament made before v1574 (no patronLines flag - its sign-up, 18:00 locks and running war) keeps the old flat 7 */
-function warLinesCap(u){ const t=DB.tournaments&&DB.tournaments.current; if(!(t&&t.patronLines)) return WAR_LINES_MAX; let led=null; try{ led=ensureLedger(u); }catch(e){ led=null; } return led?patronWarLines(led):WAR_LINES_MAX; }
+function warLinesCap(u){ const t=DB.tournaments&&DB.tournaments.current; if(t&&!t.patronLines) return WAR_LINES_MAX;   /* only a pre-v1574 tournament (no flag) keeps 7; none yet = the next one is created flagged */ let led=null; try{ led=ensureLedger(u); }catch(e){ led=null; } return led?patronWarLines(led):WAR_LINES_MAX; }
 /* the next line counts still locked for this player and the level that opens each, e.g. [{n:4,lv:'EGP 5'},...] - the Edit lines screen shows them */
 function warLinesUnlocks(u){ const cap=warLinesCap(u), out=[]; if(cap>=WAR_LINES_MAX) return out; let L=null; try{ L=patronLevels(ensureLedger(u)); }catch(e){ return out; }
   for(let i=0;i<16;i++){ const n=PATRON_ROWS.warLines[i]|0; if(!L.prestiged&&i>L.egp&&n>cap&&!out.some(o=>o.n===n)) out.push({n,lv:'EGP '+i}); }

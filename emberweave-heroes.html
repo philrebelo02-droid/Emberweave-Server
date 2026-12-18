@@ -5247,9 +5247,11 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 #arena .arDay #arenaRefresh{min-height:36px!important;width:100%;font-size:11px!important;padding:4px 16px!important;white-space:nowrap}   /* Phil 10 Nov: "Refresh isnt in its box, please shrink the word a bit" */   /* Phil 10 Nov: "the refresh button needs to be a bit larger" */
 #arena .arDay .arMini.arClaim,#arena .arDay .arMini.arClaim:disabled{font-size:14px!important;line-height:1}
 #arena .arDay .arClaim{position:absolute;left:4px;right:4px;top:calc(100% + 8px);min-height:36px!important;font-size:14px!important;display:flex;align-items:center;justify-content:center;gap:5px}   /* Phil 10 Nov: "move the claim out of the refresh and reset box. Put it below that" */
+#arena .arDay #arenaResetCh{position:absolute;z-index:2;left:calc(100% + 8px);top:calc(100% + 8px);width:auto;min-height:36px!important;margin:0!important;padding:4px 14px!important;font-size:12px!important;line-height:1.1!important;white-space:nowrap;display:flex;align-items:center;justify-content:center}   /* v1574: the Patron 'Reset chances' button sits in the Claim row, right of Claim - the day panel keeps its size (Phil 16 Dec: no panel size changes) */
+@media(max-width:700px){#arena .arDay #arenaResetCh{left:4px;right:4px;top:calc(100% + 52px);white-space:normal}}
 @media (max-height:380px) and (min-width:701px){ #arena .arDay{padding:11px 13px!important} #arena .arDay .arMini{min-height:21px!important} #arena .arDayNo{font-size:13px!important;line-height:14px} #arena .arOppNm{font-size:10px!important} #arena .arOpp{padding:10px 19px 9px!important} }
 /* v1360 (night smoke, world): once an attempt is used the Buy +1 button is enabled and took the 12 px size - it wrapped to three lines, the plate grew 30 px and pushed Claim below the frame (Fold cover: unpressable). Enabled or not, it keeps the small two-line size on short screens. */
-@media (max-height:560px) and (min-width:701px){ #arena .arDay #arenaBuyAtt,#arena .arDay #arenaResetCh{font-size:9px!important;line-height:1.1!important;min-height:25px!important;padding:2px 6px!important} }
+@media (max-height:560px) and (min-width:701px){ #arena .arDay #arenaBuyAtt{font-size:9px!important;line-height:1.1!important;min-height:25px!important;padding:2px 6px!important} }
 /* v1359 (Phil 10 Nov, desktop Arena screenshot: "desktop version of arena has the rank and refresh plates in the middle of the art, it should be left side,
    also arena should be largers and right of base"): on tall screens (PC, tablet, open Fold) the two plates slide to the left edge of the game frame
    (a transform: the defenders and opponents keep their place), the ARENA title is larger and sits right of the Base button, and the body starts below it. */
@@ -33038,7 +33040,7 @@ function renderArena(){ arenaViewer(); const b=document.getElementById('arenaBod
      (POST /api/patron/arena-reset - EGP 3+, PATRON_COSTS.arenaReset diamonds, the Patron level's resets a day, the day's 5 free chances back) shows
      only at 0 chances left. Below EGP 3 or with today's resets used it is greyed; a tap still asks the server and its reason opens the OK pop-up. */
   const PZ=ACC.token?patNow():null, arMax=(PZ&&PZ.rows&&PZ.rows.arenaResets)|0, arLeft=Math.max(0,arMax-((PZ&&PZ.used&&PZ.used.arenaResets)|0)), arCost=(PZ&&PZ.costs&&PZ.costs.arenaReset)||50;
-  const resetBtn=(noAtt&&PZ)?`<button class="arMini${arLeft>0?'':' off'}" id="arenaResetCh" aria-disabled="${arLeft>0?'false':'true'}" style="margin-top:2px">${t('arena.reset_chances',{cost:arCost})}${arMax>0?' '+t('arena.resets_left',{left:arLeft,max:arMax}):''}</button>`:'';
+  const resetBtn=(noAtt&&PZ)?`<button class="arMini${arLeft>0?'':' off'}" id="arenaResetCh" aria-disabled="${arLeft>0?'false':'true'}">${t('arena.reset_chances',{cost:arCost})}${arMax>0?' '+t('arena.resets_left',{left:arLeft,max:arMax}):''}</button>`:'';
   const top3=arenaLeaderboard().slice(0,3);
   const pcol=(e,h)=>{ if(!e)return ''; const t=rankTier(e.rank);
     return `<div style="flex:1;text-align:center;min-width:0">
