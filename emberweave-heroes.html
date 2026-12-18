@@ -33380,8 +33380,9 @@ function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall
   if(fb){ const q=fb.ewGameRect(); if(q.height>0&&q.top<R.bottom) bottom=Math.max(bottom,Math.round((R.bottom-q.top)*k)+8); }
   /* v1563 (Phil 17 Dec 'They jump in size'): each tab has its own guide line, so the strip is 2 or 3 lines tall and the box above it grew and
      shrank on every tab change - while the strip stays open the box keeps the room of its tallest line (it never shrinks back until the strip closes) */
-  if(bottom>8){ wall._hutGuideBottom=Math.max(wall._hutGuideBottom||0,bottom); bottom=wall._hutGuideBottom; }
-  else if(typeof FTUT!=='undefined'&&FTUT.cur&&wall._hutGuideBottom) bottom=wall._hutGuideBottom;   /* the strip is only held for the tab change */
+  if(bottom>8){ wall._hutGuideBottom=Math.max(wall._hutGuideBottom||0,bottom); bottom=wall._hutGuideBottom; wall._hutGuideAt=Date.now(); }
+  else if(wall._hutGuideBottom&&((typeof FTUT!=='undefined'&&FTUT.cur)||Date.now()-(wall._hutGuideAt||0)<1500)){   /* the strip is only held for the tab change, or one talk hands over to the next */
+    bottom=wall._hutGuideBottom; clearTimeout(wall._hutGuideT); wall._hutGuideT=setTimeout(()=>{ try{ hutFitSoon(); }catch(e){} },1600); }
   else wall._hutGuideBottom=0;
   return {left,top,width,height:Math.max(120,H-top-bottom)}; }
 let _hutFitRaf=0, _hutFitKey=''; const HUT_ZMAX=1.8, _hutZoomByTab=new Map();
