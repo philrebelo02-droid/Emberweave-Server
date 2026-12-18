@@ -108,7 +108,7 @@ const baseline={};
           /* the same box at the same pixel density = the same content: the content is zoomed to fit its box by measuring text, so a box 1 px
              taller (960x540: master 478.5, box 426 vs 427) or another density (Cauldron 0.880 at dpr 2 vs 0.889 at dpr 1) sizes it a little
              differently - those are compared within their own group */
-          const bkey=(box?Math.round(box[3]):shape)+'@'+data.dpr+'-'+label;
+          const bkey=(box?Math.round(box[4]):shape)+'@'+data.dpr+'-'+label;   // box = [id, x, y, width, height]
           if(!baseline[bkey]) baseline[bkey]=data.boxes;
           const errors=data.boxes.flatMap((box,index)=>{
             const expected=baseline[bkey][index];
