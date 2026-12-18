@@ -664,9 +664,9 @@
     seenFx = 0;
     ART_NOW.length = 0;
     SKILL_CONTACTS.length = 0;
-    S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY) => {
+    S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY, targetX, targetY) => {
       if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
-      queueBoltImpactArt(key, x, y);
+      queueBoltImpactArt(key, targetX, targetY);
     };
     window._S = S;   // read by the rig tests (controls, lobby) - never written from outside
     if (labCls) { const set = +(LAB.get('set') || 0), lv = +(LAB.get('lv') || 1);   // spell lab: five spells of a class at one level

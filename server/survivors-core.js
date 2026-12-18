@@ -360,7 +360,7 @@
     if (m.marked && m.hp > 0 && m.type !== "boss" && m.hp < m.maxHp * (m.exec || 0.2)) { m.hp = 0; m.executed = 1; }   // ...and executed under the line
     if (contactKey && S._onSkillContact) {
       S._onSkillContact(contactKey, contactX == null ? beforeX : contactX, contactY == null ? beforeY : contactY,
-        m.r, amount, m.id, m.x - beforeX, m.y - beforeY);
+        m.r, amount, m.id, m.x - beforeX, m.y - beforeY, beforeX, beforeY);
     }
     if (m.hp <= 0) kill(S, m);
   }
