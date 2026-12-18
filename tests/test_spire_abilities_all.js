@@ -9,8 +9,7 @@
      shield types (lastbreath, ...)           -> the ward is up (HP cannot drop below 1)
      every other skill                        -> a dummy takes damage or a control/debuff (stun, slow, dot, vuln, moved)
      a summon ult raises its unit; Morvayne's ult grants four seconds of self immunity; an offensive ult hurts a dummy.
-   Self/ally BUFF skills (haste, banner, ...) have no ally to buff in a one-hero mode; the Spire plays them as a burst. They pass if they
-   do something and are listed as DESIGN for Phil. Prints a hero x ability table; exit 1 on any FAIL.
+   Support and defensive skills adapt to the single hero while keeping their original effect family.
    Control: on claude/v1232 3cf22180 (before this fix) Aldren's ULT fails (no Ink Horror), with the dash and 'shot' skills.
    Run: node tests/test_spire_abilities_all.js   (NODE_PATH not needed) */
 'use strict';
@@ -25,7 +24,6 @@ const roster = JSON.parse(vm.runInContext(`JSON.stringify(survivorsRoster().filt
 
 const HEAL = new Set(['mendburst', 'linkheal', 'healbuff', 'orbheal', 'hot', 'heal', 'kingsMercy']);   // v1324: Morvayne's King's Mercy heals HIM in the Spire (Phil 9 Nov: "his heal abilities and ult shield should be on himself")
 const SHIELD = new Set(['lastbreath', 'harmonyshield', 'dawnward', 'burrowguard', 'thornguard', 'crownShelter']);   // v1324: Morvayne's Shelter of the Crown shields HIM
-const BUFF = new Set(['honeyglob']);   // ally/self buffs: no ally here (DESIGN)
 const DUMMIES = [[3, 0], [4.5, 0.8], [2, -1.2], [6, -0.5], [-2.5, 1], [0, 3], [8, 0]];
 const SEC = s => Math.round(s / C.TICK);
 
@@ -83,7 +81,7 @@ function assertMorvayneImmunity() {
 }
 assertMorvayneImmunity();
 
-const rows = [], fails = [], design = [];
+const rows = [], fails = [];
 let ok = 0;
 for (const h of roster) {
   const cells = [];
@@ -94,6 +92,7 @@ for (const h of roster) {
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.allies) why = 'no summon'; else if (!(r.dmg > 0)) why = 'summon never struck'; else if (s.unit && !r.units.has(s.unit)) why = 'wrong unit'; }
     else if (HEAL.has(type)) { if (!r.healed) why = 'no heal (' + s.kind + ')'; }
+    else if (type === 'honeyglob' || type === 'incense') { if (!r.healed || r.dmg !== 0) why = 'expected support healing and no direct damage'; }
     else if (type === 'evadecounter') { if (!r.counter || r.castDamage !== 0) why = 'expected an armed counter and no immediate damage'; }
     else if (type === 'taunt' || type === 'banner') { if (!(r.mitigated < 1) || r.dmg !== 0 || type === 'banner' && !(r.attackRate > 1)) why = 'expected protection, rally haste as applicable, and no damage'; }
     else if (type === 'energygift') { if (!(r.energy > 0 && r.damageBuff > 1) || r.dmg !== 0) why = 'expected energy and typed damage buff'; }
@@ -103,7 +102,6 @@ for (const h of roster) {
     else if (type === 'defensive') { if (!(r.mitigated > 0 && r.mitigated < 1) || r.dmg !== 0) why = 'expected self damage reduction and no damage'; }
     else if (SHIELD.has(type)) { if (!r.ward) why = 'no ward (' + s.kind + ')'; }
     else if (!(r.dmg > 0) && !r.deb) why = 'no hit on an enemy (' + s.kind + (r.healed ? ', healed self instead' : '') + ')';
-    if (!why && BUFF.has(type)) design.push(h.key + ' ' + s.name + ' (' + type + ' -> ' + s.kind + ')');
     cells.push([s.name, why]); why ? fails.push(h.key + ' ' + s.name + ': ' + why) : ok++;
   }
   { const summon = /^summon/.test(h.game.ult || '') && h.game.ultKey, r = press(h, 'ult', summon ? 5 : 1.5), nm = (h.kit.ult && h.kit.ult.name) || 'Ultimate';
@@ -120,7 +118,6 @@ for (const h of roster) {
 
 const w = Math.max(...rows.map(r => r[0].length));
 for (const [k, cells] of rows) console.log(k.padEnd(w), ' | ', cells.map(([n, why]) => n + ' = ' + (why ? 'FAIL (' + why + ')' : 'OK')).join('  |  '));
-if (design.length) { console.log('\nDESIGN (a self/ally buff in the game; the Spire has no ally, it plays as a burst):'); design.forEach(d => console.log('  ' + d)); }
 console.log('\n' + roster.length + ' heroes, ' + (ok + fails.length) + ' abilities: ' + ok + ' OK, ' + fails.length + ' FAIL');
 if (roster.length < 50) { console.log('FAIL roster too small: ' + roster.length); process.exit(1); }
 if (fails.length) { fails.forEach(f => console.log('FAIL ' + f)); process.exit(1); }

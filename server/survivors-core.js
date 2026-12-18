@@ -192,7 +192,8 @@
                    cd: Math.max(1, +k.cd || 10), power: Math.max(0, +k.power || 1), dur: Math.max(0, +k.dur || 0), cdLeft: 0,
                    fk: FKS[k.fk] ? k.fk : "", fp: clamp(+k.fp || 0, 0, 5), n: clamp(k.n | 0 || 1, 1, 6), jumps: clamp(k.jumps | 0 || 4, 1, 8),
                    unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0, hitHeal: +k.hitHeal || 0, damageRate: +k.damageRate || 1, guardRate: +k.guardRate || 1,
-                   frostCounter: !!k.frostCounter, blinkCounter: !!k.blinkCounter };
+                   frostCounter: !!k.frostCounter, blinkCounter: !!k.blinkCounter,
+                   regenPct: +k.regenPct || 0, radius: +k.radius || 0, healScale: +k.healScale || 0 };
         }),
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
@@ -1116,8 +1117,7 @@
       return true;
     }
     if (h.ultHeal) {
-      SKILL_KINDS.heal(S, { power: h.ultHeal.initial }, h);
-      h.ultHealing = { pulseAt: S.t + 1, remaining: h.ultHeal.seconds, power: h.ultHeal.pulse };
+      startHealingPulses(S, h.ultHeal.initial, h.ultHeal.pulse, h.ultHeal.seconds);
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
@@ -1151,6 +1151,13 @@
     var distance = (monster.x - x) ** 2 + (monster.y - y) ** 2;
     if (target && (distance > target.distance || (distance === target.distance && monster.id >= target.id))) return target;
     return { id: monster.id, x: monster.x, y: monster.y, r: monster.r, distance: distance };
+  }
+  function startHealingPulses(S, initial, pulse, seconds) {
+    SKILL_KINDS.heal(S, { power: initial }, S.hero);
+    S.hero.healingPulses = { pulseAt: S.t + 1, remaining: seconds, power: pulse };
+  }
+  function monsterDamage(S, monster) {
+    return monster.dmg * (S.t + 1e-9 < monster.weakenedUntil ? 1 - monster.weakenedPct : 1);
   }
   function counterStrike(S, stance, source) {
     if (!source || source.hp <= 0) return;
@@ -1189,6 +1196,17 @@
     energyGift: function (S, k, h) {
       h.ult = Math.min(h.ultMax, h.ult + k.power);
       SKILL_KINDS.damageBuff(S, { power: k.damageRate, dur: k.dur }, h);
+    },
+    nectar: function (S, k, h) {
+      // Spire uses one normalized power budget for attack and ability effects.
+      startHealingPulses(S, k.power + 2 * h.atk / h.maxHp, k.regenPct + 0.4 * h.atk / h.maxHp, k.dur);
+    },
+    incense: function (S, k, h) {
+      near(S, h.x, h.y, k.radius, function (m) {
+        m.weakenedPct = k.power;
+        m.weakenedUntil = S.t + k.dur;
+      });
+      SKILL_KINDS.heal(S, { power: h.atk * k.healScale / h.maxHp }, h);
     },
     counter: function (S, k, h) {
       SKILL_KINDS.mitigate(S, { power: k.guardRate, dur: k.dur }, h);
@@ -1393,7 +1411,7 @@
         var aq = aim + (q - (n - 1) / 2) * CAST.fanAngle;
         S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed,
           r: CAST.r * (boss ? 1.6 : 1), life: CAST.life * (boss ? 1.6 : 1),
-          dmg: m.dmg * CAST.dmgMul, ownerId: m.id, skin: m.skin, boss: boss });
+          dmg: monsterDamage(S, m) * CAST.dmgMul, ownerId: m.id, skin: m.skin, boss: boss });
       }
       m.facingCast = aim; m.cast = null; m.castRecovery = CAST.recovery;
       m.cdT = boss ? 4 : CAST.cd + S.rng() * CAST.cdRand;
@@ -1549,7 +1567,7 @@
       if (inContact && h.iframes <= 0) {
         if (consumeCounter(S, m)) continue;
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
-        else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.hp > 0 && S.t + 1e-9 < h.tauntHealUntil && h.tauntHeal > 0) SKILL_KINDS.heal(S, { power: h.tauntHeal }, h); if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
+        else { var dmg = absorb(S, monsterDamage(S, m) * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.hp > 0 && S.t + 1e-9 < h.tauntHealUntil && h.tauntHeal > 0) SKILL_KINDS.heal(S, { power: h.tauntHeal }, h); if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
     }
     for (var ei = S.eshots.length - 1; ei >= 0; ei--) {
@@ -1573,10 +1591,11 @@
       if (stance.blink && h.hp > 0) counterStrike(S, stance, nearest(S, h.x, h.y, Math.hypot(VIEW.w, VIEW.h) / 2));
     }
     if (h.iframes > 0) h.iframes -= dt;
-    if (h.ultHealing && S.t + 1e-9 >= h.ultHealing.pulseAt && h.hp > 0) {
-      SKILL_KINDS.heal(S, h.ultHealing, h);
-      h.ultHealing.pulseAt++;
-      if (--h.ultHealing.remaining <= 0) h.ultHealing = null;
+    var recovery = h.healingPulses || h.ultHealing;
+    if (recovery && S.t + 1e-9 >= recovery.pulseAt && h.hp > 0) {
+      SKILL_KINDS.heal(S, recovery, h);
+      recovery.pulseAt++;
+      if (--recovery.remaining <= 0) { h.healingPulses = null; h.ultHealing = null; }
     }
     if (pas(S, "renewal")) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * pas(S, "renewal") * dt);
     // gems -> XP -> level-up

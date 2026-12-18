@@ -333,9 +333,11 @@
   }
   const skillKinds = {heal: 'Healing', ward: 'Protection', dash: 'Dash', bolt: 'Projectile',
     nova: 'Area attack', chain: 'Chain attack', summon: 'Summon'};
-  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff', 'lifeSteal', 'taunt', 'rally', 'energyGift', 'counter']);
+  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff', 'lifeSteal', 'taunt', 'rally', 'energyGift', 'counter', 'nectar', 'incense']);
   function skillKindText(k) {
     if (k.kind === 'lifeSteal') return t('wsfx.lifesteal', '+{v}% life steal', {v: Math.round(100 * k.power)});
+    if (k.kind === 'nectar') return t('swarm.skill_kind_heal', 'Healing');
+    if (k.kind === 'incense') return t('gloss.abil_incense', 'Weakens enemies and heals allies');
     if (k.kind === 'counter') return t('gloss.abil_evadecounter', 'Evades the next attack and counters');
     if (k.kind === 'energyGift') return t('fx2.energy_delta', '{sign}{n} energy', {sign: '+', n: k.power});
     if (k.kind === 'mitigate' || k.kind === 'taunt' || k.kind === 'rally') return t('wsfx.dmg_taken', '-{v}% damage taken', {v: Math.round(100 * (1 - k.power))});
@@ -658,7 +660,7 @@
     if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;
     for (const slot of S.hero.kit) {
       const current = KIT.find(skill => skill.key === slot.key && selfBuffKinds.has(skill.kind));
-      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus, hitHeal: current.hitHeal, damageRate: current.damageRate, guardRate: current.guardRate, frostCounter: current.frostCounter, blinkCounter: current.blinkCounter });
+      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus, hitHeal: current.hitHeal, damageRate: current.damageRate, guardRate: current.guardRate, frostCounter: current.frostCounter, blinkCounter: current.blinkCounter, regenPct: current.regenPct, radius: current.radius, healScale: current.healScale });
     }
     if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
     window._resumeTok = null;
@@ -815,10 +817,10 @@
       const castSeq = projectile && kind === 'bolt' ? f.seq : 0;
       const aimed = projectile || e.kind === 'beam' || e.kind === 'drop';
       // Instant attacks use a real contact. A live shot gets one traveling sprite, even if the battle preview has a volley.
-      if (aimed && !castSeq && !f.target) return;
+      if (aimed && !castSeq && !f.target && !onSelf) return;
       if (castSeq && hasLiveArt) return;
       if (castSeq) hasLiveArt = true;
-      const target = aimed ? f.target : nearby;
+      const target = onSelf ? { x: f.x, y: f.y } : aimed ? f.target : nearby;
       const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
       const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
       const boltFan = kind === 'bolt' && !projectile && e.d.cone;
@@ -898,7 +900,8 @@
         rot = Math.atan2(A.ty - oy, A.tx - ox);
       }
       else if (k === 'drop') {
-        x = A.tx; y = A.ty - (1 - Math.min(1, u * 1.4)) * 6;
+        x = A.onSelf ? h.x : A.tx;
+        y = (A.onSelf ? h.y : A.ty) - (1 - Math.min(1, u * 1.4)) * 6;
         const scale = Math.max(1.5, (e.scale || 3) * 0.6) * sc / Math.max(d.fw, d.fh);
         w = d.fw * scale; hh = d.fh * scale;
       }
