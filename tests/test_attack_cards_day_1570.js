@@ -68,7 +68,7 @@ const NO_LIMIT='No more attack cards today (', FROM3='Attack cards can be used f
     const pa=html.slice(html.indexOf('async function patAct('),html.indexOf('function shopSrv('));
     ok(pa.includes(`bannerMsg((r&&r.error)||t('patron.server_unreachable')); /* v1570: a refusal re-reads the server's numbers, so the buttons match them */ if(r&&r.error&&typeof ledgerSync==='function') ledgerSync().then(d=>{ if(d&&document.getElementById('patScreen')) renderPatron(); })`),'a Patron refusal re-reads the server ledger so the buttons match it'); }
   ok(!/\/api\/patron\/buy-attacks/.test(html)&&!/patron\.n_for|patron\.buy_attacks|patron\.attack_buys/.test(html.replace(/\nconst EW_LANG_EN=[^\n]*\n/,'\n')),'no buy button, row or text left in the page');
-  ok(/patron-benefits\.js\?v=r1570/.test(html),'the chart file has a new version tag, so browsers load the new lines');
+  ok(/patron-benefits\.js\?v=r1574/.test(html),'the chart file has a new version tag, so browsers load the new lines (v1574: Skyfall lines)');
   const pb=JSON.stringify(PATRON);
   ok(!/buy attacks|buying attacks|attack buys|buy attack cards/i.test(pb)&&PATRON.egp[0].includes('cannot use attack cards')&&PATRON.egp[3].includes('Unlocks attack cards: 1 card a day (+10 attacks each)')
     &&PATRON.egp[5].includes('2 attack cards a day')&&PATRON.egp[15].includes('5 attack cards a day')&&PATRON.edp[15].includes('10 attack cards a day'),'the Patron chart says attack cards a day at Phil\'s levels, never buys');

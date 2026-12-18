@@ -2,8 +2,6 @@
   "cannot use attack cards": "ใช้การ์ดโจมตีไม่ได้",
   "Unlocks attack cards: {0} card a day (+{1} attacks each)": "ปลดล็อกการ์ดโจมตี: ใช้ได้วันละ {0} ใบ (ใบละ +{1} การโจมตี)",
   "Unlocks buying Arena resets: {0} purchase a day": "ปลดล็อกการซื้อรีเซ็ตอารีนา: ซื้อได้วันละ {0} ครั้ง",
-  "Unlocks Arena instant reset": "ปลดล็อกการรีเซ็ตอารีนาทันที",
   "Mines gather for {0} extra hours": "เหมืองเก็บทรัพยากรได้นานขึ้น {0} ชั่วโมง",
-  "Declare war on a whole guild": "ประกาศสงครามกับทั้งกิลด์",
-  "{0} heroes on a guild war line": "ฮีโร่ {0} คนต่อแนวรบสงครามกิลด์"
+  "Declare war on a whole guild": "ประกาศสงครามกับทั้งกิลด์"
 }

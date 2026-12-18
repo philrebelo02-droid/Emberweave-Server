@@ -2,8 +2,6 @@
   "cannot use attack cards": "हमला कार्ड इस्तेमाल नहीं किए जा सकते",
   "Unlocks attack cards: {0} card a day (+{1} attacks each)": "हमला कार्ड खुलते हैं: रोज़ {0} कार्ड (हर कार्ड +{1} हमले)",
   "Unlocks buying Arena resets: {0} purchase a day": "अखाड़ा रीसेट खरीदना खुलता है: रोज़ {0} खरीद",
-  "Unlocks Arena instant reset": "अखाड़े का तत्काल रीसेट खुलता है",
   "Mines gather for {0} extra hours": "खदानें {0} अतिरिक्त घंटे संसाधन जुटाती हैं",
-  "Declare war on a whole guild": "पूरे गिल्ड पर युद्ध घोषित करें",
-  "{0} heroes on a guild war line": "गिल्ड युद्ध की हर पंक्ति में {0} नायक"
+  "Declare war on a whole guild": "पूरे गिल्ड पर युद्ध घोषित करें"
 }

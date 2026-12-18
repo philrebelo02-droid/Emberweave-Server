@@ -3706,7 +3706,7 @@ const WAR_LANES=[{key:'iron_gate',name:'Iron Gate'},{key:'storm_watch',name:'Sto
 const WAR_ASSAULTS_PER_LINE=5;
 /* v694 (Phil): "Edit team on the right allows you to add up to 7 lines of your own" - a member may
    commit up to SEVEN lines to the war. It was capped at five. */
-const WAR_LINES_MAX=7;
+const WAR_LINES_MAX=7;   // v1574: the top any Patron level reaches (EDP 8); a player's own cap is warLinesCap(u)
 const WAR_KILL_CAP=5;
 const WAR_ROUND_NAMES=['R16','QF','SF','F'];
 
@@ -3969,7 +3969,7 @@ function getTournament(){
       delete DB.tournaments.archive;   /* and shed any archive an existing install is carrying */
     }
     const anchor=warWeekAnchor(now), sch=warSchedule(anchor);
-    DB.tournaments.current={ id:'gw_'+wk, weekKey:wk, state:'registration',
+    DB.tournaments.current={ id:'gw_'+wk, weekKey:wk, state:'registration', patronLines:1,   /* v1574: Skyfall lines by Patron level from this tournament on (one that started before v1574 keeps 7) */
       registrationOpensAt:sch.registrationOpensAt, registrationLocksAt:sch.registrationLocksAt,
       schedule:sch.rounds, entrants:[], rounds:[], matches:{}, rewards:{}, version:0 };
     if(SAVE_NAMED&&SKY_BELL_NAMED) writeDB([],['tournaments']); else writeDB();   // v1526: a new week changes the tournaments piece only (the old week settled and escrowed its members above)
@@ -3983,7 +3983,8 @@ function getTournament(){
 function warLinesValidate(u, raw){
   const rled=ensureLedger(u);
   if(!Array.isArray(raw)) return {error:'Bad line-up.'};
-  if(raw.length>WAR_LINES_MAX) return {error:'You can field at most '+WAR_LINES_MAX+' lines.'};
+  const cap=warLinesCap(u);   /* v1574: by Patron level (EGP 0-4: 3, EGP 5: 4, EGP 11: 5, EDP 1: 6, EDP 8: 7) */
+  if(raw.length>cap) return {error:cap<WAR_LINES_MAX?('Your Patron level lets you field '+cap+' lines.'):('You can field at most '+WAR_LINES_MAX+' lines.')};
   const seen=new Set(), out=[];
   for(const line of raw){
     if(!Array.isArray(line)||line.length!==5) return {error:'Every line needs exactly 5 heroes.'};
@@ -4202,6 +4203,7 @@ const SKYFALL_CARD=Object.freeze({skyfall:true}), SKYFALL_GATE=Object.freeze({sk
    number of lines without pricing any of them. */
 function buildRegisteredLines(u, opts){
   const countOnly=!!(opts&&opts.countOnly);
+  const cap=warLinesCap(u);   /* v1574: the player's Patron-level cap; a saved line-up longer than it fields its FIRST cap lines (the player's own order) */
   const save=parseSaveOf(u);
   const rled=ensureLedger(u);   // AUDIT v229 (P0): only heroes this member actually OWNS count toward war power
   const ledOK=!!(u&&u.led&&u.led.migratedAt);   /* what snapshotHeroFromServer needs to build any hero (ensureLedger above has already run) */
@@ -4225,7 +4227,7 @@ function buildRegisteredLines(u, opts){
   if(Array.isArray(u.warLines) && u.warLines.length){
     const out=[], seen=new Set();
     for(const line of u.warLines){
-      if(out.length>=WAR_LINES_MAX) break;
+      if(out.length>=cap) break;
       if(!Array.isArray(line)) continue;
       const heroes=[];
       for(const k of line){
@@ -4239,11 +4241,11 @@ function buildRegisteredLines(u, opts){
   }
 
   /* no choice made (or none of it survives): the automatic deal, strongest first, five at a time */
-  if(countOnly) return ledOK ? Math.min(WAR_LINES_MAX, Math.floor(Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).length/5)) : 0;
+  if(countOnly) return ledOK ? Math.min(cap, Math.floor(Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).length/5)) : 0;
   const all=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)).map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean);
   all.sort((a,b)=>powGate(b&&b.key)-powGate(a&&a.key));   /* v806 - by the card; 14 Nov 2026 (41d): the talent-less card, so the deal (and who is left off a line) does not move when talents switch on. v1517: each power once per call */
   const out=[];
-  for(let i=0; i+5<=all.length && out.length<WAR_LINES_MAX; i+=5) out.push(mk(all.slice(i,i+5), out.length));
+  for(let i=0; i+5<=all.length && out.length<cap; i+=5) out.push(mk(all.slice(i,i+5), out.length));
   return out;
 }
 /* v740 - what the Edit Team screen draws: the member's lines and the owned heroes not on any of
@@ -4261,7 +4263,7 @@ function warLinesView(u, editable, why){
   const bench=Object.keys(SIM.HERO_BASE).filter(k=>ownsHeroK(rled,k)&&!onALine.has(k))
     .map(k=>snapshotHeroFromServer(u,k,save,SKYFALL_CARD)).filter(Boolean)
     .map(h=>({h,p:heroCardPower(u,h&&h.key,SKYFALL_CARD)})).sort((x,y)=>y.p-x.p).map(o=>o.h).map(card);   /* v806; v1517: each power once, same order (stable sort) */
-  return { ok:true, cap:WAR_LINES_MAX, chosen:!!(Array.isArray(u.warLines)&&u.warLines.length),
+  return { ok:true, cap:warLinesCap(u), capMax:WAR_LINES_MAX, unlocks:warLinesUnlocks(u), chosen:!!(Array.isArray(u.warLines)&&u.warLines.length),
     owned:onALine.size+bench.length,
     lines:lines.map(L=>({ line:L.line|0, power:L.power, heroes:L.heroes.map(card) })),
     bench, editable:!!editable, why:why||'' };
@@ -9111,11 +9113,13 @@ const PATRON_ROWS=Object.freeze({
   arenaResets: [0,0,0,1,2,3,4,5,6,7,7,7,7,7,7,7],
   vaultExtra:  [0,0,0,0,0,0,1,2,2,2,2,3,3,4,4,5],
   marches:     [2,2,2,2,2,3,3,3,4,4,4,4,4,4,5,5],
-  shadyOff:    [0,0,0,0,0,0,0,0,0,10,10,10,20,20,20,30] });
+  shadyOff:    [0,0,0,0,0,0,0,0,0,10,10,10,20,20,20,30],
+  warLines:    [3,3,3,3,3,4,4,4,4,4,4,5,5,5,5,5] });   /* v1574 (Phil 18 Dec ~12:3x ET: "Should be 3 lines in skyfall for egp 0-4, 4 lines unlocked at egp 5, 5 lines open at 11") */
 const PATRON_EDP_ROWS=Object.freeze({   // index = EDP level 0-15
   marchesAdd:  [0,0,0,0,0,1,1,1,1,1,2,2,2,2,2,3],
   marchSpeed:  [0,0,0,0,5,8,8,12,12,16,20,20,20,20,25,25],
-  wallRecover: [0,0,10,10,10,22,22,22,35,35,50,50,50,50,50,50] });   /* v1324: Phil's chart - "City wall recovers 10/22/35/50% faster" at EDP 2/5/8/10, built now the wall has durability (v1323) */
+  wallRecover: [0,0,10,10,10,22,22,22,35,35,50,50,50,50,50,50],
+  warLines:    [5,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7] });   /* v1574 (Phil: "6 lines open at edp 1, 7 unlock at edp 8"); index 0 = just prestiged = EGP 15's 5 */   /* v1324: Phil's chart - "City wall recovers 10/22/35/50% faster" at EDP 2/5/8/10, built now the wall has durability (v1323) */
 /* v1323 CITY WALL DURABILITY (Phil 9 Nov 2026: "make a third tab called city wall. The city wall will have durability, when the durability hits
    zero percent the castle is destroyed and randomly teleported to another location in the region. The city wall will regenerate about 4% city
    wall health per hour, on this same tab there will be an option to repair wall (200 diamonds per 25% wall heal) to speed it up, and a buy
@@ -9355,6 +9359,15 @@ function patronRow(led,key){ const L=patronLevels(led), lv=Math.min(15,L.egp), r
   let v=r?(r[lv]|0):0; if(key==='marches'&&L.prestiged) v+=PATRON_EDP_ROWS.marchesAdd[Math.min(15,L.edp)]|0; return v; }
 /* the chat tag: 'EGP n' from EGP 1, 'EDP n' after the prestige; bubble at EGP 15 (gold) / EDP 15 (diamond) - Phil's chart */
 function patronChatTag(led){ const L=patronLevels(led); if(!L.prestiged&&L.egp<1) return null; return L.prestiged?{l:'EDP '+L.edp,edp:1,bubble:L.edp>=15?'edp':'egp'}:{l:'EGP '+L.egp,bubble:L.egp>=15?'egp':null}; }
+/* v1574 SKYFALL LINES BY PATRON LEVEL: EGP 0-4 = 3, EGP 5-10 = 4, EGP 11-15 = 5, EDP 1-7 = 6, EDP 8-15 = 7 (never past WAR_LINES_MAX). */
+function patronWarLines(led){ const L=patronLevels(led); return Math.min(WAR_LINES_MAX, L.prestiged?(PATRON_EDP_ROWS.warLines[Math.min(15,L.edp)]|0):(PATRON_ROWS.warLines[Math.min(15,L.egp)]|0)); }
+/* the cap a Skyfall uses: a tournament made before v1574 (no patronLines flag - its sign-up, 18:00 locks and running war) keeps the old flat 7 */
+function warLinesCap(u){ const t=DB.tournaments&&DB.tournaments.current; if(!(t&&t.patronLines)) return WAR_LINES_MAX; let led=null; try{ led=ensureLedger(u); }catch(e){ led=null; } return led?patronWarLines(led):WAR_LINES_MAX; }
+/* the next line counts still locked for this player and the level that opens each, e.g. [{n:4,lv:'EGP 5'},...] - the Edit lines screen shows them */
+function warLinesUnlocks(u){ const cap=warLinesCap(u), out=[]; if(cap>=WAR_LINES_MAX) return out; let L=null; try{ L=patronLevels(ensureLedger(u)); }catch(e){ return out; }
+  for(let i=0;i<16;i++){ const n=PATRON_ROWS.warLines[i]|0; if(!L.prestiged&&i>L.egp&&n>cap&&!out.some(o=>o.n===n)) out.push({n,lv:'EGP '+i}); }
+  for(let i=1;i<16;i++){ const n=PATRON_EDP_ROWS.warLines[i]|0; if((!L.prestiged||i>L.edp)&&n>cap&&!out.some(o=>o.n===n)) out.push({n,lv:'EDP '+i}); }
+  return out; }
 function patronMarchSpeed(led){ const L=patronLevels(led); return L.prestiged?(PATRON_EDP_ROWS.marchSpeed[Math.min(15,L.edp)]|0):0; }
 /* v1509 War Shrine march perks (world map only): Long Haul (to mines), Relay Posts (to guild castles and held sites), Warpath (Group
    Attacks), Vanguard (the first march of each game day); Road Network + Horse Lines cut the trip home only. */
@@ -9391,7 +9404,7 @@ function patronView(me,led){ const p=patronState(led), L=patronLevels(led), dk=n
     attacks:{ free:patronFreeAttacks(led), extra:(d&&d.extra)|0, used:(d&&d.n)|0, cap:attackCap(me), pack:PATRON.attackPack, cards:((led.cards||{}).attack)|0, cardUses:(d&&d.cardUses)|0, cardUsesMax:patronAttackCardUses(led) },   /* v1570: attack cards used today / allowed a day (the dead buy fields bought / buys / buysMax are gone) */
     mythPool:L.egp>=MYTH_UNLOCK_EGP,
     rows:{ meals:patronRow(led,'meals'), goldBuys:patronRow(led,'goldBuys'), eliteResets:patronRow(led,'eliteResets'), arenaResets:patronRow(led,'arenaResets'), vaultExtraSweeps:patronRow(led,'vaultExtra'),
-      marches:patronRow(led,'marches'), marchSpeed:patronMarchSpeed(led), shadyOff:patronRow(led,'shadyOff'), doubleGold:L.egp>=PATRON_DOUBLE_GOLD_EGP, attackCards:patronAttackCardUses(led) },
+      marches:patronRow(led,'marches'), marchSpeed:patronMarchSpeed(led), shadyOff:patronRow(led,'shadyOff'), doubleGold:L.egp>=PATRON_DOUBLE_GOLD_EGP, attackCards:patronAttackCardUses(led), warLines:patronWarLines(led) },
     used:{ eliteResets:patronDayCount(led,'eliteResets'), arenaResets:patronDayCount(led,'arenaResets') }, costs:PATRON_COSTS, shadyPicks:patronRow(led,'shadyOff')>0?patronShadyPicks(me):[],
     table:{ egp:PATRON.egp, edp:PATRON.edp, rebate:PATRON.rebate, edpRebateStep:PATRON.edpRebateStep, attackBase:PATRON.attackBase, basePerUsd:PATRON.basePerUsd } }; }
 /* v1323: every level's numbers for the patron screen's arrows (Phil 9 Nov) - their own GET, fetched when a level is browsed, so the tables stay out of every ledger and saved fight */

@@ -2,8 +2,6 @@
   "cannot use attack cards": "Je kunt geen aanvalskaarten gebruiken",
   "Unlocks attack cards: {0} card a day (+{1} attacks each)": "Ontgrendelt aanvalskaarten: {0} kaart per dag (+{1} aanvallen per kaart)",
   "Unlocks buying Arena resets: {0} purchase a day": "Ontgrendelt het kopen van arenaresets: {0} aankoop per dag",
-  "Unlocks Arena instant reset": "Ontgrendelt de directe arenareset",
   "Mines gather for {0} extra hours": "Mijnen verzamelen {0} uur langer",
-  "Declare war on a whole guild": "Verklaar een hele gilde de oorlog",
-  "{0} heroes on a guild war line": "{0} helden per gildeoorlogslinie"
+  "Declare war on a whole guild": "Verklaar een hele gilde de oorlog"
 }

@@ -670,6 +670,7 @@ const PATTERNS=[
   ["the_world_map_opens_at_level","The World Map opens at level {unlock_level}.","^The World Map opens at level ([\\s\\S]*?)\\.$",["unlock_level"]],
   ["auto_pray_runs_1_to_prayers","Auto pray runs 1 to {auto_pray_max} prayers.","^Auto pray runs 1 to ([\\s\\S]*?) prayers\\.$",["auto_pray_max"]],
   ["you_can_field_at_most_lines","You can field at most {war_lines_max} lines.","^You can field at most ([\\s\\S]*?) lines\\.$",["war_lines_max"]],
+  ["your_patron_level_lets_you_field","Your Patron level lets you field {n} lines.","^Your Patron level lets you field ([\\s\\S]*?) lines\\.$",["n"]],   // v1574: Skyfall lines by Patron level
   ["you_do_not_have_in_this","You do not have {nm} in this run.","^You do not have ([\\s\\S]*?) in this run\\.$",["nm"]],
   ["quality_unlocks_this_skill","{idx} quality unlocks this skill.","^([\\s\\S]*?) quality unlocks this skill\\.$",["idx"]],
   ["the_squad_needs_card_power","The squad needs {needPower} card power.","^The squad needs ([\\s\\S]*?) card power\\.$",["needPower"]],

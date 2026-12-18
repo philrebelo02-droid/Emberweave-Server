@@ -1,14 +1,17 @@
 /* v1093 THE PATRON BENEFITS - generated 9 Oct 2026 from Phil's benefit chart.
    Phil: "Make what we have so far the standard, and we will adjust." What each level ADDS, in Phil's words; the server's numbers
    for the same rows live in PATRON / PATRON_ROWS in server.js. v1570 (Phil 15 + 18 Dec: "The egp and edp is meant to have a limit to using cards per day"):
-   the attack lines say how many attack cards a day can be USED (never bought). Shared by the server (require) and the client (window.PATRON_BENEFITS). */
+   the attack lines say how many attack cards a day can be USED (never bought).
+   v1574 (Phil 18 Dec): Skyfall lines by Patron level (3 at EGP 0, 4 at EGP 5, 5 at EGP 11, 6 at EDP 1, 7 at EDP 8 = PATRON_ROWS / PATRON_EDP_ROWS warLines);
+   "Unlocks Arena instant reset" (never built) and "5 heroes on a guild war line" (every player already fields 5 heroes a line) are gone. Shared by the server (require) and the client (window.PATRON_BENEFITS). */
 (function(root){
   const PATRON_BENEFITS={
  "egp": [
   [
    "15 city attacks a day",
    "1 stamina purchase and 1 gold purchase a day",
-   "cannot use attack cards"
+   "cannot use attack cards",
+   "3 Skyfall lines"
   ],
   [
    "Unlocks auto ultimates (everyone else at level 30)",
@@ -26,7 +29,6 @@
    "4 stamina & 4 gold purchases a day",
    "2 Elite stage resets a day",
    "Unlocks buying Arena resets: 1 purchase a day",
-   "Unlocks Arena instant reset",
    "10% rebate on purchases"
   ],
   [
@@ -40,6 +42,7 @@
    "6 stamina & 8 gold purchases a day",
    "4 Elite stage resets a day",
    "3 Arena reset purchases a day",
+   "4 Skyfall lines",
    "+1 army out on the world map at once",
    "20% rebate on purchases"
   ],
@@ -86,6 +89,7 @@
    "3 Vault resets a day",
    "Mines gather for 4 extra hours",
    "Declare war on a whole guild",
+   "5 Skyfall lines",
    "80% rebate on purchases"
   ],
   [
@@ -96,7 +100,6 @@
   [
    "4 attack cards a day",
    "4 Vault resets a day",
-   "5 heroes on a guild war line",
    "100% rebate on purchases"
   ],
   [
@@ -119,6 +122,7 @@
   [
    "Keeps every EGP 15 benefit",
    "EDP badge and diamond name color",
+   "6 Skyfall lines",
    "125% rebate on purchases",
    "+3.3% more wall damage on every city attack hit"
   ],
@@ -158,6 +162,7 @@
   ],
   [
    "City wall recovers 35% faster",
+   "7 Skyfall lines",
    "160% rebate on purchases",
    "+26.7% more wall damage on every city attack hit"
   ],

@@ -1161,6 +1161,12 @@ note "screen_attack_cards_day_1570.js (v1570, needs playwright: World Map attack
 node tests/screen_attack_cards_day_1570.js || FAILED=1
 note "screen_refusal_popup_1573.js (v1573 Phil 18 Dec: \"Make is a mid screen pop up, they have to hit ok\" - refusals (attack-card daily limit, Prestige before EGP 15, not enough diamonds) open the centred OK pop-up over the open panel at phone 2340x1080, PC 1280x720 and PC German; no flying banner; OK / Enter / Escape close it; two in a row = one pop-up; a success keeps the banner)"
 node tests/screen_refusal_popup_1573.js || FAILED=1
+note "test_skyfall_lines_patron_1574.js (v1574 Phil 18 Dec: Skyfall lines by Patron level - EGP 0-4 = 3, EGP 5 = 4, EGP 11 = 5, EDP 1 = 6, EDP 8 = 7; save refused over the cap with the Patron reason; a saved line-up over the cap fields its first N, kept on the account; roster counts use the cap; a tournament made before v1574 keeps 7; the next one uses the caps)"
+node tests/test_skyfall_lines_patron_1574.js || FAILED=1
+note "screen_arena_reset_1574.js (v1574 Phil 18 Dec: \"it should have a reset chances button. It is available when you are out of chances\" - Arena pop-out + full screen at phone 2340x1080 and PC 1280x720: EGP 5 at 0 chances shows Reset chances (cost, 2/2 left) in the day panel, one tap resets (5 back, 50 diamonds), the button goes, the panel keeps its size; EGP 2 and EGP 3 at the cap greyed, the tap shows the server reason in the OK pop-up)"
+node tests/screen_arena_reset_1574.js || FAILED=1
+note "screen_patron_skyfall_1574.js (v1574 Phil 18 Dec: Skyfall Edit Team at EGP 0 (3/3, lock 4 lines at EGP 5) and EDP 8 (7/7), full screen + pop-out; Patron pages own EGP 0 / EDP 8 and browsed EGP 4/5/11, EDP 1/8 show the Skyfall lines number; no Arena instant reset / 5 heroes on a guild war line)"
+node tests/screen_patron_skyfall_1574.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

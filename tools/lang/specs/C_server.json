@@ -529,6 +529,7 @@
   "err.the_world_map_opens_at_level": "The World Map opens at level {unlock_level}.",
   "err.auto_pray_runs_1_to_prayers": "Auto pray runs 1 to {auto_pray_max} prayers.",
   "err.you_can_field_at_most_lines": "You can field at most {war_lines_max} lines.",
+  "err.your_patron_level_lets_you_field": "Your Patron level lets you field {n} lines.",
   "err.you_do_not_have_in_this": "You do not have {nm} in this run.",
   "err.quality_unlocks_this_skill": "{idx} quality unlocks this skill.",
   "err.the_squad_needs_card_power": "The squad needs {needPower} card power.",

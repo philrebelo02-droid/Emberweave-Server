@@ -2,8 +2,6 @@
   "cannot use attack cards": "Kartu serangan tidak dapat dipakai",
   "Unlocks attack cards: {0} card a day (+{1} attacks each)": "Membuka kartu serangan: {0} kartu per hari (+{1} serangan per kartu)",
   "Unlocks buying Arena resets: {0} purchase a day": "Membuka pembelian reset Arena: {0} pembelian per hari",
-  "Unlocks Arena instant reset": "Membuka reset Arena instan",
   "Mines gather for {0} extra hours": "Tambang mengumpulkan sumber daya selama {0} jam tambahan",
-  "Declare war on a whole guild": "Nyatakan perang terhadap seluruh guild",
-  "{0} heroes on a guild war line": "{0} hero per barisan perang guild"
+  "Declare war on a whole guild": "Nyatakan perang terhadap seluruh guild"
 }
