@@ -52,13 +52,13 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle','kharos','umbris','lu
   for(const c of CODES){ const L=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.json'),'utf8')); assert.ok(keys.every(k=>L[k]&&L[k]!==EN[k]),c+' lacks a v1548 line'); }
   ok(true,'all 15 languages have every new line');
   ok(!/other game|another game/i.test(keys.map(k=>EN[k]).join(' ')),'no new line names another game');
-  const notes=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')).patches, n=notes.find(x=>x.ver==='1.9.90');
-  ok(n&&notes[0]===n&&n.items.length===3,'patch note 1.9.90 is the newest note, three items');
+  const notes=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')).patches, n=notes.find(x=>x.ver==='1.9.113');
+  ok(n&&notes[0]===n&&n.items.length===3,'patch note 1.9.113 (v1565; was 1.9.90 on the unshipped v1548) is the newest note, three items');
   const tpl=t=>{ let i=0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g,m=>('{<&'.includes(m[0])?m:'{'+(i++)+'}')); };
-  for(const c of CODES.concat(['en-XA'])){ const C=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8')); for(const t of [n.title,...n.items]) assert.ok(C[tpl(t)],c+' lacks the 1.9.90 line '+t); }
-  ok(true,'the 1.9.90 note is in all 15 languages + en-XA');
-  const src=JSON.parse(fs.readFileSync(path.join(root,'patchnotes-sources.json'),'utf8')).patches.find(x=>x.ver==='1.9.90');
-  ok(src&&src.releases==='v1548','patchnotes-sources: 1.9.90 releases v1548');
+  for(const c of CODES.concat(['en-XA'])){ const C=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8')); for(const t of [n.title,...n.items]) assert.ok(C[tpl(t)],c+' lacks the 1.9.113 line '+t); }
+  ok(true,'the 1.9.113 note is in all 15 languages + en-XA');
+  const src=JSON.parse(fs.readFileSync(path.join(root,'patchnotes-sources.json'),'utf8')).patches.find(x=>x.ver==='1.9.113');
+  ok(src&&src.releases==='v1565','patchnotes-sources: 1.9.113 releases v1565');
 }
 
 (async()=>{
