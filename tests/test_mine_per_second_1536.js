@@ -113,7 +113,7 @@ ok(/mineMarchRelease\(march\); mineMoveIfLow\(march\.node,now\);/.test(SRC),'eve
     ensureMail(){},updateMailBadges(){},updateHubChrome(){},saveG(){},rptCollected(){},adoptLedger(){},MAIL_CAP:{mines:100}};
   vm.createContext(ctx);
   vm.runInContext(between(html,'const MINE_MAIL_FORMATS={','const MINE_MAIL_LEGACY_DICTS=')+fnText(html,'function mineRetreatMail(m,r){')
-    +fnText(html,'function mineMailText({res,kind,amount,extra,error,level}){')+fnText(html,'function addMineResultMail(')+fnText(html,'function addMail(kind,m){')
+    +fnText(html,'function mineMailText({res,kind,amount,extra,error,level,cap,lost,by}){')+fnText(html,'function addMineResultMail(')+fnText(html,'function addMail(kind,m){')
     +fnText(html,'function mineLabel(m){')+';this.mineRetreatMail=mineRetreatMail;',ctx);
   const m={res:'iron',mineLevel:3,serverMineId:'mm1'};
   ctx.mineRetreatMail(m,{ok:true,recalled:true,partial:true,won:true,granted:118,mined:118,injuries:[{key:'vael',before:10000,after:7400}]});

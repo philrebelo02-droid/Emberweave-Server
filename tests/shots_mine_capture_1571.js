@@ -76,13 +76,16 @@ async function mail(pg,S,tag,mode,match,rowMatch){
         await pg.evaluate(()=>{ try{ closePopout(); }catch(e){} }); await closeAll(pg); await openWorld(pg,S);
         // 2. HOLDER: we hold HM with 1 hero; the foe attacks with 5 and wins
         await pg.evaluate(async([m,h])=>{ await startMine(worldMines().find(x=>x.id===m)||{},h); },[HM.id,HOLD1]);
-        await H.wait(9000);   // we land and mine a few seconds
+        let held=null;   // the other player attacks only once the server says our squad holds the mine
+        for(let i=0;i<60&&!(held&&held.name==='Screen Check');i++){ await H.wait(500); held=((await foeApi('/api/world/mine/holder?mineId='+encodeURIComponent(HM.id)))||{}).held||null; }
+        C.ok(!!held&&held.name==='Screen Check',S.tag+': our squad holds the mine',held);
+        await H.wait(3000);   // it mines a few seconds
         const mb=await minesLen(pg);
         const fa=await foeApi('/api/world/mine/start',{mineId:HM.id,heroIds:FOE_ATTACK[si],requestId:'foe-atk-'+HM.id});
         C.ok(fa&&fa.ok===true&&fa.attack===true,S.tag+': the other player attacks our mine (1 daily attack)',fa); if(fa&&fa.marchId) foeMarches.push(fa.marchId);
         await H.wait(6000);
         let seen=false;
-        for(let i=0;i<40&&!seen;i++){ await pg.evaluate(()=>syncWorldMarches(true)).catch(()=>{}); await H.wait(250); seen=await pg.evaluate(n=>((G.mail&&G.mail.mines)||[]).length>n,mb); }
+        for(let i=0;i<120&&!seen;i++){ await pg.evaluate(()=>syncWorldMarches(true)).catch(()=>{}); await H.wait(250); seen=await pg.evaluate(n=>((G.mail&&G.mail.mines)||[]).length>n,mb); }
         await H.wait(300); await shot(pg,S.tag+' 2a beaten holder - the notice',Q);
         const notice=await pg.evaluate(()=>(G.marchLog&&G.marchLog[0])?G.marchLog[0].title+' | '+G.marchLog[0].body:'');
         C.ok(seen&&/Kael Rust/.test(notice)&&/nothing/.test(notice),S.tag+': sent home with the "lost to Kael Rust" notice',notice);
