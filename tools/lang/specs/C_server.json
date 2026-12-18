@@ -689,6 +689,7 @@
   "err.building_upgrade_wait": "The {name} can be upgraded again in {h} h.",
   "err.contributing_costs_diamonds": "Contributing costs {n} diamonds.",
   "err.contributing_costs": "Contributing costs {n} {res}.",
+  "err.help_building_again_in": "You can help this building again in {time}.",
   "err.shrine_unlock_first": "Unlock {name} first.",
   "err.shrine_hub_raise": "Raise all three upgrades above to level {n} first.",
   "err.shrine_raise_first": "Raise {name} to level {n} first.",

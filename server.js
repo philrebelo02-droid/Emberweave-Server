@@ -16425,12 +16425,13 @@ async function api(req,res,url){
       writeDBNow([me.id]);
       return send(res,200,{ok:true,line,to:out.to,cost:out.cost,endsAt:out.endsAt,guild:guildView(g)}); }
 
-    if(p==='/api/guild/research/help' && req.method==='POST'){   /* v1510: every member, once a day per building - 1 hour off the running research */
+    if(p==='/api/guild/research/help' && req.method==='POST'){   /* v1510: every member, once a day per building - 1 hour off the running research; v1569: each player's own cooldown, (25 - building level) h (server/guild-buildings.js researchHelpCdMs) */
       if(rateLimited(req,'gresh:'+me.id,20,60000)) return send(res,429,{error:'Slow down.'});
       const g=myGuild(); if(!g) return send(res,400,{error:'You are not in a guild.'});
       const kind=String(b.building||''), now=Date.now(); guildResearchSettle(g,now);
       const out=GUILD_BLD.researchHelp(g,kind,me.id,now);
-      if(!out.ok) return send(res,400,{error:{kind:'Unknown building.',none:'No research is running here.',helped:'You already helped today.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0});
+      if(!out.ok){ const _hm=(()=>{ const mn=Math.max(1,Math.ceil(((out.readyAt||now)-now)/60000)); return Math.floor(mn/60)+'h '+(mn%60)+'m'; })();   /* v1569 (Phil 18 Dec): the player's own cooldown, not 'today' - the page shows its own translated time from readyAt */
+        return send(res,400,{error:{kind:'Unknown building.',none:'No research is running here.',helped:'You can help this building again in '+_hm+'.'}[out.code]||'Not now.',code:out.code,readyAt:out.readyAt||0}); }
       for(const f of out.finished||[]){ g.log=Array.isArray(g.log)?g.log:[]; g.log.push({sys:1,tx:GUILD_RES_LINE_LOG[f.kind]+' research finished: '+GUILD_BLD.RESEARCH[f.kind][f.line].name+' level '+f.level+'.',t:now}); guildLogCap(g); }
       writeDBNow([me.id]);
       return send(res,200,{ok:true,endsAt:out.endsAt,finished:(out.finished||[]).length>0,guild:guildView(g)}); }
