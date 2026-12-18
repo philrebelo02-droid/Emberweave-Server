@@ -63,7 +63,7 @@ const h8=f=>crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f)))
 
 console.log('== 3. patch note 1.9.99 ==');
 const feed=JSON.parse(rd('patchnotes.json')).patches, pn=feed.find(p=>p.ver==='1.9.99')||{};   /* v1562: shipped with the combined release, not the newest note any more */
-ok(pn.title==='Spire rankings fixed'&&feed.findIndex(p=>p.ver==='1.9.99')<10,'1.9.99 is the Spire note, among the latest 10 notes');
+ok(pn.title==='Spire rankings fixed'&&feed.findIndex(p=>p.ver==='1.9.99')>=0,'1.9.99 is the Spire note, still in the feed');   /* v1563: six newer notes (1.9.104-1.9.109) pushed it out of the latest 10 */
 ok(pn.title==='Spire rankings fixed'&&pn.items.length===1&&/Swarm Spire Story stage/.test(pn.items[0]),'the note says the Spire board ranks by Swarm Spire Story stage',pn);
 const lines=[pn.title,...pn.items];
 ok(lines.every(s=>!/\d/.test(s)),'no digits in the English (keys stay exact)');
