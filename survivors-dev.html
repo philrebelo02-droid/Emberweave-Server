@@ -53,6 +53,7 @@
   .abilityArt[hidden] { display:none; }
   .sk.art .skillName, #ult.art .ultLabel { position:absolute; inset:auto 4px 6px; z-index:3; text-align:center; pointer-events:none;
                  color:#fff1d7; text-shadow:0 1px 2px #000,0 1px 5px #000; }
+  .sk.art .skillName { overflow-wrap:normal; text-wrap:balance; }
   .sk.summonArt .skillName { display:none; }
   .sk.art::before { content:''; position:absolute; inset:2px; border-radius:50%; pointer-events:none;
                    background:conic-gradient(#080812dc calc(var(--cd,0) * 1turn), transparent 0),
@@ -795,6 +796,15 @@
     canvas.hidden = false;
     button.classList.add('art');
     button.classList.toggle('summonArt', summon);
+    const label = button.querySelector('.skillName');
+    if (label && !summon) {
+      let size = parseFloat(getComputedStyle(label).fontSize);
+      while (size > 8 && (label.scrollWidth > label.clientWidth || label.clientHeight > size * 2.2)) {
+        size -= 0.5;
+        label.style.fontSize = size + 'px';
+      }
+      if (label.scrollWidth > label.clientWidth) label.style.overflowWrap = 'anywhere';
+    }
   }
   const allyArt = new Map();
   function preloadSheets(kit) {
