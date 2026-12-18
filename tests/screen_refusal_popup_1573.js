@@ -5,7 +5,9 @@
    Refusals - each from the game's own path:
      a. the attack-card daily limit (the server's refusal, over the open Patron screen),
      b. Prestige before EGP 15 (the server's refusal, over the open Patron screen),
-     c. not enough diamonds (the client's check, buying a meal with the Stamina shop open).
+     c. not enough diamonds (the client's check, buying a meal with the Stamina shop open);
+     d. v1573b: a long event notice ("Your miners were attacked - troops returned home" + its body, the v1571 mine notice; a raid report before 1571
+        is merged) with the World Map open.
    For each: the centred pop-up (the gameConfirm card) with the message and the game's OK button opens; it is centred on the screen, on top of the open
    panel (the top element at its centre), the whole text is visible, no flying banner shows, and it stays until OK (still open after 3 s). OK closes it
    (PC: also Enter and Escape - and Escape leaves the panel under it open). Two refusals in a row: one pop-up, the newer text (replaced).
@@ -72,6 +74,11 @@ async function refusal(pg,S,name,panelSel,fire,want,closeWith){ const tag=S.tag+
         await pg.evaluate(()=>{ closePatron(); openHudShop('food'); }); await H.wait(1200); await H.prep(pg);
         await refusal(pg,S,'refusal c - not enough diamonds (Stamina shop open)','#hudShop',
           async()=>{ await buyFood(); },()=>SL.txt((()=>{ const d=document.createElement('div'); d.innerHTML=t('shop.not_enough_diamonds',{gem:hudIcon('gem')}); return d; })()),kb[2]);
+        /* v1573b: a long event notice (marchReport title + body - the v1571 mine notice when that release is merged, else a raid report) on the World Map */
+        await pg.evaluate(()=>{ try{ closeHudShop(); }catch(e){} try{ closePopout(); }catch(e){} show('world'); }); await H.wait(2500); await H.prep(pg); await H.clean(pg);
+        await refusal(pg,S,'notice d - your miners were attacked (World Map open)','#world',
+          async()=>{ const T=EW_LANG_EN['mine.pushed_out']?ewT('mine.pushed_out'):ewT('march.raided_by',{name:'Kael Rust'}), B=EW_LANG_EN['mine.pushed_out_lost_body']?ewT('mine.pushed_out_lost_body',{mine:ewT('wmap.lv',{n:1})+' Emberite',name:'Kael Rust',amt:120,res:'Emberite'}):ewT('march.raided_stole',{gold:'120'});
+            window._noticeWant=T; marchReport('{i:u:mode-mine} '+T,B); },()=>window._noticeWant,kb[0]);
         /* two refusals in a row: one pop-up, the newer text */
         { await pg.evaluate(()=>{ bannerMsg(ewT('err.no_more_attack_cards_today_a',{max:1})); bannerMsg(t('shop.not_enough_diamonds',{gem:hudIcon('gem')})); }); await H.wait(400);
           const p=await popState(pg,'#hudShop'), w=await pg.evaluate(()=>{ const d=document.createElement('div'); d.innerHTML=t('shop.not_enough_diamonds',{gem:hudIcon('gem')}); return d.textContent.replace(/\s+/g,' ').trim(); });

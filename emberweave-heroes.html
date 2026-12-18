@@ -23947,6 +23947,10 @@ function bannerMsg(t){ const o=arguments[1]; if(window._p2guard) return;   // he
   if(rewardLocked()){ queueBehindReward(()=>bannerMsg(t,o)); return; }
   t=String(langMsg(t==null?'':t)).replace(/^((?:&#9888;|⚠)\s*)?offline$/,(m,p)=>(p||'')+ewT('net.connection_lost'));   /* v1014 (re-audit Guild #8, Market #10): api()'s internal 'offline' never reaches a player as a raw word - one fix for every bannerMsg(d.error) site */
   { let ref=false; if(o&&typeof o.refusal==='boolean') ref=o.refusal; else { try{ ref=isRefusalMsg(t); }catch(e){ ref=false; } }   /* v1573: a refusal opens the OK pop-up, never the flying banner */
+    /* v1573b (coordinator 18 Dec, Phil's "This text over the screen is obnoxious" covers the long event notices too, e.g. "Your miners were attacked - troops
+       returned home" + its body filling the World Map): a multi-line notice (marchReport's title + body: attacked, beaten, lost, captured, expired, hauls,
+       war reports) opens the same OK pop-up. The castle-victory receipt card (castleVictoryBanner) and one-line successes stay banners. */
+    if(!ref&&!(o&&o.refusal===false)&&/\n/.test(t)&&!/castle-receipt/.test(t)) ref=true;
     if(ref){ refusalPop(t.replace(/\n/g,'<br>')); return; } }
   const b=document.getElementById('banner');  /* v1364 (tester report 11 Nov, 2.6): a message fired from inside a hero window (Stars 13000, glyph / gear windows 12000-13000) sat behind it at 9600 - the craft result was never seen. It now sits one layer above the highest open window (capped under the update notice, 15000). */ try{ let zt=9600; for(const d of document.body.children){ if(d===b||d.id==='updateNotice') continue; const cs=getComputedStyle(d); if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') continue; const z=parseInt(cs.zIndex,10); if(z>=zt&&z<15000) zt=z+1; } b.style.zIndex=zt>9600?String(zt):''; }catch(e){}const html=t.replace(/\n/g,'<br>');
   if(bannerMsg._html!==html||!b.classList.contains('show')){
