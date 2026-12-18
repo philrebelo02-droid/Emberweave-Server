@@ -24,5 +24,5 @@ ok(/bannerMsg\(ewT\('battle\.auto_requires',\{egp:'EGP 1',n:30\}\)\)/.test(html)
 ok(/!G\.spdTaught&&state==='battle'\)\?' tut-next-glow'/.test(html) && /if\(!G\.spdTaught\)\{ G\.spdTaught=1;/.test(html), 'the speed button flashes until the first tap (tutorial)');
 const pb = fs.readFileSync(path.join(__dirname, '..', 'server', 'patron-benefits.js'), 'utf8');
 ok(/Unlocks auto ultimates \(everyone else at level 30\)/.test(pb) && !/2x battle speed/.test(pb), 'the EGP 1 perk text follows (x2 is no longer an EGP perk)');
-ok(/patron-benefits\.js\?v=r1256/.test(html), 'the perk file has a new asset version');
+ok(/patron-benefits\.js\?v=r1570/.test(html), 'the perk file has a new asset version (v1570: attack cards a day)');
 console.log('test_speed_auto_1256.js: ' + pass + ' checks passed');

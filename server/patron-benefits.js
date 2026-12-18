@@ -1,13 +1,14 @@
 /* v1093 THE PATRON BENEFITS - generated 9 Oct 2026 from Phil's benefit chart.
    Phil: "Make what we have so far the standard, and we will adjust." What each level ADDS, in Phil's words; the server's numbers
-   for the same rows live in PATRON / PATRON_ROWS in server.js. Shared by the server (require) and the client (window.PATRON_BENEFITS). */
+   for the same rows live in PATRON / PATRON_ROWS in server.js. v1570 (Phil 15 + 18 Dec: "The egp and edp is meant to have a limit to using cards per day"):
+   the attack lines say how many attack cards a day can be USED (never bought). Shared by the server (require) and the client (window.PATRON_BENEFITS). */
 (function(root){
   const PATRON_BENEFITS={
  "egp": [
   [
    "15 city attacks a day",
    "1 stamina purchase and 1 gold purchase a day",
-   "cannot buy attacks"
+   "cannot use attack cards"
   ],
   [
    "Unlocks auto ultimates (everyone else at level 30)",
@@ -21,6 +22,7 @@
   ],
   [
    "16 city attacks a day",
+   "Unlocks attack cards: 1 card a day (+10 attacks each)",
    "4 stamina & 4 gold purchases a day",
    "2 Elite stage resets a day",
    "Unlocks buying Arena resets: 1 purchase a day",
@@ -34,6 +36,7 @@
    "15% rebate on purchases"
   ],
   [
+   "2 attack cards a day",
    "6 stamina & 8 gold purchases a day",
    "4 Elite stage resets a day",
    "3 Arena reset purchases a day",
@@ -66,6 +69,7 @@
   ],
   [
    "18 city attacks a day",
+   "3 attack cards a day",
    "10 stamina purchases a day",
    "8 Elite stage resets a day",
    "7 Arena reset purchases a day",
@@ -90,6 +94,7 @@
    "90% rebate on purchases"
   ],
   [
+   "4 attack cards a day",
    "4 Vault resets a day",
    "5 heroes on a guild war line",
    "100% rebate on purchases"
@@ -100,6 +105,7 @@
   ],
   [
    "20 city attacks a day",
+   "5 attack cards a day",
    "5 Vault resets a day",
    "Mines gather for 6 extra hours",
    "30% off 2 items in the Shady Market",
@@ -123,6 +129,7 @@
   ],
   [
    "21 city attacks a day",
+   "6 attack cards a day",
    "135% rebate on purchases",
    "+10% more wall damage on every city attack hit"
   ],
@@ -140,6 +147,7 @@
   ],
   [
    "22 city attacks a day",
+   "7 attack cards a day",
    "150% rebate on purchases",
    "+20% more wall damage on every city attack hit"
   ],
@@ -155,6 +163,7 @@
   ],
   [
    "23 city attacks a day",
+   "8 attack cards a day",
    "Armies march 16% faster",
    "165% rebate on purchases",
    "+30% more wall damage on every city attack hit"
@@ -173,6 +182,7 @@
   ],
   [
    "24 city attacks a day",
+   "9 attack cards a day",
    "180% rebate on purchases",
    "+40% more wall damage on every city attack hit"
   ],
@@ -188,6 +198,7 @@
   ],
   [
    "25 city attacks a day",
+   "10 attack cards a day",
    "+1 army out on the world map at once (8)",
    "Exclusive EDP chat bubble and frame",
    "195% rebate on purchases",

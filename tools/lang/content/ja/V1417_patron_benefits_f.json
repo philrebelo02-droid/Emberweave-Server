@@ -1,5 +1,6 @@
 {
-  "cannot buy attacks": "攻撃回数は購入できません",
+  "cannot use attack cards": "攻撃カードは使えません",
+  "Unlocks attack cards: {0} card a day (+{1} attacks each)": "攻撃カードを解放：1日{0}枚（1枚につき攻撃+{1}回）",
   "Unlocks buying Arena resets: {0} purchase a day": "アリーナのリセット購入を解放：1日{0}回購入可能",
   "Unlocks Arena instant reset": "アリーナの即時リセットを解放",
   "Mines gather for {0} extra hours": "鉱山の採掘時間が{0}時間延長",

@@ -8526,6 +8526,12 @@ function mineStockState(epoch){ let s=DB.mineStock; if(!s||s.epoch!==epoch){ s=D
    second by second. The trip home (or a retreat) turns what was mined into `used` and drops the reservation - never counted twice; a retreat
    before they reach the mine takes nothing. A new send is refused when nothing is free (stock - used - every reservation). */
 function mineTotal(node){ return mineHaulBase(node.level)*MINE_HAULS; }
+/* a player's mine haul multiplier: Miner's Charter (+3% a guild level), city bonus, War Shrine Rich Veins / Rich Seams (level 5+) / Motherlode
+   Map (level 8+), World Tree Treasurer / Golden Fields (v1571: moved here unchanged from the resolve route) */
+function mineMinerMul(me,mineLv,now){ const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
+  return (mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
+    +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0)
+    +kingHaulPct(me,now)/100; }   /* v1547: World Tree Treasurer +15% / Golden Fields +10% of the haul */   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
 function mineMiningOf(s){ if(!s.mining||typeof s.mining!=='object') s.mining={}; return s.mining; }
 function mineMinedAt(r,now){ if(!r) return 0; const t=now-(+r.at||0); if(t<=0) return 0; return Math.max(0,Math.min(r.take|0,Math.floor((r.haul||r.take||0)*t/Math.max(1,+r.g||1)))); }
 function mineNodeDrain(s,id,now){ let d=0; for(const r of Object.values(mineMiningOf(s))) if(r&&r.n===id) d+=mineMinedAt(r,now); return d; }
@@ -8780,6 +8786,22 @@ function mineTurnHome(u,m,at,why,by,extra){
   mineMarchRelease(m); if(why==='guild') mineAttackRefund(u,m);
   delete m.snaps; delete m.academy;
   m.receipt=marchStoreReceipt({ok:true,recalled:true,won:false,granted:0,mined:0,marchId:m.id,turned:why,by:String(by||'').slice(0,40),...(extra||{})}); }
+/* v1571 MINE CAPTURE (Phil 1 Oct 2026 ~00:00, verbatim: "if an attacker kills a defender and the defender mined 60% of the resources, the
+   attacker steals it. the attacker can then retreat from the mine after that to make sure they secure it"; Phil 18 Dec 2026 07:1x ET: "Yes 1 oct
+   rule"). A squad that beats the player holding a mine takes what the beaten squad had mined so far (the base amount: its reservation's mined
+   ore at the fight time + anything that squad had itself captured). That ore leaves the mine (DB.mineStock.used, through mineShared so a failed
+   save puts it back) and rides with the winner as march.captured (+ capFrom = the beaten player's name); the beaten squad goes home with
+   nothing (its receipt says lost / by). The winner is paid it once, at its own settlement (trip done or retreat), with ITS bonuses (the
+   miner multiplier, no Golden Haul / Harvest Moon doubles), whatever the guardians do - it was taken from a player, not from the guardians.
+   Until the winner leaves the mine it can be taken again by the next player who beats it (Phil: "retreat ... to make sure they secure it").
+   The landing is one durable commit for every player it changes (mineLandDurable / worldMineDurable), and a settled march answers with its
+   receipt - so a restart, a retry or two settlements at once never pay it twice. Returns the base amount moved. */
+function mineCapture(M,HM,at,fromName){
+  const s=DB.mineStock, hr=s&&s.mining?s.mining[HM.id]:null, own=hr?mineMinedAt(hr,at):0, carried=Math.max(0,HM.captured|0), lost=own+carried;
+  if(own>0&&s&&HM.node&&HM.node.id){ if(!s.used||typeof s.used!=='object') mineShared(s,'used',{}); mineShared(s.used,HM.node.id,(s.used[HM.node.id]|0)+own); try{ typeof _dp==='function'&&_dp('mineStock'); }catch(e){} }
+  if(carried>0) HM.captured=0;
+  if(lost>0){ M.captured=(M.captured|0)+lost; M.capFrom=String(fromName||'').slice(0,40); }
+  return lost; }
 /* two squads fight for the mine; false = the fight could not be had now (left waiting, the tick tries again) */
 function mineLandFight(U,M,H,HM,at,r){
   const host=simHost(); if(!host) return false;
@@ -8797,8 +8819,8 @@ function mineLandFight(U,M,H,HM,at,r){
   const injA=wU?WITCH.applyBattle(wU.state,oA,M.heroIds):[], injH=wH?WITCH.applyBattle(wH.state,oB,HM.heroIds):[];
   const keep=(m,o)=>{ if(Array.isArray(m.snaps)) m.snaps=m.snaps.map(s=>{ const x=o.find(y=>y.key===s.key); if(!x) return s; const hp=Math.max(0,Math.floor((s.maxHp||0)*x.hp/Math.max(1,x.maxHp))); return {...s,hp,worldEntryHpCap:Math.min(s.worldEntryHpCap??hp,hp)}; }); };
   const fight={replay:digest?{seed,snaps:aA,foe:bA,engine:host.buildVersion,durationSec:digest.t}:null};
-  if(won){ keep(M,oA); mineTurnHome(H,HM,at,'lost',U.name,{injuries:injH}); mineShared(r,'l',1);
-    M.minePvp={at,won:true,foe:String(H.name||'').slice(0,40)}; }
+  if(won){ keep(M,oA); const lost=mineCapture(M,HM,at,H.name); mineTurnHome(H,HM,at,'lost',U.name,{injuries:injH,...(lost>0?{lost}:{})}); mineShared(r,'l',1);
+    M.minePvp={at,won:true,foe:String(H.name||'').slice(0,40),...(lost>0?{captured:lost}:{})}; }
   else { keep(HM,oB); mineTurnHome(U,M,at,'beaten',H.name,{injuries:injA,...(fight.replay?{replay:fight.replay}:{})});
     HM.mineHeld=((HM.mineHeld|0)+1); }
   return true; }
@@ -9038,7 +9060,7 @@ function templeClientState(led){
 /* ==================== EGP / EDP - THE PATRON LADDER (v1092, blueprint 25; Open Projects/EGP and EDP - Patron system) ====================
    Phil 2 Oct 2026: EGP (Ember Gold Patron) 1-15, earned ONLY by paid diamonds ("Vip only comes from paid diamonds"); each pack has a base part
    worth 6 diamonds per US dollar ($5 -> 30, $50 -> 300, $100 -> 600). At EGP 15 the player PRESTIGES into EDP (Ember Diamond Patron) 1-15.
-   Daily attack chances: 15 at EGP 0, +1 at every third EGP level (20 at EGP 15). Attacks are not bought with diamonds (v1558, Phil 14 Dec); an attack card adds 10 (attackPack.n; attackPack.cost is unused).
+   Daily attack chances: 15 at EGP 0, +1 at every third EGP level (20 at EGP 15). Attacks are not bought with diamonds (v1558, Phil 14 Dec); an attack card adds 10 (attackPack.n) and EGP / EDP set how many cards a day can be USED (v1570).
    DEFAULTS for Phil's open items (one table, change a number here): the EGP thresholds and the rebate are the reference ladder; the rebate is
    paid on a purchase's BASE diamonds at the level held before it; EDP counts base diamonds bought after the prestige (the excess over EGP 15
    carries), keeps everything of EGP 15, adds +1 attack per 3 EDP levels and +5 % rebate per EDP level - no combat stats. */
@@ -9047,7 +9069,7 @@ const PATRON=Object.freeze({
   egp:[0,1,6,36,100,200,400,600,1000,1400,2000,3000,4000,8000,16000,30000],   /* Phil 9 Oct: the reference game's DOLLAR ladder ($0.17 ... $4,950) at 6 base per $; "An average spender should be able to reach vip 10 or 11 by about a year" */
   rebate:[0,5,7,10,15,20,30,40,50,60,70,80,90,100,110,120],
   edp:[0,15000,30000,60000,90000,150000,210000,270000,330000,390000,450000,510000,570000,630000,690000,750000],   /* Phil 9 Oct: "this ladder is fine" - EDP unchanged */
-  edpRebateStep:5, attackBase:15, attackPack:{n:10,cost:400} });
+  edpRebateStep:5, attackBase:15, attackPack:{n:10} });   /* attackPack.n = the attacks one attack card adds (the 400-diamond buy is gone, v1558) */
 function patronBaseOfUsd(usd){ return Math.max(0,Math.round(+usd||0))*PATRON.basePerUsd; }
 function patronState(led){ let p=led.patron;
   if(!p||typeof p!=='object'||p.v!==1){   // first sight: rebuild from the purchases already on the ledger (only test buys exist before v1092)
@@ -9062,8 +9084,12 @@ function patronLevels(led){ const p=patronState(led); let egp=0; for(let i=1;i<P
   let edp=0; if(p.prestiged){ egp=15; for(let i=1;i<PATRON.edp.length;i++) if(p.edpBase>=PATRON.edp[i]) edp=i; }
   return {egp,edp,prestiged:!!p.prestiged}; }
 function patronRebatePct(led){ const L=patronLevels(led); return L.prestiged?PATRON.rebate[15]+PATRON.edpRebateStep*L.edp:PATRON.rebate[L.egp]; }
-const PATRON_ATTACK_BUYS=[0,0,0,1,1,2,2,2,2,3,3,3,3,4,4,5];   /* Phil 9 Oct: "put attack buying at egp 3 like magic rush"; EDP 15 = 10 */
-function patronAttackBuys(led){ const L=patronLevels(led); return PATRON_ATTACK_BUYS[Math.min(15,L.egp)]+(L.prestiged?Math.floor(L.edp/3):0); }
+/* v1570 (Phil 15 Dec 23:5x: "it shouldn't be attacks buyable per day. It should be attack cards 'usable per day'" / "even if a egp 3 has 20 attack
+   cards he can only use 1 per day"; 18 Dec: "The important part is you kept the daily use" / "USING" / "Not buying"): the old attack-buy ladder (Phil 9 Oct)
+   is now how many attack cards a day can be USED - EGP 0-2 = 0, EGP 3 = 1 ... EGP 15 = 5, + 1 per 3 EDP levels = 10 at EDP 15. Counted per PvP game
+   day (pvpDayOf(me).cardUses, nyDayKey); cards past the limit stay in the bag for later days. Re-built from v1541 8a79137f5 on live v1568. */
+const PATRON_ATTACK_CARD_USES=[0,0,0,1,1,2,2,2,2,3,3,3,3,4,4,5];
+function patronAttackCardUses(led){ const L=patronLevels(led); return PATRON_ATTACK_CARD_USES[Math.min(15,L.egp)]+(L.prestiged?Math.floor(L.edp/3):0); }
 function patronFreeAttacks(led){ const L=patronLevels(led); return PATRON.attackBase+Math.floor(L.egp/3)+(L.prestiged?Math.floor(L.edp/3):0); }
 function pvpDayOf(me){ const dk=nyDayKey(); if(!me.pvpDay||me.pvpDay.k!==dk) me.pvpDay={k:dk,n:0,gold:0,coins:0,extra:0}; return me.pvpDay; }
 function attackCap(me){ const dk=nyDayKey(), d=(me.pvpDay&&me.pvpDay.k===dk)?me.pvpDay:null, led=ensureLedger(me); return patronFreeAttacks(led)+((d&&d.extra)|0)+Math.floor(WAR_SHRINE.pct(led.shrine,'attacks')); }   /* v1509: + War Shrine Extra Assault */
@@ -9362,14 +9388,14 @@ function patronView(me,led){ const p=patronState(led), L=patronLevels(led), dk=n
   const ladder=L.prestiged?PATRON.edp:PATRON.egp, lvl=L.prestiged?L.edp:L.egp, have=L.prestiged?p.edpBase:p.base, next=lvl<15?ladder[lvl+1]:null;
   return { egp:L.egp, edp:L.edp, prestiged:L.prestiged, canPrestige:!L.prestiged&&L.egp>=15, base:p.base, edpBase:p.edpBase|0,
     next, toNext:next==null?0:Math.max(0,next-have), rebatePct:patronRebatePct(led),
-    attacks:{ free:patronFreeAttacks(led), bought:(d&&d.extra)|0, used:(d&&d.n)|0, cap:attackCap(me), pack:PATRON.attackPack, buys:(d&&d.buys)|0, buysMax:0 /* v1558: no diamond attack buys (an old page shows its row as '-') */, cards:((led.cards||{}).attack)|0 },
+    attacks:{ free:patronFreeAttacks(led), extra:(d&&d.extra)|0, used:(d&&d.n)|0, cap:attackCap(me), pack:PATRON.attackPack, cards:((led.cards||{}).attack)|0, cardUses:(d&&d.cardUses)|0, cardUsesMax:patronAttackCardUses(led) },   /* v1570: attack cards used today / allowed a day (the dead buy fields bought / buys / buysMax are gone) */
     mythPool:L.egp>=MYTH_UNLOCK_EGP,
     rows:{ meals:patronRow(led,'meals'), goldBuys:patronRow(led,'goldBuys'), eliteResets:patronRow(led,'eliteResets'), arenaResets:patronRow(led,'arenaResets'), vaultExtraSweeps:patronRow(led,'vaultExtra'),
-      marches:patronRow(led,'marches'), marchSpeed:patronMarchSpeed(led), shadyOff:patronRow(led,'shadyOff'), doubleGold:L.egp>=PATRON_DOUBLE_GOLD_EGP, attackBuys:patronAttackBuys(led) },
+      marches:patronRow(led,'marches'), marchSpeed:patronMarchSpeed(led), shadyOff:patronRow(led,'shadyOff'), doubleGold:L.egp>=PATRON_DOUBLE_GOLD_EGP, attackCards:patronAttackCardUses(led) },
     used:{ eliteResets:patronDayCount(led,'eliteResets'), arenaResets:patronDayCount(led,'arenaResets') }, costs:PATRON_COSTS, shadyPicks:patronRow(led,'shadyOff')>0?patronShadyPicks(me):[],
     table:{ egp:PATRON.egp, edp:PATRON.edp, rebate:PATRON.rebate, edpRebateStep:PATRON.edpRebateStep, attackBase:PATRON.attackBase, basePerUsd:PATRON.basePerUsd } }; }
 /* v1323: every level's numbers for the patron screen's arrows (Phil 9 Nov) - their own GET, fetched when a level is browsed, so the tables stay out of every ledger and saved fight */
-function patronLevelTable(){ return { rows:PATRON_ROWS, edpRows:PATRON_EDP_ROWS, attackBuys:PATRON_ATTACK_BUYS, doubleGoldEgp:PATRON_DOUBLE_GOLD_EGP }; }
+function patronLevelTable(){ return { rows:PATRON_ROWS, edpRows:PATRON_EDP_ROWS, attackCards:PATRON_ATTACK_CARD_USES, doubleGoldEgp:PATRON_DOUBLE_GOLD_EGP }; }
 /* v1438 DEV ROSTER CHEATS (Phil 24 Nov 2026: "These cheats need to change ... Commander level to X / All heroes to level X ... / Set glyphs to
    current max for all / set equipment to current max for all / set prayer to current max for all / unlock all achievement journal / unlock all of
    academy to current commander level / give all current heroes X amount of stars / unlock all stages / temper all current equipment to temper
@@ -13071,10 +13097,7 @@ async function api(req,res,url){
            amount; a march is now a server battle on a server node, so nothing here comes from the client. The legacy
            /api/world/mine route (client-sent amount, unused by the client) keeps its 15 clamp. */
         const mineLv=Math.max(1,Math.min(10,march.node.level|0));
-        const mineGuild=me.guildId&&DB.guilds?.[me.guildId];
-        const minerMul=(mineGuild?1+((mineGuild.level||1)*0.03):1)+cityGuildBonus(me.guildId).pct/100+WAR_SHRINE.pct(ensureLedger(me).shrine,'haulPct')/100   /* v1509: + War Shrine Rich Veins */
-          +(mineLv>=5?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich5Pct',now)/100:0)+(mineLv>=8?WAR_SHRINE.pct(ensureLedger(me).shrine,'rich8Pct',now)/100:0)
-          +kingHaulPct(me,now)/100;   /* v1547: World Tree Treasurer +15% / Golden Fields +10% of the haul */   /* v1509: Rich Seams (level 5+), Motherlode Map (level 8+) */
+        const minerMul=mineMinerMul(me,mineLv,now);   /* v1571: one helper (the captured ore uses it too) - the same sum as before */
         const _ep=WORLD_MINES.epochAt(+march.depart||now), _st=mineStockState(WORLD_MINES.epochAt(now));
         const _gm=march.node.res==='all'&&march.node.guild?DB.guilds[march.node.guild]:null, _gmLive=!!(_gm&&_gm.guildMines&&_gm.guildMines.nodes&&_gm.guildMines.nodes.some(n=>n.id===march.node.id));   /* v1510: a Guild Quarry mine keeps its own stock */
         const _res=(march.node.res!=='all'&&_st.epoch===_ep)?mineMiningOf(_st)[march.id]:null;   /* v1536: this squad's reservation */
@@ -13094,12 +13117,17 @@ async function api(req,res,url){
         if(_gm&&_gmCred&&granted>0){ let cr=GUILD_BLD.credentialsFor(mineLv); { const cp=WAR_SHRINE.pct(shrineOf(me),'credPct',now), L=ensureLedger(me); if(cp>0){ const x=cr*cp/100+(+L.credFrac||0), w=Math.floor(x+1e-9); L.credFrac=Math.round((x-w)*1000)/1000; cr+=w; } }   /* v1510 War Shrine Scholar / Archive / Grand Academy: +% credentials (the part under 1 carries to the next haul) */
           mineShared(_gm,'credentials',(_gm.credentials|0)+cr); march.credentials=cr; }   /* v1513: undone if the save fails */   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
+      /* v1571 MINE CAPTURE: ore this squad took from a player it beat at the mine - paid once, here, with this player's multiplier, won or lost */
+      let captured=0;
+      if((march.captured|0)>0&&march.node.res!=='all'){ captured=Math.floor((march.captured|0)*mineMinerMul(me,Math.max(1,Math.min(10,march.node.level|0)),now));
+        if(captured>0){ const cr=march.node.res; A.mineDay[cr]=(A.mineDay[cr]|0)+captured; A.res[cr]=(A.res[cr]|0)+captured; granted+=captured; } }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
       if(battle.won){ const _js=JF.endSummary(digest,fightSnaps.map(s=>s&&s.key)); if(_js&&_js.won&&_js.n>0&&_js.down===0) achEarn(me,['clean_haul'],'mine'); }   /* v1556 Journal: every hero still standing at the end of the server's fight */
       march.resolved=true; march.resolvedAt=now;
       if(partial){ const travel=Math.max(0,(+march.homeAt)-(+march.arriveAt)); march.homeAt=now+Math.max(1000,travel); march.arriveAt=now; march.recalled=true; }   /* v1536: the retreat leaves from the mine: one trip home */
       if(march.node.res!=='all'){ mineMarchRelease(march); mineMoveIfLow(march.node,now); }   /* v1536: the reservation goes (what was mined is in used); the last squad out may move a low mine */
       march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,mined:battle.won?(march.mined|0):0,...(partial?{recalled:true,partial:true}:{}),credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,...(march.minePvp?{minePvp:march.minePvp}:{}),...(march.mineHeld?{mineHeld:march.mineHeld|0}:{}),   /* v1548: a player beaten for the mine / attackers held off */
+        ...((march.captured|0)>0?{captured,capturedBase:march.captured|0,capFrom:String(march.capFrom||'')}:{}),   /* v1571: the captured part of granted (paid), its base, from whom */
            /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
         witch:witchView(me,now)};
@@ -13243,7 +13271,7 @@ async function api(req,res,url){
   /* v1092 EGP / EDP routes (blueprint 25) */
   /* v1558 (Phil 14 Dec 2026: "Attacks are not buyable with diamonds" / "only attack cards refresh"): the diamond attack buy is gone. The old
      route still answers (an old page gets a clear refusal, not a 404): no diamonds taken, no attacks added. Attacks already bought today
-     stay in pvpDay.extra and keep counting in attackCap. Attack cards (/api/patron/use-attack-card) are unchanged. */
+     stay in pvpDay.extra and keep counting in attackCap. Attack cards (/api/patron/use-attack-card) have a daily USE limit by Patron level (v1570). */
   if(p==='/api/patron/buy-attacks'){ if(!me)return send(res,401,{error:'auth'});
     return send(res,400,{ok:false,error:'Attacks cannot be bought with diamonds. Use an attack card.',code:'no_diamond_attacks'}); }
   /* v1093 EGP resets (Phil's chart): an Elite stage's 3 daily runs back (EGP 2+), the Arena's 5 free attempts back (EGP 3+) */
@@ -13301,7 +13329,12 @@ async function api(req,res,url){
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':atkcard:'+reqId,(me)=>{ const led=ensureLedger(me), c=led.cards||{};
       if((c.attack|0)<1) return {ok:false,error:'You have no attack card.'};
-      c.attack--; led.cards=c; const d=pvpDayOf(me); d.extra=(d.extra|0)+PATRON.attackPack.n;
+      /* v1570 (Phil 15 + 18 Dec: "The egp and edp is meant to have a limit to using cards per day"): the daily USE limit by Patron level, counted per PvP
+         game day inside this durable commit (so two devices at once cannot both pass it); a refused use takes nothing - the card stays, no attacks added */
+      const max=patronAttackCardUses(led), d=pvpDayOf(me);
+      if(max<1) return {ok:false,error:'Attack cards can be used from EGP 3.'};
+      if((d.cardUses|0)>=max) return {ok:false,error:'No more attack cards today ('+max+' a day at your level).'};
+      c.attack--; led.cards=c; d.cardUses=(d.cardUses|0)+1; d.extra=(d.extra|0)+PATRON.attackPack.n;
       ledTx(me,'patron:attack-card',{attacks:PATRON.attackPack.n}); return {ok:true, ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if(p==='/api/patron/prestige' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});

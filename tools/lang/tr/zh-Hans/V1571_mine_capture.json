@@ -1,0 +1,1 @@
+{"mine.captured_line":"其中 {amt} {res} 是从 {name} 手中夺得的。","mine.held_captured_body":"{mine}：守卫击退了你的小队，但他们带回了从 {name} 手中夺得的 {amt} {res}。","mine.pushed_out_lost_body":"{mine}：{name} 击败了你的矿工并夺走了矿场，连同你的小队已开采的 {amt} {res}。你的小队空手而归。","mail.sum_captured":"+{n} 夺得","mail.sum_lost_to":"被 {name} 夺走 {amt}"}
