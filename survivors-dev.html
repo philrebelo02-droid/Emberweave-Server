@@ -773,6 +773,7 @@
   function startSpellArt(list, f, kind) {
     if (!list || !S) return;
     const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward';
+    const artExtent = onSelf ? HERO_2D_M * 1.5 : f.artExtent;
     const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
     const dx = f.dx || 0, dy = f.dy || 0;
     let nearby = null, best = 81, hasLiveArt = false;
@@ -787,7 +788,7 @@
         if (!f.target) return;
         const tx = f.target.x, ty = f.target.y;
         ART_NOW.push({ e, t0: now + (e.kind === 'hook' ? 0 : 0.39), sx, sy, tx, ty,
-          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target.r }, self: false, onSelf: false });
+          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target.r }, self: false, onSelf: false, artExtent });
         return;
       }
       const projectile = travelingArt(e.kind);
@@ -802,7 +803,7 @@
       const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
       const angle = onSelf ? 0 : Math.atan2(ty - oy, tx - ox);
       ART_NOW.push({ e, t0: castSeq ? now : now + e.t0, sx: ox, sy: oy, tx, ty, a: angle,
-        self: onSelf || e.at !== 'target', onSelf, castSeq });
+        self: onSelf || e.at !== 'target', onSelf, castSeq, artExtent });
     });
   }
   const HOOK_RELEASE = 0.16, HOOK_END = 0.44;
@@ -876,6 +877,11 @@
       else if (d.cone) { w = hh = 5.5 * FXS * sc; y -= 1.2; }   // a self-heal cone: the plate on her, centred on her body
       else { hh = 4.6 * (d.upSize || 1) * FXS * sc; w = hh * d.fw / d.fh; if (k === 'above' || d.upAbove) y -= 2.4; }   // upright: hero-sized (its own upSize); an 'above' plate at her head
       if (H2 && k !== 'beam') { w *= FXK2; hh *= FXK2; }   // Beam length already measures its two world-space endpoints.
+      if (A.artExtent && k !== 'beam') {
+        const fit = Math.min(1, A.artExtent * sc / Math.max(w, hh));
+        w *= fit;
+        hh *= fit;
+      }
       const fade = Math.min(1, (1 - u) * 6, u * 12 + 0.2), cx = X(x), cy = Y(y);
       g.save(); g.globalAlpha = fade; g.translate(cx, cy); if (rot) g.rotate(rot);
       if (flat && !rot) g.scale(1, 0.62);   // a ground plate lies in the camera's tilt

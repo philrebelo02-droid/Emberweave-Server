@@ -243,6 +243,7 @@
     for (var i = 0; i < cl.length; i++) { h.x = cl[i].x; h.y = cl[i].y; S._echo = 0.2; fn(cl[i]); cl[i].cast = 0.35; }
     S._echo = 0; h.x = hx; h.y = hy; h.iframes = hi;
   }
+  var ULT_REACH = 7, NOVA_RADIUS = 4, DASH_STRIKE_RADIUS = 2.2;
   function areaMul(S) { return 1 + pas(S, "reach"); }
   function cdMul(S) { return Math.max(0.35, 1 - pas(S, "haste")); }
   function plenty(S) { var l = S.hero.passives.plenty | 0; return l >= 4 ? 2 : l >= 2 ? 1 : 0; }
@@ -1093,12 +1094,12 @@
     var h = S.hero; if (h.ult < h.ultMax) return false;
     h.ult = 0;
     if (h.ultSummon) { SKILL_KINDS.summon(S, h.ultSummon, h); S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1, summon: 1 }); return true; }
-    var R = 7 * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6), target = null;
+    var R = ULT_REACH * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6), target = null;
     near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) {
       target = nearerContact(target, m, h.x, h.y);
       hit(S, m, d, "knock", 2, "ult");
     } });
-    S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, target: target, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
+    S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, target: target, artExtent: R, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
     echo(S, function () { var dd = heroDmg(S, 6); near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, dd, "knock", 2); });
       S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, echo: 1 }); });
     return true;
@@ -1127,7 +1128,7 @@
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
     nova: function (S, k, h) {
       var d = heroDmg(S, k.power), target = null;
-      near(S, h.x, h.y, 4 * areaMul(S), function (m) {
+      near(S, h.x, h.y, NOVA_RADIUS * areaMul(S), function (m) {
         target = nearerContact(target, m, h.x, h.y);
         hit(S, m, d, k.fk || "knock", k.fp || 1.5, k.key);
       });
@@ -1143,7 +1144,7 @@
       var sx = h.x, sy = h.y, target = null;
       h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
       var d = heroDmg(S, 2.5);
-      near(S, h.x, h.y, 2.2 * areaMul(S), function (m) {
+      near(S, h.x, h.y, DASH_STRIKE_RADIUS * areaMul(S), function (m) {
         target = nearerContact(target, m, sx, sy);
         hit(S, m, d, k.fk || "knock", k.fp || 1, k.key);
       });
@@ -1190,7 +1191,8 @@
     if (k.kind === "dash") echo(S, function (c) { var m = nearest(S, c.x, c.y, 10); if (!m) return; S.fx.push({ kind: "dash", key: "shadow-clone", x: c.x, y: c.y, tx: m.x, ty: m.y, t: 0, life: 0.3, echo: 1 });
       c.x = m.x; c.y = m.y; var d = heroDmg(S, 2); near(S, c.x, c.y, 1.8 * areaMul(S), function (q) { hit(S, q, d, "knock", 1); }); });
     if (k.kind === "nova" || k.kind === "bolt") echo(S, function () { SKILL_KINDS[k.kind](S, k, h); S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, t: 0, life: 0.5, echo: 1 }); });
-    S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, sx: sx, sy: sy, dx: dx, dy: dy, t: 0, life: 0.5, seq: seq, target: target });
+    var artExtent = k.kind === "nova" ? NOVA_RADIUS * 2 * areaMul(S) : k.kind === "dash" ? DASH_STRIKE_RADIUS * 2 * areaMul(S) : null;
+    S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, sx: sx, sy: sy, dx: dx, dy: dy, t: 0, life: 0.5, seq: seq, target: target, artExtent: artExtent });
     return true;
   }
 
