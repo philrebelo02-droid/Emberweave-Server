@@ -42090,7 +42090,9 @@ function mailRowParts(m,kind,text){ const subj=String(text.subj||''), from=Strin
   const title=(sm?subj.slice(sm[0].length):subj)||(fm?from.slice(fm[0].length):from);
   let sum=''; const mine=m.mineText||(kind==='mines'&&mineLegacyMailSource(m));
   if(mine&&Object.hasOwn(MINE_MAIL_FORMATS,mine.kind)){ const beaten=ewT('mail.sum_beaten',{n:5});
-    sum=(mine.kind==='cleared'||mine.kind==='offHauled')?'+'+(+mine.amount||0)+' '+mnResIcon(mine.res)+' '+mnResName(mine.res)+' · '+beaten:mine.kind==='offEmpty'?beaten:ewT('mail.sum_driven'); }
+    sum=(mine.kind==='cleared'||mine.kind==='offHauled')?'+'+(+mine.amount||0)+' '+mnResIcon(mine.res)+' '+mnResName(mine.res)+' · '+beaten:mine.kind==='offEmpty'?beaten
+      :(mine.kind==='held'||mine.kind==='offHeld')?ewT('mail.sum_driven')
+      :mine.kind==='retreatHauled'?'+'+(+mine.amount||0)+' '+mnResIcon(mine.res)+' '+mnResName(mine.res):''; }   /* v1565: retreat / moved-mine / guild-first reports (v1536 + v1548 kinds) show what came home or their own first line, never "Driven off" */
   if(!sum) sum=String(text.body||'').split('\n').find(x=>x.trim())||'';
   return {icon,title,sum}; }
 /* v1538: the Mail window is the dev panel's box - 1280x800 fitted into the area it opens over (devPanelFit's min(W/1280,H/800)), centred by CSS */

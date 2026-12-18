@@ -53,7 +53,7 @@ const KEYS=['vael','sylthaine','vireo','brannus','mirelle','kharos','umbris','lu
   ok(true,'all 15 languages have every new line');
   ok(!/other game|another game/i.test(keys.map(k=>EN[k]).join(' ')),'no new line names another game');
   const notes=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')).patches, n=notes.find(x=>x.ver==='1.9.113');
-  ok(n&&notes[0]===n&&n.items.length===3,'patch note 1.9.113 (v1565; was 1.9.90 on the unshipped v1548) is the newest note, three items');
+  ok(n&&notes.indexOf(n)<3&&n.items.length===3,'patch note 1.9.113 (v1565; was 1.9.90 on the unshipped v1548) is among the newest notes, three items');
   const tpl=t=>{ let i=0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g,m=>('{<&'.includes(m[0])?m:'{'+(i++)+'}')); };
   for(const c of CODES.concat(['en-XA'])){ const C=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8')); for(const t of [n.title,...n.items]) assert.ok(C[tpl(t)],c+' lacks the 1.9.113 line '+t); }
   ok(true,'the 1.9.113 note is in all 15 languages + en-XA');

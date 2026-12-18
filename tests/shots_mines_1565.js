@@ -25,11 +25,12 @@ async function openWorld(pg,S){
 const centre=(pg,m)=>pg.evaluate(({x,y})=>{ mapZoomCloseAt(x,y); const zone=document.getElementById('wzone'), b=worldZoomBounds(zone);
   worldZoom=Math.min(b.max,worldZoom*1.35); applyWorldZoom(); zone.scrollLeft=x/100*WORLD_W*worldZoom-zone.clientWidth/2+_wmPadX;
   wzSetTop(zone,y/100*WORLD_H-zone.clientHeight/2/worldZoom); applyMapLOD(); refreshWorldMineField(); },m);
-async function mineCard(pg,m){ await pg.evaluate(async()=>{ await worldMineFieldCache().sync(true); }); await centre(pg,m);
+async function mineCard(pg,m){ await pg.evaluate(async()=>{ await worldMineFieldCache().sync(true); }); await centre(pg,m); await H.wait(1200);   /* let the map's scroll settle first - a late scroll closes an open card */
   const mk=pg.locator('.wnode.mine[data-mine-id='+JSON.stringify(m.id)+']'); await mk.waitFor({state:'visible',timeout:20000}); await mk.evaluate(el=>el.click());
-  await pg.waitForSelector('.mineMenu',{timeout:10000}); await H.wait(1200); }
+  await pg.waitForSelector('.mineMenu',{timeout:10000}); await H.wait(600);
+  if(!(await pg.$('.mineMenu'))){ await mk.evaluate(el=>el.click()); await pg.waitForSelector('.mineMenu',{timeout:10000}); await H.wait(600); } }
 const leftShown=pg=>pg.evaluate(()=>{ const e=document.querySelector('.mineMenu [data-mine-left]'); return e?+e.textContent.replace(/[^\d]/g,''):null; });
-const closeAll=pg=>pg.evaluate(()=>{ try{ closeCityMenu(); }catch(e){} document.querySelectorAll('.modalShell,.ewModal,dialog[open]').forEach(d=>{ try{ d.close?d.close():d.remove(); }catch(e){} }); try{ closeModal&&closeModal(); }catch(e){} });
+const closeAll=pg=>pg.evaluate(()=>{ try{ closeCityMenu(); }catch(e){} document.querySelectorAll('.gmodal-ov,.ewModal,dialog[open]').forEach(d=>{ try{ d.close?d.close():d.remove(); }catch(e){} }); try{ closeModal&&closeModal(); }catch(e){} });
 async function mail(pg,S,tag,mode,match){
   await pg.evaluate(m=>{ try{ closePopout(); }catch(e){} mailTab='mines'; if(m==='pop-out') popoutScreen('mail'); else show('mail'); },mode);
   await H.wait(1500); await H.clean(pg);
@@ -82,7 +83,7 @@ async function mail(pg,S,tag,mode,match){
         await H.wait(800); await shot(pg,S.tag+' 2a retreat - right after',Q);
         await closeAll(pg);
         for(const mode of ['pop-out','full screen']) await mail(pg,S,S.tag+' 2b retreat mail',mode,t=>/Retreated|retreated/.test(t.subj+t.body)&&/brought home/.test(t.body));
-        await pg.evaluate(()=>{ try{ closePopout(); }catch(e){} }); await openWorld(pg,S);
+        await pg.evaluate(()=>{ try{ closePopout(); }catch(e){} }); await closeAll(pg); await openWorld(pg,S);
         // 3. a guild mate gets there first: sent home on arrival, no fight
         const ms=await mateApi('/api/world/mine/start',{mineId:RM.id,heroIds:MATE_SETS[(k/2-1)|0],requestId:'mate-'+RM.id});
         C.ok(ms&&ms.ok===true&&ms.attack===false,S.tag+': the guild mate marches to an empty mine',ms);
