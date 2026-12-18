@@ -1113,6 +1113,7 @@
   /* ---- the hero's own skills: buttons, each on its own cooldown ----------------------------------------------------------------
    * kit row: { key, name, kind, cd (s), power, dur (s) }. The kind says what the press does; the hero's own spell art plays on top.
    *   heal  - restore power x max HP          (Linnet: Mending Stitch)
+   *   mitigate - multiply incoming damage by power for dur s.
    *   ward  - for dur s her HP cannot drop below 1   (Linnet: Reinforced Seam - "can't drop below 1 HP")
    *   nova  - power x attack to everything within 4 m, knocked back
    *   bolt  - a piercing bolt the way you move, power x attack
@@ -1131,6 +1132,7 @@
   var SKILL_KINDS = {
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
+    mitigate: function (S, k, h) { h.mitigationUntil = S.t + k.dur; h.mitigationMul = clamp(k.power, 0, 1); },
     nova: function (S, k, h) {
       var d = heroDmg(S, k.power), target = null;
       near(S, h.x, h.y, NOVA_RADIUS * areaMul(S), function (m) {
@@ -1406,6 +1408,7 @@
     }
     // monsters: chase, contact damage, status timers
     var armorDR = h.armor / (h.armor + 600), taken = Math.max(0.2, 1 - armorDR - pas(S, "plating"));
+    if (S.t + 1e-9 < h.mitigationUntil) taken *= h.mitigationMul;
     for (var mi = S.monsters.length - 1; mi >= 0; mi--) {
       var m = S.monsters[mi];
       if (m.hp <= 0) { S.monsters.splice(mi, 1); continue; }
