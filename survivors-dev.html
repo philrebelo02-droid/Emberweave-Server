@@ -647,9 +647,10 @@
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.heal) S.hero.ultHeal = window._heroKit.ult.heal;
     if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;
     for (const slot of S.hero.kit) {
       const current = KIT.find(skill => skill.key === slot.key && selfBuffKinds.has(skill.kind));
@@ -786,7 +787,7 @@
   const travelingArt = kind => /proj|glide/.test(kind);
   function startSpellArt(list, f, kind) {
     if (!list || !S) return;
-    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || selfBuffKinds.has(kind) || !!f.immune;
+    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || selfBuffKinds.has(kind) || !!f.immune || !!f.healed;
     const artExtent = onSelf ? HERO_2D_M * 1.5 : f.artExtent;
     const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
     const dx = f.dx || 0, dy = f.dy || 0;
@@ -1843,7 +1844,7 @@
     for (const event of S.fx) {
       const ultimate = event.kind === 'ult';
       if (!ultimate && event.kind !== 'cast') continue;
-      if (ultimate && (event.summon || event.immune || hero.ultSummon)) continue;
+      if (ultimate && (event.summon || event.immune || event.healed || hero.ultSummon)) continue;
       const skill = !ultimate && hero.kit[event.slot];
       const kind = ultimate ? 'ult' : skill && skill.kind;
       const authored = window._heroKit && !ultimate && window._heroKit.skills[event.slot]?.fx?.length;

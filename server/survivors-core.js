@@ -196,7 +196,7 @@
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0, ultImmune: +hero.ultImmune || 0,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -1099,6 +1099,12 @@
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
+    if (h.ultHeal) {
+      SKILL_KINDS.heal(S, { power: h.ultHeal.initial }, h);
+      h.ultHealing = { pulseAt: S.t + 1, remaining: h.ultHeal.seconds, power: h.ultHeal.pulse };
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultSummon) { SKILL_KINDS.summon(S, h.ultSummon, h); S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1, summon: 1 }); return true; }
     var R = ULT_REACH * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6), target = null;
     near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) {
@@ -1501,6 +1507,11 @@
       if (es.life <= 0) S.eshots.splice(ei, 1);
     }
     if (h.iframes > 0) h.iframes -= dt;
+    if (h.ultHealing && S.t + 1e-9 >= h.ultHealing.pulseAt && h.hp > 0) {
+      SKILL_KINDS.heal(S, h.ultHealing, h);
+      h.ultHealing.pulseAt++;
+      if (--h.ultHealing.remaining <= 0) h.ultHealing = null;
+    }
     if (pas(S, "renewal")) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * pas(S, "renewal") * dt);
     // gems -> XP -> level-up
     var pick = 1.6 * (1 + pas(S, "magnet")) * (1 + up(S, "magnet"));
