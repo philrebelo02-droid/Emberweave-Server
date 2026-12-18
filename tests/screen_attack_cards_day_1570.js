@@ -6,6 +6,9 @@
    - the World Map attack screen, World Map as a pop-out and as the full screen: the badge "Attack cards left today: 1/1" sits over the attack
      button (above it, centred on it, on screen, not covering the timer plate or the hero tray, the button still tappable);
    - after one card is used (the Patron screen's button): the badge reads 0/1; a 2nd use is refused with the daily-limit message and the card stays;
+   - v1570b (coordinator 18 Dec): at the limit the Patron button is disabled, reads "Cards used today: 1/1", keeps its size, sends nothing, and a
+     stale client count is put right from the server when the screen opens; refusals over the open Patron screen (a 2nd device's card, prestige
+     before EGP 15) show the game's message banner above the panel, settled (full opacity, normal size) and on screen;
    - the Patron screen (own page EGP 3, browsed EDP 15) shows "Attack cards a day" 1 / 10 and no uses-left counter.
    One screenshot per view (SHOT64 lines; the cluster slot is wiped after the run). Run: node tests/screen_attack_cards_day_1570.js */
 const H=require('./helpers/screens-lockdown.js');
@@ -53,13 +56,45 @@ async function attackScreen(pg,S,mode,want){ const tag=S.tag+' '+mode+' World Ma
           await pg.evaluate(()=>{ closePatron(); }); await H.wait(600);
           for(const mode of ['pop-out','full screen']) await attackScreen(pg,S,mode,'0/1');
         }
-        /* the 2nd card today: refused, the card stays */
-        await pg.evaluate(()=>{ closePopout(); show('home'); openPatron(); }); await H.wait(1200); await H.prep(pg);
-        try{ if(S.touch) await pg.tap('#patCard',{timeout:5000}); else await pg.click('#patCard',{timeout:5000}); }catch(e){ await pg.evaluate(()=>document.getElementById('patCard').click()); }
-        await pg.waitForFunction(()=>{ const b=document.getElementById('banner'); return b&&SL.vis(b)&&/\(|（/.test(SL.txt(b)); },null,{timeout:8000}).catch(()=>{});
-        const rf=await pg.evaluate(()=>{ const b=document.getElementById('banner'), A=(patNow()||{}).attacks||{}; return {txt:SL.txt(b),want:ewT('err.no_more_attack_cards_today_a',{max:1}),cards:A.cards,uses:A.cardUses}; });
-        C.ok(rf.txt.includes(rf.want)&&rf.cards===19&&rf.uses===1,S.tag+': a 2nd card today is refused ("'+rf.want+'"), the card stays (19)',rf);
-        await shot(pg,S.tag+' refusal - no more attack cards today',Q);
+        /* v1570b (coordinator 18 Dec): at the limit the button is disabled and says "used today 1/1" - same size, server numbers */
+        await pg.evaluate(()=>{ closePopout(); show('home'); openPatron(); }); await H.wait(1500); await H.prep(pg);
+        { const d=await pg.evaluate(()=>{ const b=document.getElementById('patCard'); if(!b) return null; b.scrollIntoView({block:'center'}); const r=SL.R(b);
+            const A=(patNow()||{}).attacks||{}; return {txt:SL.txt(b),dis:b.disabled,r,fits:b.scrollWidth<=b.clientWidth+1,want:ewT('patron.cards_used_today',{used:1,max:1}),uses:A.cardUses,max:A.cardUsesMax}; });
+          C.ok(d&&d.dis===true&&d.txt===d.want&&d.uses===1&&d.max===1,S.tag+': at the daily limit the Patron button is disabled and reads "'+(d&&d.want)+'"',d);
+          C.ok(d&&d.fits,S.tag+': the label fits inside the button (no overflow)',d);
+          /* the same size as the enabled button (drawn from the same state with uses 0, then put back) */
+          const e=await pg.evaluate(()=>{ const A=patNow().attacks, u=A.cardUses; A.cardUses=0; renderPatron(); const b=document.getElementById('patCard'), r=SL.R(b), dis=b.disabled, txt=SL.txt(b); A.cardUses=u; renderPatron(); return {r,dis,txt}; });
+          C.ok(e&&!e.dis&&d&&Math.abs(e.r.w-d.r.w)<=1&&Math.abs(e.r.h-d.r.h)<=1,S.tag+': the disabled button is the same size as the enabled one ('+(d&&d.r.w)+'x'+(d&&d.r.h)+')',{enabled:e,disabled:d&&d.r});
+          await pg.evaluate(()=>document.getElementById('patCard').scrollIntoView({block:'center'})); await H.wait(300);
+          await shot(pg,S.tag+' Patron button at the daily limit',Q);
+          /* a tap on it does nothing: no request, the card stays */
+          const n0=await pg.evaluate(()=>{ window._patHits=0; const o=window.api; window._apiWas=o; window.api=function(u){ if(/use-attack-card/.test(u)) window._patHits++; return o.apply(this,arguments); }; return 1; });
+          try{ if(S.touch) await pg.tap('#patCard',{timeout:2500,force:true}); else await pg.click('#patCard',{timeout:2500,force:true}); }catch(e){}
+          await H.wait(800);
+          const t=await pg.evaluate(()=>{ const h=window._patHits; window.api=window._apiWas; const A=patNow().attacks; return {hits:h,cards:A.cards,uses:A.cardUses}; });
+          C.ok(n0&&t.hits===0&&t.cards===19&&t.uses===1,S.tag+': tapping the disabled button sends nothing and the card stays (19)',t);
+          /* the server is the truth: a stale client count (uses 0) is corrected when the screen is opened again */
+          const s=await pg.evaluate(async()=>{ patNow().attacks.cardUses=0; closePatron(); openPatron(); const b0=document.getElementById('patCard').disabled;
+            for(let i=0;i<40&&!document.getElementById('patCard').disabled;i++) await new Promise(r=>setTimeout(r,100));
+            const b=document.getElementById('patCard'); return {before:b0,after:b.disabled,txt:SL.txt(b),uses:patNow().attacks.cardUses}; });
+          C.ok(s.before===false&&s.after===true&&s.uses===1,S.tag+': opening the Patron screen re-reads the server (a stale 0/1 turns back into the disabled 1/1)',s); }
+        /* refusals over the open Patron screen (a 2nd device using a card; prestige before EGP 15): the game's message banner, settled, on top and on screen */
+        for(const R of [{route:'/api/patron/use-attack-card',key:'err.no_more_attack_cards_today_a',vars:{max:1},name:'refusal - no more attack cards today'},
+                        {route:'/api/patron/prestige',key:null,name:'refusal - prestige before EGP 15'}]){
+          const tag=S.tag+' '+R.name;
+          const b=await pg.evaluate(async R=>{ const ban=document.getElementById('banner'); ban.classList.remove('show'); bannerMsg._html=null;
+            await patAct(R.route,'ok'); const t0=performance.now(); await new Promise(r=>setTimeout(r,450));
+            const cs=getComputedStyle(ban), ps=document.getElementById('patScreen'), m=cs.transform&&cs.transform!=='none'?new DOMMatrix(cs.transform):null;
+            const rg=document.createRange(); rg.selectNodeContents(ban); const rr=rg.getBoundingClientRect(), rects=[...rg.getClientRects()], vw=innerWidth, vh=innerHeight;
+            const pe=ban.style.pointerEvents; ban.style.pointerEvents='auto'; const hit=document.elementFromPoint(rr.left+rr.width/2,rr.top+rr.height/2); ban.style.pointerEvents=pe;
+            const A=(patNow()||{}).attacks||{};
+            return {txt:SL.txt(ban),show:ban.classList.contains('show'),op:+cs.opacity,scale:m?m.a:1,zB:+cs.zIndex,zP:ps?+getComputedStyle(ps).zIndex:null,onTop:!!hit&&(hit===ban||ban.contains(hit)),
+              inView:rects.length>0&&rects.every(r=>r.left>=-1&&r.right<=vw+1&&r.top>=-1&&r.bottom<=vh+1),font:cs.fontSize,ms:Math.round(performance.now()-t0),cards:A.cards,uses:A.cardUses,
+              want:R.key?ewT(R.key,R.vars):null,patOpen:!!ps}; },R);
+          C.ok(b.show&&b.txt.length>3&&(!b.want||b.txt.includes(b.want))&&b.cards===19&&b.uses===1,tag+': refused with "'+b.txt+'", the card stays (19)',b);
+          C.ok(b.patOpen&&b.zB>b.zP&&b.onTop,tag+': the message is drawn above the open Patron screen (z '+b.zB+' over '+b.zP+', top element at its centre)',b);
+          C.ok(b.op>=0.95&&Math.abs(b.scale-1)<0.05&&b.inView,tag+': settled, the message is fully shown, normal size and all on screen (opacity '+b.op+', scale '+b.scale.toFixed(2)+')',b);
+          await shot(pg,tag,Q); await H.wait(1500); }
         /* the Patron screen: the perk number only */
         await H.wait(3000);
         for(const V of [null,{edp:true,lv:15}]){ const tag=S.tag+' Patron screen '+(V?'browse EDP 15':'own page EGP 3');

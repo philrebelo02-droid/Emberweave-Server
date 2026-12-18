@@ -55,14 +55,23 @@ const NO_LIMIT='No more attack cards today (', FROM3='Attack cards can be used f
   { const callers=[...html.matchAll(/\/api\/patron\/use-attack-card/g)].length; ok(callers===1,'one client button uses a card (the Patron screen), and it goes through the same server route',callers); }
   ok(/function apCardsHtml\(\)/.test(html)&&/\$\{apCardsHtml\(\)\}<button class="apGo" id="apGo"/.test(html)&&/#atkPrep \.apCards\{position:absolute;left:1200px;top:712px;width:290px;height:48px/.test(html),'the World Map attack screen shows the attack cards left today right over its attack button (the v1541 badge)');
   { const rp=html.slice(html.indexOf('function renderPatron(){'),html.indexOf('async function patAct('));
-    ok(rp.length>500&&!/cardUses\b/.test(rp.replace(/cardUsesMax/g,''))&&!/atk_cards_left/.test(rp)&&/row\(t\('patron\.attack_cards'\),A\.cardUsesMax>0\?A\.cardUsesMax:'—'\)/.test(rp),'the Patron screen shows the perk number only (Attack cards a day), no uses-left counter (Phil 15 Dec: only the World Map attack screen)'); }
+    ok(rp.length>500&&!/atk_cards_left/.test(rp)&&!/row\([^)]*cardUses\b/.test(rp)&&/row\(t\('patron\.attack_cards'\),A\.cardUsesMax>0\?A\.cardUsesMax:'—'\)/.test(rp),'the Patron screen shows the perk number only (Attack cards a day), no uses-left row (Phil 15 Dec: only the World Map attack screen)');
+    /* v1570b (coordinator 18 Dec): at the daily limit the card button is disabled and says so; the server's numbers decide */
+    ok(rp.includes(`(patCardsDone(A)?'<button class="btn" id="patCard" disabled>'+t('patron.cards_used_today',{used:A.cardUses|0,max:A.cardUsesMax|0})+'</button>':'<button class="btn" id="patCard">'+t('patron.use_card',{n:A.cards})`),'at the daily limit the Patron card button is disabled and its label shows the cards used today (used/max)');
+    ok(html.includes(`function patCardsDone(A){ const m=(A&&A.cardUsesMax)|0; return m>0&&((A.cardUses|0)>=m); }`),'the limit test uses the server\'s cardUses / cardUsesMax (no client count)'); }
+  { const op=html.slice(html.indexOf('function openPatron(){'),html.indexOf('function patCardsDone('));
+    ok(op.includes(`ledgerSync().then(d=>{ if(d&&document.getElementById('patScreen')===o) renderPatron(); })`),'opening the Patron screen re-reads the server ledger and redraws, so the button comes back after the 09:00 ET reset');
+    const pa=html.slice(html.indexOf('async function patAct('),html.indexOf('function shopSrv('));
+    ok(pa.includes(`bannerMsg((r&&r.error)||t('patron.server_unreachable')); /* v1570: a refusal re-reads the server's numbers, so the buttons match them */ if(r&&r.error&&typeof ledgerSync==='function') ledgerSync().then(d=>{ if(d&&document.getElementById('patScreen')) renderPatron(); })`),'a Patron refusal re-reads the server ledger so the buttons match it'); }
   ok(!/\/api\/patron\/buy-attacks/.test(html)&&!/patron\.n_for|patron\.buy_attacks|patron\.attack_buys/.test(html.replace(/\nconst EW_LANG_EN=[^\n]*\n/,'\n')),'no buy button, row or text left in the page');
   ok(/patron-benefits\.js\?v=r1570/.test(html),'the chart file has a new version tag, so browsers load the new lines');
   const pb=JSON.stringify(PATRON);
   ok(!/buy attacks|buying attacks|attack buys|buy attack cards/i.test(pb)&&PATRON.egp[0].includes('cannot use attack cards')&&PATRON.egp[3].includes('Unlocks attack cards: 1 card a day (+10 attacks each)')
     &&PATRON.egp[5].includes('2 attack cards a day')&&PATRON.egp[15].includes('5 attack cards a day')&&PATRON.edp[15].includes('10 attack cards a day'),'the Patron chart says attack cards a day at Phil\'s levels, never buys');
   const CODES=['en','es','pt-BR','fr','de','it','nl','ru','tr','ja','ko','zh-Hans','zh-Hant','th','id','hi'];
+  const enUsed=JSON.parse(fs.readFileSync(path.join(root,'lang','en.json'),'utf8'))['patron.cards_used_today'];
   for(const c of CODES){ const d=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.json'),'utf8'));
+    { const u=d['patron.cards_used_today']||''; ok(/\{used\}/.test(u)&&/\{max\}/.test(u)&&(c==='en'||u!==enUsed),c+': the "cards used today" button label is translated, with {used} and {max}',u); }
     ok(['patron.attack_cards','march.atk_cards_left','err.attack_cards_open_at_egp_3','err.no_more_attack_cards_today_a'].every(k=>typeof d[k]==='string'&&d[k].trim())&&/\{n\}/.test(d['march.atk_cards_left'])&&/\{max\}/.test(d['march.atk_cards_left'])&&/\{max\}/.test(d['err.no_more_attack_cards_today_a'])
       &&!('err.buying_attacks_opens_at_egp_3' in d)&&!('err.no_more_attack_buys_today_a' in d),c+': the attack-card texts are there, the attack-buy refusals are gone'); }
   for(const c of CODES.slice(1).concat(['en-XA'])){ const d=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8'));
