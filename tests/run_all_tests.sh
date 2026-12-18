@@ -1115,6 +1115,8 @@ note "test_rally_attack_refund_1567.js (v1567 Ember audit 18 Dec 3.2: no fight, 
 node tests/test_rally_attack_refund_1567.js || FAILED=1
 note "test_patron_chart_no_attack_buys_1568.js (v1568, Phil 14 Dec \"Attacks are not buyable with diamonds\": the Patron chart has no attack-buy line in any language, no 400-diamond attack pack, egp/edp 16 levels each (stray 17th EDP string gone), every other chart line + translation unchanged vs live v1567, page content-pack hashes match, buy-attacks still refuses)"
 node tests/test_patron_chart_no_attack_buys_1568.js || FAILED=1
+note "test_gshop_attack_card_price_1569.js (v1569 Phil 18 Dec: \"Should take 4 days to get a attack card about to make it 2500 coins\" / \"Teleport cards 1000\": Guild Shop Attack Card 2500 (2499 refused, nothing taken; weekly limit holds), Teleport Scroll 1000 (999 refused; 72 h cooldown holds), Wild Teleport 600; client = server)"
+node tests/test_gshop_attack_card_price_1569.js || FAILED=1
 note "test_mine_haul_total_1565.js (v1565 Phil 17 Dec: with per-second mining a full hold of every mine level 1-10 pays exactly the haul table - levels 2-10 cut; a retreat pays what was mined; three holds empty the mine exactly)"
 node tests/test_mine_haul_total_1565.js || FAILED=1
 note "shots_mines_1565.js (v1565 release shots for Phil, needs playwright: a held mine ticking (card + Marches), the retreat mail, the guild-mate send-home notice + mail at phone 2340x1080 / 857x396 / PC 1280x720)"
