@@ -23,7 +23,7 @@ try {
   // a small fake DOM: no screen is covered, nothing is gated; the guide bar is a plain object tree
   const el = () => { const e = { textContent: '', innerHTML: '', dataset: {}, style: {}, src: '', onclick: null, onerror: null, _cls: new Set(),
     classList: { add: c => e._cls.add(c), remove: c => e._cls.delete(c), contains: c => e._cls.has(c), toggle: (c, on) => { if (on) e._cls.add(c); else e._cls.delete(c); } },
-    _q: {}, querySelector(sel) { return this._q[sel] || (this._q[sel] = el()); }, querySelectorAll() { return []; }, remove() { DOC._bar = null; }, getClientRects() { return []; }, appendChild() {}, setAttribute() {}, getAttribute() { return null; } }; return e; };
+    _q: {}, querySelector(sel) { return this._q[sel] || (this._q[sel] = Object.assign(el(), { parentElement: this })); },   /* v1564: the guide still reads its frame as the picture's parentElement (78f0bee46) */ querySelectorAll() { return []; }, remove() { DOC._bar = null; }, getClientRects() { return []; }, appendChild() {}, setAttribute() {}, getAttribute() { return null; } }; return e; };
   const DOC = { _bar: null, body: { classList: { contains: () => false, add() {}, remove() {}, toggle() {} }, appendChild(b) { DOC._bar = b; } },
     getElementById: id => (id === 'ftutBar' ? DOC._bar : null), querySelector: () => null, querySelectorAll: () => [], createElement: () => el(), documentElement: { lang: 'en' } };
   const keepDoc = SB.document; SB.document = DOC; SB._p2guard = false;
