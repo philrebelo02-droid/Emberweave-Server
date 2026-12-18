@@ -3,10 +3,11 @@
    One home for a mine trip's haul and the RECOMMENDED squad power of a mine, both set by the MINE's level (1-10). The client carries copies
    (emberweave-heroes.html MINE_HAUL_TABLE / MINE_POWER_TABLE / mineOddsHint) that tests/test_mines_rate_1535.js holds equal to these.
 
-   HAUL[m-1] = what one won trip to a level-m mine pays of its resource (before the guild Embassy / city bonus). Sized so one active
-   mining day (ACTIVE_DAY_TRIPS = 8 trips) at mine m equals the full day of top-bar buys (8 buys x 4 resources x server.js resShopAmount,
-   UNCHANGED) at commander level 10m - the top of the band whose fitting mine is m = ceil(L/10). So HAUL[m-1] = 4 x resShopAmount(10m);
-   lower in a band the same mine beats the buy day. A mine holds MINE_HAULS hauls of stock (server.js mineLeft), so its stock follows.
+   HAUL[m-1] = what one won trip to a level-m mine pays of its resource (before the guild Embassy / city bonus). Set by Phil 17 Dec 2026
+   (levels 2-10 cut): level 1 stays 600, levels 2-7 are 600 x 1.6 per level (600 x 1.6^(m-1), rounded to 10), levels 8 / 9 / 10 are Phil's own 15,120 / 22,180 /
+   29,860. (The v1535 table was sized so 8 trips matched a day of top-bar buys; that rule no longer holds - the hauls are Phil's numbers.)
+   With per-second mining (v1536) a squad that holds a mine for its full gather time is paid exactly one HAUL; a retreat pays what was
+   mined so far. A mine holds MINE_HAULS hauls of stock (server.js mineTotal / mineLeft), so its stock follows.
 
    POWER[m-1] = the RECOMMENDED talent-less squad card power (server.js mineSquadPower) of a level-m mine. Phil 15 Dec 2026: "None of it
    should be level locked. It should all be power locked. You dont need the power to do it, that's the recommended power. If you are less
@@ -15,7 +16,7 @@
    -5% and 78% at +5%, 6% at -10% and 92% at +10% (ODDS_SLOPE). The numbers are 90% of the average player's gate power at the commander
    level that opens the mine's band (1 / 11 / 21 / ... / 91), rounded to 500 - "POWER BY LEVEL 15DEC2026.md" (5 Crew/Claude/mines-rate-1535).
    Phil tunes a mine's difficulty here (and the client copy). The shop Resource Crate / Chest do NOT read this file (server/daily-shops.js). */
-const HAUL = Object.freeze([600, 1760, 2880, 4680, 7960, 13320, 21760, 37800, 68400, 152800]);
+const HAUL = Object.freeze([600, 960, 1540, 2460, 3930, 6290, 10070, 15120, 22180, 29860]);   /* Phil 17 Dec 2026: levels 2-10 cut (v1535 was 600 / 1,760 / 2,880 / 4,680 / 7,960 / 13,320 / 21,760 / 37,800 / 68,400 / 152,800) */
 const POWER = Object.freeze([7500, 15000, 25000, 36500, 50500, 70000, 90000, 130000, 177500, 216500]);
 const MINE_HAULS = 3, ACTIVE_DAY_TRIPS = 8;
 const ODDS_SLOPE = 26;

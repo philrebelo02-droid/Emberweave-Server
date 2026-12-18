@@ -2,7 +2,7 @@
 // people stuff" / "It should be based on commander level not academy level"). One Buy Resources purchase (Academy / top bar,
 // /api/shop/buy what:'res') pays acadBuyAmount(commander level) = ACAD_BUY_SHARE (1%) of ACADEMY_ECON.levelCost(commander level) of each
 // resource, rounded to 10, minimum 10 - 8 buys a day = 8% of that level's Academy upgrade (was resShopAmount = 10% a buy).
-// resShopAmount itself must NOT change: mine hauls (server/mine-haul.js) and Skyfall season rewards still read it.
+// resShopAmount itself must NOT change: Skyfall season rewards still read it (mine hauls are Phil's own table in server/mine-haul.js since 17 Dec).
 // The page never computes the amount: it shows the server quote's `each`, and the buy route rejects a quote whose `each` differs.
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -45,7 +45,7 @@ ok(fn('resShopAmount') === 'function resShopAmount(level){ return Math.max(100,M
 ok([[10, 150], [50, 1990], [100, 38200]].every(([L, v]) => old(L) === v), 'resShopAmount values unchanged (L10 150, L50 1,990, L100 38,200)');
 ok(/const resEach=resShopAmount\(lv\)\*spec\.resources;/.test(SRC), 'Skyfall season rewards still pay resShopAmount x spec.resources');
 const M = require('../server/mine-haul.js');
-ok(Array.isArray(M.HAUL) && M.HAUL.every((h, i) => h === 4 * old(10 * (i + 1))), 'mine hauls still = 4 x resShopAmount(10m)', M.HAUL);
+ok(Array.isArray(M.HAUL) && JSON.stringify(M.HAUL) === JSON.stringify([600, 960, 1540, 2460, 3930, 6290, 10070, 15120, 22180, 29860]) && !/require\([^)]*academy-economy/.test(fs.readFileSync(path.join(__dirname, '..', 'server', 'mine-haul.js'), 'utf8')), 'mine hauls are the Phil 17 Dec table (server/mine-haul.js; not the Academy buy) - this buy change does not move them', M.HAUL);
 ok(/res:resShopAmount\(L\)/.test(SRC), 'daily-shop curves (shopsCtx.res) still read resShopAmount');
 ok((SRC.match(/acadBuyAmount\(/g) || []).length === 2, 'acadBuyAmount is used only by the resource buy quote (definition + one call)');
 

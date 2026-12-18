@@ -36362,7 +36362,7 @@ function mineSignedIn(){ try{ return !!(typeof ACC!=='undefined' && ACC && ACC.t
 function mineCityMul(){const city=typeof _siegeState!=='undefined'&&_siegeState.token===ACC.token?(_siegeState.cityBonus?.pct||0):0;return (typeof embassyMineMul==='function'?embassyMineMul():1)+(city+wtPreviewPct('haul'))/100;}
 function mineYieldShown(res,level,m){ const full=mineYield(res,level);   /* v1368 (Ember BUG SWEEP 10-1): a mine with less than one haul of stock left pays only what is left (server.js take*minerMul) - show that, not the full haul */
   if(m&&Number.isFinite(m.left)&&Number.isFinite(m.total)&&m.total>0){ const base=m.total/3; if(m.left<base) return Math.max(0,Math.round(m.left*mineCityMul())); } return full; }   /* rounded like server.js: Math.round(take*minerMul) (ChatGPT check) */   // v1210 (Phil 22 Oct: "Remove the cap"): the server pays the designed yield x Miner's Charter, as shown
-function mineYield(res,level){ return Math.round(MINE_HAUL_TABLE[Math.max(1,Math.min(10,level|0))-1] * mineCityMul()); }   // v1535: the haul table (mine 1 600 … mine 10 152,800) × guild Embassy bonus
+function mineYield(res,level){ return Math.round(MINE_HAUL_TABLE[Math.max(1,Math.min(10,level|0))-1] * mineCityMul()); }   // v1535: the haul table (v1565 Phil 17 Dec: mine 1 600 … mine 10 29,860) × guild Embassy bonus
 /* v1536 MINING PER SECOND (server.js mineMinedAt): each squad on a mine takes haul/gather per ms from when it reaches it, up to what it reserved.
    m.drain = [[reach, gather, haul, take], ...] and m.seen = the server time m.left was read at, so "left" counts down between field reads. */
 function mineMinedAtC(d,now){ const [at,g,haul,take]=d; if(!(now>at)) return 0; return Math.max(0,Math.min(take|0,Math.floor((haul||take||0)*(now-at)/Math.max(1,g||1)))); }
@@ -36384,7 +36384,7 @@ function marchMinedSoFar(m,at){ if(!m||m.ctype!=='mine'||!Number.isFinite(m.reac
 const POWER_SCALE=1.4276*1.096;
 /* v1535 MINE RATE (Phil 14 Dec): = server/mine-haul.js HAUL / POWER (tests/test_mines_rate_1535.js holds them equal) - by the MINE's level.
    Phil 15 Dec: POWER is the RECOMMENDED power, never a lock - any squad can march; the server's odds follow power vs it (server/mine-haul.js). */
-const MINE_HAUL_TABLE=[600,1760,2880,4680,7960,13320,21760,37800,68400,152800];
+const MINE_HAUL_TABLE=[600,960,1540,2460,3930,6290,10070,15120,22180,29860];
 const MINE_POWER_TABLE=[7500,15000,25000,36500,50500,70000,90000,130000,177500,216500];
 function mineReqPower(level){ return MINE_POWER_TABLE[Math.max(1,Math.min(10,level|0))-1]; }   // v1535 the RECOMMENDED power (15 Dec: 90% of the average player's gate power where the mine's band opens)
 /* v1535 (= server/mine-haul.js hint): the send panel's plain word for squad power vs the recommended power */

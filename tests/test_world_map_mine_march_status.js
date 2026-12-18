@@ -13,7 +13,8 @@ let now=100;
 const ctx={
   modalShell:()=>({body}),Date:{now:()=>now},activeMarches:()=>[trip],
   ewT:(key,v={})=>key+'['+(v.name??v.t??'')+']',fmtDur:value=>value,
-  escapeHTML:x=>x,iconize:x=>x,uiIcon:()=>'',shieldActive:()=>false,drawServerMarchInfo(){}
+  escapeHTML:x=>x,iconize:x=>x,uiIcon:()=>'',shieldActive:()=>false,drawServerMarchInfo(){},
+  marchMinedSoFar:()=>null,resIconHtml:()=>''   /* v1565: the per-second mined line (no server haul on this local trip) */
 };
 vm.createContext(ctx);
 vm.runInContext(page.slice(i,j)+'}',ctx);

@@ -4,9 +4,8 @@
    power locked. You dont need the power to do it, that's the recommended power. If you are less than 5% [power] than it, it should be pretty
    hard to take the mine. 5% more should be easier to take."). Nothing else changes.
    1. the mine-level table (1-10): haul + power floor, server = client, rising; a mine holds 3 hauls of the new size
-   2. mines vs buy, commander levels 10 / 20 / ... / 100 and every level 1-100: one active mining day (8 won trips at the fitting mine
-      ceil(L/10)) = the full day of top-bar buys (8 buys x 4 resources x the UNCHANGED resShopAmount) at L10..L100 (1x, not more there),
-      and never below it inside a band. CONTROL: the v1533 haul is a small fraction of the buy day.
+   2. mines vs buy, commander levels 10 / 20 / ... / 100 and every level 1-100, printed for information (v1565 Phil 17 Dec: the hauls are
+      his own table, levels 2-10 cut - no longer sized to a day of top-bar buys). CONTROL: the v1533 haul is a small fraction of the buy day.
    3. what must not change: the top-bar buy (amount, prices, buys a day), city garrison pay, the shop Resource Crate / Chest (their
       shop-pools.json entries are the a7b917097 ones; the shop haul is byte-for-byte v1533), and no shop reads server/mine-haul.js
       (v1536: the daily shops are back on top of the v1535 mines)
@@ -35,8 +34,8 @@ console.log('== 1. the mine-level table ==');
 const cHaul = JSON.parse((HTML.match(/const MINE_HAUL_TABLE=(\[[^\]]+\]);/) || [0, 'null'])[1]), cPow = JSON.parse((HTML.match(/const MINE_POWER_TABLE=(\[[^\]]+\]);/) || [0, 'null'])[1]);
 ok(JSON.stringify(cHaul) === JSON.stringify(M.HAUL) && JSON.stringify(cPow) === JSON.stringify(M.POWER), 'client MINE_HAUL_TABLE / MINE_POWER_TABLE = server/mine-haul.js HAUL / POWER');
 ok(M.HAUL.length === 10 && M.HAUL.every((h, i) => i === 0 || h > M.HAUL[i - 1]) && M.POWER.every((p, i) => i === 0 || p > M.POWER[i - 1]), 'haul and power floor rise with every mine level');
-ok(M.HAUL.every((h, i) => h === 4 * resShopAmount(10 * (i + 1))), 'haul at mine m = 4 x the top-bar buy amount at commander level 10m (8 trips = 8 buys x 4 resources)', M.HAUL);
-ok(M.HAUL[9] / M.HAUL[5] > 10, 'the curve is steep: a level-10 mine pays ' + (M.HAUL[9] / M.HAUL[5]).toFixed(1) + 'x a level-6 mine');
+ok(JSON.stringify(M.HAUL) === JSON.stringify([600, 960, 1540, 2460, 3930, 6290, 10070, 15120, 22180, 29860]), 'v1565 Phil 17 Dec (levels 2-10 cut): haul 600 / 960 / 1,540 / 2,460 / 3,930 / 6,290 / 10,070 / 15,120 / 22,180 / 29,860 (levels 1-7 = 600 x 1.6 a level; per-second proof: test_mine_haul_total_1565)', M.HAUL);
+ok(M.HAUL[0] === 600 && M.HAUL.every((h, i) => h >= oldHaul(i + 1)), 'level 1 unchanged (600); every level still pays more than the v1533 haul');
 ok(JSON.stringify(M.POWER) === JSON.stringify([7500, 15000, 25000, 36500, 50500, 70000, 90000, 130000, 177500, 216500]), 'recommended power (15 Dec, 90% of the average gate power where the band opens: L1 / L11 / ... / L91): 7,500 / 15,000 / 25,000 / 36,500 / 50,500 / 70,000 / 90,000 / 130,000 / 177,500 / 216,500');
 console.log('   mine | haul v1533 -> v1535 | stock (3 hauls) | recommended power (v1399 floor)');
 for (let m = 1; m <= 10; m++) console.log('   ' + String(m).padStart(4) + ' | ' + fmt(oldHaul(m)).padStart(6) + ' -> ' + fmt(M.haul(m)).padStart(8) + ' | ' + fmt(3 * M.haul(m)).padStart(9) + ' | ' + fmt(M.recPower(m)).padStart(7) + ' (' + fmt(300 * Math.pow(1.75, m - 1) * 1.4276 * 1.096) + ')');
@@ -44,9 +43,9 @@ for (let m = 1; m <= 10; m++) console.log('   ' + String(m).padStart(4) + ' | ' 
 console.log('== 2. mines vs buy: one active mining day vs the full day of top-bar buys ==');
 console.log('   L    | mine | mining day (8 trips) | buy day (8 x 4 res) | ratio | v1533 ratio');
 for (const L of [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]) console.log('   ' + String(L).padStart(4) + ' | ' + String(M.fitMine(L)).padStart(4) + ' | ' + fmt(mineDay(L)).padStart(20) + ' | ' + fmt(buyDay(L)).padStart(19) + ' | ' + (mineDay(L) / buyDay(L)).toFixed(2) + '  | ' + (mineDay(L, oldHaul) / buyDay(L)).toFixed(2));
-ok([10, 20, 30, 40, 50, 60, 70, 80, 90, 100].every(L => mineDay(L) === buyDay(L)), 'L10 / L20 / ... / L100: a mining day = the full buy day (1x, not more)');
+console.log('   (v1565 Phil 17 Dec: the hauls are his table, no longer sized to the buy day - the ratios above are for information)');
 let lo = 9, hi = 0, loAt = 0, hiAt = 0; for (let L = 1; L <= 100; L++) { const r = mineDay(L) / buyDay(L); if (r < lo) { lo = r; loAt = L; } if (r > hi) { hi = r; hiAt = L; } }
-ok(lo >= 1, 'every commander level 1-100: a mining day is never below the buy day (lowest ' + lo.toFixed(2) + 'x at L' + loAt + ', highest ' + hi.toFixed(2) + 'x at L' + hiAt + ' at the start of a band)');
+console.log('   mining day / buy day over commander levels 1-100: lowest ' + lo.toFixed(2) + 'x at L' + loAt + ', highest ' + hi.toFixed(2) + 'x at L' + hiAt);
 ok(M.fitMine(10) === 1 && M.fitMine(11) === 2 && M.fitMine(70) === 7 && M.fitMine(71) === 8 && M.fitMine(100) === 10, 'the fitting mine is ceil(L/10)');
 ok([10, 20, 40, 70, 100].every(L => mineDay(L, oldHaul) / buyDay(L) < 0.2), 'CONTROL: the v1533 haul is under 0.2x the buy day at L10/20/40/70/100 (mining was pointless)');
 

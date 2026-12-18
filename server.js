@@ -8505,7 +8505,7 @@ function worldTravelDay(now){ return nyDayKey(now); }   // v1065: nyDayKey is th
    yield, shared by every player (DB.mineStock = {epoch, used:{nodeId:amount}}). A WON haul takes up to one yield from it; a retreat or a lost
    fight takes nothing. The mine stays on the map until its stock is gone. */
 const MINE_HAULS=3;
-function mineHaulBase(level){ return MINE_HAUL.haul(level); }   /* v1535 (Phil 14 Dec): the haul table in server/mine-haul.js (was (40+55L)(1+0.18(L-1)): 95 ... 1,546) */
+function mineHaulBase(level){ return MINE_HAUL.haul(level); }   /* v1535 (Phil 14 Dec): the haul table in server/mine-haul.js (was (40+55L)(1+0.18(L-1)): 95 ... 1,546); v1565 Phil 17 Dec: levels 2-10 cut (600 ... 29,860) */
 function mineStockState(epoch){ let s=DB.mineStock; if(!s||s.epoch!==epoch){ s=DB.mineStock={epoch,used:{}}; } if(!s.used||typeof s.used!=='object') s.used={}; return s; }
 /* v1536 MINING PER SECOND (Phil 14 Dec: "No it doesn't need to be full.." / "It's mining done per second" / "This cannot be correct" - the mine
    still read 1,200 of 1,200 while his miners worked it): a field mine march RESERVES its take when it leaves (DB.mineStock.mining[marchId] =
@@ -9707,8 +9707,8 @@ function resShopAmount(level){ return Math.max(100,Math.round(ACADEMY_ECON.level
    "It should be based on commander level not academy level"): ONE Academy/Market resource buy (the 'Buy resources' button, /api/shop/buy what:'res')
    pays ACAD_BUY_SHARE (1%) of ACADEMY_ECON.levelCost(commander level) of EACH resource, rounded to 10, minimum 10 - 8 buys a day = 8% of that
    level's Academy upgrade (was resShopAmount = 10% a buy, 80% a day). The level is the player's COMMANDER level (ledPlayerLevel), never the
-   Academy building's level. resShopAmount itself is UNCHANGED: mine hauls (server/mine-haul.js), Skyfall season rewards and the daily-shop
-   curves still read it. Change ACAD_BUY_SHARE alone to move the buy. */
+   Academy building's level. resShopAmount itself is UNCHANGED: Skyfall season rewards and the daily-shop
+   curves still read it (mine hauls do not: they are Phil's own table in server/mine-haul.js, 17 Dec). Change ACAD_BUY_SHARE alone to move the buy. */
 const ACAD_BUY_SHARE=0.01;
 function acadBuyAmount(level){ return Math.max(10,Math.round(ACADEMY_ECON.levelCost(Math.max(1,Math.min(120,level|0)))*ACAD_BUY_SHARE/10)*10); }
 /* v1533 (SHOP PITCH 1: "meal = a full stamina bar (59 + level, minimum 120) instead of a flat 120") */
