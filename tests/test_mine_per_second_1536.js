@@ -18,7 +18,7 @@ const fnText=(s,head)=>{ const i=s.indexOf(head); assert.ok(i>=0,'missing '+head
 // ---------------- A. the stock code itself ----------------
 const WORLD_MINES=require('../server/world-mines.js');
 function sandbox(){
-  const ctx={DB:{users:{}},WORLD_MINES,WORLD_LOCATION:require('../server/world-location.js'),console,Math,Object,Number,String,Array,JSON,Set,Map,Infinity,
+  const ctx={DB:{users:{}},WORLD_MINES,MINE_HAUL:require('../server/mine-haul.js'),WORLD_LOCATION:require('../server/world-location.js'),console,Math,Object,Number,String,Array,JSON,Set,Map,Infinity,
     marchListTrim:(l)=>l,_dp:()=>{},GUILD_BLD:{blockedKeys:()=>[],guildMineKeys:()=>[]},FOOT:0};
   vm.createContext(ctx);
   vm.runInContext(between(SRC,'const MINE_HAULS=3;','function worldView(u,now){')
@@ -140,7 +140,7 @@ async function freePort(){ const s=net.createServer(); await new Promise(r=>s.li
   let child=null; const MS=6000;
   const request=async(method,route,data,token)=>(await fetch(base+route,{method,headers:{...(token?{'x-token':token}:{}),...(data?{'content-type':'application/json'}:{})},body:data?JSON.stringify(data):undefined})).json();
   const start=async(admin)=>{ child=spawn(process.execPath,['server.js'],{cwd:ROOT,windowsHide:true,stdio:'ignore',env:{...process.env,PORT:String(port),DB_FILE:db,ADMIN_IDS:admin||'',
-      REG_PER_MIN:'200',REG_ACCOUNTS_PER_IP:'200',NODE_ENV:'test',WORLD_MINE_TEST_MS:String(MS),DATABASE_URL:'',DB_STORE:'',SIM_WORKERS:'0'}});
+      REG_PER_MIN:'200',REG_ACCOUNTS_PER_IP:'200',NODE_ENV:'test',WORLD_MINE_TEST_MS:String(MS),}});
     for(const t0=Date.now();Date.now()-t0<60000;){ if(child.exitCode!==null) throw Error('server exited'); try{ if((await fetch(base+'/health')).ok) return; }catch(_){} await new Promise(r=>setTimeout(r,100)); } throw Error('no server'); };
   const stop=async()=>{ if(!child) return; const c=child; child=null; c.kill(); await new Promise(r=>{ if(c.exitCode!==null) r(); else { c.once('exit',r); setTimeout(r,3000); } }); };
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
