@@ -1597,6 +1597,7 @@ function adjustGems(u, delta){ try{
 //      clamp values no legitimate player can reach (undoing "set my diamonds to 2 billion"), and FLAG (never block, to
 //      avoid false positives) implausible single-save jumps so a dev can investigate. Not a full server-authoritative
 //      economy — that's the pre-real-money rewrite — but it stops casual console cheating cold. ----
+const GUILD_CONTRIB_DAILY=10;   /* v1508 Phil 7 Dec: "You can only do 10 per day" (was 20); v1572: module level so /api/manifest dailyCaps shows the enforced number */
 const ECON_CAP={ tears:10000000, gems:5000000, gold:2000000000, stamina:100000, arenaCoins:50000000, guildCoins:50000000, spireCoins:50000000, playerXP:100000000, gemFrac:1000000 };   /* v1533: + Spire Coins (the Swarm Spire shop) */
 const MAP_CAP=10000000, GEM_SPIKE=200000, GOLD_SPIKE=200000000;
 /* Everything on this list is decided by the server ledger. None of it is stored from a client save. */
@@ -2797,6 +2798,7 @@ function portalHardMode(mode){ return mode==='elite'||mode==='veteran'; }
 const PORTAL_HERO_FRAG_MUL=Object.freeze({normal:1, elite:1, veteran:2});
 function portalPaysHeroFrag(mode,st,node){ return !!(st&&st.rewardHero) && (portalHardMode(mode) || (mode==='normal' && isHeroRewardStageSrv(node))); }
 function campCapStageSrv(mode,node){ return portalHardMode(mode)||isEliteStageSrv(node)||campIsBoss(node); }
+const CAMP_CAP_RUNS_DAY=3;   /* v1572: the daily run cap of a guardian / boss / hard-portal stage (was a bare 3 at each check); /api/manifest dailyCaps reads it */
 function eliteHeroForSrv(g){ if(!isHeroRewardStageSrv(g)) return null;
   const ch=Math.floor((g-1)/10)+1, st=((g-1)%10)+1;
   const idx=(ch-1)*4 + ({3:0,6:1,9:2,10:3})[st];
@@ -10646,14 +10648,14 @@ async function api(req,res,url){
         {id:'dust', sources:['Vault floors','Fragment salvage'], sinks:['Gear Temper'], caps:{}},
         {id:'glyphFragments', sources:['Normal Portal — 100 families, one fixed stage each','Elite Portal — the other 100 families','Veteran Portal — 160 stages, two of one named fragment a band above Elite (all 18 Orange families)','Vault boss floors','Arena wins','Daily','Wishing Pool'], sinks:['Glyph builds (permanent, per slot)'], caps:{}},
         {id:'gearFragments', sources:['Authored Vault floors (2 targeted per floor)'], sinks:['Gear crafting'], caps:{}},
-        {id:'cityResources', sources:['World-map mining (capped)'], sinks:['Academy research'], caps:{perResourcePerDay:60}},
+        {id:'cityResources', sources:['World-map mining'], sinks:['Academy research'], caps:{}},   /* v1572: no daily mining limit since v1210 (Phil "Remove the cap"; tests/mine-no-daily-cap.test.js) */
         {id:'guildCoins', sources:['Guild raid'], sinks:['Guild shop'], caps:{}},
         {id:'arenaCoins', sources:['Arena fights','Arena daily','Guild shop','Shady Market (when rolled)'], sinks:['Arena shop (Grosk + Zahri 10 a day each, rotating items, re-rolls)'], caps:{max:ECON_CAP.arenaCoins}},   /* v1533 */
         {id:'spireCoins', sources:['Swarm Spire Story stage clears (20 + 5 x stage, first clear x5)','Swarm Spire Survive (10 a minute)','Shady Market (when rolled)'], sinks:['Swarm Spire shop (Meridian + Oakmir 10 a day each, rotating items, re-rolls)','Spire Run Upgrades (8 permanent upgrades, 23,100 coins in all - Swarm Spire runs only)'], caps:{perDayFromRuns:DSHOP.SPIRE_DAY_CAP, max:ECON_CAP.spireCoins}},   /* v1533 */
-        {id:'heroFragments', sources:['Guardian stages, every 5th (3/day)','Market (daily stock, one-time buys)','Arena shop (Grosk, Zahri)','Swarm Spire shop (Meridian, Oakmir)','Quests','Wishing Pool'], sinks:['Hero summon','Star-up','Refine'], caps:{guardianPerStagePerDay:3, shopHeroBuysPerDay:DSHOP.FIXED_DAY}}
+        {id:'heroFragments', sources:['Guardian stages, every 5th (3/day)','Market (daily stock, one-time buys)','Arena shop (Grosk, Zahri)','Swarm Spire shop (Meridian, Oakmir)','Quests','Wishing Pool'], sinks:['Hero summon','Star-up','Refine'], caps:{guardianPerStagePerDay:CAMP_CAP_RUNS_DAY, shopHeroBuysPerDay:DSHOP.FIXED_DAY}}
       ],
       shops:{ reset:'daily at 09:00 America/New_York, per player', rerollsPerDay:DSHOP.REROLL_MAX, guildShop:'unchanged' },   /* v1533 */
-      dailyCaps:{ cityAttacks:20, vaultSweeps:2, trainingProvincePlays:PROV_PLAYS, eliteBossStageRuns:3, mining:60, spireCoins:DSHOP.SPIRE_DAY_CAP, guildContributions:20 }
+      dailyCaps:{ cityAttacks:PATRON.attackBase, vaultSweeps:VAULT_SWEEP_FREE, trainingProvincePlays:PROV_PLAYS, eliteBossStageRuns:CAMP_CAP_RUNS_DAY, spireCoins:DSHOP.SPIRE_DAY_CAP, guildContributions:GUILD_CONTRIB_DAILY }   /* v1572: every number is the constant its route enforces (was 20 / 20 / mining 60 - stale); cityAttacks = the base before EGP / Shrine / bought attacks */
     }); }
   if(p==='/api/auth/google/config' && req.method==='GET'){
     const clientId=process.env.GOOGLE_OAUTH_CLIENT_ID||'';res.setHeader('Cache-Control','no-store');
@@ -13771,7 +13773,7 @@ async function api(req,res,url){
       const elite=campCapStageSrv(mode,node);   // every Elite stage and Normal/Veteran 3/6/9/10: 3 rewarded runs/day, sweeps included (v1097: Veteran was missing)
       prog.runs=prog.runs||{}; const dk=nyDayKey();
       if(prog.runs.k!==dk) prog.runs={k:dk};
-      if(elite){ const used=prog.runs['n'+node]|0; const left=Math.max(0,3-used);
+      if(elite){ const used=prog.runs['n'+node]|0; const left=Math.max(0,CAMP_CAP_RUNS_DAY-used);
         if(left<1) return {ok:false,error:'Daily limit reached (3/day for guardian & boss stages).'};
         times=Math.min(times,left); }
       const cost=((portalHardMode(mode)||campIsBoss(node))?STAM_COST_BOSS:STAM_COST_NORMAL)*times;
@@ -14172,7 +14174,7 @@ async function api(req,res,url){
       stars:(_pr.stars[node]|0), sweepUnlocked:(_pr.stars[node]|0)>=3,
       /* v1015 (re-audit Arena N7): the server's own count of today's rewarded runs on a guardian/boss stage (the NY day it pays on);
          the card showed a browser counter on a 09:00 day */
-      runsLeft:campCapStageSrv(mode,node)?Math.max(0,3-((_pr.runs&&_pr.runs.k===nyDayKey())?(_pr.runs['n'+node]|0):0)):null,
+      runsLeft:campCapStageSrv(mode,node)?Math.max(0,CAMP_CAP_RUNS_DAY-((_pr.runs&&_pr.runs.k===nyDayKey())?(_pr.runs['n'+node]|0):0)):null,
       farm:(st.rewards.glyphFragments[0]||null) }); }
   /* v266: the whole farm map in one call — every portal's stage list with its ONE named fragment,
      plus the reverse index the Glyph tree deep-links from. */
@@ -14228,7 +14230,7 @@ async function api(req,res,url){
        resolve route will not pay. An open, still-valid session for this node is left alone so a
        reconnect can resume the fight it already paid for. */
     if(campCapStageSrv(mode,node) && node<=prog.cleared && !(prog.att && prog.att.node===node && (Date.now()-(prog.att.startedAt||0) <= CAMP_SESSION_MS))){
-      const _r=prog.runs; if(_r && _r.k===nyDayKey() && (_r['n'+node]|0)>=3 && !isDev(me)) return send(res,400,{error:'Daily limit reached (3/day for guardian & boss stages).'}); }   // v343: dev accounts exempt (Phil testing 1-5)
+      const _r=prog.runs; if(_r && _r.k===nyDayKey() && (_r['n'+node]|0)>=CAMP_CAP_RUNS_DAY && !isDev(me)) return send(res,400,{error:'Daily limit reached (3/day for guardian & boss stages).'}); }   // v343: dev accounts exempt (Phil testing 1-5)
     { const gate=campBossLevelGate(node), pl=ledPlayerLevel(led);
       if(gate && pl<gate) return send(res,400,{error:'Chapter boss — reach player level '+gate+' first (you are '+pl+').', bossLevelGate:gate, playerLevel:pl}); }
     const ids=Array.isArray(b.heroIds)?[...new Set(b.heroIds.map(String))].slice(0,5):[];   /* v559: no dedupe meant five copies of one hero were a legal lineup AND collected the per-entry XP award five times (City PvP, /api/pvp/attack). The Vault already rejects duplicates; every squad route now agrees. */
@@ -14415,7 +14417,7 @@ async function api(req,res,url){
         if(capStage && !first){
           prog.runs=prog.runs||{}; const _rdk=nyDayKey(); if(prog.runs.k!==_rdk) prog.runs={k:_rdk};
           const _rused=prog.runs['n'+a.node]|0;
-          if(_rused>=3) rewarded=false; else prog.runs['n'+a.node]=_rused+1;
+          if(_rused>=CAMP_CAP_RUNS_DAY) rewarded=false; else prog.runs['n'+a.node]=_rused+1;
         }
         const rw=st.rewards;
         reward={ gold:rewarded?(first?rw.firstGold:rw.repeatGold):0, playerXp:rewarded?(first?rw.playerXpFirst:rw.playerXpRepeat):0,
@@ -14446,7 +14448,7 @@ async function api(req,res,url){
         if(rewarded && portalPaysHeroFrag(mode,st,a.node)){
           prog.runs=prog.runs||{}; const _dk=nyDayKey(); if(prog.runs.k!==_dk) prog.runs={k:_dk};
           const _used=prog.runs['n'+a.node]|0;
-          if(_used<3 || (capStage&&!first)){
+          if(_used<CAMP_CAP_RUNS_DAY || (capStage&&!first)){
             const _hk=st.rewardHero||eliteHeroForSrv(a.node);
             const _amt=(first?(2+(srvSeed('efrag', me.id, a.node, reqId)%3)):1)*(PORTAL_HERO_FRAG_MUL[mode]||1);   /* v1149: Veteran x2 */   // first clear: the advertised 2-4 roll; farm runs: +1, same as a sweep run
             if(first) prog.runs['n'+a.node]=_used+1;   // repeats were counted once by the shared cap above
@@ -16625,7 +16627,7 @@ async function api(req,res,url){
       // FIXED amount and caps contributions per player per day; the client no longer sets the amount.
       // NOTE: GUILD_CONTRIB_EXP / GUILD_CONTRIB_DAILY are a balance placeholder — tune in the economy
       // pass (real fix = deduct an owned server-side resource, Phase 2). -PR review
-      const GUILD_CONTRIB_EXP=100, GUILD_CONTRIB_DAILY=10;   /* v1508 Phil 7 Dec: "You can only do 10 per day" (was 20) */
+      const GUILD_CONTRIB_EXP=100;   /* v1572: GUILD_CONTRIB_DAILY (10 a day, v1508) lives at module level - the manifest reads it too */
       const GUILD_CONTRIB_GOLD=200;   /* test_arena_guild_harden matches this line against the client's GUILD_CONTRIB */
       /* v992 (4 Oct Guild audit #5): ONE durable commit of the player's gold + daily count and the guild's exp / level / log - a
          failed save answers 503 with nothing moved. v241: a contribution SPENDS 200 ledger gold; v979 the reply carries the ledger;
