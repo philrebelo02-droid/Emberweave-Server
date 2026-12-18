@@ -109,18 +109,19 @@
     caster:  { hp: 26,  dmg: 4,  spd: 2.8, r: 0.50, xp: 2 },      // keeps its distance and shoots a slow bolt you can dodge
   };
   // CASTERS (Phil 24 Oct: "projectiles you can dodge if they are casters"): a caster holds ~8 m off and, every 3-4.5 s, fires one
-  // slow bolt at where the hero IS - keep moving and it misses. The stage boss fires a 5-bolt fan every 4 s.
+  // slow bolt at where the hero is. Brukk uses his own two casts.
+  var BRUKK = { anvilRadius: 4, anvilWind: 0.9, anvilStun: 2.5, anvilCd: 8, anvilLife: 1.4, chainWind: 0.7, chainRange: 15, chainWidth: 0.75, chainTime: 1.4, chainCd: 10 };
   var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60, windup: 0.50, bossWindup: 0.83, recovery: 0.27, fanAngle: 0.32 };
-  var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, halfAngle: Math.PI * 55 / 180 };
+  var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, skarrnLunge: 0.40, halfAngle: Math.PI * 55 / 180 };
+  var CONTACT_SHEETS = { ooznik: true, skulk: true, "cinder skulk": true, shellwark: true };
   /* ROSTERS: which of OUR monsters wear each role on a stage (in-game keys, as in MONSTER_TYPES). Stage 1 = Emberfall Vale, the
-   * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters (the Mage-role flyers) = Sootwing Imp /
-   * Vexmite / Skarrn, heavies =
-   * Grushak / Cindertusk, the slow wall = Shellwark, elites = Grushak (Cindertusk for the 3x "big" one), the stage boss = Brukk,
+   * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters = Sootwing Imp /
+   * Vexmite, heavies = Grushak / Cindertusk / Skarrn, the slow wall = Shellwark, elites = Grushak (Cindertusk for the 3x "big" one), the stage boss = Brukk,
    * Master of the Black Kiln (Chapter 1's own x-10 boss). Stages without a roster yet borrow Stage 1's. The skin is cosmetic:
    * the role's numbers drive the fight. */
   var ROSTERS = {
-    1: { name: "Emberfall Vale", swarmer: ["ooznik", "skulk"], runner: ["cinder skulk"], caster: ["sootwing imp", "vexmite", "skarrn"],
-         brute: ["grushak", "cindertusk"], wall: ["shellwark"], elite: ["grushak"], big: ["cindertusk"], boss: ["brukk"] },
+    1: { name: "Emberfall Vale", swarmer: ["ooznik", "skulk"], runner: ["cinder skulk"], caster: ["sootwing imp", "vexmite"],
+         brute: ["grushak", "cindertusk", "skarrn"], wall: ["shellwark"], elite: ["grushak"], big: ["cindertusk"], boss: ["brukk"] },
   };
   function roster(stage) { return ROSTERS[stage] || ROSTERS[1]; }
 
@@ -191,12 +192,14 @@
           return { key: String(k.key), name: String(k.name || k.key), kind: SKILL_KINDS[k.kind] ? k.kind : "nova",
                    cd: Math.max(1, +k.cd || 10), power: Math.max(0, +k.power || 1), dur: Math.max(0, +k.dur || 0), cdLeft: 0,
                    fk: FKS[k.fk] ? k.fk : "", fp: clamp(+k.fp || 0, 0, 5), n: clamp(k.n | 0 || 1, 1, 6), jumps: clamp(k.jumps | 0 || 4, 1, 8),
-                   unit: String(k.unit || "") };
+                   unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0, hitHeal: +k.hitHeal || 0, damageRate: +k.damageRate || 1, guardRate: +k.guardRate || 1,
+                   frostCounter: !!k.frostCounter, blinkCounter: !!k.blinkCounter,
+                   regenPct: +k.regenPct || 0, radius: +k.radius || 0, healScale: +k.healScale || 0 };
         }),
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null, ultChoir: hero.ultChoir || null, ultRewind: +hero.ultRewind || 0, ultHive: hero.ultHive || null,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -232,7 +235,10 @@
   function pas(S, k) { return (S.hero.passives[k] | 0) * PASSIVES[k].per; }
   function heroDmg(S, mul) {
     var h = S.hero, d = h.atk * mul * (1 + pas(S, "might")) * (1 + up(S, "might"));
-    if (S.rng() < h.crit + pas(S, "keen")) d *= 1 + h.critDmg;
+    if (S.t + 1e-9 < h.damageBuffUntil) d *= h.damageBuffMul;
+    var crit = h.crit + pas(S, "keen");
+    if (S.t + 1e-9 < h.critBuffUntil) crit += h.critBuff;
+    if (S.rng() < crit) d *= 1 + h.critDmg;
     return S._echo ? d * S._echo : d;
   }
   // Shadow Clone: each living clone repeats what the hero just did from its own spot, the way the hero faces, at 20% damage.
@@ -243,6 +249,7 @@
     for (var i = 0; i < cl.length; i++) { h.x = cl[i].x; h.y = cl[i].y; S._echo = 0.2; fn(cl[i]); cl[i].cast = 0.35; }
     S._echo = 0; h.x = hx; h.y = hy; h.iframes = hi;
   }
+  var ULT_REACH = 7, NOVA_RADIUS = 4, DASH_STRIKE_RADIUS = 2.2;
   function areaMul(S) { return 1 + pas(S, "reach"); }
   function cdMul(S) { return Math.max(0.35, 1 - pas(S, "haste")); }
   function plenty(S) { var l = S.hero.passives.plenty | 0; return l >= 4 ? 2 : l >= 2 ? 1 : 0; }
@@ -335,8 +342,13 @@
     if (m.frozenT > 0 && amount > 0) { amount *= 2; m.frozenT = 0; m.shatter = 0.3; }        // Frost Nova: a frozen monster shatters
     if (m.marked) amount *= 2;                                                                 // Death Mark: double damage
     if (m.grudge) amount *= 1 + 0.25 * m.grudge;                                               // Grudge Mark: +25% per mark
+    var hpLost = Math.min(m.hp, amount);
+    if (hpLost > 0 && m.sleepT > 0) m.sleepT = 0;
     m.hp -= amount; S.dealt += amount; if (!S._echo) S.hero.ult = Math.min(S.hero.ultMax, S.hero.ult + amount * 0.002);
-    var ls = S.hero.lifesteal + pas(S, "leech"); if (ls > 0) S.hero.hp = Math.min(S.hero.maxHp, S.hero.hp + amount * ls * 0.1);
+    var h = S.hero, ls = h.lifesteal + pas(S, "leech");
+    var heal = ls > 0 ? amount * ls * 0.1 : 0;
+    if (!S._echo && S.t + 1e-9 < h.lifeStealUntil) heal += hpLost * h.lifeStealBuff;
+    if (heal > 0) h.hp = Math.min(h.maxHp, h.hp + heal);
     power = power || 1;
     if (kind === "dot") m.dot = Math.max(m.dot || 0, amount * 0.15 * power), m.dotT = 2.0;
     else if (kind === "slow") m.slowT = Math.max(m.slowT || 0, 1.0 * power);
@@ -370,7 +382,9 @@
   function lin(lv, a, b) { return a + (b - a) * (Math.min(lv, 9) - 1) / 8; }
   function segDist(px, py, x, y, ang, len) { var ux = Math.cos(ang), uy = Math.sin(ang), t = clamp((px - x) * ux + (py - y) * uy, 0, len), qx = x + ux * t - px, qy = y + uy * t - py; return Math.sqrt(qx * qx + qy * qy); }
   // the shield bubble (Blessed Shield) soaks damage before HP
-  function absorb(S, a) { var h = S.hero; if (h.bubble > 0) { var t = Math.min(h.bubble, a); h.bubble -= t; a -= t; if (h.bubble <= 0) { h.bubble = 0; h.bubblePopped = true; } } return a; }
+  function absorb(S, a) { var h = S.hero;
+    if (S.t + 1e-9 < h.supportShieldUntil && h.supportShield > 0) { var shielded = Math.min(h.supportShield, a); h.supportShield -= shielded; a -= shielded; }
+    if (h.bubble > 0) { var t = Math.min(h.bubble, a); h.bubble -= t; a -= t; if (h.bubble <= 0) { h.bubble = 0; h.bubblePopped = true; } } return a; }
   function crack(S, key, x, y, ang, len, w, dmg, life, fk) { S.zones.push({ kind: "crack", key: key, x: x, y: y, ang: ang, len: len, w: w, t: 0, life: life, grow: 0.25, dmg: dmg, fk: fk, hit: {}, tick: 0 }); }
   var SPELL = {
     // 2. ripples of spikes roll OUTWARD; L10 the hedge stays up round you and roots what touches it
@@ -1092,12 +1106,82 @@
   function ult(S) {
     var h = S.hero; if (h.ult < h.ultMax) return false;
     h.ult = 0;
+    if (h.ultImmune > 0) {
+      h.iframes = Math.max(h.iframes, h.ultImmune);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
+    if (h.ultHive) {
+      launchHive(S, h.ultHive);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, hive: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
+    if (h.ultRewind > 0) {
+      var oldHp = h.hpHistory && h.hpHistory[0];
+      if (oldHp > h.hp) h.hp = Math.min(h.maxHp, oldHp);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
+    if (h.ultChoir) {
+      var choir = h.ultChoir, center = nearest(S, h.x, h.y, Math.hypot(VIEW.w, VIEW.h) / 2) || h;
+      S.zones.push({ kind: "choir", x: center.x, y: center.y, r: choir.radius, t: 0, life: choir.dur,
+        nextPulse: S.t, remaining: Math.ceil(choir.dur / choir.interval), interval: choir.interval, silence: choir.silence, healScale: choir.healScale });
+      S.fx.push({ kind: "ult", x: center.x, y: center.y, sx: h.x, sy: h.y, target: { x: center.x, y: center.y },
+        t: 0, life: choir.dur, choir: choir.dur, healed: true, artExtent: choir.radius * 2, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
+    if (h.ultSupport) {
+      var support = h.ultSupport;
+      SKILL_KINDS.heal(S, { power: (support.healPct || 0) + h.atk * (support.healScale || 0) / h.maxHp }, h);
+      if (support.energy) h.ult = Math.min(h.ultMax, h.ult + support.energy);
+      if (support.attackRate) {
+        SKILL_KINDS.attackRate(S, { power: support.attackRate, dur: support.dur }, h);
+        if (support.castHaste) {
+          h.castRateUntil = S.t + support.dur;
+          h.castRateMul = support.attackRate;
+        }
+      }
+      if (support.damageRate) SKILL_KINDS.damageBuff(S, { power: support.damageRate, dur: support.dur }, h);
+      if (support.shieldPct) {
+        h.supportShield = h.maxHp * support.shieldPct;
+        h.supportShieldUntil = S.t + support.dur;
+      }
+      if (support.weakenPct || support.sleep) S.monsters.forEach(function (m) {
+        if (m.hp <= 0) return;
+        if (support.weakenPct) { m.weakenedPct = support.weakenPct; m.weakenedUntil = S.t + support.dur; }
+        if (support.sleep && m.type !== "boss") {
+          m.sleepT = Math.max(m.sleepT || 0, support.sleep);
+          m.slowT = Math.max(m.slowT || 0, support.slow);
+        }
+      });
+      if (support.globalDamageScale) {
+        var damage = h.atk * support.globalDamageScale;
+        S.monsters.forEach(function (m) { hit(S, m, damage, "none", 1, "ult"); });
+      }
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
+    if (h.ultLastStand) {
+      var stand = h.ultLastStand, missing = 1 - clamp(h.hp / h.maxHp, 0, 1);
+      var band = Math.min(19, Math.floor(missing * 20 + 1e-9));
+      SKILL_KINDS.heal(S, { power: stand.healing[band] }, h);
+      SKILL_KINDS.mitigate(S, { power: stand.taken, dur: stand.dur }, h);
+      SKILL_KINDS.lifeSteal(S, { power: stand.lifeSteal, dur: stand.dur }, h);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
+    if (h.ultHeal) {
+      startHealingPulses(S, h.ultHeal.initial, h.ultHeal.pulse, h.ultHeal.seconds);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultSummon) { SKILL_KINDS.summon(S, h.ultSummon, h); S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1, summon: 1 }); return true; }
-    var R = 7 * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6);
+    var R = ULT_REACH * areaMul(S), cosHalf = Math.cos(Math.PI / 3), d = heroDmg(S, 6), target = null;
     near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) {
+      target = nearerContact(target, m, h.x, h.y);
       hit(S, m, d, "knock", 2, "ult");
     } });
-    S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
+    S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, target: target, artExtent: R, t: 0, life: 0.6, seq: S.fxN = (S.fxN | 0) + 1 });
     echo(S, function () { var dd = heroDmg(S, 6); near(S, h.x, h.y, R, function (m, dx, dy) { var l = Math.sqrt(dx * dx + dy * dy) || 1; if ((dx * h.dirx + dy * h.diry) / l >= cosHalf) hit(S, m, dd, "knock", 2); });
       S.fx.push({ kind: "ult", x: h.x, y: h.y, dx: h.dirx, dy: h.diry, t: 0, life: 0.6, echo: 1 }); });
     return true;
@@ -1106,6 +1190,7 @@
   /* ---- the hero's own skills: buttons, each on its own cooldown ----------------------------------------------------------------
    * kit row: { key, name, kind, cd (s), power, dur (s) }. The kind says what the press does; the hero's own spell art plays on top.
    *   heal  - restore power x max HP          (Linnet: Mending Stitch)
+   *   mitigate - multiply incoming damage by power for dur s.
    *   ward  - for dur s her HP cannot drop below 1   (Linnet: Reinforced Seam - "can't drop below 1 HP")
    *   nova  - power x attack to everything within 4 m, knocked back
    *   bolt  - a piercing bolt the way you move, power x attack
@@ -1116,15 +1201,123 @@
    *           for power x attack every 0.8 s, and follow you when nothing is near
    * fk / fp: what each hit does besides damage (the spell's own effect from the game: stun, slow, pull, dot, vuln, knock) and how hard */
   var FKS = { none: 1, knock: 1, pull: 1, stun: 1, slow: 1, dot: 1, vuln: 1 };
+  function nearerContact(target, monster, x, y) {
+    var distance = (monster.x - x) ** 2 + (monster.y - y) ** 2;
+    if (target && (distance > target.distance || (distance === target.distance && monster.id >= target.id))) return target;
+    return { id: monster.id, x: monster.x, y: monster.y, r: monster.r, distance: distance };
+  }
+  function launchHive(S, config) {
+    var h = S.hero, pool = h.hiveBees || (h.hiveBees = []);
+    var targets = [null].concat(S.monsters.filter(function (m) { return m.hp > 0; }));
+    for (var i = 0; i < config.count; i++) {
+      var target = targets[i % targets.length], point = target || h;
+      var launch = S.t + config.hold + i * (0.9 / config.count);
+      pool.push({ target: target, slot: i, sx: h.x, sy: h.y, launch: launch, start: S.t,
+        land: launch + Math.max(0.35, Math.hypot(point.x - h.x, point.y - h.y) / 11),
+        damage: h.atk * config.damage, heal: h.atk * config.heal / h.maxHp + config.healPct });
+    }
+  }
+  function hiveStep(S) {
+    var h = S.hero, pool = h.hiveBees;
+    if (!pool || !pool.length) return;
+    for (var i = pool.length - 1; i >= 0; i--) {
+      var bee = pool[i];
+      if (S.t + 1e-9 < bee.land) continue;
+      if (!bee.target) SKILL_KINDS.heal(S, { power: bee.heal }, h);
+      else if (bee.target.hp > 0 && S.monsters.includes(bee.target)) hit(S, bee.target, bee.damage, "none", 1, "ult");
+      pool.splice(i, 1);
+    }
+  }
+  function startHealingPulses(S, initial, pulse, seconds) {
+    SKILL_KINDS.heal(S, { power: initial }, S.hero);
+    S.hero.healingPulses = { pulseAt: S.t + 1, remaining: seconds, power: pulse };
+  }
+  function monsterDamage(S, monster) {
+    return monster.dmg * (S.t + 1e-9 < monster.weakenedUntil ? 1 - monster.weakenedPct : 1);
+  }
+  function counterStrike(S, stance, source) {
+    if (!source || source.hp <= 0) return;
+    var h = S.hero;
+    if (stance.blink) {
+      var dir = source.x >= h.x ? 1 : -1, oldX = h.x, oldY = h.y;
+      h.x = source.x + dir * ((source.r || 0.6) + 0.45); h.y = source.y;
+      h.dirx = -dir; h.diry = 0;
+      S.fx.push({ kind: "dash", key: stance.key, x: oldX, y: oldY, tx: h.x, ty: h.y, t: 0, life: 0.35 });
+    }
+    hit(S, source, heroDmg(S, stance.power), stance.frost ? "slow" : "none", 1.2, stance.key);
+  }
+  function consumeCounter(S, source) {
+    var stance = S.hero.counter;
+    if (!stance || S.t + 1e-9 >= stance.until) return false;
+    S.hero.counter = null;
+    counterStrike(S, stance, source);
+    return true;
+  }
   var SKILL_KINDS = {
     heal: function (S, k, h) { h.hp = Math.min(h.maxHp, h.hp + h.maxHp * k.power); },
     ward: function (S, k, h) { h.wardT = Math.max(h.wardT, k.dur || 4); },
-    nova: function (S, k, h) { var d = heroDmg(S, k.power); near(S, h.x, h.y, 4 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1.5, k.key); }); },
-    bolt: function (S, k, h) { S.shots.push({ key: k.key, x: h.x, y: h.y, vx: h.dirx * 18, vy: h.diry * 18, r: 0.6 * areaMul(S), life: 1.0, pierce: 99, dmg: heroDmg(S, k.power), fk: k.fk || "none", fp: k.fp || 1, hit: {}, bounce: 0 }); },
-    // 31 Oct: a dash lands a strike - every game dash is an attack (Konwu Phantom Step, Korvux Comet Dash, Vex Hookline) and the
-    // Spire's only moved the hero: 2.5x attack to all within 2.2 m of the landing spot, with the spell's own effect (else a knock)
-    dash: function (S, k, h) { h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
-      var d = heroDmg(S, 2.5); near(S, h.x, h.y, 2.2 * areaMul(S), function (m) { hit(S, m, d, k.fk || "knock", k.fp || 1, k.key); }); },
+    mitigate: function (S, k, h) { h.mitigationUntil = S.t + k.dur; h.mitigationMul = clamp(k.power, 0, 1); },
+    attackRate: function (S, k, h) { h.attackRateUntil = S.t + k.dur; h.attackRateMul = Math.max(1, k.power); },
+    damageBuff: function (S, k, h) { h.damageBuffUntil = S.t + k.dur; h.damageBuffMul = Math.max(1, k.power); },
+    taunt: function (S, k, h) {
+      // Spire enemies already focus the hero. Keep the protection and on-hit recovery from the kit.
+      SKILL_KINDS.mitigate(S, k, h);
+      h.tauntHealUntil = S.t + k.dur;
+      h.tauntHeal = k.hitHeal;
+    },
+    rally: function (S, k, h) {
+      SKILL_KINDS.mitigate(S, k, h);
+      SKILL_KINDS.attackRate(S, { power: k.attackRate, dur: k.dur }, h);
+    },
+    energyGift: function (S, k, h) {
+      h.ult = Math.min(h.ultMax, h.ult + k.power);
+      SKILL_KINDS.damageBuff(S, { power: k.damageRate, dur: k.dur }, h);
+    },
+    nectar: function (S, k, h) {
+      // Spire uses one normalized power budget for attack and ability effects.
+      startHealingPulses(S, k.power + 2 * h.atk / h.maxHp, k.regenPct + 0.4 * h.atk / h.maxHp, k.dur);
+    },
+    incense: function (S, k, h) {
+      near(S, h.x, h.y, k.radius, function (m) {
+        m.weakenedPct = k.power;
+        m.weakenedUntil = S.t + k.dur;
+      });
+      SKILL_KINDS.heal(S, { power: h.atk * k.healScale / h.maxHp }, h);
+    },
+    counter: function (S, k, h) {
+      SKILL_KINDS.mitigate(S, { power: k.guardRate, dur: k.dur }, h);
+      h.counter = { until: S.t + k.dur, power: k.power, key: k.key, frost: k.frostCounter, blink: k.blinkCounter };
+    },
+    lifeSteal: function (S, k, h) {
+      h.lifeStealUntil = S.t + k.dur;
+      h.lifeStealBuff = k.power;
+      if (k.attackRate > 1) SKILL_KINDS.attackRate(S, { power: k.attackRate, dur: k.dur }, h);
+      if (k.critBonus > 0) { h.critBuffUntil = S.t + k.dur; h.critBuff = k.critBonus; }
+    },
+    nova: function (S, k, h) {
+      var d = heroDmg(S, k.power), target = null;
+      near(S, h.x, h.y, NOVA_RADIUS * areaMul(S), function (m) {
+        target = nearerContact(target, m, h.x, h.y);
+        hit(S, m, d, k.fk || "knock", k.fp || 1.5, k.key);
+      });
+      return target;
+    },
+    bolt: function (S, k, h) {
+      var shot = { key: k.key, x: h.x, y: h.y, vx: h.dirx * 18, vy: h.diry * 18, r: 0.6 * areaMul(S), life: 1.0, pierce: 99, dmg: heroDmg(S, k.power), fk: k.fk || "none", fp: k.fp || 1, hit: {}, bounce: 0 };
+      S.shots.push(shot);
+      return shot;
+    },
+    // Preserve the original dash and landing strike. Record a target from the same hits for spell art.
+    dash: function (S, k, h) {
+      var sx = h.x, sy = h.y, target = null;
+      h.x += h.dirx * k.power; h.y += h.diry * k.power; h.iframes = Math.max(h.iframes, 0.3);
+      var d = heroDmg(S, 2.5);
+      near(S, h.x, h.y, DASH_STRIKE_RADIUS * areaMul(S), function (m) {
+        target = nearerContact(target, m, sx, sy);
+        hit(S, m, d, k.fk || "knock", k.fp || 1, k.key);
+      });
+      return target;
+    },
     chain: function (S, k, h) {
       var d = heroDmg(S, k.power), fx = h.x, fy = h.y, m = nearest(S, h.x, h.y, 10), seen = {};
       for (var j = 0; m && j <= (k.jumps || 4); j++) {
@@ -1159,12 +1352,15 @@
   }
   function useSkill(S, i) {
     var h = S.hero, k = h.kit[i | 0]; if (!k || k.cdLeft > 0) return false;
-    SKILL_KINDS[k.kind](S, k, h); k.cdLeft = k.cd * cdMul(S);
+    var sx = h.x, sy = h.y, dx = h.dirx, dy = h.diry, seq = S.fxN = (S.fxN | 0) + 1;
+    var target = SKILL_KINDS[k.kind](S, k, h); k.cdLeft = k.cd * cdMul(S);
+    if (k.kind === "bolt") { target.castSeq = seq; target = null; }
     // a leap/jump (dash): each clone leaps to the enemy nearest IT and lands a strike there (Phil 24 Oct)
     if (k.kind === "dash") echo(S, function (c) { var m = nearest(S, c.x, c.y, 10); if (!m) return; S.fx.push({ kind: "dash", key: "shadow-clone", x: c.x, y: c.y, tx: m.x, ty: m.y, t: 0, life: 0.3, echo: 1 });
       c.x = m.x; c.y = m.y; var d = heroDmg(S, 2); near(S, c.x, c.y, 1.8 * areaMul(S), function (q) { hit(S, q, d, "knock", 1); }); });
     if (k.kind === "nova" || k.kind === "bolt") echo(S, function () { SKILL_KINDS[k.kind](S, k, h); S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, t: 0, life: 0.5, echo: 1 }); });
-    S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, t: 0, life: 0.5, seq: S.fxN = (S.fxN | 0) + 1 });
+    var artExtent = k.kind === "nova" ? NOVA_RADIUS * 2 * areaMul(S) : k.kind === "dash" ? DASH_STRIKE_RADIUS * 2 * areaMul(S) : null;
+    S.fx.push({ kind: "cast", key: k.key, slot: i | 0, x: h.x, y: h.y, sx: sx, sy: sy, dx: dx, dy: dy, t: 0, life: 0.5, seq: seq, target: target, artExtent: artExtent });
     return true;
   }
 
@@ -1279,10 +1475,58 @@
     m.cast = null;
     m.cdT = Math.max(m.cdT || 0, 0.3);
   }
-  function enemyCastStep(S, m, h, dt) {
+  function brukkCastStep(S, m, h, dt, taken) {
+    if (m.strike) return;
+    var cast = m.cast;
+    if (cast && !cast.kind) { cancelCast(m); return; }
+    if (!cast) {
+      if (m.cdT > 0 || m.castRecovery > 0) return;
+      var dx = h.x - m.x, dy = h.y - m.y, distance = Math.hypot(dx, dy);
+      var anvilReady = S.t >= (m.anvilReady || 0), chainReady = S.t >= (m.chainReady || 0);
+      var kind = anvilReady && distance <= 6 ? "anvil" : chainReady && distance > 4 && distance <= BRUKK.chainRange ? "chain" : null;
+      if (!kind) return;
+      var wind = kind === "anvil" ? BRUKK.anvilWind : BRUKK.chainWind;
+      m.cast = { kind: kind, x: h.x, y: h.y, fromX: m.x, fromY: m.y, angle: Math.atan2(dy, dx), left: wind, wind: wind };
+      return;
+    }
+    cast.left = Math.max(0, cast.left - dt);
+    if (cast.left > 1e-9) return;
+    m.cast = null;
+    m.facingCast = cast.angle;
+    m.castRecovery = m.castRecoveryMax = cast.kind === "anvil" ? BRUKK.anvilLife : BRUKK.chainTime;
+    m.cdT = 2;
+    if (cast.kind === "anvil") {
+      m.anvilReady = S.t + BRUKK.anvilCd;
+      S.fx.push({ kind: "brukk-anvil", x: cast.x, y: cast.y, t: 0, life: BRUKK.anvilLife });
+      if (Math.hypot(h.x - cast.x, h.y - cast.y) > BRUKK.anvilRadius || h.iframes > 0 || consumeCounter(S, m)) return;
+      if (h.guard > 0) { h.guard--; h.iframes = 0.4; return; }
+      var damage = absorb(S, monsterDamage(S, m) * 2 * taken * (1 - (h.domeDR || 0)));
+      h.hp -= damage;
+      if (h.wardT > 0 && h.hp < 1) h.hp = 1;
+      h.iframes = 0.5;
+      S.taken += damage;
+      S._hurt.push(m);
+      h.brukkStunUntil = S.t + BRUKK.anvilStun;
+      h.swing = null;
+      return;
+    }
+    m.chainReady = S.t + BRUKK.chainCd;
+    var ux = Math.cos(cast.angle), uy = Math.sin(cast.angle);
+    var caught = segDist(h.x, h.y, cast.fromX, cast.fromY, cast.angle, BRUKK.chainRange) <= BRUKK.chainWidth;
+    S.fx.push({ kind: "brukk-chain", ownerId: m.id, x: cast.fromX, y: cast.fromY,
+      tx: caught ? h.x : cast.fromX + ux * BRUKK.chainRange,
+      ty: caught ? h.y : cast.fromY + uy * BRUKK.chainRange, caught: caught, t: 0, life: caught ? BRUKK.chainTime : 0.35 });
+    if (caught) {
+      h.brukkPull = { ownerId: m.id, x: m.x + ux * (m.r + 0.55), y: m.y + uy * (m.r + 0.55), end: S.t + BRUKK.chainTime };
+      h.swing = null;
+    }
+  }
+  function enemyCastStep(S, m, h, dt, taken) {
     if (m.cdT == null) return;
     var boss = m.type === "boss", wind = boss ? CAST.bossWindup : CAST.windup;
     m.cdT -= dt;
+    if (S.t + 1e-9 < m.silencedUntil) { if (m.cast) cancelCast(m); return; }
+    if (boss && m.skin === "brukk") return brukkCastStep(S, m, h, dt, taken);
     if (m.cast) {
       m.cast.left = Math.max(0, m.cast.left - dt);
       if (m.cast.left > 1e-9) return;
@@ -1291,7 +1535,7 @@
         var aq = aim + (q - (n - 1) / 2) * CAST.fanAngle;
         S.eshots.push({ x: m.x, y: m.y, vx: Math.cos(aq) * CAST.speed, vy: Math.sin(aq) * CAST.speed,
           r: CAST.r * (boss ? 1.6 : 1), life: CAST.life * (boss ? 1.6 : 1),
-          dmg: m.dmg * CAST.dmgMul, skin: m.skin, boss: boss });
+          dmg: monsterDamage(S, m) * CAST.dmgMul, ownerId: m.id, skin: m.skin, boss: boss });
       }
       m.facingCast = aim; m.cast = null; m.castRecovery = CAST.recovery;
       m.cdT = boss ? 4 : CAST.cd + S.rng() * CAST.cdRand;
@@ -1312,19 +1556,36 @@
     // move + facing (aim = the way you move; standing still keeps the last facing)
     var ml = Math.sqrt(mv.mx * mv.mx + mv.my * mv.my);
     h.mvx = 0; h.mvy = 0;
-    if (ml > 0.05) {
+    var pull = h.brukkPull;
+    if (pull && !S.monsters.some(function (m) { return m.id === pull.ownerId && m.hp > 0; })) h.brukkPull = pull = null;
+    var held = !!pull || S.t + 1e-9 < h.brukkStunUntil;
+    if (pull) {
+      var part = Math.min(1, dt / Math.max(dt, pull.end - S.t));
+      h.x += (pull.x - h.x) * part;
+      h.y += (pull.y - h.y) * part;
+      if (part === 1) h.brukkPull = null;
+    }
+    if (!held && ml > 0.05) {
       var nx = mv.mx / Math.max(1, ml), ny = mv.my / Math.max(1, ml), sp = h.speed * (1 + pas(S, "swift")) * (1 + up(S, "swiftness")) * (h.haste > 0 ? 1.25 : 1);
       h.x += nx * sp * dt; h.y += ny * sp * dt; h.mvx = nx; h.mvy = ny; h.dirx = nx / (Math.min(1, ml) || 1); h.diry = ny / (Math.min(1, ml) || 1);
       var dl = Math.sqrt(h.dirx * h.dirx + h.diry * h.diry) || 1; h.dirx /= dl; h.diry /= dl;
     }
     if (h.haste > 0) h.haste -= dt;
-    if (input.ult) ult(S);
-    for (var ki = 0; ki < h.kit.length; ki++) if (h.kit[ki].cdLeft > 0) h.kit[ki].cdLeft = Math.max(0, h.kit[ki].cdLeft - dt);
-    if (input.skill != null) useSkill(S, input.skill);
+    if (h.ultRewind > 0 && (h.nextHealthSample == null || S.t + 1e-9 >= h.nextHealthSample)) {
+      var history = h.hpHistory || (h.hpHistory = []);
+      history.push(h.hp);
+      if (history.length > Math.ceil(h.ultRewind / 0.5)) history.shift();
+      h.nextHealthSample = S.t + 0.5;
+    }
+    if (!held && input.ult) ult(S);
+    var castRate = S.t + 1e-9 < h.castRateUntil ? h.castRateMul : 1;
+    for (var ki = 0; ki < h.kit.length; ki++) if (h.kit[ki].cdLeft > 0) h.kit[ki].cdLeft = Math.max(0, h.kit[ki].cdLeft - dt * castRate);
+    if (!held && input.skill != null) useSkill(S, input.skill);
     if (h.wardT > 0) h.wardT -= dt;
     spawnStep(S, dt);
     buildGrid(S);
     allyStep(S, dt);
+    hiveStep(S);
     // auras
     var keys = Object.keys(h.auras).sort();
     S._hurtPrev = S._hurt || []; S._hurt = []; S._killsPrev = S._kills || []; S._kills = [];                // who hit the hero last tick (Thorn Hide lashes them)
@@ -1339,20 +1600,21 @@
       near(S, ro.x, ro.y, ro.r, function (m) { if (ro.hit[m.id]) return; ro.hit[m.id] = 1; hit(S, m, ro.dmg, "none"); var vl = Math.sqrt(ro.vx * ro.vx + ro.vy * ro.vy) || 1; m.x += ro.vx / vl * 2.2; m.y += ro.vy / vl * 2.2; m.stunT = Math.max(m.stunT || 0, 0.3); });
       if (ro.life <= 0) { S.fx.push({ kind: "crumble", key: ro.key, x: ro.x, y: ro.y, r: ro.r, t: 0, life: 0.5 }); S.rollers.splice(ri, 1); } }
     // a base attack so a fresh hero is never helpless: a shot the way you move every 1.1 s
-    S._baseT = (S._baseT || 0) - dt;
+    var attackRate = S.t + 1e-9 < h.attackRateUntil ? h.attackRateMul : 1;
+    S._baseT = (S._baseT || 0) - dt * attackRate;
     // a melee hero (the game's range under 60) swings instead (Phil 26 Oct: "Melee heroes in game should swing their weapon, punch, or stab"):
     // it waits for a monster inside its reach, faces it, and the blow lands 0.45 s into the 1.0 s swing (the Attack clip's contact) on every
     // monster in a 120-degree arc in front - 1.3x a shot's damage, as it has to stand in the horde to land it
-    if (h.melee) {
-      var sw = h.swing; if (sw) { sw.t += dt;
+    if (!held && h.melee) {
+      var sw = h.swing; if (sw) { sw.t += dt * (sw.rate || 1);
         if (!sw.done && sw.t >= 0.45) { sw.done = true; var R = h.reach * areaMul(S), ca = Math.cos(sw.a), sa = Math.sin(sw.a);
           near(S, h.x, h.y, R + 0.5, function (m, dx, dy) { var d = Math.sqrt(dx * dx + dy * dy) || 1; if (d > 0.9 && (dx * ca + dy * sa) / d < 0.5) return; hit(S, m, heroDmg(S, 1.3), "none"); }); }
         if (sw.t >= 1.0) h.swing = null; }
       if (S._baseT <= 0 && !h.swing) { var tg = nearest(S, h.x, h.y, h.reach * areaMul(S) + 0.6);
-        if (!tg) S._baseT = 0.1; else { S._baseT = 1.1 * cdMul(S); var ga = Math.atan2(tg.y - h.y, tg.x - h.x); h.swing = { a: ga, t: 0, done: false };
-          S.fx.push({ kind: "swing", key: "_swing", x: h.x, y: h.y, dx: Math.cos(ga), dy: Math.sin(ga), t: 0, life: 1.0 }); } }
+        if (!tg) S._baseT = 0.1; else { S._baseT = 1.1 * cdMul(S); var ga = Math.atan2(tg.y - h.y, tg.x - h.x); h.swing = { a: ga, t: 0, done: false, rate: attackRate };
+          S.fx.push({ kind: "swing", key: "_swing", x: h.x, y: h.y, dx: Math.cos(ga), dy: Math.sin(ga), t: 0, life: 1.0 / attackRate }); } }
     } else
-    if (S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
+    if (!held && !h.melee && S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
       base(); echo(S, base); }
     // A fast shot cannot skip through a target, and the first target is
     // chosen by contact time rather than spatial-grid iteration order.
@@ -1365,6 +1627,13 @@
       if (zn.kind === "ripple") { var rq = zn.r0 + (zn.r1 - zn.r0) * Math.min(1, zn.t / zn.life); near(S, zn.x, zn.y, rq + 0.9, function (m, dx, dy) { if (!zn.hit[m.id] && Math.abs(Math.sqrt(dx * dx + dy * dy) - rq) <= m.r + 0.8) { zn.hit[m.id] = 1; hit(S, m, zn.dmg, zn.fk, zn.fp); } }); }
       else if (zn.kind === "crack") { var cl = zn.len * Math.min(1, zn.t / zn.grow); zn.tick -= dt; if (zn.tick <= 0 && zn.life > 1.5) { zn.tick = 0.5; zn.hit = {}; }
         near(S, zn.x + Math.cos(zn.ang) * cl / 2, zn.y + Math.sin(zn.ang) * cl / 2, cl / 2 + zn.w, function (m) { if (!zn.hit[m.id] && segDist(m.x, m.y, zn.x, zn.y, zn.ang, cl) <= zn.w + m.r) { zn.hit[m.id] = 1; hit(S, m, zn.dmg, zn.fk, 1.5); } }); }
+      else if (zn.kind === "choir" && zn.remaining > 0 && S.t + 1e-9 >= zn.nextPulse) {
+        zn.nextPulse += zn.interval; zn.remaining--;
+        near(S, zn.x, zn.y, zn.r, function (m) {
+          if (m.type !== "boss") m.silencedUntil = Math.max(m.silencedUntil || 0, S.t + zn.silence);
+          SKILL_KINDS.heal(S, { power: Math.max(0, m.dmg) * zn.healScale / h.maxHp }, h);
+        });
+      }
       else if (zn.kind === "roar") { }
       else if (zn.kind === "ring") { var rr = zn.r0 + (zn.r1 - zn.r0) * Math.min(1, zn.t / zn.life); near(S, zn.x, zn.y, rr, function (m) { if (!zn.hit[m.id]) { zn.hit[m.id] = 1; hit(S, m, zn.dmg, zn.fk, zn.fp); } }); }
       else if (zn.kind === "drop") { if (!zn.done) { zn.done = true; near(S, zn.x, zn.y, zn.r1, function (m) { hit(S, m, zn.dmg, zn.fk, zn.fp); }); } }
@@ -1373,21 +1642,23 @@
     }
     // monsters: chase, contact damage, status timers
     var armorDR = h.armor / (h.armor + 600), taken = Math.max(0.2, 1 - armorDR - pas(S, "plating"));
+    if (S.t + 1e-9 < h.mitigationUntil) taken *= h.mitigationMul;
     for (var mi = S.monsters.length - 1; mi >= 0; mi--) {
       var m = S.monsters[mi];
       if (m.hp <= 0) { S.monsters.splice(mi, 1); continue; }
       if (m.dotT > 0) { m.dotT -= dt; m.hp -= m.dot * dt; S.dealt += m.dot * dt; if (m.hp <= 0) { kill(S, m); S.monsters.splice(mi, 1); continue; } }
       if (m.vuln > 0) m.vuln -= dt;
       if (m.strikeRecovery > 0) m.strikeRecovery = Math.max(0, m.strikeRecovery - dt);
-      if (m.strike && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || h.hidden > 0)) m.strike = null;
+      if (m.strike && (m.pullT > 0 || m.stunT > 0 || m.sleepT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || h.hidden > 0)) m.strike = null;
       if (m.castRecovery > 0) m.castRecovery = Math.max(0, m.castRecovery - dt);
-      if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
+      if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.sleepT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
       if (m.pullT > 0) { m.pullT -= dt; var px0 = h.x - m.x, py0 = h.y - m.y, pd = Math.sqrt(px0 * px0 + py0 * py0) || 1;
         if (pd > 1.4 + m.r) { var pv = Math.min(pd - 1.4 - m.r, 16 * dt); m.x += px0 / pd * pv; m.y += py0 / pd * pv; }
         if (m.pullT <= 0) { m.stunT = m.pullStun || 1; hit(S, m, m.pullDmg || 0, "none"); }
         continue; }
       if (m.stunT > 0) { m.stunT -= dt; continue; }
       if (m.frozenT > 0) { m.frozenT -= dt; continue; }                                                  // frozen solid: no move, no bite
+      if (m.sleepT > 0) { m.sleepT -= dt; continue; }
       if (m.charmT > 0) { m.charmT -= dt; var foe = null, fd = 49;                                       // CHARMED: turns on the horde
         near(S, m.x, m.y, 7, function (o, ox, oy) { if (o !== m && !(o.charmT > 0)) { var od = ox * ox + oy * oy; if (od < fd) { fd = od; foe = o; } } });
         if (foe) { var fx2 = foe.x - m.x, fy2 = foe.y - m.y, fl2 = Math.sqrt(fx2 * fx2 + fy2 * fy2) || 1; if (fl2 > m.r + foe.r) { m.x += fx2 / fl2 * m.spd * dt; m.y += fy2 / fl2 * m.spd * dt; }
@@ -1418,12 +1689,15 @@
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
       }
-      enemyCastStep(S, m, h, dt); // mobile casts use the same current origin as their ground tell
+      enemyCastStep(S, m, h, dt, taken);
+      var brukk = m.type === "boss" && m.skin === "brukk";
+      if (brukk && (m.cast || m.castRecovery > 0)) continue;
       // Movement and neighbour separation above can cross either side of
       // the contact radius this tick. Do not reuse the steering distance.
-      var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
+      var skarrn = m.skin === "skarrn", lunge = skarrn ? STRIKE.skarrnLunge : 0;
+      var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45 + lunge;
       var inContact = chx * chx + chy * chy <= cr * cr;
-      if (m.type === "brute" || m.type === "elite") {
+      if (brukk || m.type === "brute" || m.type === "elite") {
         if (m.strike) {
           var strike = m.strike;
           strike.left = Math.max(0, strike.left - dt);
@@ -1434,6 +1708,11 @@
           var targetDist = Math.hypot(chx, chy);
           var forward = chx * Math.cos(strike.angle) + chy * Math.sin(strike.angle);
           inContact = inContact && forward >= targetDist * Math.cos(STRIKE.halfAngle);
+          if (skarrn) {
+            var advance = clamp(forward - m.r, 0, lunge);
+            m.x += Math.cos(strike.angle) * advance;
+            m.y += Math.sin(strike.angle) * advance;
+          }
         } else {
           if (inContact && !(m.strikeRecovery > 0)) {
             var warning = m.type === "elite" ? STRIKE.eliteWindup : STRIKE.bruteWindup;
@@ -1443,8 +1722,13 @@
         }
       }
       if (inContact && h.iframes <= 0) {
+        if (CONTACT_SHEETS[m.skin]) {
+          m.contactAngle = Math.atan2(chy, chx);
+          m.contactUntil = S.t + STRIKE.recovery;
+        }
+        if (consumeCounter(S, m)) continue;
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
-        else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
+        else { var dmg = absorb(S, monsterDamage(S, m) * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.hp > 0 && S.t + 1e-9 < h.tauntHealUntil && h.tauntHeal > 0) SKILL_KINDS.heal(S, { power: h.tauntHeal }, h); if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
     }
     for (var ei = S.eshots.length - 1; ei >= 0; ei--) {
@@ -1454,13 +1738,26 @@
       var contact = sweepTouch(es.x, es.y, evx, evy, h.x, h.y, es.r + 0.45);
       es.x += evx; es.y += evy; es.life -= dt;
       if (contact >= 0) {
-        if (h.iframes <= 0) { if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
+        if (h.iframes <= 0 && h.counter && S.t + 1e-9 < h.counter.until) {
+          consumeCounter(S, S.monsters.find(function (m) { return m.id === es.ownerId; }));
+        } else if (h.iframes <= 0) { if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
           else { var ed = absorb(S, es.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= ed; S.taken += ed; S.shotTaken = (S.shotTaken || 0) + ed; h.iframes = 0.3; if (h.wardT > 0 && h.hp < 1) h.hp = 1; } }
         S.eshots.splice(ei, 1); continue;
       }
       if (es.life <= 0) S.eshots.splice(ei, 1);
     }
+    if (h.counter && S.t + 1e-9 >= h.counter.until) {
+      var stance = h.counter;
+      h.counter = null;
+      if (stance.blink && h.hp > 0) counterStrike(S, stance, nearest(S, h.x, h.y, Math.hypot(VIEW.w, VIEW.h) / 2));
+    }
     if (h.iframes > 0) h.iframes -= dt;
+    var recovery = h.healingPulses || h.ultHealing;
+    if (recovery && S.t + 1e-9 >= recovery.pulseAt && h.hp > 0) {
+      SKILL_KINDS.heal(S, recovery, h);
+      recovery.pulseAt++;
+      if (--recovery.remaining <= 0) { h.healingPulses = null; h.ultHealing = null; }
+    }
     if (pas(S, "renewal")) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * pas(S, "renewal") * dt);
     // gems -> XP -> level-up
     var pick = 1.6 * (1 + pas(S, "magnet")) * (1 + up(S, "magnet"));
@@ -1515,7 +1812,16 @@
         else if (v.$dead) o[k] = { id: -1, type: "brute", hp: 0, x: v.x || 0, y: v.y || 0, r: 0.5 };
         else join(v); }
     })(S);
-    S.monsters = (S.monsters || []).map(function (m) { return byId[m.id]; });
+    S.monsters = (S.monsters || []).map(function (m) {
+      var mob = byId[m.id];
+      if (mob.skin === "skarrn" && mob.type === "caster") {
+        mob.type = "brute";
+        mob.cdT = null;
+        mob.cast = null;
+        mob.castRecovery = 0;
+      }
+      return mob;
+    });
     S.aurasTable = (auras || []).filter(function (a) { return a && a.cls === S.hero.cls; });
     S.rng = mulberry32(((Date.now() ^ (S.tick * 2654435761)) >>> 0) || 1);
     S.restored = (S.restored | 0) + 1;
@@ -1529,7 +1835,7 @@
   }
 
   global.SurvivorsCore = {
-    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, STRIKE: STRIKE, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
+    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, BRUKK: BRUKK, STRIKE: STRIKE, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
     PASSIVES: PASSIVES, LADDER: LADDER, MONSTERS: MONSTERS, fxKind: fxKind,
     SKILL_KINDS: Object.keys(SKILL_KINDS), useSkill: useSkill,
     create: create, step: step, choose: choose, offers: offers, applyUps: applyUps, upsNorm: upsNorm, UP_MAX: UP_MAX, UP_PER: UP_PER, replay: replay, digest: digest, stageScale: stageScale, snapshot: snapshot, restore: restore,
