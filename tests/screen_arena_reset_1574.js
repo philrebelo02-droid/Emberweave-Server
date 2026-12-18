@@ -46,11 +46,11 @@ const srvState=async app=>{ const L=(await app.api('/api/ledger')).body, led=(L&
             C.ok(r.inView&&r.front&&r.fits&&r.inPanel,tag+': the button sits in the Claim row right of Claim, on screen, tappable, its label fits, clear of the opponents',r);
             await shot(pg,tag,Q); }
           const before=await look(pg), s0=await srvState(app);
-          await pg.evaluate(()=>{ document.getElementById('banner').classList.remove('show'); bannerMsg._html=null; });
+          await pg.evaluate(()=>{ document.getElementById('banner').classList.remove('show'); bannerMsg._html=null; window._bm=[]; const o=bannerMsg; window.bannerMsg=function(m,x){ window._bm.push({m:String(m),refusal:!!(x&&x.refusal)}); return o.apply(this,arguments); }; });   /* the banner holds 1.5 s: record what was shown */
           await tap(pg,S,'#arenaResetCh'); await H.wait(2500); await H.prep(pg);
-          const r=await look(pg), s1=await srvState(app);
+          const r=await look(pg), s1=await srvState(app); r.shown=await pg.evaluate(()=>window._bm);
           C.ok(s0.left===0&&s1.left===5&&s1.gems===s0.gems-50&&s1.used===1&&s1.max===3,S.tag+': one tap reset the chances on the server (5 back, 50 diamonds, 1/3 resets used today)',{s0,s1});
-          C.ok(r.left==='5'&&!r.btn&&!r.pop&&r.banner.includes(want.done),S.tag+': the count reads 5 in place, the button is gone (chances left), the success is the normal banner',r);
+          C.ok(r.left==='5'&&!r.btn&&!r.pop&&r.shown.some(x=>x.m.includes(want.done)&&!x.refusal),S.tag+': the count reads 5 in place, the button is gone (chances left), the success is the normal banner',r);
           C.ok(Math.abs(r.day.w-before.day.w)<=1&&Math.abs(r.day.h-before.day.h)<=1&&Math.abs(r.day.x-before.day.x)<=1&&Math.abs(r.day.y-before.day.y)<=1,S.tag+': the day panel keeps its size and place with and without the button',{with:before.day,without:r.day});
           await shot(pg,S.tag+' Arena after Reset chances',Q);
           C.ok(!pg._errs.length,S.tag+' A: no page errors',pg._errs.slice(0,3));
