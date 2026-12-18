@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.111","date":"17 December 2026","time":"00:00 ET","title":"Guides shown in full","items":["When a guide talks, its full animation now plays beside the open window, sized so none of it is cut off."]},
     {"ver":"1.9.110","date":"17 December 2026","time":"00:00 ET","title":"Achievement Journal: real achievements","items":["The Achievement Journal now has fifty-eight achievements you earn by aiming for them, such as a flawless win or beating a whole row of garrison lines with one siege march.","Each achievement gives one stat to every hero in every fight, from Bronze to Ember, and pays diamonds once.","Each row shows what it gives, and the Journal shows the total stats your heroes have earned.","Achievements you have already done are credited with this update, diamonds included."]},
     {"ver":"1.9.109","date":"17 December 2026","time":"00:00 ET","title":"Hold + to level skills quickly","items":["On a hero's Skills tab, press and hold a skill's + button to keep upgrading it. It starts slowly and speeds up the longer you hold.","A long press no longer opens the browser's image menu in the game."]},
     {"ver":"1.9.108","date":"17 December 2026","time":"00:00 ET","title":"Academy resource buys rebalanced","items":["Each resource buy now gives less of each resource. The amount grows with your Commander level."]},
