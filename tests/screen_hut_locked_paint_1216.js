@@ -82,7 +82,9 @@ const baseline={};
           const key=(size.tag?.includes('dpr')||size.tag==='phone mouse'||size.tag==='desktop touch'
             ?size.tag.replaceAll(' ','-'):size.w+'x'+size.h)+'-'+label;
           const bg=data.backdrop;
-          const expectedArt=tab==='cauldron'?'brew-room-1215.webp':'wall-hall.webp';
+          /* v1563 (Phil 17 Dec 'They jump in size', claude/defense-tabs-1563): the backdrop follows the building the screen was opened from (WALL_HOME), not the tab - opened from the City Wall plate, the Cauldron tab keeps the wall hall */
+          const home=await page.evaluate(()=>typeof WALL_HOME==='string'?WALL_HOME:'');
+          const expectedArt=(home?home==='hut':tab==='cauldron')?'brew-room-1215.webp':'wall-hall.webp';
           const covers=bg.rotated?Math.abs(bg.width-bg.stageWidth)<1&&Math.abs(bg.height-bg.stageHeight)<1:
             bg.position==='fixed'&&bg.width===bg.viewportWidth&&bg.height===bg.viewportHeight&&
               bg.stageBackground==='rgba(0, 0, 0, 0)';
