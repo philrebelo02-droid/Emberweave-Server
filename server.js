@@ -9036,7 +9036,7 @@ function templeClientState(led){
 /* ==================== EGP / EDP - THE PATRON LADDER (v1092, blueprint 25; Open Projects/EGP and EDP - Patron system) ====================
    Phil 2 Oct 2026: EGP (Ember Gold Patron) 1-15, earned ONLY by paid diamonds ("Vip only comes from paid diamonds"); each pack has a base part
    worth 6 diamonds per US dollar ($5 -> 30, $50 -> 300, $100 -> 600). At EGP 15 the player PRESTIGES into EDP (Ember Diamond Patron) 1-15.
-   Daily attack chances: 15 at EGP 0, +1 at every third EGP level (20 at EGP 15). 10 attacks cost 400 diamonds.
+   Daily attack chances: 15 at EGP 0, +1 at every third EGP level (20 at EGP 15). Attacks are not bought with diamonds (v1558, Phil 14 Dec); an attack card adds 10 (attackPack.n; attackPack.cost is unused).
    DEFAULTS for Phil's open items (one table, change a number here): the EGP thresholds and the rebate are the reference ladder; the rebate is
    paid on a purchase's BASE diamonds at the level held before it; EDP counts base diamonds bought after the prestige (the excess over EGP 15
    carries), keeps everything of EGP 15, adds +1 attack per 3 EDP levels and +5 % rebate per EDP level - no combat stats. */

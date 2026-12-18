@@ -2796,7 +2796,6 @@
 "Unlocks Arena instant reset":"patron_benefit",
 "Unlocks auto ultimates (everyone else at level {0})":"patron_benefit",
 "Unlocks buying Arena resets: {0} purchase a day":"patron_benefit",
-"Unlocks buying attacks: {0} buy a day ({1} attacks for {2} diamonds)":"patron_benefit",
 "Unlocks the Mythical Pool ({0} diamonds a wish)":"patron_benefit",
 "Unlocks the prestige to EDP":"patron_benefit",
 "Unmovable Mass":"skill_name",

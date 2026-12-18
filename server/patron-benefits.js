@@ -21,7 +21,6 @@
   ],
   [
    "16 city attacks a day",
-   "Unlocks buying attacks: 1 buy a day (10 attacks for 400 diamonds)",
    "4 stamina & 4 gold purchases a day",
    "2 Elite stage resets a day",
    "Unlocks buying Arena resets: 1 purchase a day",
@@ -35,7 +34,6 @@
    "15% rebate on purchases"
   ],
   [
-   "2 attack buys a day",
    "6 stamina & 8 gold purchases a day",
    "4 Elite stage resets a day",
    "3 Arena reset purchases a day",
@@ -68,7 +66,6 @@
   ],
   [
    "18 city attacks a day",
-   "3 attack buys a day",
    "10 stamina purchases a day",
    "8 Elite stage resets a day",
    "7 Arena reset purchases a day",
@@ -93,7 +90,6 @@
    "90% rebate on purchases"
   ],
   [
-   "4 attack buys a day",
    "4 Vault resets a day",
    "5 heroes on a guild war line",
    "100% rebate on purchases"
@@ -104,7 +100,6 @@
   ],
   [
    "20 city attacks a day",
-   "5 attack buys a day",
    "5 Vault resets a day",
    "Mines gather for 6 extra hours",
    "30% off 2 items in the Shady Market",
@@ -128,7 +123,6 @@
   ],
   [
    "21 city attacks a day",
-   "6 attack buys a day",
    "135% rebate on purchases",
    "+10% more wall damage on every city attack hit"
   ],
@@ -146,7 +140,6 @@
   ],
   [
    "22 city attacks a day",
-   "7 attack buys a day",
    "150% rebate on purchases",
    "+20% more wall damage on every city attack hit"
   ],
@@ -162,7 +155,6 @@
   ],
   [
    "23 city attacks a day",
-   "8 attack buys a day",
    "Armies march 16% faster",
    "165% rebate on purchases",
    "+30% more wall damage on every city attack hit"
@@ -181,7 +173,6 @@
   ],
   [
    "24 city attacks a day",
-   "9 attack buys a day",
    "180% rebate on purchases",
    "+40% more wall damage on every city attack hit"
   ],
@@ -197,13 +188,11 @@
   ],
   [
    "25 city attacks a day",
-   "10 attack buys a day",
    "+1 army out on the world map at once (8)",
    "Exclusive EDP chat bubble and frame",
    "195% rebate on purchases",
    "+50% more wall damage on every city attack hit"
   ],
-   "+50% more wall damage on every city attack hit"
  ]
 };
   if(typeof module!=='undefined'&&module.exports) module.exports=PATRON_BENEFITS; else root.PATRON_BENEFITS=PATRON_BENEFITS;
