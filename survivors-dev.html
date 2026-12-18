@@ -665,7 +665,9 @@
     ART_NOW.length = 0;
     SKILL_CONTACTS.length = 0;
     S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY) => {
-      if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
+      if (SKILL_CONTACTS.length >= 120) return;
+      SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
+      queueBoltImpactArt(key, x, y);
     };
     window._S = S;   // read by the rig tests (controls, lobby) - never written from outside
     if (labCls) { const set = +(LAB.get('set') || 0), lv = +(LAB.get('lv') || 1);   // spell lab: five spells of a class at one level
@@ -809,6 +811,15 @@
   }
   // a heal / ward is on herself in the Spire (in a team fight it lands on an ally): it stays on her, unturned
   const travelingArt = kind => /proj|glide/.test(kind);
+  const boltImpactArt = e => e.at === 'target' && !travelingArt(e.kind);
+  function queueBoltImpactArt(key, x, y) {
+    const skill = window._heroKit?.skills.find(row => row.key === key && row.kind === 'bolt');
+    for (const e of skill?.fx || []) {
+      if (!boltImpactArt(e)) continue;
+      ART_NOW.push({ e: { ...e, L: Math.min(0.6, e.L) }, t0: S.t,
+        sx: x, sy: y, tx: x, ty: y, a: 0, self: false, onSelf: false, artExtent: 1.6 });
+    }
+  }
   function startSpellArt(list, f, kind) {
     if (!list || !S) return;
     const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || selfBuffKinds.has(kind) || !!f.immune || (!!f.healed && !f.choir);
@@ -824,6 +835,7 @@
       }
     }
     list.forEach(e => {
+      if (kind === 'bolt' && boltImpactArt(e)) return;
       if (f.key === 'vex_green' && (e.kind === 'hook' || e.kind === 'slash')) {
         if (!f.target) return;
         const tx = f.target.x, ty = f.target.y;
