@@ -1167,6 +1167,8 @@ note "screen_arena_reset_1574.js (v1574 Phil 18 Dec: \"it should have a reset ch
 node tests/screen_arena_reset_1574.js || FAILED=1
 note "screen_patron_skyfall_1574.js (v1574 Phil 18 Dec: Skyfall Edit Team at EGP 0 (3/3, lock 4 lines at EGP 5) and EDP 8 (7/7), full screen + pop-out; Patron pages own EGP 0 / EDP 8 and browsed EGP 4/5/11, EDP 1/8 show the Skyfall lines number; no Arena instant reset / 5 heroes on a guild war line)"
 node tests/screen_patron_skyfall_1574.js || FAILED=1
+note "test_anchor_1575.js (v1575 Phil 18 Dec: heroes anchored in battle - 23 clips with new anchor numbers (stale / sign-flipped ax, Tick idle cx, Vulmar feet); everything else in BATTLE_ANIM = v1574; the measured body stays within the audit figure; Vulmar hovers at idle height, Tick starts where his idle stands; controls)"
+node tests/test_anchor_1575.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

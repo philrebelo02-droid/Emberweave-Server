@@ -30,6 +30,7 @@ const run = load(HTML), R0 = load(OLD);
 require('./helpers/tolley-fx-1197.js').undoTolleyFx1197(run);   // v1197: Tolley's FX entries, ownFx tags and his FX1123_WARM / SKP_OWNFX rows (a later release) go back to v1195's - tests/test_tolley_fx_1197.js checks them
 require('./helpers/anim-1160.js').undo1160(run);   // v1160: Veyr's and Deepcleft's new entries go back to their v1158 (slim) state - tests/test_veyr_deepcleft_1160.js checks them
 require('./helpers/anim-korvux-1162.js').undoKorvux1162(run);   // v1162: Korvux's new entries go back to their v1159 (slim) state - tests/test_korvux_anim_eight.js checks them
+require('./helpers/anchor-1575.js').undoAnchor1575(run);   // v1575: the hero anchoring numbers (23 clips) go back to v1574's - tests/test_anchor_1575.js checks them
 require('./helpers/vael-fx-1171.js').undoVaelFx1171(run);   // v1171: Vael's three FX entries go back to v1163's - tests/test_vael_fx_1171.js checks them
 const SNAP = r => JSON.parse(r(`JSON.stringify({BA:BATTLE_ANIM,FX:FX2_DEF,SC:HERO_SKILL_CLIPS,HT:Object.keys(HERO_TYPES)})`));
 const NOW = SNAP(run), BASE = SNAP(R0);
