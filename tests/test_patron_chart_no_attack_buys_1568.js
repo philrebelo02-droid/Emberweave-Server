@@ -44,13 +44,16 @@ ok(removed === 10 && L.edp.length === 17, 'exactly the 10 attack-buy lines are g
 const html = fs.readFileSync(path.join(ROOT, 'emberweave-heroes.html'), 'utf8');
 const CV = JSON.parse(html.match(/\nconst EW_LANG_CV=(\{.*?\});/)[1]);
 const h8 = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);
+const NOTE_TPL = t => { let n = 0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g, m => ('{<&'.includes(m[0]) ? m : '{' + (n++) + '}')); };   // test_patchnotes_translated's rule
+const NOTE_LINES = new Set([].concat(...(JSON.parse(fs.readFileSync(path.join(ROOT, 'patchnotes.json'), 'utf8')).patches || []).slice(0, 10).map(n => [n.title, ...(n.items || [])])).filter(Boolean).map(NOTE_TPL));
 const enC = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'lang', 'content', 'en.json'), 'utf8'));
 ok(!(TEMPLATE in enC) && !Object.keys(enC).some(k => ATTACK_BUY.test(k)), 'the content source list (tools/lang/content/en.json) has no attack-buy template');
 for (const c of CODES) {
   const raw = fs.readFileSync(path.join(ROOT, 'lang', c + '.content.json'), 'utf8'), d = JSON.parse(raw), live = JSON.parse(gitShow('lang/' + c + '.content.json'));
-  const hits = Object.keys(d).filter(k => ATTACK_BUY.test(k));
+  const hits = Object.keys(d).filter(k => ATTACK_BUY.test(k) && !NOTE_LINES.has(k));   // the v1568 patch note itself says the buys are gone
   const liveRest = Object.assign({}, live); delete liveRest[TEMPLATE];
-  ok(hits.length === 0 && (TEMPLATE in live) && JSON.stringify(liveRest) === JSON.stringify(d), c + ': the attack-buy line is gone, every other translation unchanged', hits);
+  const changed = Object.keys(liveRest).filter(k => d[k] !== liveRest[k]), extra = Object.keys(d).filter(k => !(k in live) && !NOTE_LINES.has(k));
+  ok(hits.length === 0 && (TEMPLATE in live) && !(TEMPLATE in d) && changed.length === 0 && extra.length === 0, c + ': the attack-buy line is gone, every other translation unchanged (only new patch-note lines added)', { hits, changed: changed.slice(0, 3), extra: extra.slice(0, 3) });
   ok(CV[c === 'en-XA' ? 'qps' : c] === h8(raw), c + ': the page names this pack\'s new hash (EW_LANG_CV), so browsers fetch the new pack', { page: CV[c === 'en-XA' ? 'qps' : c], file: h8(raw) });
   const tf = path.join(ROOT, 'tools', 'lang', 'content', c, 'V1417_patron_benefits_f.json');
   if (fs.existsSync(tf)) ok(!(TEMPLATE in JSON.parse(fs.readFileSync(tf, 'utf8'))), c + ': the translator file has no attack-buy line either');

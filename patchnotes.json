@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.117","date":"18 December 2026","time":"00:00 ET","title":"Patron chart: removed attack buying that no longer exists","items":["The Patron level chart no longer lists attack buys. Attacks cannot be bought with diamonds; attack cards still give extra attacks."]},
     {"ver":"1.9.116","date":"18 December 2026","time":"04:30 ET","title":"Group Attack: no fight, no attack used","items":["When a Group Attack arrives and cannot fight (the target is shielded, gone or no longer at war), the leader’s daily attack is given back.","The same happens if the server has to call off a Group Attack that is already marching. The leader’s report says the attack was not used."]},
     {"ver":"1.9.115","date":"18 December 2026","time":"02:13 ET","title":"City Wall panel steady while the guide talks","items":["When the guide talks on the Defense, Cauldron or City Wall tab, the panel above it no longer changes size as one line hands over to the next."]},
     {"ver":"1.9.114","date":"17 December 2026","time":"23:42 ET","title":"World Map guide: Peace Shields","items":["The World Map guide now tells you to look for Peace Shields in the Shady Market."]},
