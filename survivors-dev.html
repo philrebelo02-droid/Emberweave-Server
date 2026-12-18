@@ -866,7 +866,7 @@
       if (/proj|glide/.test(k)) { const q = Math.min(1, u * 1.15), inw = k === 'projin';   // projin (26 Oct, Grosk's wisp): flies from the target in to the hero
         x = shot ? shot.x : inw ? A.tx + (h.x - A.tx) * q : A.sx + (A.tx - A.sx) * q;
         y = shot ? shot.y : inw ? A.ty + (h.y - A.ty) * q : A.sy + (A.ty - A.sy) * q;
-        const width = Math.min(HERO_2D_M * 0.85, Math.max(0.24, (e.scale || 2.6) * 0.5));
+        const width = Math.min(1.6, Math.max(0.8, (e.scale || 2.6) * 0.5 * (H2 ? FXK2 : 1)));
         const scale = width * sc / Math.max(d.fw, d.fh);
         w = d.fw * scale; hh = d.fh * scale;
         rot = shot ? Math.atan2(shot.vy, shot.vx) : inw ? Math.atan2(h.y - A.ty, h.x - A.tx) : A.a;
@@ -887,7 +887,7 @@
       else if (d.cone && !A.onSelf) { const r = Math.max(2, e.R || 3) * FXS; w = hh = r * 2 * sc; rot = A.a + Math.PI / 2; x = ox + Math.cos(A.a) * r * 0.5; y = oy + Math.sin(A.a) * r * 0.5; }
       else if (d.cone) { w = hh = 5.5 * FXS * sc; y -= 1.2; }   // a self-heal cone: the plate on her, centred on her body
       else { hh = 4.6 * (d.upSize || 1) * FXS * sc; w = hh * d.fw / d.fh; if (k === 'above' || d.upAbove) y -= 2.4; }   // upright: hero-sized (its own upSize); an 'above' plate at her head
-      if (H2 && k !== 'beam') { w *= FXK2; hh *= FXK2; }   // Beam length already measures its two world-space endpoints.
+      if (H2 && k !== 'beam' && !travelingArt(k)) { w *= FXK2; hh *= FXK2; }
       if (A.artExtent && k !== 'beam') {
         const fit = Math.min(1, A.artExtent * sc / Math.max(w, hh));
         w *= fit;
@@ -2260,8 +2260,16 @@
     // the basic attack and any shot without spell art (FX kit): a light mote with a short wake
     const AK = window._heroKit && window._heroKit.atk, aim = AK && (AK.img ? sheetIm({ u: AK.img }) : sheetIm(AK.d));   // the hero's own attack art (Linnet: her needle bolt)
     S.shots.forEach(s => { if (artFor(s.key) || (s.castSeq && ART_NOW.some(a => a.castSeq === s.castSeq && sheetIm(a.e.d)))) return; const x = X(s.x), y = Y(s.y), r = Math.max(0.3, s.r) * sc, a = Math.atan2(s.vy, s.vx);
-      if (aim && s.key === '_base') { const w = 3.2 * sc; g.save(); g.translate(x, y); g.rotate(a);
-        if (AK.img) { const hh = w * aim.height / aim.width; g.drawImage(aim, -w / 2, -hh / 2, w, hh); /* its own shape (26 Oct: 2:1 and 3:1 art) */ } else { const d = AK.d, f = AK.fr | 0; g.drawImage(aim, (f % d.cols) * d.fw, Math.floor(f / d.cols) * d.fh, d.fw, d.fh, -w / 2, -w / 2, w, w); } g.restore(); return; }
+      if (aim && s.key === '_base') {
+        const d = AK.d, frame = AK.fr | 0;
+        const [left, top, width, height] = AK.img ? [0, 0, aim.naturalWidth, aim.naturalHeight] : (AK.crop || [0, 0, d.fw, d.fh]);
+        const scale = 1.2 * sc / Math.max(width, height), w = width * scale, h = height * scale;
+        const sx = AK.img ? left : (frame % d.cols) * d.fw + left;
+        const sy = AK.img ? top : Math.floor(frame / d.cols) * d.fh + top;
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.drawImage(aim, sx, sy, width, height, -w / 2, -h / 2, w, h);
+        g.restore(); return;
+      }
       span('fx_wake', x - s.vx * 0.05 * sc, y - s.vy * 0.05 * sc, x, y, r * 1.4, 0.55); el(fx('fx_light_mote'), x, y, r * 2.2, 0, 1); });
     g = G_ART; drawSpells(X, Y, sc, W, H, tnow); g = G0;
     // skill + ult: the 3D model plays the cast clip and the hero's REAL game spell art plays (Phil 24 Oct: "they should use their real game
