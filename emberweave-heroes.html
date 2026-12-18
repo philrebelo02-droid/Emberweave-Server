@@ -44795,6 +44795,7 @@ function kbStep(){ const t=kbBackTarget(); if(!t) return null; if(t.el) t.el.cli
 const KB={ steps:0 };
 window.addEventListener('keydown',e=>{
   if(e.key!=='Escape'&&e.key!=='Backspace') return;
+  if(document.getElementById('ewRefusal')) return;   /* v1573: the OK pop-up is open - its own Escape closes it, the screens under it stay */
   if(e.ctrlKey||e.metaKey||e.altKey||kbTyping(e)) return;
   // Let focused dialogs and an open roster filter close themselves first.
   if(e.key==='Escape'&&(e.target?.closest?.('#mapMineSearch,#mapCoordSearch,#wmBookmarks,#wmShieldShop')||
