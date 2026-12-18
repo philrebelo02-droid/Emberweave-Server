@@ -1,0 +1,6 @@
+{
+  "keys": {
+    "patron.attack_cards": "Attack cards a day",
+    "march.atk_cards_left": "Attack cards left today: {n}/{max}"
+  }
+}
