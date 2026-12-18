@@ -342,6 +342,7 @@
     if (m.marked) amount *= 2;                                                                 // Death Mark: double damage
     if (m.grudge) amount *= 1 + 0.25 * m.grudge;                                               // Grudge Mark: +25% per mark
     var hpLost = Math.min(m.hp, amount);
+    if (hpLost > 0 && m.sleepT > 0) m.sleepT = 0;
     m.hp -= amount; S.dealt += amount; if (!S._echo) S.hero.ult = Math.min(S.hero.ultMax, S.hero.ult + amount * 0.002);
     var h = S.hero, ls = h.lifesteal + pas(S, "leech");
     var heal = ls > 0 ? amount * ls * 0.1 : 0;
@@ -380,7 +381,9 @@
   function lin(lv, a, b) { return a + (b - a) * (Math.min(lv, 9) - 1) / 8; }
   function segDist(px, py, x, y, ang, len) { var ux = Math.cos(ang), uy = Math.sin(ang), t = clamp((px - x) * ux + (py - y) * uy, 0, len), qx = x + ux * t - px, qy = y + uy * t - py; return Math.sqrt(qx * qx + qy * qy); }
   // the shield bubble (Blessed Shield) soaks damage before HP
-  function absorb(S, a) { var h = S.hero; if (h.bubble > 0) { var t = Math.min(h.bubble, a); h.bubble -= t; a -= t; if (h.bubble <= 0) { h.bubble = 0; h.bubblePopped = true; } } return a; }
+  function absorb(S, a) { var h = S.hero;
+    if (S.t + 1e-9 < h.supportShieldUntil && h.supportShield > 0) { var shielded = Math.min(h.supportShield, a); h.supportShield -= shielded; a -= shielded; }
+    if (h.bubble > 0) { var t = Math.min(h.bubble, a); h.bubble -= t; a -= t; if (h.bubble <= 0) { h.bubble = 0; h.bubblePopped = true; } } return a; }
   function crack(S, key, x, y, ang, len, w, dmg, life, fk) { S.zones.push({ kind: "crack", key: key, x: x, y: y, ang: ang, len: len, w: w, t: 0, life: life, grow: 0.25, dmg: dmg, fk: fk, hit: {}, tick: 0 }); }
   var SPELL = {
     // 2. ripples of spikes roll OUTWARD; L10 the hedge stays up round you and roots what touches it
@@ -1109,13 +1112,28 @@
     }
     if (h.ultSupport) {
       var support = h.ultSupport;
-      SKILL_KINDS.heal(S, { power: (support.healPct || 0) + h.atk * support.healScale / h.maxHp }, h);
+      SKILL_KINDS.heal(S, { power: (support.healPct || 0) + h.atk * (support.healScale || 0) / h.maxHp }, h);
       if (support.energy) h.ult = Math.min(h.ultMax, h.ult + support.energy);
       if (support.attackRate) {
         SKILL_KINDS.attackRate(S, { power: support.attackRate, dur: support.dur }, h);
-        h.castRateUntil = S.t + support.dur;
-        h.castRateMul = support.attackRate;
+        if (support.castHaste) {
+          h.castRateUntil = S.t + support.dur;
+          h.castRateMul = support.attackRate;
+        }
       }
+      if (support.damageRate) SKILL_KINDS.damageBuff(S, { power: support.damageRate, dur: support.dur }, h);
+      if (support.shieldPct) {
+        h.supportShield = h.maxHp * support.shieldPct;
+        h.supportShieldUntil = S.t + support.dur;
+      }
+      if (support.weakenPct || support.sleep) S.monsters.forEach(function (m) {
+        if (m.hp <= 0) return;
+        if (support.weakenPct) { m.weakenedPct = support.weakenPct; m.weakenedUntil = S.t + support.dur; }
+        if (support.sleep && m.type !== "boss") {
+          m.sleepT = Math.max(m.sleepT || 0, support.sleep);
+          m.slowT = Math.max(m.slowT || 0, support.slow);
+        }
+      });
       if (support.globalDamageScale) {
         var damage = h.atk * support.globalDamageScale;
         S.monsters.forEach(function (m) { hit(S, m, damage, "none", 1, "ult"); });
@@ -1518,15 +1536,16 @@
       if (m.dotT > 0) { m.dotT -= dt; m.hp -= m.dot * dt; S.dealt += m.dot * dt; if (m.hp <= 0) { kill(S, m); S.monsters.splice(mi, 1); continue; } }
       if (m.vuln > 0) m.vuln -= dt;
       if (m.strikeRecovery > 0) m.strikeRecovery = Math.max(0, m.strikeRecovery - dt);
-      if (m.strike && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || h.hidden > 0)) m.strike = null;
+      if (m.strike && (m.pullT > 0 || m.stunT > 0 || m.sleepT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || h.hidden > 0)) m.strike = null;
       if (m.castRecovery > 0) m.castRecovery = Math.max(0, m.castRecovery - dt);
-      if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
+      if (m.cast && (m.pullT > 0 || m.stunT > 0 || m.sleepT > 0 || m.frozenT > 0 || m.charmT > 0 || m.blindT > 0 || (h.hidden > 0 && m.type !== "boss"))) cancelCast(m);
       if (m.pullT > 0) { m.pullT -= dt; var px0 = h.x - m.x, py0 = h.y - m.y, pd = Math.sqrt(px0 * px0 + py0 * py0) || 1;
         if (pd > 1.4 + m.r) { var pv = Math.min(pd - 1.4 - m.r, 16 * dt); m.x += px0 / pd * pv; m.y += py0 / pd * pv; }
         if (m.pullT <= 0) { m.stunT = m.pullStun || 1; hit(S, m, m.pullDmg || 0, "none"); }
         continue; }
       if (m.stunT > 0) { m.stunT -= dt; continue; }
       if (m.frozenT > 0) { m.frozenT -= dt; continue; }                                                  // frozen solid: no move, no bite
+      if (m.sleepT > 0) { m.sleepT -= dt; continue; }
       if (m.charmT > 0) { m.charmT -= dt; var foe = null, fd = 49;                                       // CHARMED: turns on the horde
         near(S, m.x, m.y, 7, function (o, ox, oy) { if (o !== m && !(o.charmT > 0)) { var od = ox * ox + oy * oy; if (od < fd) { fd = od; foe = o; } } });
         if (foe) { var fx2 = foe.x - m.x, fy2 = foe.y - m.y, fl2 = Math.sqrt(fx2 * fx2 + fy2 * fy2) || 1; if (fl2 > m.r + foe.r) { m.x += fx2 / fl2 * m.spd * dt; m.y += fy2 / fl2 * m.spd * dt; }

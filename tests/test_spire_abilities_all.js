@@ -43,13 +43,13 @@ function press(h, which, secs) {
   if (which === 'ult') S.hero.ult = S.hero.ultMax;
   const look = () => { if (S.hero.wardT > 0) ward = 1; if (S.hero.hp > hp0 + 1e-6) healed = 1;
     (S.allies || []).forEach(a => units.add(a.unit)); allies = Math.max(allies, (S.allies || []).length);
-    S.monsters.forEach((m, i) => { if (m.stunT > 0 || m.slowT > 0 || m.dotT > 0 || m.vuln > 0 || Math.hypot(m.x - pos0[i][0], m.y - pos0[i][1]) > 0.05) deb = 1; }); };
+    S.monsters.forEach((m, i) => { if (m.stunT > 0 || m.sleepT > 0 || m.slowT > 0 || m.dotT > 0 || m.vuln > 0 || Math.hypot(m.x - pos0[i][0], m.y - pos0[i][1]) > 0.05) deb = 1; }); };
   C.step(S, which === 'ult' ? { ult: true } : { skill: which }); look();
   const counter = S.hero.counter, castDamage = S.dealt;
   const used = which === 'ult' ? S.fx.some(f => f.kind === 'ult' && f.seq) : S.hero.kit[which].cdLeft > 0;
   for (let t = 0; t < SEC(secs); t++) { C.step(S, {}); look(); }
   const dmg = S.monsters.reduce((a, m) => a + (1e7 - m.hp), 0);
-  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, energy: S.hero.ult, counter, castDamage, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
+  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, shield: S.hero.supportShield, mitigated: S.hero.mitigationMul, energy: S.hero.ult, counter, castDamage, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
 }
 
 function assertMorvayneImmunity() {
@@ -108,6 +108,8 @@ for (const h of roster) {
     let why = '';
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.units.has(h.game.ultKey)) why = 'no ' + h.game.ultKey + ' (game ult is a summon)'; else if (!(r.dmg > 0)) why = h.game.ultKey + ' never struck'; }
+    else if (h.key === 'lysara') { if (!r.deb || r.dmg !== 0 || !(r.attackRate > 1 && r.damageBuff > 1)) why = 'expected sleep, haste and damage buff'; }
+    else if (h.key === 'mirelle') { if (!r.healed || r.dmg !== 0 || !(r.shield > 0)) why = 'expected heal and shield without cone damage'; }
     else if (h.key === 'vireo') { if (!r.healed || !(r.dmg > 0)) why = 'expected global healing and damage'; }
     else if (h.key === 'dandra') { if (!r.healed || r.dmg !== 0 || r.energy !== 20 || !(r.attackRate > 1)) why = 'expected Queen’s Call healing, energy and speed'; }
     else if (h.key === 'vael') { if (!r.healed || r.dmg !== 0 || !(r.mitigated < 1) || r.lifeSteal !== 1) why = 'expected Last Stand self effects and no direct damage'; }
