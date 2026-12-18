@@ -191,7 +191,7 @@
           return { key: String(k.key), name: String(k.name || k.key), kind: SKILL_KINDS[k.kind] ? k.kind : "nova",
                    cd: Math.max(1, +k.cd || 10), power: Math.max(0, +k.power || 1), dur: Math.max(0, +k.dur || 0), cdLeft: 0,
                    fk: FKS[k.fk] ? k.fk : "", fp: clamp(+k.fp || 0, 0, 5), n: clamp(k.n | 0 || 1, 1, 6), jumps: clamp(k.jumps | 0 || 4, 1, 8),
-                   unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0 };
+                   unit: String(k.unit || ""), attackRate: +k.attackRate || 1, critBonus: +k.critBonus || 0, hitHeal: +k.hitHeal || 0, damageRate: +k.damageRate || 1 };
         }),
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
@@ -1157,6 +1157,20 @@
     mitigate: function (S, k, h) { h.mitigationUntil = S.t + k.dur; h.mitigationMul = clamp(k.power, 0, 1); },
     attackRate: function (S, k, h) { h.attackRateUntil = S.t + k.dur; h.attackRateMul = Math.max(1, k.power); },
     damageBuff: function (S, k, h) { h.damageBuffUntil = S.t + k.dur; h.damageBuffMul = Math.max(1, k.power); },
+    taunt: function (S, k, h) {
+      // Spire enemies already focus the hero. Keep the protection and on-hit recovery from the kit.
+      SKILL_KINDS.mitigate(S, k, h);
+      h.tauntHealUntil = S.t + k.dur;
+      h.tauntHeal = k.hitHeal;
+    },
+    rally: function (S, k, h) {
+      SKILL_KINDS.mitigate(S, k, h);
+      SKILL_KINDS.attackRate(S, { power: k.attackRate, dur: k.dur }, h);
+    },
+    energyGift: function (S, k, h) {
+      h.ult = Math.min(h.ultMax, h.ult + k.power);
+      SKILL_KINDS.damageBuff(S, { power: k.damageRate, dur: k.dur }, h);
+    },
     lifeSteal: function (S, k, h) {
       h.lifeStealUntil = S.t + k.dur;
       h.lifeStealBuff = k.power;
@@ -1511,7 +1525,7 @@
       }
       if (inContact && h.iframes <= 0) {
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
-        else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
+        else { var dmg = absorb(S, m.dmg * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.hp > 0 && S.t + 1e-9 < h.tauntHealUntil && h.tauntHeal > 0) SKILL_KINDS.heal(S, { power: h.tauntHeal }, h); if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
       }
     }
     for (var ei = S.eshots.length - 1; ei >= 0; ei--) {

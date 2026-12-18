@@ -25,7 +25,7 @@ const roster = JSON.parse(vm.runInContext(`JSON.stringify(survivorsRoster().filt
 
 const HEAL = new Set(['mendburst', 'linkheal', 'healbuff', 'orbheal', 'hot', 'heal', 'kingsMercy']);   // v1324: Morvayne's King's Mercy heals HIM in the Spire (Phil 9 Nov: "his heal abilities and ult shield should be on himself")
 const SHIELD = new Set(['lastbreath', 'harmonyshield', 'dawnward', 'burrowguard', 'thornguard', 'crownShelter']);   // v1324: Morvayne's Shelter of the Crown shields HIM
-const BUFF = new Set(['banner', 'energygift', 'honeyglob']);   // ally/self buffs: no ally here (DESIGN)
+const BUFF = new Set(['honeyglob']);   // ally/self buffs: no ally here (DESIGN)
 const DUMMIES = [[3, 0], [4.5, 0.8], [2, -1.2], [6, -0.5], [-2.5, 1], [0, 3], [8, 0]];
 const SEC = s => Math.round(s / C.TICK);
 
@@ -50,7 +50,7 @@ function press(h, which, secs) {
   const used = which === 'ult' ? S.fx.some(f => f.kind === 'ult' && f.seq) : S.hero.kit[which].cdLeft > 0;
   for (let t = 0; t < SEC(secs); t++) { C.step(S, {}); look(); }
   const dmg = S.monsters.reduce((a, m) => a + (1e7 - m.hp), 0);
-  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
+  return { used, dmg, deb, healed, ward, allies, units, immune: S.hero.iframes, mitigated: S.hero.mitigationMul, energy: S.hero.ult, attackRate: S.hero.attackRateMul, damageBuff: S.hero.damageBuffMul, lifeSteal: S.hero.lifeStealBuff, moved: Math.hypot(S.hero.x - x0, S.hero.y - y0) };
 }
 
 function assertMorvayneImmunity() {
@@ -93,6 +93,8 @@ for (const h of roster) {
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.allies) why = 'no summon'; else if (!(r.dmg > 0)) why = 'summon never struck'; else if (s.unit && !r.units.has(s.unit)) why = 'wrong unit'; }
     else if (HEAL.has(type)) { if (!r.healed) why = 'no heal (' + s.kind + ')'; }
+    else if (type === 'taunt' || type === 'banner') { if (!(r.mitigated < 1) || r.dmg !== 0 || type === 'banner' && !(r.attackRate > 1)) why = 'expected protection, rally haste as applicable, and no damage'; }
+    else if (type === 'energygift') { if (!(r.energy > 0 && r.damageBuff > 1) || r.dmg !== 0) why = 'expected energy and typed damage buff'; }
     else if (type === 'lifestealbuff') { if (!(r.lifeSteal > 0) || r.dmg !== 0) why = 'expected lifesteal with no damage on cast'; }
     else if (type === 'haste') { if (!(r.attackRate > 1) || r.dmg !== 0) why = 'expected increased attack speed and no direct damage'; }
     else if (type === 'dmgbuff') { if (!(r.damageBuff > 1) || r.dmg !== 0) why = 'expected a damage buff and no direct damage'; }
