@@ -23913,6 +23913,9 @@ const REFUSAL_KEYS=['acct2.accept_terms_sign_in','acct2.err_google','acct2.err_u
   'vault.pending_send','vault.salvage_failed','vault.sweep_no_gems','vault.sweep_unavailable','vault.unavailable','wall.transfer_fail','wish.sign_in_rules','wmap.tree_attack_soon',
   'wover.need_scroll','wover.other_region','wover.scroll_fail','wover.sq_city','wover.sq_oasis','wover.sq_sea','wover.sq_taken','wover.sq_tree','wover.tele_fail',
   'wover.wild_cooldown','wover.wild_fail','wover.wild_scroll_wait'];
+/* v1573c (Phil 18 Dec: "Should only be for failures"): bad-news notices - beaten at a mine, a defeat, your wall broken, the Embassy falling,
+   a result lost - also open the OK pop-up. Live in-fight lines (a Gauntlet / Skyfall road falling) stay banners so a fight is never blocked. */
+const BADNEWS_KEYS=['mine.beaten','mine.held_heal','mine.guardians_held','mine.held_captured_body','mine.failed','mine.hp_lost','march.defeat_at','march.defeat_vs','march.defenders_held','march.defenders_held_home','march.their_defenders_held','march.broke_through','march.broke_through_at','march.def_lost','march.raided_body','march.plunder_lost','embdef.broke_subj','gnotice.emb_fell','gnotice.emb_hit','embatk.fell_body','wall.dur_fell_body','skyfall.your_citadel_fell','skyfall.defeat','res2.lost_msg','bonusrun.run_lost','isle.defeated','hero.refine_failed_lost','mine.pushed_out','mine.pushed_out_body','mine.pushed_out_lost_body','march.raided_by','march.raided_castle','march.raided_stole','march.raided_your_castle'];
 const REFUSAL_NOT=new Set(['err.has_fallen']);   /* "{road} has fallen." is also the Skyfall / Gauntlet event banner - an event, not a refusal */
 function refusalPlain(h){ const tp=document.createElement('template'); tp.innerHTML=String(h==null?'':h).replace(/<br\s*\/?>/gi,' ');
   return (tp.content.textContent||'').replace(/[⟦⟧]/g,'').replace(/\s+/g,' ').trim(); }
@@ -23922,7 +23925,7 @@ function refusalRx(){ const key=LANG.cur+'|'+(LANG.dictVersion||'')+'|'+(LANG.di
   const add=s=>{ if(typeof s!=='string'||!s) return; s=refusalPlain(s); if(seen.has(s)) return; seen.add(s);
     const parts=s.split(/\s*\{\w+\}\s*/), lit=parts.join('').replace(/[^\p{L}\p{N}]/gu,''); if(lit.length<(/[぀-鿿가-힯]/.test(lit)?2:4)) return;   /* CJK words are short */
     const body=parts.map(esc).join('[\\s\\S]*?'); out.push(lit.length>=12?new RegExp(body):new RegExp('^'+body+'$')); };
-  for(const k of Object.keys(EW_LANG_EN).filter(k=>k.startsWith('err.')&&!REFUSAL_NOT.has(k)).concat(REFUSAL_KEYS)){ add(EW_LANG_EN[k]); if(LANG.dict) add(LANG.dict[k]); }
+  for(const k of Object.keys(EW_LANG_EN).filter(k=>k.startsWith('err.')&&!REFUSAL_NOT.has(k)).concat(REFUSAL_KEYS,BADNEWS_KEYS)){ add(EW_LANG_EN[k]); if(LANG.dict) add(LANG.dict[k]); }
   _refRx=out; _refRxKey=key; return out; }
 function isRefusalMsg(html){ const p=refusalPlain(html).replace(/^[^\p{L}\p{N}]+/u,''); if(!p) return false;
   for(const s of SRV_ERR_SEEN){ if(p.includes(s)) return true; const tr=langMsg(s); if(tr&&tr!==s&&p.includes(refusalPlain(tr))) return true; }
@@ -23948,10 +23951,8 @@ function bannerMsg(t){ const o=arguments[1]; if(window._p2guard) return;   // he
   if(rewardLocked()){ queueBehindReward(()=>bannerMsg(t,o)); return; }
   t=String(langMsg(t==null?'':t)).replace(/^((?:&#9888;|⚠)\s*)?offline$/,(m,p)=>(p||'')+ewT('net.connection_lost'));   /* v1014 (re-audit Guild #8, Market #10): api()'s internal 'offline' never reaches a player as a raw word - one fix for every bannerMsg(d.error) site */
   { let ref=false; if(o&&typeof o.refusal==='boolean') ref=o.refusal; else { try{ ref=isRefusalMsg(t); }catch(e){ ref=false; } }   /* v1573: a refusal opens the OK pop-up, never the flying banner */
-    /* v1573b (coordinator 18 Dec, Phil's "This text over the screen is obnoxious" covers the long event notices too, e.g. "Your miners were attacked - troops
-       returned home" + its body filling the World Map): a multi-line notice (marchReport's title + body: attacked, beaten, lost, captured, expired, hauls,
-       war reports) opens the same OK pop-up. The castle-victory receipt card (castleVictoryBanner) and one-line successes stay banners. */
-    if(!ref&&!(o&&o.refusal===false)&&/\n/.test(t)&&!/castle-receipt/.test(t)) ref=true;
+    /* v1573c (Phil 18 Dec, "Should only be for failures"): only refusals, errors and bad-news notices (BADNEWS_KEYS: beaten, raided, a mine taken,
+       a defeat) open the OK pop-up - a long notice too when its text matches. Successes stay banners, however long. */
     if(ref){ refusalPop(t.replace(/\n/g,'<br>')); return; } }
   const b=document.getElementById('banner');  /* v1364 (tester report 11 Nov, 2.6): a message fired from inside a hero window (Stars 13000, glyph / gear windows 12000-13000) sat behind it at 9600 - the craft result was never seen. It now sits one layer above the highest open window (capped under the update notice, 15000). */ try{ let zt=9600; for(const d of document.body.children){ if(d===b||d.id==='updateNotice') continue; const cs=getComputedStyle(d); if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') continue; const z=parseInt(cs.zIndex,10); if(z>=zt&&z<15000) zt=z+1; } b.style.zIndex=zt>9600?String(zt):''; }catch(e){}const html=t.replace(/\n/g,'<br>');
   if(bannerMsg._html!==html||!b.classList.contains('show')){

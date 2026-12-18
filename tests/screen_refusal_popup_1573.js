@@ -79,6 +79,14 @@ async function refusal(pg,S,name,panelSel,fire,want,closeWith){ const tag=S.tag+
         await refusal(pg,S,'notice d - your miners were attacked (World Map open)','#world',
           async()=>{ const T=EW_LANG_EN['mine.pushed_out']?ewT('mine.pushed_out'):ewT('march.raided_by',{name:'Kael Rust'}), B=EW_LANG_EN['mine.pushed_out_lost_body']?ewT('mine.pushed_out_lost_body',{mine:ewT('wmap.lv',{n:1})+' Emberite',name:'Kael Rust',amt:120,res:'Emberite'}):ewT('march.raided_stole',{gold:'120'});
             window._noticeWant=T; marchReport('{i:u:mode-mine} '+T,B); },()=>window._noticeWant,kb[0]);
+        /* v1573c: a one-line bad-news notice (beaten at a mine) - the pop-up too (Phil: failures only) */
+        await refusal(pg,S,'notice e - beaten for a mine (World Map open)','#world',
+          async()=>{ bannerMsg('◆ '+ewT('mine.beaten')); },()=>ewT('mine.beaten'),kb[1]);
+        /* v1573c: a long success notice (title + body) stays the normal banner - Phil: the pop-up is only for failures */
+        { await pg.evaluate(()=>{ const b=document.getElementById('banner'); b.classList.remove('show'); bannerMsg._html=null; document.getElementById('ewRefusal')?.remove();
+            marchReport(ewT('march.wall_held_vs',{name:'Kael Rust'}),ewT('march.wall_held_n',{name:'Kael Rust',n:2})); }); await H.wait(400);
+          const p=await popState(pg,'#world'); C.ok(p.banner&&!p.open&&p.count===0,S.tag+' long success notice (wall held): the banner, not the pop-up',p);
+          await shot(pg,S.tag+' success notice banner',Q); await H.wait(1800); }
         /* two refusals in a row: one pop-up, the newer text */
         { await pg.evaluate(()=>{ bannerMsg(ewT('err.no_more_attack_cards_today_a',{max:1})); bannerMsg(t('shop.not_enough_diamonds',{gem:hudIcon('gem')})); }); await H.wait(400);
           const p=await popState(pg,'#hudShop'), w=await pg.evaluate(()=>{ const d=document.createElement('div'); d.innerHTML=t('shop.not_enough_diamonds',{gem:hudIcon('gem')}); return d.textContent.replace(/\s+/g,' ').trim(); });
