@@ -109,19 +109,19 @@
     caster:  { hp: 26,  dmg: 4,  spd: 2.8, r: 0.50, xp: 2 },      // keeps its distance and shoots a slow bolt you can dodge
   };
   // CASTERS (Phil 24 Oct: "projectiles you can dodge if they are casters"): a caster holds ~8 m off and, every 3-4.5 s, fires one
-  // slow bolt at where the hero IS - keep moving and it misses. The stage boss fires a 5-bolt fan every 4 s.
+  // slow bolt at where the hero is. Brukk uses his own two casts.
   var BRUKK = { anvilRadius: 4, anvilWind: 0.9, anvilStun: 2.5, anvilCd: 8, anvilLife: 1.4, chainWind: 0.7, chainRange: 15, chainWidth: 0.75, chainTime: 1.4, chainCd: 10 };
   var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60, windup: 0.50, bossWindup: 0.83, recovery: 0.27, fanAngle: 0.32 };
-  var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, halfAngle: Math.PI * 55 / 180 };
+  var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, skarrnLunge: 0.40, halfAngle: Math.PI * 55 / 180 };
+  var CONTACT_SHEETS = { ooznik: true, skulk: true, "cinder skulk": true, shellwark: true };
   /* ROSTERS: which of OUR monsters wear each role on a stage (in-game keys, as in MONSTER_TYPES). Stage 1 = Emberfall Vale, the
-   * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters (the Mage-role flyers) = Sootwing Imp /
-   * Vexmite / Skarrn, heavies =
-   * Grushak / Cindertusk, the slow wall = Shellwark, elites = Grushak (Cindertusk for the 3x "big" one), the stage boss = Brukk,
+   * campaign's Chapter 1 cast: fodder = Ooznik / Skulk, fast = Cinder Skulk, casters = Sootwing Imp /
+   * Vexmite, heavies = Grushak / Cindertusk / Skarrn, the slow wall = Shellwark, elites = Grushak (Cindertusk for the 3x "big" one), the stage boss = Brukk,
    * Master of the Black Kiln (Chapter 1's own x-10 boss). Stages without a roster yet borrow Stage 1's. The skin is cosmetic:
    * the role's numbers drive the fight. */
   var ROSTERS = {
-    1: { name: "Emberfall Vale", swarmer: ["ooznik", "skulk"], runner: ["cinder skulk"], caster: ["sootwing imp", "vexmite", "skarrn"],
-         brute: ["grushak", "cindertusk"], wall: ["shellwark"], elite: ["grushak"], big: ["cindertusk"], boss: ["brukk"] },
+    1: { name: "Emberfall Vale", swarmer: ["ooznik", "skulk"], runner: ["cinder skulk"], caster: ["sootwing imp", "vexmite"],
+         brute: ["grushak", "cindertusk", "skarrn"], wall: ["shellwark"], elite: ["grushak"], big: ["cindertusk"], boss: ["brukk"] },
   };
   function roster(stage) { return ROSTERS[stage] || ROSTERS[1]; }
 
@@ -1694,7 +1694,8 @@
       if (brukk && (m.cast || m.castRecovery > 0)) continue;
       // Movement and neighbour separation above can cross either side of
       // the contact radius this tick. Do not reuse the steering distance.
-      var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
+      var skarrn = m.skin === "skarrn", lunge = skarrn ? STRIKE.skarrnLunge : 0;
+      var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45 + lunge;
       var inContact = chx * chx + chy * chy <= cr * cr;
       if (brukk || m.type === "brute" || m.type === "elite") {
         if (m.strike) {
@@ -1707,6 +1708,11 @@
           var targetDist = Math.hypot(chx, chy);
           var forward = chx * Math.cos(strike.angle) + chy * Math.sin(strike.angle);
           inContact = inContact && forward >= targetDist * Math.cos(STRIKE.halfAngle);
+          if (skarrn) {
+            var advance = clamp(forward - m.r, 0, lunge);
+            m.x += Math.cos(strike.angle) * advance;
+            m.y += Math.sin(strike.angle) * advance;
+          }
         } else {
           if (inContact && !(m.strikeRecovery > 0)) {
             var warning = m.type === "elite" ? STRIKE.eliteWindup : STRIKE.bruteWindup;
@@ -1716,6 +1722,10 @@
         }
       }
       if (inContact && h.iframes <= 0) {
+        if (CONTACT_SHEETS[m.skin]) {
+          m.contactAngle = Math.atan2(chy, chx);
+          m.contactUntil = S.t + STRIKE.recovery;
+        }
         if (consumeCounter(S, m)) continue;
         if (h.guard > 0) { h.guard--; h.iframes = 0.4; }
         else { var dmg = absorb(S, monsterDamage(S, m) * taken * (1 - (h.domeDR || 0))); h.hp -= dmg; S.taken += dmg; h.iframes = 0.5; S._hurt.push(m); if (h.wardT > 0 && h.hp < 1) h.hp = 1; if (h.hp > 0 && S.t + 1e-9 < h.tauntHealUntil && h.tauntHeal > 0) SKILL_KINDS.heal(S, { power: h.tauntHeal }, h); if (h.thorns) hit(S, m, h.atk * h.thorns, "dot", 1); }
@@ -1802,7 +1812,16 @@
         else if (v.$dead) o[k] = { id: -1, type: "brute", hp: 0, x: v.x || 0, y: v.y || 0, r: 0.5 };
         else join(v); }
     })(S);
-    S.monsters = (S.monsters || []).map(function (m) { return byId[m.id]; });
+    S.monsters = (S.monsters || []).map(function (m) {
+      var mob = byId[m.id];
+      if (mob.skin === "skarrn" && mob.type === "caster") {
+        mob.type = "brute";
+        mob.cdT = null;
+        mob.cast = null;
+        mob.castRecovery = 0;
+      }
+      return mob;
+    });
     S.aurasTable = (auras || []).filter(function (a) { return a && a.cls === S.hero.cls; });
     S.rng = mulberry32(((Date.now() ^ (S.tick * 2654435761)) >>> 0) || 1);
     S.restored = (S.restored | 0) + 1;

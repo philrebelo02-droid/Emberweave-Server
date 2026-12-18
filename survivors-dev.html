@@ -786,6 +786,7 @@
   const allyArt = new Map();
   function preloadSheets(kit) {
     allyArt.clear();
+    Object.values(ENEMY_BOLT_ART).forEach(sheetIm);
     [].concat(...kit.skills.map(s => s.fx || []), kit.ult.fx || []).forEach(e => sheetIm(e.d));
     if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d);
     for (const entry of [...kit.skills, kit.ult.summon]) {
@@ -1426,7 +1427,7 @@
   // each sheet keeps the detail it is DRAWN at on this screen (1.25x headroom), never more than the source: the largest
   // size a skin can appear at (elite / big elite / boss) x this screen's pixels per metre. Phil 24 Oct: "the detail on the
   // monsters ... is low" - a fixed 110 px cache was being drawn bigger than itself.
-  const MAXM = { shellwark: HM.wall, 'sootwing imp': HM.caster, vexmite: HM.caster, skarrn: HM.caster, grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
+  const MAXM = { shellwark: HM.wall, 'sootwing imp': HM.caster, vexmite: HM.caster, skarrn: HM.brute, grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
   Object.keys(SKIN).forEach(k => { const d = SKIN[k], im = new Image(); im.onload = () => {
     const want = Math.ceil((MAXM[k] || 2.6) * renderScale(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio) * 1.25);
     const sc2 = Math.min(1, Math.max(64, want) / (d.h || d.fh)), c = document.createElement('canvas'); c.width = Math.round(d.fw * 6 * sc2); c.height = Math.round(d.fh * 2 * sc2);
@@ -1438,11 +1439,15 @@
   const CAST_SKIN = {
     'sootwing imp': { f: 'sootwingimp_cast_hd', fw: 266, fh: 300, h: 265, foot: 295, cx: 136 },
     'vexmite': { f: 'vexmite_cast_hd', fw: 277, fh: 300, h: 289, foot: 295, cx: 124 },
-    'skarrn': { f: 'skarrn_cast_hd', fw: 252, fh: 300, h: 271, foot: 296, cx: 92 },
     'brukk': { f: 'brukkblackkiln_cast_2k', fw: 697, fh: 900, h: 838, foot: 895, cx: 300 }
   };
   const STRIKE_SKIN = {
     brukk: { f: 'brukkblackkiln_attack_2k', fw: 809, fh: 776, h: 718, foot: 770, cx: 360 },
+    skarrn: { f: 'skarrn_attack_hd', fw: 300, fh: 249, h: 189, foot: 197, cx: 79 },
+    ooznik: { f: 'ooznik_attack_hd', fw: 300, fh: 282, h: 203, foot: 274, cx: 146 },
+    skulk: { f: 'skulk_attack_hd', fw: 252, fh: 300, h: 260, foot: 296, cx: 88 },
+    'cinder skulk': { f: 'cinderskulk_attack_hd', fw: 300, fh: 243, h: 170, foot: 240, cx: 171 },
+    shellwark: { f: 'shellwark_attack_hd', fw: 300, fh: 251, h: 238, foot: 247, cx: 149 },
     grushak: { f: 'grushak_attack_hd', fw: 300, fh: 297, h: 282, foot: 291, cx: 165 },
     cindertusk: { f: 'cindertusk_attack_hd', fw: 300, fh: 250, h: 178, foot: 228, cx: 137 }
   };
@@ -1472,7 +1477,7 @@
       if (!m.strike) continue;
       const { angle, left, wind } = m.strike;
       const progress = 1 - left / wind, x = X(m.x), y = Y(m.y);
-      const radius = (m.r + 0.45) * sc, halfAngle = C.STRIKE.halfAngle;
+      const radius = (m.r + 0.45 + (m.skin === "skarrn" ? C.STRIKE.skarrnLunge : 0)) * sc, halfAngle = C.STRIKE.halfAngle;
       g.save();
       g.translate(x, y);
       g.rotate(angle);
@@ -1758,6 +1763,7 @@
         }
         g.restore();
       } else {
+        if (mob.skin === "brukk") continue; // His two casts have their own impact art.
         const age = C.CAST.recovery - mob.castRecovery;
         if (age > 0.18) continue;
         const fade = 1 - age / 0.18, angle = mob.facingCast;
@@ -1770,10 +1776,26 @@
     }
   }
 
+  const ENEMY_BOLT_ART = {
+    'sootwing imp': { u: '/assets/anim/fx/fireball.webp?v=3', fw: 200, fh: 200, cols: 8, frames: 9, crop: [48, 69, 96, 64], tip: 0.78 },
+    // Swarm Sting is a spray in battle. Use one tip of its original art for the Spire's single moving bolt.
+    vexmite: { u: '/assets/anim/fx/needlespray.webp?v=1', fw: 210, fh: 202, cols: 6, frames: 1, crop: [133, 86, 61, 19], tip: 0.85 },
+  };
   function drawEnemyBolt(bolt, X, Y, sc) {
     const color = ENEMY_COLORS[bolt.skin] || ASH_COLOR;
     const x = X(bolt.x), y = Y(bolt.y);
     const radius = bolt.r * sc, angle = Math.atan2(bolt.vy, bolt.vx);
+    const art = ENEMY_BOLT_ART[bolt.skin], sprite = art && sheetIm(art);
+    if (sprite) {
+      const frame = Math.floor(Math.max(0, C.CAST.life - bolt.life) * 12) % art.frames;
+      const [left, top, width, height] = art.crop, size = 0.8 * sc;
+      const thick = size * height / width;
+      g.save(); g.translate(x, y); g.rotate(angle);
+      g.drawImage(sprite, frame % art.cols * art.fw + left, Math.floor(frame / art.cols) * art.fh + top,
+        width, height, -art.tip * size, -thick / 2, size, thick);
+      g.restore();
+      return;
+    }
     const tail = contactArt('fx_wake', color.heat);
     if (tail) {
       const length = Math.min(Math.hypot(bolt.vx, bolt.vy) * sc * 0.17, radius * (bolt.boss ? 9.5 : 6.5));
@@ -2297,7 +2319,8 @@
     let hitSparks = 8;
     ord.forEach(m => {
       const windup = m.cast || m.strike;
-      const recovery = m.castRecovery || m.strikeRecovery || 0;
+      const contactRecovery = Math.max(0, (m.contactUntil || 0) - S.t);
+      const recovery = m.castRecovery || m.strikeRecovery || contactRecovery;
       const casting = m.cast || m.castRecovery > 0;
       const action = (windup || recovery > 0) && enemyActionSprite(m.skin, casting ? CAST_SKIN : STRIKE_SKIN);
       const sp = action || SPR[m.skin];
@@ -2306,7 +2329,7 @@
       const q = windup ? 1 - windup.left / windup.wind : Math.max(0, 1 - recovery / recoveryDuration);
       const fr = action ? (windup ? Math.min(5, Math.floor(q * 6)) : 6 + Math.min(5, Math.floor(q * 6))) : windup || recovery > 0 ? 0 : Math.floor(tnow * 10 + m.id * 0.37) % 12;
       const hpx = HM[m.type] * sc * (m.r / C.MONSTERS[m.type].r), scale = hpx / (sp.h || sp.fh);
-      const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing) : null;
+      const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing ?? m.contactAngle) : null;
       const left = angle != null ? Math.cos(angle) < 0 : m.vx != null ? m.vx < 0 : h.x < m.x;
       const x = X(m.x), y = Y(m.y) + m.r * sc * 0.6;
       const width = sp.fw * scale, height = sp.fh * scale, margin = sc * 1.3;

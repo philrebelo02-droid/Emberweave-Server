@@ -93,3 +93,28 @@ for (const dodge of [false, true]) {
   }
 }
 console.log("PASS Brukk Anvil Drop, dodgeable Quench Chain and in-flight saves");
+
+{
+  const { S, m } = scenario("caster");
+  Object.assign(m, { skin: "skarrn", x: 1.6, spd: 0, r: 0.85, cdT: 0.01 });
+  const restored = C.restore(C.snapshot(S), []);
+  const skarrn = restored.monsters[0], hp = restored.hero.hp;
+  step(restored, 1);
+  assert.equal(skarrn.type, "brute");
+  assert.ok(skarrn.strike && !skarrn.cast, "a saved Skarrn uses the melee tell");
+  step(restored, Math.ceil(C.STRIKE.bruteWindup / C.TICK));
+  assert.ok(skarrn.x < 1.6 && restored.hero.hp < hp);
+  assert.equal(restored.eshots.length, 0);
+  assert.ok(C.roster(1).brute.includes("skarrn") && !C.roster(1).caster.includes("skarrn"));
+}
+for (const [skin, type] of [["ooznik", "swarmer"], ["skulk", "swarmer"], ["cinder skulk", "runner"], ["shellwark", "wall"]]) {
+  const { S, m } = scenario(type);
+  Object.assign(m, { skin, x: 0.4, spd: 0, cdT: null });
+  const hp = S.hero.hp;
+  C.step(S, {});
+  assert.ok(S.hero.hp < hp && m.contactUntil > S.t, skin + " opens the attack sheet on the existing contact tick");
+  const close = m.contactUntil;
+  C.step(S, {});
+  assert.equal(m.contactUntil, close, "the same contact cannot restart the animation through iframes");
+}
+console.log("PASS Skarrn melee, saved caster migration and four contact attack sheets");
