@@ -802,7 +802,8 @@
       const target = aimed ? f.target : nearby;
       const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
       const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
-      const angle = onSelf ? 0 : Math.atan2(ty - oy, tx - ox);
+      const boltFan = kind === 'bolt' && !projectile && e.d.cone;
+      const angle = onSelf ? 0 : boltFan ? Math.atan2(dy, dx) : Math.atan2(ty - oy, tx - ox);
       queued.push({ e, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
         self: onSelf || e.at !== 'target', onSelf, castSeq, artExtent });
     });
