@@ -198,7 +198,7 @@
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -1107,6 +1107,22 @@
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
+    if (h.ultSupport) {
+      var support = h.ultSupport;
+      SKILL_KINDS.heal(S, { power: (support.healPct || 0) + h.atk * support.healScale / h.maxHp }, h);
+      if (support.energy) h.ult = Math.min(h.ultMax, h.ult + support.energy);
+      if (support.attackRate) {
+        SKILL_KINDS.attackRate(S, { power: support.attackRate, dur: support.dur }, h);
+        h.castRateUntil = S.t + support.dur;
+        h.castRateMul = support.attackRate;
+      }
+      if (support.globalDamageScale) {
+        var damage = h.atk * support.globalDamageScale;
+        S.monsters.forEach(function (m) { hit(S, m, damage, "none", 1, "ult"); });
+      }
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultLastStand) {
       var stand = h.ultLastStand, missing = 1 - clamp(h.hp / h.maxHp, 0, 1);
       var band = Math.min(19, Math.floor(missing * 20 + 1e-9));
@@ -1439,7 +1455,8 @@
     }
     if (h.haste > 0) h.haste -= dt;
     if (input.ult) ult(S);
-    for (var ki = 0; ki < h.kit.length; ki++) if (h.kit[ki].cdLeft > 0) h.kit[ki].cdLeft = Math.max(0, h.kit[ki].cdLeft - dt);
+    var castRate = S.t + 1e-9 < h.castRateUntil ? h.castRateMul : 1;
+    for (var ki = 0; ki < h.kit.length; ki++) if (h.kit[ki].cdLeft > 0) h.kit[ki].cdLeft = Math.max(0, h.kit[ki].cdLeft - dt * castRate);
     if (input.skill != null) useSkill(S, input.skill);
     if (h.wardT > 0) h.wardT -= dt;
     spawnStep(S, dt);

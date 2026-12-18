@@ -652,9 +652,10 @@
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultSupport: window._heroKit?.ult?.support, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.support) S.hero.ultSupport = window._heroKit.ult.support;
     if (window._heroKit?.ult?.lastStand) S.hero.ultLastStand = window._heroKit.ult.lastStand;
     if (window._heroKit?.ult?.heal) S.hero.ultHeal = window._heroKit.ult.heal;
     if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;

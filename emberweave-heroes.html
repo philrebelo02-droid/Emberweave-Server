@@ -42003,6 +42003,8 @@ function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,sl
   const uS=/^summon/.test(T.ability||'')&&ULT_DEF[T.ability]&&ULT_DEF[T.ability].key, ult={ name:skillDisplayName(T.abilityName)||ewT('skdesc.ultimate'), fx:survArt(hk,0) };   /* 29/31 Oct (Phil: "Aldrens doesnt"): a summon ult summons in the Spire too (Aldren's Final Volume = the Elder Ink Horror) */
   if(uS) ult.summon={ unit:uS, n:1, dur:+ULT_DEF[T.ability].dur||20, power:0.8, unitArt:survUnitArt(uS) };
   if(hk===HERO61.KEY) ult.immune=MORVAYNE_IMMUNITY_SECONDS;
+  if(T.ability==='symphony') { const song=ULT_DEF.symphony; ult.support={healScale:song.healMul, globalDamageScale:song.dmgMul}; }
+  if(T.ability==='rally') ult.support={healPct:lvRange(0.05,0.15,1), healScale:0.30, energy:Math.round(lvRange(20,35,1)), attackRate:1+lvRange(0.05,0.20,1), dur:5};
   if(T.ability==='firstspring') { const spring=ULT_DEF.firstspring; ult.heal={ initial:spring.mul, pulse:FIRST_SPRING_PULSE, seconds:spring.dur }; }
   if(T.ability==='laststand') { const stand=ULT_DEF.laststand; ult.lastStand={ dur:stand.dur, taken:lastStandTaken(stand,1), lifeSteal:stand.pct,
     healing:Array.from({length:20},(_,i)=>lastStandHeal(stand,1,1-i*0.05)) }; }

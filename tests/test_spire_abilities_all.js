@@ -30,7 +30,7 @@ const SEC = s => Math.round(s / C.TICK);
 function arena(h) {
   const k = h.kit;
   const S = C.create({ key: h.key, cls: h.cls, maxHp: 3000, atk: 260, armor: 300, crit: 0, critDmg: 0.6,
-    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand,
+    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand, ultSupport: k.ult?.support,
     melee: !!k.melee, mixed: !!k.mixed, reach: k.reach }, { mode: 'story', stage: 1, seed: 11 });
   S.noSpawn = true; S._baseT = 1e9; S.hero.hp = S.hero.maxHp * 0.5;
   DUMMIES.forEach(([x, y]) => S.monsters.push({ id: S.nextId++, type: 'brute', x, y, hp: 1e7, maxHp: 1e7, dmg: 0, spd: 0, r: 0.6 }));
@@ -108,6 +108,8 @@ for (const h of roster) {
     let why = '';
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.units.has(h.game.ultKey)) why = 'no ' + h.game.ultKey + ' (game ult is a summon)'; else if (!(r.dmg > 0)) why = h.game.ultKey + ' never struck'; }
+    else if (h.key === 'vireo') { if (!r.healed || !(r.dmg > 0)) why = 'expected global healing and damage'; }
+    else if (h.key === 'dandra') { if (!r.healed || r.dmg !== 0 || r.energy !== 20 || !(r.attackRate > 1)) why = 'expected Queen’s Call healing, energy and speed'; }
     else if (h.key === 'vael') { if (!r.healed || r.dmg !== 0 || !(r.mitigated < 1) || r.lifeSteal !== 1) why = 'expected Last Stand self effects and no direct damage'; }
     else if (h.key === 'oakmir') { if (!r.healed || r.dmg !== 0) why = 'expected healing and no damage'; }
     else if (h.key === 'hero61') { if (r.dmg !== 0 || r.immune <= 0) why = 'expected active self immunity and no damage'; }
