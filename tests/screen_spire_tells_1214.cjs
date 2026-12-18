@@ -173,8 +173,8 @@ async function capture(browser, base, output, label, reference) {
     if (!reference) {
       await page.waitForFunction(() => {
         window.spireCaptureDraw();
-        const ult = document.querySelector("#ult.art img.abilityArt");
-        return !!ult?.naturalWidth && document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
+        const ult = document.querySelector("#ult.art canvas.abilityArt:not([hidden])");
+        return !!ult?.dataset.source && document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
       }, null, { timeout: 10000 });
       assert.equal(await page.locator("#ult").getAttribute("aria-label"), "Impale Rush");
       assert.equal(await page.locator("#sk0").getAttribute("aria-label"), "Carapace");
