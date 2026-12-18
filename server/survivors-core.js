@@ -110,6 +110,7 @@
   };
   // CASTERS (Phil 24 Oct: "projectiles you can dodge if they are casters"): a caster holds ~8 m off and, every 3-4.5 s, fires one
   // slow bolt at where the hero IS - keep moving and it misses. The stage boss fires a 5-bolt fan every 4 s.
+  var BRUKK = { anvilRadius: 4, anvilWind: 0.9, anvilStun: 2.5, anvilCd: 8, anvilLife: 1.4, chainWind: 0.7, chainRange: 15, chainWidth: 0.75, chainTime: 1.4, chainCd: 10 };
   var CAST = { range: 8, cd: 3.2, cdRand: 1.3, speed: 7, r: 0.35, life: 2.6, dmgMul: 1.1, maxShots: 60, windup: 0.50, bossWindup: 0.83, recovery: 0.27, fanAngle: 0.32 };
   var STRIKE = { bruteWindup: 0.33, eliteWindup: 0.50, recovery: 0.43, halfAngle: Math.PI * 55 / 180 };
   /* ROSTERS: which of OUR monsters wear each role on a stage (in-game keys, as in MONSTER_TYPES). Stage 1 = Emberfall Vale, the
@@ -1474,11 +1475,58 @@
     m.cast = null;
     m.cdT = Math.max(m.cdT || 0, 0.3);
   }
-  function enemyCastStep(S, m, h, dt) {
+  function brukkCastStep(S, m, h, dt, taken) {
+    if (m.strike) return;
+    var cast = m.cast;
+    if (cast && !cast.kind) { cancelCast(m); return; }
+    if (!cast) {
+      if (m.cdT > 0 || m.castRecovery > 0) return;
+      var dx = h.x - m.x, dy = h.y - m.y, distance = Math.hypot(dx, dy);
+      var anvilReady = S.t >= (m.anvilReady || 0), chainReady = S.t >= (m.chainReady || 0);
+      var kind = anvilReady && distance <= 6 ? "anvil" : chainReady && distance > 4 && distance <= BRUKK.chainRange ? "chain" : null;
+      if (!kind) return;
+      var wind = kind === "anvil" ? BRUKK.anvilWind : BRUKK.chainWind;
+      m.cast = { kind: kind, x: h.x, y: h.y, fromX: m.x, fromY: m.y, angle: Math.atan2(dy, dx), left: wind, wind: wind };
+      return;
+    }
+    cast.left = Math.max(0, cast.left - dt);
+    if (cast.left > 1e-9) return;
+    m.cast = null;
+    m.facingCast = cast.angle;
+    m.castRecovery = cast.kind === "anvil" ? BRUKK.anvilLife : BRUKK.chainTime;
+    m.cdT = 2;
+    if (cast.kind === "anvil") {
+      m.anvilReady = S.t + BRUKK.anvilCd;
+      S.fx.push({ kind: "brukk-anvil", x: cast.x, y: cast.y, t: 0, life: BRUKK.anvilLife });
+      if (Math.hypot(h.x - cast.x, h.y - cast.y) > BRUKK.anvilRadius || h.iframes > 0 || consumeCounter(S, m)) return;
+      if (h.guard > 0) { h.guard--; h.iframes = 0.4; return; }
+      var damage = absorb(S, monsterDamage(S, m) * 2 * taken * (1 - (h.domeDR || 0)));
+      h.hp -= damage;
+      if (h.wardT > 0 && h.hp < 1) h.hp = 1;
+      h.iframes = 0.5;
+      S.taken += damage;
+      S._hurt.push(m);
+      h.brukkStunUntil = S.t + BRUKK.anvilStun;
+      h.swing = null;
+      return;
+    }
+    m.chainReady = S.t + BRUKK.chainCd;
+    var ux = Math.cos(cast.angle), uy = Math.sin(cast.angle);
+    var caught = segDist(h.x, h.y, cast.fromX, cast.fromY, cast.angle, BRUKK.chainRange) <= BRUKK.chainWidth;
+    S.fx.push({ kind: "brukk-chain", ownerId: m.id, x: cast.fromX, y: cast.fromY,
+      tx: caught ? h.x : cast.fromX + ux * BRUKK.chainRange,
+      ty: caught ? h.y : cast.fromY + uy * BRUKK.chainRange, caught: caught, t: 0, life: caught ? BRUKK.chainTime : 0.35 });
+    if (caught) {
+      h.brukkPull = { ownerId: m.id, x: m.x + ux * (m.r + 0.55), y: m.y + uy * (m.r + 0.55), end: S.t + BRUKK.chainTime };
+      h.swing = null;
+    }
+  }
+  function enemyCastStep(S, m, h, dt, taken) {
     if (m.cdT == null) return;
     var boss = m.type === "boss", wind = boss ? CAST.bossWindup : CAST.windup;
     m.cdT -= dt;
     if (S.t + 1e-9 < m.silencedUntil) { if (m.cast) cancelCast(m); return; }
+    if (boss && m.skin === "brukk") return brukkCastStep(S, m, h, dt, taken);
     if (m.cast) {
       m.cast.left = Math.max(0, m.cast.left - dt);
       if (m.cast.left > 1e-9) return;
@@ -1508,7 +1556,16 @@
     // move + facing (aim = the way you move; standing still keeps the last facing)
     var ml = Math.sqrt(mv.mx * mv.mx + mv.my * mv.my);
     h.mvx = 0; h.mvy = 0;
-    if (ml > 0.05) {
+    var pull = h.brukkPull;
+    if (pull && !S.monsters.some(function (m) { return m.id === pull.ownerId && m.hp > 0; })) h.brukkPull = pull = null;
+    var held = !!pull || S.t + 1e-9 < h.brukkStunUntil;
+    if (pull) {
+      var part = Math.min(1, dt / Math.max(dt, pull.end - S.t));
+      h.x += (pull.x - h.x) * part;
+      h.y += (pull.y - h.y) * part;
+      if (part === 1) h.brukkPull = null;
+    }
+    if (!held && ml > 0.05) {
       var nx = mv.mx / Math.max(1, ml), ny = mv.my / Math.max(1, ml), sp = h.speed * (1 + pas(S, "swift")) * (1 + up(S, "swiftness")) * (h.haste > 0 ? 1.25 : 1);
       h.x += nx * sp * dt; h.y += ny * sp * dt; h.mvx = nx; h.mvy = ny; h.dirx = nx / (Math.min(1, ml) || 1); h.diry = ny / (Math.min(1, ml) || 1);
       var dl = Math.sqrt(h.dirx * h.dirx + h.diry * h.diry) || 1; h.dirx /= dl; h.diry /= dl;
@@ -1520,10 +1577,10 @@
       if (history.length > Math.ceil(h.ultRewind / 0.5)) history.shift();
       h.nextHealthSample = S.t + 0.5;
     }
-    if (input.ult) ult(S);
+    if (!held && input.ult) ult(S);
     var castRate = S.t + 1e-9 < h.castRateUntil ? h.castRateMul : 1;
     for (var ki = 0; ki < h.kit.length; ki++) if (h.kit[ki].cdLeft > 0) h.kit[ki].cdLeft = Math.max(0, h.kit[ki].cdLeft - dt * castRate);
-    if (input.skill != null) useSkill(S, input.skill);
+    if (!held && input.skill != null) useSkill(S, input.skill);
     if (h.wardT > 0) h.wardT -= dt;
     spawnStep(S, dt);
     buildGrid(S);
@@ -1548,7 +1605,7 @@
     // a melee hero (the game's range under 60) swings instead (Phil 26 Oct: "Melee heroes in game should swing their weapon, punch, or stab"):
     // it waits for a monster inside its reach, faces it, and the blow lands 0.45 s into the 1.0 s swing (the Attack clip's contact) on every
     // monster in a 120-degree arc in front - 1.3x a shot's damage, as it has to stand in the horde to land it
-    if (h.melee) {
+    if (!held && h.melee) {
       var sw = h.swing; if (sw) { sw.t += dt * (sw.rate || 1);
         if (!sw.done && sw.t >= 0.45) { sw.done = true; var R = h.reach * areaMul(S), ca = Math.cos(sw.a), sa = Math.sin(sw.a);
           near(S, h.x, h.y, R + 0.5, function (m, dx, dy) { var d = Math.sqrt(dx * dx + dy * dy) || 1; if (d > 0.9 && (dx * ca + dy * sa) / d < 0.5) return; hit(S, m, heroDmg(S, 1.3), "none"); }); }
@@ -1557,7 +1614,7 @@
         if (!tg) S._baseT = 0.1; else { S._baseT = 1.1 * cdMul(S); var ga = Math.atan2(tg.y - h.y, tg.x - h.x); h.swing = { a: ga, t: 0, done: false, rate: attackRate };
           S.fx.push({ kind: "swing", key: "_swing", x: h.x, y: h.y, dx: Math.cos(ga), dy: Math.sin(ga), t: 0, life: 1.0 / attackRate }); } }
     } else
-    if (S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
+    if (!held && !h.melee && S._baseT <= 0) { S._baseT = 1.1 * cdMul(S); var base = function () { S.shots.push({ key: "_base", x: h.x, y: h.y, vx: h.dirx * 13, vy: h.diry * 13, r: 0.3 * areaMul(S), life: 1.2, pierce: 0, dmg: heroDmg(S, 1.0), fk: "none", hit: {}, bounce: 0 }); };
       base(); echo(S, base); }
     // A fast shot cannot skip through a target, and the first target is
     // chosen by contact time rather than spatial-grid iteration order.
@@ -1632,12 +1689,14 @@
           if (dd > 1e-6 && dd < rr * rr) { var l = Math.sqrt(dd), f = (rr - l) / rr; px -= ex / l * f; py -= ey / l * f; } });
         m.x += clamp(px, -1, 1) * 6 * dt * 2; m.y += clamp(py, -1, 1) * 6 * dt * 2;            // strong enough to beat the chase
       }
-      enemyCastStep(S, m, h, dt); // mobile casts use the same current origin as their ground tell
+      enemyCastStep(S, m, h, dt, taken);
+      var brukk = m.type === "boss" && m.skin === "brukk";
+      if (brukk && (m.cast || m.castRecovery > 0)) continue;
       // Movement and neighbour separation above can cross either side of
       // the contact radius this tick. Do not reuse the steering distance.
       var chx = h.x - m.x, chy = h.y - m.y, cr = m.r + 0.45;
       var inContact = chx * chx + chy * chy <= cr * cr;
-      if (m.type === "brute" || m.type === "elite") {
+      if (brukk || m.type === "brute" || m.type === "elite") {
         if (m.strike) {
           var strike = m.strike;
           strike.left = Math.max(0, strike.left - dt);
@@ -1757,7 +1816,7 @@
   }
 
   global.SurvivorsCore = {
-    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, STRIKE: STRIKE, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
+    TICK: TICK, VIEW: VIEW, WAVES: WAVES, CAST: CAST, BRUKK: BRUKK, STRIKE: STRIKE, ROSTERS: ROSTERS, roster: roster, MAX_MONSTERS: MAX_MONSTERS, HARD_MAX: HARD_MAX, waveIndex: waveIndex, STORY_SECONDS: STORY_SECONDS, STAGES: STAGES, SLOTS: SLOTS, AURA_MAX: AURA_MAX, PASSIVE_MAX: PASSIVE_MAX,
     PASSIVES: PASSIVES, LADDER: LADDER, MONSTERS: MONSTERS, fxKind: fxKind,
     SKILL_KINDS: Object.keys(SKILL_KINDS), useSkill: useSkill,
     create: create, step: step, choose: choose, offers: offers, applyUps: applyUps, upsNorm: upsNorm, UP_MAX: UP_MAX, UP_PER: UP_PER, replay: replay, digest: digest, stageScale: stageScale, snapshot: snapshot, restore: restore,

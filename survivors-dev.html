@@ -583,7 +583,7 @@
         if (h.playable) b.onclick = () => { pick = h.key; show(); }; g.appendChild(b); }); show(); };
     L.classList.add('wait'); let got = false;
     const ready = list => { got = true; saveLoaded.then(() => { build(list); offerContinue(); L.classList.remove('wait'); }); };
-    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) { shopDot(!!e.data.shopNew, e.data.shopNewLabel); ready(e.data.heroes); } });
+    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) { if (typeof e.data.brukkName === 'string') brukkName = e.data.brukkName; shopDot(!!e.data.shopNew, e.data.shopNewLabel); ready(e.data.heroes); } });
     setTimeout(() => { if (!got) ready([{ key: 'linnet', name: 'Linnet', sub: t('swarm.linnet_subtitle', 'The Threadseer'), cls: 'Support', img: '/assets/img/hero-cards/card-linnet.webp', playable: true }]); }, 1500);   // no game around it (or no answer)
     try { parent.postMessage('survivors-ready', location.origin); } catch (e) {}
     const modeButtons = document.querySelectorAll('#lbMode button');
@@ -1441,6 +1441,7 @@
     'brukk': { f: 'brukkblackkiln_cast_2k', fw: 697, fh: 900, h: 838, foot: 895, cx: 300 }
   };
   const STRIKE_SKIN = {
+    brukk: { f: 'brukkblackkiln_attack_2k', fw: 809, fh: 776, h: 718, foot: 770, cx: 360 },
     grushak: { f: 'grushak_attack_hd', fw: 300, fh: 297, h: 282, foot: 291, cx: 165 },
     cindertusk: { f: 'cindertusk_attack_hd', fw: 300, fh: 250, h: 178, foot: 228, cx: 137 }
   };
@@ -1500,10 +1501,63 @@
     }
   }
 
+  const BRUKK_ANVIL = { u: '/assets/anim/fx/groundslam.webp?v=5' };
+  const BRUKK_CHAIN = { u: '/assets/anim/fx/tolley_chain_quench_chain_17oct.webp' };
+  function drawBrukkArt(X, Y, sc) {
+    for (const fx of S.fx) {
+      const u = Math.min(1, fx.t / fx.life);
+      if (fx.kind === 'brukk-anvil') {
+        const image = sheetIm(BRUKK_ANVIL), frame = Math.min(17, Math.floor(u * 18));
+        const width = 2 * C.BRUKK.anvilRadius * sc;
+        if (image) g.drawImage(image, frame % 6 * 420, Math.floor(frame / 6) * 298, 420, 298,
+          X(fx.x) - width / 2, Y(fx.y) - width * 0.36, width, width * 0.72);
+      } else if (fx.kind === 'brukk-chain') {
+        const image = sheetIm(BRUKK_CHAIN);
+        if (!image || (fx.caught && S.hero.brukkPull?.ownerId !== fx.ownerId)) continue;
+        const dx = X(fx.caught ? S.hero.x : fx.tx) - X(fx.x);
+        const dy = Y(fx.caught ? S.hero.y : fx.ty) - Y(fx.y);
+        const reach = Math.hypot(dx, dy) * (fx.caught ? 1 : Math.sin(u * Math.PI));
+        const frame = 6 + Math.min(7, Math.floor(u * 8)), thickness = 0.85 * sc;
+        if (reach <= 0.01) continue;
+        g.save();
+        g.translate(X(fx.x), Y(fx.y));
+        g.rotate(Math.atan2(dy, dx));
+        g.drawImage(image, frame % 3 * 682 + 18, Math.floor(frame / 3) * 183 + 64, 655, 61,
+          0, -thickness / 2, reach, thickness);
+        g.restore();
+      }
+    }
+  }
+
   function drawEnemyCastTells(ord, X, Y, sc) {
     for (const m of ord) {
       if (!m.cast) continue;
       const boss = m.type === 'boss', progress = 1 - m.cast.left / m.cast.wind;
+      if (m.cast.kind) {
+        const cast = m.cast;
+        g.save();
+        g.lineWidth = Math.max(1.5, sc * 0.08);
+        g.strokeStyle = '#ffd09a';
+        g.fillStyle = '#c64f4075';
+        g.beginPath();
+        if (cast.kind === 'anvil') {
+          const r = C.BRUKK.anvilRadius * sc;
+          g.translate(X(cast.x), Y(cast.y));
+          g.arc(0, 0, r, 0, Math.PI * 2);
+          g.fill(); g.stroke(); g.beginPath();
+          g.arc(0, 0, r * progress, 0, Math.PI * 2);
+        } else {
+          const length = C.BRUKK.chainRange * sc, half = C.BRUKK.chainWidth * sc;
+          g.translate(X(cast.fromX), Y(cast.fromY)); g.rotate(cast.angle);
+          g.moveTo(0, -half); g.lineTo(length, -half);
+          g.arc(length, 0, half, -Math.PI / 2, Math.PI / 2); g.lineTo(0, half);
+          g.arc(0, 0, half, Math.PI / 2, Math.PI * 1.5); g.closePath();
+          g.fill(); g.stroke(); g.beginPath();
+          g.moveTo(length * progress, -half * 0.7); g.lineTo(length * progress, half * 0.7);
+        }
+        g.stroke(); g.restore();
+        continue;
+      }
       const distance = C.CAST.speed * C.CAST.life * (boss ? 1.6 : 1) * sc;
       const halfWidth = C.CAST.r * (boss ? 1.6 : 1) * sc;
       const x = X(m.x), y = Y(m.y);
@@ -2117,6 +2171,7 @@
   const bossHud = document.getElementById('bossHud'), bossName = document.getElementById('bossName');
   const bossHealth = document.getElementById('bossHealth'), bossFill = bossHealth.firstElementChild;
   const bossCast = document.getElementById('bossCast'), bossCastFill = bossCast.firstElementChild;
+  let brukkName = 'Brukk, Master of the Black Kiln';
   let shownBoss = null, shownBossHp = -1, shownBossCharge = -1;
   function updateBossHud(boss) {
     const cast = boss?.cast;
@@ -2130,10 +2185,10 @@
       shownBoss = boss;
       shownBossHp = -1;
       bossHud.hidden = !boss;
-      const kind = t('gloss.kind_boss', 'Boss');
-      if (boss) bossName.textContent = boss.skin === 'brukk' ? kind + ' · Brukk Blackkiln' : kind;
     }
     if (!boss) return;
+    const title = boss.skin === 'brukk' ? brukkName : t('gloss.kind_boss', 'Boss');
+    if (bossName.textContent !== title) bossName.textContent = title;
     const percent = Math.max(0, Math.min(100, Math.round(boss.hp / boss.maxHp * 1000) / 10));
     if (shownBossHp !== percent) {
       bossFill.style.width = percent + '%';
@@ -2228,6 +2283,7 @@
       g.drawImage(ENEMY_SHADOW, x - radius, y - radius * 0.42, radius * 2, radius * 0.84);
     }
     drawEnemyRecovery(ord, X, Y, sc);
+    drawBrukkArt(X, Y, sc);
     drawEnemyCastTells(ord, X, Y, sc);
     drawEnemyStrikeTells(ord, X, Y, sc);
     const knocked = new Map();
