@@ -156,7 +156,8 @@ async function advance(page, count, direction) {
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
     return { dealt: state.dealt, strike: !!enemy?.strike, strikeRecovery: enemy?.strikeRecovery || 0,
-      cast: !!enemy?.cast, bolts: state.eshots.length,
+      cast: !!enemy?.cast, castProgress: enemy?.cast ? 1 - enemy.cast.left / enemy.cast.wind : 0,
+      bolts: state.eshots.length, chainReleased: state.fx.some(fx => fx.kind === "brukk-chain"),
       boltAge: state.eshots[0] ? core.CAST.life * 1.6 - state.eshots[0].life : -1,
       green: state.fx.find(fx => fx.kind === "cast" && fx.slot === 0)?.t ?? -1,
       blue: state.fx.find(fx => fx.kind === "cast" && fx.slot === 1)?.t ?? -1,
@@ -226,9 +227,9 @@ async function capture(browser, base, output, label, reference) {
         hitTarget ||= now.dealt > 0;
         if (now.strike && windupAt === null) windupAt = elapsed;
         warned ||= now.strike || now.cast;
-        released ||= now.bolts > 0;
+        released ||= reference ? now.bolts > 0 : now.chainReleased;
         const referenceTime = melee ? 0.23 : 0.67;
-        const warningVisible = melee ? now.strike : elapsed >= referenceTime;
+        const warningVisible = melee ? now.strike : reference ? elapsed >= referenceTime : now.castProgress > 0;
         if (!skill && !peakSaved && warningVisible) {
           if (!reference && role === "boss") {
             const castBar = page.locator("#bossCast");
@@ -239,12 +240,12 @@ async function capture(browser, base, output, label, reference) {
           await page.screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
-        const actionFrame = role === "boss" && now.boltAge >= 0.46 ? "boss-release"
+        const actionFrame = role === "boss" && (reference ? now.boltAge >= 0.46 : now.chainReleased) ? "boss-release"
           : !reference && melee && now.strikeRecovery > 0 ? role + "-impact"
           : skill && now[skill] >= 0.17 && hitTarget ? role : null;
         if (actionFrame && !actionStills.has(actionFrame)) {
           if (!reference && actionFrame === "boss-release") {
-            assert.ok(await page.locator("#bossCast").isHidden(), "The charge bar clears when Brukk releases the bolts.");
+            assert.ok(await page.locator("#bossCast").isHidden(), "The charge bar clears when Brukk releases Quench Chain.");
           }
           await page.screenshot({
             type: "jpeg", quality: 92, path: path.join(output, label + "-" + actionFrame + ".jpg")
@@ -256,7 +257,7 @@ async function capture(browser, base, output, label, reference) {
       if (skill) assert.ok(hitTarget && actionStills.has(role), label + " captured the actual " + skill + " hit");
       else assert.ok(warned, label + " " + role + " warning");
       if (!reference && melee) assert.ok(actionStills.has(role + "-impact"), label + " captured " + role + " strike recovery");
-      if (role === "boss") assert.ok(released && actionStills.has("boss-release"), label + " captured the boss projectile release");
+      if (role === "boss") assert.ok(released && actionStills.has("boss-release"), label + (reference ? " captured the boss projectile release" : " captured Quench Chain releasing"));
     }
     assert.deepEqual(errors, []);
   } finally {
