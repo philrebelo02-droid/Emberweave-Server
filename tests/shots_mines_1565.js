@@ -99,6 +99,7 @@ async function mail(pg,S,tag,mode,match){
         C.ok(seen&&/guild member/i.test(notice),S.tag+': sent home on arrival with the guild-member notice',notice);
         await closeAll(pg);
         for(const mode of ['pop-out','full screen']) await mail(pg,S,S.tag+' 3b guild mate first - Mines mail',mode,t=>/guild member/i.test(t.subj+t.body));
+        if(ms&&ms.marchId) await mateApi('/api/world/mine/recall',{marchId:ms.marchId,requestId:'rc-'+ms.marchId}).catch(()=>{});   /* the mate has 2 army slots: free this one for the next size */
         C.ok(!pg._errs.length,S.tag+' no page errors',pg._errs.slice(0,3));
       }catch(e){ C.ok(false,S.tag+' ran to the end',String(e.stack||e).slice(0,800)); }
       finally{ await pg._ctx.close(); }
