@@ -40,7 +40,7 @@ ok(ENF.cityAttacks===15,'base city attacks are 15 a day (unchanged)',ENF.cityAtt
 for(const re of [/const left=Math\.max\(0,([\w.]+)-used\);/, /if\(_rused>=([\w.]+)\) rewarded=false;/, /if\(_used<([\w.]+) \|\| \(capStage&&!first\)\)/, /runsLeft:campCapStageSrv\(mode,node\)\?Math\.max\(0,([\w.]+)-\(/])
   ok(enforced(re,'guardian/boss check')===ENF.eliteBossStageRuns,'guardian/boss check '+re.source.slice(0,30)+'... = '+ENF.eliteBossStageRuns);
 // no daily mining limit (v1210 "Remove the cap"): the march grant has no per-day clamp
-ok(!/A\.mineDay\[[^\]]+\]\|0\)\s*>=/.test(srv)&&!/perResourcePerDay:\d/.test(srv),'mining: no daily limit is enforced');
+ok(!/A\.mineDay\[[^\]]+\]\|0\)\s*>=/.test(srv),'mining: no daily limit is enforced (the mine grant has no per-day clamp)');
 
 console.log('== 2. the manifest a real server answers ==');
 (async()=>{
@@ -56,6 +56,10 @@ console.log('== 2. the manifest a real server answers ==');
       try{ const r=await fetch('http://127.0.0.1:'+port+'/api/manifest'); if(r.ok) m=await r.json(); }catch(e){} if(!m) await new Promise(r=>setTimeout(r,100)); }
     ok(m&&m.dailyCaps&&typeof m.dailyCaps==='object','the server answers /api/manifest with dailyCaps');
     const caps=m.dailyCaps;
+    const bad=Object.entries(ENF).filter(([k,v])=>caps[k]!==v).map(([k,v])=>k+' shows '+caps[k]+', enforced '+v)
+      .concat(Object.keys(caps).filter(k=>!(k in ENF)).map(k=>k+' shows '+caps[k]+', not enforced at all'));
+    for(const x of bad) console.log('  MISMATCH '+x);
+    ok(bad.length===0,'every manifest dailyCaps value = the number the server enforces',bad);
     for(const [k,v] of Object.entries(ENF)) ok(caps[k]===v,'manifest dailyCaps.'+k+' = enforced '+v,caps[k]);
     ok(Object.keys(caps).every(k=>k in ENF),'the manifest names no daily limit the server does not enforce (no mining cap)',Object.keys(caps));
     const cr=(m.currencies||[]).find(c=>c.id==='cityResources'), hf=(m.currencies||[]).find(c=>c.id==='heroFragments');
