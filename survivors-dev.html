@@ -652,9 +652,10 @@
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultRewind: window._heroKit?.ult?.rewind, ultChoir: window._heroKit?.ult?.choir, ultSupport: window._heroKit?.ult?.support, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultHive: window._heroKit?.ult?.hive, ultRewind: window._heroKit?.ult?.rewind, ultChoir: window._heroKit?.ult?.choir, ultSupport: window._heroKit?.ult?.support, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.hive) S.hero.ultHive = window._heroKit.ult.hive;
     if (window._heroKit?.ult?.rewind) S.hero.ultRewind = window._heroKit.ult.rewind;
     if (window._heroKit?.ult?.choir) S.hero.ultChoir = window._heroKit.ult.choir;
     if (window._heroKit?.ult?.support) S.hero.ultSupport = window._heroKit.ult.support;
@@ -869,6 +870,26 @@
     if (tip > headWidth) g.drawImage(im, 2 * 1180 + 170, 2 * 154 + 70, 180, 10, 0, -0.045 * sc, tip - headWidth, 0.09 * sc);
     g.drawImage(im, 12, 8, 206, 140, tip - headWidth, -headHeight * 0.5, headWidth, headHeight);
     g.restore();
+  }
+  function drawHiveBees(X, Y, sc) {
+    const h = S.hero, pool = h.hiveBees;
+    if (!pool?.length || !h.ultHive) return;
+    const sprite = sheetIm({ u: h.ultHive.sprite });
+    if (!sprite) return;
+    for (const bee of pool) {
+      if (bee.target && bee.target.hp <= 0) continue;
+      const target = bee.target || h, angle = bee.slot * 2.39996 + (S.t - bee.start) * 9;
+      const u = Math.max(0, Math.min(1, (S.t - bee.launch) / (bee.land - bee.launch)));
+      const fromX = S.t < bee.launch ? h.x : bee.sx, fromY = S.t < bee.launch ? h.y : bee.sy;
+      const x = X(fromX + (target.x - fromX) * u) + Math.cos(angle) * 0.7 * sc * (1 - u);
+      const y = Y(fromY + (target.y - fromY) * u) - (4.4 - 2.6 * u + Math.sin(Math.PI * u) * 0.55) * sc
+        + Math.sin(angle) * 0.45 * sc * (1 - u);
+      const w = 0.64 * sc, height = w * sprite.naturalHeight / sprite.naturalWidth;
+      g.save(); g.translate(x, y);
+      if (target.x < fromX) g.scale(-1, 1);
+      g.drawImage(sprite, -w * 0.5, -height * 0.5, w, height);
+      g.restore();
+    }
   }
   function drawSpellArt(X, Y, sc, pose) { if (!S) return; const h = S.hero, now = S.t;
     for (let i = ART_NOW.length - 1; i >= 0; i--) {
@@ -2307,6 +2328,7 @@
     drawXpCue(W / 2, H / 2, sc);
     const pose = hookPose(h);
     drawSpellArt(X, Y, sc, pose);   // Draw ability art before the hero.
+    drawHiveBees(X, Y, sc);
     if (H2) {
       const heroX = X(pose.x), heroY = Y(pose.y);
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;

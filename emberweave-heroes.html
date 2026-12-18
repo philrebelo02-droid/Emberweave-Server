@@ -42003,6 +42003,7 @@ function survivorsKit(hk){ const K=KITS[hk]||{}, T=HERO_TYPES[hk]||{}, row=(r,sl
   const uS=/^summon/.test(T.ability||'')&&ULT_DEF[T.ability]&&ULT_DEF[T.ability].key, ult={ name:skillDisplayName(T.abilityName)||ewT('skdesc.ultimate'), fx:survArt(hk,0) };   /* 29/31 Oct (Phil: "Aldrens doesnt"): a summon ult summons in the Spire too (Aldren's Final Volume = the Elder Ink Horror) */
   if(uS) ult.summon={ unit:uS, n:1, dur:+ULT_DEF[T.ability].dur||20, power:0.8, unitArt:survUnitArt(uS) };
   if(hk===HERO61.KEY) ult.immune=MORVAYNE_IMMUNITY_SECONDS;
+  if(T.ability==='hivemind') { const hive=ULT_DEF.hivemind; ult.hive={ count:hive.n, hold:hive.hold, damage:hive.dmgMul, heal:hive.healMul, healPct:hive.healPct, sprite:FX2_DEF.bee.u }; }
   if(T.ability==='rewind') ult.rewind=ULT_DEF.rewind.back;
   if(T.ability==='deepchoir') { const choir=ULT_DEF.deepchoir; ult.choir={ radius:choir.radius/METER, dur:choir.dur, interval:choir.tick, silence:choir.silence, healScale:choir.choirHeal }; }
   if(T.ability==='symphony') { const song=ULT_DEF.symphony; ult.support={healScale:song.healMul, globalDamageScale:song.dmgMul}; }

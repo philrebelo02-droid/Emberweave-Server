@@ -198,7 +198,7 @@
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null, ultChoir: hero.ultChoir || null, ultRewind: +hero.ultRewind || 0,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null, ultChoir: hero.ultChoir || null, ultRewind: +hero.ultRewind || 0, ultHive: hero.ultHive || null,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -1110,6 +1110,11 @@
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
+    if (h.ultHive) {
+      launchHive(S, h.ultHive);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, hive: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultRewind > 0) {
       var oldHp = h.hpHistory && h.hpHistory[0];
       if (oldHp > h.hp) h.hp = Math.min(h.maxHp, oldHp);
@@ -1199,6 +1204,28 @@
     var distance = (monster.x - x) ** 2 + (monster.y - y) ** 2;
     if (target && (distance > target.distance || (distance === target.distance && monster.id >= target.id))) return target;
     return { id: monster.id, x: monster.x, y: monster.y, r: monster.r, distance: distance };
+  }
+  function launchHive(S, config) {
+    var h = S.hero, pool = h.hiveBees || (h.hiveBees = []);
+    var targets = [null].concat(S.monsters.filter(function (m) { return m.hp > 0; }));
+    for (var i = 0; i < config.count; i++) {
+      var target = targets[i % targets.length], point = target || h;
+      var launch = S.t + config.hold + i * (0.9 / config.count);
+      pool.push({ target: target, slot: i, sx: h.x, sy: h.y, launch: launch, start: S.t,
+        land: launch + Math.max(0.35, Math.hypot(point.x - h.x, point.y - h.y) / 11),
+        damage: h.atk * config.damage, heal: h.atk * config.heal / h.maxHp + config.healPct });
+    }
+  }
+  function hiveStep(S) {
+    var h = S.hero, pool = h.hiveBees;
+    if (!pool || !pool.length) return;
+    for (var i = pool.length - 1; i >= 0; i--) {
+      var bee = pool[i];
+      if (S.t + 1e-9 < bee.land) continue;
+      if (!bee.target) SKILL_KINDS.heal(S, { power: bee.heal }, h);
+      else if (bee.target.hp > 0 && S.monsters.includes(bee.target)) hit(S, bee.target, bee.damage, "none", 1, "ult");
+      pool.splice(i, 1);
+    }
   }
   function startHealingPulses(S, initial, pulse, seconds) {
     SKILL_KINDS.heal(S, { power: initial }, S.hero);
@@ -1501,6 +1528,7 @@
     spawnStep(S, dt);
     buildGrid(S);
     allyStep(S, dt);
+    hiveStep(S);
     // auras
     var keys = Object.keys(h.auras).sort();
     S._hurtPrev = S._hurt || []; S._hurt = []; S._killsPrev = S._kills || []; S._kills = [];                // who hit the hero last tick (Thorn Hide lashes them)
