@@ -106,7 +106,8 @@ function unit() {
   R.ok(WS.layoutOf(v1) === 'split-v1' && deepEq(OLD.readWorld(v1), WS.readWorld(v1)) && Object.keys(OLD.readWorld(v1).users).length === 200 && OLD.readWorld(v1).seeded === 'tool' && !fs.readdirSync(v1 + '.d').some(f => /^p-/.test(f)),
     'rollback: `world-store.js downgrade` writes split-v1, which the ' + R.CONTROL_SHA + ' world-store reads whole; the piece files are gone');
 }
-function deepEq(a, b) { try { assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b))); return true; } catch (e) { return false; } }
+const noVo = (k, v) => (k === 'voReset1562' ? undefined : v);   /* v1564: voReset1562 is the v1562 once-per-account boot stamp (the guide voice reset) - a reboot adds it to accounts made since the last boot, so the comparison leaves it out */
+function deepEq(a, b) { try { assert.deepStrictEqual(JSON.parse(JSON.stringify(a, noVo)), JSON.parse(JSON.stringify(b, noVo))); return true; } catch (e) { return false; } }
 
 function writes(log, from) { const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).slice(from) : []; return lines.map(l => { const [b, f] = l.split('\t'); return { b: +b, f }; }); }
 const nWrites = log => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0;

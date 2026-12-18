@@ -18,7 +18,8 @@ const WS = require('../server/world-store.js');
 const HOOK = path.join(__dirname, 'helpers', 'write-count-hook.cjs');
 const CONTROL = 'c9f40cd8';
 const clone = o => JSON.parse(JSON.stringify(o));
-const deepEq = (a, b) => { try { assert.deepStrictEqual(clone(a), clone(b)); return true; } catch (e) { return false; } };
+const noVo = (k, v) => (k === 'voReset1562' ? undefined : v);   /* v1564: voReset1562 is the v1562 once-per-account boot stamp (the guide voice reset) - a reboot adds it to accounts made since the last boot, so the comparison leaves it out */
+const deepEq = (a, b) => { try { assert.deepStrictEqual(JSON.parse(JSON.stringify(a, noVo)), JSON.parse(JSON.stringify(b, noVo))); return true; } catch (e) { return false; } };
 const STORE_FILES = /^(\d+-\d+|p-.+-\d+)\.json$|^j-\d+\.log$/;
 const orphans = file => { const named = WS.namedFiles(file); return fs.readdirSync(file + '.d').filter(f => STORE_FILES.test(f) && !named.has(f)); };
 function controlStore() {
