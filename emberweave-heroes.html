@@ -4712,6 +4712,11 @@ body.ew-rotated #app:has(>#wall.hutMaster.hutBackdrop.active)::before{position:a
   top:calc(var(--hut-master-height,396px)*.35)!important;bottom:auto!important;
   font:italic 13px/19.5px Georgia,serif!important;translate:none!important;
 }
+/* v1563 (Phil 17 Dec 'They jump in size'): the sub line sits INSIDE the header box (.hdrbox), so the rules above miss it and it took the City Wall's
+   14 px on Defense / City Wall but the plain 12 px on the Cauldron - it jumped on every tab change. One look on all three tabs (the City Wall's). */
+#wall.hut1536.hut1536.hut1536[data-hut-view]>.hdrbox{padding:0!important;}
+#wall.hut1536.hut1536.hut1536[data-hut-view]>.hdrbox h1{margin:0!important;}   /* the Cauldron tab's 2 px title margin moved the sub line 2 px */
+#wall.hut1536.hut1536[data-hut-view]>.hdrbox .sub{font:italic 14px/1.5 Georgia!important;color:#d4c2a7!important;text-shadow:0 2px 3px #000!important;margin:12px 0!important;max-width:520px!important;}
 
 #wall.hut1536[data-hut-view]>.backbtn,#wall.hut1536[data-hut-view]>button:not(.backbtn){
   color:#ffe6b5!important;background:var(--hut-button) center/100% 100% no-repeat!important;
@@ -33177,6 +33182,9 @@ function openSpireShop(){ show('spireShop'); }
 let WALL_TAB='wall', WALL_HOME='wall';   /* v1563: WALL_HOME = the building the screen was opened from ('wall' City Wall / 'hut' Witches Hut) */
 /* one requestId per Hut action until a definite answer: a lost response (offline) or a refused save (storageFailed) retries the SAME id, so it cannot be bought or healed twice */
 const WITCH_RID={}, WITCH_BUSY=new Set();
+/* v1563 (Phil 17 Dec 'They jump in size'): one Cauldron read in flight at a time - fast Defense / Cauldron / City Wall taps before the first
+   answer came back each started a read (up to 7 at once); a later open joins the read already on its way. An action starts a new one. */
+let _whRead=null, _whReadGen=0;
 async function renderCauldron(body){
   const token=ACC.token, account=ACC.id, owns=()=>ACC.token===token&&ACC.id===account;
   if(!ACC.token){ body.innerHTML+='<div class="panel" style="text-align:center"><button class="btn" data-nav="account">'+t('hut.sign_in_register')+'</button></div>'; bindNav(body); return; }
@@ -33192,7 +33200,9 @@ async function renderCauldron(body){
     /* v1563: tabbing back within 5 s of the last answer draws that answer and does not read again - quick Defense / Cauldron / City Wall
        switching piled up reads (the server allows 60 a minute) and could end on "unreachable". An action clears the kept answer, so it always reads. */
     if(age<5000) return; }
-  let w; try{w=await api('/api/witch/state');}catch(e){}
+  const rk=ACC.id+':'+_whReadGen;
+  if(!_whRead||_whRead.k!==rk){ const r={k:rk}; r.p=api('/api/witch/state').finally(()=>{ if(_whRead===r) _whRead=null; }); _whRead=r; }
+  const rp=_whRead.p; let w; try{w=await rp;}catch(e){}
   if(!visible())return; // a stale response cannot mutate the current Hut or wallet
   if(!w||w.error){ if(!painted) panel.textContent=t('hut.unreachable'); return; }   /* v1200: api() answers {error} on a lost or timed-out reply, never null */
   iwcPut('hut',Object.assign({},w,{_at:Date.now()}));
@@ -33245,7 +33255,7 @@ async function renderCauldron(body){
       if(r?.ok){
         if(r.witch?.ledger)adoptLedger(r.witch.ledger);
         if(r.witch?.res)G.res=Object.assign(G.res||{},r.witch.res);
-        iwcPut('hut',null);   /* v1531: the kept answer is from before this action - the redraw waits for the server's */
+        iwcPut('hut',null); _whReadGen++;   /* v1531: the kept answer is from before this action - the redraw waits for the server's */
         if(visible()){ panel.remove(); renderCauldron(body); }
       }else if(visible()) bannerMsg(escapeHTML(langMsg(r?.error)||'')||t('hut.action_fail'));
     }catch(e){if(visible())bannerMsg(t('hut.action_fail'));}
@@ -33367,6 +33377,11 @@ function hutBoxGeom(wall){ const W=wall.clientWidth, H=wall.clientHeight, R=wall
     width=Math.round(Math.max(380,Math.min(W*(short?.66:.6),W-art-mr))); left=W-mr-width; top=short?54:66; }
   const fb=document.querySelector('#ftutBar:not(.ftut-hold) .ftut-box');
   if(fb){ const q=fb.ewGameRect(); if(q.height>0&&q.top<R.bottom) bottom=Math.max(bottom,Math.round((R.bottom-q.top)*k)+8); }
+  /* v1563 (Phil 17 Dec 'They jump in size'): each tab has its own guide line, so the strip is 2 or 3 lines tall and the box above it grew and
+     shrank on every tab change - while the strip stays open the box keeps the room of its tallest line (it never shrinks back until the strip closes) */
+  if(bottom>8){ wall._hutGuideBottom=Math.max(wall._hutGuideBottom||0,bottom); bottom=wall._hutGuideBottom; }
+  else if(typeof FTUT!=='undefined'&&FTUT.cur&&wall._hutGuideBottom) bottom=wall._hutGuideBottom;   /* the strip is only held for the tab change */
+  else wall._hutGuideBottom=0;
   return {left,top,width,height:Math.max(120,H-top-bottom)}; }
 let _hutFitRaf=0, _hutFitKey=''; const HUT_ZMAX=1.8, _hutZoomByTab=new Map();
 function hutWideOf(W,H){ return W>700&&W<=1000&&H<=560; }

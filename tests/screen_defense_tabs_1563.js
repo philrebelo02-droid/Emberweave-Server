@@ -18,7 +18,7 @@ const HEROES={vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dand
 const SIZES=[{w:857,h:396,touch:true,tag:'Phil phone 857x396'},{w:891,h:411,touch:true,dpr:2.625,tag:'Phil phone 2340x1080 (891x411 css)'},H.SIZES.popout,H.SIZES.desktop,H.SIZES.full];
 const ONLY_SIZE=process.env.DEF_SIZES?new RegExp(process.env.DEF_SIZES):null, ONLY_STATE=process.env.DEF_STATES?new RegExp(process.env.DEF_STATES):null;
 const LAYOUT_PROOF=process.argv.includes('--layout-proof');
-const TABS=['wall','cauldron','dur'];
+const TABS=['wall','cauldron','dur'], WALL_LV=20;
 const PERMS=[['wall','cauldron','dur'],['wall','dur','cauldron'],['cauldron','wall','dur'],['cauldron','dur','wall'],['dur','wall','cauldron'],['dur','cauldron','wall']];
 const KIND={wall:'wlDefense',cauldron:'whPanel',dur:'wdPanel'};
 const now=Date.now();
@@ -103,6 +103,10 @@ async function stateRun(s,S,ST){
   const tag=S.tag+' ['+ST.name+']';
   try{
     await H.openBuilding(pg,'wall',S.touch);
+    /* a locked account: the town City Wall plate is a locked plate (live since before v1563) - it keeps the player in town, so there is no
+       City Wall screen to switch tabs on. Checked as that, not waited on for 30 s. */
+    if(ST.locked){ await H.wait(1500); const scr=await pg.evaluate(()=>[...document.querySelectorAll('.screen.active')].map(e=>e.id));
+      if(!scr.includes('wall')){ C.ok(scr.includes('home'),tag+' a locked City Wall plate keeps the player in town (it opens at level '+WALL_LV+')',scr); await shot(pg,tag+' locked plate'); C.ok(pg._errs.length===0,tag+' no page errors',pg._errs.slice(0,3)); return; } }
     await pg.waitForFunction(()=>document.getElementById('wall').classList.contains('active'),null,{timeout:30000});
     await pg.evaluate(REC);
     if(ST.locked){ await H.wait(800); const f=await snapNow(pg);
