@@ -812,6 +812,7 @@
   // a heal / ward is on herself in the Spire (in a team fight it lands on an ally): it stays on her, unturned
   const travelingArt = kind => /proj|glide/.test(kind);
   const boltImpactArt = e => e.at === 'target' && !travelingArt(e.kind);
+  const BOLT_FAN_START_FRAME = { vaelora_green: 6, calypsa_green: 0, meridian_green: 8 };
   function queueBoltImpactArt(key, x, y) {
     const skill = window._heroKit?.skills.find(row => row.key === key && row.kind === 'bolt');
     for (const e of skill?.fx || []) {
@@ -834,21 +835,31 @@
         if (m.hp > 0 && distance < best) { nearby = m; best = distance; }
       }
     }
-    list.forEach(e => {
-      if (kind === 'bolt' && boltImpactArt(e)) return;
-      if (f.key === 'vex_green' && (e.kind === 'hook' || e.kind === 'slash')) {
-        if (!f.target) return;
-        const tx = f.target.x, ty = f.target.y;
-        ART_NOW.push({ e, t0: now + (e.kind === 'hook' ? 0 : 0.39), sx, sy, tx, ty,
-          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target.r }, self: false, onSelf: false, artExtent });
-        return;
+    for (const entry of list) {
+      if (kind === 'bolt' && boltImpactArt(entry)) continue;
+      if (f.key === 'vex_green' && (entry.kind === 'hook' || entry.kind === 'slash')) {
+        if (!f.target && entry.kind === 'slash') continue;
+        const tx = f.target?.x ?? f.x, ty = f.target?.y ?? f.y;
+        ART_NOW.push({ e: entry, t0: now + (entry.kind === 'hook' ? 0 : 0.39), sx, sy, tx, ty,
+          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target?.r ?? 0 }, self: false, onSelf: false, artExtent });
+        continue;
       }
+      if (f.key === 'rafe_green' && entry.at === 'muzzle') {
+        const shot = S.shots.find(shot => shot.castSeq === f.seq);
+        const a = shot ? Math.atan2(shot.vy, shot.vx) : Math.atan2(dy, dx);
+        ART_NOW.push({ e: { ...entry, L: Math.min(entry.L, 0.22) }, t0: now,
+          sx, sy, a, muzzle: true, firstFrame: 5 });
+        continue;
+      }
+      const fanFrame = BOLT_FAN_START_FRAME[f.key];
+      const fan = fanFrame != null && entry.d.cone;
+      const e = fan ? { ...entry, kind: 'proj', L: 1 } : entry;
       const projectile = travelingArt(e.kind);
       const castSeq = projectile && kind === 'bolt' ? f.seq : 0;
       const aimed = projectile || e.kind === 'beam' || e.kind === 'drop';
       // Instant attacks use a real contact. A live shot gets one traveling sprite, even if the battle preview has a volley.
-      if (aimed && !castSeq && !f.target && !onSelf) return;
-      if (castSeq && hasLiveArt) return;
+      if (aimed && !castSeq && !f.target && !onSelf) continue;
+      if (castSeq && hasLiveArt) continue;
       if (castSeq) hasLiveArt = true;
       const target = f.choir ? f.target : onSelf ? { x: f.x, y: f.y } : aimed ? f.target : nearby;
       const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
@@ -857,8 +868,8 @@
       const angle = onSelf ? 0 : boltFan ? Math.atan2(dy, dx) : Math.atan2(ty - oy, tx - ox);
       const fx = f.choir && e.kind === 'flat' ? { ...e, L: f.choir, R: artExtent * 0.5 / FXS } : f.immune ? { ...e, L: f.immune } : e;
       queued.push({ e: fx, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
-        self: !f.choir && (onSelf || e.at !== 'target'), onSelf, castSeq, artExtent });
-    });
+        self: !f.choir && (onSelf || e.at !== 'target'), onSelf, castSeq, artExtent, firstFrame: fan ? fanFrame : 0 });
+    }
     // Start with the Spire cast and keep the order of the authored follow-up effects.
     const timeline = queued.slice().sort((a, b) => a.t0 - b.t0);
     let previous = timeline[0]?.t0 ?? 0, offset = 0;
@@ -892,8 +903,8 @@
     g.save();
     g.translate(fromX + Math.cos(angle) * grip, fromY + Math.sin(angle) * grip);
     g.rotate(angle);
-    g.globalAlpha = Math.min(1, (HOOK_END - elapsed) / 0.065);
-    if (tip > headWidth) g.drawImage(im, 2 * 1180 + 170, 2 * 154 + 70, 180, 10, 0, -0.045 * sc, tip - headWidth, 0.09 * sc);
+    g.globalAlpha = 0.95;
+    if (tip > 0) g.drawImage(im, 2 * 1180 + 170, 2 * 154 + 70, 180, 10, 0, -0.075 * sc, tip, 0.15 * sc);
     g.drawImage(im, 12, 8, 206, 140, tip - headWidth, -headHeight * 0.5, headWidth, headHeight);
     g.restore();
   }
@@ -932,16 +943,29 @@
         else drawHookline(im, A, elapsed, pose, X, Y, sc);
         continue;
       }
-      const n = d.n || 1, cols = d.cols || 1, fr = Math.min(n - 1, Math.floor(u * n)), fx0 = (fr % cols) * d.fw, fy0 = Math.floor(fr / cols) * d.fh;
+      const n = d.n || 1, cols = d.cols || 1, firstFrame = A.firstFrame || 0;
+      const fr = Math.min(n - 1, firstFrame + Math.floor(u * (n - firstFrame)));
+      const fx0 = (fr % cols) * d.fw, fy0 = Math.floor(fr / cols) * d.fh;
       const k = e.kind, follow = A.self && !/proj|glide|drop/.test(k), ox = follow ? h.x : A.sx, oy = follow ? h.y : A.sy;
       let x = A.self ? ox : A.tx, y = A.self ? oy : A.ty, w, hh, rot = 0, flat = /disc|flat|reap|ring|undertow|crescent|tempest/.test(k) || d.disc;
-      if (/proj|glide/.test(k)) { const q = Math.min(1, u * 1.15), inw = k === 'projin';   // projin (26 Oct, Grosk's wisp): flies from the target in to the hero
+      if (A.muzzle) {
+        const height = H2?.figureHeight || HERO_2D_M;
+        const reach = height * 0.37;
+        x = A.sx + Math.cos(A.a) * reach;
+        y = A.sy + Math.sin(A.a) * reach - height * 0.58;
+        w = height * 0.29 * sc;
+        hh = w * d.fh / d.fw;
+        rot = A.a;
+        flat = false;
+      }
+      else if (/proj|glide/.test(k)) { const q = Math.min(1, u * 1.15), inw = k === 'projin';   // projin (26 Oct, Grosk's wisp): flies from the target in to the hero
         x = shot ? shot.x : inw ? A.tx + (h.x - A.tx) * q : A.sx + (A.tx - A.sx) * q;
         y = shot ? shot.y : inw ? A.ty + (h.y - A.ty) * q : A.sy + (A.ty - A.sy) * q;
         const width = Math.min(1.6, Math.max(0.8, (e.scale || 2.6) * 0.5 * (H2 ? FXK2 : 1)));
         const scale = width * sc / Math.max(d.fw, d.fh);
         w = d.fw * scale; hh = d.fh * scale;
         rot = shot ? Math.atan2(shot.vy, shot.vx) : inw ? Math.atan2(h.y - A.ty, h.x - A.tx) : A.a;
+        if (d.cone) flat = false;
       }
       else if (k === 'orbit') { const ang = u * Math.PI * 2 * (e.turns || 4), r = (e.R || 2.5) * FXS; x = h.x + Math.cos(ang) * r; y = h.y + Math.sin(ang) * r * 0.62; w = hh = Math.max(1, e.scale || 2) * sc; rot = ang * 2; }   // circles the hero (Seyla's serpent star, 26 Oct)
       else if (k === 'beam') {
@@ -960,7 +984,7 @@
       else if (d.cone && !A.onSelf) { const r = Math.max(2, e.R || 3) * FXS; w = hh = r * 2 * sc; rot = A.a + Math.PI / 2; x = ox + Math.cos(A.a) * r * 0.5; y = oy + Math.sin(A.a) * r * 0.5; }
       else if (d.cone) { w = hh = 5.5 * FXS * sc; y -= 1.2; }   // a self-heal cone: the plate on her, centred on her body
       else { hh = 4.6 * (d.upSize || 1) * FXS * sc; w = hh * d.fw / d.fh; if (k === 'above' || d.upAbove) y -= 2.4; }   // upright: hero-sized (its own upSize); an 'above' plate at her head
-      if (H2 && k !== 'beam' && !travelingArt(k)) { w *= FXK2; hh *= FXK2; }
+      if (H2 && !A.muzzle && k !== 'beam' && !travelingArt(k)) { w *= FXK2; hh *= FXK2; }
       if (A.artExtent && k !== 'beam') {
         const fit = Math.min(1, A.artExtent * sc / Math.max(w, hh));
         w *= fit;
@@ -970,7 +994,8 @@
       g.save(); g.globalAlpha = fade; g.translate(cx, cy); if (rot) g.rotate(rot);
       if (flat && !rot) g.scale(1, 0.62);   // a ground plate lies in the camera's tilt
       const anchorY = flat || /proj|glide|drop|beam/.test(k) || d.cone || k === 'above' || d.upAbove ? 0.5 : 0.92;   // upright plates stand on their feet; head plates centre on her head
-      g.drawImage(im, fx0, fy0, d.fw, d.fh, -w / 2, -hh * anchorY, w, hh); g.restore(); } }
+      const [ax, ay] = A.muzzle ? [d.upAnchor[0], 1 - d.upAnchor[1]] : [0.5, anchorY];
+      g.drawImage(im, fx0, fy0, d.fw, d.fh, -w * ax, -hh * ay, w, hh); g.restore(); } }
   function frame(now) {
     if (!S) return;
     if (paused) { last = now; requestAnimationFrame(frame); return; }        // paused: nothing steps, the picture holds
