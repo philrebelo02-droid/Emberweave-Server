@@ -51,7 +51,7 @@
                 object-fit:cover; border-radius:50%; z-index:-1; pointer-events:none; }
   .sk.art .abilityArt { z-index:-2; }
   .abilityArt[hidden] { display:none; }
-  .sk.art .skillName, #ult.art .ultLabel { position:absolute; inset:auto 0 6px; text-align:center;
+  .sk.art .skillName, #ult.art .ultLabel { position:absolute; inset:auto 4px 6px; z-index:3; text-align:center; pointer-events:none;
                  color:#fff1d7; text-shadow:0 1px 2px #000,0 1px 5px #000; }
   .sk.summonArt .skillName { display:none; }
   .sk.art::before { content:''; position:absolute; inset:2px; border-radius:50%; pointer-events:none;
@@ -665,8 +665,7 @@
     ART_NOW.length = 0;
     SKILL_CONTACTS.length = 0;
     S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY) => {
-      if (SKILL_CONTACTS.length >= 120) return;
-      SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
+      if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
       queueBoltImpactArt(key, x, y);
     };
     window._S = S;   // read by the rig tests (controls, lobby) - never written from outside
@@ -759,6 +758,7 @@
     vex_green: { u: '/assets/anim/fx/vex_hook_reel.webp?v=1', fw: 1180, fh: 154, crop: [12, 8, 206, 140], frame: 0 },
     fritz_blue: { u: '/assets/anim/fx/fritz_chain_lightning_18oct.webp?v=1217', fw: 512, fh: 112, cols: 4, crop: [66, 16, 362, 82], frame: 12 },
   };
+  const ULT_PORTRAIT_ART = new Set(['hero61', 'konwu', 'korvux', 'iver', 'nox', 'vex', 'rafe', 'zahri', 'meridian', 'quorrel']);
   const TEMPLE_HEALTH_FRAME = { u: '/assets/img/temple/v2/ctl-exp-frame-v1.webp' };
   const TEMPLE_HEALTH_FILL = { u: '/assets/img/temple/v2/bar-fill-v1.webp' };
   function drawEliteHealth(x, y, width, health) {
@@ -2497,7 +2497,8 @@
     ultimateButton.classList.toggle('ready', h.ult >= h.ultMax);
     const portraitArt = window._heroPortrait ? { u: window._heroPortrait } : null;
     const ultimate = window._heroKit?.ult;
-    const ultimateArt = ultimate?.summon?.unitArt?.walk || ultimate?.fx?.[0]?.d || window._heroArt2d?.ult || portraitArt;
+    const ultimateArt = ultimate?.summon?.unitArt?.walk || (ULT_PORTRAIT_ART.has(HERO_PICK) && portraitArt)
+      || ultimate?.fx?.[0]?.d || window._heroArt2d?.ult || portraitArt;
     paintAbilityButton(ultimateButton, ultimateArt, 0.43, '#682e50');
     h.kit.forEach((k, i) => { const b = document.getElementById('sk' + i); if (!b) return; const f = k.cdLeft / (k.cd || 1);
       const campaignSkill = window._heroKit?.skills[i];

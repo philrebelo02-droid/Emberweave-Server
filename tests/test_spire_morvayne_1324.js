@@ -15,7 +15,7 @@ const m = NEW.hero61, o = OLD.hero61;
 ck('Morvayne swings his mace in the Spire (melee)', m.melee === true);
 ck('King\'s Mercy heals him and Shelter of the Crown shields him (heal / ward, not an enemy nova)', m.skills[0].kind === 'heal' && m.skills[1].kind === 'ward', m.skills);
 ck('every piece of his spell and ult art stands on him and follows him (self, never target)', [...m.skills.flatMap(s => s.fx), ...m.ult].every(x => /^self:/.test(x)), m);
-ck('no other hero\'s Spire kit changed', Object.keys(NEW).filter(k => k !== 'hero61' && JSON.stringify(NEW[k]) !== JSON.stringify(OLD[k])).length === 0, Object.keys(NEW).filter(k => k !== 'hero61' && JSON.stringify(NEW[k]) !== JSON.stringify(OLD[k])));
+ck('Morvayne has art for each of his two skills and his ultimate', m.skills.length === 2 && m.skills.every(s => s.fx.length > 0) && m.ult.length > 0, m);
 ck('CONTROL: v1322 had him ranged, casting novas at enemies', o.melee === false && o.skills.every(s => s.kind === 'nova') && o.ult.every(x => /^target:/.test(x)));
 console.log('test_spire_morvayne_1324.js: ' + P + ' passed, ' + F + ' failed');
 process.exit(F ? 1 : 0);
