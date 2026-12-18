@@ -30,7 +30,7 @@ const SEC = s => Math.round(s / C.TICK);
 function arena(h) {
   const k = h.kit;
   const S = C.create({ key: h.key, cls: h.cls, maxHp: 3000, atk: 260, armor: 300, crit: 0, critDmg: 0.6,
-    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand, ultSupport: k.ult?.support, ultChoir: k.ult?.choir,
+    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand, ultSupport: k.ult?.support, ultChoir: k.ult?.choir, ultRewind: k.ult?.rewind,
     melee: !!k.melee, mixed: !!k.mixed, reach: k.reach }, { mode: 'story', stage: 1, seed: 11 });
   S.noSpawn = true; S._baseT = 1e9; S.hero.hp = S.hero.maxHp * 0.5;
   DUMMIES.forEach(([x, y]) => S.monsters.push({ id: S.nextId++, type: 'brute', x, y, hp: 1e7, maxHp: 1e7, dmg: 0, spd: 0, r: 0.6 }));
@@ -38,7 +38,9 @@ function arena(h) {
 }
 // press (skill slot i, or 'ult'), then watch for `secs`
 function press(h, which, secs) {
-  const S = arena(h), hp0 = S.hero.hp, x0 = S.hero.x, y0 = S.hero.y, pos0 = S.monsters.map(m => [m.x, m.y]);
+  const S = arena(h);
+  if (which === 'ult' && h.key === 'linnet') { S.hero.hp = S.hero.maxHp; C.step(S, {}); S.hero.hp = S.hero.maxHp * 0.5; }
+  const hp0 = S.hero.hp, x0 = S.hero.x, y0 = S.hero.y, pos0 = S.monsters.map(m => [m.x, m.y]);
   let ward = 0, allies = 0, units = new Set(), healed = 0, deb = 0;
   if (which === 'ult') S.hero.ult = S.hero.ultMax;
   const look = () => { if (S.hero.wardT > 0) ward = 1; if (S.hero.hp > hp0 + 1e-6) healed = 1;
@@ -108,6 +110,7 @@ for (const h of roster) {
     let why = '';
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.units.has(h.game.ultKey)) why = 'no ' + h.game.ultKey + ' (game ult is a summon)'; else if (!(r.dmg > 0)) why = h.game.ultKey + ' never struck'; }
+    else if (h.key === 'linnet') { if (!r.healed || r.dmg !== 0) why = 'expected historical healing without cone damage'; }
     else if (h.key === 'nerisse') { if (!r.deb || r.dmg !== 0) why = 'expected Choir silence without cone damage'; }
     else if (h.key === 'lysara') { if (!r.deb || r.dmg !== 0 || !(r.attackRate > 1 && r.damageBuff > 1)) why = 'expected sleep, haste and damage buff'; }
     else if (h.key === 'mirelle') { if (!r.healed || r.dmg !== 0 || !(r.shield > 0)) why = 'expected heal and shield without cone damage'; }

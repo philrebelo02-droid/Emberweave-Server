@@ -198,7 +198,7 @@
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null, ultChoir: hero.ultChoir || null,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null, ultChoir: hero.ultChoir || null, ultRewind: +hero.ultRewind || 0,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -1110,6 +1110,12 @@
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
+    if (h.ultRewind > 0) {
+      var oldHp = h.hpHistory && h.hpHistory[0];
+      if (oldHp > h.hp) h.hp = Math.min(h.maxHp, oldHp);
+      S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: 0.6, healed: true, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultChoir) {
       var choir = h.ultChoir, center = nearest(S, h.x, h.y, Math.hypot(VIEW.w, VIEW.h) / 2) || h;
       S.zones.push({ kind: "choir", x: center.x, y: center.y, r: choir.radius, t: 0, life: choir.dur,
@@ -1481,6 +1487,12 @@
       var dl = Math.sqrt(h.dirx * h.dirx + h.diry * h.diry) || 1; h.dirx /= dl; h.diry /= dl;
     }
     if (h.haste > 0) h.haste -= dt;
+    if (h.ultRewind > 0 && (h.nextHealthSample == null || S.t + 1e-9 >= h.nextHealthSample)) {
+      var history = h.hpHistory || (h.hpHistory = []);
+      history.push(h.hp);
+      if (history.length > Math.ceil(h.ultRewind / 0.5)) history.shift();
+      h.nextHealthSample = S.t + 0.5;
+    }
     if (input.ult) ult(S);
     var castRate = S.t + 1e-9 < h.castRateUntil ? h.castRateMul : 1;
     for (var ki = 0; ki < h.kit.length; ki++) if (h.kit[ki].cdLeft > 0) h.kit[ki].cdLeft = Math.max(0, h.kit[ki].cdLeft - dt * castRate);
