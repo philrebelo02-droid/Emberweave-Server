@@ -1,0 +1,1 @@
+{"mine.captured_line":"그중 {amt} {res}은(는) {name}에게서 빼앗았습니다.","mine.held_captured_body":"{mine}: 수호자들이 부대를 몰아냈지만, {name}에게서 빼앗은 {amt} {res}은(는) 가져왔습니다.","mine.pushed_out_lost_body":"{mine}: {name}이(가) 광부들을 물리치고 광산을 차지했으며, 부대가 채굴한 {amt} {res}도 빼앗겼습니다. 부대는 빈손으로 돌아왔습니다.","mail.sum_captured":"+{n} 탈취","mail.sum_lost_to":"{name}에게 {amt} 빼앗김"}

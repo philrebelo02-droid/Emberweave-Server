@@ -1,0 +1,1 @@
+{"mine.captured_line":"うち {amt} {res} は {name} から奪ったものです。","mine.held_captured_body":"{mine}：守護者に部隊を追い払われましたが、{name} から奪った {amt} {res} は持ち帰りました。","mine.pushed_out_lost_body":"{mine}：{name} があなたの採掘部隊を倒して鉱山を奪い、部隊が採掘した {amt} {res} も奪われました。部隊は何も持たずに帰還しました。","mail.sum_captured":"+{n} 奪取","mail.sum_lost_to":"{name} に {amt} を奪われた"}

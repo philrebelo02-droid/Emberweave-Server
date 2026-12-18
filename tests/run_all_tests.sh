@@ -1113,6 +1113,8 @@ note "test_mine_rules_1216.js (v1548 Phil 16 Dec: an empty mine spends no daily 
 node tests/test_mine_rules_1216.js || FAILED=1
 note "test_rally_attack_refund_1567.js (v1567 Ember audit 18 Dec 3.2: no fight, no attack used - a Group Attack blocked at landing (shield) or rolled back by the server gives the leader's daily attack back once (r.atk.back, saved), same game day only (r.atk.k); a real fight keeps it spent; restarts and retries never refund twice; report line in 16 languages; CONTROL live 7d3a4b47a)"
 node tests/test_rally_attack_refund_1567.js || FAILED=1
+note "test_mine_capture_1571.js (v1571 Phil 1 Oct rule, OK 18 Dec: beat a mine's holder and take what they mined - holder home with 0 (lost N, by), the base ore leaves the mine once and rides with the winner, paid once at its settlement; loss = no transfer; guild member's mine refused; empty mine = no attack; restarts / retries / two settles at once never pay twice; mails +N captured / Lost N to name; CONTROL live cdf1e21f8)"
+node tests/test_mine_capture_1571.js || FAILED=1
 note "test_patron_chart_no_attack_buys_1568.js (v1568, Phil 14 Dec \"Attacks are not buyable with diamonds\": the Patron chart has no attack-buy line in any language, no 400-diamond attack pack, egp/edp 16 levels each (stray 17th EDP string gone), every other chart line + translation unchanged vs live v1567, page content-pack hashes match, buy-attacks still refuses)"
 node tests/test_patron_chart_no_attack_buys_1568.js || FAILED=1
 note "test_mine_haul_total_1565.js (v1565 Phil 17 Dec: with per-second mining a full hold of every mine level 1-10 pays exactly the haul table - levels 2-10 cut; a retreat pays what was mined; three holds empty the mine exactly)"
