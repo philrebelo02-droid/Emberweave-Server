@@ -652,9 +652,10 @@
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultSupport: window._heroKit?.ult?.support, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultChoir: window._heroKit?.ult?.choir, ultSupport: window._heroKit?.ult?.support, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.choir) S.hero.ultChoir = window._heroKit.ult.choir;
     if (window._heroKit?.ult?.support) S.hero.ultSupport = window._heroKit.ult.support;
     if (window._heroKit?.ult?.lastStand) S.hero.ultLastStand = window._heroKit.ult.lastStand;
     if (window._heroKit?.ult?.heal) S.hero.ultHeal = window._heroKit.ult.heal;
@@ -794,7 +795,7 @@
   const travelingArt = kind => /proj|glide/.test(kind);
   function startSpellArt(list, f, kind) {
     if (!list || !S) return;
-    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || selfBuffKinds.has(kind) || !!f.immune || !!f.healed;
+    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || selfBuffKinds.has(kind) || !!f.immune || (!!f.healed && !f.choir);
     const artExtent = onSelf ? HERO_2D_M * 1.5 : f.artExtent;
     const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
     const dx = f.dx || 0, dy = f.dy || 0;
@@ -821,13 +822,14 @@
       if (aimed && !castSeq && !f.target && !onSelf) return;
       if (castSeq && hasLiveArt) return;
       if (castSeq) hasLiveArt = true;
-      const target = onSelf ? { x: f.x, y: f.y } : aimed ? f.target : nearby;
+      const target = f.choir ? f.target : onSelf ? { x: f.x, y: f.y } : aimed ? f.target : nearby;
       const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
       const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
       const boltFan = kind === 'bolt' && !projectile && e.d.cone;
       const angle = onSelf ? 0 : boltFan ? Math.atan2(dy, dx) : Math.atan2(ty - oy, tx - ox);
-      queued.push({ e: f.immune ? { ...e, L: f.immune } : e, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
-        self: onSelf || e.at !== 'target', onSelf, castSeq, artExtent });
+      const fx = f.choir && e.kind === 'flat' ? { ...e, L: f.choir, R: artExtent * 0.5 / FXS } : f.immune ? { ...e, L: f.immune } : e;
+      queued.push({ e: fx, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
+        self: !f.choir && (onSelf || e.at !== 'target'), onSelf, castSeq, artExtent });
     });
     // Start with the Spire cast and keep the order of the authored follow-up effects.
     const timeline = queued.slice().sort((a, b) => a.t0 - b.t0);

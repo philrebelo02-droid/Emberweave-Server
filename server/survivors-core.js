@@ -198,7 +198,7 @@
         melee: !!hero.melee, reach: clamp(+hero.reach || 2.2, 1.6, 4.5), swing: null,
         // 29/31 Oct (Phil: "Aldrens doesnt"): a hero whose game ult is a summon (Aldren's Final Volume = an Elder Ink Horror) summons it
         ultSummon: hero.ultSummon && hero.ultSummon.unit ? { unit: String(hero.ultSummon.unit), n: Math.max(1, hero.ultSummon.n | 0 || 1), dur: Math.max(1, +hero.ultSummon.dur || 20), power: Math.max(0, +hero.ultSummon.power || 0.8) } : null,
-        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null,
+        wardT: 0, ultImmune: +hero.ultImmune || 0, ultHeal: hero.ultHeal || null, ultLastStand: hero.ultLastStand || null, ultSupport: hero.ultSupport || null, ultChoir: hero.ultChoir || null,
       },
       monsters: [], nextId: 1, gems: [], shots: [], zones: [], fx: [], rollers: [], notes: [],
       bossSpawned: false, boss: null, noSpawn: false, eshots: [],
@@ -1110,6 +1110,14 @@
       S.fx.push({ kind: "ult", x: h.x, y: h.y, t: 0, life: h.ultImmune, immune: h.ultImmune, seq: S.fxN = (S.fxN | 0) + 1 });
       return true;
     }
+    if (h.ultChoir) {
+      var choir = h.ultChoir, center = nearest(S, h.x, h.y, Math.hypot(VIEW.w, VIEW.h) / 2) || h;
+      S.zones.push({ kind: "choir", x: center.x, y: center.y, r: choir.radius, t: 0, life: choir.dur,
+        nextPulse: S.t, remaining: Math.ceil(choir.dur / choir.interval), interval: choir.interval, silence: choir.silence, healScale: choir.healScale });
+      S.fx.push({ kind: "ult", x: center.x, y: center.y, sx: h.x, sy: h.y, target: { x: center.x, y: center.y },
+        t: 0, life: choir.dur, choir: choir.dur, healed: true, artExtent: choir.radius * 2, seq: S.fxN = (S.fxN | 0) + 1 });
+      return true;
+    }
     if (h.ultSupport) {
       var support = h.ultSupport;
       SKILL_KINDS.heal(S, { power: (support.healPct || 0) + h.atk * (support.healScale || 0) / h.maxHp }, h);
@@ -1437,6 +1445,7 @@
     if (m.cdT == null) return;
     var boss = m.type === "boss", wind = boss ? CAST.bossWindup : CAST.windup;
     m.cdT -= dt;
+    if (S.t + 1e-9 < m.silencedUntil) { if (m.cast) cancelCast(m); return; }
     if (m.cast) {
       m.cast.left = Math.max(0, m.cast.left - dt);
       if (m.cast.left > 1e-9) return;
@@ -1521,6 +1530,13 @@
       if (zn.kind === "ripple") { var rq = zn.r0 + (zn.r1 - zn.r0) * Math.min(1, zn.t / zn.life); near(S, zn.x, zn.y, rq + 0.9, function (m, dx, dy) { if (!zn.hit[m.id] && Math.abs(Math.sqrt(dx * dx + dy * dy) - rq) <= m.r + 0.8) { zn.hit[m.id] = 1; hit(S, m, zn.dmg, zn.fk, zn.fp); } }); }
       else if (zn.kind === "crack") { var cl = zn.len * Math.min(1, zn.t / zn.grow); zn.tick -= dt; if (zn.tick <= 0 && zn.life > 1.5) { zn.tick = 0.5; zn.hit = {}; }
         near(S, zn.x + Math.cos(zn.ang) * cl / 2, zn.y + Math.sin(zn.ang) * cl / 2, cl / 2 + zn.w, function (m) { if (!zn.hit[m.id] && segDist(m.x, m.y, zn.x, zn.y, zn.ang, cl) <= zn.w + m.r) { zn.hit[m.id] = 1; hit(S, m, zn.dmg, zn.fk, 1.5); } }); }
+      else if (zn.kind === "choir" && zn.remaining > 0 && S.t + 1e-9 >= zn.nextPulse) {
+        zn.nextPulse += zn.interval; zn.remaining--;
+        near(S, zn.x, zn.y, zn.r, function (m) {
+          if (m.type !== "boss") m.silencedUntil = Math.max(m.silencedUntil || 0, S.t + zn.silence);
+          SKILL_KINDS.heal(S, { power: Math.max(0, m.dmg) * zn.healScale / h.maxHp }, h);
+        });
+      }
       else if (zn.kind === "roar") { }
       else if (zn.kind === "ring") { var rr = zn.r0 + (zn.r1 - zn.r0) * Math.min(1, zn.t / zn.life); near(S, zn.x, zn.y, rr, function (m) { if (!zn.hit[m.id]) { zn.hit[m.id] = 1; hit(S, m, zn.dmg, zn.fk, zn.fp); } }); }
       else if (zn.kind === "drop") { if (!zn.done) { zn.done = true; near(S, zn.x, zn.y, zn.r1, function (m) { hit(S, m, zn.dmg, zn.fk, zn.fp); }); } }

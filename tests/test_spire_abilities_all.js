@@ -30,7 +30,7 @@ const SEC = s => Math.round(s / C.TICK);
 function arena(h) {
   const k = h.kit;
   const S = C.create({ key: h.key, cls: h.cls, maxHp: 3000, atk: 260, armor: 300, crit: 0, critDmg: 0.6,
-    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand, ultSupport: k.ult?.support,
+    skills: k.skills.map(s => Object.assign({ anim: 'Cast' }, s)), ultSummon: k.ult && k.ult.summon, ultImmune: k.ult?.immune, ultHeal: k.ult?.heal, ultLastStand: k.ult?.lastStand, ultSupport: k.ult?.support, ultChoir: k.ult?.choir,
     melee: !!k.melee, mixed: !!k.mixed, reach: k.reach }, { mode: 'story', stage: 1, seed: 11 });
   S.noSpawn = true; S._baseT = 1e9; S.hero.hp = S.hero.maxHp * 0.5;
   DUMMIES.forEach(([x, y]) => S.monsters.push({ id: S.nextId++, type: 'brute', x, y, hp: 1e7, maxHp: 1e7, dmg: 0, spd: 0, r: 0.6 }));
@@ -43,7 +43,7 @@ function press(h, which, secs) {
   if (which === 'ult') S.hero.ult = S.hero.ultMax;
   const look = () => { if (S.hero.wardT > 0) ward = 1; if (S.hero.hp > hp0 + 1e-6) healed = 1;
     (S.allies || []).forEach(a => units.add(a.unit)); allies = Math.max(allies, (S.allies || []).length);
-    S.monsters.forEach((m, i) => { if (m.stunT > 0 || m.sleepT > 0 || m.slowT > 0 || m.dotT > 0 || m.vuln > 0 || Math.hypot(m.x - pos0[i][0], m.y - pos0[i][1]) > 0.05) deb = 1; }); };
+    S.monsters.forEach((m, i) => { if (m.stunT > 0 || m.silencedUntil > S.t || m.sleepT > 0 || m.slowT > 0 || m.dotT > 0 || m.vuln > 0 || Math.hypot(m.x - pos0[i][0], m.y - pos0[i][1]) > 0.05) deb = 1; }); };
   C.step(S, which === 'ult' ? { ult: true } : { skill: which }); look();
   const counter = S.hero.counter, castDamage = S.dealt;
   const used = which === 'ult' ? S.fx.some(f => f.kind === 'ult' && f.seq) : S.hero.kit[which].cdLeft > 0;
@@ -108,6 +108,7 @@ for (const h of roster) {
     let why = '';
     if (!r.used) why = 'press did not fire';
     else if (summon) { if (!r.units.has(h.game.ultKey)) why = 'no ' + h.game.ultKey + ' (game ult is a summon)'; else if (!(r.dmg > 0)) why = h.game.ultKey + ' never struck'; }
+    else if (h.key === 'nerisse') { if (!r.deb || r.dmg !== 0) why = 'expected Choir silence without cone damage'; }
     else if (h.key === 'lysara') { if (!r.deb || r.dmg !== 0 || !(r.attackRate > 1 && r.damageBuff > 1)) why = 'expected sleep, haste and damage buff'; }
     else if (h.key === 'mirelle') { if (!r.healed || r.dmg !== 0 || !(r.shield > 0)) why = 'expected heal and shield without cone damage'; }
     else if (h.key === 'vireo') { if (!r.healed || !(r.dmg > 0)) why = 'expected global healing and damage'; }
