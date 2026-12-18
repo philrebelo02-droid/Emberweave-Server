@@ -1,5 +1,6 @@
 {
   "patches": [
+    {"ver":"1.9.115","date":"18 December 2026","time":"00:00 ET","title":"City Wall panel steady while the guide talks","items":["When the guide talks on the Defense, Cauldron or City Wall tab, the panel above it no longer changes size as one line hands over to the next."]},
     {"ver":"1.9.114","date":"17 December 2026","time":"23:42 ET","title":"World Map guide: Peace Shields","items":["The World Map guide now tells you to look for Peace Shields in the Shady Market."]},
     {"ver":"1.9.113","date":"17 December 2026","time":"23:42 ET","title":"Mines: who holds a mine","items":["Sending miners to an empty mine never uses a daily attack. Attacking a mine another player holds uses 1 daily attack.","If another player reaches an empty mine before you, you fight them for it when you arrive.","You cannot attack a guild member's mine. If a guild member reaches a mine first, your squad comes home without a fight."]},
     {"ver":"1.9.112","date":"17 December 2026","time":"23:42 ET","title":"Mines pay by the second","items":["Mines are mined every second, and a retreat brings home what was mined so far.","Retreating from a mine or an attack now sends you a report.","A nearly empty mine moves to a new spot once its last miners leave.","Higher-level mines now pay less per trip; the lowest-level mines pay the same as before."]},
