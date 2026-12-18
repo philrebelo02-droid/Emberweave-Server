@@ -14,7 +14,7 @@ const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:1280,h:
 const Q={quality:82};
 
 async function attackScreen(pg,S,mode,want){ const tag=S.tag+' '+mode+' World Map attack screen '+want;
-  await pg.evaluate(mode=>{ document.getElementById('atkPrep')?.remove(); try{ closePatron(); }catch(e){} if(mode==='pop-out') popoutScreen('world'); else { closePopout(); show('world'); } },mode);
+  await pg.evaluate(mode=>{ document.getElementById('atkPrep')?.remove(); try{ closePatron(); }catch(e){} if(mode==='pop-out'){ closePopout(); show('home'); popoutScreen('world'); }   /* from the town: popoutScreen on the screen already open full keeps it full (v1198) */ else { closePopout(); show('world'); } },mode);
   await H.wait(2500); await H.clean(pg);
   const scr=await pg.evaluate(()=>{ const w=document.getElementById('world'); return {state,popout:typeof _popout!=='undefined'?_popout:null,cls:w?w.className:''}; });
   C.ok(mode==='pop-out'?/popout/.test(scr.cls):!/popout/.test(scr.cls)&&scr.state==='world',tag+': the World Map is open as '+mode,scr);
