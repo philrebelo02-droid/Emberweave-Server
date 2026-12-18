@@ -15,7 +15,7 @@ const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:1280,h:
 const Q={quality:84};
 const UID='screens-1450-user', FOE='shots-1571-foe', FOE_TOKEN='shots-1571-foe-token', FOE_NAME='Kael Rust';
 const HEROES={konwu:60,vael:60,aureth:60,sylthaine:60,vireo:60,brannus:60,calypsa:60,dandra:60,grosk:60,umbris:60,lumi:60};
-const ATTACK=['vael','aureth','sylthaine','vireo','brannus'], HOLD1=['calypsa'];
+const ATTACK=['vael','aureth','sylthaine','vireo','brannus'], HOLD1=[['calypsa'],['lumi']];   // our 1-hero holder: a fresh hero per size
 const FOE_HOLD=[['konwu'],['lumi']], FOE_ATTACK=[['dandra','grosk','umbris','aureth','vireo'],['dandra','grosk','umbris','aureth','vireo']];
 
 async function openWorld(pg,S){
@@ -75,10 +75,12 @@ async function mail(pg,S,tag,mode,match,rowMatch){
           t=>/captured from Kael Rust/.test(t.body)&&/\+\d+ captured/.test(t.sum),r=>/\+\d+ captured/.test(r));
         await pg.evaluate(()=>{ try{ closePopout(); }catch(e){} }); await closeAll(pg); await openWorld(pg,S);
         // 2. HOLDER: we hold HM with 1 hero; the foe attacks with 5 and wins
-        await pg.evaluate(async([m,h])=>{ await startMine(worldMines().find(x=>x.id===m)||{},h); },[HM.id,HOLD1]);
-        let held=null;   // the other player attacks only once the server says our squad holds the mine
-        for(let i=0;i<60&&!(held&&held.name==='Screen Check');i++){ await H.wait(500); held=((await foeApi('/api/world/mine/holder?mineId='+encodeURIComponent(HM.id)))||{}).held||null; }
-        C.ok(!!held&&held.name==='Screen Check',S.tag+': our squad holds the mine',held);
+        await pg.evaluate(()=>{ if(!window._bmHook){ window._bmHook=1; window._bm=[]; const f=bannerMsg; bannerMsg=function(t){ try{ window._bm.push(String(t).slice(0,160)); }catch(e){} return f.apply(this,arguments); }; } });
+        let held=null;   // the other player attacks only once the server says our squad holds the mine (a refused send is tried again, up to 3 times)
+        for(let tries=0;tries<3&&!(held&&held.name==='Screen Check');tries++){
+          await pg.evaluate(async([m,h])=>{ await startMine(worldMines().find(x=>x.id===m)||{},h); },[HM.id,HOLD1[si]]);
+          for(let i=0;i<30&&!(held&&held.name==='Screen Check');i++){ await H.wait(500); held=((await foeApi('/api/world/mine/holder?mineId='+encodeURIComponent(HM.id)))||{}).held||null; } }
+        C.ok(!!held&&held.name==='Screen Check',S.tag+': our squad holds the mine',{held,banners:await pg.evaluate(()=>window._bm||[])});
         await H.wait(3000);   // it mines a few seconds
         const mb=await minesLen(pg);
         const fa=await foeApi('/api/world/mine/start',{mineId:HM.id,heroIds:FOE_ATTACK[si],requestId:'foe-atk-'+HM.id});
