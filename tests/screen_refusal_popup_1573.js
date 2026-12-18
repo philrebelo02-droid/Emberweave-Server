@@ -73,7 +73,7 @@ async function refusal(pg,S,name,panelSel,fire,want,closeWith){ const tag=S.tag+
           async()=>{ await patAct('/api/patron/prestige','ok'); },()=>ewT('err.reach_egp_15_first')||'EGP 15',kb[1]);
         await pg.evaluate(()=>{ closePatron(); openHudShop('food'); }); await H.wait(1200); await H.prep(pg);
         await refusal(pg,S,'refusal c - not enough diamonds (Stamina shop open)','#hudShop',
-          async()=>{ await buyFood(); },()=>SL.txt((()=>{ const d=document.createElement('div'); d.innerHTML=t('shop.not_enough_diamonds',{gem:hudIcon('gem')}); return d; })()),kb[2]);
+          async()=>{ G.gems=0; await buyFood(); }   /* the client's own check (the account's diamonds are read as 0 here; the seeded ledger may hold some) */,()=>SL.txt((()=>{ const d=document.createElement('div'); d.innerHTML=t('shop.not_enough_diamonds',{gem:hudIcon('gem')}); return d; })()),kb[2]);
         /* v1573b: a long event notice (marchReport title + body - the v1571 mine notice when that release is merged, else a raid report) on the World Map */
         await pg.evaluate(()=>{ try{ closeHudShop(); }catch(e){} try{ closePopout(); }catch(e){} show('world'); }); await H.wait(2500); await H.prep(pg); await H.clean(pg);
         await refusal(pg,S,'notice d - your miners were attacked (World Map open)','#world',

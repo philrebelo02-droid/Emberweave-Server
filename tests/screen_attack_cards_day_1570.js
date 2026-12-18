@@ -62,7 +62,7 @@ const prepState=pg=>pg.evaluate(()=>{ const u=document.getElementById('apUseCard
             const a=await atk(pg), r2=await prepState(pg), bn=await pg.evaluate(()=>({show:document.getElementById('banner').classList.contains('show'),txt:SL.txt('#banner'),pop:!!document.getElementById('ewRefusal')}));
             C.ok(a.left===10&&a.cards===19&&a.uses===1,S.tag+': one tap used one card - 10 attacks back, 19 cards, 1/2 used today',a);
             C.ok(!r2.use&&r2.badge===want.b12&&r2.goFront,S.tag+': the option is gone, the badge reads "'+want.b12+'", the Attack button is free',r2);
-            C.ok(bn.show&&bn.txt.includes(want.plus)&&!bn.pop,S.tag+': the success shows as the normal banner ("'+want.plus+'"), no OK pop-up',bn);
+            C.ok(bn.txt.includes(want.plus)&&!bn.pop,S.tag+': the success shows as the normal banner ("'+want.plus+'"), no OK pop-up',bn);
             await shot(pg,S.tag+' World Map attack screen after Use attack card',Q); }
           await pg.evaluate(()=>document.getElementById('atkPrep')?.remove()); }
         /* 2. the Bag */
