@@ -19,6 +19,7 @@ function req(method,p,b,tok){return new Promise((resolve,reject)=>{const data=b?
   const grant=await req('POST','/api/admin/led-grant',{px:99000000,gold:1000000,maxGlyphs:true,heroKeys:['vael']},tok);
   ck('fixture reaches level 50, owns Vael at Purple+, and has server-owned gold',
     grant.ok&&grant.ledger.playerLevel>=50&&grant.ledger.unlocked.vael&&grant.ledger.gold>=1000000);
+  await req('GET','/api/ledger',null,tok);   // v1556: the grant maxed the ascension - this read earns that Journal achievement (its stat) before the baseline
   const before=await req('GET','/api/admin/snapshot?hero=vael',null,tok);
   ck('baseline authoritative combat snapshot exists',!!before.snapshot);
   const rid='prayer-once';

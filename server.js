@@ -1827,7 +1827,7 @@ function allUsersByRank(){ return Object.values(DB.users).filter(u=>!testerTagge
      campaign   led.camp.cleared (Normal), then led.portals.elite/veteran.cleared      vault   DB.dungeonProgress[id].highestClearedFloor
      arena      the arena ladder (u.rank, bots included, as /api/arena/ladder)          spire   highest led.spire.first Story stage (v1555)
      bonus      led.bonus.done (distinct bonus stages cleared)                          power   top five cardPower() of the heroes owned
-     journal    milestones reached on the Journal tracks the server can verify (BB_JOURNAL_TRACKS, the client's BB_TRACKS thresholds)
+     journal    achievements earned (v1556: of 58, server/journal-feats.js), ties to the higher tiers
      guildraid  g.raid.kills (bosses felled), then the damage on the boss now standing (sum of g.raid.contrib)
      skyfall    Skyfall results kept forever (DB.tournaments.history + the current bracket): titles, then match wins, then citadels felled
      guilds     g.level, then member count
@@ -1842,13 +1842,10 @@ const BB_RANK_TTL=Math.max(1000,+process.env.BB_RANK_TTL_MS||5000), BB_RANK_TOP=
 const BB_RANK_WAIT_MS=Math.max(0,process.env.BB_RANK_WAIT_MS!=null&&process.env.BB_RANK_WAIT_MS!==''?(+process.env.BB_RANK_WAIT_MS||0):500);
 const BB_RANK_GUILD=new Set(['guildraid','skyfall','guilds']);
 const BB_RANK_BOARDS=['campaign','vault','arena','emberdraft','guildraid','skyfall','spire','bonus','power','guilds','journal'];
-/* the Journal tracks the server can check from its own records, with the client's BB_TRACKS thresholds (tests/test_hunt_bulletin_rankings.js
-   keeps the two in step). The other tracks (Training and Drill, Emberdraft, Arena, Guild Raid, Skyfall, World Map, Academy, Forge, Temple of
-   Ash, Witches Hut, Wishing Pool) have no lasting per-player count on the server and are not counted. */
-const BB_JOURNAL_TRACKS=[
-  ['Commander level',[20,35,50,65,80,100]], ['Heroes to Purple',[5,10,20]], ['Five-star heroes',[5,10,20]],
-  ['Normal Campaign',[4,8,12,16]], ['Elite Campaign',[4,8,12,16]], ['Veteran Campaign',[4,8,12,16]],
-  ['Aether Vault',[20,40,60,80,100]], ['Campaign Bonus Stages',[1,3,5,10]], ['Starless Well Normal',[1,3,5]], ['Starless Well Hard',[1,3,5]] ];
+/* v1556 ACHIEVEMENT JOURNAL REWORK (Phil 17 Dec 2026 11:5x): the Journal is 58 achievements (server/journal-feats.js JF.LIST), each earned
+   from what the server itself resolved (the JOURNAL FEATS hooks below and at each route), each giving one base stat to every hero in every
+   fight and paying diamonds once. The old 10 count tracks (BB_JOURNAL_TRACKS, 42 steps) are gone; the Journal board counts achievements. */
+const JF=require('./server/journal-feats.js'); JF.init({ creditGems:(u,led,n,r)=>creditGems(u,led,n,r), uid:()=>uid() });
 const _bbRank={};   // board -> { t, rows:[...top 100], all:[{id,s,name}] sorted, building:Promise }
 function bbRankPlayerOk(u){ return !!(u && !u.isNpc && !u.delReq && !isBanned(u) && !testerTagged(u) && u.led && u.led.migratedAt); }   /* v1376: no test accounts */
 function bbRankGuildOk(g){ return !!(g && g.id && (g.members||[]).length>0); }
@@ -1865,20 +1862,102 @@ function bbJournalAdventure(led){
   const well=led.well2?.cleared||{}, done=led.bonus?.done||{};
   return {bonus:Object.keys(done).filter(k=>done[k]).length,wellNormal:well.normal|0,wellHard:well.hard|0};
 }
-function bbJournalCounts(u){ if(u&&u.led&&u.led.devJournal) return Object.fromEntries(BB_JOURNAL_TRACKS.map(([name,th])=>[name,th[th.length-1]]));   /* v1438: the dev panel's Unlock all achievement journal */
-  const led=u.led, owned=bbOwnedKeys(led), boards=(u.glyphs&&u.glyphs.boards)||{}, dp=(DB.dungeonProgress||{})[u.id]||null;
-  const portals=led.portals||{}, adventure=bbJournalAdventure(led);
-  return { 'Commander level':ledPlayerLevel(led),
-    'Heroes to Purple':owned.filter(k=>((boards[k]&&boards[k].ascensionIndex)|0)>=6).length,   /* = the client's heroQuality()>=3 (G2_TIER16, ascension index 6+) */
-    'Five-star heroes':owned.filter(k=>((led.hero[k]&&led.hero[k].stars)|0)>=5).length,
-    'Normal Campaign':Math.floor(((led.camp&&led.camp.cleared)|0)/10),
-    'Elite Campaign':Math.floor(((portals.elite&&portals.elite.cleared)|0)/10),
-    'Veteran Campaign':Math.floor(((portals.veteran&&portals.veteran.cleared)|0)/10),
-    'Aether Vault':dp?(dp.vaultStatus==='complete'?100:(dp.highestClearedFloor|0)):0,
-    'Campaign Bonus Stages':adventure.bonus,
-    'Starless Well Normal':adventure.wellNormal, 'Starless Well Hard':adventure.wellHard }; }
-function bbJournalEarned(u){ const c=bbJournalCounts(u); let n=0; for(const [name,th] of BB_JOURNAL_TRACKS) for(const x of th) if((c[name]|0)>=x) n++; return n; }
-const BB_JOURNAL_TOTAL=BB_JOURNAL_TRACKS.reduce((s,r)=>s+r[1].length,0);
+/* v1556: achievements earned (a dev-unlocked Journal shows all 58) - the board, the card power term and the ledger view read these */
+function bbJournalEarned(u){ return (u&&u.led)?JF.earnedCount(u.led):0; }
+const BB_JOURNAL_TOTAL=JF.TOTAL;
+/* ==================== v1556 JOURNAL FEATS - the existing-data checks + the hooks' shared helpers ====================
+   achExisting: what the server already keeps proves these at any time (milestones and star / ladder records), so they are checked after
+   the routes that move them, on the ledger read and once at boot for every older ledger (migrateJournal1556 - the backfill, paid too). */
+function achOwnedKeys(led){ return Object.keys(led.unlocked||{}).filter(k=>led.unlocked[k]&&SIM.HERO_BASE[k]); }
+function achClassOf(k){ return String((SIM.HERO_BASE[k]||{}).role||''); }
+function achElementOf(k){ return String((SIM.AFF_ELEMENT||{})[k]||'Neutral'); }
+function achEliteChapters(led){ let n=0; const P=led.portals&&led.portals.elite; if(!P) return 0; for(let c=1;c<=16;c++) if(portalChapterStars3(led,'elite',c)===10) n++; return n; }
+function achNormalChapter(led){ for(let c=1;c<=16;c++) if(portalChapterStars3(led,'normal',c)===10) return true; return false; }
+function achMaxAscension(u){ const led=u.led, B=(u.glyphs&&u.glyphs.boards)||{}; let m=0; for(const k of achOwnedKeys(led)) m=Math.max(m,((B[k]&&B[k].ascensionIndex)|0)); return m; }
+function achSpireStage(led){ const F=led.spire&&typeof led.spire==='object'&&led.spire.first; let n=0;
+  if(F&&typeof F==='object') for(const k of Object.keys(F)){ const v=Number(k); if(F[k]&&Number.isInteger(v)&&v>n) n=v; }
+  const A=JF.peek(led); return Math.max(n,(A&&A.c.spireBest)|0); }
+/* the progress numbers the Journal rows show (milestones and counted feats; goal in JF.LIST) */
+function achProgress(u){ const led=u.led, A=JF.peek(led), c=(A&&A.c)||{}, dp=(DB.dungeonProgress||{})[u.id]||null, P=led.prov||{};
+  return { first_ember:Math.min(10,(led.camp&&led.camp.cleared)|0), gilded_road:achEliteChapters(led), last_page:(led.portals&&led.portals.veteran&&led.portals.veteran.cleared)|0,
+    hundredth:dp?(dp.vaultStatus==='complete'?100:(dp.highestClearedFloor|0)):0, unbroken_run:c.arenaRunBest|0, wall_sand:c.arenaWallBest|0,
+    island_mastered:Math.min(12,(P.gold&&P.gold.stage)|0)+Math.min(12,(P.rune&&P.rune.stage)|0),
+    line_breaker:c.lineBest|0, line_breaker2:c.lineBest|0, line_breaker3:c.lineBest|0, unbreachable:c.castleBest|0, spire_climber:achSpireStage(led),
+    orange_flame:achMaxAscension(u) }; }
+function achExisting(u){ const led=u&&u.led; if(!led||!led.migratedAt) return []; const out=[], dp=(DB.dungeonProgress||{})[u.id]||null, P=led.prov||{};
+  if(((led.camp&&led.camp.cleared)|0)>=10) out.push('first_ember');
+  if(achNormalChapter(led)) out.push('star_missed');
+  if(led.portals&&achEliteChapters(led)>=JF.RULE.ELITE_CHAPTERS) out.push('gilded_road');
+  if(((led.portals&&led.portals.veteran&&led.portals.veteran.cleared)|0)>=PORTAL_SIZE.veteran) out.push('last_page');
+  if(dp&&dp.vaultStatus==='complete') out.push('hundredth');
+  if(((P.gold&&P.gold.stage)|0)>=PROV_STAGES&&((P.rune&&P.rune.stage)|0)>=PROV_STAGES) out.push('island_mastered');
+  if(achSpireStage(led)>=JF.RULE.SPIRE_STAGE) out.push('spire_climber');
+  if(achMaxAscension(u)>=GLYPH_MAX_ASC) out.push('orange_flame');
+  if((u.rank|0)===1||(u.bestRank!=null&&(u.bestRank|0)===1)) out.push('crown_sand');   /* the server's own Arena rank record */
+  return out; }
+/* the lazily credited ones: a guild raid boss that fell (every member who hit it - kept on the guild, r.fells) and a Skyfall season won
+   (the champion guild's marchers - kept forever in the season record, champMarchers). Credited to each member at their next ledger read. */
+function achShared(u){ const out=[];
+  try{ const g=u.guildId&&DB.guilds&&DB.guilds[u.guildId], F=g&&g.raid&&Array.isArray(g.raid.fells)?g.raid.fells:[];
+    for(const f of F) for(const id of JF.raidFellFeats(f,u.id)) out.push(id); }catch(e){}
+  try{ const T=DB.tournaments||{}, recs=Object.values(T.history||{}).concat(T.current&&T.current.state==='finished'?[{champMarchers:achChampNow(T.current)}]:[]);
+    for(const h of recs) if(h&&Array.isArray(h.champMarchers)&&h.champMarchers.indexOf(u.id)>=0){ out.push('sky_champions'); break; } }catch(e){}
+  return out; }
+/* everything provable now: returns the ids newly earned (each paid once) */
+function achSweep(u,why){ if(!u||!u.led||!u.led.migratedAt||u.isNpc) return []; let ids=[];
+  try{ ids=achExisting(u).concat(achShared(u)); }catch(e){ console.error('journal sweep ('+(u&&u.id)+'): '+e.message); return []; }
+  return JF.earnAll(u,ids,Date.now(),why||'sweep'); }
+/* the Journal stats every owned hero fights with (null = none): {hp, armor, mr, atk, apow} */
+function achFlats(u){ const led=u&&u.led; if(!led) return null; const s=JF.stats(led); return (s.hp||s.armor||s.mr||s.atk||s.apow)?s:null; }
+function achEarn(u,ids,why){ if(!u||!u.led||u.isNpc||!Array.isArray(ids)||!ids.length) return []; return JF.earnAll(u,ids,Date.now(),why); }
+const _achChamp={id:null,v:null}; function achChampNow(t){ const k=t.id+':'+(t.championGuildId||''); if(_achChamp.id!==k){ _achChamp.id=k; _achChamp.v=warChampMarchers(t); } return _achChamp.v; }
+/* the champion guild's members who marched in the season (m.assaults on a match the champion played, by a member with a line in it) */
+function warChampMarchers(t){ const gid=t&&t.championGuildId; if(!gid||!t.matches) return [];
+  const e=(t.entrants||[]).find(x=>x&&x.guildId===gid), mem=new Set(((e&&e.lines)||[]).map(l=>l&&String(l.memberId||l.uid||'')).filter(Boolean)), out=new Set();
+  for(const m of Object.values(t.matches)){ if(!m||(m.aGuildId!==gid&&m.bGuildId!==gid)) continue;
+    const mine=new Set(mem); for(const c of ((m.sides&&m.sides[gid]&&m.sides[gid].citadels)||[])) for(const d of (c.defenders||[])) if(d&&d.memberId) mine.add(String(d.memberId));
+    for(const [id,n] of Object.entries(m.assaults||{})) if((n|0)>0&&mine.has(String(id))) out.add(String(id)); }
+  return [...out].sort(); }
+/* v1556 SHIP-DAY BACKFILL (Phil 17 Dec: existing players are credited for every achievement the server's data already proves, and those pay
+   their diamonds too - once). Runs at boot for each ledger without led.ach.seededAt; seededAt is set in the same save, and every earn keeps its
+   own receipt (JF.earn), so a second boot, a crash between the two or a later sweep can never pay twice. What it reads:
+     - the milestones / star records (achExisting) and a guild raid boss or Skyfall season shared with the guild (achShared);
+     - the ledger log (last 300 lines): 'arena:win' / 'arena:rank-milestone' (an Arena win), 'emberdraft:place1' with no review flag filed
+       just before it (a 1st place; two on game days in a row = Twice Crowned), 'guild-raid' with a tier (a boss this player felled);
+     - settled World Map marches still kept: a siege that took its site, the garrison lines it beat in fights, an Embassy attack that beat
+       3+ guard teams;
+     - the Skyfall season still on the server (its fight records): a won march, a citadel felled, a line on 5 kills still standing.
+   Anything that needs a detail the server never kept (who stood at the end of an old fight, old squad powers) starts from today. */
+function achBackfillIds(u){ const led=u.led, txs=Array.isArray(led.txs)?led.txs:[], ids=new Set(achExisting(u).concat(achShared(u)));
+  const edDays=[];
+  for(let i=0;i<txs.length;i++){ const x=txs[i]; if(!x||typeof x.src!=='string') continue;
+    if(x.src==='arena:win'||x.src==='arena:rank-milestone') ids.add('sand_teeth');
+    else if(x.src==='emberdraft:place1'){ const fl=txs.slice(Math.max(0,i-3),i).some(y=>y&&y.src==='emberdraft:flag'&&y.d&&(y.d.paid|0)===1&&Math.abs((x.t||0)-(y.t||0))<5000);
+      if(!fl){ ids.add('drafted_victor'); if(x.t) edDays.push(nyDayKey(x.t)); } }
+    else if(x.src==='guild-raid'&&x.d&&(x.d.tier|0)>0) ids.add('killing_blow'); }
+  const days=[...new Set(edDays)].sort(); for(let i=1;i<days.length;i++) if(JF.nextDay(days[i-1])===days[i]){ ids.add('twice_crowned'); break; }
+  if(days.length){ const A=JF.state(led); A.c.edDay=days[days.length-1]; }
+  let lineBest=0;
+  for(const m of (Array.isArray(u.worldCityMarches)?u.worldCityMarches:[])){ const r=m&&m.resolved&&m.receipt; if(!r||typeof r!=='object') continue;
+    if(m.kind==='siege'){ if(r.seized===true) ids.add('seize_city');
+      if(r.defenders==='garrison'){ const beat=Math.max(0,(r.fights|0)-(r.won===true?0:1)); lineBest=Math.max(lineBest,beat); } }
+    else if(m.kind==='embattack'&&r.won===true&&(r.fights|0)>=JF.RULE.EMBASSY_TEAMS) ids.add('embassy_stormer'); }
+  if(lineBest>0){ JF.best(led,'lineBest',lineBest); for(const id of JF.lineFeats(lineBest)) ids.add(id); }
+  try{ const t=DB.tournaments&&DB.tournaments.current; if(t&&t.matches) for(const m of Object.values(t.matches)) for(const f of ((m&&Array.isArray(m.fights))?m.fights:[])){
+      if(!f||f.am!==u.id||f.overrun||f.captured||f.won!==true) continue; ids.add('first_march'); if(f.fell) ids.add('citadel_breaker');
+      if((f.aKills|0)>=WAR_KILL_CAP&&!f.aDown) ids.add('unbroken_line'); } }catch(e){}
+  return [...ids].filter(id=>JF.BY_ID[id]); }
+function migrateJournal1556(){ let n=0, paid=0, earned=0;
+  for(const id in (DB.users||{})){ const u=DB.users[id]; if(!u||u.isNpc||!u.led||!u.led.migratedAt) continue; const A=JF.state(u.led); if(A.seededAt) continue;
+    try{ const before=JF.units(u.led), got=JF.earnAll(u,achBackfillIds(u),Date.now(),'backfill'); A.seededAt=Date.now(); u.led.rev=(u.led.rev|0)+1;
+      n++; earned+=got.length; for(const x of got) paid+=((A.paid[x]&&A.paid[x].gems)|0); void before; if(typeof _touch==='function') _touch(u.id); }
+    catch(e){ console.error('journal backfill ('+id+'): '+e.message); } }
+  if(n){ console.log('journal (v1556): '+n+' ledgers backfilled once - '+earned+' achievements, '+paid+' diamonds paid'); _bootDirty=true; } return {n,earned,paid}; }
+/* the Journal as the ledger view sends it: one row per achievement (the page never adds anything up itself) */
+function achView(u){ const led=u.led, A=JF.peek(led), pr=achProgress(u), dev=!!led.devJournal;
+  const rows=JF.LIST.map(([id,cat,tier,stat,goal])=>{ const r={id,cat,tier,stat,amt:JF.amount(id),gems:JF.gemsOf(id),done:dev||!!(A&&A.at[id])};
+    if(A&&A.at[id]) r.at=A.at[id]; if(goal!=null){ r.goal=goal; r.p=Math.min(goal,pr[id]|0); } return r; });
+  return { rows, stats:JF.stats(led), earned:JF.earnedCount(led), total:JF.TOTAL, units:JF.units(led), unitsTotal:JF.UNITS_TOTAL, dev:dev?1:0 }; }
 /* v1555 (Phil 17 Dec 11:2x, Bulletin Board > Spire: "since when does spire go by floors"): the Spire board read led.tower.floor, the old tower
    climb (/api/tower/*), not the Swarm Spire. It now ranks the highest Swarm Spire Story stage first-cleared (led.spire.first, set by
    /api/spire/run/end, stages 1..DSHOP.SPIRE_STAGES). Survive keeps no best time on the server, so ties sort by name like the other boards. */
@@ -1893,7 +1972,7 @@ function bbRankEntry(board,x){
   if(board==='bonus'){ const d=(x.led.bonus&&x.led.bonus.done)||{}, n=Object.keys(d).filter(k=>d[k]).length; return n>0?{ s:n, value:n }:null; }
   if(board==='power'){ const ps=bbOwnedKeys(x.led).map(k=>bbCardPower(x,k)).sort((a,b)=>b-a); let p=0; for(const v of ps.slice(0,5)) p+=v; p=Math.round(p); return p>0?{ s:p, value:p }:null; }
   if(board==='journal'){ if(x.led&&x.led.devJournal) return null;   /* v1438: a dev-unlocked Journal is not a ranking */
-    const n=bbJournalEarned(x); return n>0?{ s:n, value:n, of:BB_JOURNAL_TOTAL }:null; }
+    const n=bbJournalEarned(x); return n>0?{ s:JF.rankScore(x.led), value:n, of:BB_JOURNAL_TOTAL }:null; }   /* v1556: achievements earned of 58; ties go to the higher tiers (Ember, Gold, Silver, Bronze) */
   if(board==='guilds') return { s:(x.level||1)*1e4+(x.members||[]).length, value:x.level||1, level:x.level||1, count:(x.members||[]).length, cap:gCapOf(x) };
   if(board==='guildraid'){ const r=x.raid; if(!r) return null; const k=r.kills|0, d=Math.round(Object.values(r.contrib||{}).reduce((a,b)=>a+(+b||0),0));
     return (k>0||d>0)?{ s:k*1e13+d, value:k, dmg:d, level:x.level||1 }:null; }
@@ -2953,6 +3032,10 @@ function snapshotHeroFromServer(u, key, save, sOpts){
   const _board=u.glyphs&&u.glyphs.boards&&u.glyphs.boards[key];
   const rank=SKILL_QUALITY_TIER16[Math.max(0,Math.min(15,(_board&&_board.ascensionIndex)|0))];
   if(sOpts&&sOpts.noMythEdge) XT.noMythEdge=true;   /* v1525: the card unit is built without the hidden Mythical edge (sim.js HERO_BASE note) */
+  /* v1556 Journal stats (Phil 17 Dec: they count in fights): flat, beside the star flats - Health / AD / AP as flats (AP only reaches a hero
+     with an ability line, the core's rule), Armor / MR as rating points x1 like star Armor. noJournalStats = the card (heroCardPower), which
+     prices the Journal as its flat term instead. = campaignHeroSpec and the page's makeUnit (journalFlat). */
+  if(!(sOpts&&sOpts.noJournalStats)){ const J=achFlats(u); if(J){ R.hpFlat=(R.hpFlat||0)+J.hp; R.atkFlat=(R.atkFlat||0)+J.atk; R.apowFlat=(R.apowFlat||0)+J.apow; XT.armorRating=(XT.armorRating||0)+J.armor; XT.mrRating=(XT.mrRating||0)+J.mr; } }
   const unit=SIM.heroCombatStats(key,{level:lvl, stars, pips, ref:refLvl, rank, ratings:R, gearSkillSlot, gearSkill, extra:XT});
   if(!(sOpts&&sOpts.noTempleEffects)) TEMPLE_EFFECTS.applyCore(unit,TB);
   /* 14 Nov 2026 talents, LINE MODEL: the hero's learned STAT talents change the core unit by their percent (talents-fx.js applyCore), after
@@ -3705,6 +3788,7 @@ function warResultRecord(t){
     weekKey:t.weekKey, id:t.id, endedAt:warNow(),
     championGuildId:t.championGuildId||null,
     champion:t.championGuildId?who(t.championGuildId):null,
+    champMarchers:(function(){ try{ return warChampMarchers(t); }catch(e){ return []; } })(),   /* v1556 Journal (Skyfall Champions): the champion guild's members who marched */
     entrants:(t.entrants||[]).map(e=>({ guildId:e.guildId, name:e.name, seed:e.seed|0,
       powerPool:e.powerPool|0, lines:(e.lines||[]).length, banner:e.banner||null })),
     rounds:(t.rounds||[]).map(r=>({ name:r.name,
@@ -4009,9 +4093,11 @@ function talentPowerFlat(key,list){ return TALENT_POWER.power(key,list); }
 const NO_TALENTS=Object.freeze({noTalents:true});
 /* v1511 (Phil 9 Dec, HERO POWER BALANCE 08DEC2026 4d): a skill level adds 20 card power; the Achievement Journal adds up to
    JOURNAL_POWER_FULL to EVERY hero's card, account-wide, scaled by the Journal milestones done out of all the server can check
-   (bbJournalEarned / BB_JOURNAL_TOTAL - the page reads the same two numbers from the ledger view). Card power only: fights are unchanged. */
+   (bbJournalEarned / BB_JOURNAL_TOTAL - the page reads the same two numbers from the ledger view). Card power only: fights are unchanged.
+   v1556 (Phil 17 Dec: the Journal stats COUNT IN FIGHTS): each achievement's stat reaches every hero's fight (snapshotHeroFromServer,
+   campaignHeroSpec - achFlats), and the card keeps this flat term instead of pricing them (glyph model, noJournalStats). */
 const SKILL_CARD_POWER=20, JOURNAL_POWER_FULL=5000;
-function journalPowerFlat(u){ try{ if(!u||!u.led||!BB_JOURNAL_TOTAL) return 0; return JOURNAL_POWER_FULL*Math.min(1,bbJournalEarned(u)/BB_JOURNAL_TOTAL); }catch(e){ return 0; } }
+function journalPowerFlat(u){ try{ if(!u||!u.led||!JF.UNITS_TOTAL) return 0; return JOURNAL_POWER_FULL*Math.min(1,JF.units(u.led)/JF.UNITS_TOTAL); }catch(e){ return 0; } }   /* v1556: the share is by tier units (Bronze 1, Silver 2, Gold 4, Ember 6 of 179) - the same weight the stats carry; the card unit leaves the Journal stats out (noJournalStats), so nothing counts twice */
 function heroGatePower(u,key){ return heroCardPower(u,key,NO_TALENTS); }
 /* v806 - ONE HERO, PRICED EXACTLY AS THEIR CARD PRICES THEM. */
 function heroCardPower(u,key,opt){
@@ -4020,7 +4106,7 @@ function heroCardPower(u,key,opt){
   let gf=null; try{ gf=(u.gear&&typeof gearHeroFlats==='function')?gearHeroFlats(u,key):null; }catch(e){ gf=null; }   /* v1316 (Phil 8 Nov): the gear totals the snapshot folds in (= client gearSockMul) */
   const AC=rallyExtraAcademy(acadCombat(u,opt),opt?.academyExtra); let PC=(gf&&(gf.critRes>0||gf.healPow>0)) ? Object.assign({},AC||{},{critResRating:((AC&&AC.critResRating)||0)+gf.critRes, healRating:((AC&&AC.healRating)||0)+gf.healPow}) : AC;   /* v1316: gear crit resist + healing power ride the v1311 Academy terms */
   let TL=null; try{ TL=talentListFor(u.led,key); }catch(e){ TL=null; }   /* 14 Nov 2026 talents: TL is null for a hero with nothing learned - then PC is untouched and every line below runs as before */
-  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noTempleEffects:true,noTalentStats:true,noMythEdge:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct,academyExtra:opt?.academyExtra}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
+  try{ p=unitCardPower(snapshotHeroFromServer(u,key,null,{noGlyphStats:true,noJournalStats:true,noTempleEffects:true,noTalentStats:true,noMythEdge:true,skyfall:!!opt?.skyfall,wallPct:opt?.wallPct,academyExtra:opt?.academyExtra}),key,PC); }catch(e){ return 0; }   /* 14 Nov 2026: talents are priced by talentPowerFlat below, not through the unit's stats */
   try{ const sk=ledSkillArr(u.led,key)||[]; for(let i=0;i<4;i++) p+=Math.max(0,((sk[i]|0)||1)-1)*SKILL_CARD_POWER; }catch(e){}
   if(TL&&!(opt&&opt.noTalents)) p+=talentPowerFlat(key,TL);   /* opt.noTalents: heroGatePower (the decision number, WIRING/41d) */
   const journal=opt?.noTalents?0:journalPowerFlat(u);
@@ -5044,7 +5130,7 @@ const RESOURCE_ALARMS = Object.freeze({
    v1391: an eaten Ember Roast ('item:stamina', /api/stamina/use-item) is exempt the same way - the server takes it from its own led.stamItems
    count (filled only by the Diamond Pool roll and admin compensation) and pays the fixed STAM_ITEM_STAMINA; /api/tx/earn has no stamina rule,
    so a client cannot claim either tag. Every other stamina source still counts toward the window. */
-const RESOURCE_WINDOW_EXEMPT = Object.freeze({ stamina: new Set(['shop:food','item:stamina','shop:feast']), gems: new Set(['launch-welcome']) });   /* v1533: the Shady Stamina Feast (2 full bars, once a day, diamonds) - the same paid-and-capped rule as a meal */   /* v1544: the launch welcome gift (server-paid once per account, no client route names it) is not a 60 s spike; the day alarm still counts it */
+const RESOURCE_WINDOW_EXEMPT = Object.freeze({ stamina: new Set(['shop:food','item:stamina','shop:feast']), gems: new Set(['launch-welcome','journal']) });   /* v1533: the Shady Stamina Feast (2 full bars, once a day, diamonds) - the same paid-and-capped rule as a meal */   /* v1544: the launch welcome gift (server-paid once per account, no client route names it) is not a 60 s spike; the day alarm still counts it */   /* v1556: Journal diamonds (server-proven achievements, paid once each; the ship-day backfill can pay up to 4,690 at once) - the day alarm still counts them */
 const BAN_DAYS_ALLOWED = [1, 7, 14, 28];   /* v1097 (Phil 9 Oct): 1, 7, 14, 28 days or permanent */
 const BAN_PERMA_UNTIL = 253402300799000;   // 31 Dec 9999: a permanent ban is a ban that never runs out
 
@@ -5350,6 +5436,7 @@ function resetProgressOf(u){
     camp:{ cleared:0, stars:{}, att:null },
     stam:{ v:60, ts:Date.now() },
     txs:[] };
+  led.ach={ v:1, at:{}, paid:{}, c:{}, seededAt:Date.now() };   /* v1556: a new ledger has nothing to backfill - the boot's one-time Journal backfill (migrateJournal1556) skips it */
   for(const k of Object.keys(SIM.HERO_BASE)){
     if(STARTER_HEROES.includes(k)) led.unlocked[k]=true;
     led.hero[k]={ xp:0, stars:SIM.HERO_BASE[k].stars, pips:0, ref:0 };
@@ -5485,6 +5572,7 @@ function ensureLedger(u){
     camp:{ cleared:Math.max(0,Math.min(100,(sv.campaignCleared|0)||0)), stars:{}, att:null },
     stam:{ v:60, ts:Date.now() }, temple:TEMPLE.newState(),
     txs:[] };
+  led.ach={ v:1, at:{}, paid:{}, c:{}, seededAt:Date.now() };   /* v1556: a new ledger has nothing to backfill - the boot's one-time Journal backfill (migrateJournal1556) skips it */
   const hx=sv.heroXP||{}, st=sv.starLevel||{}, sp=sv.starPip||{}, un=sv.unlocked||{}, fr=sv.heroFrag||sv.heroFrags||{}, rf=sv.starRefine||{};
   for(const k of Object.keys(SIM.HERO_BASE)){
     const anyx=(hx[k]|0)||0;
@@ -5777,7 +5865,8 @@ function campCheckDone(j,rep){ _checkKeys.delete(j.k); _reqCtx.run({saveIds:[j.u
   delete rc.verify; delete rc.chk; rc.digest=sd; rc.match=match;
   if(!match&&!Array.isArray(rc.transcript)&&Array.isArray(pl.transcript)) rc.transcript=pl.transcript;   // v1127: a flagged fight keeps its recording on its receipt
   const now=Date.now(); _checkDone.push(now); while(_checkDone.length&&now-_checkDone[0]>60000) _checkDone.shift(); CAMP_VERIFY_STATS.drainedLastMin=_checkDone.length;
-  if(match){ delete rc.transcript; CAMP_VERIFY_STATS.accepted++; }   // accepted: the recording is discarded
+  if(match){ delete rc.transcript; CAMP_VERIFY_STATS.accepted++;   // accepted: the recording is discarded
+    if(rc.won&&Array.isArray(rc.heroes)) achEarn(u,JF.campaignFeats({mode:rc.mode,node:rc.node,heroIds:rc.heroes,won:true,digest:serverEndDigest,classOf:achClassOf,elementOf:achElementOf}),'campaign-check'); }   /* v1556 Journal: a fight answered before its check earns its feats now */
   else if(sd&&fightOtherBuild(rc.engine,rc.clientBuild,rc.t)){ delete rc.transcript; rc.otherBuild=true; OTHER_BUILD_STATS.unfiled++; }   // v1391: fought on another build - nothing is filed
   else { CAMP_VERIFY_STATS.flagged++; const st=portalStageOf(rc.mode,rc.node)||{id:rc.stage};
     campIncident(u,led,{st,mode:rc.mode,engine:rc.engine,seed:rc.seed,source:rc.source,inputLog:rc.transcript||[],clientHash:rc.clientDigest,
@@ -6215,6 +6304,7 @@ function campaignHeroSpec(u,key,opt){
     apMul:1,
     skillLv:ledSkillArr(led,key).slice(), gearSkill, templeBonuses:templeBonusesFor(u,key)
   };
+  { const J=achFlats(u); if(J){ _spec.fHp+=J.hp; _spec.fAtk+=J.atk; if(SIM.hasAbilityLine(key,_spec.level)) _spec.fApow+=J.apow; _spec.techArmor+=J.armor; _spec.techMr+=J.mr; } }   /* v1556 Journal stats: = the star flats here (= snapshotHeroFromServer) */
   if(opt&&opt.shrine){ const sa=WAR_SHRINE.fightAdd(shrineOf(u),(SIM.HERO_BASE[key]||{}).role,opt.shrine,opt.now,opt.shrineCtx);   /* v1509 War Shrine: World Map fights only; shrineCtx {group,def} */
     { const rt=WAR_SHRINE.fightRatings(sa), t=_spec.tt; for(const k of Object.keys(rt)) t[k]=(t[k]||0)+rt[k]; }   /* v1509 stage 2: lifesteal, block, dodge, crit damage, attack speed, haste, control resist, damage taken, enemy crit, energy, pierce - as the fight's own ratings (20 = 1 %) */
     if(sa.ability&&SIM.hasAbilityLine(key,_spec.level)) _spec.fApow=Math.round(_spec.fApow*(1+sa.ability/100));   /* v1509 stage 2: Spell Echo / Overflow - ability damage */
@@ -6640,6 +6730,10 @@ function castleArrivalPlan(me,DB,marchId,defId,garrisonIds,flameIds){ const flam
           if(myWitch) injuries.attacker=WITCH.applyBattle(myWitch.state,r.aState,ids);
         }
         if(defSnaps.length){ heroUsageNote(me,'citypvp',ids,won); if(!d.isNpc) heroUsageNote(d,'citydef',defOwned,!won); }   // v1428: City PvP + the defending city (no defenders = no fight)
+        /* v1556 Journal (the defender, in this save): a player's attack that the castle beat in the server's fight - Stone Answer; Unbreachable =
+           5 in a row (a lost fight resets the run; a castle with no defender standing is not a fight and changes nothing) */
+        if(defSnaps.length&&!d.isNpc&&replay){ try{ const dL=ensureLedger(d), A=JF.state(dL); A.c.castleRun=won?0:(A.c.castleRun|0)+1;
+          const ids2=won?[]:['stone_answer']; if(JF.best(dL,'castleBest',A.c.castleRun)>=JF.RULE.CASTLE_RUN) ids2.push('unbreachable'); achEarn(d,ids2,'castle-defence'); }catch(e){ console.error('castle journal: '+e.message); } }
         me.pvpDay.n++;
         let loot=null,paidGold=0,paidCoins=0;
         /* v1080 (scan 2 #2): a castle with NO standing defender (its wall fell in an earlier attack) is taken without a fight - and pays
@@ -6734,6 +6828,7 @@ function embassyArrivalPlan(me,SDB,marchId){
       const landed=won?aSnaps.reduce((n,s)=>n+Math.max(0,s.hp|0),0):0;   // the HP that landed = what the army still has once every team is down
       if(myWitch&&fights) injuries.attacker=WITCH.applyBattle(myWitch.state,aSnaps.map(s=>({key:s.key,hp:Math.max(0,s.hp|0),maxHp:s.maxHp})),ids);
       if(fights) heroUsageNote(me,'citypvp',ids,won);
+      if(won&&fights>=JF.RULE.EMBASSY_TEAMS) achEarn(me,['embassy_stormer'],'embassy');   /* v1556 Journal: one march beat every guard team (3+), each in a fight */
       me.pvpDay.n++;
       /* what the attack does - planned on copies here, applied to the guilds once the march is saved */
       const hitPlan={marchId:march.id,gid:tg.id,agid:null,landed,res:null,attackerName:me.name,cleared:cleared.map(l=>({uid:l.uid,marchId:l.marchId}))};
@@ -7315,6 +7410,10 @@ function rallyResolveCity(actor,r,other,at,extra){
     if(cityPaySite(site)&&chain.fights)for(const l of chain.fought)cityPayDefense(other(l.uid));
     for(const l of [...chain.fought,...chain.defeated]){ const u=other(l.uid); if(u&&!mailed.has(u.id)){ mailed.add(u.id); rallyMail(u,{kind:'garrison-report',from:actor.name,to:r.target.name,held:true,t:at,marchId:l.marchId}); } }
   }
+  /* v1556 Journal: Rally Captain = a Group Attack you started takes a capital (Line Breaker is one siege march only - not a Group Attack);
+     Hold the Line for every owner of a garrison line that fought it when the site holds */
+  try{ if(result.seized&&WORLD_SIEGE.isCapital(site)) achEarn(actor,['rally_captain'],'rally');
+    if(!won&&chain.defenders==='garrison') for(const uid2 of new Set(chain.fought.map(l=>l&&l.uid).filter(Boolean))){ const ho=other(uid2); if(ho&&ho.id!==actor.id) achEarn(ho,['hold_line'],'rally-hold'); } }catch(e){ console.error('rally journal: '+e.message); }
   sieges.rev=(sieges.rev|0)+1;
   extra.worldSieges=sieges;
   return {ok:true};
@@ -7718,7 +7817,7 @@ function embassyPlanApply(plan,at){
    it (its stationed squad and its owner's heroes). A line with every hero down is defeated: it leaves the site in this save and is home at once.
    No standing line = the site's NPC guards (one fight, as before). Returns null when the guards could not be built. */
 function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
-  const h=sieges.sites[site.id]||null, out={won:false,aSnaps,fights:0,replay:null,defenders:'guards',fought:[],defeated:[]};
+  const h=sieges.sites[site.id]||null, out={won:false,aSnaps,fights:0,replay:null,defenders:'guards',fought:[],defeated:[],beat:0,holder:null};   /* v1556 Journal: beat = player lines beaten in fights, in a row; holder = the owner of the line that stopped the march */
   const wtBuff=worldTreeBenefitOn(sieges,site.id,land);   /* v1546 Tree buff (Phil 1 Oct): an oasis held by the Tree's guild - its lines fight with +10% damage (dmgBonusMul2) */
   const lines=(h&&Array.isArray(h.garrison)?h.garrison:[]).map((l,i)=>({l,i})).filter(x=>x.l&&+x.l.arriveAt<=land&&Array.isArray(x.l.snaps)&&!cityPayExpired(x.l,now)&&!WORLD_TREE_SIEGE.lineExpired(x.l,now)&&!kingSheltered(x.l.uid,land));   /* v1547 Shelter Law: a sheltered player's line is never fought */
   lines.sort((x,y)=>(+y.l.arriveAt||0)-(+x.l.arriveAt||0)||y.i-x.i);   // newest garrison first (Phil 9 Dec 10:4x)
@@ -7747,7 +7846,7 @@ function siegeLineChain(sieges,site,land,now,aSnaps,seed0,host,ownerOf){
       const hp=o.hp>0?Math.max(1,Math.min(+s.hp||0,Math.floor(o.hp*(+s.maxHp||1)/Math.max(1,o.maxHp)))):0; return {...s,hp,worldEntryHpCap:hp}; });
     if(u){ const w=witchState(u,now); if(w) WITCH.applyBattle(w.state,r.bOut,r.bOut.map(b=>b.key)); }
     out.fought.push(x.l);
-    if(r.won) defeat(x.l); else { out.won=false; break; } }
+    if(r.won){ defeat(x.l); out.beat++; } else { out.won=false; out.holder=x.l.uid||null; break; } }
   if(h&&gone.size) h.garrison=h.garrison.filter(l=>!gone.has(l.marchId));
   return out; }
 
@@ -7992,6 +8091,11 @@ function siegeArrivalPlan(me,sieges,other,march,now){
       for(const l of [...chain.fought,...chain.defeated]) mailOnce(l,true);
       const h=WORLD_SIEGE.holderOf(sieges,site.id); for(const l of (h&&Array.isArray(h.garrison)?h.garrison:[])) mailOnce(l,true); }
     if(chain.defeated.length||chain.fought.length) sieges.rev=(sieges.rev|0)+1;
+    /* v1556 Journal (all accounts here are this march's commit): Line Breaker = player garrison lines this one march beat in fights, in a row
+       (Phil's example); Take the City = the site taken with your own march; Hold the Line = every owner of a garrison line that fought it when the site holds */
+    try{ const ids=[]; if(chain.beat>0){ JF.best(ensureLedger(me),'lineBest',chain.beat); ids.push(...JF.lineFeats(chain.beat)); }
+      if(seized) ids.push('seize_city'); achEarn(me,ids,'siege');
+      if(!won&&chain.defenders==='garrison') for(const uid2 of new Set(chain.fought.map(l=>l&&l.uid).filter(Boolean))){ const ho=lineOwner(uid2); if(ho&&ho!==me) achEarn(ho,['hold_line'],'siege-hold'); } }catch(e){ console.error('siege journal: '+e.message); }
   }
   march.resolved=true; march.resolvedAt=now;
   const hr=sieges.sites[site.id], rp=chain&&chain.replay;
@@ -9122,7 +9226,8 @@ function patronLevelTable(){ return { rows:PATRON_ROWS, edpRows:PATRON_EDP_ROWS,
      the highest the Commander level allows (keeper points, TEMPLE_PLAYER_GATES; grantLevelUps banks its free prayers as a real climb does), every
      owned Purple+ hero (heroCanKindle) gets each OPEN bar (BAR_UNLOCK_TEMPLE) to capSteps(Temple level), then earnBlessings lights the dots the
      Temple / hero-level gates allow. Heroes below Purple cannot pray and are skipped (counted).
-   - journal: led.devJournal - every Achievement Journal milestone shows completed. The Journal has no claim and pays nothing (its rewards are
+   - journal: led.devJournal - every Achievement Journal achievement shows completed (v1556: and its stats apply, like a real earn, but no diamond
+     is paid for a dev unlock - JF.isDone; the diamonds are paid only by a real earn, JF.earn). Before v1556 the Journal paid nothing (its rewards were
      labels), so nothing is minted; a flagged account is left off the Journal ranking board.
    - academy (Commander 20+): the Academy building to min(120, Commander level), each stat track to min(60, Academy level); research timers are
      settled first (acadCollect) and the rest cancelled (one would carry a track past the Academy cap). Never lowers.
@@ -9219,6 +9324,8 @@ function ledgerView(u){ const led=ensureLedger(u); ledStamRegen(led); if(ledPlay
     gshopLeft:gshopLeftView(led), gshopCd:gshopCdView(led),   /* v1391: Guild Shop weekly caps left + cooldown ms left */
     spireCoins:led.spireCoins|0, spireUps:DSHOP.spireUpsNorm(led.spireUps),   /* v1533 v4: + the Spire Run Upgrades (levels). the Swarm Spire shop's coin (the Market's old 12-fragments-a-day line is gone with the hourly Market) */
     journalAdventure:bbJournalAdventure(led),
+    journal:(function(){ try{ return achView(u); }catch(e){ return null; } })(),   /* v1556: the 58 achievements (rows: id, category, tier, stat, amount, diamonds, done, progress) + the stats every hero gets */
+    journalUnits:JF.units(led), journalUnitsTotal:JF.UNITS_TOTAL,   /* v1556: the card power term's share (journalPowerFlat, = the page's) */
     journalEarned:(function(){ try{ return bbJournalEarned(u); }catch(e){ return 0; } })(), journalTotal:BB_JOURNAL_TOTAL,   /* v1511: the Journal's card power term (journalPowerFlat) */
     devJournal:led.devJournal?1:0,   /* v1438: the dev panel's Unlock all achievement journal */
     camp:{cleared:led.camp.cleared, stars:led.camp.stars}, starClaimed:(led.starClaimed==null?null:led.starClaimed|0),
@@ -11953,6 +12060,12 @@ async function api(req,res,url){
       let yourCitadelFell=false;
       if(!mine.destroyed && !mine.defenders.some(warStanding)){ mine.destroyed=true; yourCitadelFell=true;
         m.eventLog.push({t:warNow(),e:'CITADEL_FELL',lane,by:null}); }
+      /* v1556 Journal (a fought march only - an overrun or an empty citadel is no fight): First March / Citadel Breaker for the marcher, Unbroken
+         Line for the owner of a line that takes its 5th kill and still stands, Last Stand for a line that has beaten 3 marches while defending
+         (its own count, defWins - kills also come from marching). All three owners are in this march's save (keepMarch). */
+      try{ if(r.won){ achEarn(me,citadelFell?['first_march','citadel_breaker']:['first_march'],'skyfall');
+          if((attacker.kills|0)>=WAR_KILL_CAP&&attacker.alive!==false&&DB.users[attacker.memberId]) achEarn(DB.users[attacker.memberId],['unbroken_line'],'skyfall'); }
+        else { defender.defWins=(defender.defWins|0)+1; if(defender.defWins>=JF.RULE.LAST_STAND_KILLS&&DB.users[defender.memberId]) achEarn(DB.users[defender.memberId],['last_stand'],'skyfall'); } }catch(e){ console.error('skyfall journal: '+e.message); }
       m.eventLog.push({t:warNow(),e:'ASSAULT',lane,a:me.id,d:defender.memberId,won:r.won});
       warRecordFight(t,m,{ ag:myGid, lane, am:attacker.memberId, al:attacker.line|0, dm:defender.memberId, dl:defender.line|0,
         won:!!r.won, rounds:r.rounds|0, aHp:warHpPct(r.aState), dHp:warHpPct(r.bState), fell:citadelFell, aFell:yourCitadelFell,
@@ -12336,6 +12449,9 @@ async function api(req,res,url){
         prog.claimedFloors[a.floor]={ claimedAt:Date.now(), dust:reward.dust, fragments:reward.fragments||[] };
         prog.highestClearedFloor=Math.max(prog.highestClearedFloor|0,a.floor); prog.currentFloor=Math.max(prog.currentFloor|0,a.floor+1);   // B8: a dev floor-jump down must never lower the climb
         if(a.floor===DUNGEON_MAX_FLOOR) prog.vaultStatus='complete';
+        /* v1556 Journal: what the server fixed at the start - the 5 fighters, the backups, the talent-less squad power - against the floor (the
+           Vault fight itself is the player's; the floor clear it earns is the same accepted clear the climb records) */
+        reward.journal=achEarn(me,JF.vaultFeats({won:true,floor:a.floor,fighters:(a.heroIds||[]).slice(0,5),backups:(a.heroIds||[]).slice(5),squad:vaultReviewSquadPower(a.power),rec:vaultRecommendedGatePower(a.floor),classOf:achClassOf,elementOf:achElementOf}).concat(achExisting(me)),'vault');
         prog.version++; writeDB();
         return { ok:true, result:{won:true}, reward, dust:me.dust||0, progress:dungeonView(prog) };
       });
@@ -12793,6 +12909,7 @@ async function api(req,res,url){
           mineShared(_gm,'credentials',(_gm.credentials|0)+cr); march.credentials=cr; }   /* v1513: undone if the save fails */   /* v1510 (Phil 8 Dec): guild mines give Diplomatic Credentials (the Embassy upgrade needs them + guild points) */
       }
       heroUsageNote(me,'mine',march.heroIds,battle.won);   // v1428: World Map mine (after the battle call)
+      if(battle.won){ const _js=JF.endSummary(digest,fightSnaps.map(s=>s&&s.key)); if(_js&&_js.won&&_js.n>0&&_js.down===0) achEarn(me,['clean_haul'],'mine'); }   /* v1556 Journal: every hero still standing at the end of the server's fight */
       march.resolved=true; march.resolvedAt=now;
       march.receipt={ok:true,won:battle.won,durationSec:digest.t,injuries,granted,odds:odds?{power:odds.power,recPower:odds.recPower,chance:Math.round(odds.chance*1000)/1000}:null,credentials:march.credentials||0,tears:march.tears||0,goldenHaul:!!march.goldenHaul,harvestMoon:!!march.harvestMoon,   /* v1510: the War Shrine extras this haul paid, for the march report */
         res:A.res,capLeft,garrison,replay:{seed,snaps:fightSnaps,foe:garrison,engine:host.buildVersion},
@@ -13048,7 +13165,8 @@ async function api(req,res,url){
         /* v4: Run Upgrades make a hero stronger, faster and start higher, but the boss still only comes at 30:00 of run time (S.t, which no
            upgrade moves) - so the 30:00 floor holds for every upgraded run too (tests/test_spire_upgrades_1533.js) */
         if(b.won===true){ if(age<DSHOP.SPIRE_STORY_MIN_MS) return {ok:false,_spend:run.tok,error:'That run could not be checked, so it pays nothing.',today:today()};
-          first=!S.first[run.stage]; due=DSHOP.spireStagePay(run.stage)*(first?DSHOP.SPIRE_FIRST_MUL:1); }
+          first=!S.first[run.stage]; due=DSHOP.spireStagePay(run.stage)*(first?DSHOP.SPIRE_FIRST_MUL:1);
+          JF.best(led,'spireBest',run.stage); achEarn(me,achExisting(me),'spire'); }   /* v1556 Journal: the highest Story stage cleared (the same accepted clear that pays; a capped day still counts it) */
       } else { const mins=Math.floor(secs/60); if(mins*60000>age) return {ok:false,_spend:run.tok,error:'That run could not be checked, so it pays nothing.',today:today()};
         due=mins*DSHOP.SPIRE_SURVIVE_PER_MIN; }
       const room=Math.max(0,Math.min(DSHOP.SPIRE_DAY_CAP-(S.day.n|0),ECON_CAP.spireCoins-(led.spireCoins|0))), paid=Math.min(due,room);
@@ -13636,7 +13754,7 @@ async function api(req,res,url){
     if(rateLimited(req,'ledgerGet:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #1) */
     launchWelcomeCheck(me);   /* v1544 LAUNCH WELCOME GIFT: once per account in the first week (a save that fails is undone - the next read tries again) */
     const _sig=()=>JSON.stringify([me.led?me.led.stam:null, me.led?me.led.rev:null, me.worldLocation||null, !!me.led]);
-    _saveScope(me.id); const _b=_sig(); const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
+    _saveScope(me.id); const _b=_sig(); try{ achSweep(me,'ledger'); }catch(e){} const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1556 Journal: what is provable now (milestones, a raid boss / Skyfall season shared with the guild) earns here - paid once */   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
   if(p==='/api/temple/pray'||p==='/api/temple/save'||p==='/api/temple/discard'||p==='/api/temple/auto'){
     if(!me)return send(res,401,{error:'auth'});
     if(req.method!=='POST')return send(res,404,{error:'temple'});
@@ -13871,7 +13989,7 @@ async function api(req,res,url){
   /* v825 THE STARLESS WELL (blueprint 22) owns only /api/well/*: a 3-day run of 3 maps, HP/energy carried from the server's replay */
   if(WELL2 && p.indexOf('/api/well/')===0){ if(!me)return send(res,401,{error:'auth'}); _saveScope(me.id);   /* v1124: the module is handed only this player */ if(rateLimited(req,'well:'+me.id,120,60000)) return send(res,429,{error:'Slow down.'}); if(p==='/api/well/start'&&rateLimited(req,'wellStart:'+me.id,Math.round(10*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #11): a Well start's replay runs on the main thread - 10 a minute */   /* v1011 (re-audit Arena N10): state reads and start->resolve replays were unthrottled */
     const _wb=req.method==='POST'?await body(req):{}; const led=ensureLedger(me);   /* v1089 (scan 10): the ledger is taken AFTER the last await - a commit by another request during the await replaces me.led, and writes to the old object were lost while grants to me.glyphs landed (bonus pot / first clear / province repeated) */
-    const out=await WELL2.handle(p, req.method, { me, led, heroUsageNote, heroDisplayName, body:()=>Promise.resolve(_wb), srvSeed, ledTx, ledgerView, writeDB, uid, idem, crypto,
+    const out=await WELL2.handle(p, req.method, { me, led, heroUsageNote, heroDisplayName, journalWellDone:info=>achEarn(me,JF.wellFeats(info),'well'), body:()=>Promise.resolve(_wb), srvSeed, ledTx, ledgerView, writeDB, uid, idem, crypto,
       simHost, campaignHeroSpec, sanitizeInputLog, sha256hex, ledAddPlayerXP, creditGold, creditGems,
       feedbackCheatSignal, feedbackDesyncSignal, fightOtherBuild, OTHER_BUILD_STATS, D_TROOP_INC, SIM, isDev, heroCardPower,   /* v1457: a tent loan's shown power */
       playerLevel:()=>ledPlayerLevel(led), loanPool:()=>Object.keys(SIM.HERO_BASE).sort() });
@@ -14088,6 +14206,10 @@ async function api(req,res,url){
         for(const k of a.heroIds){ const h=led.hero[k]||(led.hero[k]={xp:0,stars:SIM.HERO_BASE[k]?SIM.HERO_BASE[k].stars:1,pips:0}); h.xp=Math.min(99000000,h.xp+reward.heroXp); }
         if(first) prog.cleared=a.node;
         if(stars>(prog.stars[a.node]|0)) prog.stars[a.node]=stars;
+        /* v1556 Journal: the feats are read from the SERVER's replay of this fight only (its digest matched the player's); a fight checked
+           later earns them when its check passes (campCheckDone). The milestones / star records are checked from the ledger. */
+        if(digestMatch) reward.journal=achEarn(me,JF.campaignFeats({mode,node:a.node,heroIds:a.heroIds,won:true,digest:serverEndDigest,classOf:achClassOf,elementOf:achElementOf}),'campaign');
+        reward.journal=(reward.journal||[]).concat(achEarn(me,achExisting(me),'campaign'));
         ledTx(me,mode+':clear:'+st.id+(first?':first':''),{gold:reward.gold,px:reward.playerXp,heroXp:reward.heroXp,xpPotions:reward.xpPotions});
         // The first 1-2 clear teaches Vael's first direct build: two Rough Gravel fragments
         // (`Grey Stoneheart` ledger key) fulfill the Stone Glyph recipe. Repeats keep 2-from-4.
@@ -14340,6 +14462,10 @@ async function api(req,res,url){
         feedbackCheatSignal(me,'emberdraft:'+att.id,detail,'Emberdraft placement review',stake,
           {claimedPlace:claimed,checkpointFloor:chk.floor|0,round:rounds,flags:flags.slice(0,8)});
       }
+      /* v1556 Journal: a 1st place the server's own round record supports (recorded) with no review flag; God Mode returned above. Your health
+         is the one in that record; the day key of each such 1st place is kept for Twice Crowned. */
+      if(claimed===1){ const A=JF.state(led), day=nyDayKey(), ids=JF.emberdraftFeats({place:1,recorded,flagged:flags.length>0,god:!!att.god,hp:last?last.hp:null,day,prevDay:A.c.edDay});
+        if(ids.length){ achEarn(me,ids,'emberdraft'); A.c.edDay=day; } }
       const stam=pay;
       if(!stam) { writeDB(); return {ok:true, stamina:0, note:'No reward for 7th or 8th.', ledger:ledgerView(me)}; }
       const got=creditStamina(me,led,stam,'emberdraft:place');   // v646: report and record what was really added (the 999 cap)
@@ -14442,6 +14568,8 @@ async function api(req,res,url){
           if(provPlaysLeft(me,pr)<=0){ dailyCapped=true; ledTx(me,'province:'+t+':clear:'+a.stage+':capped',{}); }   // cleared on another device's last play meanwhile: recorded, unpaid today
           else { pr.used=(pr.used|0)+1; reward=provGrant(me,led,t,a.stage,a.heroIds,'clear:'+reqId); }
         } else ledTx(me,'province:'+t+':loss:'+a.stage,{});
+        if(won){ if(digestMatch) achEarn(me,JF.trialFeats({won:true,type:t,stage:a.stage,heroIds:a.heroIds,digest:serverEndDigest}),'trials');   /* v1556 Journal: the server's replay only */
+          achEarn(me,achExisting(me),'trials'); }
         led.battleReceipts=(led.battleReceipts||[]).concat([{ t:Date.now(), stage:'province-'+t+'-'+a.stage, mode:'province:'+t, node:a.stage,
           seed:a.seed>>>0, engine:a.engine||null, source:'submitted-log', heroes:a.heroIds.slice(), inputs:inputLog.length, won,
           stars:witnessed.stars, digest:serverEndDigest?sha256hex(serverEndDigest):null, transcript:inputLog, clientDigest:sha256hex(clientEnd), match:digestMatch, otherBuild:otherBuild||undefined }]).slice(-40);
@@ -15451,7 +15579,8 @@ async function api(req,res,url){
     if(old){ const aa=arenaAtt(led); if(DB.users[old.oppId]&&aa.used<ARENA_FREE_ATTEMPTS+aa.bought){ aa.used++; ledTx(me,'arena:forfeit',{opp:String(old.oppId||'').slice(0,40)}); } delete me._arenaPend;   /* an opponent that left the ladder costs nothing */   // walked away from = an attempt spent, no rank, no reward
       if(aa.used>=ARENA_FREE_ATTEMPTS+aa.bought){ writeDB([me.id]); return send(res,400,{ok:false,error:'No arena attempts left today.',arena:arenaAttView(led)}); } }
     const seed=(crypto.randomBytes(4).readUInt32BE(0))>>>0;
-    const pd={ id:uid(), reqId:rid, oppId, myKeys, foeKeys:opp.isNpc?foeSnaps.map(x=>x.key):foeKeys, mySnaps, foeSnaps, seed, engine:host.buildVersion||null, t:now, exp:now+ARENA_PEND_MS };
+    let myPow=0, foePow=0; try{ myPow=myKeys.reduce((s,k)=>s+(cardPower(me,k)|0),0); foePow=opp.isNpc?(arenaPower(opp)|0):foeKeys.reduce((s,k)=>s+(cardPower(opp,k)|0),0); }catch(e){ myPow=0; foePow=0; }   /* v1556 Journal (Underdog / Giant Killer): both squads' card power, fixed when the fight is fixed */
+    const pd={ id:uid(), reqId:rid, oppId, myKeys, foeKeys:opp.isNpc?foeSnaps.map(x=>x.key):foeKeys, mySnaps, foeSnaps, seed, engine:host.buildVersion||null, t:now, exp:now+ARENA_PEND_MS, myPow, foePow };
     me._arenaPend=pd; writeDB([me.id]);
     try{ simPrefetch([{m:'auto',args:[pd.mySnaps,pd.foeSnaps,pd.seed>>>0]}]).catch(()=>{}); }catch(e){}   // the verdict can be fought on a battle worker while the player watches
     return send(res,200,arenaPendView(me,pd)); }
@@ -15516,8 +15645,15 @@ async function api(req,res,url){
       if(me.rank<best){ let d=0; for(let rr=me.rank; rr<best; rr++) d+= rr<=10?12:(rr<=50?8:(rr<=100?5:(rr<=500?2:1)));
         me.bestRank=me.rank; me._gemFrac=(me._gemFrac||0)+d; milestoneGems=Math.floor(me._gemFrac); me._gemFrac-=milestoneGems;
         if(milestoneGems>0){ milestoneGems=creditGems(me,led,milestoneGems,'arena:rank-milestone'); ledTx(me,'arena:rank-milestone',{gems:milestoneGems}); } } }
+    /* v1556 Journal: the attacker's feats from the server's own fight (fight.digest), the win streak (+1 a win, 0 a loss) and the defender's
+       wall streak (+1 an attack it beat, 0 one it lost) - both accounts are in this one save */
+    let journalEarned=[]; try{ const aL=ensureLedger(me), A=JF.state(aL);
+      if(won) journalEarned=achEarn(me,JF.arenaFeats({won:true,digest:fight&&fight.digest,myKeys:mySnaps.map(s=>s&&s.key),foeKeys:opSnaps.map(s=>s&&s.key),myPow:pend.myPow,foePow:pend.foePow,rank:me.rank}),'arena');
+      A.c.arenaRun=won?(A.c.arenaRun|0)+1:0; if(JF.best(aL,'arenaRunBest',A.c.arenaRun)>=JF.RULE.ARENA_RUN) journalEarned=journalEarned.concat(achEarn(me,['unbroken_run'],'arena'));
+      if(!opp.isNpc&&DB.users[opp.id]===opp){ const oL=ensureLedger(opp), B=JF.state(oL); B.c.arenaWall=won?0:(B.c.arenaWall|0)+1; if(JF.best(oL,'arenaWallBest',B.c.arenaWall)>=JF.RULE.ARENA_WALL) achEarn(opp,['wall_sand'],'arena-defence'); }
+    }catch(e){ console.error('arena journal: '+e.message); }
     let glyphFrags=null; if(won && glyphsEnabledFor(me) && me.glyphs && me.glyphs.migratedAt){ glyphFrags=glyphGrantNamedList(me, arenaGlyphFragsFor(me.rank)); }   // Correction Spec v1: named, rank-deterministic — no random family roll
-    const aresp={ rank:me.rank, delta:r.delta, reward, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
+    const aresp={ rank:me.rank, delta:r.delta, reward, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, journal:journalEarned, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
     DB.idem[akey]=receiptMake(akey,Date.now(),aresp); _rkn(akey);   /* v1490: a small receipt */
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; a failed save rolls both accounts back
       _holdReply(_joinBatch(()=>{ console.error('Arena result save failed - both accounts rolled back');
@@ -15756,7 +15892,7 @@ async function api(req,res,url){
           gear={enabled:true, revision:0, dust:0, fragments:{}, subs:{}, items, equipped:{[k]:eq}, active:(gg.active&&gg.active[k])?{[k]:gg.active[k]}:{}, temperByType:tt, resonance:gearResonanceRank(gg)}; } }catch(e){ gear={enabled:false}; }
       let glyphs={enabled:false}; try{ const gl=u.glyphs||{boards:{}}; if(GLYPHS&&glyphsEnabledFor(u)){ const one=(gl.boards&&gl.boards[k])?{[k]:gl.boards[k]}:{[k]:{slots:[null,null,null,null,null,null],ascensionIndex:0,ascended:{},personalPathVersion:1}};   /* none built yet = six empty sockets */
           glyphs={enabled:true, revision:0, fragments:{}, ladder:GLYPH_LADDER, catalogVersion:GLYPHS.version, boards:glyphBoardsView(Object.assign({},gl,{boards:one})), migratedAt:gl.migratedAt||0, flowMigratedAt:gl.flow2At||0}; } }catch(e){ glyphs={enabled:false}; }
-      let journal={earned:0,total:0}; try{ journal={earned:bbJournalEarned(u)|0,total:BB_JOURNAL_TOTAL|0}; }catch(e){}
+      let journal={earned:0,total:0}; try{ journal={earned:bbJournalEarned(u)|0,total:BB_JOURNAL_TOTAL|0,units:JF.units(led)|0,unitsTotal:JF.UNITS_TOTAL,stats:JF.stats(led)}; }catch(e){}   /* v1556: + the stats the hero fights with and the card term's share */
       const tl=TALENTS_ON&&led.talents&&led.talents[k]&&led.talents[k].r?{[k]:{r:Object.assign({},led.talents[k].r)}}:{};
       return { key:k, owner:{id:u.id,name:u.name}, px:led.px|0, hero:{[k]:{xp:h.xp|0,stars:h.stars|0,pips:h.pips|0,ref:h.ref|0}},
         skill:{[k]:((led.skill||{})[k]||[1,1,1,1]).slice(0,4)}, talentsOn:!!TALENTS_ON, talents:tl, temple,
@@ -16402,6 +16538,7 @@ async function api(req,res,url){
         }
         const dmg=Math.min(dmg0, r.hp);
         r.hp=Math.max(0, r.hp-dmg); r.contrib[du.id]=(r.contrib[du.id]||0)+dmg;
+        const _jMax=r.max, _jLv=r.level, _jContrib=Object.assign({},r.contrib);   /* v1556 Journal: the boss as this fight met it (before a kill resets it) */
         let killed=false, reward=null;
         if(r.hp<=0){ killed=true; const lv=r.level;
           GUILD_BLD.addGuildPoints(gg,250,Date.now());   /* v1513: +250 guild points; level 10 keeps them (Phil 9 Dec 'After 10, points continue') */
@@ -16421,6 +16558,11 @@ async function api(req,res,url){
             reward.guildCoins=led.guildCoins-before;
           }
           ledTx(du,'guild-raid',reward); }
+        /* v1556 Journal: Killing Blow / Heavy Hand from the replay's damage; a boss that fell is kept on the guild (r.fells, the last 20) with who
+           hit it, so every member who did is credited Elite Hunt / Lone Champion (the felling member now, the others at their next ledger read) */
+        { const ids=JF.raidFeats({killed,dmg,max:_jMax});
+          if(killed){ const fell={lv:_jLv,t:Date.now(),contrib:_jContrib,top:JF.raidTop(_jContrib)}; r.fells=(Array.isArray(r.fells)?r.fells:[]).concat([fell]).slice(-20); ids.push(...JF.raidFellFeats(fell,du.id)); }
+          reward.journal=achEarn(du,ids,'raid'); }
         heroUsageNote(du,'raid',sa.heroIds,killed);   // v1428: a win = this attempt felled the boss
         return { ok:true, dmg, killed, reward, incident, raid:raidView(gg), ledger:ledgerView(du) };
       },{fields:['guilds','reports','feedback']});
@@ -16966,6 +17108,7 @@ function bootFinish(){ if(_booted) return;
   { _notifyDay=nyDayKey(); const _nd=setInterval(()=>{ try{ NOTIFY.newDayTick(nyDayKey(),_notifyDay,k=>{ _notifyDay=k; },notifyNewDayCandidates); }catch(e){ console.error('notify newday: '+(e&&e.message)); } },30000); if(_nd.unref) _nd.unref(); }   /* vNEXT notifications: the 09:00 ET daily reset (the boot only records the day) */
   migrateHeroIdsAll();   /* v926: rewrite old hero ids to in-game-name keys in every stored ledger/profile (once, stamped led.idv=2) */
   migrateGearToHeroLists();   /* v1336 */
+  try{ migrateJournal1556(); }catch(e){ console.error('journal backfill (v1556): '+e.message); }   /* v1556: the ship-day Journal backfill - once per ledger, paid once */
   nameIdxRebuild();   /* v1184: the look-alike name index, built from the loaded world */
   engineSeenBoot();   /* v1391: when this server first ran its engine (the other-build grace clock; set once, never moved) */
   { const n=migrateSmallReceipts(Date.now()); if(n){ console.log('small receipts (v1490): '+n+' old receipts made small or dropped - one full save'); _bootDirty=true; } }

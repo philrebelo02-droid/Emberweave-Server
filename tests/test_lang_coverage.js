@@ -210,19 +210,23 @@ const ROOT=path.join(__dirname,'..');
     }
     await page.evaluate(()=>{ ftutEnd(false); show('home'); });
     await page.evaluate(()=>show('rankings'));
+    /* v1556: the Journal shows the server's 58 achievement rows (LED.st.journal); a fixed set of rows (none earned) is put in place so every
+       name, "what to do" line and progress label can be checked in every language */
+    const JF=require(path.join(ROOT,'server','journal-feats.js'));
+    const rows=JF.LIST.map(([id,cat,tier,stat,goal])=>Object.assign({id,cat,tier,stat,amt:JF.amount(id),gems:JF.gemsOf(id),done:false},goal!=null?{goal,p:0}:{}));
+    await page.evaluate(rows=>{ LED.st=Object.assign({},LED.st||{},{journal:{rows,stats:{hp:0,armor:0,mr:0,atk:0,apow:0},earned:0,total:rows.length,units:0,unitsTotal:179}}); },rows);
     await page.locator('#bbOpen').click({timeout:10000});
     const journal=page.locator('#bbJournal[open]');
-    const tracks=await page.evaluate(()=>BB_TRACKS.map(([name,steps,key,amounts,label,banner])=>({name,key,label,banner})));
+    const order=JF.CATS.flatMap(c=>rows.filter(r=>r.cat===c));
     for(const locale of realLocales){
       const ui=JSON.parse(fs.readFileSync(path.join(ROOT,'lang',locale+'.json'),'utf8'));
       if(!await page.evaluate(code=>langLoad(code,true),locale)) throw new Error('Could not switch journal to '+locale);
-      const headings=tracks.map(({name,label})=>label?ui[label]:name);
-      const rewards=tracks.map(({name,key,banner})=>ui[key].replace('{name}',banner?ui[banner]:name));
-      const aria=ui['bb.track_progress'].replace('{name}',headings[0]);
-      if(tracks.length!==21||JSON.stringify(await journal.locator('.bb-track h3').allTextContents())!==JSON.stringify(headings)||
-         JSON.stringify(await journal.locator('.bb-track p:first-of-type').allTextContents())!==JSON.stringify(rewards)||
+      const headings=order.map(r=>ui['ach.'+r.id]), hows=order.map(r=>ui['ach.'+r.id+'_how']);
+      const aria=ui['bb.track_progress'].replace('{name}',ui['ach.'+order.find(r=>r.goal).id]);
+      if(order.length!==58||headings.some(x=>!x)||JSON.stringify(await journal.locator('.bb-track h3').allTextContents())!==JSON.stringify(headings)||
+         JSON.stringify(await journal.locator('.bb-track p:first-of-type').allTextContents())!==JSON.stringify(hows)||
          await journal.locator('progress').first().getAttribute('aria-label')!==aria){
-        throw new Error('Achievement Journal did not refresh its translated tracks in '+locale);
+        throw new Error('Achievement Journal did not refresh its translated achievements in '+locale);
       }
     }
     await journal.locator('header button').click({timeout:10000});

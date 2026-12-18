@@ -36,6 +36,11 @@
   "hud.zoom",
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember",
   "talent.tot_max"
  ],
  "pt-BR": [
@@ -87,6 +92,12 @@
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
   "aff.chart_classes",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_bronze",
+  "ach.tier_ember",
   "talent.tot_max"
  ],
  "fr": [
@@ -200,6 +211,11 @@
   "duel.tab",
   "duel.fight",
   "shops.up_max",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_bronze",
+  "ach.tier_ember",
   "talent.tot_max"
  ],
  "de": [
@@ -324,7 +340,14 @@
   "swarm.pause",
   "skyreward.finalist",
   "shops.up_max",
-  "shops.up_magnet"
+  "shops.up_magnet",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_bronze",
+  "ach.tier_ember",
+  "ach.tier_gold"
  ],
  "it": [
   "battle.boss",
@@ -390,7 +413,12 @@
   "hud.zoom",
   "bb.mode_emberdraft",
   "bb.mode_skyfall",
-  "shops.up_max"
+  "shops.up_max",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "nl": [
   "arena.npc",
@@ -493,7 +521,13 @@
   "duel.tab",
   "duel.fight",
   "seen.w_one",
-  "shops.up_max"
+  "shops.up_max",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember",
+  "ach.underdog"
  ],
  "ru": [
   "arena.npc",
@@ -506,7 +540,11 @@
   "tech.amount",
   "tut.r_potion",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "tr": [
   "arena.npc",
@@ -538,7 +576,12 @@
   "tut.r_potion",
   "herolist.element",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "ja": [
   "arena.npc",
@@ -548,7 +591,11 @@
   "graid.hp_line",
   "roster.vs",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "ko": [
   "arena.npc",
@@ -559,7 +606,11 @@
   "roster.vs",
   "bb.v_guild",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "zh-Hans": [
   "arena.npc",
@@ -571,7 +622,11 @@
   "tut.r_potion",
   "bb.v_guild",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "zh-Hant": [
   "arena.npc",
@@ -584,7 +639,11 @@
   "tut.r_potion",
   "bb.v_guild",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "th": [
   "arena.npc",
@@ -597,7 +656,11 @@
   "tech.amount",
   "bb.v_guild",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ],
  "id": [
   "arena.league_master",
@@ -697,6 +760,11 @@
   "duel.tab",
   "duel.fight",
   "shops.up_magnet",
+  "ach.cat_arena",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember",
   "talent.tot_max"
  ],
  "hi": [
@@ -711,6 +779,10 @@
   "tut.r_potion",
   "bb.v_guild",
   "bb.mode_emberdraft",
-  "bb.mode_skyfall"
+  "bb.mode_skyfall",
+  "ach.cat_emberdraft",
+  "ach.cat_skyfall",
+  "ach.progress",
+  "ach.tier_ember"
  ]
 }

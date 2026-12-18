@@ -118,7 +118,7 @@ function tentOptions(sq) { return Array.isArray(sq && sq.heroes) && sq.heroes.le
 function loanBuffOf(up) { return up ? LOAN_UP_BUFF : LOAN_BUFF; }
 /* ---- state ---- */
 function fresh(cyc) { return { cycle: cyc, level: 0, map: 1, path: null, pos: { col: 0, row: 1 }, heroes: {}, loans: [], loanUp: {}, buffs: [], offer: null,
-  resUsed: 0, done: false, att: null, prizes: [], started: false }; }
+  resUsed: 0, done: false, att: null, prizes: [], started: false, jv: 1, fell: false, unproven: false, usedLoan: false, maxSquad: 0 }; }   /* v1556 Journal: jv = a run that keeps the Journal's record from its first step (fell / unproven / usedLoan / maxSquad) */
 function well(led) { const c = cycleOf(); const W = led.well2 = led.well2 || {};
   if (!W.run || W.run.cycle !== c) W.run = fresh(c);
   W.cleared = W.cleared || {}; return W; }
@@ -314,6 +314,7 @@ async function handle(p, method, ctx) {
       if (host) { try { snaps = applyRun(ctx, R, applyLoanBuff(R, host.snapFromSpecs(specs))); } catch (e) { console.error('sim-host snapFromSpecs failed (well2):', e.message); } }
       const waves = fightWaves(sq.mode, sq.idx, R.level, sq.foes), seed = (ctx.crypto.randomBytes(4).readUInt32BE(0)) >>> 0;
       R.att = { id: ctx.uid(), col, row, heroIds: ids, snaps, seed, waves, engine: (host && host.buildVersion) || null, startedAt: Date.now(), reqId };
+      R.maxSquad = Math.max(R.maxSquad | 0, ids.length); if (ids.some(k => R.loans.indexOf(k) >= 0)) R.usedLoan = true;   /* v1556 Journal */
       R.started = true; ctx.writeDB();
       return { status: 200, body: { ok: true, attemptId: R.att.id, seed, snaps, waves, engine: R.att.engine, square: sq, prize: prizeFor(ctx, W, sq, col) } };
     }
@@ -360,6 +361,8 @@ async function handle(p, method, ctx) {
            a non-finite HP fraction (a non-number in the summary) is a scratch 1%, not NaN, and energy is held to the 0..100 bar */
         const hf = +e[3] / (maxOf[k] || 1);
         R.heroes[k] = { hpFrac: e[2] ? (Number.isFinite(hf) ? Math.max(0.01, Math.min(1, hf)) : 0.01) : 0, energy: Math.max(0, Math.min(100, e[4] | 0)), dead: !e[2] }; }
+      if (a.heroIds.some(k => R.heroes[k] && R.heroes[k].dead)) R.fell = true;   /* v1556 Journal: a hero fell in this run (a loss counts too) */
+      if (witnessed.won && !match) R.unproven = true;   /* v1556 Journal: a win the server's replay did not confirm - this run's feats are not counted */
       let reward = null, sq = grid[a.col] && grid[a.col][a.row];
       if (witnessed.won && sq && a.col !== R.pos.col + 1) { ctx.writeDB(); return no('That battle no longer matches your position - nothing was paid.'); }   /* 3 Oct audit F2, defence in depth */
       if (witnessed.won && sq) {
@@ -369,7 +372,8 @@ async function handle(p, method, ctx) {
         while (pick.length < 3) { const id = pool[Math.floor(r() * pool.length)]; if (pick.indexOf(id) < 0) pick.push(id); }
         R.offer = pick;
         if (sq.type === 'boss') { if (R.map === 3) { R.done = true; W.cleared[R.path] = (W.cleared[R.path] | 0) + 1; const xp = creditEndXP(ctx, R.path);
-            reward.endXP = xp; ctx.ledTx(ctx.me, 'well2:complete:' + R.path, { px: xp }); R.offer = null; }
+            reward.endXP = xp; ctx.ledTx(ctx.me, 'well2:complete:' + R.path, { px: xp }); R.offer = null;
+            if (typeof ctx.journalWellDone === 'function') { try { reward.journal = ctx.journalWellDone({ path: R.path, jv: R.jv | 0, fell: !!R.fell, unproven: !!R.unproven, usedLoan: !!R.usedLoan, maxSquad: R.maxSquad | 0 }); } catch (e) {} } }   /* v1556 Journal */
         }
       }
       if (ctx.heroUsageNote) ctx.heroUsageNote(ctx.me, 'well', a.heroIds, witnessed.won);   // v1428: hero usage (inside the module's idem - a retry is not counted twice)

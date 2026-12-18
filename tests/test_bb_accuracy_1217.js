@@ -77,14 +77,12 @@ function pinMatches(d,name){ const me=d.me; if(!me) return !rowOf(d,name); if(!(
     ok(seen!=null&&seen<=SEEN_MS,label+': another player sees it within '+(SEEN_MS/1000)+' s (took '+delays[b]+')'); }
   for(const b of BOARDS){ await board(b,tok.P); await board(b,tok.O); }   // both readers have a fresh list in hand
 
-  // campaign (+ journal: Normal chapter 4 is a milestone): clear stage 40 for real
-  const j0=(await board('journal',tok.P)).me;
+  // campaign: clear stage 40 for real
   { const s=await call('/api/campaign/start',tok.P,{mode:'normal',node:40,heroIds:squad.slice(0,5),requestId:'bb-cs-'+tag});
     const digest=JSON.stringify({t:60,won:true,stars:3,wave:2,u:squad.slice(0,5).map(k=>[k,'ally',1,500,0,100,100])});
     const r=await call('/api/campaign/resolve',tok.P,{attemptId:s.data.attemptId,requestId:'bb-cr-'+tag,inputLog:[[1,'auto',-1,1]],digest,won:true,stars:3,build:BUILD});
     ok(r.data.ok&&r.data.ledger&&r.data.ledger.camp.cleared===40,'campaign: stage 40 cleared through /api/campaign/start + resolve ('+(r.data.error||s.data.error||'cleared '+(r.data.ledger&&r.data.ledger.camp.cleared))+')'); }
   await realtime('campaign','campaign','P',(d,n)=>{ const r=d.rows&&d.rows[0]; return !!(r&&r.name===n&&r.value===40); },'O',LIVE_MEASURE_MS);
-  await realtime('journal','journal','P',(d,n)=>{ const r=rowOf(d,n); return !!(r&&j0&&r.value===j0.value+1); },'O');
 
   // vault: floor 1 won for real
   { const s=await call('/api/dungeon/start-battle',tok.P,{heroIds:squad.slice(0,5),requestId:'bb-vs-'+tag});
@@ -92,11 +90,13 @@ function pinMatches(d,name){ const me=d.me; if(!me) return !rowOf(d,name); if(!(
     ok(r.data.ok&&r.data.progress,'vault: floor 1 won through /api/dungeon/start-battle + resolve-battle ('+(r.data.error||s.data.error||'ok')+')'); }
   await realtime('vault','vault','P',(d,n)=>{ const r=rowOf(d,n); return !!(r&&r.value===1); },'O');
 
-  // arena: beat the rank-60 bot for real (ranks swap)
+  // arena: beat the rank-60 bot for real (ranks swap) + journal: a won Arena fight is an achievement (v1556 "Sand in the Teeth")
+  const j0=(await board('journal',tok.P)).me, jBase=j0?j0.value:0;   // a new account may have none yet (not on the board)
   { const s=await call('/api/arena/start',tok.P,{oppId:bot.id,team:squad.slice(0,5),requestId:'bb-as-'+tag});
     const r=await call('/api/arena/result',tok.P,{oppId:bot.id,fightId:s.data.fightId,requestId:'bb-ar-'+tag});
     const won=!!(r.data.won||(r.data.result&&r.data.result.won)); ok(s.data.ok!==false&&r.status===200&&won,'arena: the rank-60 bot beaten through /api/arena/start + result ('+(s.data.error||r.data.error||'rank '+r.data.rank)+')'); }
   await realtime('arena','arena','P',(d,n)=>{ const r=rowOf(d,n); return !!(r&&r.rank===60&&!rowOf(d,bot.name)); },'O');   // the beaten bot left the top 100 (he took P's old rank)
+  await realtime('journal','journal','P',(d,n)=>{ const r=rowOf(d,n); return !!(r&&r.value>=jBase+1); },'O');   // >= : the same win may also earn Flawless Bout
 
   // power: W drinks five Major XP potions
   const p0=(await board('power',tok.W)).me;

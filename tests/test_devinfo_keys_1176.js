@@ -37,7 +37,7 @@ const SILENT = () => { const oc = AudioNode.prototype.connect;
     const dev = await post('/api/register', { name: 'kbDev', pass: 'password1' }), pl = await post('/api/register', { name: 'StevenFix', pass: 'password1' });
     await post('/api/ledger', null, pl.token); await post('/api/heartbeat', {}, pl.token).catch(() => {}); await delay(500); await stop();
     { const db = JSON.parse(fs.readFileSync(dbFile, 'utf8')), u = db.users[pl.profile.id];
-      Object.assign(u.led, { gems: 23456, gold: 345678, px: 180000, stamItems: 2 }); u.led.camp.cleared = 47; u.lastSeen = Date.now(); u.dust = 512; u.email = 'fixture@example.com';
+      Object.assign(u.led, { gems: 23456, gold: 345678, px: 180000, stamItems: 2 }); u.led.camp.cleared = 47; u.led.ach = Object.assign({ v: 1, at: {}, paid: {}, c: {} }, u.led.ach || {}, { seededAt: Date.now() }); /* v1556: this account already had its ship-day Journal backfill - the boot pays nothing, the panel shows the numbers written here */ u.lastSeen = Date.now(); u.dust = 512; u.email = 'fixture@example.com';
       db.dungeonProgress = db.dungeonProgress || {}; db.dungeonProgress[u.id] = { accountId: u.id, currentFloor: 13, highestClearedFloor: 12, vaultStatus: 'active', claimedFloors: {}, sweep: {}, activeAttempt: null, lastTeamHeroIds: [], version: 1 };
       fs.writeFileSync(dbFile, JSON.stringify(db)); }
     await start(dev.profile.id);
