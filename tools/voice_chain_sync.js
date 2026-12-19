@@ -17,7 +17,10 @@ const REMAKES=['guild_02_vex','wish_04_sylthaine','forge_03_sylthaine'];   /* Ph
 /* Phil 17 Dec 15:00 ("Grok finished last voice over" / "Push them in the game"): every chain clip that has an approved final in his folder is checked too */
 const CHAIN=path.join(ROOT,'assets','audio','voice','chain');
 const _ap=fs.existsSync(APPROVED)?fs.readdirSync(APPROVED):[];
-for(const f of fs.readdirSync(CHAIN)){ const c=f.replace(/[.]m4a$/,''); if(!_ap.includes(c+'_approved.mp4')) continue; const [who,topic,nn]=c.split('_'); const r=topic+'_'+nn+'_'+who; if(!REMAKES.includes(r)) REMAKES.push(r); }
+/* an approved retake (<clip>_retake_<MMDD>_approved.mp4) replaces the older <clip>_approved.mp4 that stays in the folder beside it (19 Dec 2026) */
+const finalOf=clip=>{ const all=_ap.filter(f=>f===clip+'_approved.mp4'||(f.startsWith(clip+'_retake_')&&f.endsWith('_approved.mp4')));
+  const re=all.filter(f=>f.includes('_retake_')); return (re.length?re:all).sort((a,b)=>fs.statSync(path.join(APPROVED,b)).mtimeMs-fs.statSync(path.join(APPROVED,a)).mtimeMs)[0]||clip+'_approved.mp4'; };
+for(const f of fs.readdirSync(CHAIN)){ const c=f.replace(/[.]m4a$/,''); if(!_ap.includes(finalOf(c))) continue; const [who,topic,nn]=c.split('_'); const r=topic+'_'+nn+'_'+who; if(!REMAKES.includes(r)) REMAKES.push(r); }
 const HTML=path.join(ROOT,'emberweave-heroes.html');
 let html=fs.readFileSync(HTML,'utf8'); const m=/const VC_CLIP_V=(\{[^}]*\});/.exec(html); if(!m) throw new Error('VC_CLIP_V not found');
 const V=Function('return '+m[1])(); let behind=0, changed=0;
@@ -29,9 +32,9 @@ const files=fs.existsSync(DIR)?fs.readdirSync(DIR):[];
 for(const r of REMAKES){
   const [topic,nn,who]=r.split('_'), clip=who+'_'+topic+'_'+nn;
   const best=files.map(f=>{ const x=new RegExp('^'+r+'_v([0-9]+)[.]m4a$').exec(f); return x?{f:path.join(DIR,f),n:+x[1],name:f}:null; }).filter(Boolean).sort((a,b)=>b.n-a.n)[0];
-  const fin=path.join(APPROVED,clip+'_approved.mp4');
+  const finName=finalOf(clip), fin=path.join(APPROVED,finName);
   let src=best?{file:best.f,name:best.name,t:fs.statSync(best.f).mtimeMs}:null;
-  if(FF&&fs.existsSync(fin)&&(!src||fs.statSync(fin).mtimeMs>src.t)) src={file:fin,name:clip+'_approved.mp4 (approved final)',t:fs.statSync(fin).mtimeMs,video:true};
+  if(FF&&fs.existsSync(fin)&&(!src||fs.statSync(fin).mtimeMs>src.t)) src={file:fin,name:finName+' (approved final)',t:fs.statSync(fin).mtimeMs,video:true};
   if(!src){ console.log(clip+': no remake or approved final found'); continue; }
   const dst=path.join(ROOT,'assets','audio','voice','chain',clip+'.m4a');
   const same=fs.existsSync(dst)&&sound(dst)===sound(src.file);
