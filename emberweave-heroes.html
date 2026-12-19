@@ -42591,6 +42591,10 @@ function renderMail(){ ensureMail(); pruneWars();
   /* v1359 (night smoke): a report that arrived for the tab Mail opens on stayed unread (and the town badge kept its 1) until that tab was tapped again */
   try{ if(state==='mail'&&G.mail[mailTab]&&G.mail[mailTab].some(m=>!m.read)){ G.mail[mailTab].forEach(m=>m.read=true); saveG(); updateMailBadges(); } }catch(e){}
   const tabs=document.getElementById('mailTabs'), b=document.getElementById('mailBody'); if(!tabs||!b)return;
+  const keepScroll=b.dataset.category===mailTab&&b.scrollTop>0;
+  const scrollTop=keepScroll?b.scrollTop:0, bodyTop=keepScroll?b.ewGameRect().top:0;
+  const anchor=keepScroll&&Array.from(b.querySelectorAll('[data-mail-id]')).find(row=>row.ewGameRect().bottom>bodyTop);
+  const anchorTop=anchor?anchor.ewGameRect().top:0;
   b.dataset.category=mailTab;
   const warN=incomingWars().length;
   const TB=[['inbox',uiIcon('inbox')+' '+ewT('mail.tab_inbox'),mailUnread('inbox')+compUnclaimed()],['war',statusIcon('attack')+' '+ewT('mail.tab_war'),mailUnread('war')],['mines',uiIcon('mode-mine')+' '+ewT('mail.tab_mines'),mailUnread('mines')],['scouts',uiIcon('scout-telescope')+' '+ewT('mail.tab_scouts'),mailUnread('scouts')+warN]];
@@ -42602,7 +42606,7 @@ function renderMail(){ ensureMail(); pruneWars();
   /* v1538 (Phil 14 Dec: "These mails need to be more efficient ... They waste alot of space ... It needs to read neater"): one compact row per mail -
      icon, title, a one-line summary, age, small Watch / Share; a tap on the row opens the sender, subject and the whole text under it (.mdet) */
   b.innerHTML = compH + (list.length||compH ? list.map((m,i)=>{ const text=mailDisplayText(m,mailTab), p=mailRowParts(m,mailTab,text), open=MAIL_OPEN.has(mailOpenKey(m)), w=hasWatch(m), sh=w&&m.battle.mineSnap&&m.battle.mineSnap.length;
-    return `<div class="mailrow${m.read?'':' unread'}${open?' open':''}"${m.pvpText?.rallyPower&&m.marchId?' tabindex="-1" data-rally-mail="'+escapeHTML(m.marchId)+'"':''}>`
+    return `<div class="mailrow${m.read?'':' unread'}${open?' open':''}" data-mail-id="${escAttr(rptId(m))}"${m.pvpText?.rallyPower&&m.marchId?' tabindex="-1" data-rally-mail="'+escapeHTML(m.marchId)+'"':''}>`
       +`<div class="mline" role="button" tabindex="0" aria-expanded="${open}" data-mopen="${i}"><span class="mic">${iconize(p.icon)}</span><span class="mtxt"><span class="mtitle">${iconize(escapeHTML(p.title))}</span><span class="msum">${iconize(escapeHTML(p.sum))}</span></span><span class="mtime">${timeAgo(m.t)}</span></div>`
       +(`<span class="macts">`+(w?`<button type="button" class="mbtn" data-battle="${i}" aria-label="${escAttr(ewT('mail.watch'))}" title="${escAttr(ewT('mail.watch'))}">${uiIcon('play')}</button>${sh?`<button type="button" class="mbtn" data-mshare="${i}" aria-label="${escAttr(ewT('mail.share'))}" title="${escAttr(ewT('mail.share'))}">${uiIcon('share')}</button>`:''}`:'')+`</span>`)
       +`<div class="mdet"><div class="mfrom">${iconize(escapeHTML(text.from||ewT('mail.system')))}</div><div class="msub">${iconize(escapeHTML(text.subj||''))}</div><div class="mbody">${iconize(escapeHTML(text.body||''))}</div></div></div>`; }).join('')
@@ -42615,6 +42619,11 @@ function renderMail(){ ensureMail(); pruneWars();
   b.querySelectorAll('[data-mshare]').forEach(btn=>btn.onclick=()=>{ const mm=list[+btn.dataset.mshare]; if(mm&&mm.battle)shareBattle(mailReplayForDisplay(mm)); });
   try{ mailFit(); }catch(e){}
   if(mailTab==='scouts'){ renderMailWar(b); }   // Scouts tab ALSO carries the Declare-War section (appended below the scout reports)
+  if(keepScroll){
+    const current=anchor&&Array.from(b.querySelectorAll('[data-mail-id]')).find(row=>row.dataset.mailId===anchor.dataset.mailId);
+    if(current) b.scrollTop+=current.ewGameRect().top-anchorTop;
+    else b.scrollTop=scrollTop;
+  }
 }
 function renderMailWar(b){ const inc=incomingWars(), out=outgoingWars();
   let html=`<div style="font-weight:800;color:#cbd7ff;margin:16px 0 8px;border-top:1px solid #26324a;padding-top:12px">${statusIcon('attack')} ${ewT('mail.declare_war')}</div><div class="qd" style="margin-bottom:8px">${ewT('mail.war_rules',{countdown:'<b style="color:#ffd45e">'+ewT('mail.minute_countdown',{n:30})+'</b>',live:'<b style="color:#ff8f8f">'+ewT('mail.live')+'</b>',hours:'<b style="color:#ff8f8f">'+ewT('mail.n_hours',{n:72})+'</b>'})}</div>`;
