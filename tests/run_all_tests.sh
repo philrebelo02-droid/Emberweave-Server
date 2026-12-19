@@ -1184,7 +1184,7 @@ note "screen_daily_features_1577.js (v1577, needs playwright: daily icons and se
 node tests/screen_daily_features_1577.js || FAILED=1
 note "test_panel_stack_rule_1577.js (Phil 14 Dec: a window opened from a panel never lands behind it - the shared top-layer rule, stub elements)"
 node tests/test_panel_stack_rule_1577.js || FAILED=1
-note "test_wall_auto_pick_1536.js (Phil 14 Dec: attack + mine send panels pre-fill Wall Line 1, else 2, else 3, else the 5 strongest free heroes)"
+note "test_wall_auto_pick_1536.js (Phil 14 Dec: attack + mine send panels pre-fill Wall Line 1, else 2, else 3, else the 5 strongest free heroes; picking a hero keeps the mine panel's scroll)"
 node tests/test_wall_auto_pick_1536.js || FAILED=1
 note "test_panel_stack_1537.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
 node tests/test_panel_stack_1537.js || FAILED=1

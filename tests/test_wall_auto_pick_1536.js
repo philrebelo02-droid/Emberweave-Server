@@ -23,4 +23,16 @@ const fn=name=>{ const a=page.indexOf('function '+name+'('); return page.slice(a
 ok(/const sel=new Set\(wallAutoPick\(k=>!busy\.has\(k\)\)\)/.test(fn('openAttackPrep'))&&/sel\.clear\(\); wallAutoPick\(k=>!blocked\(k\)\)/.test(fn('openAttackPrep')),'the attack picker opens with the wall pick (and re-picks after the HP read)');
 ok(/const sel=new Set\(wallAutoPick\(k=>!busy\.has\(k\)\)\)/.test(fn('openMineSelect'))&&/sel\.clear\(\); wallAutoPick\(k=>!blocked\(k\)\)/.test(fn('openMineSelect')),'the mine send panel opens with the wall pick');
 ok(/const wallPick=!\/\^\(defend\|garrison\|embassy\)\$\/\.test\(ctype\)/.test(fn('openMarchSelect')),'rally / siege sends use the wall pick; Defend / Garrison / Embassy guard keep the team');
+// picking a hero keeps the mine panel's scroll (Phil 14 Dec: "When i select a hero it bounces me to the top of the screen")
+{ const a=page.indexOf('function openMineSelect('), b=page.indexOf('// send a squad to mine:',a), keys=['a','b','c','d','e','f']; assert(a>0&&b>a); let ov;
+  const mk=()=>{ const o={style:{},isConnected:true,q:{},remove(){},querySelector(k){ return this.q[k]||(this.q[k]={}); },querySelectorAll(k){ return k==='.mc-hero'?keys.map(x=>this.q['h'+x]||(this.q['h'+x]={dataset:{k:x}})):[]; }};
+    Object.defineProperty(o,'innerHTML',{set(){ o.firstElementChild={scrollTop:0}; }}); return o; };   // a redraw makes a new panel box at scroll 0, as the browser does
+  const c=vm.createContext({document:{createElement:mk,body:{appendChild:x=>{ ov=x; }}},G:{unlocked:Object.fromEntries(keys.map(k=>[k,true]))},HERO_KEYS:keys,committedHeroes:()=>new Set(),wallAutoPick:()=>['a','b'],
+    mineReqPower:()=>1,mineOddsHint:()=>'even',mineOddsText:()=>'',marchGatePower:()=>1,myHeroPower:()=>1,worldHeroHp:()=>new Promise(()=>{}),uiIcon:()=>'',statusIcon:()=>'',ewT:k=>k,escapeHTML:s=>s,mineLabel:()=>'',
+    mnResColor:()=>'',resIconHtml:()=>'',mineYieldShown:()=>1,mnResName:()=>'',pickerHpLine:()=>'',rsPickerHTML:()=>'',rsPickerWire:()=>{},startMine:()=>{}});
+  vm.runInContext(page.slice(a,b),c); c.openMineSelect({id:'m',level:1,res:'silver'});
+  ok(ov.firstElementChild.scrollTop===0,'the mine send panel opens at its top');
+  ov.firstElementChild.scrollTop=140; const before=ov.firstElementChild; ov.q.hc.onclick();
+  ok(ov.firstElementChild!==before&&ov.firstElementChild.scrollTop===140,'picking a hero redraws the panel and keeps its scroll');
+  ov.q.hc.onclick(); ok(ov.firstElementChild.scrollTop===140,'and so does dropping the hero again'); }
 console.log('test_wall_auto_pick_1536.js: '+pass+' checks passed');
