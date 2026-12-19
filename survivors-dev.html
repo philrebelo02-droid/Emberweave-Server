@@ -133,7 +133,8 @@
             display:flex; flex-direction:column; align-items:center; line-height:1.1; }
   #lbCont[hidden] { display:none; } #lbCont small { font:600 min(2.2vh,11px) system-ui,sans-serif; color:#3a2410; font-variant-numeric:tabular-nums; }
   .lbAsk { display:flex; align-items:center; justify-content:flex-end; gap:1vw; color:#ffe9b8; font:600 min(2.8vh,13px) Georgia,serif; }
-  .lbTries { margin-right:auto; max-width:38%; display:flex; flex-direction:column; color:#ffe9b8; font:700 min(2.8vh,13px) Georgia,serif; font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000; }   /* v1576 Attempts today: n/3 */
+  .lbTries { flex:1 1 0; min-width:0; display:flex; flex-direction:column; line-height:1.15; color:#ffe9b8; font:700 min(2.8vh,13px) Georgia,serif; font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000; }   /* v1576 Attempts today: n/3 - takes only the room the row's buttons leave */
+  .lbGo > :not(.lbTries) { flex-shrink:0; } .lbSeg[hidden], #lbStage[hidden] { display:none; }
   .lbTries[hidden] { display:none; } .lbTries small { font:600 min(2.3vh,11px) system-ui,sans-serif; color:#ffb4a4; } #lbPlay:disabled { filter:grayscale(.9) brightness(.55); box-shadow:none; cursor:default; }
   .lbAsk[hidden] { display:none; } .lbAsk button { font:700 min(2.8vh,13px) Georgia,serif; color:#ffe9b8; background:#0f1422; border:1px solid #8a6b2e; border-radius:8px; padding:.8vh 1.2vw; }
   body { -webkit-touch-callout:none; } img, canvas { -webkit-user-drag:none; }
@@ -553,7 +554,9 @@
       if (TRIES) tries.appendChild(document.createTextNode(t('swarm.attempts_today', 'Attempts today: {n}/{max}', { n: TRIES.left, max: TRIES.max })));
       const at = TRIES && TRIES.nextReset ? new Date(TRIES.nextReset).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : '';
       const extra = msg || (TRIES && TRIES.left <= 0 ? t('swarm.no_attempts', 'No attempts left - resets at {time}', { time: at }) : '');
-      if (extra) { const s = document.createElement('small'); s.textContent = extra; tries.appendChild(s); } show(); };
+      if (extra) { const s = document.createElement('small'); s.textContent = extra; tries.appendChild(s); }
+      document.getElementById('lbMode').hidden = lbS.hidden = !!TRIES && TRIES.left <= 0;   // at 0 no new run can start: its Story / Survive and Stage pickers step aside (Continue keeps the saved run's own)
+      show(); };
     const takeTries = r => { if (r && Number.isFinite(+r.left) && +r.max > 0) TRIES = { left: Math.max(0, r.left | 0), max: r.max | 0, nextReset: +r.nextReset || 0 }; };
     addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-attempts') { takeTries(e.data); showTries(); } });
     const show = () => { const h = heroes.find(x => x.key === pick && x.playable) || heroes.find(x => x.playable) || heroes[0];

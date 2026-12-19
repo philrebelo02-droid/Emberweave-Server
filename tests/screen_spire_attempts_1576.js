@@ -4,7 +4,8 @@
    (openSurvivors -> the /survivors frame), at phone 2340x1080 (891x411 CSS at 2.625x) and PC 1280x720:
    - 3/3 (fresh day): "Attempts today: 3/3" at the left end of the Play row, Play usable;
    - 1/3: "Attempts today: 1/3"; one tap on Play starts a run and the SERVER now says 0 left (the attempt is used at the start);
-   - 0/3: "Attempts today: 0/3" + "No attempts left - resets at <time>", Play greyed (a tap sends nothing: the server still says 3 used);
+   - 0/3: "Attempts today: 0/3" + "No attempts left - resets at <time>", Play greyed (a tap sends nothing: the server still says 3 used), the
+     Story / Survive and Stage pickers (new runs only) step aside;
    - 0/3 with a saved run: Continue is there and usable, Play greyed.
    The line is on screen, its text fits, it overlaps none of the row's buttons, and the row keeps its height. One screenshot per view
    (SHOT64 lines; the cluster slot is wiped after the run). Run: node tests/screen_spire_attempts_1576.js */
@@ -28,8 +29,12 @@ const look=fr=>fr.evaluate(()=>{ const R=e=>{ const r=e.getBoundingClientRect();
   const xr=R(x), hit=[...go.children].filter(e=>e!==x&&vis(e)).filter(e=>{ const r=R(e); return !(r.r<=xr.x||r.x>=xr.r||r.b<=xr.y||r.y>=xr.b); }).map(e=>e.id||e.className);
   const inView=xr.x>=0&&xr.y>=0&&xr.r<=innerWidth&&xr.b<=innerHeight;
   const fits=[x,...x.children].every(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+2);
+  /* nothing in the row is squeezed (a clipped Story / Survive switch, a cut label) and the row is exactly as tall as without the line */
+  const squeezed=[...go.querySelectorAll('button,select,.lbSeg')].filter(e=>e!==x&&vis(e)&&e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.className||e.textContent);
+  const hWith=go.getBoundingClientRect().height; x.hidden=true; const hBare=go.getBoundingClientRect().height; x.hidden=false;
+  const pickers=vis(document.getElementById('lbMode'))&&vis(document.getElementById('lbStage'));
   return {line:vis(x)?x.firstChild&&x.firstChild.nodeType===3?x.firstChild.textContent:'':null,small:x.querySelector('small')?x.querySelector('small').textContent:'',vis:vis(x),inView,fits,hit,
-    playDisabled:play.disabled,playVis:vis(play),cont:vis(cont),contDisabled:cont.disabled,row:R(go),tries:xr,lobby:!document.getElementById('lobby').hidden}; });
+    playDisabled:play.disabled,playVis:vis(play),cont:vis(cont),contDisabled:cont.disabled,row:R(go),hWith:Math.round(hWith*10)/10,hBare:Math.round(hBare*10)/10,squeezed,pickers,tries:xr,lobby:!document.getElementById('lobby').hidden}; });
 const srv=async app=>(await app.api('/api/spire/attempts')).body||{};
 const tap=async(fr,S,sel)=>{ try{ if(S.touch) await fr.tap(sel,{timeout:5000}); else await fr.click(sel,{timeout:5000}); }catch(e){ await fr.evaluate(q=>document.querySelector(q)?.click(),sel); } };
 
@@ -49,7 +54,9 @@ const tap=async(fr,S,sel)=>{ try{ if(S.touch) await fr.tap(sel,{timeout:5000}); 
           C.ok(r.inView&&r.fits&&!r.hit.length,tag+': the line is on screen, its text fits, and it covers none of the Play row\'s buttons',r);
           C.ok(r.playVis&&r.playDisabled===(left===0),tag+': Play is '+(left===0?'greyed (no attempts left)':'usable'),{playDisabled:r.playDisabled});
           if(saved) C.ok(r.cont&&!r.contDisabled,tag+': Continue (the saved run) is there and usable at 0 attempts',r);
-          const k=S.tag+(saved?' saved':''); if(rowH[k]==null) rowH[k]=r.row.h; else C.ok(Math.abs(r.row.h-rowH[k])<=2,tag+': the Play row keeps its height ('+r.row.h+' vs '+rowH[k]+')');
+          C.ok(Math.abs(r.hWith-r.hBare)<=0.5&&!r.squeezed.length,tag+': the line adds no height to the Play row ('+r.hWith+' vs '+r.hBare+' without it) and squeezes none of its buttons',{squeezed:r.squeezed});
+          C.ok(r.pickers===(left>0),tag+': the Story / Survive and Stage pickers '+(left>0?'are there':'step aside (no new run can start)'),{pickers:r.pickers});
+          const k=S.tag+(saved?' saved':''); if(rowH[k]==null) rowH[k]=r.row.h; else C.ok(r.row.h===rowH[k],tag+': the Play row keeps the 3/3 height ('+r.row.h+' vs '+rowH[k]+')');
           await shot(pg,tag,Q);
           if(left===0){ await tap(fr,S,'#lbPlay'); await H.wait(1500); const s1=await srv(app), r1=await look(fr);
             C.ok(s1.used===3&&s1.left===0&&r1.lobby,tag+': a tap on the greyed Play starts nothing and sends nothing (server: 3 used)',{s1,lobby:r1.lobby}); }
