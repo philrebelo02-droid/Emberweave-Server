@@ -1192,8 +1192,18 @@ note "test_world_map_note_1577.js (Phil 14 Dec: World Map actions show the small
 node tests/test_world_map_note_1577.js || FAILED=1
 note "screen_wm_1536.js (Phil 14 Dec, needs playwright: World Map - no big banner on actions, wall-line pre-pick, scroll kept, red mining countdown above the mine name, panels open on top; phone and PC sizes)"
 node tests/screen_wm_1536.js || FAILED=1
-note "test_panel_stack_1537.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
-node tests/test_panel_stack_1537.js || FAILED=1
+note "test_panel_stack_1537_1.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_1.js || FAILED=1
+note "test_panel_stack_1537_2.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_2.js || FAILED=1
+note "test_panel_stack_1537_3.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_3.js || FAILED=1
+note "test_panel_stack_1537_4.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_4.js || FAILED=1
+note "test_panel_stack_1537_5.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_5.js || FAILED=1
+note "test_panel_stack_1537_6.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_6.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

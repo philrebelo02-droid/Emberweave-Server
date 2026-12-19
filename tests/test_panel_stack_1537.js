@@ -17,6 +17,9 @@ for (const p of ['playwright', 'C:\\Users\\Home\\Downloads\\ew-realm-suite\\node
 const root = path.join(__dirname, '..');
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const ONLY = process.env.PANEL_STACK_ONLY ? new RegExp(process.env.PANEL_STACK_ONLY, 'i') : null;
+// The whole list takes ~33 min in one go, so the suite runs it as test_panel_stack_1537_1.js .. _6.js side by side: PANEL_STACK_PART="2/6" = every 6th
+// panel from the 2nd. Together the parts open every panel. Without it this file runs the whole list.
+const PART = /^(\d+)\/(\d+)$/.exec(process.env.PANEL_STACK_PART || '');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 
@@ -131,6 +134,7 @@ function probeInit() {
       return res; },
     reset() {
       for (const f of ['closeGlossaryCard', 'mcardClose', 'closePatron', 'svrClose', 'closeTelePopout', 'closeCityMenu']) { try { if (typeof window[f] === 'function') window[f](); } catch (e) {} }
+      try { const bi = document.getElementById('bagItemDialog'); if (bi && bi.open) bi.close(); } catch (e) {}   // a modal window: a player must close it before anything behind it can be tapped
       try { document.getElementById('statChartModal')?.classList.remove('open'); } catch (e) {}
       try { const pm = document.getElementById('profileModal'); if (pm) pm.style.display = ''; } catch (e) {}
       try { if (document.querySelector('.popout') && typeof closePopout === 'function') closePopout(); } catch (e) {}
@@ -157,6 +161,7 @@ async function crawl(page, tag, fails, info) {
   };
   for (const P of PANELS) {
     if (ONLY && !ONLY.test(P.n)) continue;
+    if (PART && PANELS.indexOf(P) % +PART[2] !== +PART[1] - 1) continue;
     let o = await goScreen(P).catch(e => ({ err: String(e.message || e), A: [] }));
     if (!o.A.length) { console.log('  info ' + tag + ' | ' + P.n + ': could not open (' + (o.err || 'no new layer') + ')'); info.push(tag + ' | ' + P.n + ': not opened'); continue; }
     const tabNames = P.tabs ? await ev('__PS.listTabs(' + JSON.stringify(P.tabs) + ')') : [null];
