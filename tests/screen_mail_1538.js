@@ -123,10 +123,57 @@ async function mailCheck(pg,S){
   await pg.evaluate(()=>{ show('home'); }); await settle(pg,500);
 }
 
+async function mailRefreshProof(port){
+  const fs=require('node:fs'), path=require('node:path');
+  const candidate=fs.readFileSync(path.join(H.ROOT,'emberweave-heroes.html'),'utf8').replace(/\r\n/g,'\n');
+  // Both pages use this checkout's build. Only the three Mail scroll changes
+  // are removed from the control page.
+  const controlEdits=[
+    /^  const keepScroll=b\.dataset\.category===mailTab[\s\S]*?^  const anchorTop=anchor\?anchor\.ewGameRect\(\)\.top:0;\n/gm,
+    / data-mail-id="\$\{escAttr\(rptId\(m\)\)\}"/g,
+    /^  if\(keepScroll\)\{[\s\S]*?^  \}\n/gm,
+  ];
+  let baseline=candidate;
+  for(const edit of controlEdits){
+    if([...baseline.matchAll(edit)].length!==1) throw Error('Expected one Mail scroll change for '+edit);
+    baseline=baseline.replace(edit,'');
+  }
+  for(const S of [H.SIZES.phone,H.SIZES.desktop]){
+    for(const before of [true,false]){
+      const pg=await H.game(port,{w:S.w,h:S.h,touch:S.touch,playHTML:before?baseline:undefined});
+      try{
+        await seedMail(pg,30);
+        await pg.evaluate(()=>{
+          G.mail.inbox.forEach((m,i)=>{m.subj='Seeded report '+(i+1);});
+          mailTab='inbox'; show('mail'); renderMail();
+          const body=document.getElementById('mailBody'); body.scrollTop=189;
+        });
+        const initial=await shot(pg,S.tag+' '+(before?'baseline':'fixed')+' before arrival');
+        const result=await pg.evaluate(()=>{
+          const body=document.getElementById('mailBody');
+          const top=body.ewGameRect().top, row=[...body.querySelectorAll('.mline')].find(n=>n.ewGameRect().bottom>top);
+          const id=rptId(G.mail.inbox[+row.dataset.mopen]), start=row.ewGameRect().top;
+          const size=()=>{const e=document.getElementById('mail').ewGameRect();return [e.width,e.height];};
+          const initialSize=size();
+          for(let i=0;i<3;i++) addMail('inbox',{from:'Emberweave Team',subj:'Just arrived '+i,body:'A fresh report arrived while the player was reading.',t:Date.now()+i});
+          renderMail();
+          const current=[...body.querySelectorAll('.mline')].find(n=>rptId(G.mail.inbox[+n.dataset.mopen])===id);
+          return {moved:current?current.ewGameRect().top-start:null,initialSize,afterSize:size()};
+        });
+        const after=await shot(pg,S.tag+' '+(before?'baseline':'fixed')+' after arrival');
+        const moved=result.moved!==null&&Math.abs(result.moved)>1;
+        C.ok(result.moved!==null && (before?moved:!moved),S.tag+' '+(before?'unmodified Mail reproduces the jump':'candidate keeps the chosen row'),{...result,initial,after});
+        C.ok(JSON.stringify(result.initialSize)===JSON.stringify(result.afterSize)&&pg._errs.length===0,S.tag+' Mail outer dimensions unchanged and no page errors',pg._errs);
+      } finally { await pg._ctx.close(); }
+    }
+  }
+}
+
 (async()=>{
   let pg=null;
   const {file}=H.seedDB(HEROES); const s=await H.server(file);
   try{
+    await mailRefreshProof(s.port);
     for(const S of SIZES){
       try{
         pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch}); await H.prep(pg);
