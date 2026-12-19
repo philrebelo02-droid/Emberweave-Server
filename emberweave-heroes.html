@@ -36694,7 +36694,7 @@ function openMineSelect(m){ const reqP=mineReqPower(m.level);
   const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
   const edit=()=>{ selectionEdited=true; };
-  const sel=new Set(); G.team.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
+  const sel=new Set(wallAutoPick(k=>!busy.has(k)));   /* v1536: Line 1, else 2, else 3, else the 5 strongest */
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:flex;align-items:center;justify-content:center';
   function render(){ const pow=marchGatePower([...sel])||0, hint=mineOddsHint(pow,m.level),   /* 14 Nov 2026 (WIRING/41d): the number the server's odds read - the talent-less card (= server mineSquadPower) */ hc=hint==='even'?'#ffd45e':(hint==='easier'||hint==='easy')?'#5ee89b':'#ff8b8b', ok=sel.size>0;   /* v1535 (Phil 15 Dec): no power or level lock */
     ov.innerHTML=`<div style="background:#141b2b;border:1px solid #2a3550;border-radius:14px;padding:14px;width:94%;max-width:470px;max-height:calc(var(--ew-game-height,100vh) * 0.86);overflow:auto;max-width:600px">
@@ -36710,7 +36710,7 @@ function openMineSelect(m){ const reqP=mineReqPower(m.level);
   render(); document.body.appendChild(ov);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
     /* The HP read may prune fallen heroes, but only an untouched selection gets auto-filled again. */
-    if(!selectionEdited) G.team.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }); }
+    if(!selectionEdited){ sel.clear(); wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k)); } render(); }); }
 // send a squad to mine: a march with a travel-out → gather → travel-home timeline
 async function startMine(m, heroes){ let travel=marchOutMs('mine',m.x,m.y), gather=mineGatherMs(m.level), t=Date.now(), serverMarch=null;
   if(ACC.token){
@@ -37170,6 +37170,13 @@ function showCityInfo(c,marker){ closeCityMenu();
   ov.addEventListener('keydown',e=>{ if(e.key==='Tab'){ e.preventDefault(); button.focus({preventScroll:true}); } });
   button.onclick=close; button.focus({preventScroll:true}); }
 // the attacking army = whoever is on your wall, in line order (Line 1 → 2 → 3), skipping any hero busy mining/marching
+/* v1536 (Phil 14 Dec: "The game should auto choose the lines on my wall in order 1 2 3 when sending attacks. If i have nothing on my wall then it
+   send the top 5 most powerful heroes"): the send panels (attack, rally, siege, mine) open with ONE wall line - Line 1, or Line 2 when none of
+   Line 1 can go (empty / marching / mining / 0 HP), then Line 3; no hero on the wall can go -> the 5 strongest heroes that can. ok(k) = the
+   panel's own "can this hero go" rule. The player still swaps heroes and nothing leaves before Send. */
+function wallAutoPick(ok){
+  for(const ctx of WALL_CTXS){ const line=[...new Set(wallArr(ctx).filter(k=>k&&G.unlocked[k]&&ok(k)))]; if(line.length) return line.slice(0,5); }
+  return HERO_KEYS.filter(k=>G.unlocked[k]&&ok(k)).sort((a,b)=>(myHeroPower(b)||0)-(myHeroPower(a)||0)).slice(0,5); }
 function wallOrderedSquad(){ const busy=committedHeroes(), seen=new Set(), out=[];
   WALL_CTXS.forEach(ctx=>{ wallArr(ctx).forEach(k=>{ if(k && G.unlocked[k] && !busy.has(k) && !seen.has(k)){ seen.add(k); out.push(k); } }); });
   return out; }
@@ -37291,9 +37298,8 @@ function openAttackPrep(ctype,c,pre){
   apCss(); document.getElementById('atkPrep')?.remove();
   const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
-  const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
   const edit=()=>{ selectionEdited=true; };
-  const sel=new Set(); first.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
+  const sel=new Set(wallAutoPick(k=>!busy.has(k)));   /* v1536: Line 1, else 2, else 3, else the 5 strongest */
   const verb=ctype==='group'?ewT('castle.group_attack'):ewT('castle.attack');
   const ov=document.createElement('div'); ov.id='atkPrep'; let gridScroll=0;
   const W=1500,H=1070, fit=()=>{ const s=ov.querySelector('.apStage'); if(!s) return; const k=Math.min(window.innerWidth/W, window.innerHeight/H); s.style.transform='translate(-50%,-50%) scale('+k+')';
@@ -37323,7 +37329,7 @@ function openAttackPrep(ctype,c,pre){
     ov.querySelectorAll('.apTab').forEach(b=>b.onclick=()=>{ rosterClassF=b.dataset.cl; gridScroll=0; render(); });
     ov.querySelectorAll('.apGrid .apT').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k)) return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
     ov.querySelectorAll('.apTray .apS').forEach(el=>el.onclick=()=>{ if(sel.delete(el.dataset.k)) edit(); render(); });
-    ov.querySelector('#apPreset').onclick=()=>{ edit(); sel.clear(); (Array.isArray(pre)&&pre.length?pre:wallOrderedSquad()).forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); };
+    ov.querySelector('#apPreset').onclick=()=>{ edit(); sel.clear(); wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k)); render(); };
     ov.querySelector('#apHeal').onclick=async()=>{ const b=ov.querySelector('#apHeal'); b.disabled=true;
       try{ const r=await api('/api/witch/heal-all','POST',{requestId:uid8()}); if(r&&r.ok){ if(r.witch&&r.witch.ledger) adoptLedger(r.witch.ledger); hp=await worldHeroHp(); render(); } else { bannerMsg(langMsg(r&&r.error)||t('hut.action_fail')); b.disabled=false; } }catch(e){ b.disabled=false; } };
     ov.querySelector('#apGo').onclick=()=>{ if(!sel.size) return; startMarch(ctype,c,[...sel]); ov.remove(); };
@@ -37332,14 +37338,15 @@ function openAttackPrep(ctype,c,pre){
   render(); document.body.appendChild(ov); fit();
   const onR=()=>{ if(!ov.isConnected){ window.removeEventListener('resize',onR); return; } fit(); }; window.addEventListener('resize',onR);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
-    if(!selectionEdited) first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }).catch(()=>{});
+    if(!selectionEdited){ sel.clear(); wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k)); } render(); }).catch(()=>{});   /* v1536: a line with a 0 HP hero -> the next hero / line that can go */
 }
 function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an attack's wall line), else the team
   const busy=committedHeroes(),heroes=HERO_KEYS.filter(k=>G.unlocked[k]);let hp={},selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0,blocked=k=>busy.has(k)||fallen(k);
+  const wallPick=!/^(defend|garrison|embassy)$/.test(ctype);   /* v1536: an attack-kind send opens with the wall line (wallAutoPick) */
   const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
   const edit=()=>{selectionEdited=true;};
-  const sel=new Set();first.forEach(k=>{if(G.unlocked[k]&&!busy.has(k)&&sel.size<5)sel.add(k);});
+  const sel=new Set();if(wallPick)wallAutoPick(k=>!busy.has(k)).forEach(k=>sel.add(k));else first.forEach(k=>{if(G.unlocked[k]&&!busy.has(k)&&sel.size<5)sel.add(k);});
   const rallyStart=ctype==='rally-start',rallyJoin=ctype==='rally-join',rally=rallyStart||rallyJoin,identity=rallyIdentity();
   let wait=5,submitting=false;
   const verb=rallyJoin?ewT('rally.join'):(rallyStart||ctype==='group')?ewT('castle.group_attack'):ctype==='garrison'?ewT('castle.defense'):ctype==='defend'?ewT('castle.defend'):ctype==='embassy'?'Guard':ewT('castle.attack');
@@ -37388,7 +37395,7 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
   worldHeroHp().then(h=>{
     if(!ov.isConnected)return;hp=h||{};
     [...sel].forEach(k=>{if(fallen(k))sel.delete(k);});
-    if(!selectionEdited)first.forEach(k=>{if(G.unlocked[k]&&!blocked(k)&&sel.size<5)sel.add(k);});
+    if(!selectionEdited){if(wallPick){sel.clear();wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k));}else first.forEach(k=>{if(G.unlocked[k]&&!blocked(k)&&sel.size<5)sel.add(k);});}
     render();
   });
 }

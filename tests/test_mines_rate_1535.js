@@ -99,7 +99,7 @@ ok(/ewT\('mine\.rec_power',/.test(popup) && !/mine\.needs|mineReqLevel/.test(pop
   const ctx = vm.createContext({ document: { createElement: mk, body: { appendChild: x => { ov = x; } } }, G: { team: keys, unlocked: Object.fromEntries(keys.map(k => [k, true])) }, HERO_KEYS: keys,
     mineReqLevel: () => 99, committedHeroes: () => new Set(), marchGatePower: () => POW, heroLevel: () => 1, myHeroPower: () => 1, worldHeroHp: () => new Promise(() => {}),
     uiIcon: () => '', statusIcon: () => '', ewT: (k, o) => k + JSON.stringify(o || {}), escapeHTML: s => s, mineLabel: m => m.id, mnResColor: () => '', resIconHtml: () => '', mineYieldShown: () => 1, mnResName: () => '', pickerHpLine: () => '',
-    rsPickerHTML: () => '', rsPickerWire: () => {}, startMine: (m, s) => sends.push(m.id) });
+    rsPickerHTML: () => '', rsPickerWire: () => {}, wallAutoPick: f => keys.filter(f).slice(0, 5),   /* the wall pre-pick (no wall set = the team) */ startMine: (m, s) => sends.push(m.id) });
   vm.runInContext(tables + '\n' + HTML.slice(start, end), ctx);
   let good = true; const seen = [];
   for (const lv of [1, 4, 8, 10]) for (const [r, want] of [[0.01, 'very_hard'], [0.95, 'hard'], [1, 'even'], [1.05, 'easier'], [1.5, 'easy']]) {

@@ -14,7 +14,7 @@ let hpDone,overlay;
 const clicks=[];
 const c={
   document:{createElement:t=>new Node(t),body:{appendChild:n=>{overlay=n;}}},
-  committedHeroes:()=>new Set(),HERO_KEYS:['vael','vireo'],G:{unlocked:{vael:true,vireo:true},team:['vael']},
+  committedHeroes:()=>new Set(),wallAutoPick:f=>['vael'].filter(f),HERO_KEYS:['vael','vireo'],G:{unlocked:{vael:true,vireo:true},team:['vael']},
   rallyIdentity:()=>1,ewT:(k,p)=>k+(p?.t||''),escapeHTML:s=>s,siegeSiteDisplayName:s=>s,uiIcon:()=>'',statusIcon:()=>'',gridDist:()=>1,
   fmtDur:ms=>String(ms),marchOutMs:()=>300,rsPickerHTML:()=>'<div class="test-tiles"></div>',rsPickerWire:()=>{},
   myHeroPower:()=>40,marchPower:()=>40,worldHeroHp:()=>new Promise(r=>{hpDone=r;}),
