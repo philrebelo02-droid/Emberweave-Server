@@ -35326,6 +35326,7 @@ function mineLegacyMailSource(mail){
         const values={res:dict['res.'+res],hut:dict['bld.witches_hut'],amt:'\u0000'};
         const format=key=>dict[key].replace(/\{(\w+)\}/g,(_,name)=>values[name]??'');
         for(const [kind,[subject,body]] of Object.entries(MINE_MAIL_FORMATS)){
+          if(!dict[subject]||!dict[body]) continue;   // newer reports (retreats, guild first, captures) never had an old-style text: reading one threw, and the Mines tab stayed empty
           const key=icon+format('mine.res_mine')+'\u0000'+icon+format(subject), text=format(body);
           const parts=text.split('\u0000');
           if(parts.length>2) continue;
@@ -42196,7 +42197,7 @@ function openSurvivors(){ if(document.getElementById('survFrame')) return;
     else if(e.data==='survivors-close') shut();
     else if(e.data==='survivors-spire'){ shut(); openTower(); }
     else if(e.data==='survivors-shop'){ shut(); openSpireShop(); }   /* v1533 the Spire Shop button in the Swarm Spire lobby */
-    else if(e.data&&typeof e.data==='object'&&(e.data.type==='survivors-run-start'||e.data.type==='survivors-run-end')) spireRunMsg(f,e.data); };
+    else if(e.data&&typeof e.data==='object'&&(e.data.type==='survivors-run-start'||e.data.type==='survivors-run-began'||e.data.type==='survivors-run-end')) spireRunMsg(f,e.data); };
   f.addEventListener('load',()=>{ try{ f.focus(); f.contentWindow.focus(); }catch(_){} });   /* WASD goes to the run without a click first */
   addEventListener('message',onMsg); document.body.appendChild(f); try{ muteBtnPlace(true); }catch(_){} }
 /* v1533 Spire Coins: the frame asks for a run token at the start of a run and reports its end; the SERVER checks the run (one token a run, a
@@ -42204,17 +42205,27 @@ function openSurvivors(){ if(document.getElementById('survFrame')) return;
    message, kept until a definite answer, so a lost reply is retried without a second pay. */
 const SPIRE_RID={};
 /* v1576 (Phil 18 Dec): 3 Spire attempts a game day - the server's count for the lobby's "Attempts today: n/3" */
-async function spireAttemptsTo(f){ if(!ACC.token) return; const r=await api('/api/spire/attempts');
+/* A start whose reply never reached the lobby keeps its requestId here (also over a reload) until the run really begins: the next Play sends the
+   same id, so the server hands over the run it already granted instead of taking another attempt. */
+const SPIRE_PEND_KEY='ew_spire_start_v1';
+const spirePend=()=>{ try{ const p=JSON.parse(localStorage.getItem(SPIRE_PEND_KEY)||'null'); return p&&p.rid&&p.who===ACC.id?p:null; }catch(e){ return null; } };
+const spirePendSet=p=>{ try{ if(p) localStorage.setItem(SPIRE_PEND_KEY,JSON.stringify(p)); else localStorage.removeItem(SPIRE_PEND_KEY); }catch(e){} };
+async function spireAttemptsTo(f){ if(!ACC.token) return; const pend=spirePend(), r=await api('/api/spire/attempts'+(pend?'?pend='+encodeURIComponent(pend.rid):''));
   if(r&&r.ok) try{ if(f.isConnected) f.contentWindow.postMessage({type:'survivors-attempts',left:r.left|0,max:r.max|0,nextReset:+r.nextReset||0},location.origin); }catch(e){} }
-async function spireRunMsg(f,d){ if(!ACC.token) return; const start=d.type==='survivors-run-start', rk=(start?'s:':'e:')+(start?d.rid+':'+d.mode+':'+d.stage:d.tok);
-  const rid=SPIRE_RID[rk]||(SPIRE_RID[rk]=uid8()); let r=null;
-  for(let i=0;i<3;i++){ r=await api(start?'/api/spire/run/start':'/api/spire/run/end','POST',start?{mode:d.mode,stage:d.stage|0,requestId:rid}:{tok:d.tok,won:d.won===true,t:+d.t||0,quit:d.quit===true,requestId:rid});
+async function spireRunMsg(f,d){ const start=d.type==='survivors-run-start';
+  if(d.type==='survivors-run-began'){ const p=spirePend(); if(p&&(!d.start||p.rid===d.start)) spirePendSet(null); return; }
+  if(!ACC.token){ if(start) try{ f.contentWindow.postMessage({type:'survivors-run-tok',rid:d.rid,tok:null,runs:null},location.origin); }catch(e){} return; }
+  const rk='e:'+d.tok; let pend=null;
+  if(start){ pend=spirePend()||{who:ACC.id,rid:uid8(),n:0}; pend.n=(pend.n|0)+1; spirePendSet(pend); }
+  let rid=start?pend.rid:SPIRE_RID[rk]||(SPIRE_RID[rk]=uid8()), r=null;
+  for(let i=0;i<3;i++){ r=await api(start?'/api/spire/run/start':'/api/spire/run/end','POST',start?{mode:d.mode,stage:d.stage|0,requestId:rid,n:pend.n}:{tok:d.tok,won:d.won===true,t:+d.t||0,quit:d.quit===true,pend:(spirePend()||{}).rid,requestId:rid});
+    if(start&&r&&r.stale){ pend={who:ACC.id,rid:uid8(),n:1}; spirePendSet(pend); rid=pend.rid; continue; }   // that run is over: a fresh start
     if(!(r&&(r.error==='offline'||r.storageFailed))) break; await new Promise(ok=>setTimeout(ok,1500*(i+1))); }
-  if(!(r&&(r.error==='offline'||r.storageFailed))) delete SPIRE_RID[rk];
+  if(!start&&!(r&&(r.error==='offline'||r.storageFailed))) delete SPIRE_RID[rk];
   if(r&&r.ledger) try{ adoptLedger(r.ledger); }catch(e){}
   if(r&&r.ok&&Number.isFinite(r.spireCoins)) G.spireCoins=r.spireCoins|0;
   const post=m=>{ try{ if(f.isConnected) f.contentWindow.postMessage(m,location.origin); }catch(e){} };
-  if(start){ if(r&&r.ok&&r.tok) post({type:'survivors-run-tok',rid:d.rid,tok:r.tok,ups:r.ups||null}); else post({type:'survivors-run-tok',rid:d.rid,tok:null,runs:(r&&r.runs)||null}); return; }   // v1576: a refusal (no attempts left) answers too   // v1533 v4: + the Run Upgrades
+  if(start){ if(r&&r.ok&&r.tok) post({type:'survivors-run-tok',rid:d.rid,tok:r.tok,ups:r.ups||null,runs:r.runs||null,start:rid}); else post({type:'survivors-run-tok',rid:d.rid,tok:null,runs:(r&&r.runs)||null}); return; }   // v1576: a refusal (no attempts left) answers too   // v1533 v4: + the Run Upgrades
   post({type:'survivors-run-paid',paid:(r&&r.ok)?(r.paid|0):0,first:!!(r&&r.first),capped:!!(r&&r.capped)}); }
 const ASCENDANT_SPIRE_NAME='Ascendant Spire';
 function openTower(){ const ov=isleOverlay();

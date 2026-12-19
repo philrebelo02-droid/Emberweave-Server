@@ -43,9 +43,9 @@ const coins=async who=>{ const l=(await call(who,'/api/ledger')).data; return ((
 (async()=>{ try{
   port=await new Promise(r=>{ const s=net.createServer(); s.listen(0,'127.0.0.1',()=>{ const p=s.address().port; s.close(()=>r(p)); }); }); base='http://127.0.0.1:'+port;
   await start();
-  for(const n of ['A','B']){ const g=await fetch(base+'/api/guest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:'spiretries1576-'+n+'-'+Date.now()})}).then(r=>r.json());
+  for(const n of ['A','B','C']){ const g=await fetch(base+'/api/guest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({deviceId:'spiretries1576-'+n+'-'+Date.now()})}).then(r=>r.json());
     P[n]={token:g.token,id:g.profile.id}; await call(n,'/api/ledger'); }
-  await editDB(us=>{ for(const n of ['A','B']){ us[P[n].id].led.px=pxFor(45); us[P[n].id].led.spireCoins=0; } });
+  await editDB(us=>{ for(const n of ['A','B','C']){ us[P[n].id].led.px=pxFor(45); us[P[n].id].led.spireCoins=0; } });
 
   { const t=await tries('A'), now=T0+clockAdd;
     ok(t.ok===true&&t.left===3&&t.max===3&&t.used===0&&t.open===false,'a fresh day: Attempts today 3/3, no run open',t);
@@ -104,6 +104,33 @@ const coins=async who=>{ const l=(await call(who,'/api/ledger')).data; return ((
   { ok((await tries('B')).left===3,'another player still has 3/3');
     await editDB(us=>{ const s=us[P.B.id].led.spire||(us[P.B.id].led.spire={}); s.day={k:(s.day&&s.day.k)||'',n:0}; });
     const t=await tries('B'); ok(t.left===3,'a game day saved before this build (no attempt count) reads 3/3',t); }
+  // 8. a start whose reply is lost or late never costs an attempt without a run: the same requestId brings the run already granted
+  { const pend=async id=>(await call('B','/api/spire/attempts?pend='+encodeURIComponent(id))).data, id=rid('late');
+    const g=await call('B','/api/spire/run/start',{mode:'story',stage:2,requestId:id,n:1});
+    ok(g.data.ok&&(await tries('B')).left===2&&(await pend(id)).left===3,'a start whose reply never arrived: the lobby that still waits for it keeps counting 3/3 (2/3 for everyone else)');
+    ok((await pend('someone-else')).left===2,'... only for that very start, not for a made-up one');
+    const again=await call('B','/api/spire/run/start',{mode:'story',stage:2,requestId:id,n:2});
+    ok(again.data.ok&&again.data.tok===g.data.tok&&again.data.runs.left===2&&(await tries('B')).left===2,'Play again (same start): the same run, still one attempt',again.data.runs);
+    const sw=await call('B','/api/spire/run/start',{mode:'survive',requestId:id,n:3});
+    ok(sw.data.ok&&sw.data.tok===g.data.tok&&sw.data.mode==='survive'&&sw.data.runs.left===2,'Play again in Survive: the waiting run becomes a Survive run, still one attempt',sw.data);
+    const old=await call('B','/api/spire/run/start',{mode:'story',stage:2,requestId:id,n:1});
+    ok(old.data.ok&&old.data.mode==='survive','an older copy of the request that arrives afterwards changes nothing',old.data);
+    await advance(5*60000+1000);
+    const e=await call('B','/api/spire/run/end',{tok:g.data.tok,t:300,requestId:rid('e')}); ok(e.data.ok&&e.data.mode==='survive'&&e.data.paid===50,'that run pays as Survive (5 minutes = 50)',e.data);
+    const dead=await call('B','/api/spire/run/start',{mode:'story',stage:1,requestId:id,n:4}); ok(dead.status===400&&dead.data.stale===true&&!dead.data.tok&&(await tries('B')).left===2,'after the run ended the old start gives no second run and uses nothing (stale: the page asks for a new one)',dead.data);
+    // the last attempt: granted, reply lost -> the waiting lobby still shows 1/3 and can play it; after that 0/3
+    await call('B','/api/spire/run/start',{mode:'survive',requestId:rid('s')}); const last=rid('late');
+    const l1=await call('B','/api/spire/run/start',{mode:'survive',requestId:last,n:1});
+    ok(l1.data.ok&&(await tries('B')).left===0&&(await pend(last)).left===1,'the last attempt with a lost reply still shows 1/3 to the lobby that waits for it');
+    const l2=await call('B','/api/spire/run/start',{mode:'survive',requestId:last,n:2}); ok(l2.data.ok&&l2.data.tok===l1.data.tok&&l2.data.runs.left===0,'... and Play brings its run at 0/3',l2.data.runs);
+    const l3=await call('B','/api/spire/run/start',{mode:'survive',requestId:rid('s')}); ok(l3.data.errCode==='spire_no_attempts_left','... while a new start is still refused'); }
+  // 9. a late start over a SAVED run: until the new run begins, the saved run still ends and pays (pend), and the new one keeps waiting
+  { const c0=await call('C','/api/spire/run/start',{mode:'survive',requestId:rid('s')}); await advance(5*60000+1000);
+    const id=rid('late'), n1=await call('C','/api/spire/run/start',{mode:'survive',requestId:id,n:1}); ok(c0.data.ok&&n1.data.ok,'C: a saved run, then a new start whose reply is lost');
+    const no=await call('C','/api/spire/run/end',{tok:c0.data.tok,t:300,requestId:rid('e')}); ok(no.data.errCode==='spire_run_no_pay','without the waiting start named, the replaced run pays nothing (as before)',no.data);
+    const yes=await call('C','/api/spire/run/end',{tok:c0.data.tok,t:300,pend:id,requestId:rid('e')}); ok(yes.data.ok&&yes.data.paid===50,'Continue of the saved run still pays its 5 minutes',yes.data);
+    const two=await call('C','/api/spire/run/end',{tok:c0.data.tok,t:300,pend:id,requestId:rid('e')}); ok(two.data.errCode==='spire_run_no_pay','... once only',two.data);
+    const n2=await call('C','/api/spire/run/start',{mode:'survive',requestId:id,n:2}); ok(n2.data.ok&&n2.data.tok===n1.data.tok&&n2.data.runs.left===1,'the new run is still waiting, no extra attempt',n2.data.runs); }
   { const r=await fetch(base+'/api/spire/attempts'); ok(r.status===401,'the count needs a signed-in player'); }
 
   console.log('== C. the pages ==');
@@ -122,7 +149,7 @@ const coins=async who=>{ const l=(await call(who,'/api/ledger')).data; return ((
   { const q=(dev.match(/document\.getElementById\('pzQuitYes'\)\.onclick = [^\n]*/)||[''])[0].replace(/\/\*.*?\*\//g,'').replace(/\/\/.*$/,'');
     ok(q.includes('SAVE = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {}'),'Quit run also clears the local save (not commented out), so the quit run is never offered again'); }
   ok(!/pzSave[^\n]*spireAsk/.test(dev),'Save and quit tells the server nothing (the run stays open, the attempt stays one)');
-  ok(html.includes("async function spireAttemptsTo(f){ if(!ACC.token) return; const r=await api('/api/spire/attempts');")&&/survivors-ready'\)\{[^\n]*spireAttemptsTo\(f\); \}/.test(html),'the game page fetches the count when the Spire opens and hands it to the frame');
+  ok(html.includes("async function spireAttemptsTo(f){ if(!ACC.token) return; const pend=spirePend(), r=await api('/api/spire/attempts'+(pend?'?pend='+encodeURIComponent(pend.rid):''));")&&/survivors-ready'\)\{[^\n]*spireAttemptsTo\(f\); \}/.test(html),'the game page fetches the count when the Spire opens and hands it to the frame');
   ok(html.includes("else post({type:'survivors-run-tok',rid:d.rid,tok:null,runs:(r&&r.runs)||null});")&&html.includes('quit:d.quit===true'),'the game page answers a refused start (tok null + the count) and relays Quit run');
   const KEYS=['swarm.attempts_today','swarm.no_attempts','swarm.start_failed','err.spire_no_attempts_left'];
   const EN=JSON.parse(fs.readFileSync(path.join(root,'lang','en.json'),'utf8'));

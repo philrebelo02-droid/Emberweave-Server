@@ -69,6 +69,22 @@ const tap=async(fr,S,sel)=>{ try{ if(S.touch) await fr.tap(sel,{timeout:5000}); 
         }catch(e){ C.ok(false,tag+' ran to the end',String(e.stack||e).slice(0,800)); }
         finally{ await pg._ctx.close(); await app.stop(); app=null; } }
     }
+    /* a server reply that comes after the lobby's 20 s wait: the attempt is never lost. The server grants the start at once, the browser gets
+       the answer 23 s later (or never, when the player left); Play again brings the same run. Last attempt of the day, so a loss would lock him out. */
+    for(const reopen of [false,true]){ const S=SIZES[1], tag=S.tag+(reopen?' late reply, Spire reopened, Survive picked':' late reply'); const {file}=seed(2); app=await H.server(file);
+      const pg=await H.game(app.port,{w:S.w,h:S.h,touch:S.touch}); const toks=[]; let n=0;
+      try{ await pg.route('**/api/spire/run/start',async route=>{ const first=++n===1, res=await route.fetch(), j=await res.json(); toks.push(j.tok||null); if(first) await H.wait(23000); await route.fulfill({response:res,json:j}).catch(()=>{}); });
+        let fr=await openSpire(pg,false); const t0=Date.now(); await tap(fr,S,'#lbPlay'); await H.wait(3000);
+        const s0=await srv(app); C.ok(s0.left===0&&s0.open===true&&toks.length===1&&toks[0],tag+': the server granted the last attempt while the browser still waits',{s0,n});
+        if(reopen){ await fr.evaluate(()=>document.getElementById('lbLeave').click()); await H.wait(500); fr=await openSpire(pg,false); await tap(fr,S,'#lbMode [data-m=survive]'); }
+        else { await fr.waitForFunction(()=>/Could not start/.test(document.getElementById('lbTries').textContent),null,{timeout:30000}); await H.wait(Math.max(0,25000-(Date.now()-t0))); }
+        const r=await look(fr); C.ok(r.lobby&&r.line==='Attempts today: 1/3'&&!r.playDisabled,tag+': the lobby still shows 1/3 and Play is usable (no run yet, nothing lost)',r); await shot(pg,tag,Q);
+        await tap(fr,S,'#lbPlay'); await fr.waitForFunction(()=>document.getElementById('lobby').hidden,null,{timeout:30000}).catch(()=>{}); await H.wait(800);
+        const s1=await srv(app), run=await fr.evaluate(()=>({on:document.getElementById('lobby').hidden&&!!window._S,mode:window._S&&window._S.mode}));
+        C.ok(run.on&&run.mode===(reopen?'survive':'story')&&toks.length===2&&toks[1]===toks[0]&&s1.used===3&&s1.left===0&&s1.open===true,tag+': Play again starts the very run that was granted ('+run.mode+'), no attempt lost',{run,s1,same:toks[0]===toks[1]});
+        C.ok(await pg.evaluate(()=>localStorage.getItem('ew_spire_start_v1'))===null,tag+': once the run began nothing is kept (the next Play is a new attempt)'); C.ok(!pg._errs.length,tag+': no page errors',pg._errs.slice(0,3)); }
+      catch(e){ C.ok(false,tag+' ran to the end',String(e.stack||e).slice(0,800)); }
+      finally{ await pg.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{}); await pg._ctx.close(); await app.stop(); app=null; } }
     for(const S of SIZES.slice(1)){ const {file}=seed(0); app=await H.server(file); const pg=await H.game(app.port,{w:S.w,h:S.h,touch:S.touch,dpr:S.dpr}); const tag=S.tag+' Patch Notes 1.9.125';
       try{ await pg.evaluate(()=>{ document.getElementById('ewRefusal')?.remove(); try{ closePopout(); }catch(e){} return openPatchNotes(); }); await H.wait(800);
         const r=await pg.evaluate(async()=>{ const n=(await (await fetch('/patchnotes.json')).json()).patches[0], ov=document.getElementById('patchNotesOv'), first=ov&&ov.querySelector('[data-patch-scroll]>div'), box=ov&&ov.firstElementChild.getBoundingClientRect();

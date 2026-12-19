@@ -130,7 +130,7 @@ let rq=0; const rid=p=>'tsu-'+p+'-'+(++rq);
   console.log('== C. the page ==');
   const html=fs.readFileSync(path.join(root,'emberweave-heroes.html'),'utf8'), dev=fs.readFileSync(path.join(root,'survivors-dev.html'),'utf8');
   ok(/data-stab="\$\{id\}"/.test(html)&&/\['ups',t\('shops\.tab_upgrades'\)\]/.test(html)&&/function spireUpCardHTML\(u\)/.test(html)&&/api\('\/api\/spire\/upgrade'/.test(html),'the Spire Shop has an Items / Run Upgrades tab bar, upgrade cards and the buy call');
-  ok(/post\(\{type:'survivors-run-tok',rid:d\.rid,tok:r\.tok,ups:r\.ups\|\|null\}\)/.test(html)&&/if \(d\.ups && !S\.ups\) C\.applyUps\(S, d\.ups\)/.test(dev),'the page relays the levels with the token and the run applies them');
+  ok(/post\(\{type:'survivors-run-tok',rid:d\.rid,tok:r\.tok,ups:r\.ups\|\|null,runs:r\.runs\|\|null,start:rid\}\)/.test(html)&&/if \(d\.ups && !S\.ups\) C\.applyUps\(S, d\.ups\)/.test(dev),'the page relays the levels with the token and the run applies them');
   ok(/b\.className = 'reroll'/.test(dev)&&/reroll: true/.test(dev),'the level-up box has the Re-roll button when the run has re-rolls');
   const KEYS=['shops.tab_items','shops.tab_upgrades','shops.ups_head','shops.ups_only','shops.up_btn','shops.up_max','shops.up_max_rank','shops.up_rank','shops.up_bought','shops.up_reroll_btn','err.spire_upgrade_max']
     .concat(...DS.SPIRE_UPS.map(u=>['shops.up_'+u.id,'shops.upr_'+u.id]));

@@ -645,7 +645,7 @@
     const startNew = () => { if (window.parent === window) { saveDrop(); ask.hidden = true; return begin(null); }   // outside the game: no server, no attempts
       if (starting) return; starting = true; ask.hidden = true; show();
       askRun(mode, +lbS.value || 1).then(d => { starting = false;
-        if (d && d.tok) { if (TRIES) TRIES.left = Math.max(0, TRIES.left - 1); saveDrop(); window._newRun = { tok: d.tok, ups: d.ups || null }; begin(null); return; }
+        if (d && d.tok) { if (d.runs) takeTries(d.runs); else if (TRIES) TRIES.left = Math.max(0, TRIES.left - 1); spireAsk('survivors-run-began', { start: d.start }); saveDrop(); window._newRun = { tok: d.tok, ups: d.ups || null }; begin(null); return; }
         takeTries(d && d.runs); showTries(TRIES && TRIES.left <= 0 ? '' : t('swarm.start_failed', 'Could not start the run. Try again.')); }); };
     play.onclick = () => { if (saveRead()) { ask.hidden = false; return; } startNew(); };
     document.getElementById('lbAskYes').onclick = () => startNew();

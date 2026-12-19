@@ -295,6 +295,8 @@ async function captureFollowups(browser, base, output) {
         return window.spireCaptureHeroReady() &&
           document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
       });
+      // ?lab=Tank starts with five Tank spells (Ember Orbit, Spike Ring, Iron Bulwark ...). They are not this hero's: take them off, as fixture() does.
+      await page.evaluate(() => { window._S.hero.auras = {}; window.spireCaptureReset(); window.spireCaptureDraw(); });
       let filename;
       if (key === "vex") {
         const result = await page.evaluate(() => {
