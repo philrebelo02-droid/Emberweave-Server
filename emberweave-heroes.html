@@ -5249,12 +5249,13 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
 #arena .arDay .arClaim{position:absolute;left:4px;right:4px;top:calc(100% + 8px);min-height:36px!important;font-size:14px!important;display:flex;align-items:center;justify-content:center;gap:5px}   /* Phil 10 Nov: "move the claim out of the refresh and reset box. Put it below that" */
 /* Reset and Buy share a fixed two-line slot so the Day card and Claim do not shift. */
 #arena .arDay .arDayAction{display:grid;place-content:center;justify-items:center;gap:0;width:100%;box-sizing:border-box;
-  height:32px!important;min-height:32px!important;max-height:32px!important;padding:0 11px!important;margin-top:2px;font-size:11px!important;line-height:1.15!important}
-#arena .arDay .arDayAction>span{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;white-space:nowrap}
+  height:32px!important;min-height:32px!important;max-height:32px!important;padding:0 11px!important;margin-top:2px;font-size:11px!important;line-height:13px!important;contain:inline-size;grid-template-rows:13px 13px}
+#arena .arDay .arDayAction>span{min-width:0;white-space:nowrap}
+#arena .arDay .arDayAction>span+span{display:flex;align-items:center;justify-content:center;gap:2px}
 #arena .arDay .arDayAction img{width:10px;height:10px;object-fit:contain;flex:none}
 @media (max-height:380px) and (min-width:701px){ #arena .arDay{padding:11px 13px!important} #arena .arDay .arMini{min-height:21px!important} #arena .arDayNo{font-size:13px!important;line-height:14px} #arena .arOppNm{font-size:10px!important} #arena .arOpp{padding:10px 19px 9px!important} }
 @media (max-height:560px) and (min-width:701px){
-  #arena .arDay .arDayAction{height:25px!important;min-height:25px!important;max-height:25px!important;font-size:9px!important}
+  #arena .arDay .arDayAction{height:25px!important;min-height:25px!important;max-height:25px!important;font-size:9px!important;line-height:11px!important;grid-template-rows:11px 11px}
 }
 /* v1359 (Phil 10 Nov, desktop Arena screenshot: "desktop version of arena has the rank and refresh plates in the middle of the art, it should be left side,
    also arena should be largers and right of base"): on tall screens (PC, tablet, open Fold) the two plates slide to the left edge of the game frame

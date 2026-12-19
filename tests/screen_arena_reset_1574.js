@@ -27,23 +27,36 @@ async function inspectLocales(pg,S,phase){
   const result={};
   for(const locale of LOCALES){
     await pg.evaluate(async locale=>{ await langSet(locale); renderArena(); },locale);
+    if(locale!=='en'){
+      await pg.waitForFunction(locale=>LANG.cur===locale&&LANG.contentVersion===EW_LANG_CV[locale],locale,{timeout:8000});
+    }
+    await pg.evaluate(async()=>{ await document.fonts.ready; await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))); });
     await H.prep(pg);
     const box=await pg.evaluate(()=>{
       const action=document.querySelector('.arDayAction'), claim=document.getElementById('claimDaily');
       const text=Array.from(action.children), br=action.getBoundingClientRect(), first=text[0].getBoundingClientRect();
       const label=document.createRange(); label.selectNodeContents(text[0]);
       const rects=Array.from(label.getClientRects());
-      const inner=rects.every(r=>r.left>=br.left+br.width*.15&&r.right<=br.right-br.width*.15
-        &&r.top>=br.top+2&&r.bottom<=br.bottom-2);
+      const ctx=document.createElement('canvas').getContext('2d'), font=getComputedStyle(text[0]);
+      ctx.font=[font.fontWeight,font.fontSize,font.fontFamily].join(' ');
+      const ink=ctx.measureText(text[0].textContent);
+      const probe=document.createElement('i');
+      probe.style.cssText='display:inline-block;width:0;height:0;vertical-align:baseline';
+      text[0].append(probe);
+      const baseline=probe.getBoundingClientRect().top;
+      probe.remove();
       const cost=text[1].getBoundingClientRect();
-      const fitted=inner&&rects.length===1&&cost.top>=first.bottom-1&&cost.bottom<=br.bottom-2
+      const inner=rects.every(r=>r.left>=br.left+br.width*.15&&r.right<=br.right-br.width*.15)
+        &&baseline-ink.actualBoundingBoxAscent>=br.top+1
+        &&baseline+ink.actualBoundingBoxDescent<=cost.top+1;
+      const fitted=inner&&rects.length===1&&cost.top>=first.bottom-1&&cost.bottom<=br.bottom-1
         &&cost.left>=br.left+br.width*.15&&cost.right<=br.right-br.width*.15;
       return {action:SL.R(action),claim:SL.R(claim),day:SL.R(action.parentElement),fitted,caption:text[0].textContent,
         locale:LANG.cur,lines:rects.length+1};
     });
     C.ok(box.fitted&&box.lines===2&&box.locale===locale,S.tag+' '+locale+' '+phase+': two lines inside the trim',box);
     result[locale]=box;
-    if(locale==='de'||locale==='ru') await shot(pg,S.tag+' '+locale+' '+phase,Q);
+    if(['de','hi','ja','ko','ru','th','zh-Hans','zh-Hant'].includes(locale)) await shot(pg,S.tag+' '+locale+' '+phase,Q);
   }
   await pg.evaluate(async()=>{ await langSet('en'); renderArena(); });
   await H.prep(pg);
