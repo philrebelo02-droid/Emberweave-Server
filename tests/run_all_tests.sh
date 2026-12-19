@@ -1185,8 +1185,12 @@ note "screen_spire_attempts_1576.js (v1576, needs playwright: the Spire lobby at
 node tests/screen_spire_attempts_1576.js || FAILED=1
 note "test_daily_features_1577.js (v1577 Phil 18 Dec: daily features batch 1 - Hearth fill / 24 h stop, Wheel slices + one a day, Daily Crown x3, free wish state, reset on clock-change nights, replays, parallel claims)"
 node tests/test_daily_features_1577.js || FAILED=1
+note "test_daily_world_1578.js (v1578 Phil 18 Dec: daily features batch 2 - Hero Shrine pledges, Guild Fire tiers + Inbox, Wandering Merchant route / view gate / chase / stall, replays, parallel claims, 09:00 reset)"
+node tests/test_daily_world_1578.js || FAILED=1
 note "screen_daily_features_1577.js (v1577, needs playwright: daily icons and see-through panels, 4 sizes, 16 languages)"
 node tests/screen_daily_features_1577.js || FAILED=1
+note "screen_daily_world_1578.js (v1578, needs playwright: Guild Fire, Hero Shrine and Wandering Merchant icons, panels, map wagon, scouts and guild card, 5 sizes, 16 languages)"
+node tests/screen_daily_world_1578.js || FAILED=1
 note "test_panel_stack_rule_1577.js (Phil 14 Dec: a window opened from a panel never lands behind it - the shared top-layer rule, stub elements)"
 node tests/test_panel_stack_rule_1577.js || FAILED=1
 note "test_wall_auto_pick_1536.js (Phil 14 Dec: attack + mine send panels pre-fill Wall Line 1, else 2, else 3, else the 5 strongest free heroes; picking a hero keeps the mine panel's scroll)"

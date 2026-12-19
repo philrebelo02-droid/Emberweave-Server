@@ -71,7 +71,8 @@ const led=async who=>{ const l=(await call(who,'/api/ledger')).data; return l.le
     const px=L=>{ let c=0; for(let i=2;i<=L;i++) c+=INC[i-2]; return c; };
     await editDB(u=>{ u[P.b.id].led.px=px(39); }); ok(!row(await st('b'),'spire'),'level 39: no Spire row (the building opens at 40)');
     await editDB(u=>{ u[P.b.id].led.px=px(40); }); const s=await st('b'), A=async()=>(await call('b','/api/spire/attempts')).data; { const r=row(s,'spire'), g=await A(); ok(r&&r.left===3&&r.max===3&&!r.done&&r.go==='skyisland'&&g.left===r.left&&g.max===r.max,'level 40: 3/3, the same as GET /api/spire/attempts',{r,g}); }
-    ok(s.left===s.rows.filter(r=>!r.done).length&&s.rows.some(r=>r.id==='spire'&&!r.done),'the header count includes it',{left:s.left});
+    /* batch 2: the Wandering Merchant is listed from level 20 but never counted (Today has no way to him), so he is the one open row outside the count */
+    const open=s.rows.filter(r=>!r.done), out=open.filter(r=>!r.go).map(r=>r.id).join(); ok(out==='merchant'&&s.left===open.length-1&&open.some(r=>r.id==='spire'),'the header count includes it',{left:s.left,open:open.map(r=>r.id)});
     for(let i=1;i<=3;i++){ const r=await call('b','/api/spire/run/start',{mode:i===2?'survive':'story',stage:1,requestId:'sp1577-'+i}); const e=await st('b'), w=row(e,'spire'), g=await A(); ok(r.data.ok&&w.left===3-i&&g.left===w.left&&w.done===(i===3)&&e.left===s.left-(i===3?1:0),'run '+i+' started: '+w.left+'/3'+(w.done?', done, one less in the header':''),{w,left:e.left,was:s.left}); }
     const no=await call('b','/api/spire/run/start',{mode:'story',stage:1,requestId:'sp1577-4'}); ok(no.data.ok===false&&row(await st('b'),'spire').left===0,'a 4th start is refused and the row stays at 0/3');
     await advance(24*H); ok(row(await st('b'),'spire').left===3,'the next game day it is 3/3 again'); }
