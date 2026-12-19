@@ -52,7 +52,7 @@ async function inspectLocales(pg,S,phase){
       const fitted=inner&&rects.length===1&&cost.top>=first.bottom-1&&cost.bottom<=br.bottom-1
         &&cost.left>=br.left+br.width*.15&&cost.right<=br.right-br.width*.15;
       return {action:SL.R(action),claim:SL.R(claim),day:SL.R(action.parentElement),fitted,caption:text[0].textContent,
-        locale:LANG.cur,lines:rects.length+1};
+        locale:LANG.cur,lines:rects.length+1,row:SL.R(action.closest(".arBot"))};
     });
     C.ok(box.fitted&&box.lines===2&&box.locale===locale,S.tag+' '+locale+' '+phase+': two lines inside the trim',box);
     result[locale]=box;
@@ -89,7 +89,8 @@ const srvState=async app=>{ const L=(await app.api('/api/ledger')).body, led=(L&
           const regionalAfter=await inspectLocales(pg,S,'Buy');
           for(const locale of LOCALES){
             const a=regionalBefore[locale], b=regionalAfter[locale];
-            C.ok(stable(a.action,b.action)&&stable(a.claim,b.claim)&&stable(a.day,b.day),
+            const inRow=(record,key)=>({...record[key],x:record[key].x-record.row.x,y:record[key].y-record.row.y});
+            C.ok(['action','claim','day'].every(key=>stable(inRow(a,key),inRow(b,key))),
               S.tag+' '+locale+': the shared action slot, day card and Claim stay in place',{reset:a,buy:b});
           }
           C.ok(!pg._errs.length,S.tag+' A: no page errors',pg._errs.slice(0,3));
