@@ -35366,6 +35366,7 @@ function mineLegacyMailSource(mail){
         const values={res:dict['res.'+res],hut:dict['bld.witches_hut'],amt:'\u0000'};
         const format=key=>dict[key].replace(/\{(\w+)\}/g,(_,name)=>values[name]??'');
         for(const [kind,[subject,body]] of Object.entries(MINE_MAIL_FORMATS)){
+          if(!dict[subject]||!dict[body]) continue;   /* v1577: the old dictionaries have no text for mail kinds added later (retreat v1536, guild first v1548) - reading them threw and broke every old mine mail */
           const key=icon+format('mine.res_mine')+'\u0000'+icon+format(subject), text=format(body);
           const parts=text.split('\u0000');
           if(parts.length>2) continue;
