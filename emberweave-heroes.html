@@ -1751,7 +1751,7 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 .dIc{position:relative;width:42px;height:42px;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;touch-action:manipulation;flex:none} .dIc[hidden]{display:none}
 .dIc::before{content:'';position:absolute;inset:1px;border-radius:8px;background:rgba(8,10,18,.78)} .dIc.shine::before{box-shadow:0 0 9px 2px #ffb84d}
 .dIc::after{content:'';position:absolute;inset:-18%;background:center/100% 100% no-repeat}   /* the art fills 72% of its canvas */ .dIc:active::after{transform:scale(.92)}
-.titlebar .dIc{width:32px;height:32px;margin:-10px 0 -10px 8px} #arena .arDefHead{pointer-events:none} #arena .arDefHead>*{pointer-events:auto}   /* its empty ends lay over the title */
+.titlebar .dIc{width:32px;height:32px;margin:-10px 0 -10px 8px} #arena:has(.arWrap)>.hdrbox{z-index:4;pointer-events:none} #arena .hdrbox .dIc{pointer-events:auto}   /* the team panel's empty head lay over the title on short screens; only the icon takes taps */
 #wishing .wpsTitle .dIc{position:absolute;right:-40px;top:50%;margin-top:-19px;width:38px;height:38px}
 .dIc.used::after{filter:brightness(.8)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite}
 @keyframes dIcShine{to{background-position:107.6923% 0}}
