@@ -64,7 +64,7 @@ function captureAssetsFor(hero) {
     ...hero.kit.ult.fx.map(effect => effect.d)];
   return new Map(sheets.map(sheet => {
     const pathname = new URL(sheet.u, "https://capture.invalid").pathname;
-    assert.match(pathname, /^\/assets\/anim\/[\w/-]+\.webp$/);
+    assert.match(pathname, /^\/assets\/(?:anim|survivors\/spellfx)\/[\w/-]+\.webp$/);
     const file = path.join(root, pathname.slice(1));
     assert.ok(fs.statSync(file).isFile(), "Campaign asset exists in the staged revision: " + pathname);
     return [pathname, file];
