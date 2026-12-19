@@ -15951,7 +15951,7 @@ async function api(req,res,url){
       if(!opp.isNpc&&DB.users[opp.id]===opp){ const oL=ensureLedger(opp), B=JF.state(oL); B.c.arenaWall=won?0:(B.c.arenaWall|0)+1; if(JF.best(oL,'arenaWallBest',B.c.arenaWall)>=JF.RULE.ARENA_WALL) achEarn(opp,['wall_sand'],'arena-defence'); }
     }catch(e){ console.error('arena journal: '+e.message); }
     let glyphFrags=null; if(won && glyphsEnabledFor(me) && me.glyphs && me.glyphs.migratedAt){ glyphFrags=glyphGrantNamedList(me, arenaGlyphFragsFor(me.rank)); }   // Correction Spec v1: named, rank-deterministic — no random family roll
-    const aresp={ rank:me.rank, delta:r.delta, reward:paidCoins, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, crown:crown?{base:reward,mult:DAILY.CROWN_MULT}:undefined, journal:journalEarned, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
+    const aresp={ rank:me.rank, delta:r.delta, reward, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, crown:crown?{base:reward,total:paidCoins,mult:DAILY.CROWN_MULT}:undefined, journal:journalEarned, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
     DB.idem[akey]=receiptMake(akey,Date.now(),aresp); _rkn(akey);   /* v1490: a small receipt */
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; a failed save rolls both accounts back
       _holdReply(_joinBatch(()=>{ console.error('Arena result save failed - both accounts rolled back');

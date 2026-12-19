@@ -1753,7 +1753,7 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 .dIc::after{content:'';position:absolute;inset:-18%;background:center/100% 100% no-repeat}   /* the art fills 72% of its canvas */ .dIc:active::after{transform:scale(.92)}
 .titlebar .dIc{width:32px;height:32px;margin:-10px 0 -10px 8px} #arena:has(.arWrap)>.hdrbox{z-index:4;pointer-events:none} #arena .hdrbox .dIc{pointer-events:auto}   /* the team panel's empty head lay over the title on short screens; only the icon takes taps */
 #wishing .wpsTitle .dIc{position:absolute;right:-40px;top:50%;margin-top:-19px;width:38px;height:38px}
-.dIc.used::after{filter:brightness(.8)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite}
+.dIc.shine::after{filter:brightness(1.3) saturate(1.12)} .dIc.used::after{filter:grayscale(.55) brightness(.7)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite}
 @keyframes dIcShine{to{background-position:107.6923% 0}}
 @media (prefers-reduced-motion:reduce){.dIc.shine::after{animation:none}}
 .dIc-today.shine::after{background-image:url(/assets/img/daily/icon-today-shine-sheet.webp?v=1)} .dIc-today.used::after{background-image:url(/assets/img/daily/icon-today-used.webp?v=1)}
@@ -1762,13 +1762,14 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 .dIc-crown.shine::after{background-image:url(/assets/img/daily/icon-crown-shine-sheet.webp?v=1)} .dIc-crown.used::after{background-image:url(/assets/img/daily/icon-crown-used.webp?v=1)}
 .dIc-freewish.shine::after{background-image:url(/assets/img/daily/icon-freewish-shine-sheet.webp?v=1)} .dIc-freewish.used::after{background-image:url(/assets/img/daily/icon-freewish-used.webp?v=1)}
 #dailyPanel{position:absolute;inset:0;z-index:70;display:none;align-items:center;justify-content:center;container-type:size;background:rgba(6,9,14,.3) center/cover no-repeat} #dailyPanel.active{display:flex}
-#dailyPanel.dp-hearth{background-image:url(/assets/img/daily/hearth-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%} #dailyPanel.dp-wheel{background:#080a12;justify-content:flex-end;padding-right:3%;overflow:hidden}
+#dailyPanel.dp-hearth{background-image:url(/assets/img/daily/hearth-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%} #dailyPanel.dp-wheel{background:#080a12;justify-content:flex-end;overflow:hidden} #dailyPanel.dp-wheel .dpBox{margin-right:3cqw}   /* no padding here: 100cqw must be the whole screen */
+body:has(#dailyPanel.dp-today.active) #townHots .townlbl{visibility:hidden}   /* the town shows through the clear Today panel - its name plates would run into the words */
 #dailyPanel.dp-crown{background-image:url(/assets/img/daily/arena-daily-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%} #dailyPanel.dp-wish{background-image:url(/assets/img/daily/freewish-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%}
 #dailyPanel .dpBox{box-sizing:border-box;width:min(92cqw,400px);max-height:96cqh;display:flex;flex-direction:column;padding:6px 12px 8px;border:16px solid transparent;border-image:url(/assets/img/daily/daily-panel-frame.webp?v=1) 72 / 18px stretch;background:none;color:#f6ead0;text-shadow:0 1px 3px #000,0 0 6px #000}
 #dailyPanel.dp-today .dpBox{width:min(94cqw,640px)} #dailyPanel.dp-wheel .dpBox{position:relative;width:min(46cqw,400px)}
 /* clear centre (Phil: "make the panels see-through"): the room shows through the frame; a feathered scrim sits only behind the words */
 #dailyPanel .dpHead b,#dailyPanel .dpNote,#dailyPanel .dpItem,#dailyPanel .dpRow{background:url(/assets/img/daily/daily-text-scrim.webp?v=1) center/100% 100% no-repeat}
-#dailyPanel .dpHead{display:flex;align-items:center;gap:8px;flex:none} #dailyPanel .dpHead>img{width:30px;height:30px;transform:scale(1.35)} #dailyPanel .dpHead .btn img{width:16px;height:16px} #dailyPanel .dpHead b{flex:1;font:800 17px/1.2 Georgia,serif;color:#ffdf9c}
+#dailyPanel .dpHead{display:flex;align-items:center;gap:8px;flex:none} #dailyPanel .dpHead>img{width:30px;height:30px;transform:scale(1.35);filter:brightness(1.3)} #dailyPanel .dpHead .btn img{width:16px;height:16px} #dailyPanel .dpHead b{flex:1;font:800 17px/1.2 Georgia,serif;color:#ffdf9c}
 #dailyPanel .dpInfo{width:26px;height:26px;border-radius:50%;border:1px solid #c9a35e;background:rgba(20,16,10,.7);color:#ffd45e;font:italic 800 15px/1 Georgia,serif;cursor:pointer}
 #dailyPanel .dpBody{min-height:0;overflow:auto} #dailyPanel .dpNote{font-size:13px;line-height:1.35;text-align:center;margin:5px 0} #dailyPanel .dpNote.warn{color:#ff9d86} #dailyPanel .dpNote.good{color:#a6ec96}
 #dailyPanel .dpItems{display:grid;gap:4px;margin:6px 0} #dailyPanel .dpItem{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;font-size:13px} #dailyPanel .dpItem>:first-child{width:26px;height:26px;flex:none} #dailyPanel .dpItem b{color:#ffe08a}
@@ -21361,12 +21362,13 @@ function endBattle(won){
       const _mv=(oldRank&&G.arenaRank&&oldRank!==G.arenaRank)?`<div style="font-size:11px;color:#8fe3ff;margin-top:3px">${ewT('result.rank_move',{a:oldRank,b:'<b style="color:#ffd45e">'+G.arenaRank+'</b>',d:(oldRank-G.arenaRank>0?'+':'')+(oldRank-G.arenaRank)})}</div>`:`<div style="font-size:11px;color:#8b98a9;margin-top:3px">${ewT('result.rank_same',{n:G.arenaRank})}</div>`;
       const _rc=_recap?`<div style="font-size:11px;color:#cdd8ea;margin-top:5px">${escapeHTML(_recap)}</div>`:'';
       /* v1455 lockdown (vault-arena-well "Result screen"): the line also shows the arena coins and glyph fragments the server paid (its receipt) */
-      const _ac=(d&&(d.reward|0)>0)?` · ${uiIcon('res-arena-coins')} +${d.reward|0}`+(d.crown?`<div class="arCrown" style="font-size:13px;color:#ffd970;margin-top:3px"><img src="/assets/img/daily/icon-crown.webp?v=1" alt="" style="width:24px;height:24px;vertical-align:middle"> ${escapeHTML(ewT('daily.crown_result',{base:d.crown.base|0,n:d.reward|0}))}</div>`:''):''; if(d) DAILYS.at=0;   /* v1577 Daily Crown */
+      const _ac=(d&&(d.reward|0)>0)?` · ${uiIcon('res-arena-coins')} +${d.reward|0}`:'';
       const _gf=(d&&Array.isArray(d.glyphFrags)&&d.glyphFrags.length)?`<div class="arGlyphFrags" style="font-size:11px;color:#8fe3ff;margin-top:3px">${d.glyphFrags.map(f=>glyphFragChip(f.key)+' '+escapeHTML(langDesc(f.displayName||f.key))+' ×'+(f.quantity|0)).join(' · ')}</div>`:'';
       const winMsg = (swapped
         ? `${ewT('result.took_spot',{name:'<b>'+escapeHTML(String(CUR.oppName||''))+'</b>'})} · ${hudIcon('gold')} +${reward}${gemsWon>0?` · <span style="color:#c9b6ff">${hudIcon('gem')} +${gemsWon}</span>`:''}`
         : `${ewT('result.beat',{name:'<b>'+escapeHTML(String(CUR.oppName||''))+'</b>'})} · ${hudIcon('gold')} +${reward}`)+_ac+_gf+_mv+_rc;
       document.getElementById('resultReward').innerHTML=won?winMsg:(`${ewT('result.lost_to',{name:'<b>'+escapeHTML(String(CUR.oppName||''))+'</b>'})}`+_ac+_mv+_rc);
+      if(d){ DAILYS.at=0; if(d.crown) document.getElementById('resultReward').insertAdjacentHTML('beforeend',`<div class="arCrown" style="font-size:13px;color:#ffd970;margin-top:3px"><img src="/assets/img/daily/icon-crown.webp?v=1" alt="" style="width:24px;height:24px;vertical-align:middle"> ${escapeHTML(ewT('daily.crown_result',{base:d.crown.base|0,n:d.crown.total|0}))}</div>`); }   /* v1577 Daily Crown: the first win of the day, x3 */
       document.getElementById('resultHint').textContent=''; gameSpeed=1; show('result'); },800); return; }
   if(CUR.mode==='vault'){ const att=CUR.attemptId;
     resultLater(async(ep)=>{ let r=null;
