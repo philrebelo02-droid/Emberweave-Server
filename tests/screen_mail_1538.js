@@ -124,14 +124,20 @@ async function mailCheck(pg,S){
 }
 
 async function mailRefreshProof(port){
-  const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
+  const fs=require('node:fs'), path=require('node:path');
   const candidate=fs.readFileSync(path.join(H.ROOT,'emberweave-heroes.html'),'utf8').replace(/\r\n/g,'\n');
-  const baseline=candidate
-    .replace(/^  const keepScroll=b\.dataset\.category===mailTab[\s\S]*?^  const anchorTop=anchor\?anchor\.ewGameRect\(\)\.top:0;\n/m,'')
-    .replace(' data-mail-id="${escAttr(rptId(m))}"','')
-    .replace(/^  if\(keepScroll\)\{[\s\S]*?^  \}\n/m,'');
-  const hash=crypto.createHash('sha1').update('blob '+Buffer.byteLength(baseline)+'\0').update(baseline).digest('hex');
-  if(hash!=='e9b8a7834818a0ca557d3223d3a4ba1efaa5ef96') throw Error('The unmodified v1576 HTML fixture changed: '+hash);
+  // Both pages use this checkout's build. Only the three Mail scroll changes
+  // are removed from the control page.
+  const controlEdits=[
+    /^  const keepScroll=b\.dataset\.category===mailTab[\s\S]*?^  const anchorTop=anchor\?anchor\.ewGameRect\(\)\.top:0;\n/gm,
+    / data-mail-id="\$\{escAttr\(rptId\(m\)\)\}"/g,
+    /^  if\(keepScroll\)\{[\s\S]*?^  \}\n/gm,
+  ];
+  let baseline=candidate;
+  for(const edit of controlEdits){
+    if([...baseline.matchAll(edit)].length!==1) throw Error('Expected one Mail scroll change for '+edit);
+    baseline=baseline.replace(edit,'');
+  }
   for(const S of [H.SIZES.phone,H.SIZES.desktop]){
     for(const before of [true,false]){
       const pg=await H.game(port,{w:S.w,h:S.h,touch:S.touch,playHTML:before?baseline:undefined});
@@ -156,7 +162,7 @@ async function mailRefreshProof(port){
         });
         const after=await shot(pg,S.tag+' '+(before?'baseline':'fixed')+' after arrival');
         const moved=result.moved!==null&&Math.abs(result.moved)>1;
-        C.ok(result.moved!==null && (before?moved:!moved),S.tag+' '+(before?'live v1576 reproduces the jump':'candidate keeps the chosen row'),{...result,initial,after});
+        C.ok(result.moved!==null && (before?moved:!moved),S.tag+' '+(before?'unmodified Mail reproduces the jump':'candidate keeps the chosen row'),{...result,initial,after});
         C.ok(JSON.stringify(result.initialSize)===JSON.stringify(result.afterSize)&&pg._errs.length===0,S.tag+' Mail outer dimensions unchanged and no page errors',pg._errs);
       } finally { await pg._ctx.close(); }
     }
@@ -168,7 +174,7 @@ async function mailRefreshProof(port){
   const {file}=H.seedDB(HEROES); const s=await H.server(file);
   try{
     await mailRefreshProof(s.port);
-    for(const S of []){
+    for(const S of SIZES){
       try{
         pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch}); await H.prep(pg);
         for(const [nm,fn] of [['MENU',()=>menuCheck(pg,S)],['Mail',()=>mailCheck(pg,S)]]){ try{ await fn(); }catch(e){ C.ok(false,S.tag+' '+nm+': ran to the end',String(e&&e.stack||e).slice(0,500)); await shot(pg,S.tag+' '+nm+' stopped'); } }
