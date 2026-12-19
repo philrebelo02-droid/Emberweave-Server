@@ -52,6 +52,7 @@ function capturePage(reference) {
   assert.ok(page.includes(anchor), "Find the shared animation loop on both revisions.");
   return page.replace(anchor, [
     "window.spireCaptureDraw = draw;",
+    "window.spireCaptureHeroReady = () => !!(H2 && sheetIm(H2.art.idle));",
     "window.spireCaptureArt = () => ART_NOW;",
     "window.spireCaptureReset = () => { ART_NOW.length = 0; if (typeof SKILL_CONTACTS !== 'undefined') SKILL_CONTACTS.length = 0; };",
     anchor + " if (window.spireManualClock) return;"
@@ -289,7 +290,8 @@ async function captureFollowups(browser, base, output) {
       const errors = await pageReady(page, base, null, selected, preload);
       await page.waitForFunction(() => {
         window.spireCaptureDraw();
-        return document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
+        return window.spireCaptureHeroReady() &&
+          document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
       });
       let filename;
       if (key === "vex") {
