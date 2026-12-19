@@ -1192,6 +1192,8 @@ function compView(u){ const now=Date.now(), cl=(u&&u.compClaims)||{}, out=[];
   for(const c of (Array.isArray(DB.comps)?DB.comps:[])){ if(!compLive(c,now)||!compEligible(c,u)) continue;
     if(cl[c.id] && now-(+c.t||0)>14*86400000) continue;   // v1523: a claimed one leaves Mail 14 days after the send
     out.push({ id:c.id, t:c.t, subj:c.subj, text:c.text, rewards:c.rewards, until:c.until||0, claimed:!!cl[c.id] }); }
+  for(const m of (u&&u.led&&Array.isArray(u.led.fireMail)?u.led.fireMail:[])){ const id='fire-'+m.day; if(cl[id]&&now-(+m.t||0)>14*86400000) continue;   /* v1578 Guild Fire: a past day's unclaimed tiers */
+    out.push({ id, t:m.t, fire:m.pct, subj:'Guild Fire', text:'Your guild reached '+m.pct+'%. These rewards were waiting for you.', rewards:m.rewards, until:0, claimed:!!cl[id] }); }
   return out.sort((a,b)=>b.t-a.t); }
 function compLocalClaims(){ const n={}; for(const u of Object.values(DB.users||{})){ const cl=u&&u.compClaims; if(cl) for(const id in cl) n[id]=(n[id]|0)+1; } return n; }
 function compGrant(u, c){ const led=ensureLedger(u), r=c.rewards||{};
@@ -1847,6 +1849,7 @@ const BB_RANK_BOARDS=['campaign','vault','arena','emberdraft','guildraid','skyfa
    from what the server itself resolved (the JOURNAL FEATS hooks below and at each route), each giving one base stat to every hero in every
    fight and paying diamonds once. The old 10 count tracks (BB_JOURNAL_TRACKS, 42 steps) are gone; the Journal board counts achievements. */
 const DAILY=require('./server/daily-hook.js');   /* v1577 the daily features (Ember Hearth, Fortune Wheel, Daily Crown, Today) */
+const DWORLD=require('./server/daily-world.js'), DW_REALM=require('./world-realm.js');   /* v1578 batch 2: Hero Shrine, Guild Fire, Wandering Merchant */
 const JF=require('./server/journal-feats.js'); JF.init({ creditGems:(u,led,n,r)=>creditGems(u,led,n,r), uid:()=>uid() });
 const _bbRank={};   // board -> { t, rows:[...top 100], all:[{id,s,name}] sorted, building:Promise }
 function bbRankPlayerOk(u){ return !!(u && !u.isNpc && !u.delReq && !isBanned(u) && !testerTagged(u) && u.led && u.led.migratedAt); }   /* v1376: no test accounts */
@@ -2909,9 +2912,53 @@ function dailyResetMs(now){ const s=now-GAME_DAY_START_MS, off=etOffsetMs(s), ne
 function dailyCrownView(led){ const unlocked=ledPlayerLevel(led)>=10, used=!!arenaAtt(led).crown; return {unlocked,used,shine:unlocked&&!used,mult:DAILY.CROWN_MULT}; }
 function dailyWishView(led,pool,dk){ const unlocked=!!pool.gemFirstDone||((led.camp&&led.camp.cleared)|0)>=WISH_FIRST_GEM_CLEAR_NODE, used=pool.gemFreeDay===dk;
   return {unlocked,used,shine:unlocked&&!used,missed:DAILY.missed(led,'wish',dk)}; }
+/* ---- v1578 batch 2 (Phil 18 Dec 2026). Rules: server/daily-world.js. ---- */
+/* HERO SHRINE: only a hero the player owns, never a mythical or a shop hero, never one that can take no more fragments */
+function shrineCan(led,k){ if(!ownsHeroK(led,k)||heroNoFreeDrop(k)) return false; const h=led.hero&&led.hero[k]; return !(h&&(h.stars|0)>=5&&!SIM.refineTierAt(SIM.refineClamp(h.ref))); }
+let _shrineCount={k:'',n:0,at:0};   // the server-wide pledge count a guildless player sees: one scan a minute at most
+function shrinePledges(dk,now){ if(_shrineCount.k!==dk||now-_shrineCount.at>60000){ let n=0; for(const x of Object.values(DB.users||{})) if(x&&x.led&&x.led.heroShrine&&x.led.heroShrine.k===dk) n++; _shrineCount={k:dk,n,at:now}; } return _shrineCount.n; }
+function heroShrineView(u,led,dk,now,guilds){ const S=led.heroShrine||{}, open=ledPlayerLevel(led)>=DWORLD.SHRINE.LEVEL, v=DWORLD.shrineView(S,dk,open); if(!open) return v;
+  v.frags=S.hero?led.frags[S.hero]|0:0; v.ok=!!S.hero&&shrineCan(led,S.hero); v.can=Object.keys(SIM.HERO_BASE).filter(k=>shrineCan(led,k));
+  const g=u.guildId&&guilds[u.guildId];
+  if(g&&(g.members||[]).includes(u.id)) v.board=(g.members||[]).map(id=>{ const x=id===u.id?u:DB.users[id], s=x&&x.led&&x.led.heroShrine; return s&&s.hero?{name:nameOfUser(id),hero:s.hero,n:s.n|0,today:s.k===dk,me:id===u.id}:null; }).filter(Boolean).sort((a,b)=>b.n-a.n||(a.name<b.name?-1:1));
+  else v.server=shrinePledges(dk,now);
+  return v; }
+/* GUILD FIRE: the rewards belong to the guild where the log was added (led.fire.gid), even after leaving it */
+const fireRec=(led,guilds)=>{ const F=led.fire; return F&&F.gid&&Object.hasOwn(guilds||{},F.gid)?DWORLD.fireDay(guilds[F.gid],F.k):null; };
+function fireSum(led,tiers){ const out={}, add=(k,n)=>{ if(n>0) out[k]=(out[k]|0)+n; };
+  for(const i of tiers){ const T=DWORLD.FIRE.TIERS[i]; add('guildCoins',T.coins); add('gold',T.goldBuys?Math.floor(goldShopAmount(ledPlayerLevel(led))*T.goldBuys):0); add('gems',T.gems|0); add('stamina',T.stamina|0); } return out; }
+/* a past day's unclaimed tiers move to the Inbox (its own Claim button). True when something changed. */
+function fireSettle(u,guilds){ const led=u&&u.led, dk=nyDayKey(); if(!led||!led.fire||!led.fire.k||led.fire.k===dk) return false;
+  const F=led.fire, tiers=DWORLD.fireOpen(F,fireRec(led,guilds||DB.guilds||{}),u.id);
+  if(tiers.length) led.fireMail=(Array.isArray(led.fireMail)?led.fireMail:[]).filter(m=>m&&m.day!==F.k).concat({day:F.k,t:Date.now(),pct:DWORLD.FIRE.TIERS[tiers[tiers.length-1]].pct,rewards:fireSum(led,tiers)}).slice(-20);
+  led.fire={k:'',gid:'',claimed:[]}; return true; }
+function fireView(u,led,dk,guilds){ const open=ledPlayerLevel(led)>=DWORLD.FIRE.LEVEL; if(!open) return {unlocked:false};
+  const g=u.guildId&&Object.hasOwn(guilds,u.guildId)?guilds[u.guildId]:null, inG=!!(g&&(g.members||[]).includes(u.id)), used=!!(led.fire&&led.fire.k===dk), claim=used?DWORLD.fireOpen(led.fire,fireRec(led,guilds),u.id):[];
+  const v={unlocked:true,guild:inG,used,claim:claim.length?fireSum(led,claim):null,claimed:used?(led.fire.claimed||[]).slice():[],shine:claim.length>0||inG&&!used,tiers:DWORLD.FIRE.TIERS.map((T,i)=>({pct:T.pct,r:fireSum(led,[i])}))};
+  if(inG){ const D=DWORLD.fireDay(g,dk), base=D?D.base:Math.max(DWORLD.FIRE.FLOOR,g.members.length), n=DWORLD.fireCount(D), next=DWORLD.FIRE.TIERS[DWORLD.fireReached(D)];
+    Object.assign(v,{base,n,pct:Math.min(100,Math.floor(DWORLD.firePct(D)+1e-9)),reached:DWORLD.fireReached(D),next:next?{pct:next.pct,more:Math.max(0,Math.ceil(next.pct*base/100-1e-9)-n)}:null,
+      mine:used&&led.fire.gid===g.id, list:g.members.map(id=>({name:nameOfUser(id),lit:!!(D&&D.logs[id]),me:id===u.id})).sort((a,b)=>(b.lit?1:0)-(a.lit?1:0)||(a.name<b.name?-1:1))}); }
+  return v; }
+/* THE WANDERING MERCHANT: the day's whole walk comes from the server secret; nobody is ever told it, only where he is now when he is in view */
+let _merchDay={k:''};
+function merchantDay(now){ const k=nyDayKey(now); if(_merchDay.k===k) return _merchDay; const end=now+dailyResetMs(now); let start=end-86400000;
+  for(const h of [23,24,25]){ const s=end-h*3600000; if(nyDayKey(s)===k&&nyDayKey(s-1000)!==k){ start=s; break; } }   // a clock-change night is 23 or 25 hours
+  const heroes=POOL_P2.filter(h=>!heroNoFreeDrop(h));
+  return _merchDay={k,start,end,route:DWORLD.merchantRoute(DW_REALM,srvSeed('merchant',k),start),hero:heroes[srvSeed('merchant-hero',k)%heroes.length],res:ACADEMY_ECON.RESOURCES[srvSeed('merchant-res',k)%ACADEMY_ECON.RESOURCES.length]}; }
+function merchantState(led,dk){ const M=led.merchant; return M&&M.k===dk?M:null; }
+function merchantView(u,led,now){ if(ledPlayerLevel(led)<DWORLD.MERCHANT.LEVEL) return {unlocked:false};
+  const day=merchantDay(now), M=merchantState(led,day.k), m=M&&M.march, used=!!(m&&now>=m.arriveAt), bought=(M&&M.bought)||[], v={unlocked:true,day:day.k,used,shine:used&&!bought.includes('gift'),bought};
+  if(m) v.march={from:m.from,to:m.to,sentMs:now-m.sentAt,outMs:m.arriveAt-m.sentAt,leftMs:Math.max(0,m.arriveAt-now),homeMs:Math.max(0,m.homeAt-now)};
+  if(used){ const lv=ledPlayerLevel(led), one=goldShopAmount(lv); v.stall=DWORLD.merchantStall(lv,MINE_HAUL.haul(MINE_HAUL.fitMine(lv)),day.hero).map(x=>Object.assign({},x,{cost:x.buys*one,sold:bought.includes(x.id)},x.kind==='res'?{res:day.res}:{})); }
+  return v; }
+/* where he is, only for a page that is looking at that piece of the map (the same tiles and the same size limit as the castles) */
+function merchantSeen(u,led,tiles,now){ if(ledPlayerLevel(led)<DWORLD.MERCHANT.LEVEL||cityViewTooBig(tiles)) return null; const R=merchantDay(now).route, a=DWORLD.merchantAt(R,now);
+  if(!tiles.has(cityTileOf(a.x,a.y))) return null; const b=DWORLD.merchantAt(R,now+30000);   // half a minute ahead: enough to walk smoothly, not enough to plan
+  return {x:a.x,y:a.y,nx:b.x,ny:b.y,ms:30000,walk:a.walk,left:a.left}; }
 /* every tick is read from what the game already stores - nothing here can drift from the real routes */
-function dailyStateView(u){ const led=ensureLedger(u), now=Date.now(), dk=nyDayKey(), lv=ledPlayerLevel(led), pool=poolState(u), R=DAILY.row, rows=[];
+function dailyStateView(u,guildsNow){ const led=ensureLedger(u), now=Date.now(), dk=nyDayKey(), lv=ledPlayerLevel(led), pool=poolState(u), R=DAILY.row, rows=[];
   const hearth=DAILY.hearthView(led,lv,goldShopAmount(lv),dk,now), wheel=DAILY.wheelView(led,dk), wish=dailyWishView(led,pool,dk), crown=dailyCrownView(led);
+  const guilds=guildsNow||DB.guilds||{}, fire=fireView(u,led,dk,guilds), shrine=heroShrineView(u,led,dk,now,guilds), merchant=merchantView(u,led,now);   /* v1578 */
   if(hearth.unlocked) rows.push(Object.assign(R('hearth','hearth',hearth.used?0:1,1),{pct:Math.floor(hearth.fill*100)}));
   if(wheel.unlocked) rows.push(R('wheel','wheel',wheel.used?0:1,1));
   if(wish.unlocked) rows.push(R('wish','wishing',wish.used?0:1,1));
@@ -2920,13 +2967,16 @@ function dailyStateView(u){ const led=ensureLedger(u), now=Date.now(), dk=nyDayK
   if(crown.unlocked){ rows.push(R('crown','arena',crown.used?0:1,1));
     rows.push(R('arena','arena',ARENA_FREE_ATTEMPTS-(arenaAtt(led).used|0),ARENA_FREE_ATTEMPTS));
     rows.push(R('arenapay','arena',(u.arenaDaily&&u.arenaDaily.k===dk)?0:1,1)); }
+  if(fire.unlocked&&(fire.guild||fire.used)) rows.push(Object.assign(R('fire','fire',fire.used&&!fire.claim?0:1,1),fire.guild?{n:fire.n,of:fire.base}:{}));
+  if(shrine.unlocked) rows.push(Object.assign(R('shrine','shrine',shrine.used?0:1,1),{n:shrine.n,of:shrine.max}));
+  if(merchant.unlocked) rows.push(R('merchant',merchant.used?'merchant':'',merchant.used&&!merchant.shine?0:1,1));   /* no Go while he is not found: he has to be spotted on the map */
   if(lv>=VAULT_UNLOCK_LEVEL&&dungeonEnabledFor(u)){ const sw=((DB.dungeonProgress||{})[u.id]||{}).sweep;
     rows.push(R('vault','dungeon',sw&&sw.dateKey===dungeonServerDayKey()?sw.freeUsesRemaining|0:VAULT_SWEEP_FREE,VAULT_SWEEP_FREE)); }
   if(lv>=10&&PROV_ENC){ const P=led.prov||{}; rows.push(R('province','skyisland',PROV_TYPES.reduce((n,t)=>n+PROV_PLAYS-(P[t]&&P[t].day===dk?P[t].used|0:0),0),PROV_PLAYS*PROV_TYPES.length)); }
   if(lv>=25){ const E=led.edraft; rows.push(R('draft','skyisland',3-(E&&E.day===dk?E.used|0:0),3)); }   /* ED_FREE */
   if(lv>=DSHOP.OPEN_LEVEL.spire){ const A=spireRunsView(spireState(led)); rows.push(R('spire','skyisland',A.left,A.max)); }   /* the same count as GET /api/spire/attempts */
   if(lv>=50){ const T=led.temple||{}; if(!((T.bonusPrayers|0)>0)) rows.push(R('prayer','temple',T._freeClaimedDay===dk?0:1,1)); }   /* a stored prayer holds the daily one back (v1101) */
-  return {ok:true, day:dk, resetMs:dailyResetMs(now), left:rows.filter(r=>!r.done).length, rows, hearth, wheel, wish, crown}; }
+  return {ok:true, day:dk, resetMs:dailyResetMs(now), left:rows.filter(r=>!r.done&&r.go).length, rows, hearth, wheel, wish, crown, fire, shrine, merchant}; }
 function dailyWheelPay(u,led,i){ const S=DAILY.WHEEL[i], lv=ledPlayerLevel(led), why='daily:wheel', got={};
   if(S.id==='gold') got.gold=creditGold(u,led,Math.floor(goldShopAmount(lv)*S.goldBuys),why);
   else if(S.id==='xp') got.xp=dailyPotions(led,DAILY.potions(lv));
@@ -9430,6 +9480,7 @@ function patronShadyPicks(me){ const dk=nyDayKey(), led=ensureLedger(me); let st
 function patronShadyPrice(me,led,item,base){ const off=patronRow(led,'shadyOff'); return (off>0&&patronShadyPicks(me).includes(item))?Math.round(base*(1-off/100)):base; }
 function patronOpenMarches(u,now){ let n=0; for(const m of [...(u.worldMineMarches||[]),...worldCityMarches(u)]) if(m&&(+m.homeAt||0)>now) n++;
   try{ for(const m of Object.values((DB.worldTreeControl&&DB.worldTreeControl.marches)||{})) if(m&&m.ownerId===u.id&&m.phase!=='home') n++; }catch(e){}
+  { const m=u.led&&u.led.merchant&&u.led.merchant.march; if(m&&(+m.homeAt||0)>now) n++; }   /* v1578: the scouts after the Wandering Merchant */
   return n; }
 function patronDayCount(led,key){ const dk=nyDayKey(); if(!led.patronDay||led.patronDay.k!==dk) led.patronDay={k:dk}; return led.patronDay[key]|0; }
 function patronDayInc(led,key){ patronDayCount(led,key); led.patronDay[key]=(led.patronDay[key]|0)+1; }
@@ -13620,22 +13671,64 @@ async function api(req,res,url){
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   /* v1577: the daily icons' states and the Today list (read); Hearth collect and Wheel spin (claim). The page sends only which one - never an amount, a day or a prize. */
   if(p==='/api/daily/state' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'}); if(rateLimited(req,'dailystate:'+me.id,120,60000)) return send(res,429,{error:'Slow down.'});
-    _saveScope(me.id); const led=ensureLedger(me); if(DAILY.ensure(led,nyDayKey(),Date.now())) writeDB([me.id]);
+    _saveScope(me.id); const led=ensureLedger(me); const _fs=fireSettle(me); if(DAILY.ensure(led,nyDayKey(),Date.now())||_fs) writeDB([me.id]);
     return send(res,200,Object.assign(dailyStateView(me),{odds:dailyWheelOdds(led),monthHero:monthHeroSrv()})); }
   if(p==='/api/daily/claim' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);
     if(rateLimited(req,'dailyclaim:'+me.id,60,60000)) return send(res,429,{error:'Slow down.'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
-    const kind=String(b.kind||''); if(kind!=='hearth'&&kind!=='wheel') return send(res,400,{error:'Bad request.'});
-    const out=durableCommit(me,me.id+':daily:'+(ensureLedger(me).migratedAt||0)+':'+kind+':'+reqId,(me)=>{ const led=ensureLedger(me), now=Date.now(), dk=nyDayKey(); DAILY.ensure(led,dk,now);
-      const no=error=>({ok:false,error,daily:dailyStateView(me)});
-      if(!DAILY.open(led)) return no('daily_locked');
-      let got={}, slice;
-      if(kind==='hearth'){ const lv=ledPlayerLevel(led), H=DAILY.hearthView(led,lv,goldShopAmount(lv),dk,now); if(!H.ready) return no('daily_not_ready');
+    const kind=String(b.kind||''); if(!['hearth','wheel','firelog','firetier','shrine','shrinepick'].includes(kind)) return send(res,400,{error:'Bad request.'});
+    const out=durableCommit(me,me.id+':daily:'+(ensureLedger(me).migratedAt||0)+':'+kind+':'+reqId,(me,staged)=>{ const led=ensureLedger(me), now=Date.now(), dk=nyDayKey(); DAILY.ensure(led,dk,now);
+      const guilds=(staged&&staged.guilds)||DB.guilds||{}; fireSettle(me,guilds);
+      const no=error=>({ok:false,error,daily:dailyStateView(me,guilds)}), lvl=ledPlayerLevel(led);
+      if(kind==='firelog'||kind==='firetier'?lvl<DWORLD.FIRE.LEVEL:kind==='shrine'||kind==='shrinepick'?lvl<DWORLD.SHRINE.LEVEL:!DAILY.open(led)) return no('daily_locked');
+      let got={}, slice, full;
+      if(kind==='firelog'){ if(led.fire&&led.fire.k===dk) return no('daily_used');   // one log a player a game day, whatever guild
+        const gg=me.guildId&&Object.hasOwn(guilds,me.guildId)?guilds[me.guildId]:null; if(!gg||!(gg.members||[]).includes(me.id)) return no('fire_no_guild');
+        const before=DWORLD.fireReached(DWORLD.fireDay(gg,dk)), D=DWORLD.fireAdd(gg,dk,me.id,gg.members.length), after=DWORLD.fireReached(D);
+        led.fire={k:dk,gid:gg.id,claimed:[]};
+        const max=GUILD_BLD.guildPointsMax(gg); if(!max||(+gg.exp||0)<max){ got.guildPoints=Math.round(GUILD_OFFER.gold.exp*(1+Math.max(1,gg.level|0)*0.05)); GUILD_BLD.addGuildPoints(gg,got.guildPoints,now); }   // one gold contribution, outside the 10 a day; a full pool still takes the log
+        if(after>before){ gg.log=gg.log||[]; for(let i=before;i<after;i++) gg.log.push({sys:1,tx:'The Guild Fire reached '+DWORLD.FIRE.TIERS[i].pct+'%!',t:now}); guildLogCap(gg); } }
+      else if(kind==='firetier'){ const tiers=DWORLD.fireOpen(led.fire,fireRec(led,guilds),me.id); if(!tiers.length) return no('daily_not_ready');
+        const R=fireSum(led,tiers), why='daily:fire'; led.fire.claimed=(led.fire.claimed||[]).concat(tiers);
+        if(R.guildCoins){ const c0=led.guildCoins|0; led.guildCoins=Math.min(ECON_CAP.guildCoins,c0+R.guildCoins); got.guildCoins=led.guildCoins-c0; }
+        if(R.gold) got.gold=creditGold(me,led,R.gold,why); if(R.gems) got.gems=creditGems(me,led,R.gems,why); if(R.stamina) got.stamina=creditStamina(me,led,R.stamina,why); }
+      else if(kind==='shrinepick'){ const hero=String(b.hero||''), S=led.heroShrine; if(!validHero(hero)||!shrineCan(led,hero)) return no('shrine_hero');
+        led.heroShrine=DWORLD.shrinePick(S,hero,!!(S&&S.hero&&!shrineCan(led,S.hero))); }   // a hero that can take no more fragments hands his candles on
+      else if(kind==='shrine'){ const S=led.heroShrine; if(!S||!S.hero) return no('shrine_hero'); if(S.k===dk) return no('daily_used'); if(!shrineCan(led,S.hero)) return no('shrine_hero');
+        const P=DWORLD.shrinePledge(S,dk); led.heroShrine=P.next; full=P.full; got.hero=S.hero; got.frags=creditFrags(me,led,S.hero,P.frags,'daily:shrine'); if(_shrineCount.k===dk) _shrineCount.n++; }
+      else if(kind==='hearth'){ const lv=ledPlayerLevel(led), H=DAILY.hearthView(led,lv,goldShopAmount(lv),dk,now); if(!H.ready) return no('daily_not_ready');
         got={gold:creditGold(me,led,H.now.gold,'daily:hearth'),stamina:creditStamina(me,led,H.now.stamina,'daily:hearth'),xp:dailyPotions(led,H.now.xp)}; DAILY.hearthTake(led,dk,now); }
       else { if(DAILY.wheelView(led,dk).used) return no('daily_used');
         slice=DAILY.wheelPick(crypto.randomInt(100)); got=dailyWheelPay(me,led,slice); led.daily.wheel={k:dk,last:Object.assign({slice},got)}; DAILY.mark(led,'wheel',dk); }
       ledTx(me,'daily:'+kind+':'+dk,got);
-      writeDB(); return {ok:true, kind, got, slice, daily:dailyStateView(me), ledger:ledgerView(me)}; });
+      writeDB(); return {ok:true, kind, got, slice, full, daily:dailyStateView(me,guilds), ledger:ledgerView(me)}; },kind==='firelog'?{fields:['guilds']}:{});
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  /* v1578 THE WANDERING MERCHANT. He is drawn only for a page that is looking at his piece of the map; the chase, the meeting point and every price are the server's. */
+  if(p==='/api/world/merchant' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'}); if(rateLimited(req,'merchant:'+me.id,120,60000)) return send(res,429,{error:'Slow down.'});
+    const led=ensureLedger(me), now=Date.now(); return send(res,200,{ok:true,seen:merchantSeen(me,led,cityTilesParam(url.searchParams.get('tiles')),now),merchant:merchantView(me,led,now)}); }
+  if((p==='/api/world/merchant/chase'||p==='/api/world/merchant/buy'||p==='/api/world/merchant/share') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);
+    if(rateLimited(req,'merchantdo:'+me.id,30,60000)) return send(res,429,{error:'Slow down.'});
+    const b=await body(req), reqId=String(b.requestId||'').slice(0,48), act=p.slice(p.lastIndexOf('/')+1); if(!reqId) return send(res,400,{error:'requestId required'});
+    if(act==='share'&&rateLimited(req,'merchantshare:'+me.id,3,600000)) return send(res,429,{error:'Slow down.'});
+    const out=durableCommit(me,me.id+':merchant:'+(ensureLedger(me).migratedAt||0)+':'+act+':'+reqId,(me,staged)=>{ const led=ensureLedger(me), now=Date.now(), day=merchantDay(now), lv=ledPlayerLevel(led);
+      const no=(error,x)=>Object.assign({ok:false,error,merchant:merchantView(me,led,now)},x); if(lv<DWORLD.MERCHANT.LEVEL) return no('daily_locked');
+      let M=merchantState(led,day.k); const caught=!!(M&&M.march&&now>=M.march.arriveAt);
+      if(act==='buy'){ if(!caught) return no('merchant_gone');   // a stall still open from before 09:00 is closed
+        const it=DWORLD.merchantStall(lv,MINE_HAUL.haul(MINE_HAUL.fitMine(lv)),day.hero).find(x=>x.id===String(b.item||'')); if(!it) return no('merchant_gone');
+        if(M.bought.includes(it.id)) return no('daily_used'); const cost=it.buys*goldShopAmount(lv), got={}, why='daily:merchant'; if((led.gold|0)<cost) return no('merchant_gold');
+        led.gold-=cost; M.bought=M.bought.concat(it.id);
+        if(it.kind==='xp') got.xp=dailyPotions(led,it.n); else if(it.kind==='scroll'){ acadGrantScrolls(me,it.n); got.scrolls=it.n; } else if(it.kind==='dust'){ me.dust=Math.max(0,+me.dust||0)+it.n; got.dust=it.n; }
+        else if(it.kind==='res'){ const A=ensureAcad(me); A.res=A.res||{}; A.res[day.res]=(A.res[day.res]|0)+it.n; got.res=day.res; got.resN=it.n; } else { got.hero=it.hero; got.frags=creditFrags(me,led,it.hero,it.n,why); }
+        ledTx(me,'daily:merchant:'+it.id,Object.assign({},got,{gold:-cost})); writeDB(); return {ok:true,item:it.id,got,merchant:merchantView(me,led,now),ledger:ledgerView(me),scrolls:ensureAcad(me).scrolls|0,dust:me.dust|0,res:Object.assign({},ensureAcad(me).res||{})}; }
+      const seen=merchantSeen(me,led,cityTilesParam(String(b.tiles||'')),now);   // only someone looking at him can chase or share
+      if(act==='share'){ const gg=me.guildId&&staged.guilds[me.guildId]; if(!gg||!(gg.members||[]).includes(me.id)) return no('fire_no_guild'); if(!seen) return no('merchant_lost');
+        const G=DW_REALM.GEO, cx=G.col(seen.x), cy=G.row(seen.y); gg.log=gg.log||[];
+        gg.log.push({id:me.id,name:me.name,tx:'I found the Wandering Merchant at X'+cx+' Y'+cy+'.',t:now,mid:uid(),merch:{x:cx,y:cy,r:day.route.region,k:day.k}}); guildLogCap(gg); return {ok:true,shared:true}; }
+      if(M&&M.march) return no('daily_used'); if(!seen) return no('merchant_lost');
+      const from=worldLocation(me); if(!from) return no('daily_locked'); const cap=patronRow(led,'marches'); if(patronOpenMarches(me,now)>=cap) return no('merchant_busy',{cap});
+      const C=DWORLD.merchantChase(day.route,{x:from.x,y:from.y},now); if(C.arriveAt>=day.end) return no('merchant_late');
+      led.merchant={k:day.k,bought:[],march:{from:{x:from.x,y:from.y},to:C.to,sentAt:now,arriveAt:C.arriveAt,homeAt:C.arriveAt+C.travel}};
+      writeDB(); return {ok:true,merchant:merchantView(me,led,now)}; },act==='share'?{fields:['guilds']}:{});
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if(p==='/api/stars/claim' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
@@ -14059,16 +14152,17 @@ async function api(req,res,url){
   if(p==='/api/comp/claim' && req.method==='POST'){ if(!me) return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);   /* v1526f */
     if(rateLimited(req,'compclaim:'+me.id,30,60000)) return send(res,429,{error:'Slow down.'});
     const b=await body(req), reqId=String(b.requestId||'').slice(0,64); if(!reqId) return send(res,400,{error:'requestId required'});
-    const out=idem(me.id+':comp:'+reqId,()=>{ const c=(Array.isArray(DB.comps)?DB.comps:[]).find(x=>x&&x.id===String(b.id||''));
-      if(!c||!compLive(c)||!compEligible(c,me)) return { ok:false, error:'This compensation is no longer available.' };
+    const out=idem(me.id+':comp:'+reqId,()=>{ const fm=me.led&&Array.isArray(me.led.fireMail)&&me.led.fireMail.find(m=>m&&'fire-'+m.day===String(b.id||''));   /* v1578 Guild Fire */
+      const c=fm?{id:'fire-'+fm.day,rewards:fm.rewards}:(Array.isArray(DB.comps)?DB.comps:[]).find(x=>x&&x.id===String(b.id||''));
+      if(!c||!fm&&(!compLive(c)||!compEligible(c,me))) return { ok:false, error:'This compensation is no longer available.' };
       if(me.compClaims&&me.compClaims[c.id]) return { ok:true, already:true, ledger:ledgerView(me) };
       compGrant(me,c); return { ok:true, id:c.id, rewards:c.rewards, ledger:ledgerView(me) }; });
     return send(res, out&&out.storageFailed?503:(out&&out.ok?200:400), out); }
   if(p==='/api/ledger'){ if(!me)return send(res,401,{error:'auth'});
     if(rateLimited(req,'ledgerGet:'+me.id,Math.round(120*RL_MUL),60000)) return send(res,429,{error:'Slow down.'});   /* v1083 (scan 5 #1) */
     launchWelcomeCheck(me);   /* v1544 LAUNCH WELCOME GIFT: once per account in the first week (a save that fails is undone - the next read tries again) */
-    const _sig=()=>JSON.stringify([me.led?me.led.stam:null, me.led?me.led.rev:null, me.worldLocation||null, !!me.led]);
-    _saveScope(me.id); const _b=_sig(); try{ achSweep(me,'ledger'); }catch(e){} const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1556 Journal: what is provable now (milestones, a raid boss / Skyfall season shared with the guild) earns here - paid once */   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
+    const _sig=()=>JSON.stringify([me.led?me.led.stam:null, me.led?me.led.rev:null, me.worldLocation||null, !!me.led, (me.led&&me.led.fire&&me.led.fire.k)||'']);
+    _saveScope(me.id); const _b=_sig(); fireSettle(me);   /* v1578: yesterday's Guild Fire rewards to the Inbox */ try{ achSweep(me,'ledger'); }catch(e){} const v=ledgerView(me); if(_sig()!==_b) writeDB([me.id],SAVE_NAMED?[]:undefined); return send(res,200,v); }   /* v1556 Journal: what is provable now (milestones, a raid boss / Skyfall season shared with the guild) earns here - paid once */   /* v1525 SAVE_NAMED: stamina / migration / castle spot are on the player - no shared piece is compared */   /* v1124: stamina regen / ledger migration of this player only */   /* v1083: a read saves only what it changed (was a full-world save on every poll) */
   if(p==='/api/temple/pray'||p==='/api/temple/save'||p==='/api/temple/discard'||p==='/api/temple/auto'){
     if(!me)return send(res,401,{error:'auth'});
     if(req.method!=='POST')return send(res,404,{error:'temple'});

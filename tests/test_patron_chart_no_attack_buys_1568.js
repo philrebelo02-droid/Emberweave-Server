@@ -74,7 +74,8 @@ const BOSS = 'Brukk, Master of the Black Kiln', BOSS_LINES = [
   ['Brukk Blackkiln now makes one fire sound at the moment he lets his bolts go.', BOSS + ', now makes one fire sound at the moment he lets his bolts go.'],
   ["On a phone held sideways, the boss health and charge bars now sit at the bottom of the screen, so Brukk Blackkiln's wind-up stays in view.", 'On a phone held sideways, the boss health and charge bars now sit at the bottom of the screen, so the wind-up of ' + BOSS + ', stays in view.']];
 const BOSS_OLD = BOSS_LINES.map(x => x[0]), BOSS_NEW = BOSS_LINES.map(x => x[1]);
-const NOTE_LINES = new Set([].concat(...(JSON.parse(fs.readFileSync(path.join(ROOT, 'patchnotes.json'), 'utf8')).patches || []).slice(0, 10).map(n => [n.title, ...(n.items || [])])).filter(Boolean).map(NOTE_TPL));
+/* every note from this fix's own (1.9.117) to the newest; it was the newest 10, which dropped this fix's note after 10 more releases */
+const NOTE_LINES = new Set([].concat(...(JSON.parse(fs.readFileSync(path.join(ROOT, 'patchnotes.json'), 'utf8')).patches || []).filter((n, i, all) => i <= all.findIndex(x => x.ver === '1.9.117')).map(n => [n.title, ...(n.items || [])])).filter(Boolean).map(NOTE_TPL));
 const enC = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'lang', 'content', 'en.json'), 'utf8'));
 ok(GONE_TPL.every(k => !(k in enC)), 'v1574: the content source list no longer has the two removed chart lines');
 ok(!(TEMPLATE in enC) && !Object.keys(enC).some(k => ATTACK_BUY.test(k)) && !(OLD_EGP0 in enC) && CARD_TPL.every(k => enC[k] === 'patron_benefit'), 'the content source list (tools/lang/content/en.json) has no attack-buy template and has the two attack-card templates (v1570)');
