@@ -71,8 +71,9 @@ function captureAssetsFor(hero) {
   }));
 }
 
-async function pageReady(page, base, reference, selected = hero) {
+async function pageReady(page, base, reference, selected = hero, preload) {
   const captureAssets = captureAssetsFor(selected);
+  const preloadPaths = preload ? preload.map(sheet => new URL(sheet.u, "https://capture.invalid").pathname) : [...captureAssets.keys()];
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   if (reference) {
@@ -106,7 +107,7 @@ async function pageReady(page, base, reference, selected = hero) {
     window._heroPortrait = img;
     document.getElementById("use3d").checked = false;
     document.getElementById("go").click();
-  }, { ...selected, urls: [...captureAssets.keys()] });
+  }, { ...selected, urls: preloadPaths });
   await page.waitForFunction(() => window._S && window.spireCaptureDraw);
   return errors;
 }
@@ -279,7 +280,13 @@ async function captureFollowups(browser, base, output) {
     const context = await browser.newContext({ viewport: { width: 844, height: 390 }, serviceWorkers: "block" });
     try {
       const page = await context.newPage();
-      const errors = await pageReady(page, base, null, rosterHero(key));
+      const selected = rosterHero(key);
+      // This capture shows idle and Hookline only. Other actions are routed
+      // normally and do not need to decode before these screenshots.
+      const preload = key === "vex"
+        ? [selected.art2d.idle, selected.art2d.green, ...selected.kit.skills[0].fx.map(effect => effect.d)]
+        : [selected.art2d.idle];
+      const errors = await pageReady(page, base, null, selected, preload);
       await page.waitForFunction(() => {
         window.spireCaptureDraw();
         return document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
