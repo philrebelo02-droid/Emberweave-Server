@@ -34122,6 +34122,7 @@ function mapFarMarks(inner,on){ let lay=inner.querySelector('#wFarMarks');
 function occupiedCells(){ const s=new Set(); const add=(x,y)=>{ if(x!=null&&y!=null) for(const k of REALM_MAP.GEO.footKeys(x,y)) s.add(k); };
   const me=myCastlePos(); add(me.x,me.y);
   try{ worldCities().forEach(c=>add(c.x,c.y)); }catch(e){}
+  try{ GUILD_BLDS.forEach(b=>add(b.x,b.y)); }catch(e){}   // every guild building holds its square on the server (guild-buildings.js blockedKeys)
   try{ worldMines().forEach(m=>{ for(const k of REALM_MAP.GEO.mineKeys(m.x,m.y)) s.add(k); }); }catch(e){}   // the server reserves each field node until the field rotates, even if worked or depleted
   const K=REALM_MAP.GEO.CORE; for(let i=K[0];i<=K[2];i++)for(let j=K[1];j<=K[3];j++) s.add(i+','+j);   // protected World Tree object footprint
   return s; }

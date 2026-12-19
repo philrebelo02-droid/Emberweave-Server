@@ -17,7 +17,8 @@ const field=[
 const ctx={
   REALM_MAP,worldMines:()=>field,
   myCastlePos:()=>({x:GEO.cornerX(48),y:GEO.cornerY(48)}),
-  worldCities:()=>[],mineAvailable:m=>m.status==='open'
+  worldCities:()=>[],mineAvailable:m=>m.status==='open',
+  GUILD_BLDS:[]
 };
 vm.createContext(ctx);
 vm.runInContext(page.slice(start,end),ctx);
@@ -29,4 +30,13 @@ for(const node of field){
 const staleKey=GEO.mineKeys(field[2].x,field[2].y)[0];
 field.pop();
 assert(!ctx.occupiedCells().has(staleKey),'a node no longer in the field does not reserve its old cells');
+/* 19 Dec 2026: the server refuses a castle on a guild building; the green preview must not offer that square */
+const BLD=require('../server/guild-buildings.js');
+const guilds={g1:{id:'g1',name:'G',buildings:{}}};
+for(const [i,kind] of Object.keys(BLD.KINDS).entries()) guilds.g1.buildings[kind]={x:GEO.cornerX(60+i*12),y:GEO.cornerY(60),level:1};
+const held=BLD.blockedKeys(guilds); assert(held.size>0);
+for(const key of held) assert(!ctx.occupiedCells().has(key),'control: free before the building is on the map '+key);
+ctx.GUILD_BLDS=BLD.mapView(guilds,Date.now());
+for(const key of held) assert(ctx.occupiedCells().has(key),'guild building should reserve '+key);
+console.log('World Map teleport previews reserve all '+held.size+' guild building squares');
 console.log('World Map teleport previews reserve all current field nodes');

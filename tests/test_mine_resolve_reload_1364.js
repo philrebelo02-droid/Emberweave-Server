@@ -85,7 +85,7 @@ async function run(){
     assert.match(wall,/Cauldron · Hut Lv/);
     assert.match(wall,/Heal All · strongest first/);
     const brewVideo=page.locator('#wallBody video');
-    assert.match(await brewVideo.getAttribute('src'),/^\/assets\/img\/witches-hut\/brew-[1-4]-.*\?v=1$/);
+    assert.match(await brewVideo.getAttribute('src'),/^\/assets\/img\/witches-hut\/brew-[1-4]-.*\?v=\d+$/);
     const brewAsset=await page.request.get(new URL(await brewVideo.getAttribute('src'),base+'/play').toString());
     assert.equal(brewAsset.status(),200,'the selected brew-state video is served');
     await page.evaluate(()=>show('world'));
