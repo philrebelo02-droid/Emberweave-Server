@@ -1749,9 +1749,11 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 /* v1577 daily icons + see-through daily panels (Phil 18 Dec 2026). No existing panel, box or HUD piece changes size: the hub icons are a column of their own under MENU, the Arena / Wishing Pool icon sits in the title line with no height of its own. */
 #dailyIcons{position:absolute;right:6px;top:52px;z-index:28;display:flex;flex-direction:column;gap:5px;pointer-events:none}
 .dIc{position:relative;width:42px;height:42px;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;touch-action:manipulation;flex:none} .dIc[hidden]{display:none}
-.dIc::after{content:'';position:absolute;inset:0;background:center/100% 100% no-repeat} .dIc:active::after{transform:scale(.92)}
-.titlebar .dIc{width:32px;height:32px;margin:-10px 0 -10px 8px}
-.dIc.used::after{filter:brightness(.8)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite;filter:drop-shadow(0 0 5px #ffb84d)}
+.dIc::before{content:'';position:absolute;inset:1px;border-radius:8px;background:rgba(8,10,18,.78)} .dIc.shine::before{box-shadow:0 0 9px 2px #ffb84d}
+.dIc::after{content:'';position:absolute;inset:-18%;background:center/100% 100% no-repeat}   /* the art fills 72% of its canvas */ .dIc:active::after{transform:scale(.92)}
+.titlebar .dIc{width:32px;height:32px;margin:-10px 0 -10px 8px} #arena .arDefHead{pointer-events:none} #arena .arDefHead>*{pointer-events:auto}   /* its empty ends lay over the title */
+#wishing .wpsTitle .dIc{position:absolute;right:-40px;top:50%;margin-top:-19px;width:38px;height:38px}
+.dIc.used::after{filter:brightness(.8)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite}
 @keyframes dIcShine{to{background-position:107.6923% 0}}
 @media (prefers-reduced-motion:reduce){.dIc.shine::after{animation:none}}
 .dIc-today.shine::after{background-image:url(/assets/img/daily/icon-today-shine-sheet.webp?v=1)} .dIc-today.used::after{background-image:url(/assets/img/daily/icon-today-used.webp?v=1)}
@@ -1760,21 +1762,24 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 .dIc-crown.shine::after{background-image:url(/assets/img/daily/icon-crown-shine-sheet.webp?v=1)} .dIc-crown.used::after{background-image:url(/assets/img/daily/icon-crown-used.webp?v=1)}
 .dIc-freewish.shine::after{background-image:url(/assets/img/daily/icon-freewish-shine-sheet.webp?v=1)} .dIc-freewish.used::after{background-image:url(/assets/img/daily/icon-freewish-used.webp?v=1)}
 #dailyPanel{position:absolute;inset:0;z-index:70;display:none;align-items:center;justify-content:center;container-type:size;background:rgba(6,9,14,.3) center/cover no-repeat} #dailyPanel.active{display:flex}
-#dailyPanel.dp-hearth{background-image:url(/assets/img/daily/hearth-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%} #dailyPanel.dp-wheel{background-image:url(/assets/img/daily/wheel-stand.webp?v=1)}
+#dailyPanel.dp-hearth{background-image:url(/assets/img/daily/hearth-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%} #dailyPanel.dp-wheel{background:#080a12;justify-content:flex-end;padding-right:3%;overflow:hidden}
 #dailyPanel.dp-crown{background-image:url(/assets/img/daily/arena-daily-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%} #dailyPanel.dp-wish{background-image:url(/assets/img/daily/freewish-backdrop.webp?v=1);justify-content:flex-end;padding-right:6%}
 #dailyPanel .dpBox{box-sizing:border-box;width:min(92cqw,400px);max-height:96cqh;display:flex;flex-direction:column;padding:6px 12px 8px;border:16px solid transparent;border-image:url(/assets/img/daily/daily-panel-frame.webp?v=1) 72 / 18px stretch;background:rgba(8,11,20,.5) padding-box;color:#f6ead0;text-shadow:0 1px 3px #000,0 0 6px #000}
-#dailyPanel.dp-today .dpBox,#dailyPanel.dp-wheel .dpBox{width:min(94cqw,640px)} #dailyPanel.dp-today .dpBox{background-color:rgba(8,11,20,.62)}
-#dailyPanel .dpHead{display:flex;align-items:center;gap:8px;flex:none} #dailyPanel .dpHead img{width:30px;height:30px} #dailyPanel .dpHead .btn img{width:16px;height:16px} #dailyPanel .dpHead b{flex:1;font:800 17px/1.2 Georgia,serif;color:#ffdf9c}
+#dailyPanel.dp-today .dpBox{width:min(94cqw,640px)} #dailyPanel.dp-wheel .dpBox{position:relative;width:min(46cqw,400px)} #dailyPanel.dp-today .dpBox{background-color:rgba(8,11,20,.62)}
+#dailyPanel .dpHead{display:flex;align-items:center;gap:8px;flex:none} #dailyPanel .dpHead>img{width:30px;height:30px;transform:scale(1.35)} #dailyPanel .dpHead .btn img{width:16px;height:16px} #dailyPanel .dpHead b{flex:1;font:800 17px/1.2 Georgia,serif;color:#ffdf9c}
 #dailyPanel .dpInfo{width:26px;height:26px;border-radius:50%;border:1px solid #c9a35e;background:rgba(20,16,10,.7);color:#ffd45e;font:italic 800 15px/1 Georgia,serif;cursor:pointer}
 #dailyPanel .dpBody{min-height:0;overflow:auto} #dailyPanel .dpNote{font-size:13px;line-height:1.35;text-align:center;margin:5px 0} #dailyPanel .dpNote.warn{color:#ff9d86} #dailyPanel .dpNote.good{color:#a6ec96}
 #dailyPanel .dpItems{display:grid;gap:4px;margin:6px 0} #dailyPanel .dpItem{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;font-size:13px;background:url(/assets/img/daily/daily-text-scrim.webp?v=1) center/100% 100% no-repeat} #dailyPanel .dpItem>:first-child{width:26px;height:26px;flex:none} #dailyPanel .dpItem b{color:#ffe08a}
 #dailyPanel .dpBar{position:relative;height:18px;border:1px solid #c9a35e;border-radius:9px;overflow:hidden;background:rgba(0,0,0,.45)} #dailyPanel .dpBar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#ffc25a,#d9681e)} #dailyPanel .dpBar.full i{background:linear-gradient(#ff8a5a,#c22d1a)} #dailyPanel .dpBar b{position:relative;display:block;text-align:center;font-size:12px;line-height:17px}
 #dailyPanel .dpBtns{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:8px}
-#dailyPanel .dpRows{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px} #dailyPanel .dpRow{display:flex;align-items:center;gap:6px;min-height:32px;font-size:12.5px;line-height:1.15} #dailyPanel .dpRow img{width:26px;height:26px;flex:none} #dailyPanel .dpRow span{flex:1;min-width:0;overflow-wrap:anywhere} #dailyPanel .dpRow.done{color:#b9b5a8} #dailyPanel .dpRow .btn{flex:none;min-height:28px;padding:3px 10px;font-size:12px} #dailyPanel .dpTick{flex:none;width:30px;text-align:center;font-style:normal;color:#a6ec96;font-weight:800}
+#dailyPanel .dpRows{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px} #dailyPanel .dpRow{display:flex;align-items:center;gap:6px;min-height:32px;font-size:12.5px;line-height:1.15} #dailyPanel .dpRow img{width:26px;height:26px;flex:none;transform:scale(1.35)} #dailyPanel .dpRow span{flex:1;min-width:0;overflow-wrap:anywhere} #dailyPanel .dpRow.done{color:#b9b5a8} #dailyPanel .dpRow .btn{flex:none;min-height:28px;padding:3px 10px;font-size:12px} #dailyPanel .dpTick{flex:none;width:30px;text-align:center;font-style:normal;color:#a6ec96;font-weight:800}
 @container (max-width:520px){#dailyPanel .dpRows{grid-template-columns:1fr}}
-#dailyPanel .dpWheelRow{display:flex;align-items:center;gap:16px} #dailyPanel .dpSide{flex:1;min-width:0} #dailyPanel .dpWheel{position:relative;flex:none;width:min(40cqw,62cqh,280px);aspect-ratio:1}
-#dailyPanel .dpFace{position:absolute;inset:0;border-radius:50%;border:5px solid #c9943e;box-shadow:0 0 0 2px #4a2c10,0 4px 16px #000,inset 0 0 16px rgba(0,0,0,.7);background:radial-gradient(circle,#e7b658 0 9%,#5a3410 9% 11%,transparent 11%),conic-gradient(#7a2a1c 0 45deg,#8a6420 0 90deg,#7a2a1c 0 135deg,#8a6420 0 180deg,#7a2a1c 0 225deg,#8a6420 0 270deg,#7a2a1c 0 315deg,#d9a52e 0)}
-#dailyPanel .dpFace span{position:absolute;inset:0;text-align:center} #dailyPanel .dpFace span img{width:15%;height:15%;margin-top:9%;object-fit:contain} #dailyPanel .dpPointer{position:absolute;left:50%;top:-7px;transform:translateX(-50%);border:10px solid transparent;border-top:20px solid #ffd970;border-bottom:0;filter:drop-shadow(0 2px 2px #000)}
+/* the painted wheel keeps its rim, pointer and hub; only the prize face turns inside it. All numbers are pixels of wheel-stand.webp (1672x941). */
+#dailyPanel .dpStage{position:absolute;left:0;top:50%;transform:translateY(-50%);width:max(100cqw,177.684cqh);aspect-ratio:1672/941;pointer-events:none} #dailyPanel .dpStage,#dailyPanel .dpPointer,#dailyPanel .dpHub{background:url(/assets/img/daily/wheel-stand.webp?v=1) 0 0/100% 100% no-repeat}
+#dailyPanel .dpPointer,#dailyPanel .dpHub{position:absolute;inset:0} #dailyPanel .dpPointer{clip-path:polygon(26.2% 10.6%,29.4% 10.6%,29.3% 14.5%,28.1% 21.2%,27.8% 21.2%,26.5% 14.5%);filter:brightness(1.15)} #dailyPanel .dpHub{clip-path:circle(5.75% at 27.63% 41.45%)}
+#dailyPanel .dpWheel{position:absolute;left:10.64%;top:12.43%;width:32.66%;aspect-ratio:1;transform:scaleX(.957)}
+#dailyPanel .dpFace{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,transparent 40%,rgba(0,0,0,.45) 71%),repeating-conic-gradient(from -.6deg,#d8a548 0 1.2deg,transparent 0 45deg),conic-gradient(#7a2a1c 0 45deg,#94611f 0 90deg,#26384f 0 135deg,#46532a 0 180deg,#7a2a1c 0 225deg,#94611f 0 270deg,#26384f 0 315deg,#d9a52e 0)}
+#dailyPanel .dpFace span{position:absolute;inset:0;text-align:center} #dailyPanel .dpFace span img{width:15%;height:15%;margin-top:16%;object-fit:contain;filter:drop-shadow(0 2px 3px #000)}
 #dailyPanel .dpOdds{width:100%;font-size:13px;border-collapse:collapse} #dailyPanel .dpOdds td{padding:2px 6px;border-bottom:1px solid rgba(201,163,94,.25)} #dailyPanel .dpOdds td:last-child{text-align:right;color:#ffe08a;font-weight:800}
 body:has(#home.active) #chatWidget.min{left:calc(max(3px,env(safe-area-inset-left,0px)) + var(--ew-bar-x,0px) - 21px);bottom:calc(max(2px,env(safe-area-inset-bottom,0px)) + var(--ew-bar-y,0px) - 3px)}   /* v1374 (Phil 12 Nov: "make sure the chat bar is more snug in the bottom left"): chat-bar.webp has 7.6% clear margin each side (21 px of 276) and 7.2% top/bottom (3 px of 46) - the box steps back by that much so the painted bar itself sits 3 px / 2 px from the corner */
 #home #townHud .resframe{position:relative;height:30px;padding:0;margin-left:6px;border-style:solid;border-color:transparent;border-width:7px 26px 6px 26px;border-image:url(/assets/img/ui/hud2/resource-pill.webp?v=1) 36 150 30 150 fill / 7px 26px 6px 26px stretch;background:none;box-sizing:border-box;display:flex;align-items:center}
@@ -6001,7 +6006,7 @@ body:has(#vtInfoPop) #mcLayer{z-index:20060}   /* the enemy card opens above the
   <!-- WISHING POOL -->
   <div class="screen hub" id="wishing">
     <button class="btn secondary sm backbtn" data-nav="home">◀ <span data-i18n="nav.base">Base</span></button>
-    <div class="titlebar"><h1><span data-i18n="bld.wishing_pool" data-i18n-upper>WISHING POOL</span> <button type="button" class="wishHelp" onclick="wishShowInfo()" aria-label="Pool contents and odds" data-i18n-aria="html2.pool_odds">?</button></h1><button class="dIc" data-daily="wish" hidden></button></div>
+    <div class="titlebar"><h1><span data-i18n="bld.wishing_pool" data-i18n-upper>WISHING POOL</span> <button type="button" class="wishHelp" onclick="wishShowInfo()" aria-label="Pool contents and odds" data-i18n-aria="html2.pool_odds">?</button></h1></div>
     <div class="sub" data-i18n="wishing.screen_sub">Toss a coin and make a wish — glyphs, hero fragments &amp; more</div>
     <div id="wishingBody" style="width:100%;max-width:540px"></div>
   </div>
@@ -40782,7 +40787,7 @@ function renderWishing(){ if(ewHoldRender('wishing',()=>{ if(state==='wishing') 
      16:9 (9:16 on a portrait screen), every size in --u so the title, the three pools and both wish buttons are always visible */
   const wpsScr=document.getElementById('wishing'); if(wpsScr) wpsScr.classList.add('wpsOn'); b.classList.add('wpsHost');
   const _wpsHtml=`<div class="wpsStage" id="wpsStage">
-  <div class="wpsTitle">${t('wish.title_caps')} <button type="button" class="wpsHelp" onclick="wishShowInfo()" aria-label="${t('wish2.info_aria')}">?</button></div>
+  <div class="wpsTitle">${t('wish.title_caps')} <button type="button" class="wpsHelp" onclick="wishShowInfo()" aria-label="${t('wish2.info_aria')}">?</button><button type="button" class="dIc" data-daily="wish" hidden></button></div>
   ${(poolReady||(POOLSRV&&POOLSRV._kept&&!_poolFailAt))?'':`<div class="wpsWait" id="wpsWait" style="position:absolute;left:50%;bottom:3%;transform:translateX(-50%);z-index:6;white-space:nowrap;text-align:center;font-size:12px;color:#ffd45e;background:rgba(10,8,6,.82);border:1px solid #6b5326;border-radius:10px;padding:4px 10px">${_poolFailAt?escapeHTML(t('auth2.err_no_server_retry'))+` <button type="button" class="btn xs" id="wpsRetry">${t('common.retry')}</button>`:escapeHTML(t('common.loading'))}</div>`}
   <div class="wpsCards">
     <div class="wpsCard gold">
@@ -40819,7 +40824,7 @@ function renderWishing(){ if(ewHoldRender('wishing',()=>{ if(state==='wishing') 
      drew one frame at the default size and re-made the pool images before wpsFit ran. An existing stage is now morphed in place: only
      the text and attributes that changed are touched; the stage, its size and its images stay put. */
   const _old=b.querySelector('#wpsStage');
-  if(_old){ const t=document.createElement('div'); t.innerHTML=_wpsHtml; wpsMorph(_old,t.firstElementChild); } else b.innerHTML=_wpsHtml;
+  if(_old){ const t=document.createElement('div'); t.innerHTML=_wpsHtml; wpsMorph(_old,t.firstElementChild); } else b.innerHTML=_wpsHtml; try{ dailyPaint(); }catch(e){}   /* v1577 the free daily wish icon */
   wpsFit();
   const wr=b.querySelector('#wpsRetry'); if(wr) wr.onclick=()=>{ _poolFailAt=0; renderWishing(); };   /* v1505 */
   const g=b.querySelector('#wpGold'); if(g)g.onclick=wishGoldDo;
@@ -41075,14 +41080,14 @@ function dailyBody(id){ const S=DAILYS.st, v=dailyInfo(id), btn=(act,label,off,s
     +(v.full?'<div class="dpNote warn">'+escapeHTML(t('daily.full'))+'</div>'+(v.lostMs>60000?'<div class="dpNote warn">'+escapeHTML(t('daily.lost',{t:fmtDur(v.lostMs)}))+'</div>':''):dailyLine('daily.full_in',v.fullMs))
     +(v.ready?'':dailyLine('daily.ready_in',v.readyMs))+'<div class="dpBtns">'+btn('hearth',t('common.collect'),!v.ready)+(v.used?btn('food',t('daily.need_stamina'),false,true):'')+'</div>';
   if(id==='wheel'){ if(DAILYS.rules) return '<div class="dpNote">'+escapeHTML(t('daily.wheel_rules'))+'</div><table class="dpOdds">'+(S.odds||[]).map(o=>'<tr><td>'+dailyOddIcon(o)+' '+escapeHTML(dailyOddName(o))+'</td><td>'+o.pct+'%</td></tr>').join('')+'</table>';
-    const odds=S.odds||[]; return '<div class="dpWheelRow"><div class="dpWheel"><div class="dpFace" id="dailyFace">'+odds.map((o,i)=>'<span style="transform:rotate('+(i*45+22.5)+'deg)">'+dailyOddIcon(o)+'</span>').join('')+'</div><i class="dpPointer"></i></div><div class="dpSide">'
-      +(v.used?(v.last?'<div class="dpNote">'+escapeHTML(t(odds[v.last.slice]&&odds[v.last.slice].id==='jackpot'?'daily.jackpot':'daily.you_won'))+'</div>'+dailyPrizeHTML(v.last):'')+dailyLine('daily.next_spin',S.resetMs):'<div class="dpNote">'+escapeHTML(t('daily.wheel_info'))+'</div>')
-      +(v.missed>0?'<div class="dpNote">'+escapeHTML(t('daily.missed_spins',{n:v.missed}))+'</div>':'')+'<div class="dpBtns">'+(v.used?btn('wishing',t('daily.make_wish'),false,true):btn('wheel',t('daily.spin'),false))+'</div></div></div>'; }
+    const odds=S.odds||[]; return ''+(v.used?(v.last?'<div class="dpNote">'+escapeHTML(t(odds[v.last.slice]&&odds[v.last.slice].id==='jackpot'?'daily.jackpot':'daily.you_won'))+'</div>'+dailyPrizeHTML(v.last):'')+dailyLine('daily.next_spin',S.resetMs):'<div class="dpNote">'+escapeHTML(t('daily.wheel_info'))+'</div>')
+      +(v.missed>0?'<div class="dpNote">'+escapeHTML(t('daily.missed_spins',{n:v.missed}))+'</div>':'')+'<div class="dpBtns">'+(v.used?btn('wishing',t('daily.make_wish'),false,true):btn('wheel',t('daily.spin'),false))+'</div>'; }
   if(id==='crown') return '<div class="dpNote">'+escapeHTML(t('daily.crown_info'))+'</div><div class="dpNote good">'+escapeHTML(t(v.used?'daily.crown_won':'daily.crown_ready'))+'</div>'+(v.used?dailyLine('daily.reset_in',S.resetMs):'')+(state==='arena'?'':'<div class="dpBtns">'+btn('arena',t('common.go'))+'</div>');
   return '<div class="dpNote">'+escapeHTML(t('daily.wish_info'))+'</div>'+(v.used?dailyLine('daily.next_wish',S.resetMs):'<div class="dpNote good">'+escapeHTML(t('daily.wish_ready'))+'</div>')+(v.missed>0?'<div class="dpNote">'+escapeHTML(t('daily.missed_wishes',{n:v.missed}))+'</div>':'')+(state==='wishing'?'':'<div class="dpBtns">'+btn('wishing',t('common.go'))+'</div>'); }
+function dailyWheelHTML(){ const l=DAILYS.st.wheel.last; return '<div class="dpStage"><div class="dpWheel"><div class="dpFace" id="dailyFace"'+(l?' style="transform:rotate('+(-(l.slice*45+22.5))+'deg)"':'')+'>'+(DAILYS.st.odds||[]).map((o,i)=>'<span style="transform:rotate('+(i*45+22.5)+'deg)">'+dailyOddIcon(o)+'</span>').join('')+'</div></div><i class="dpHub"></i><i class="dpPointer"></i></div>'; }
 function dailyRender(){ const m=document.getElementById('dailyPanel'), id=DAILYS.open; if(!m||!id) return; if(!dailyInfo(id)){ closeDaily(); return; }
   const I=DAILY_IC[id]; m.className='dp-'+id+(m.classList.contains('active')?' active':'');
-  m.innerHTML='<div class="dpBox" role="dialog" aria-label="'+escAttr(t(I[1]))+'"><div class="dpHead"><img src="/assets/img/daily/icon-'+I[0]+'.webp?v=1" alt=""><b>'+escapeHTML(t(I[1]))+'</b>'
+  m.innerHTML=(id==='wheel'?dailyWheelHTML():'')+'<div class="dpBox" role="dialog" aria-label="'+escAttr(t(I[1]))+'"><div class="dpHead"><img src="/assets/img/daily/icon-'+I[0]+'.webp?v=1" alt=""><b>'+escapeHTML(t(I[1]))+'</b>'
     +(id==='wheel'?'<button class="dpInfo" data-dact="rules" aria-label="'+escAttr(t('arena.rules'))+'">i</button>':'')+'<button class="btn sm secondary" data-dact="close" aria-label="'+escAttr(t('common.close'))+'">'+uiIcon('close')+'</button></div><div class="dpBody">'+dailyBody(id)+'</div></div>';
   for(const b of m.querySelectorAll('[data-dact]')) b.onclick=()=>dailyAct(b.dataset.dact);
   for(const b of m.querySelectorAll('[data-dgo]')) b.onclick=()=>dailyGo(b.dataset.dgo); }
