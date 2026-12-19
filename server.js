@@ -1846,6 +1846,7 @@ const BB_RANK_BOARDS=['campaign','vault','arena','emberdraft','guildraid','skyfa
 /* v1556 ACHIEVEMENT JOURNAL REWORK (Phil 17 Dec 2026 11:5x): the Journal is 58 achievements (server/journal-feats.js JF.LIST), each earned
    from what the server itself resolved (the JOURNAL FEATS hooks below and at each route), each giving one base stat to every hero in every
    fight and paying diamonds once. The old 10 count tracks (BB_JOURNAL_TRACKS, 42 steps) are gone; the Journal board counts achievements. */
+const DAILY=require('./server/daily-hook.js');   /* v1577 the daily features (Ember Hearth, Fortune Wheel, Daily Crown, Today) */
 const JF=require('./server/journal-feats.js'); JF.init({ creditGems:(u,led,n,r)=>creditGems(u,led,n,r), uid:()=>uid() });
 const _bbRank={};   // board -> { t, rows:[...top 100], all:[{id,s,name}] sorted, building:Promise }
 function bbRankPlayerOk(u){ return !!(u && !u.isNpc && !u.delReq && !isBanned(u) && !testerTagged(u) && u.led && u.led.migratedAt); }   /* v1376: no test accounts */
@@ -2902,6 +2903,40 @@ function signinCalendarDay(now){ const t=now-9*3600000, g={}; for(const pt of _e
   return {y,m0,day,dow,dim}; }
 function signinReward(c){ if(c.dow===6){ let _si=(c.y*12+c.m0)%SIGNIN_HERO_POOL.length; while(SHOP_ONLY_HEROES.includes(SIGNIN_HERO_POOL[_si])) _si=(_si+1)%SIGNIN_HERO_POOL.length; const hero=SIGNIN_HERO_POOL[_si];   /* v1287 (Phil 5 Nov: "sign in rotation should never contain a mythic or shop hero"): mythicals are not in the list; an Arena-only hero keeps its slot (no other month moves) but is never paid - its month goes to the next hero */ return {frag:(c.day+7>c.dim)?15:5, hero}; }
   return SIGNIN_DAILY[(c.day-1)%SIGNIN_DAILY.length]; }
+/* v1577 DAILY FEATURES (Phil 18 Dec 2026). The month's hero is the Sign-In calendar's (one Hero of the Month in the game; never mythic or shop). */
+function monthHeroSrv(){ const c=signinCalendarDay(Date.now()); return signinReward({y:c.y,m0:c.m0,day:1,dow:6,dim:31}).hero; }
+function dailyResetMs(now){ const s=now-GAME_DAY_START_MS, off=etOffsetMs(s), next=(Math.floor((s-off)/86400000)+1)*86400000; let at=next+off; at=next+etOffsetMs(at); return Math.max(0,at+GAME_DAY_START_MS-now); }   /* the offset of the next day itself, so the 25 h / 23 h nights are right */
+function dailyCrownView(led){ const unlocked=ledPlayerLevel(led)>=10, used=!!arenaAtt(led).crown; return {unlocked,used,shine:unlocked&&!used,mult:DAILY.CROWN_MULT}; }
+function dailyWishView(led,pool,dk){ const unlocked=!!pool.gemFirstDone||((led.camp&&led.camp.cleared)|0)>=WISH_FIRST_GEM_CLEAR_NODE, used=pool.gemFreeDay===dk;
+  return {unlocked,used,shine:unlocked&&!used,missed:DAILY.missed(led,'wish',dk)}; }
+/* every tick is read from what the game already stores - nothing here can drift from the real routes */
+function dailyStateView(u){ const led=ensureLedger(u), now=Date.now(), dk=nyDayKey(), lv=ledPlayerLevel(led), pool=poolState(u), R=DAILY.row, rows=[];
+  const hearth=DAILY.hearthView(led,lv,goldShopAmount(lv),dk,now), wheel=DAILY.wheelView(led,dk), wish=dailyWishView(led,pool,dk), crown=dailyCrownView(led);
+  if(hearth.unlocked) rows.push(Object.assign(R('hearth','hearth',hearth.used?0:1,1),{pct:Math.floor(hearth.fill*100)}));
+  if(wheel.unlocked) rows.push(R('wheel','wheel',wheel.used?0:1,1));
+  if(wish.unlocked) rows.push(R('wish','wishing',wish.used?0:1,1));
+  rows.push(R('goldwish','wishing',WISH_GOLD_FREE_MAX-(pool.goldUsedDay===dk?pool.goldFree|0:0),WISH_GOLD_FREE_MAX));
+  { const c=signinCalendarDay(now), mk=c.y+'-'+(c.m0+1), S=led.signin; rows.push(R('signin','signin',S&&S.month===mk&&(S.claimed||[]).includes(c.day)?0:1,1)); }
+  if(crown.unlocked){ rows.push(R('crown','arena',crown.used?0:1,1));
+    rows.push(R('arena','arena',ARENA_FREE_ATTEMPTS-(arenaAtt(led).used|0),ARENA_FREE_ATTEMPTS));
+    rows.push(R('arenapay','arena',(u.arenaDaily&&u.arenaDaily.k===dk)?0:1,1)); }
+  if(lv>=VAULT_UNLOCK_LEVEL&&dungeonEnabledFor(u)){ const sw=((DB.dungeonProgress||{})[u.id]||{}).sweep;
+    rows.push(R('vault','dungeon',sw&&sw.dateKey===dungeonServerDayKey()?sw.freeUsesRemaining|0:VAULT_SWEEP_FREE,VAULT_SWEEP_FREE)); }
+  if(lv>=10&&PROV_ENC){ const P=led.prov||{}; rows.push(R('province','skyisland',PROV_TYPES.reduce((n,t)=>n+PROV_PLAYS-(P[t]&&P[t].day===dk?P[t].used|0:0),0),PROV_PLAYS*PROV_TYPES.length)); }
+  if(lv>=25){ const E=led.edraft; rows.push(R('draft','skyisland',3-(E&&E.day===dk?E.used|0:0),3)); }   /* ED_FREE */
+  if(lv>=50){ const T=led.temple||{}; if(!((T.bonusPrayers|0)>0)) rows.push(R('prayer','temple',T._freeClaimedDay===dk?0:1,1)); }   /* a stored prayer holds the daily one back (v1101) */
+  return {ok:true, day:dk, resetMs:dailyResetMs(now), left:rows.filter(r=>!r.done).length, rows, hearth, wheel, wish, crown}; }
+function dailyWheelPay(u,led,i){ const S=DAILY.WHEEL[i], lv=ledPlayerLevel(led), why='daily:wheel', got={};
+  if(S.id==='gold') got.gold=creditGold(u,led,Math.floor(goldShopAmount(lv)*S.goldBuys),why);
+  else if(S.id==='xp') got.xp=dailyPotions(led,DAILY.potions(lv));
+  else if(S.id==='stamina') got.stamina=creditStamina(u,led,S.n,why);
+  else if(S.id==='roast'){ const b=led.stamItems|0; led.stamItems=Math.min(STAM_ITEM_MAX,b+S.n); got.roasts=led.stamItems-b; }
+  else if(S.id==='frags'){ const all=POOL_GOLD_HEROES.concat(POOL_P2).filter(k=>!heroNoFreeDrop(k)), mine=all.filter(k=>ownsHeroK(led,k)), list=mine.length?mine:POOL_GOLD_HEROES.filter(k=>!heroNoFreeDrop(k));
+    got.hero=list[crypto.randomInt(list.length)]; got.frags=creditFrags(u,led,got.hero,S.n,why); }
+  else { got.gems=creditGems(u,led,S.gems,why); if(S.id==='jackpot'){ got.hero=monthHeroSrv(); got.frags=creditFrags(u,led,got.hero,S.n,why); } }
+  return got; }
+function dailyWheelOdds(led){ const lv=ledPlayerLevel(led); return DAILY.WHEEL.map(x=>({id:x.id,pct:x.pct,gems:x.gems,n:x.id==='gold'?Math.floor(goldShopAmount(lv)*x.goldBuys):x.id==='xp'?DAILY.potions(lv):x.n})); }   /* for the Rules window only */
+function dailyPotions(led,n){ led.xpPotions=led.xpPotions||{}; const b=led.xpPotions.greater|0; led.xpPotions.greater=Math.min(999999,b+n); return led.xpPotions.greater-b; }
 function parseSaveOf(u){ try{ return (u.roster&&typeof u.roster.__save==='string')?JSON.parse(u.roster.__save):{}; }catch(e){ return {}; } }
 // glyph v2 flat stat bridge for the sim (same mapping the client uses)
 function glyphFlatStats(u,key){
@@ -13214,7 +13249,7 @@ async function api(req,res,url){
         rigged=!pool.gemFirstDone;
         cost=free?0:(n===10?WISH_GEM_COST*WISH10_MULT:WISH_GEM_COST);
         if(led.gems<cost) return {ok:false,error:'Not enough diamonds.'};
-        led.gems-=cost; if(free) pool.gemFreeDay=dk; }
+        led.gems-=cost; if(free){ pool.gemFreeDay=dk; DAILY.ensure(led,dk,now); DAILY.mark(led,'wish',dk); } }
       else if(which==='myth'){ cur='gems';   /* v1092 the Mythical Pool */
         if(patronLevels(led).egp<MYTH_UNLOCK_EGP) return {ok:false,error:'The Mythical Pool opens at EGP '+MYTH_UNLOCK_EGP+'.'};
         cost=n===10?WISH_MYTH_COST*WISH10_MULT:WISH_MYTH_COST;
@@ -13557,6 +13592,25 @@ async function api(req,res,url){
       ledTx(me,'signin:'+mk+':'+c.day,got);
       writeDB(); return {ok:true, day:c.day, month:mk, got, ledger:ledgerView(me)};
     });
+    return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  /* v1577: the daily icons' states and the Today list (read); Hearth collect and Wheel spin (claim). The page sends only which one - never an amount, a day or a prize. */
+  if(p==='/api/daily/state' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'}); if(rateLimited(req,'dailystate:'+me.id,120,60000)) return send(res,429,{error:'Slow down.'});
+    _saveScope(me.id); const led=ensureLedger(me); if(DAILY.ensure(led,nyDayKey(),Date.now())) writeDB([me.id]);
+    return send(res,200,Object.assign(dailyStateView(me),{odds:dailyWheelOdds(led),monthHero:monthHeroSrv()})); }
+  if(p==='/api/daily/claim' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'}); if(SAVE_ROUTES_SCOPED) _saveScope(me.id);
+    if(rateLimited(req,'dailyclaim:'+me.id,60,60000)) return send(res,429,{error:'Slow down.'});
+    const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
+    const kind=String(b.kind||''); if(kind!=='hearth'&&kind!=='wheel') return send(res,400,{error:'Bad request.'});
+    const out=durableCommit(me,me.id+':daily:'+(ensureLedger(me).migratedAt||0)+':'+kind+':'+reqId,(me)=>{ const led=ensureLedger(me), now=Date.now(), dk=nyDayKey(); DAILY.ensure(led,dk,now);
+      const no=error=>({ok:false,error,daily:dailyStateView(me)});
+      if(!DAILY.open(led)) return no('daily_locked');
+      let got={}, slice;
+      if(kind==='hearth'){ const lv=ledPlayerLevel(led), H=DAILY.hearthView(led,lv,goldShopAmount(lv),dk,now); if(!H.ready) return no('daily_not_ready');
+        got={gold:creditGold(me,led,H.now.gold,'daily:hearth'),stamina:creditStamina(me,led,H.now.stamina,'daily:hearth'),xp:dailyPotions(led,H.now.xp)}; DAILY.hearthTake(led,dk,now); }
+      else { if(DAILY.wheelView(led,dk).used) return no('daily_used');
+        slice=DAILY.wheelPick(crypto.randomInt(100)); got=dailyWheelPay(me,led,slice); led.daily.wheel={k:dk,last:Object.assign({slice},got)}; DAILY.mark(led,'wheel',dk); }
+      ledTx(me,'daily:'+kind+':'+dk,got);
+      writeDB(); return {ok:true, kind, got, slice, daily:dailyStateView(me), ledger:ledgerView(me)}; });
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   if(p==='/api/stars/claim' && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
@@ -15866,7 +15920,7 @@ async function api(req,res,url){
     delete me._arenaPend;   // the fight is resolved (a failed save below puts it back with the rest of the account)
     /* v981 (3 Oct Arena audit #7): the result is saved before it is acknowledged. Both accounts (the rank swap writes the
        opponent, and may delete a bot) and the review stores are snapshotted; a failed save restores them and answers 503. */
-    const r=applyResult(me,opp,won); const reward=won?Math.max(5,20+Math.floor((5000-me.rank)/50)):5; const _acB=Math.max(0,me.coins|0); me.coins=Math.min(ECON_CAP.arenaCoins,_acB+reward); { const _paid=me.coins-_acB; try{ ensureLedger(me); ledTx(me,'arena:coins',{arenaCoins:_paid},true); }catch(e){} }   /* v1455 lockdown follow-up: arena coins stop at ECON_CAP.arenaCoins and leave a ledger row, as the Skyfall claim (amounts unchanged) */   /* v1088 (scan 9 #2): below rank 5750 a win paid less than a loss, below 6000 it took coins */
+    const r=applyResult(me,opp,won); const _coin=won?Math.max(5,20+Math.floor((5000-me.rank)/50)):5, _crownA=arenaAtt(ensureLedger(me)), crown=won&&!_crownA.crown; if(crown) _crownA.crown=true; const reward=crown?_coin*DAILY.CROWN_MULT:_coin;   /* v1577 Daily Crown: the first win of the game day pays x3 coins */ const _acB=Math.max(0,me.coins|0); me.coins=Math.min(ECON_CAP.arenaCoins,_acB+reward); { const _paid=me.coins-_acB; try{ ensureLedger(me); ledTx(me,'arena:coins',{arenaCoins:_paid},true); }catch(e){} }   /* v1455 lockdown follow-up: arena coins stop at ECON_CAP.arenaCoins and leave a ledger row, as the Skyfall claim (amounts unchanged) */   /* v1088 (scan 9 #2): below rank 5750 a win paid less than a loss, below 6000 it took coins */
     arenaAtt(ensureLedger(me)).used++;   // v582: the attempt is spent here — the fight resolved, win or lose
     let goldReward=0; if(won){ const led=ensureLedger(me);
       // per-NY-day cap on arena gold (EARN_RULES pattern): rank still moves after the cap, gold stops.
@@ -15897,7 +15951,7 @@ async function api(req,res,url){
       if(!opp.isNpc&&DB.users[opp.id]===opp){ const oL=ensureLedger(opp), B=JF.state(oL); B.c.arenaWall=won?0:(B.c.arenaWall|0)+1; if(JF.best(oL,'arenaWallBest',B.c.arenaWall)>=JF.RULE.ARENA_WALL) achEarn(opp,['wall_sand'],'arena-defence'); }
     }catch(e){ console.error('arena journal: '+e.message); }
     let glyphFrags=null; if(won && glyphsEnabledFor(me) && me.glyphs && me.glyphs.migratedAt){ glyphFrags=glyphGrantNamedList(me, arenaGlyphFragsFor(me.rank)); }   // Correction Spec v1: named, rank-deterministic — no random family roll
-    const aresp={ rank:me.rank, delta:r.delta, reward, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, journal:journalEarned, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
+    const aresp={ rank:me.rank, delta:r.delta, reward, coins:me.coins, glyphFrags, won, seed, sim:null, fightId:pend.id, digest:(fight&&fight.digest)||null, goldReward, milestoneGems, crown:crown?{base:_coin,mult:DAILY.CROWN_MULT}:undefined, journal:journalEarned, bestRank:me.bestRank, authoritative:true, ledger:ledgerView(me), arena:arenaAttView(ensureLedger(me)) };
     DB.idem[akey]=receiptMake(akey,Date.now(),aresp); _rkn(akey);   /* v1490: a small receipt */
     if((typeof _reqCtx!=='undefined'&&_reqCtx.getStore())){ if(saveTimer){ clearTimeout(saveTimer); saveTimer=null; }   // v1036: group save; a failed save rolls both accounts back
       _holdReply(_joinBatch(()=>{ console.error('Arena result save failed - both accounts rolled back');
