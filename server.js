@@ -2969,7 +2969,7 @@ function dailyStateView(u,guildsNow){ const led=ensureLedger(u), now=Date.now(),
     rows.push(R('arenapay','arena',(u.arenaDaily&&u.arenaDaily.k===dk)?0:1,1)); }
   if(fire.unlocked&&(fire.guild||fire.used)) rows.push(Object.assign(R('fire','fire',fire.used&&!fire.claim?0:1,1),fire.guild?{n:fire.n,of:fire.base}:{}));
   if(shrine.unlocked) rows.push(Object.assign(R('shrine','shrine',shrine.used?0:1,1),{n:shrine.n,of:shrine.max}));
-  if(merchant.unlocked) rows.push(R('merchant',merchant.used?'merchant':'',merchant.used&&!merchant.shine?0:1,1));   /* no Go while he is not found: he has to be spotted on the map */
+  if(merchant.unlocked) rows.push(R('merchant','',merchant.used&&!merchant.shine?0:1,1));   /* never a Go and never counted in left: the only ways to him are his wagon on the map and shared coordinates */
   if(lv>=VAULT_UNLOCK_LEVEL&&dungeonEnabledFor(u)){ const sw=((DB.dungeonProgress||{})[u.id]||{}).sweep;
     rows.push(R('vault','dungeon',sw&&sw.dateKey===dungeonServerDayKey()?sw.freeUsesRemaining|0:VAULT_SWEEP_FREE,VAULT_SWEEP_FREE)); }
   if(lv>=10&&PROV_ENC){ const P=led.prov||{}; rows.push(R('province','skyisland',PROV_TYPES.reduce((n,t)=>n+PROV_PLAYS-(P[t]&&P[t].day===dk?P[t].used|0:0),0),PROV_PLAYS*PROV_TYPES.length)); }

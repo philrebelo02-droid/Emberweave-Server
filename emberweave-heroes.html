@@ -1757,16 +1757,14 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 @keyframes dIcShine{to{background-position:107.6923% 0}}
 /* v1578 batch 2: Guild Fire (Guild screen), Hero Shrine (Temple), Wandering Merchant (World Map) */
 #guild>.dIc,#temple>.dIc{position:absolute;top:6px;right:54px;z-index:6}
-#world .dIc[data-daily="merchant"]{position:absolute;left:8px;top:50%;margin-top:-21px;z-index:30}
 .dIc-guildfire.shine::after{background-image:url(/assets/img/daily/icon-guildfire-shine-sheet.webp?v=1)} .dIc-guildfire.used::after{background-image:url(/assets/img/daily/icon-guildfire-used.webp?v=1)}
 .dIc-shrine.shine::after{background-image:url(/assets/img/daily/icon-shrine-shine-sheet.webp?v=1)} .dIc-shrine.used::after{background-image:url(/assets/img/daily/icon-shrine-used.webp?v=1)}
-.dIc-wanderer.shine::after{background-image:url(/assets/img/daily/icon-wanderer.webp?v=1);background-size:100% 100%;animation:none} .dIc-wanderer.used::after{background-image:url(/assets/img/daily/icon-wanderer-used.webp?v=1);filter:none}
 #dailyPanel.dp-fire{background-image:url(/assets/img/daily/guildfire-hall.webp?v=1);justify-content:flex-end;padding-right:3%}
 #dailyPanel.dp-shrine,#dailyPanel.dp-merchant{background:#0b0b0e;justify-content:flex-end;overflow:hidden} #dailyPanel.dp-shrine .dpBox,#dailyPanel.dp-merchant .dpBox{position:relative;width:min(50cqw,420px);margin-right:3cqw}
 #dailyPanel.dp-shrine .dpStage{background-image:url(/assets/img/daily/shrine-backdrop.webp?v=1)} #dailyPanel.dp-merchant .dpStage{background-image:url(/assets/img/daily/wander-stall-backdrop.webp?v=1)}
 #dailyPanel .dpNiche{position:absolute;left:21.2%;top:24%;width:15.6%;height:38.5%;border-radius:50% 50% 0 0/36% 36% 0 0;background:center 20%/cover no-repeat;-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
-#dailyPanel .dpCan{position:absolute;width:.95%;height:4.4%;transform:translate(-50%,-100%);border-radius:3px 3px 1px 1px;background:linear-gradient(90deg,#6d6252,#b6a88d 45%,#5c5245)} #dailyPanel .dpCan.lit{background:linear-gradient(90deg,#a9814a,#fff0c4 45%,#936a35)}
-#dailyPanel .dpCan.lit::before{content:'';position:absolute;left:50%;bottom:96%;width:90%;height:75%;transform:translateX(-50%);border-radius:50% 50% 45% 45%/70% 70% 30% 30%;background:radial-gradient(circle at 50% 72%,#fffbe0 0 22%,#ffc04a 52%,#f0661a 82%,transparent);box-shadow:0 0 9px 3px rgba(255,170,60,.6)} #dailyPanel .dpCan.next{box-shadow:0 0 8px 2px #ffcf6b}
+#dailyPanel .dpCan{position:absolute;width:1.9%;height:6.08%;transform:translate(-50%,-97%);background:url(/assets/img/daily/shrine-candle-unlit.webp?v=1) center bottom/contain no-repeat} #dailyPanel .dpCan.lit{background-image:url(/assets/img/daily/shrine-candle-lit.webp?v=1)}
+#dailyPanel .dpCan.next{filter:drop-shadow(0 0 4px #ffcf6b)}
 #dailyPanel .dpSeller{position:absolute;left:24%;top:17%;height:60%}
 #dailyPanel .dpTiers{display:grid;gap:2px;margin:4px 0} #dailyPanel .dpTier{display:flex;align-items:center;gap:6px;min-height:24px;font-size:12.5px;padding:0 6px;background:url(/assets/img/daily/daily-text-scrim.webp?v=1) center/100% 100% no-repeat;color:#d9d0ba} #dailyPanel .dpTier>b{width:40px;color:#ffdf9c} #dailyPanel .dpTier span{flex:1;display:flex;flex-wrap:wrap;gap:2px 9px;align-items:center} #dailyPanel .dpTier span i{font-style:normal;display:inline-flex;align-items:center;gap:3px} #dailyPanel .dpTier img{width:18px;height:18px;object-fit:contain} #dailyPanel .dpTier.hit{color:#fff3d2} #dailyPanel .dpTier.hit>b{color:#a6ec96}
 #dailyPanel .dpList{display:grid;grid-template-columns:1fr 1fr;gap:1px 10px;margin-top:6px} #dailyPanel .dpWho{display:flex;align-items:center;gap:5px;min-height:24px;min-width:0;font-size:12px;background:url(/assets/img/daily/daily-text-scrim.webp?v=1) center/100% 100% no-repeat;padding:0 5px;color:#b9b5a8} #dailyPanel .dpWho.on{color:#f6ead0} #dailyPanel .dpWho.me span{color:#ffdf9c} #dailyPanel .dpWho span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #dailyPanel .dpWho img{width:20px;height:20px;object-fit:contain;flex:none;border-radius:4px} #dailyPanel .dpList.one{grid-template-columns:1fr}
@@ -34585,7 +34583,7 @@ function renderWorldMap(keepView){
     +mapButton('wzOut','minus',langDesc('Zoom out'),{caption:''})
     +mapButton('wzIn','plus',langDesc('Zoom in'),{caption:''});
   mapWrap.appendChild(ctl);
-  { const mb=document.createElement('button'); mb.className='dIc'; mb.dataset.daily='merchant'; mb.hidden=true; mapWrap.appendChild(mb); dailyPaint(); merchStart(); }   /* v1578: there only after your scouts rode out */
+  merchStart();   /* v1578 the Wandering Merchant: no button, only his wagon on the map (Phil 19 Dec: he has to be found) */
   { /* Keep the disclosure reachable when the remembered bar is collapsed. */
     const accountId=zone._wmAccountId; let hid=wmReadCtlHidden(accountId);
     const hd=document.createElement('button');
@@ -41079,7 +41077,7 @@ const DAILY_ROW={fire:['guildfire','daily.fire'],shrine:['shrine','daily.shrine'
   arena:['crown','daily.arena_fights'],arenapay:['crown','daily.arena_pay'],vault:['/assets/img/icons/ui/mode-vault-v1.webp','daily.vault_sweeps'],province:['/assets/img/ui/mi-prov-gold.webp?v=1','well2.training_province'],draft:['today','bb.mode_emberdraft'],
   spire:['/assets/img/icons/ui/mode-tower-of-trials-v1.webp','daily.spire'],prayer:['/assets/img/temple/v2/prayer-daily-free-v1.webp','daily.prayer']};   /* a path = the feature's own icon from its building; Emberdraft has none, so it keeps the scroll */
 function dailyInfo(id){ const S=DAILYS.st; if(!S||!ACC.token||DAILYS.acc!==ACC.id) return null; if(id==='today') return {unlocked:true,used:!S.left,shine:S.left>0};
-  if(id==='merchant'){ const m=S.merchant; return m&&m.march?m:null; }   /* nothing on the map says he exists before your scouts ride */
+  if(id==='merchant'){ const m=S.merchant; return m&&m.march?m:null; }   /* his stall opens from his wagon only - no icon, no Go in Today */
   return S[id]||null; }
 function dailyIconPaint(b,id){ const v=dailyInfo(id), on=!!(v&&v.unlocked)&&!HVO.on; b.hidden=!on; if(!on) return;
   b.className='dIc dIc-'+DAILY_IC[id][0]+(v.shine?' shine':' used'); b.setAttribute('aria-label',t(DAILY_IC[id][1])); b.title=t(DAILY_IC[id][1]); if(!b._wired){ b._wired=1; b.onclick=ev=>{ ev.stopPropagation(); openDaily(id); }; } }
@@ -41117,7 +41115,7 @@ function dailyOddName(o){ const n=(o.n|0).toLocaleString(LANG.cur); return o.id=
   :o.id==='jackpot'?t('daily.jackpot')+' '+t('econ.diamonds')+' ×'+o.gems+' + '+t('ashop.frag_name',{hero:dshopHeroName(DAILYS.st.monthHero),n}):t('econ.diamonds')+' ×'+o.gems; }
 function dailyBody(id){ const S=DAILYS.st, v=dailyInfo(id), btn=(act,label,off,sec)=>'<button class="btn'+(sec?' secondary sm':'')+'" data-dact="'+act+'"'+(off?' disabled':'')+'>'+escapeHTML(label)+'</button>';
   if(id==='today') return '<div class="dpNote">'+escapeHTML(S.left?t('daily.left',{n:S.left}):t('daily.all_done'))+'</div><div class="dpRows">'+S.rows.map(r=>{ const R=DAILY_ROW[r.id]; if(!R) return '';
-    const extra=r.id==='hearth'&&!r.done?' '+r.pct+'%':r.of?' '+r.n+'/'+r.of:r.max>1?' '+r.left+'/'+r.max:''; return '<div class="dpRow'+(r.done?' done':'')+'"><img'+(R[0][0]==='/'?' class="own" src="'+R[0]+'"':' src="/assets/img/daily/icon-'+R[0]+(r.done?'-used':'')+'.webp?v=1"')+' alt=""><span>'+escapeHTML(t(r.id==='merchant'&&r.go?(r.done?'daily.m_row_done':'daily.merchant'):R[1])+extra)+'</span>'
+    const extra=r.id==='hearth'&&!r.done?' '+r.pct+'%':r.of?' '+r.n+'/'+r.of:r.max>1?' '+r.left+'/'+r.max:''; return '<div class="dpRow'+(r.done?' done':'')+'"><img'+(R[0][0]==='/'?' class="own" src="'+R[0]+'"':' src="/assets/img/daily/icon-'+R[0]+(r.done?'-used':'')+'.webp?v=1"')+' alt=""><span>'+escapeHTML(t(r.id==='merchant'&&r.done?'daily.m_row_done':R[1])+extra)+'</span>'
       +(r.done?'<i class="dpTick" role="img" aria-label="'+escAttr(t('daily.done'))+'">✓</i>':!r.go?'':'<button class="btn sm" data-dgo="'+r.go+'" aria-label="'+escAttr(t('common.go')+' - '+t(R[1]))+'">'+escapeHTML(t('common.go'))+'</button>')+'</div>'; }).join('')+'</div>'+dailyLine('daily.reset_in',S.resetMs);
   if(id==='hearth') return dailyPrizeHTML(v.now)+'<div class="dpBar'+(v.full?' full':'')+'"><i style="width:'+Math.round(v.fill*100)+'%"></i><b>'+Math.floor(v.fill*100)+'%</b></div>'
     +(v.full?'<div class="dpNote warn">'+escapeHTML(t('daily.full'))+'</div>'+(v.lostMs>60000?'<div class="dpNote warn">'+escapeHTML(t('daily.lost',{t:fmtDur(v.lostMs)}))+'</div>':''):dailyLine('daily.full_in',v.fullMs))
@@ -41195,7 +41193,7 @@ function dailyRender(){ const m=document.getElementById('dailyPanel'), id=DAILYS
     +(id==='wheel'?'<button class="dpInfo" data-dact="rules" aria-label="'+escAttr(t('arena.rules'))+'">i</button>':'')+'<button class="btn sm secondary" data-dact="close" aria-label="'+escAttr(t('common.close'))+'">'+uiIcon('close')+'</button></div><div class="dpBody">'+dailyBody(id)+'</div></div>';
   for(const b of m.querySelectorAll('[data-dact]')) b.onclick=()=>dailyAct(b.dataset.dact);
   for(const b of m.querySelectorAll('[data-dgo]')) b.onclick=()=>dailyGo(b.dataset.dgo); if(was===id&&top) m.querySelector('.dpBody').scrollTop=top; }
-function dailyGo(to){ if(['hearth','wheel','fire','shrine','merchant'].includes(to)) return openDaily(to); closeDaily(); if(to==='signin') popoutScreen('signin'); else if(state!==to) show(to); }
+function dailyGo(to){ if(['hearth','wheel','fire','shrine'].includes(to)) return openDaily(to); closeDaily(); if(to==='signin') popoutScreen('signin'); else if(state!==to) show(to); }
 /* the gains rise over the art beside the panel (above it when there is no room beside), never over its words or buttons */
 function dailyGain(lines){ const b=document.getElementById('banner'), x=DAILYS.open&&document.querySelector('#dailyPanel .dpBox'), r=x&&x.ewGameRect(), v=ewGameView(), side=r&&r.left>=200;
   b.style.setProperty('--dp-right',(side?Math.ceil(v.width-r.left):0)+'px'); b.style.setProperty('--dp-bottom',(r&&!side?Math.ceil(v.height-r.top):0)+'px');
