@@ -1188,6 +1188,10 @@ note "test_wall_auto_pick_1536.js (Phil 14 Dec: attack + mine send panels pre-fi
 node tests/test_wall_auto_pick_1536.js || FAILED=1
 note "test_world_map_airship_countdown.js (World Map clocks under the ships at the three closest zooms; Phil 14 Dec: the mining clock is the countdown alone, red, first line of its mine's own label)"
 node tests/test_world_map_airship_countdown.js || FAILED=1
+note "test_world_map_note_1577.js (Phil 14 Dec: World Map actions show the small note at the top, not the big centred text; failures keep the OK pop-up)"
+node tests/test_world_map_note_1577.js || FAILED=1
+note "screen_wm_1536.js (Phil 14 Dec, needs playwright: World Map - no big banner on actions, wall-line pre-pick, scroll kept, red mining countdown above the mine name, panels open on top; phone and PC sizes)"
+node tests/screen_wm_1536.js || FAILED=1
 note "test_panel_stack_1537.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
 node tests/test_panel_stack_1537.js || FAILED=1
 rm -f probe-db-*.json

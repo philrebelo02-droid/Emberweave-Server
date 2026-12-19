@@ -245,7 +245,7 @@ async function main() {
 
     await page.locator('.wmhud-resource').first().tap();
     const iron = await page.evaluate(() => mnResName('iron') + ': ' + G.res.iron.toLocaleString(LANG.cur));
-    assert.equal(await page.locator('#banner').textContent(), iron);
+    assert.equal(await page.locator('#ewNotify').textContent(), iron);
     const handle = page.locator('#wmCtlHandle');
     await handle.tap();
     assert.equal(await handle.getAttribute('aria-expanded'), 'false');

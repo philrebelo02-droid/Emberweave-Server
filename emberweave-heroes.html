@@ -24023,6 +24023,18 @@ function bannerMsg(t){ const o=arguments[1]; if(window._p2guard) return;   // he
   const hold=b.firstElementChild?.classList.contains('castle-receipt')?2800:1500;
   bannerMsg._hide=setTimeout(()=>b.classList.remove('show'),hold);
 }
+/* Phil 14 Dec, World Map: "I dont need this massive text popping up on the screen when I do actions please remove it": what a World Map action
+   did (march sent, retreat, mining, teleport, shield...) shows in the small notification card at the top (#ewNotify, 3 s), not as the big centred
+   #banner. Failures keep the OK pop-up (Phil 18 Dec: "Should only be for failures"): a refusal or bad news goes on to bannerMsg, which opens it.
+   The castle receipt (its own small reward card) also stays. */
+function wmNote(t){ if(window._p2guard) return;
+  if(rewardLocked()){ queueBehindReward(()=>wmNote(t)); return; }
+  t=String(langMsg(t==null?'':t)); if(!t.trim()) return;
+  let bad=false; try{ bad=t==='offline'||isRefusalMsg(t); }catch(e){} if(bad||t.includes('class="castle-receipt"')){ bannerMsg(t); return; }
+  let el=document.getElementById('ewNotify'); if(!el){ el=document.createElement('div'); el.id='ewNotify'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); document.body.appendChild(el); }
+  el.innerHTML='<div class="ewn-card wmNote"><span class="ewn-tx">'+t.replace(/\n/g,'<br>')+'</span></div>'; el.firstElementChild.onclick=()=>el.classList.remove('show');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); ewAboveLayers(el,14500);
+  clearTimeout(ntfToast._t); ntfToast._t=setTimeout(()=>el.classList.remove('show'),3000); }
 // (matIcon deleted with MATS)
 
 /* v1321 (Phil 9 Nov: "Move the commander plate on the top left of the screen, egp under commander plate. Keep menu on the top right of the
@@ -34016,17 +34028,17 @@ function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
     el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
     el.innerHTML=`${b.kind==='embassy'?gbEmbImg(b.level,+b.red||0,gbEmbFit(b.level)):`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false" style="${gbSmallFit(b.art)}">`}<div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
     worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
-    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; if(b.kind==='embassy'&&b.bar){ if(b.gid!==mine&&ACC.token){ openEmbassyMenu(b,el); return; } openEmbassyCard(b); return; } bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };   /* v1513: an Embassy opens its card */
+    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; if(b.kind==='embassy'&&b.bar){ if(b.gid!==mine&&ACC.token){ openEmbassyMenu(b,el); return; } openEmbassyCard(b); return; } wmNote('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };   /* v1513: an Embassy opens its card */
     inner.appendChild(el); } }
 function gbEnterPlace(kind){ if(!gbCanPlace()) return; _gbPlaceKind=kind; show('world');
   const e=gbMine().find(b=>b.kind==='embassy');
   setTimeout(()=>{ try{ if(e) mapZoomCloseAt(e.x,e.y); else { const c=myCastlePos(); mapZoomCloseAt(c.x,c.y); } }catch(_){}
-    bannerMsg(ewT(kind==='embassy'?'gbld.place_tap':'gbld.place_tap_inside',{name:escapeHTML(gbName(kind))})); },60); }
+    wmNote(ewT(kind==='embassy'?'gbld.place_tap':'gbld.place_tap_inside',{name:escapeHTML(gbName(kind))})); },60); }
 async function gbPlaceAt(x,y){ const kind=_gbPlaceKind; if(!kind) return;
   gameConfirm(ewT('gbld.place_confirm',{name:escapeHTML(gbName(kind))}),async()=>{
     try{ const d=await api('/api/guild/building/place','POST',{kind,x,y});
       if(d&&d.ok){ const gid=(d.buildings[0]||{}).gid; GUILD_BLDS=GUILD_BLDS.filter(b=>b.gid!==gid).concat(d.buildings); _gbPlaceKind=null;
-        bannerMsg(ewT('gbld.placed_banner',{name:escapeHTML(gbName(kind))})); renderWorldMap(true); }
+        wmNote(ewT('gbld.placed_banner',{name:escapeHTML(gbName(kind))})); renderWorldMap(true); }
       else bannerMsg(escapeHTML(langMsg(d&&d.error)||ewT('gbld.not_here')));
     }catch(err){ bannerMsg(escapeHTML(langMsg(err&&err.message)||ewT('gbld.not_here'))); } }); }
 function gbEmbassyPanel(){ const mine=gbMine(), can=gbCanPlace();
@@ -34047,7 +34059,7 @@ function gbQuarryRow(can,qv){ if(!qv&&!gbMine().some(b=>b.kind==='quarry')) retu
     <div style="font-size:10px;color:#cdd6e4">${open?ewT('gbld.mines_open',{time:fmtDur(q.until-now)})+(q.coming?' · '+ewT('gbld.mines_coming',{n:q.coming}):''):ewT('gbld.mines_cycle',{n:q.mines,h:q.cooldownH})}</div></div>
     ${can?`<button class="btn sm" id="gbOpenMines" style="min-height:36px" ${wait>0?'disabled':''}>${wait>0?fmtDur(wait):ewT('gbld.open_mines')}</button>`:''}</div>`; }
 async function gbOpenMines(){ try{ const d=await api('/api/guild/quarry/open','POST',{});
-    if(d&&d.ok){ bannerMsg(ewT('gbld.mines_banner',{n:d.mines,m:d.openNow})); try{ worldMineFieldCache().sync(true); }catch(_){} }
+    if(d&&d.ok){ wmNote(ewT('gbld.mines_banner',{n:d.mines,m:d.openNow})); try{ worldMineFieldCache().sync(true); }catch(_){} }
     else bannerMsg(escapeHTML(langMsg(d&&d.error)||ewT('gbld.not_now'))); }catch(err){ bannerMsg(escapeHTML(langMsg(err&&err.message)||ewT('gbld.not_now'))); } }
 function drawMapDetails(inner){ if(!inner)return;
   const cities=worldCities(); const npcCastle=CASTLE_IMGS.castle2||'';
@@ -34281,7 +34293,7 @@ function openTelePopout(){ closeTelePopout();
   ov.querySelector('#tpTargeted').onclick=startTargetedTele;
   ov.querySelector('#tpWild').onclick=doWildTeleport;
 }
-function enterTeleMode(){ if(state!=='world') return; _teleTarget=null; _teleMode=true; closeTelePopout(); renderWorldMap(true); bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
+function enterTeleMode(){ if(state!=='world') return; _teleTarget=null; _teleMode=true; closeTelePopout(); renderWorldMap(true); wmNote(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
 function startTargetedTele(){
   if(teleportTotal()<=0){
     if((G.gems||0)<TELE_SCROLL_COST){ bannerMsg(t('wover.need_scroll',{cost:hudIcon('gem')+TELE_SCROLL_COST})); return; }
@@ -34304,7 +34316,7 @@ async function performWildTele(){ const rk=myRegion();
   const r=await apiOnce('worldmove','/api/world/relocate',{kind:'wild'}); if(r&&r.busy) return;   /* v999 (World audit #8): a double tap used the free jump AND a scroll */
   if(!r||!r.ok){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('wover.wild_fail')); return; }
   adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG();
-  closeTelePopout(); bannerMsg('🌀 '+t('wover.wild_done',{region:escapeHTML(worldZoneDisplayName(rk))})); renderWorldMap(true); }
+  closeTelePopout(); wmNote('🌀 '+t('wover.wild_done',{region:escapeHTML(worldZoneDisplayName(rk))})); renderWorldMap(true); }
 function doWildTeleport(){ const free=wildTeleFreeReady();
   if(!free && wildScrollNextMs()>0){ bannerMsg(t('wover.wild_scroll_wait',{h:Math.round(WILD_SCROLL_CD_MS/3600000),t:fmtDur(wildScrollNextMs())})); return; }   /* v1543: no buy-and-jump that the server would refuse */
   if(!free && (G.wildScrolls||0)<=0){
@@ -34348,7 +34360,7 @@ function teleportPlace(x,y){
     adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG();
     if(!current()) return;
     _teleMode=false; _teleTarget=null;
-    bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleported_to',{region:escapeHTML(worldZoneDisplayName(key))})); renderWorldMap(true);
+    wmNote(uiIcon('sparkle-new')+' '+t('wover.teleported_to',{region:escapeHTML(worldZoneDisplayName(key))})); renderWorldMap(true);
   });
 }
 function dropTelePin(x,y,ok){ const inner=document.getElementById('wzoneInner'); if(!inner)return;
@@ -34732,7 +34744,7 @@ function openMapBookmarks(square=null){
   const target=square||viewCenterCoord();
   label.textContent=ewT('wmap.bookmark_target',{x:target.cx,y:target.cy});
   pick.disabled=_teleMode;
-  pick.onclick=()=>{ if(!live()||_teleMode) return; s.close(); wmBookmarkPick=token; bannerMsg(escapeHTML(ewT('wmap.bookmark_prompt'))); };
+  pick.onclick=()=>{ if(!live()||_teleMode) return; s.close(); wmBookmarkPick=token; wmNote(escapeHTML(ewT('wmap.bookmark_prompt'))); };
   const jump=row=>{ if(!live())return; s.close(); centerOnCoord(row.x,row.y); dropCoordPin(row.x,row.y); if(opener?.isConnected) opener.focus({preventScroll:true}); };
   let rows=[], working=false, ready=false;
   const render=()=>{
@@ -35256,7 +35268,7 @@ async function startMarch(ctype,c,heroes){
     if(!serverMarch||!serverMarch.ok){ bannerMsg(escapeHTML((serverMarch&&serverMarch.error)||'The team could not leave.')); return; }
     activeMarches().push({ id:'m'+serverMarch.depart+'_emb', dir:'out', ctype:'defend', embassy:true, tName:serverMarch.name||'Embassy', tId:c.id, real:true, fx:serverMarch.target.x, fy:serverMarch.target.y,
       serverCityId:serverMarch.marchId, ally:true, heroes:serverMarch.heroIds.slice(), dTeam:[], depart:serverMarch.depart, arrive:serverMarch.arriveAt, home:serverMarch.homeAt, out:serverMarch.travel, resolved:false });
-    saveG(); bannerMsg('🏛 Team on the way to guard the '+escapeHTML(serverMarch.name||'Embassy')+' ('+fmtDur(serverMarch.travel)+').');
+    saveG(); wmNote('🏛 Team on the way to guard the '+escapeHTML(serverMarch.name||'Embassy')+' ('+fmtDur(serverMarch.travel)+').');
     try{ await guildFetch(); if(typeof renderGuild==='function'&&document.getElementById('gTabBody')) renderGuild(); }catch(_){}
     return;
   }
@@ -35269,7 +35281,7 @@ async function startMarch(ctype,c,heroes){
     t=serverMarch.depart; out=serverMarch.travel;
   }
   if(ctype==='attack'||ctype==='group'||ctype==='scout'||ctype==='embattack') breakBeginnerShield();   // scouting/attacking a player ends beginner peace
-  if((ctype==='attack'||ctype==='group'||ctype==='embattack') && itemShieldActive()){ G.shieldUntil=0; bannerMsg(statusIcon('shield')+' '+ewT('march.shield_broke')); }
+  if((ctype==='attack'||ctype==='group'||ctype==='embattack') && itemShieldActive()){ G.shieldUntil=0; wmNote(statusIcon('shield')+' '+ewT('march.shield_broke')); }
   activeMarches().push({ id:'m'+t+'_'+Math.floor(rand01(t)*999), dir:'out', ctype, tName:c.name, tId:c.id, real:!!c.real, fx:c.x, fy:c.y,
     serverCityId:serverMarch&&serverMarch.marchId,
     siteId:(ctype==='siege'||ctype==='garrison')?c.siteId:undefined, gid:ctype==='embattack'?c.gid:undefined, siege:ctype==='siege'?{seed:serverMarch.seed,snaps:serverMarch.snaps,foe:serverMarch.foe}:undefined,
@@ -35277,7 +35289,7 @@ async function startMarch(ctype,c,heroes){
     heroes:serverMarch?serverMarch.heroIds.slice():(heroes||[]).slice(),
     dTeam:(c.team||[]).slice(), depart:t,
     arrive:serverMarch?serverMarch.arriveAt:t+out,home:serverMarch?serverMarch.homeAt:t+out*2,out,resolved:false });
-  saveG(); bannerMsg(marchVerb(ctype)+' → '+escapeHTML(c.name)+'\n'+(ctype==='garrison'?ewT('march.time_stays',{t:fmtDur(out)}):ewT('march.time_each_way',{t:fmtDur(out)}))+
+  saveG(); wmNote(marchVerb(ctype)+' → '+escapeHTML(c.name)+'\n'+(ctype==='garrison'?ewT('march.time_stays',{t:fmtDur(out)}):ewT('march.time_each_way',{t:fmtDur(out)}))+
     (serverMarch&&(heroes||[]).length>serverMarch.heroIds.length?'\n'+ewT('march.only_first',{n:serverMarch.heroIds.length}):''));
   if(document.getElementById('wzone')) drawMarches();
   if(typeof pushWatchReport==='function') pushWatchReport();   // publish live activity to guild watch tower
@@ -35286,7 +35298,7 @@ async function startMarch(ctype,c,heroes){
 // beginner peace shield: 72h for new players, ends when you scout/attack a player OR reach level 30 (whichever first)
 function beginnerShieldActive(){ return !G.beginnerBroken && playerLevel()<30 && Date.now() < (G.beginnerShieldUntil||0); }
 function beginnerShieldLeft(){ return beginnerShieldActive()? Math.max(0,(G.beginnerShieldUntil||0)-Date.now()) : 0; }
-function breakBeginnerShield(){ if(beginnerShieldActive()){ G.beginnerBroken=true; saveG(); bannerMsg(uiIcon('peace-shield')+' '+ewT('march.peace_lifted')); } }
+function breakBeginnerShield(){ if(beginnerShieldActive()){ G.beginnerBroken=true; saveG(); wmNote(uiIcon('peace-shield')+' '+ewT('march.peace_lifted')); } }
 function itemShieldActive(){ return Date.now() < (G.shieldUntil||0); }
 function shieldActive(){ return itemShieldActive() || beginnerShieldActive(); }
 function shieldLeft(){ return Math.max( itemShieldActive()?(G.shieldUntil-Date.now()):0, beginnerShieldLeft() ); }
@@ -35826,7 +35838,7 @@ function maybeSpawnRaid(){ if(ACC.token||shieldActive())return; if(activeMarches
   const foes=outgoingWars().filter(warReady);   // bots retaliate only while your war on them is live
   if(!foes.length)return;
   if(rand01(Date.now())<0.5){ const w=foes[Math.floor(rand01(Date.now()*7)*foes.length)]; spawnIncoming('attack',w.name,w.power||300,w.x,w.y); } }
-function marchReport(title,body,notice){ if(!G.marchLog)G.marchLog=[]; G.marchLog.unshift({t:Date.now(),title,body}); if(G.marchLog.length>20)G.marchLog.length=20; bannerMsg(notice??iconize(title+'\n'+body)); }
+function marchReport(title,body,notice){ if(!G.marchLog)G.marchLog=[]; G.marchLog.unshift({t:Date.now(),title,body}); if(G.marchLog.length>20)G.marchLog.length=20; wmNote(notice??iconize(title+'\n'+body)); }
 function castleVictoryBanner(name,loot){
   const fmt=new Intl.NumberFormat(LANG.cur==='qps'?'en':LANG.cur), rewards=[];
   const chip=(amount,label,icon)=>{
@@ -35966,7 +35978,7 @@ function resolveMarch(m){
              open, so retry with the same id instead of closing the trip for good */
           if(!r || r.error==='offline' || r.storageFailed || reason==='Mine battle engine unavailable.' || reason==='Mine battle result was incomplete.'){
             m.arrive=Date.now()+30000;
-            bannerMsg(ewT('mine.retrying',{why:langMsg(reason)})); saveG(); return;
+            wmNote(ewT('mine.retrying',{why:langMsg(reason)})); saveG(); return;
           }
           m.resolved=true;
           const {error,errCode,errVars,errWhenMs}=r;
@@ -36072,7 +36084,7 @@ function resolveMarch(m){
           saveG(); return;
         }
         if(r&&r.pending){ m.arrive=Date.now()+(r.retryAfterMs||1500); saveG(); return; }   /* v1514: earlier arrivals at that castle are still fighting */
-        if(!r || r.error==='offline' || r.storageFailed){ m.arrive=Date.now()+30000; bannerMsg(ewT('march.city_retrying')); saveG(); return; }   /* v1001 (World audit #3): retry with the same requestId */
+        if(!r || r.error==='offline' || r.storageFailed){ m.arrive=Date.now()+30000; wmNote(ewT('march.city_retrying')); saveG(); return; }   /* v1001 (World audit #3): retry with the same requestId */
         m.resolved=true;
         const reason=langMsg(r&&r.error)||ewT('march.city_refused');
         const {error,errCode,errVars,errWhenMs}=r||{};
@@ -36104,7 +36116,7 @@ function resolveMarch(m){
     marchSettle=function(gg,cc){ try{
       Object.assign(mailV.warText,{gold:gg,coins:cc});
       mailV.body=warOutcomeMailText(mailV.warText).body;
-      if(gg>0||cc>0) bannerMsg(statusIcon('attack')+' '+ewT('march.loot_from',{name:m.tName,loot:hudIcon('gold')+' '+gg+(cc>0?(' + '+uiIcon('res-guild-coins')+' '+ewT('march.n_guild_coins',{n:cc})):'')}));
+      if(gg>0||cc>0) wmNote(statusIcon('attack')+' '+ewT('march.loot_from',{name:m.tName,loot:hudIcon('gold')+' '+gg+(cc>0?(' + '+uiIcon('res-guild-coins')+' '+ewT('march.n_guild_coins',{n:cc})):'')}));
       updateMailBadges(); }catch(e){} };
     marchReport('{i:s:attack} '+ewT('march.victory_at',{name:m.tName}),ewT('march.broke_their_wall'));
     if(!ACC.token){ G.gold=(G.gold||0)+gold; G.guildCoins=(G.guildCoins||0)+40; updateHubChrome(); const s0=marchSettle; marchSettle=null; s0(gold,40); }
@@ -36224,7 +36236,7 @@ function pollPvpReports(){ if(!ACC.token||!online())return;
       const mail=pvpReportMail(r);
       mail.pvpText=pvpReportTextSource(r);
       addMail('war',mail); });
-    updateMailBadges(); bannerMsg(statusIcon('attack')+' '+(d.reports.length===1?ewT('march.reports_1',{n:1}):ewT('march.reports_n',{n:d.reports.length})));
+    updateMailBadges(); wmNote(statusIcon('attack')+' '+(d.reports.length===1?ewT('march.reports_1',{n:1}):ewT('march.reports_n',{n:d.reports.length})));
     // RE-AUDIT: acknowledge only AFTER the mail is stored locally — a dropped response no longer loses reports
     /* v1213 (run-ahead audit): the mail is SAVED before the server is told to delete its copy. Before, the ack went out
        with the mail only in memory - a crash or reload before an unrelated save lost the player's war reports. Now: save, and ack
@@ -36282,7 +36294,7 @@ async function recallServerCity(marchId){
     G.cityRecallBusy=G.cityRecallBusy||{};G.cityRecallBusy[marchId]={homeAt:reply.homeAt,heroIds:reply.heroIds};
     G.marches=activeMarches().filter(m=>m.serverCityId!==marchId);saveG();_worldMarchCache=null;
     await syncWorldMarches(true);if(ACC.token!==who)return false;
-    bannerMsg(ewT('march.army_returning'));if(document.getElementById('wzone'))drawMarches();if(reply.siteId&&typeof siegeRefresh==='function')siegeRefresh();return true;
+    wmNote(ewT('march.army_returning'));if(document.getElementById('wzone'))drawMarches();if(reply.siteId&&typeof siegeRefresh==='function')siegeRefresh();return true;
   }catch(_e){if(ACC.token===who)bannerMsg(ewT('march.recall_unconfirmed'));return false;}
   finally{_cityRecallPending.delete(stamp);}
 }
@@ -36292,7 +36304,7 @@ function retreatMarch(id){ const m=activeMarches().find(x=>x.id===id); if(m?.ser
   else return false;                                                                        // already sailing home
   m.retreated=true; m.retStart=now; m.home=now+m.retDur; saveG();
   if(m.ctype==='mine'&&m.serverMineId&&ACC.token){ api('/api/world/mine/recall','POST',{marchId:m.serverMineId,requestId:'rc'+m.serverMineId}).then(r=>{ if(r&&r.ok) mineRetreatMail(m,r); }).catch(()=>{}); }   /* v1536: the mail says what came home */   /* v1249: the mine keeps its stock and can be mined again */
-  bannerMsg('↩ '+ewT('march.retreating',{name:escapeHTML(m.tName)})); if(document.getElementById('wzone')) drawMarches(); return true;
+  wmNote('↩ '+ewT('march.retreating',{name:escapeHTML(m.tName)})); if(document.getElementById('wzone')) drawMarches(); return true;
 }
 // draw arrow paths + moving ship vehicles for every active march
 /* v1237 CITY GARRISON: a line parked in a site on THIS device learns from the server when it was sent home (another guild's siege
@@ -36589,7 +36601,7 @@ function resIconHtml(k,px){ px=px||16; if(k==='all') return ['iron','crystal','s
    resource counter pill (the city wallet, the map's bottom bar) names the mineral. One delegated listener; those pills had no tap action. */
 document.addEventListener('click',e=>{ try{ const pill=e.target&&e.target.closest&&e.target.closest('.pill,.wmhud-resource'); if(!pill) return;
   const ims=pill.querySelectorAll('[data-resk]'); if(ims.length!==1) return;
-  const k=ims[0].getAttribute('data-resk'); bannerMsg(mnResName(k)+': '+(Number((G.res||{})[k])||0).toLocaleString(LANG.cur==='qps'?'en':LANG.cur)); }catch(_){} });
+  const k=ims[0].getAttribute('data-resk'); wmNote(mnResName(k)+': '+(Number((G.res||{})[k])||0).toLocaleString(LANG.cur==='qps'?'en':LANG.cur)); }catch(_){} });
 function mineClaimedSet(){ if(G.mineEpoch!==mineEpoch()){ G.mineEpoch=mineEpoch(); G.mineClaimed=[]; } if(!Array.isArray(G.mineClaimed))G.mineClaimed=[]; return G.mineClaimed; }
 function mineIsActive(id){ const now=Date.now(); return activeMarches().some(m=>m.ctype==='mine'&&m.mineId===id&&now<m.home); }
 function mineAvailable(m){ return !mineIsActive(m.id) && !(Number.isFinite(m.left)&&m.left<=0); }   /* v1249: a mine stays while its stock lasts (no once-a-cycle claim); hidden only while your own squad is on it or when it is empty */
@@ -36732,7 +36744,7 @@ async function startMine(m, heroes){ let travel=marchOutMs('mine',m.x,m.y), gath
     reachAt:t+travel, arrive:serverMarch?serverMarch.arriveAt:t+travel+gather,
     home:serverMarch?serverMarch.homeAt:t+travel+gather+travel, out:travel, resolved:false });
   mineClaimedSet().push(m.id);   // reserve this node so it can't be double-mined this epoch
-  saveG(); bannerMsg(uiIcon('mode-mine')+' '+ewT('mine.mining_x',{name:mineLabel(m)})+'\n'+ewT('march.home_in',{t:fmtDur(travel*2+gather)}));
+  saveG(); wmNote(uiIcon('mode-mine')+' '+ewT('mine.mining_x',{name:mineLabel(m)})+'\n'+ewT('march.home_in',{t:fmtDur(travel*2+gather)}));
   if(document.getElementById('wzone')) drawMarches(); renderWorldMap(true); }
 // Server field receipts never fall back to the device's next epoch while signed in.
 let _worldMineFieldCache=null,_worldMineFieldPoll=null,_worldMineFieldInner=null;
@@ -37085,7 +37097,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
             if(!await recallServerCity(l.marchId)||!ov.isConnected||!viewingGarrison) return;
             await siegeRefresh();
             if(viewingGarrison) refresh();
-          }catch(e){ if(ov.isConnected&&viewingGarrison) bannerMsg(ewT('march.refresh_failed')); }
+          }catch(e){ if(ov.isConnected&&viewingGarrison) wmNote(ewT('march.refresh_failed')); }
           finally{ b.disabled=false; }
         }; row.appendChild(b); }
       list.appendChild(row); }
@@ -37196,7 +37208,7 @@ function cityAction(a,c,marker){ closeCityMenu();
     const w=document.getElementById('chatWidget'); if(w){ w.style.display='block'; w.classList.remove('min'); const tg=w.querySelector('#cwToggle'); if(tg)tg.textContent='▼'; }
     renderChat(); return; }
   if(a==='block'){ if(!c.bot) chatBlock(c.name); return; }   /* v1097 */
-  if(a==='war'){ if(atWarWith(c.name,false)){ bannerMsg(statusIcon('attack')+' '+ewT('castle.war_live',{name:escapeHTML(String(c.name||''))})); return; }
+  if(a==='war'){ if(atWarWith(c.name,false)){ wmNote(statusIcon('attack')+' '+ewT('castle.war_live',{name:escapeHTML(String(c.name||''))})); return; }
     if(warPending(c.name,false)){ bannerMsg(statusIcon('burn')+' '+ewT('castle.war_pending',{t:uiIcon('timer')+' '+fmtDur(warPrepRemaining(c.name,false))})); return; }
     declareWarByMe(c); return; }
   if(a==='scout'){ startMarch('scout',c,[]); return; }
@@ -37546,13 +37558,13 @@ function openShield({focusBuy=false}={}){ const s=modalShell();
         if(r.ledger) adoptLedger(r.ledger);
         saveG(); updateHubChrome();
         if(s.body.isConnected) s.close();
-        bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on'));
+        wmNote(statusIcon('shield')+' '+ewT('gshop.shield_on'));
         if(document.getElementById('wzone'))renderWorldMap(true);
       }catch(e){ if(ACC.token===token) bannerMsg(ewT('gshop.shield_fail')); }
       finally{ pending.busy=false; if(ACC.token===token) pending.update(); }
     };
   }
-  else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
+  else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); wmNote(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
   const b=s.body.querySelector('#shBuy'); if(b)b.onclick=()=>openGuildShop({returnToShield:true});
   };
   render(wmShieldStatus());
