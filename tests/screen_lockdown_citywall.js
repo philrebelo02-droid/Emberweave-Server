@@ -160,9 +160,9 @@ async function mine(pg,S,s,node){ await openWorld(pg,S);
   const nodeSel='.wnode.mine[data-mine-id="'+node.id+'"]';
   await pg.waitForSelector(nodeSel,{timeout:30000}).catch(()=>{});
   const view=async label=>{ await H.prep(pg); return pg.evaluate(([sel,id])=>{ const el=document.querySelector(sel), t=[...document.querySelectorAll('.marchTimer')].map(e=>({txt:SL.txt(e),mining:e.classList.contains('mining'),R:SL.R(e)}));
-      const R=el?SL.R(el):null, mt=t.find(x=>x.mining);
+      const R=el?SL.R(el):null, mt=t.find(x=>x.mining), nmEl=el&&el.querySelector('.wlab .nl'), N=nmEl?SL.R(nmEl):null;   /* v1536 (Phil 14 Dec): the clock sits just above the mine's name */
       return {mine:!!el&&SL.vis(el),mining:!!el&&el.classList.contains('mining'),at:R,inView:!!el&&SL.inView(el,4),timers:t.map(x=>x.txt),miningTimer:mt?mt.txt:null,
-        timerAbove:!!(mt&&R&&mt.R.b<=R.y+R.h*0.6&&Math.abs((mt.R.x+mt.R.w/2)-(R.x+R.w/2))<Math.max(30,R.w)),march:(activeMarches()||[]).filter(m=>m.ctype==='mine'&&m.mineId===id).map(m=>({arrive:m.arrive-Date.now(),home:m.home-Date.now(),resolved:!!m.resolved}))}; },[nodeSel,node.id]); };
+        timerAbove:!!(mt&&R&&N&&mt.R.b<=N.y+1&&mt.R.y>=R.y+R.h*0.4&&Math.abs((mt.R.x+mt.R.w/2)-(N.x+N.w/2))<Math.max(30,N.w)),march:(activeMarches()||[]).filter(m=>m.ctype==='mine'&&m.mineId===id).map(m=>({arrive:m.arrive-Date.now(),home:m.home-Date.now(),resolved:!!m.resolved}))}; },[nodeSel,node.id]); };
   const send=async n=>{ await centre(); await H.wait(800); await pg.evaluate(sel=>{ const e=document.querySelector(sel); if(e) e.scrollIntoView({block:'center',inline:'center'}); },nodeSel);
     let how='tap'; try{ await press(pg,S,nodeSel); }catch(e){ how='js click (the tap was intercepted: '+String(e.message||e).split(String.fromCharCode(10)).find(l=>/intercept/.test(l))+')'; await pg.evaluate(sel=>document.querySelector(sel).click(),nodeSel); }
     await pg.waitForSelector('.citymenu [data-a="mine"]',{timeout:10000}); await press(pg,S,'.citymenu [data-a="mine"]');
@@ -186,7 +186,7 @@ async function mine(pg,S,s,node){ await openWorld(pg,S);
   await pg.waitForFunction(()=>[...document.querySelectorAll('.marchTimer.mining')].length>0,null,{timeout:MINE_MS+30000,polling:500}).catch(()=>{}); await centre(); await H.wait(1500);
   const vM=await view('mining'); const sM=await shot(pg,S.tag+' Mine stays while mined Mining timer');
   C.ok(vT.mine&&vT.mining,S.tag+' Mine stays while mined: while the miners are on the way the mine stays on the map (marked as worked)',{...vT,shot:sT});
-  C.ok(vM.mine&&vM.inView&&/^Mining \d/.test(vM.miningTimer||'')&&vM.timerAbove,S.tag+' Mine stays while mined: while they work, the mine stays on the map with "'+vM.miningTimer+'" over it',{...vM,shot:sM});
+  C.ok(vM.mine&&vM.inView&&/^\d+(:\d\d)+$/.test(vM.miningTimer||'')&&vM.timerAbove,S.tag+' Mine stays while mined: while they work, the mine stays on the map with "'+vM.miningTimer+'" over it',{...vM,shot:sM});
   /* the haul (the client settles it at the end of the gather): stock left -> the mine is still there */
   await pg.waitForFunction(id=>!(activeMarches()||[]).some(m=>m.ctype==='mine'&&m.mineId===id&&Date.now()<m.arrive),node.id,{timeout:MINE_MS*2+30000,polling:1000}).catch(()=>{});
   for(let i=0;i<40;i++){ const m=(s.disk().worldMineMarches||[]).find(m=>m.node&&m.node.id===node.id); if(m&&m.resolved) break; await H.wait(1000); }
@@ -199,7 +199,7 @@ async function mine(pg,S,s,node){ await openWorld(pg,S);
   const b=await send(2);
   await pg.waitForFunction(()=>[...document.querySelectorAll('.marchTimer.mining')].length>0,null,{timeout:MINE_MS+30000,polling:500}).catch(()=>{}); await centre(); await H.wait(1500);
   const vM2=await view('mining 2'); const sM2=await shot(pg,S.tag+' Mine stays while mined second squad mining');
-  C.ok(b.sent&&vM2.mine&&/^Mining \d/.test(vM2.miningTimer||''),S.tag+' Mine stays while mined: a second squad works the last of it - the mine stays with "'+vM2.miningTimer+'"',{...b,...vM2,shot:sM2});
+  C.ok(b.sent&&vM2.mine&&/^\d+(:\d\d)+$/.test(vM2.miningTimer||''),S.tag+' Mine stays while mined: a second squad works the last of it - the mine stays with "'+vM2.miningTimer+'"',{...b,...vM2,shot:sM2});
   await pg.waitForFunction(id=>!(activeMarches()||[]).some(m=>m.ctype==='mine'&&m.mineId===id&&Date.now()<m.arrive),node.id,{timeout:MINE_MS*2+30000,polling:1000}).catch(()=>{});
   for(let i=0;i<40;i++){ const ms=(s.disk().worldMineMarches||[]).filter(m=>m.node&&m.node.id===node.id); if(ms.length>=2&&ms.every(m=>m.resolved)) break; await H.wait(1000); }
   await H.wait(4000); await centre(); await H.wait(2500);

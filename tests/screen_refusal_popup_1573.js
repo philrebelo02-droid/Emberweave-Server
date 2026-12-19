@@ -82,10 +82,10 @@ async function refusal(pg,S,name,panelSel,fire,want,closeWith){ const tag=S.tag+
         /* v1573c: a one-line bad-news notice (beaten at a mine) - the pop-up too (Phil: failures only) */
         await refusal(pg,S,'notice e - beaten for a mine (World Map open)','#world',
           async()=>{ bannerMsg('◆ '+ewT('mine.beaten')); },()=>ewT('mine.beaten'),kb[1]);
-        /* v1573c: a long success notice (title + body) stays the normal banner - Phil: the pop-up is only for failures */
+        /* v1573c: a long success notice (title + body) is no pop-up - Phil: the pop-up is only for failures. On the World Map it is the small note (Phil 14 Dec) */
         { await pg.evaluate(()=>{ const b=document.getElementById('banner'); b.classList.remove('show'); bannerMsg._html=null; document.getElementById('ewRefusal')?.remove();
             marchReport(ewT('march.wall_held_vs',{name:'Kael Rust'}),ewT('march.wall_held_n',{name:'Kael Rust',n:2})); }); await H.wait(400);
-          const p=await popState(pg,'#world'); C.ok(p.banner&&!p.open&&p.count===0,S.tag+' long success notice (wall held): the banner, not the pop-up',p);
+          const p=await popState(pg,'#world'); p.note=await pg.evaluate(()=>!!document.querySelector('#ewNotify.show .wmNote')); C.ok(!p.banner&&p.note&&!p.open&&p.count===0,S.tag+' long success notice (wall held) on the World Map: the small note at the top (Phil 14 Dec), no big centred text, no pop-up',p);
           await shot(pg,S.tag+' success notice banner',Q); await H.wait(1800); }
         /* two refusals in a row: one pop-up, the newer text */
         { await pg.evaluate(()=>{ bannerMsg(ewT('err.no_more_attack_cards_today_a',{max:1})); bannerMsg(t('shop.not_enough_diamonds',{gem:hudIcon('gem')})); }); await H.wait(400);

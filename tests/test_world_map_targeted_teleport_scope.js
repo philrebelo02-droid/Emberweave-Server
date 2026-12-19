@@ -13,7 +13,7 @@ const ctx=vm.createContext({
   dropTelePin:(...args)=>pins.push(args),gameConfirm:(title,yes)=>confirms.push({title,yes}),
   api(route,method,body){return new Promise((resolve,reject)=>requests.push({route,method,body,resolve,reject}));},
   uid8:()=>String(requests.length+1),adoptWorldLocation:r=>adopted.push(r.id),
-  saveG(){},bannerMsg:m=>messages.push(m),renderWorldMap:()=>{paints++;},closeCityMenu(){},
+  saveG(){},bannerMsg:m=>messages.push(m),wmNote:m=>messages.push(m),renderWorldMap:()=>{paints++;},closeCityMenu(){},
   uiIcon:()=>'',hudIcon:()=>'',escapeHTML:s=>s,langMsg:s=>s,t:k=>k
 });
 vm.runInContext(part('let _teleMode=','// ---- teleport scrolls')+

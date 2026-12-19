@@ -22915,7 +22915,7 @@ function popoutRender(name){
   else if(name==='mail') renderMail();
   else if(name==='heroDetail') renderHeroDetail();
 }
-function popoutScreen(name){ const el=document.getElementById(name); if(!el){ show(name); return; }
+function popoutScreen(name){ const el=document.getElementById(name); if(!el){ show(name); return; } try{ const j=document.getElementById('bbJournal'); if(j&&j.open&&name!=='rankings') j.close(); }catch(e){}   /* v1537 */
   /* v1198 (tester, Fold, 18 Oct: froze leaving Vael's skills / glyphs): the tutorial opens Heroes as the FULL screen; the hero window's
      Back then popped Heroes out as a pop-out of itself, and its X took the screen's 'active' away with it - no screen left, a black page.
      When the screen asked for is the one already under the pop-out, Back just closes the pop-out and redraws that screen. */
@@ -22934,7 +22934,7 @@ function popoutScreen(name){ const el=document.getElementById(name); if(!el){ sh
   setHubMenuOpen(false);
 }
 let WELL_HEROVIEW=null, WELL_HEROVIEW_NEXT=null;   /* the Starless Well run opened the Heroes window: show only its heroes, with health + energy */
-function closePopout(){ try{ if(HVO.on&&_popout==='heroDetail') hvoExit(); }catch(e){} try{ loreStop(); }catch(e){} if(WELL_HEROVIEW){ WELL_HEROVIEW=null; document.body.classList.remove('wlHeroView'); } try{ if(window.EmberSkillStage) window.EmberSkillStage.stop(); }catch(e){}   /* v1164 */   /* v1124: closing a pop-out panel stops the lore narration */
+function closePopout(){ try{ if(_popout==='glossary') closeGlossaryCard(); }catch(e){} try{ if(_popout==='rankings') document.getElementById('bbJournal')?.close(); }catch(e){} try{ if(HVO.on&&_popout==='heroDetail') hvoExit(); }catch(e){} try{ loreStop(); }catch(e){} if(WELL_HEROVIEW){ WELL_HEROVIEW=null; document.body.classList.remove('wlHeroView'); } try{ if(window.EmberSkillStage) window.EmberSkillStage.stop(); }catch(e){}   /* v1164 */   /* v1124: closing a pop-out panel stops the lore narration */
   try{ const bd=document.getElementById('popoutBackdrop'); if(bd) bd.style.display='none'; }catch(e){}
   try{ document.querySelectorAll('.popoutClose').forEach(x=>x.remove()); }catch(e){}
   try{ document.body.classList.remove('tl-wide'); }catch(e){}   // v1489b: the wide Talents window is gone - the game frame clips its bands again
@@ -22967,6 +22967,8 @@ function campBackGap(){ const c=document.getElementById('campaign'), bb=c&&c.que
 function show(name){ try{ ewStep('screen:'+name); }catch(e){} try{ if(HVO.on) hvoExit(); }catch(e){} if(name==='heroDetail'&&!show._hd){ show._hd=1; try{ if(state!=='heroesPanel') show('heroesPanel'); popoutScreen('heroDetail'); } finally { show._hd=0; } return; }   /* v1403 (Phil 17 Nov: "if I click around enough it bugs" - 500 random clicks ended on the FULL hero screen): the hero window is always the pop-out (over Heroes); no path opens it as a full screen */ if(name==='home'&&typeof CAMP_RETURN!=='undefined'&&CAMP_RETURN){ CAMP_RETURN=null; try{ campBackLabel(); }catch(e){} } show._depth=(show._depth|0)+1; try{ return _showScreen(name); } finally { show._depth--; if(!show._depth) _ensureScreen(); } }   /* v1198: an error in a screen change still leaves a screen up */
 let vaultScreenEpoch=0, arenaReportOpenSeq=0;
 function _showScreen(name){
+  try{ if(name!=='glossary') closeGlossaryCard(); }catch(e){}   /* v1537: the card lives on <body> now - it leaves with the Glossary */
+  try{ const j=document.getElementById('bbJournal'); if(j&&j.open&&name!=='rankings') j.close(); }catch(e){}   /* v1537: the Achievement Journal is a modal dialog inside the Bulletin Board - left open on a hidden screen it made the whole page untappable, so every later panel sat under it */
   /* v1369 (Phil: "Do it like spire"): leaving a live Emberdraft match for any other screen saves it (AI) or ends it as a loss (player vs player) - never a frozen match holding its art */
   try{ if(name!=='battle' && window.ED && ED.active && !ED._leaving && typeof edLeaveAuto==='function') edLeaveAuto(); }catch(e){}
   try{ if(name!==state) loreStop(); }catch(e){}
@@ -23130,7 +23132,7 @@ async function openPatchNotes(){ const old=document.getElementById('patchNotesOv
     const close=ov.querySelector('#_pnOk'); close.onclick=()=>ov.remove();
     if(focused) close.focus({preventScroll:true});
   };
-  ov._refreshLanguage(); document.body.appendChild(ov);
+  ov._refreshLanguage(); document.body.appendChild(ov); ewTopLayer(ov);   /* v1537 */
   ov.onclick=e=>{ if(e.target===ov) ov.remove(); }; }
 /* v1376 FEATURE GUIDES (Phil 12 Nov: "Did we ever finish building the mini tutorial for all new features?" / "Like a conversation on the bottom
    of the screen between vael, syl, vireo about how to use each thing. Exp potion, glyph, temple of ash is unlocked how do you do it" / "Each thing";
@@ -24017,7 +24019,7 @@ function bannerMsg(t){ const o=arguments[1]; if(window._p2guard) return;   // he
     /* v1573c (Phil 18 Dec, "Should only be for failures"): only refusals, errors and bad-news notices (BADNEWS_KEYS: beaten, raided, a mine taken,
        a defeat) open the OK pop-up - a long notice too when its text matches. Successes stay banners, however long. */
     if(ref){ refusalPop(t.replace(/\n/g,'<br>')); return; } }
-  const b=document.getElementById('banner');  /* v1364 (tester report 11 Nov, 2.6): a message fired from inside a hero window (Stars 13000, glyph / gear windows 12000-13000) sat behind it at 9600 - the craft result was never seen. It now sits one layer above the highest open window (capped under the update notice, 15000). */ try{ let zt=9600; for(const d of document.body.children){ if(d===b||d.id==='updateNotice') continue; const cs=getComputedStyle(d); if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') continue; const z=parseInt(cs.zIndex,10); if(z>=zt&&z<15000) zt=z+1; } b.style.zIndex=zt>9600?String(zt):''; }catch(e){}const html=t.replace(/\n/g,'<br>');
+  const b=document.getElementById('banner');  /* v1364 (tester report 11 Nov, 2.6): a message fired from inside a hero window (Stars 13000, glyph / gear windows 12000-13000) sat behind it at 9600 - the craft result was never seen. It now sits one layer above the highest open window (capped under the update notice, 15000). */ try{ let zt=9600; for(const d of document.body.children){ if(d===b||d.id==='updateNotice') continue; const cs=getComputedStyle(d); if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') continue; const z=parseInt(cs.zIndex,10); if(z>=zt&&z<=28999) zt=z+1; }   /* v1537: up to EW_TOP_MAX - a message from a 20000 panel shows above it */ const un=document.getElementById('updateNotice'); if(un&&un!==b){ const uz=parseInt(getComputedStyle(un).zIndex,10); if(uz&&zt>=uz) un.style.zIndex=String(Math.min(29000,zt+1)); }   /* the update notice stays above */ b.style.zIndex=zt>9600?String(zt):''; }catch(e){}const html=t.replace(/\n/g,'<br>');
   if(bannerMsg._html!==html||!b.classList.contains('show')){
     b.innerHTML=html; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   }
@@ -24026,6 +24028,18 @@ function bannerMsg(t){ const o=arguments[1]; if(window._p2guard) return;   // he
   const hold=b.firstElementChild?.classList.contains('castle-receipt')?2800:1500;
   bannerMsg._hide=setTimeout(()=>b.classList.remove('show'),hold);
 }
+/* Phil 14 Dec, World Map: "I dont need this massive text popping up on the screen when I do actions please remove it": what a World Map action
+   did (march sent, retreat, mining, teleport, shield...) shows in the small notification card at the top (#ewNotify, 3 s), not as the big centred
+   #banner. Failures keep the OK pop-up (Phil 18 Dec: "Should only be for failures"): a refusal or bad news goes on to bannerMsg, which opens it.
+   The castle receipt (its own small reward card) also stays. */
+function wmNote(t){ if(window._p2guard) return;
+  if(rewardLocked()){ queueBehindReward(()=>wmNote(t)); return; }
+  t=String(langMsg(t==null?'':t)); if(!t.trim()) return;
+  let bad=false; try{ bad=t==='offline'||isRefusalMsg(t); }catch(e){} if(bad||t.includes('class="castle-receipt"')){ bannerMsg(t); return; }
+  let el=document.getElementById('ewNotify'); if(!el){ el=document.createElement('div'); el.id='ewNotify'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite'); document.body.appendChild(el); }
+  el.innerHTML='<div class="ewn-card wmNote"><span class="ewn-tx">'+t.replace(/\n/g,'<br>')+'</span></div>'; el.firstElementChild.onclick=()=>el.classList.remove('show');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); ewAboveLayers(el,14500);
+  clearTimeout(ntfToast._t); ntfToast._t=setTimeout(()=>el.classList.remove('show'),3000); }
 // (matIcon deleted with MATS)
 
 /* v1321 (Phil 9 Nov: "Move the commander plate on the top left of the screen, egp under commander plate. Keep menu on the top right of the
@@ -31525,7 +31539,7 @@ function monKitHtml(id){ const k=MONSTER_KITS[id]; if(!k)return ''; let h='';
 function glDmgLabel(t,short){ const d=t&&t.damageProfile; if(d==='Magic'||d==='Healer') return statIcon('apow')+' '+ewT('hero.stat_apow'); if(d==='Attack') return statIcon('atk')+' '+ewT('hero.stat_atk'); return statusIcon('attack')+' '+ewT(short?'gloss.dmg':'gloss.damage'); }
 function statAtLevel(id,cat,lvl){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return null; const boss=(cat==='bosses'); const b=baseAtLevel(t,lvl); return { hp:Math.round(b.hp*(boss?2.4:1)), dmg:Math.round(b.dmg*(boss?1.8:1)*((t.damageProfile==='Magic'&&typeof MON_AP_MUL!=='undefined'&&MON_AP_MUL[id])||1)) }; }   /* v1315: Magmourn +30% Ability Power shows on his card */
 function glStatsHtml(id,cat){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return ''; const s1=statAtLevel(id,cat,1); const row=((t.monster&&typeof monsterRow==='function')?monsterRow(id)!=='back':(t.range<60))?ewT('gloss.front_line'):ewT('gloss.back_line');   /* v1315: a monster's line is the row it really starts the fight in (its class), not a range guess */ return '<div class="glSec"><b>'+uiIcon('chart')+' '+ewT('gloss.stats')+'</b><div class="glStats"><div class="gsRow"><span>'+statIcon('hp')+' '+ewT('gloss.hp')+'</span><b>'+s1.hp+'</b></div><div class="gsRow"><span>'+glDmgLabel(t)+'</span><b>'+s1.dmg+'</b></div><div class="gsRow"><span>⏱️ '+ewT('gloss.atk_speed')+'</span><b>'+ewT('gloss.seconds',{n:t.swing})+'</b></div><div class="gsRow"><span>'+statusIcon('mark')+' '+ewT('gloss.range')+'</span><b>'+(t.range<60?ewT('gloss.melee'):t.range)+'</b></div><div class="gsRow"><span>🧭 '+ewT('gloss.position')+'</span><b>'+(t.role?rosterClassName(t.role):'—')+' · '+row+'</b></div></div><div class="gsNote">'+ewT('gloss.shown_lv1')+'</div><button class="gsBtn" onclick="openStatChart(\''+cat+'\',\''+id.replace(/\x27/g,"")+'\')">'+uiIcon('chart')+' '+ewT('gloss.view_by_level')+'</button></div>'; }
-function openStatChart(cat,id){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return; const gi=GLOSSARY_INFO[id]; let rows=''; for(let L=1;L<=60;L++){ const s=statAtLevel(id,cat,L); rows+='<tr'+(L%10===0?' class="mile"':'')+'><td>'+L+'</td><td>'+s.hp+'</td><td>'+s.dmg+'</td></tr>'; } let m=document.getElementById('statChartModal'); if(!m){ m=document.createElement('div'); m.id='statChartModal'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target.id==='statChartModal') m.classList.remove('open'); }); } m.innerHTML='<div class="scBox"><button class="glClose" aria-label="'+escapeHTML(ewT('common.close'))+'" onclick="document.getElementById(\'statChartModal\').classList.remove(\'open\')">'+uiIcon('close')+'</button><h3>'+escapeHTML(ewT('gloss.stats_by_level',{name:langDesc((gi&&gi.name)||t.name)}))+'</h3><div class="scSub">'+(cat==='bosses'?ewT('gloss.boss_scaling'):ewT('gloss.grows'))+'</div><div class="scScroll"><table class="scTbl"><thead><tr><th>'+ewT('gloss.lv_col')+'</th><th>'+statIcon('hp')+' '+ewT('gloss.hp')+'</th><th>'+glDmgLabel(t,true)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'; m.classList.add('open'); m.dataset.cat=cat; m.dataset.id=id; }
+function openStatChart(cat,id){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return; const gi=GLOSSARY_INFO[id]; let rows=''; for(let L=1;L<=60;L++){ const s=statAtLevel(id,cat,L); rows+='<tr'+(L%10===0?' class="mile"':'')+'><td>'+L+'</td><td>'+s.hp+'</td><td>'+s.dmg+'</td></tr>'; } let m=document.getElementById('statChartModal'); if(!m){ m=document.createElement('div'); m.id='statChartModal'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target.id==='statChartModal') m.classList.remove('open'); }); } m.innerHTML='<div class="scBox"><button class="glClose" aria-label="'+escapeHTML(ewT('common.close'))+'" onclick="document.getElementById(\'statChartModal\').classList.remove(\'open\')">'+uiIcon('close')+'</button><h3>'+escapeHTML(ewT('gloss.stats_by_level',{name:langDesc((gi&&gi.name)||t.name)}))+'</h3><div class="scSub">'+(cat==='bosses'?ewT('gloss.boss_scaling'):ewT('gloss.grows'))+'</div><div class="scScroll"><table class="scTbl"><thead><tr><th>'+ewT('gloss.lv_col')+'</th><th>'+statIcon('hp')+' '+ewT('gloss.hp')+'</th><th>'+glDmgLabel(t,true)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'; m.classList.add('open'); m.dataset.cat=cat; m.dataset.id=id; m.style.zIndex=''; ewTopLayer(m); }   /* v1537: above the Glossary card it opens from */
 
 /* v658 (Phil: "Dont forget monster art as background in glossary" / "Ink monsters too small for this" / "Need to make them larger" /
    "Same treatment as heroes. Thigh to top of head, center head"): monster, boss and summon cards are painted on a canvas like the hero
@@ -31611,7 +31625,8 @@ function openGlossaryCard(cat,id){ glFill();
   if(!hk && art){ const ba=box.querySelector('.glBigArt'); if(ba){ ba.innerHTML='<canvas class="glCv big" width="560" height="360"></canvas>'; glPaintCard(ba.firstChild, glArtUrl(art), true, cat); } }   /* v658: the whole creature on the forest */
   const modal=document.getElementById('glModal');
   modal.dataset.cat=cat; modal.dataset.id=id;
-  modal.classList.add('open');
+  if(modal.parentElement!==document.body) document.body.appendChild(modal);   /* v1537: out of the Glossary pop-out (z 9000 + transform traps a fixed child under it) */
+  modal.style.zIndex=''; modal.classList.add('open'); ewTopLayer(modal);
 }
 
 function refreshGlossaryLanguage(){
@@ -34018,17 +34033,17 @@ function drawGuildBuildings(inner){ if(!inner||!GUILD_BLDS.length) return;
     el.style.left=pieceX(b.x)+'%'; el.style.top=pieceY(b.y)+'%';
     el.innerHTML=`${b.kind==='embassy'?gbEmbImg(b.level,+b.red||0,gbEmbFit(b.level)):`<img class="gb-spr" src="${gbArt(b)}" alt="" draggable="false" style="${gbSmallFit(b.art)}">`}<div class="wlab"><div class="nl wmName" style="color:${b.gid===mine?'#ffd45e':'#ff9b9b'};font-weight:800">${escapeHTML(gbName(b.kind))}${b.kind==='embassy'?' '+escapeHTML(t('wover.lv',{n:b.level||1})):''}</div><div class="nl gbGuild" style="color:#c9d3e0">${escapeHTML(b.guild||'')}</div></div>`;
     worldMapTarget(el,gbName(b.kind)+' · '+(b.guild||''));
-    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; if(b.kind==='embassy'&&b.bar){ if(b.gid!==mine&&ACC.token){ openEmbassyMenu(b,el); return; } openEmbassyCard(b); return; } bannerMsg('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };   /* v1513: an Embassy opens its card */
+    el.onclick=(e)=>{ e.stopPropagation(); if(_teleMode||_gbPlaceKind) return; if(b.kind==='embassy'&&b.bar){ if(b.gid!==mine&&ACC.token){ openEmbassyMenu(b,el); return; } openEmbassyCard(b); return; } wmNote('🏛 '+escapeHTML(gbName(b.kind))+' · '+escapeHTML(b.guild||'')); };   /* v1513: an Embassy opens its card */
     inner.appendChild(el); } }
 function gbEnterPlace(kind){ if(!gbCanPlace()) return; _gbPlaceKind=kind; show('world');
   const e=gbMine().find(b=>b.kind==='embassy');
   setTimeout(()=>{ try{ if(e) mapZoomCloseAt(e.x,e.y); else { const c=myCastlePos(); mapZoomCloseAt(c.x,c.y); } }catch(_){}
-    bannerMsg(ewT(kind==='embassy'?'gbld.place_tap':'gbld.place_tap_inside',{name:escapeHTML(gbName(kind))})); },60); }
+    wmNote(ewT(kind==='embassy'?'gbld.place_tap':'gbld.place_tap_inside',{name:escapeHTML(gbName(kind))})); },60); }
 async function gbPlaceAt(x,y){ const kind=_gbPlaceKind; if(!kind) return;
   gameConfirm(ewT('gbld.place_confirm',{name:escapeHTML(gbName(kind))}),async()=>{
     try{ const d=await api('/api/guild/building/place','POST',{kind,x,y});
       if(d&&d.ok){ const gid=(d.buildings[0]||{}).gid; GUILD_BLDS=GUILD_BLDS.filter(b=>b.gid!==gid).concat(d.buildings); _gbPlaceKind=null;
-        bannerMsg(ewT('gbld.placed_banner',{name:escapeHTML(gbName(kind))})); renderWorldMap(true); }
+        wmNote(ewT('gbld.placed_banner',{name:escapeHTML(gbName(kind))})); renderWorldMap(true); }
       else bannerMsg(escapeHTML(langMsg(d&&d.error)||ewT('gbld.not_here')));
     }catch(err){ bannerMsg(escapeHTML(langMsg(err&&err.message)||ewT('gbld.not_here'))); } }); }
 function gbEmbassyPanel(){ const mine=gbMine(), can=gbCanPlace();
@@ -34049,7 +34064,7 @@ function gbQuarryRow(can,qv){ if(!qv&&!gbMine().some(b=>b.kind==='quarry')) retu
     <div style="font-size:10px;color:#cdd6e4">${open?ewT('gbld.mines_open',{time:fmtDur(q.until-now)})+(q.coming?' · '+ewT('gbld.mines_coming',{n:q.coming}):''):ewT('gbld.mines_cycle',{n:q.mines,h:q.cooldownH})}</div></div>
     ${can?`<button class="btn sm" id="gbOpenMines" style="min-height:36px" ${wait>0?'disabled':''}>${wait>0?fmtDur(wait):ewT('gbld.open_mines')}</button>`:''}</div>`; }
 async function gbOpenMines(){ try{ const d=await api('/api/guild/quarry/open','POST',{});
-    if(d&&d.ok){ bannerMsg(ewT('gbld.mines_banner',{n:d.mines,m:d.openNow})); try{ worldMineFieldCache().sync(true); }catch(_){} }
+    if(d&&d.ok){ wmNote(ewT('gbld.mines_banner',{n:d.mines,m:d.openNow})); try{ worldMineFieldCache().sync(true); }catch(_){} }
     else bannerMsg(escapeHTML(langMsg(d&&d.error)||ewT('gbld.not_now'))); }catch(err){ bannerMsg(escapeHTML(langMsg(err&&err.message)||ewT('gbld.not_now'))); } }
 function drawMapDetails(inner){ if(!inner)return;
   const cities=worldCities(); const npcCastle=CASTLE_IMGS.castle2||'';
@@ -34283,7 +34298,7 @@ function openTelePopout(){ closeTelePopout();
   ov.querySelector('#tpTargeted').onclick=startTargetedTele;
   ov.querySelector('#tpWild').onclick=doWildTeleport;
 }
-function enterTeleMode(){ if(state!=='world') return; _teleTarget=null; _teleMode=true; closeTelePopout(); renderWorldMap(true); bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
+function enterTeleMode(){ if(state!=='world') return; _teleTarget=null; _teleMode=true; closeTelePopout(); renderWorldMap(true); wmNote(uiIcon('sparkle-new')+' '+t('wover.teleport')); }   /* v1014 (re-audit Guild #13): no hint prose - dimmed squares already show what is off-limits */
 function startTargetedTele(){
   if(teleportTotal()<=0){
     if((G.gems||0)<TELE_SCROLL_COST){ bannerMsg(t('wover.need_scroll',{cost:hudIcon('gem')+TELE_SCROLL_COST})); return; }
@@ -34306,7 +34321,7 @@ async function performWildTele(){ const rk=myRegion();
   const r=await apiOnce('worldmove','/api/world/relocate',{kind:'wild'}); if(r&&r.busy) return;   /* v999 (World audit #8): a double tap used the free jump AND a scroll */
   if(!r||!r.ok){ bannerMsg(escapeHTML(langMsg((r&&r.error))||'')||t('wover.wild_fail')); return; }
   adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG();
-  closeTelePopout(); bannerMsg('🌀 '+t('wover.wild_done',{region:escapeHTML(worldZoneDisplayName(rk))})); renderWorldMap(true); }
+  closeTelePopout(); wmNote('🌀 '+t('wover.wild_done',{region:escapeHTML(worldZoneDisplayName(rk))})); renderWorldMap(true); }
 function doWildTeleport(){ const free=wildTeleFreeReady();
   if(!free && wildScrollNextMs()>0){ bannerMsg(t('wover.wild_scroll_wait',{h:Math.round(WILD_SCROLL_CD_MS/3600000),t:fmtDur(wildScrollNextMs())})); return; }   /* v1543: no buy-and-jump that the server would refuse */
   if(!free && (G.wildScrolls||0)<=0){
@@ -34350,7 +34365,7 @@ function teleportPlace(x,y){
     adoptWorldLocation(r); if(r.ledger)adoptLedger(r.ledger); saveG();
     if(!current()) return;
     _teleMode=false; _teleTarget=null;
-    bannerMsg(uiIcon('sparkle-new')+' '+t('wover.teleported_to',{region:escapeHTML(worldZoneDisplayName(key))})); renderWorldMap(true);
+    wmNote(uiIcon('sparkle-new')+' '+t('wover.teleported_to',{region:escapeHTML(worldZoneDisplayName(key))})); renderWorldMap(true);
   });
 }
 function dropTelePin(x,y,ok){ const inner=document.getElementById('wzoneInner'); if(!inner)return;
@@ -34734,7 +34749,7 @@ function openMapBookmarks(square=null){
   const target=square||viewCenterCoord();
   label.textContent=ewT('wmap.bookmark_target',{x:target.cx,y:target.cy});
   pick.disabled=_teleMode;
-  pick.onclick=()=>{ if(!live()||_teleMode) return; s.close(); wmBookmarkPick=token; bannerMsg(escapeHTML(ewT('wmap.bookmark_prompt'))); };
+  pick.onclick=()=>{ if(!live()||_teleMode) return; s.close(); wmBookmarkPick=token; wmNote(escapeHTML(ewT('wmap.bookmark_prompt'))); };
   const jump=row=>{ if(!live())return; s.close(); centerOnCoord(row.x,row.y); dropCoordPin(row.x,row.y); if(opener?.isConnected) opener.focus({preventScroll:true}); };
   let rows=[], working=false, ready=false;
   const render=()=>{
@@ -35095,7 +35110,7 @@ function openRallyPanel(){
   _rallyPanel=ov;ov.id='rallyLobby';
   ov.style.cssText='position:fixed;inset:0;z-index:11980;background:#050813bc;display:grid;place-items:center;padding:12px';
   ov.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="rallyTitle" style="width:min(100%,490px);max-height:calc(var(--ew-game-height,100dvh)*.88);overflow:auto;border:1px solid #bc914b;border-radius:13px;background:linear-gradient(155deg,#212637,#111827 65%);padding:14px;box-sizing:border-box;box-shadow:0 14px 45px #000c;color:#f5e3b9"><header style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:20px"><strong id="rallyTitle"></strong><button class="btn sm secondary" id="rallyX"></button></header><p id="rallyIntro" style="color:#b5bdcd;font-size:12px"></p><div id="rallyRows"></div></section>';
-  document.body.append(ov);
+  document.body.append(ov); ewTopLayer(ov);   /* v1537: above Marches (12000) or any panel it was opened from */
   const close=()=>{ov.remove();if(_rallyPanel===ov)_rallyPanel=null;};
   ov.querySelector('#rallyTitle').textContent=ewT('rally.tab');
   ov.querySelector('#rallyIntro').textContent=ewT('rally.rules');
@@ -35128,7 +35143,7 @@ function drawServerMarchInfo(body,local){
     const focused=clocks.find(x=>x.button&&x.button===document.activeElement)?.id;
     clocks=[]; shownKey=listKey(s,extra); box.replaceChildren();
     const title=document.createElement('div');title.textContent=ewT('march.server_trips');title.style.fontWeight='800';box.appendChild(title);
-    if(s?.rallyEnabled){const button=document.createElement('button');button.className='btn sm secondary';button.textContent=ewT('rally.tab');button.onclick=openRallyPanel;box.append(button);}
+    if(s?.rallyEnabled){const button=document.createElement('button');button.className='btn sm secondary';button.textContent=ewT('rally.tab');button.onclick=()=>{ box.closest('.gmodal-ov')?.remove(); openRallyPanel(); };box.append(button);}   /* v1536 (Phil 14 Dec): Group Attack opened UNDER the Marches window (11980 < 12000) - Marches closes first */
     if(!s||!s.loaded){const line=document.createElement('div');line.textContent=s&&s.failed?ewT('march.trips_failed'):ewT('march.trips_loading');box.appendChild(line);return;}
     if(!extra.length){const line=document.createElement('div');line.textContent=ewT('march.no_extra_trips');box.appendChild(line);}
     for(const m of extra){const line=document.createElement('div');const name=m.rallyId?(ewT('castle.group_attack')+(m.rallyTarget?' · '+rallyName(m.rallyTarget):'')):m.kind==='mine'?ewT('march.srv_mine',{n:m.level,res:m.resource?mnResName(m.resource):''}):m.siteName?ewT(m.garrison?'march.l_garrison':'march.l_sieging',{name:siegeSiteDisplayName(m.siteName,m.siteId)}):ewT('march.city_march');   /* v1455 lockdown (citywall-watchtower "Target names") */
@@ -35258,7 +35273,7 @@ async function startMarch(ctype,c,heroes){
     if(!serverMarch||!serverMarch.ok){ bannerMsg(escapeHTML((serverMarch&&serverMarch.error)||'The team could not leave.')); return; }
     activeMarches().push({ id:'m'+serverMarch.depart+'_emb', dir:'out', ctype:'defend', embassy:true, tName:serverMarch.name||'Embassy', tId:c.id, real:true, fx:serverMarch.target.x, fy:serverMarch.target.y,
       serverCityId:serverMarch.marchId, ally:true, heroes:serverMarch.heroIds.slice(), dTeam:[], depart:serverMarch.depart, arrive:serverMarch.arriveAt, home:serverMarch.homeAt, out:serverMarch.travel, resolved:false });
-    saveG(); bannerMsg('🏛 Team on the way to guard the '+escapeHTML(serverMarch.name||'Embassy')+' ('+fmtDur(serverMarch.travel)+').');
+    saveG(); wmNote('🏛 Team on the way to guard the '+escapeHTML(serverMarch.name||'Embassy')+' ('+fmtDur(serverMarch.travel)+').');
     try{ await guildFetch(); if(typeof renderGuild==='function'&&document.getElementById('gTabBody')) renderGuild(); }catch(_){}
     return;
   }
@@ -35271,7 +35286,7 @@ async function startMarch(ctype,c,heroes){
     t=serverMarch.depart; out=serverMarch.travel;
   }
   if(ctype==='attack'||ctype==='group'||ctype==='scout'||ctype==='embattack') breakBeginnerShield();   // scouting/attacking a player ends beginner peace
-  if((ctype==='attack'||ctype==='group'||ctype==='embattack') && itemShieldActive()){ G.shieldUntil=0; bannerMsg(statusIcon('shield')+' '+ewT('march.shield_broke')); }
+  if((ctype==='attack'||ctype==='group'||ctype==='embattack') && itemShieldActive()){ G.shieldUntil=0; wmNote(statusIcon('shield')+' '+ewT('march.shield_broke')); }
   activeMarches().push({ id:'m'+t+'_'+Math.floor(rand01(t)*999), dir:'out', ctype, tName:c.name, tId:c.id, real:!!c.real, fx:c.x, fy:c.y,
     serverCityId:serverMarch&&serverMarch.marchId,
     siteId:(ctype==='siege'||ctype==='garrison')?c.siteId:undefined, gid:ctype==='embattack'?c.gid:undefined, siege:ctype==='siege'?{seed:serverMarch.seed,snaps:serverMarch.snaps,foe:serverMarch.foe}:undefined,
@@ -35279,7 +35294,7 @@ async function startMarch(ctype,c,heroes){
     heroes:serverMarch?serverMarch.heroIds.slice():(heroes||[]).slice(),
     dTeam:(c.team||[]).slice(), depart:t,
     arrive:serverMarch?serverMarch.arriveAt:t+out,home:serverMarch?serverMarch.homeAt:t+out*2,out,resolved:false });
-  saveG(); bannerMsg(marchVerb(ctype)+' → '+escapeHTML(c.name)+'\n'+(ctype==='garrison'?ewT('march.time_stays',{t:fmtDur(out)}):ewT('march.time_each_way',{t:fmtDur(out)}))+
+  saveG(); wmNote(marchVerb(ctype)+' → '+escapeHTML(c.name)+'\n'+(ctype==='garrison'?ewT('march.time_stays',{t:fmtDur(out)}):ewT('march.time_each_way',{t:fmtDur(out)}))+
     (serverMarch&&(heroes||[]).length>serverMarch.heroIds.length?'\n'+ewT('march.only_first',{n:serverMarch.heroIds.length}):''));
   if(document.getElementById('wzone')) drawMarches();
   if(typeof pushWatchReport==='function') pushWatchReport();   // publish live activity to guild watch tower
@@ -35288,7 +35303,7 @@ async function startMarch(ctype,c,heroes){
 // beginner peace shield: 72h for new players, ends when you scout/attack a player OR reach level 30 (whichever first)
 function beginnerShieldActive(){ return !G.beginnerBroken && playerLevel()<30 && Date.now() < (G.beginnerShieldUntil||0); }
 function beginnerShieldLeft(){ return beginnerShieldActive()? Math.max(0,(G.beginnerShieldUntil||0)-Date.now()) : 0; }
-function breakBeginnerShield(){ if(beginnerShieldActive()){ G.beginnerBroken=true; saveG(); bannerMsg(uiIcon('peace-shield')+' '+ewT('march.peace_lifted')); } }
+function breakBeginnerShield(){ if(beginnerShieldActive()){ G.beginnerBroken=true; saveG(); wmNote(uiIcon('peace-shield')+' '+ewT('march.peace_lifted')); } }
 function itemShieldActive(){ return Date.now() < (G.shieldUntil||0); }
 function shieldActive(){ return itemShieldActive() || beginnerShieldActive(); }
 function shieldLeft(){ return Math.max( itemShieldActive()?(G.shieldUntil-Date.now()):0, beginnerShieldLeft() ); }
@@ -35828,7 +35843,7 @@ function maybeSpawnRaid(){ if(ACC.token||shieldActive())return; if(activeMarches
   const foes=outgoingWars().filter(warReady);   // bots retaliate only while your war on them is live
   if(!foes.length)return;
   if(rand01(Date.now())<0.5){ const w=foes[Math.floor(rand01(Date.now()*7)*foes.length)]; spawnIncoming('attack',w.name,w.power||300,w.x,w.y); } }
-function marchReport(title,body,notice){ if(!G.marchLog)G.marchLog=[]; G.marchLog.unshift({t:Date.now(),title,body}); if(G.marchLog.length>20)G.marchLog.length=20; bannerMsg(notice??iconize(title+'\n'+body)); }
+function marchReport(title,body,notice){ if(!G.marchLog)G.marchLog=[]; G.marchLog.unshift({t:Date.now(),title,body}); if(G.marchLog.length>20)G.marchLog.length=20; wmNote(notice??iconize(title+'\n'+body)); }
 function castleVictoryBanner(name,loot){
   const fmt=new Intl.NumberFormat(LANG.cur==='qps'?'en':LANG.cur), rewards=[];
   const chip=(amount,label,icon)=>{
@@ -35968,7 +35983,7 @@ function resolveMarch(m){
              open, so retry with the same id instead of closing the trip for good */
           if(!r || r.error==='offline' || r.storageFailed || reason==='Mine battle engine unavailable.' || reason==='Mine battle result was incomplete.'){
             m.arrive=Date.now()+30000;
-            bannerMsg(ewT('mine.retrying',{why:langMsg(reason)})); saveG(); return;
+            wmNote(ewT('mine.retrying',{why:langMsg(reason)})); saveG(); return;
           }
           m.resolved=true;
           const {error,errCode,errVars,errWhenMs}=r;
@@ -36074,7 +36089,7 @@ function resolveMarch(m){
           saveG(); return;
         }
         if(r&&r.pending){ m.arrive=Date.now()+(r.retryAfterMs||1500); saveG(); return; }   /* v1514: earlier arrivals at that castle are still fighting */
-        if(!r || r.error==='offline' || r.storageFailed){ m.arrive=Date.now()+30000; bannerMsg(ewT('march.city_retrying')); saveG(); return; }   /* v1001 (World audit #3): retry with the same requestId */
+        if(!r || r.error==='offline' || r.storageFailed){ m.arrive=Date.now()+30000; wmNote(ewT('march.city_retrying')); saveG(); return; }   /* v1001 (World audit #3): retry with the same requestId */
         m.resolved=true;
         const reason=langMsg(r&&r.error)||ewT('march.city_refused');
         const {error,errCode,errVars,errWhenMs}=r||{};
@@ -36106,7 +36121,7 @@ function resolveMarch(m){
     marchSettle=function(gg,cc){ try{
       Object.assign(mailV.warText,{gold:gg,coins:cc});
       mailV.body=warOutcomeMailText(mailV.warText).body;
-      if(gg>0||cc>0) bannerMsg(statusIcon('attack')+' '+ewT('march.loot_from',{name:m.tName,loot:hudIcon('gold')+' '+gg+(cc>0?(' + '+uiIcon('res-guild-coins')+' '+ewT('march.n_guild_coins',{n:cc})):'')}));
+      if(gg>0||cc>0) wmNote(statusIcon('attack')+' '+ewT('march.loot_from',{name:m.tName,loot:hudIcon('gold')+' '+gg+(cc>0?(' + '+uiIcon('res-guild-coins')+' '+ewT('march.n_guild_coins',{n:cc})):'')}));
       updateMailBadges(); }catch(e){} };
     marchReport('{i:s:attack} '+ewT('march.victory_at',{name:m.tName}),ewT('march.broke_their_wall'));
     if(!ACC.token){ G.gold=(G.gold||0)+gold; G.guildCoins=(G.guildCoins||0)+40; updateHubChrome(); const s0=marchSettle; marchSettle=null; s0(gold,40); }
@@ -36226,7 +36241,7 @@ function pollPvpReports(){ if(!ACC.token||!online())return;
       const mail=pvpReportMail(r);
       mail.pvpText=pvpReportTextSource(r);
       addMail('war',mail); });
-    updateMailBadges(); bannerMsg(statusIcon('attack')+' '+(d.reports.length===1?ewT('march.reports_1',{n:1}):ewT('march.reports_n',{n:d.reports.length})));
+    updateMailBadges(); wmNote(statusIcon('attack')+' '+(d.reports.length===1?ewT('march.reports_1',{n:1}):ewT('march.reports_n',{n:d.reports.length})));
     // RE-AUDIT: acknowledge only AFTER the mail is stored locally — a dropped response no longer loses reports
     /* v1213 (run-ahead audit): the mail is SAVED before the server is told to delete its copy. Before, the ack went out
        with the mail only in memory - a crash or reload before an unrelated save lost the player's war reports. Now: save, and ack
@@ -36284,7 +36299,7 @@ async function recallServerCity(marchId){
     G.cityRecallBusy=G.cityRecallBusy||{};G.cityRecallBusy[marchId]={homeAt:reply.homeAt,heroIds:reply.heroIds};
     G.marches=activeMarches().filter(m=>m.serverCityId!==marchId);saveG();_worldMarchCache=null;
     await syncWorldMarches(true);if(ACC.token!==who)return false;
-    bannerMsg(ewT('march.army_returning'));if(document.getElementById('wzone'))drawMarches();if(reply.siteId&&typeof siegeRefresh==='function')siegeRefresh();return true;
+    wmNote(ewT('march.army_returning'));if(document.getElementById('wzone'))drawMarches();if(reply.siteId&&typeof siegeRefresh==='function')siegeRefresh();return true;
   }catch(_e){if(ACC.token===who)bannerMsg(ewT('march.recall_unconfirmed'));return false;}
   finally{_cityRecallPending.delete(stamp);}
 }
@@ -36294,7 +36309,7 @@ function retreatMarch(id){ const m=activeMarches().find(x=>x.id===id); if(m?.ser
   else return false;                                                                        // already sailing home
   m.retreated=true; m.retStart=now; m.home=now+m.retDur; saveG();
   if(m.ctype==='mine'&&m.serverMineId&&ACC.token){ api('/api/world/mine/recall','POST',{marchId:m.serverMineId,requestId:'rc'+m.serverMineId}).then(r=>{ if(r&&r.ok) mineRetreatMail(m,r); }).catch(()=>{}); }   /* v1536: the mail says what came home */   /* v1249: the mine keeps its stock and can be mined again */
-  bannerMsg('↩ '+ewT('march.retreating',{name:escapeHTML(m.tName)})); if(document.getElementById('wzone')) drawMarches(); return true;
+  wmNote('↩ '+ewT('march.retreating',{name:escapeHTML(m.tName)})); if(document.getElementById('wzone')) drawMarches(); return true;
 }
 // draw arrow paths + moving ship vehicles for every active march
 /* v1237 CITY GARRISON: a line parked in a site on THIS device learns from the server when it was sent home (another guild's siege
@@ -36333,8 +36348,7 @@ function wmShowMarchTimers(zone,zoom){
 }
 function wmMarchTimerText(etaMs,mining,stationed){
   if(stationed||!Number.isFinite(etaMs)||etaMs<=0) return '';
-  const t=fmtDur(etaMs);
-  return mining?ewT('mine.mining_t',{t}):t;
+  return fmtDur(etaMs);   /* v1536 (Phil 14 Dec: "Just the timer is fine dont need to say mining"): the mining clock is the countdown alone */
 }
 const wmMarchHeading=new Map();
 function wmMarchFacing(id,dx){
@@ -36385,6 +36399,7 @@ function drawMarches(){
   const shipArt=wmAirshipSprite(shipPx,shipBox.width,globalThis.devicePixelRatio);
   const shipShadow='drop-shadow(0 0 '+gs+'px rgba(0,0,0,.55))';
   const g=svg.querySelector('#marchG'); g.innerHTML=''; veh.innerHTML='';
+  inner.querySelectorAll('.wnode.mine .wlab>.marchTimer').forEach(el=>el.remove());   /* v1536: last draw's clock over a mine name */
   const now=Date.now(), home=myCastlePos();
   const rows=worldVisualMarchRows(activeMarches()), ids=new Set(rows.map(m=>m.id));
   for(const id of wmMarchHeading.keys()) if(!ids.has(id)) wmMarchHeading.delete(id);
@@ -36475,9 +36490,13 @@ function drawMarches(){
     t.className='marchTimer'+(mining?' mining':'');
     const text='position:absolute;font-size:10px;font-weight:400;line-height:1.1;letter-spacing:.2px;color:'+col+';text-shadow:0 0 1px #000,0 0 1px #000;white-space:nowrap;pointer-events:none;';
     if(mining){
-      // During gathering the ship is absent and the clock sits above the working node.
-      t.style.cssText=text+'left:'+vx+'%;top:'+vy+'%;transform:translate(-50%,-100%) translateY(calc(var(--wm-sq,11px) * -0.6)) scale(var(--wm-lab,1));transform-origin:50% 100%';
-      veh.appendChild(t);
+      /* v1536 (Phil 14 Dec: "The mining text should be just above the mine name" / "make it a color that isn't blending into the map. Red or
+         something"): the clock is the first line of the worked mine's own label - just above its name, under the mine art, moving with the
+         mine on pan / zoom. Red, with the map labels' black outline. The mine is found by id (a style's % reads back rounded). */
+      const mid=m.mineId||(m.serverVisual&&m.serverVisual.mineId), node=(mid&&/^[\w-]+$/.test(String(mid))&&inner.querySelector&&inner.querySelector('.wnode.mine[data-mine-id="'+mid+'"]'))||[...inner.querySelectorAll('.wnode.mine')].find(n=>Math.abs(parseFloat(n.style.left)-vx)<0.01&&Math.abs(parseFloat(n.style.top)-vy)<0.01), lab=node&&node.querySelector('.wlab');
+      if(!lab) return;
+      t.style.cssText='display:block;font-size:10px;font-weight:700;line-height:1.1;letter-spacing:.2px;color:#ff3b3b;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none';
+      lab.insertBefore(t,lab.firstChild);
     }else{
       // Anchor to the actual ship box, not a translated map coordinate. Keep a six-screen-pixel gap at every eligible zoom.
       t.style.cssText=text+'left:50%;top:calc(100% + '+(6/worldZoom).toFixed(3)+'px);transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0';
@@ -36587,7 +36606,7 @@ function resIconHtml(k,px){ px=px||16; if(k==='all') return ['iron','crystal','s
    resource counter pill (the city wallet, the map's bottom bar) names the mineral. One delegated listener; those pills had no tap action. */
 document.addEventListener('click',e=>{ try{ const pill=e.target&&e.target.closest&&e.target.closest('.pill,.wmhud-resource'); if(!pill) return;
   const ims=pill.querySelectorAll('[data-resk]'); if(ims.length!==1) return;
-  const k=ims[0].getAttribute('data-resk'); bannerMsg(mnResName(k)+': '+(Number((G.res||{})[k])||0).toLocaleString(LANG.cur==='qps'?'en':LANG.cur)); }catch(_){} });
+  const k=ims[0].getAttribute('data-resk'); wmNote(mnResName(k)+': '+(Number((G.res||{})[k])||0).toLocaleString(LANG.cur==='qps'?'en':LANG.cur)); }catch(_){} });
 function mineClaimedSet(){ if(G.mineEpoch!==mineEpoch()){ G.mineEpoch=mineEpoch(); G.mineClaimed=[]; } if(!Array.isArray(G.mineClaimed))G.mineClaimed=[]; return G.mineClaimed; }
 function mineIsActive(id){ const now=Date.now(); return activeMarches().some(m=>m.ctype==='mine'&&m.mineId===id&&now<m.home); }
 function mineAvailable(m){ return !mineIsActive(m.id) && !(Number.isFinite(m.left)&&m.left<=0); }   /* v1249: a mine stays while its stock lasts (no once-a-cycle claim); hidden only while your own squad is on it or when it is empty */
@@ -36696,9 +36715,11 @@ function openMineSelect(m){ const reqP=mineReqPower(m.level);
   const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
   const edit=()=>{ selectionEdited=true; };
-  const sel=new Set(); G.team.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
+  const sel=new Set(wallAutoPick(k=>!busy.has(k)));   /* v1536: Line 1, else 2, else 3, else the 5 strongest */
   const ov=document.createElement('div'); ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.75);z-index:12000;display:flex;align-items:center;justify-content:center';
-  function render(){ const pow=marchGatePower([...sel])||0, hint=mineOddsHint(pow,m.level),   /* 14 Nov 2026 (WIRING/41d): the number the server's odds read - the talent-less card (= server mineSquadPower) */ hc=hint==='even'?'#ffd45e':(hint==='easier'||hint==='easy')?'#5ee89b':'#ff8b8b', ok=sel.size>0;   /* v1535 (Phil 15 Dec): no power or level lock */
+  let keepY=0;   /* Phil 14 Dec: "When i select a hero it bounces me to the top of the screen" - the redraw keeps the scroll */
+  function render(){ keepY=ov.firstElementChild?.scrollTop||0;
+    const pow=marchGatePower([...sel])||0, hint=mineOddsHint(pow,m.level),   /* 14 Nov 2026 (WIRING/41d): the number the server's odds read - the talent-less card (= server mineSquadPower) */ hc=hint==='even'?'#ffd45e':(hint==='easier'||hint==='easy')?'#5ee89b':'#ff8b8b', ok=sel.size>0;   /* v1535 (Phil 15 Dec): no power or level lock */
     ov.innerHTML=`<div style="background:#141b2b;border:1px solid #2a3550;border-radius:14px;padding:14px;width:94%;max-width:470px;max-height:calc(var(--ew-game-height,100vh) * 0.86);overflow:auto;max-width:600px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-weight:800">${uiIcon('mode-mine')} ${ewT('mine.mine')} · ${escapeHTML(mineLabel(m))}</div><button class="btn sm secondary" id="mcX" aria-label="${escapeHTML(ewT('common.close'))}">${uiIcon('close')}</button></div>
       <div style="font-size:11px;color:#8b98a9;margin-bottom:10px">${ewT('mine.send_up_rec',{res:'<b style="color:'+mnResColor(m.res)+'">'+resIconHtml(m.res,15)+' '+mineYieldShown(m.res,m.level,m)+' '+escapeHTML(mnResName(m.res))+'</b>',p:'<b>'+reqP.toLocaleString()+'</b>'})}</div>
@@ -36708,11 +36729,12 @@ function openMineSelect(m){ const reqP=mineReqPower(m.level);
       ${rsPickerHTML(heroes,sel,blocked,k=>`<span style="color:${blocked(k)?'#ff8b8b':'#5ee89b'};font-weight:700">${busy.has(k)?ewT('march.marching'):fallen(k)?pickerHpLine(hp,k):statusIcon('attack')+' '+myHeroPower(k).toLocaleString()+pickerHpLine(hp,k)}</span>`)}</div>`;
     ov.querySelector('#mcX').onclick=()=>ov.remove();
     ov.querySelectorAll('.mc-hero').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k))return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
-    ov.querySelector('#mcGo').onclick=()=>{ if(!ok)return; startMine(m,[...sel]); ov.remove(); }; rsPickerWire(ov,sel,render,edit); }
+    ov.querySelector('#mcGo').onclick=()=>{ if(!ok)return; startMine(m,[...sel]); ov.remove(); }; rsPickerWire(ov,sel,render,edit);
+    if(ov.firstElementChild) ov.firstElementChild.scrollTop=keepY; }
   render(); document.body.appendChild(ov);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
     /* The HP read may prune fallen heroes, but only an untouched selection gets auto-filled again. */
-    if(!selectionEdited) G.team.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }); }
+    if(!selectionEdited){ sel.clear(); wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k)); } render(); }); }
 // send a squad to mine: a march with a travel-out → gather → travel-home timeline
 async function startMine(m, heroes){ let travel=marchOutMs('mine',m.x,m.y), gather=mineGatherMs(m.level), t=Date.now(), serverMarch=null;
   if(ACC.token){
@@ -36727,7 +36749,7 @@ async function startMine(m, heroes){ let travel=marchOutMs('mine',m.x,m.y), gath
     reachAt:t+travel, arrive:serverMarch?serverMarch.arriveAt:t+travel+gather,
     home:serverMarch?serverMarch.homeAt:t+travel+gather+travel, out:travel, resolved:false });
   mineClaimedSet().push(m.id);   // reserve this node so it can't be double-mined this epoch
-  saveG(); bannerMsg(uiIcon('mode-mine')+' '+ewT('mine.mining_x',{name:mineLabel(m)})+'\n'+ewT('march.home_in',{t:fmtDur(travel*2+gather)}));
+  saveG(); wmNote(uiIcon('mode-mine')+' '+ewT('mine.mining_x',{name:mineLabel(m)})+'\n'+ewT('march.home_in',{t:fmtDur(travel*2+gather)}));
   if(document.getElementById('wzone')) drawMarches(); renderWorldMap(true); }
 // Server field receipts never fall back to the device's next epoch while signed in.
 let _worldMineFieldCache=null,_worldMineFieldPoll=null,_worldMineFieldInner=null;
@@ -36758,6 +36780,7 @@ function paintWorldMineField(inner){
   if(inner.dataset.mineField!==mf) inner.dataset.mineField=mf;
   _drawMineField(inner);
   inner._mineSig=sig; inner._mineN=inner.querySelectorAll('.wnode.mine').length;
+  try{ if(inner.querySelector('.wnode.mine.mining')) drawMarches(); }catch(e){}   /* the rebuilt mine's label gets its red countdown back at once, no blink */
 }
 function refreshWorldMineField(){
   const inner=_worldMineFieldInner;
@@ -37079,7 +37102,7 @@ async function openSiegePanel(siteId){ const S=siegeApi(); if(!S) return; const 
             if(!await recallServerCity(l.marchId)||!ov.isConnected||!viewingGarrison) return;
             await siegeRefresh();
             if(viewingGarrison) refresh();
-          }catch(e){ if(ov.isConnected&&viewingGarrison) bannerMsg(ewT('march.refresh_failed')); }
+          }catch(e){ if(ov.isConnected&&viewingGarrison) wmNote(ewT('march.refresh_failed')); }
           finally{ b.disabled=false; }
         }; row.appendChild(b); }
       list.appendChild(row); }
@@ -37172,6 +37195,13 @@ function showCityInfo(c,marker){ closeCityMenu();
   ov.addEventListener('keydown',e=>{ if(e.key==='Tab'){ e.preventDefault(); button.focus({preventScroll:true}); } });
   button.onclick=close; button.focus({preventScroll:true}); }
 // the attacking army = whoever is on your wall, in line order (Line 1 → 2 → 3), skipping any hero busy mining/marching
+/* v1536 (Phil 14 Dec: "The game should auto choose the lines on my wall in order 1 2 3 when sending attacks. If i have nothing on my wall then it
+   send the top 5 most powerful heroes"): the send panels (attack, rally, siege, mine) open with ONE wall line - Line 1, or Line 2 when none of
+   Line 1 can go (empty / marching / mining / 0 HP), then Line 3; no hero on the wall can go -> the 5 strongest heroes that can. ok(k) = the
+   panel's own "can this hero go" rule. The player still swaps heroes and nothing leaves before Send. */
+function wallAutoPick(ok){
+  for(const ctx of WALL_CTXS){ const line=[...new Set(wallArr(ctx).filter(k=>k&&G.unlocked[k]&&ok(k)))]; if(line.length) return line.slice(0,5); }
+  return HERO_KEYS.filter(k=>G.unlocked[k]&&ok(k)).sort((a,b)=>(myHeroPower(b)||0)-(myHeroPower(a)||0)).slice(0,5); }
 function wallOrderedSquad(){ const busy=committedHeroes(), seen=new Set(), out=[];
   WALL_CTXS.forEach(ctx=>{ wallArr(ctx).forEach(k=>{ if(k && G.unlocked[k] && !busy.has(k) && !seen.has(k)){ seen.add(k); out.push(k); } }); });
   return out; }
@@ -37183,7 +37213,7 @@ function cityAction(a,c,marker){ closeCityMenu();
     const w=document.getElementById('chatWidget'); if(w){ w.style.display='block'; w.classList.remove('min'); const tg=w.querySelector('#cwToggle'); if(tg)tg.textContent='▼'; }
     renderChat(); return; }
   if(a==='block'){ if(!c.bot) chatBlock(c.name); return; }   /* v1097 */
-  if(a==='war'){ if(atWarWith(c.name,false)){ bannerMsg(statusIcon('attack')+' '+ewT('castle.war_live',{name:escapeHTML(String(c.name||''))})); return; }
+  if(a==='war'){ if(atWarWith(c.name,false)){ wmNote(statusIcon('attack')+' '+ewT('castle.war_live',{name:escapeHTML(String(c.name||''))})); return; }
     if(warPending(c.name,false)){ bannerMsg(statusIcon('burn')+' '+ewT('castle.war_pending',{t:uiIcon('timer')+' '+fmtDur(warPrepRemaining(c.name,false))})); return; }
     declareWarByMe(c); return; }
   if(a==='scout'){ startMarch('scout',c,[]); return; }
@@ -37293,9 +37323,8 @@ function openAttackPrep(ctype,c,pre){
   apCss(); document.getElementById('atkPrep')?.remove();
   const busy=committedHeroes(), heroes=HERO_KEYS.filter(k=>G.unlocked[k]); let hp={}, selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0, blocked=k=>busy.has(k)||fallen(k);
-  const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
   const edit=()=>{ selectionEdited=true; };
-  const sel=new Set(); first.forEach(k=>{ if(G.unlocked[k]&&!busy.has(k)&&sel.size<5) sel.add(k); });
+  const sel=new Set(wallAutoPick(k=>!busy.has(k)));   /* v1536: Line 1, else 2, else 3, else the 5 strongest */
   const verb=ctype==='group'?ewT('castle.group_attack'):ewT('castle.attack');
   const ov=document.createElement('div'); ov.id='atkPrep'; let gridScroll=0;
   const W=1500,H=1070, fit=()=>{ const s=ov.querySelector('.apStage'); if(!s) return; const k=Math.min(window.innerWidth/W, window.innerHeight/H); s.style.transform='translate(-50%,-50%) scale('+k+')';
@@ -37325,7 +37354,7 @@ function openAttackPrep(ctype,c,pre){
     ov.querySelectorAll('.apTab').forEach(b=>b.onclick=()=>{ rosterClassF=b.dataset.cl; gridScroll=0; render(); });
     ov.querySelectorAll('.apGrid .apT').forEach(el=>el.onclick=()=>{ const k=el.dataset.k; if(blocked(k)) return; if(sel.has(k)){ sel.delete(k); edit(); } else if(sel.size<5){ sel.add(k); edit(); } render(); });
     ov.querySelectorAll('.apTray .apS').forEach(el=>el.onclick=()=>{ if(sel.delete(el.dataset.k)) edit(); render(); });
-    ov.querySelector('#apPreset').onclick=()=>{ edit(); sel.clear(); (Array.isArray(pre)&&pre.length?pre:wallOrderedSquad()).forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); };
+    ov.querySelector('#apPreset').onclick=()=>{ edit(); sel.clear(); wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k)); render(); };
     ov.querySelector('#apHeal').onclick=async()=>{ const b=ov.querySelector('#apHeal'); b.disabled=true;
       try{ const r=await api('/api/witch/heal-all','POST',{requestId:uid8()}); if(r&&r.ok){ if(r.witch&&r.witch.ledger) adoptLedger(r.witch.ledger); hp=await worldHeroHp(); render(); } else { bannerMsg(langMsg(r&&r.error)||t('hut.action_fail')); b.disabled=false; } }catch(e){ b.disabled=false; } };
     ov.querySelector('#apGo').onclick=()=>{ if(!sel.size) return; startMarch(ctype,c,[...sel]); ov.remove(); };
@@ -37334,14 +37363,15 @@ function openAttackPrep(ctype,c,pre){
   render(); document.body.appendChild(ov); fit();
   const onR=()=>{ if(!ov.isConnected){ window.removeEventListener('resize',onR); return; } fit(); }; window.addEventListener('resize',onR);
   worldHeroHp().then(h=>{ hp=h; if(!ov.isConnected) return; [...sel].forEach(k=>{ if(fallen(k)) sel.delete(k); });
-    if(!selectionEdited) first.forEach(k=>{ if(G.unlocked[k]&&!blocked(k)&&sel.size<5) sel.add(k); }); render(); }).catch(()=>{});
+    if(!selectionEdited){ sel.clear(); wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k)); } render(); }).catch(()=>{});   /* v1536: a line with a 0 HP hero -> the next hero / line that can go */
 }
 function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an attack's wall line), else the team
   const busy=committedHeroes(),heroes=HERO_KEYS.filter(k=>G.unlocked[k]);let hp={},selectionEdited=false;
   const fallen=k=>hp[k]!=null&&hp[k]<=0,blocked=k=>busy.has(k)||fallen(k);
+  const wallPick=!/^(defend|garrison|embassy)$/.test(ctype);   /* v1536: an attack-kind send opens with the wall line (wallAutoPick) */
   const first=(Array.isArray(pre)&&pre.length)?pre:G.team;
   const edit=()=>{selectionEdited=true;};
-  const sel=new Set();first.forEach(k=>{if(G.unlocked[k]&&!busy.has(k)&&sel.size<5)sel.add(k);});
+  const sel=new Set();if(wallPick)wallAutoPick(k=>!busy.has(k)).forEach(k=>sel.add(k));else first.forEach(k=>{if(G.unlocked[k]&&!busy.has(k)&&sel.size<5)sel.add(k);});
   const rallyStart=ctype==='rally-start',rallyJoin=ctype==='rally-join',rally=rallyStart||rallyJoin,identity=rallyIdentity();
   let wait=5,submitting=false;
   const verb=rallyJoin?ewT('rally.join'):(rallyStart||ctype==='group')?ewT('castle.group_attack'):ctype==='garrison'?ewT('castle.defense'):ctype==='defend'?ewT('castle.defend'):ctype==='embassy'?'Guard':ewT('castle.attack');
@@ -37390,7 +37420,7 @@ function openMarchSelect(ctype,c,pre){   // v1392: pre = heroes to preselect (an
   worldHeroHp().then(h=>{
     if(!ov.isConnected)return;hp=h||{};
     [...sel].forEach(k=>{if(fallen(k))sel.delete(k);});
-    if(!selectionEdited)first.forEach(k=>{if(G.unlocked[k]&&!blocked(k)&&sel.size<5)sel.add(k);});
+    if(!selectionEdited){if(wallPick){sel.clear();wallAutoPick(k=>!blocked(k)).forEach(k=>sel.add(k));}else first.forEach(k=>{if(G.unlocked[k]&&!blocked(k)&&sel.size<5)sel.add(k);});}
     render();
   });
 }
@@ -37406,12 +37436,36 @@ function gamePrompt(title,ph,cb){
   const inp=ov.querySelector('#gpIn'); inp.focus(); inp.onkeydown=e=>{ if(e.key==='Enter'){ const v=inp.value; done(); cb&&cb(v); } };
 }
 // generic centred modal with a close button
+/* v1536 PANEL STACK (Phil 14 Dec: "If I click something open it should never pop up behind the panel I clicked it open on"): one shared rule
+   for every window. A window opened after a tap / click / key (within 5 s - the opens that wait for the server too) that lands as a
+   full-screen layer or dialog on <body> UNDER a window already open is lifted one step above the highest open one. Windows keep their own
+   z-index when they already sit on top. System layers (the banner, the notification card, the guide bar, the update notice, anything above
+   EW_TOP_MAX) are never moved and never counted. Was: Group Attack (11980) opened behind Marches (12000). */
+const EW_STACK_SKIP=new Set(['banner','ewNotify','ftutBar','updateNotice']);
+function ewStackZ(el){ if(!(el instanceof HTMLElement)||EW_STACK_SKIP.has(el.id)) return null; const cs=getComputedStyle(el);
+  if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') return null; const z=parseInt(cs.zIndex,10); return Number.isFinite(z)?z:0; }
+function ewStackIsWindow(el){ const r=el.getBoundingClientRect(), vw=Math.max(1,innerWidth), vh=Math.max(1,innerHeight);
+  return r.width*r.height>=vw*vh*0.3||el.matches('[role="dialog"],[aria-modal="true"]')||!!el.querySelector('[aria-modal="true"],[role="dialog"]'); }
+/* v1537 (panel stack list, Phil: "If I click something open it should never pop up behind the panel I clicked it open on"): ONE shared top layer.
+   Every open window - a fixed layer on <body> or a fixed panel inside a screen (Glossary card) - counts; the guide bar (30000), messages and the
+   update notice are left out. ewTopLayer(el) puts el one above the highest of them (never past 28999, under the guide bar). */
+const EW_TOP_MAX=28999;
+function ewStackLayers(el){ const out=[]; for(const d of [...document.body.children,...document.querySelectorAll('.screen>*')]){ if(d===el||d.contains(el)||el.contains(d)) continue;
+    const dz=ewStackZ(d); if(dz==null||dz<1000||dz>EW_TOP_MAX||!d.getClientRects().length||!ewStackIsWindow(d)) continue; out.push(dz); } return out; }
+function ewTopLayer(el){ try{ if(!el||!el.isConnected) return false; const z=ewStackZ(el); if(z==null||z>EW_TOP_MAX) return false;
+  const top=Math.max(-1,...ewStackLayers(el)); if(top<z) return false; el.style.zIndex=String(Math.min(EW_TOP_MAX,top+1)); return true; }catch(e){ return false; } }
+function ewAboveLayers(el,base){ try{ const top=Math.max(-1,...ewStackLayers(el)); el.style.zIndex=String(Math.max(base,Math.min(EW_TOP_MAX,top+1))); }catch(e){} }   /* v1537: toasts / update notice */
+function ewStackLift(el){ const z=ewStackZ(el); if(z==null||z<1000||z>EW_TOP_MAX||!ewStackIsWindow(el)) return false; return ewTopLayer(el); }
+(function(){ if(typeof MutationObserver==='undefined') return;   /* the server's headless replay (server/sim-host.js) has no MutationObserver */ let act=0; const mark=()=>{ act=Date.now(); };
+  ['pointerdown','touchstart','click','keydown'].forEach(t=>addEventListener(t,mark,true));
+  const obs=new MutationObserver(ms=>{ if(Date.now()-act>5000) return; for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1&&n.parentNode===document.body) try{ ewStackLift(n); }catch(e){} });
+  const go=()=>obs.observe(document.body,{childList:true}); if(document.body) go(); else addEventListener('DOMContentLoaded',go); })();
 function modalShell(){
   document.querySelectorAll('.gmodal-ov').forEach(e=>e.remove());
   const ov=document.createElement('div'); ov.className='gmodal-ov'; ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.72);z-index:12000;display:flex;align-items:center;justify-content:center';
   const card=document.createElement('div'); card.style.cssText='background:#141b2b;border:1px solid #2a3550;border-radius:14px;padding:14px;width:92%;max-width:420px;max-height:calc(var(--ew-game-height,100vh) * 0.84);overflow:auto;position:relative';
   const x=document.createElement('button'); x.className='btn sm secondary'; x.innerHTML=uiIcon('close'); x.style.cssText='position:absolute;top:10px;right:10px';
-  const body=document.createElement('div'); card.appendChild(x); card.appendChild(body); ov.appendChild(card); document.body.appendChild(ov);
+  const body=document.createElement('div'); card.appendChild(x); card.appendChild(body); ov.appendChild(card); document.body.appendChild(ov); ewTopLayer(ov);   /* v1537 */
   const close=()=>ov.remove(); x.onclick=close; ov.onclick=(e)=>{ if(e.target===ov)close(); };
   return {ov,body,close};
 }
@@ -37509,13 +37563,13 @@ function openShield({focusBuy=false}={}){ const s=modalShell();
         if(r.ledger) adoptLedger(r.ledger);
         saveG(); updateHubChrome();
         if(s.body.isConnected) s.close();
-        bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on'));
+        wmNote(statusIcon('shield')+' '+ewT('gshop.shield_on'));
         if(document.getElementById('wzone'))renderWorldMap(true);
       }catch(e){ if(ACC.token===token) bannerMsg(ewT('gshop.shield_fail')); }
       finally{ pending.busy=false; if(ACC.token===token) pending.update(); }
     };
   }
-  else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); bannerMsg(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
+  else if(u)u.onclick=()=>{ if(useShieldItem()){ s.close(); wmNote(statusIcon('shield')+' '+ewT('gshop.shield_on')); if(document.getElementById('wzone'))renderWorldMap(true); } };
   const b=s.body.querySelector('#shBuy'); if(b)b.onclick=()=>openGuildShop({returnToShield:true});
   };
   render(wmShieldStatus());
@@ -45977,7 +46031,7 @@ function showUpdateCountdown(secs){ if(_updateNoticeShown)return; _updateNoticeS
       <button class="btn" id="upNow" style="width:100%">${t('boot.restart_now')}</button>
       <div style="font-size:11px;color:#6f7d90;margin-top:8px">${t('boot.wrap_up')}</div></div>`;
     const btn=ov.querySelector('#upNow'); if(btn) btn.onclick=doUpdateReload; };
-  render(); document.body.appendChild(ov);
+  render(); document.body.appendChild(ov); ewAboveLayers(ov,15000); try{ const b=document.getElementById('banner'); if(b) ov.style.zIndex=String(Math.max(+ov.style.zIndex||15000,(parseInt(getComputedStyle(b).zIndex,10)||0)+1)); }catch(e){}   /* v1537: the update notice stays above every panel and message */
   const iv=setInterval(()=>{ n--; if(n<=0){ clearInterval(iv); doUpdateReload(); return; } render(); },1000);
 }
 // check the server; calls cb() to proceed if there's no update (or we're offline / on file://)
@@ -46291,7 +46345,7 @@ function ntfToast(kind,key,vars,data){ if(window._p2guard) return; if(!ntfWants(
   el.innerHTML=`<div class="ewn-card" role="button" tabindex="0" data-kind="${kind}"><span class="ewn-ic">${uiIcon(NTF_ICON[kind]||'notification-bell')}</span><span class="ewn-tx">${ntfText(key,vars)}</span><span class="ewn-go">\u203A</span></div>`;
   const card=el.firstElementChild, go=()=>{ el.classList.remove('show'); ntfGo(kind,data||{}); };
   card.onclick=go; card.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } };
-  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); ewAboveLayers(el,14500);   /* v1537: never under a 16000/20000 panel */
   clearTimeout(ntfToast._t); ntfToast._t=setTimeout(()=>el.classList.remove('show'),5000);
 }
 /* where a notification goes */
