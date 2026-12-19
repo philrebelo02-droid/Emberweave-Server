@@ -1163,7 +1163,7 @@ note "screen_refusal_popup_1573.js (v1573 Phil 18 Dec: \"Make is a mid screen po
 node tests/screen_refusal_popup_1573.js || FAILED=1
 note "test_skyfall_lines_patron_1574.js (v1574 Phil 18 Dec: Skyfall lines by Patron level - EGP 0-4 = 3, EGP 5 = 4, EGP 11 = 5, EDP 1 = 6, EDP 8 = 7; save refused over the cap with the Patron reason; a saved line-up over the cap fields its first N, kept on the account; roster counts use the cap; a tournament made before v1574 keeps 7; the next one uses the caps)"
 node tests/test_skyfall_lines_patron_1574.js || FAILED=1
-note "screen_arena_reset_1574.js (v1574 Phil 18 Dec: \"it should have a reset chances button. It is available when you are out of chances\" - Arena pop-out + full screen at phone 2340x1080 and PC 1280x720: EGP 5 at 0 chances shows Reset chances (cost, 2/2 left) in the day panel, one tap resets (5 back, 50 diamonds), the button goes, the panel keeps its size; EGP 2 and EGP 3 at the cap greyed, the tap shows the server reason in the OK pop-up)"
+note "screen_arena_reset_1574.js (shared Arena Reset and Buy slot, all 16 languages, three viewport sizes, and server reset flow)"
 node tests/screen_arena_reset_1574.js || FAILED=1
 note "screen_patron_skyfall_1574.js (v1574 Phil 18 Dec: Skyfall Edit Team at EGP 0 (3/3, lock 4 lines at EGP 5) and EDP 8 (7/7), full screen + pop-out; Patron pages own EGP 0 / EDP 8 and browsed EGP 4/5/11, EDP 1/8 show the Skyfall lines number; no Arena instant reset / 5 heroes on a guild war line)"
 node tests/screen_patron_skyfall_1574.js || FAILED=1

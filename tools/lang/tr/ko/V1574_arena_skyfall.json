@@ -1,1 +1,1 @@
-{"arena.reset_chances":"도전 초기화 · 다이아 {cost}","arena.resets_left":"({left}/{max} 남음)","patron.skyfall_lines":"Skyfall 전열","skyfall.lines_unlock":"{lv}에서 전열 {n}개","err.your_patron_level_lets_you_field":"현재 후원자 레벨로는 전열을 {n}개까지 편성할 수 있습니다."}
+{"arena.reset_chances":"도전 초기화 · 다이아 {cost}","arena.reset_short":"초기화","arena.resets_left":"({left}/{max} 남음)","patron.skyfall_lines":"Skyfall 전열","skyfall.lines_unlock":"{lv}에서 전열 {n}개","err.your_patron_level_lets_you_field":"현재 후원자 레벨로는 전열을 {n}개까지 편성할 수 있습니다."}

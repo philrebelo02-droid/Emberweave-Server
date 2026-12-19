@@ -1,1 +1,1 @@
-{"arena.reset_chances":"Reset percobaan · {cost} berlian","arena.resets_left":"(sisa {left}/{max})","patron.skyfall_lines":"Barisan Skyfall","skyfall.lines_unlock":"{n} barisan di {lv}","err.your_patron_level_lets_you_field":"Level patronmu memungkinkan {n} barisan."}
+{"arena.reset_chances":"Reset percobaan · {cost} berlian","arena.reset_short":"Reset","arena.resets_left":"(sisa {left}/{max})","patron.skyfall_lines":"Barisan Skyfall","skyfall.lines_unlock":"{n} barisan di {lv}","err.your_patron_level_lets_you_field":"Level patronmu memungkinkan {n} barisan."}

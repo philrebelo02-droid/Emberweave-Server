@@ -1,6 +1,7 @@
 {
   "keys": {
     "arena.reset_chances": "Reset chances · {cost} diamonds",
+    "arena.reset_short": "Reset",
     "arena.resets_left": "({left}/{max} left)",
     "patron.skyfall_lines": "Skyfall lines",
     "skyfall.lines_unlock": "{n} lines at {lv}"

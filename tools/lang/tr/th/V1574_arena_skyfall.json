@@ -1,1 +1,1 @@
-{"arena.reset_chances":"รีเซ็ตสิทธิ์ · {cost} เพชร","arena.resets_left":"(เหลือ {left}/{max})","patron.skyfall_lines":"แถว Skyfall","skyfall.lines_unlock":"{n} แถวที่ {lv}","err.your_patron_level_lets_you_field":"เลเวลผู้อุปถัมภ์ของคุณจัดแถวได้ {n} แถว"}
+{"arena.reset_chances":"รีเซ็ตสิทธิ์ · {cost} เพชร","arena.reset_short":"รีเซ็ต","arena.resets_left":"(เหลือ {left}/{max})","patron.skyfall_lines":"แถว Skyfall","skyfall.lines_unlock":"{n} แถวที่ {lv}","err.your_patron_level_lets_you_field":"เลเวลผู้อุปถัมภ์ของคุณจัดแถวได้ {n} แถว"}
