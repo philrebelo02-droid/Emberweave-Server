@@ -493,10 +493,14 @@ async function captureNormalRun(browser, base, output) {
       await delay(200);
     }
     browser = await chromium.launch({ args: ["--disable-audio-output", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
-    await capture(browser, base, output, "before", baseline);
-    await capture(browser, base, output, "after");
-    await captureFollowups(browser, base, output);
-    await captureNormalRun(browser, base, output);
+    if (process.argv.includes("--followups-only")) {
+      await captureFollowups(browser, base, output);
+    } else {
+      await capture(browser, base, output, "before", baseline);
+      await capture(browser, base, output, "after");
+      await captureFollowups(browser, base, output);
+      await captureNormalRun(browser, base, output);
+    }
     console.log("PASS Spire capture. Media saved at " + output);
   } finally {
     try { await browser?.close(); } finally { server.kill(); }

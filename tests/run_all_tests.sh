@@ -1055,6 +1055,9 @@ note "test_spire_floating_stick_1498.cjs (v1498 Swarm Spire phone controls, need
 node tests/test_spire_floating_stick_1498.cjs || FAILED=1
 note "screen_spire_tells_1214.cjs (Spire before and after combat capture, approved cluster only)"
 node tests/screen_spire_tells_1214.cjs || FAILED=1
+
+note "screen_spire_followups_1218.cjs (Vex and Nerisse phone proof, approved cluster only)"
+node tests/screen_spire_followups_1218.cjs || FAILED=1
 note "test_server_table_1527.js (v1527 Servers table: Low/Medium/High/Full at 999/1000/1499/1500/1999/2000, the server-chars lookup (headers, cache, unknown), real Server 1 + 2: character names on both, a new character appears, guests and other accounts see only their own, the LAN route refuses no secret / wrong secret / Cloudflare)"
 node tests/test_server_table_1527.js || FAILED=1
 note "screen_server_table_1527.js (v1527 Servers table, needs playwright: 4 titles in Phil's order over their columns, 5 rows, colours, names, who can be tapped, phone/desktop/full screen + German/Russian; LIVE with the popup open: a server goes Offline and back, counts cross the lines, the open server moves; SHOTPNG shots)"
