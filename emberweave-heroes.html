@@ -481,7 +481,7 @@
   /* hero detail — two-column tabbed layout */
   #heroDetailBody{max-width:740px}
   .hd-wrap{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;}
-  .hd-left{flex:1 1 240px;min-width:220px;background:linear-gradient(#161d2e,#101624);border:1px solid #33405e;border-radius:14px;padding:12px;text-align:center;}
+  .hd-left,.hd-profile{flex:1 1 240px;min-width:220px;background:linear-gradient(#161d2e,#101624);border:1px solid #33405e;border-radius:14px;padding:12px;text-align:center;}
   .hd-right{flex:1.5 1 300px;min-width:260px;display:flex;flex-direction:column;gap:8px;}
   .hd-name{font-weight:800;font-size:18px;margin-bottom:4px;}
   .hd-subname{font-size:11px;font-style:italic;color:#e8c86a;margin:-3px 0 6px;letter-spacing:.3px;}   /* v1023 hero panel sub name (Phil: only on the hero panel) */
@@ -1950,6 +1950,9 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 #heroDetail.tl-short .hd-tabbar.hd-six .hd-tab,#heroDetail.tl-short .hd-tab{padding:5px 3px}
 #heroDetail.tl-short .hd-tabcontent{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 #heroDetail.tl-short .hd-power{display:none}
+#heroDetail.tl-short .hd-tabcontent.hd-tab-scroll{display:block;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#heroDetail.tl-short .hd-profile{display:block;min-width:0;margin-bottom:8px}
+#heroDetail.tl-short .hd-tab-scroll .hd-power{display:block}
 #heroDetail.tl-short .tl-panel{flex:1 1 auto;min-height:0;max-width:none;margin:0;padding:4px 5px;display:flex;flex-direction:column;align-items:center;gap:4px}   /* v1399: the board alone, whole width */
 #heroDetail.tl-short .tl-info{margin:0;flex:none;align-self:stretch;padding:0 2px}
 #heroDetail.tl-short .tl-plays{font-size:11.5px;line-height:1.45}
@@ -39833,10 +39836,11 @@ async function talentReset(key){ if(TAL.busy||HVO.on) return false;
   adoptLedger(r.ledger); saveG(); try{ updateHubChrome(); }catch(e){} try{ heroUpDotsRefresh(key); }catch(e){}
   talentCardHide(); if(heroTab==='talents'&&detailHero===key) renderHeroDetail(); return true; }
 /* after every redraw of the hero panel: wire the Talents tab, or put its tooltip away when another tab (or hero) is showing */
-function talentsWire(body,key){ const board=body.querySelector('#tlBoard'), host=document.getElementById('heroDetail');
+function talentsWire(body,key,sharedFrame){ const board=body.querySelector('#tlBoard'), host=document.getElementById('heroDetail');
   TAL.short=!!(board&&talentsShort());
-  if(host){ const was=host.classList.contains('tl-short'); host.classList.toggle('tl-short',TAL.short); if(TAL.short&&!was) host.scrollTop=0; talentsWinApply(); }   // v1489: the wide Talents window (CSS reads it only while .tl-short is on)   // only while the Talents tab shows: every other tab keeps its layout
-  if(!TAL.rsz){ TAL.rsz=true; window.addEventListener('resize',()=>{ try{ if(heroTab!=='talents'||!detailHero||!document.getElementById('tlBoard')) return;
+  const compact=sharedFrame||TAL.short;
+  if(host){ const was=host.classList.contains('tl-short'); host.classList.toggle('tl-short',compact); if(compact&&!was) host.scrollTop=0; talentsWinApply(); }
+  if(!TAL.rsz){ TAL.rsz=true; window.addEventListener('resize',()=>{ try{ if(host?.classList.contains('tl-short')) talentsWinApply(); if(heroTab!=='talents'||!detailHero||!document.getElementById('tlBoard')) return;
     if(talentsShort()!==TAL.short) renderHeroDetail(); else { talentsFit(); if(document.getElementById('tlCard')) talentTipPlace(); }
     setTimeout(()=>{ try{ if(heroTab==='talents'&&document.getElementById('tlPw')) talentsFit(); }catch(e){} },80); }catch(e){} }); }   // v1489: again once the game's view has caught up (it refits ~30 ms after a resize)
   if(!board){ talentTipHide(); talentTreeTipHide(); TAL.sel=null; TAL.ask=null; return; }
@@ -40085,6 +40089,8 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
   const gr=glyphRank(key), gi={name:gLadderName(gr), col:gLadderCol(gr)}, stars=heroStars(key); eliteCheckReset();
   const grp=eqGroup(key);
   const owned=!!G.unlocked[key], myth=isMythic(key);
+  const sharedFrame=owned&&!HVO.on&&talentsOn(key);
+  const scrollTab=sharedFrame&&heroTab!=='talents';
   // mythical banner (art the user supplies per mythical hero) sits between the portrait and the stars
   // isAssetRef, NOT a data: test — the shipped banner is a file path (/assets/img/...), so the old
   // data:-only check silently fell back to the plain text badge on the hero detail screen while the
@@ -40108,7 +40114,7 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
   let starSubLine;
   if(!owned){ starSubLine = ''; }   // not owned: summon bar (below) shows the fragment counter / SUMMON NOW button
   else { starSubLine = ''; }   // owned: no sub-line — tap the stars themselves to open the Stars panel (star-up / refine)
-  const left=`<div class="hd-left">
+  const left=`<div class="${scrollTab?'hd-profile':'hd-left'}">
     <div class="hd-name">${t.name}${myth?'':`<span class="hd-starbadge">${stars}${uiIcon('star-filled')}</span>`}</div>
     ${HERO_SUBNAME[key]?`<div class="hd-subname">${escapeHTML(langDesc(HERO_SUBNAME[key]))}</div>`:''}
     <div class="hd-port" style="display:flex;justify-content:center"><div id="hdPortrait" style="position:relative;width:92px;height:92px;border-radius:12px;border:2px solid ${myth?'#ffcf40':gi.col};box-shadow:0 2px 10px #0009${myth?',0 0 14px #ffcf4055':''}">${heroIcon(key,92)}${affBadgesHTML(key)}</div></div>
@@ -40207,7 +40213,13 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
         ${myth?`<div style="font-size:11px;color:#8b98a9;border-top:1px solid #2a3550;margin-top:10px;padding-top:8px">✦ ${ewT('hero.mythical_only_offers',{n:MYTH_UNLOCK_EGP})}</div>`:''}
       </div>`;
   }
-  const right=`<div class="hd-right"><div class="hd-tabbar${tabs.length>5?' hd-six':''}">${tabBar}</div><div class="hd-tabcontent">${tab}${armorPanel}</div><div class="hd-power">${statusIcon('attack')} ${ewT('hero.power')} <b>${(+(HVO.on?HVO.power:heroPower(key))||0).toLocaleString()}</b></div></div>`;
+  const power=`<div class="hd-power">${statusIcon('attack')} ${ewT('hero.power')} <b>${(+(HVO.on?HVO.power:heroPower(key))||0).toLocaleString()}</b></div>`;
+  const heading=scrollTab?`<div class="hd-left" aria-hidden="true">
+    <div class="hd-port">${heroIcon(key,92)}</div>
+    <div class="hd-name">${t.name}</div><div class="hd-lvl">${ewT('guild.level_n',{n:lvl})}</div>
+  </div>`:left;
+  const right=`<div class="hd-right"><div class="hd-tabbar${tabs.length>5?' hd-six':''}">${tabBar}</div>
+    <div class="hd-tabcontent${scrollTab?' hd-tab-scroll':''}">${scrollTab?left:''}${tab}${armorPanel}${scrollTab?power:''}</div>${scrollTab?'':power}</div>`;
   // SUMMON area for a locked hero: fragment progress until ready, then a large SUMMON NOW button.
   const smFrags=heroFrag(key), smNeed=summonCost(key), smReady=canSummon(key), smPct=Math.min(100,Math.round(smFrags/smNeed*100));
   const summonBar = (!owned && t.locked) ? `<div style="margin:0 0 10px;padding:12px 14px;border-radius:12px;background:linear-gradient(160deg,#221a2e,#141a26);border:1px solid ${smReady?'#5ee89b':(myth?'#ffcf40':'#33405e')};text-align:center">
@@ -40218,14 +40230,14 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
            <div style="height:11px;background:#1a2030;border-radius:6px;overflow:hidden"><div style="height:100%;width:${smPct}%;background:linear-gradient(90deg,#8a7bff,#c9a2ff);transition:width .3s"></div></div>
            <div style="font-size:10px;color:#6f7d90;margin-top:7px">${fragCard(key,14)} ${smNeed} → ${summonStars(key)}${uiIcon('star-filled')}${myth?' · '+ewT('hero.diamond_wish'):''}</div>`}
     </div>` : '';
-  body.innerHTML=`${(HVO.on&&!hvoPinBar())?hvoBarHTML():''}${summonBar}<div class="hd-wrap">${left}${right}</div>`;
+  body.innerHTML=`${(HVO.on&&!hvoPinBar())?hvoBarHTML():''}${summonBar}<div class="hd-wrap">${heading}${right}</div>`;
   requestAnimationFrame(()=>fitRarityBanners(body));
   { const sm=body.querySelector('#hdSummon'); if(sm) sm.onclick=async()=>{ sm.disabled=true;
       const summoned=await doSummon(key); if(summoned){ bannerMsg(uiIcon('sparkle-new')+' '+ewT('hero.summoned_at',{hero:t.name,stars:summonStars(key)+uiIcon('star-filled')})); renderHeroDetail(); checkTutorial(); tutReturnAfterAction(); }
       else { renderHeroDetail(); } }; }
   heroDetailWireTabs(body,key,focusTab);
   statBreakdownWire(body);
-  talentsWire(body,key);
+  talentsWire(body,key,sharedFrame);
   { const lb=body.querySelector('#loreBtn'); if(lb){ loreBtnSync(lb); lb.onclick=()=>loreToggle(key,lb); if(_lore.a&&_lore.key===key){ const a=_lore.a; a.onplay=a.onpause=a.onended=()=>loreBtnSync(lb); } } }   // v1048 lore narration
   // clicking an equipment slot on the left jumps to the Equipment tab focused on that slot
   body.querySelectorAll('.eq-pick').forEach(el=>el.onclick=()=>{ eqSlotSel=+el.dataset.eqp; renderHeroDetail(); });
