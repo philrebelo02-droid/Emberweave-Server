@@ -68,6 +68,12 @@ const html = fs.readFileSync(path.join(ROOT, 'emberweave-heroes.html'), 'utf8');
 const CV = JSON.parse(html.match(/\nconst EW_LANG_CV=(\{.*?\});/)[1]);
 const h8 = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 8);
 const NOTE_TPL = t => { let n = 0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g, m => ('{<&'.includes(m[0]) ? m : '{' + (n++) + '}')); };   // test_patchnotes_translated's rule
+/* v1577: three older Spire patch-note lines named the boss "Brukk Blackkiln"; they now carry the live name. Only these three may change, and only so. */
+const BOSS = 'Brukk, Master of the Black Kiln', BOSS_LINES = [
+  ['Bosses have a health bar at the top of the screen, and a striped charge bar under it fills while Brukk Blackkiln winds up his bolts.', 'Bosses have a health bar at the top of the screen, and a striped charge bar under it fills while ' + BOSS + ', winds up his bolts.'],
+  ['Brukk Blackkiln now makes one fire sound at the moment he lets his bolts go.', BOSS + ', now makes one fire sound at the moment he lets his bolts go.'],
+  ["On a phone held sideways, the boss health and charge bars now sit at the bottom of the screen, so Brukk Blackkiln's wind-up stays in view.", 'On a phone held sideways, the boss health and charge bars now sit at the bottom of the screen, so the wind-up of ' + BOSS + ', stays in view.']];
+const BOSS_OLD = BOSS_LINES.map(x => x[0]), BOSS_NEW = BOSS_LINES.map(x => x[1]);
 const NOTE_LINES = new Set([].concat(...(JSON.parse(fs.readFileSync(path.join(ROOT, 'patchnotes.json'), 'utf8')).patches || []).slice(0, 10).map(n => [n.title, ...(n.items || [])])).filter(Boolean).map(NOTE_TPL));
 const enC = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'lang', 'content', 'en.json'), 'utf8'));
 ok(GONE_TPL.every(k => !(k in enC)), 'v1574: the content source list no longer has the two removed chart lines');
@@ -75,10 +81,11 @@ ok(!(TEMPLATE in enC) && !Object.keys(enC).some(k => ATTACK_BUY.test(k)) && !(OL
 for (const c of CODES) {
   const raw = fs.readFileSync(path.join(ROOT, 'lang', c + '.content.json'), 'utf8'), d = JSON.parse(raw), live = JSON.parse(gitShow('lang/' + c + '.content.json')), live8 = JSON.parse(gitShow('lang/' + c + '.content.json', LIVE68));
   const hits = Object.keys(d).filter(k => ATTACK_BUY.test(k) && !NOTE_LINES.has(k));   // the v1568 patch note itself says the buys are gone
-  const liveRest = Object.assign({}, live); delete liveRest[TEMPLATE]; delete liveRest[OLD_EGP0]; for (const k of GONE_TPL) delete liveRest[k];
-  const changed = Object.keys(liveRest).filter(k => d[k] !== liveRest[k]), extra = Object.keys(d).filter(k => !(k in live) && !NOTE_LINES.has(k) && !CARD_TPL.includes(k));
-  const r8 = Object.assign({}, live8); delete r8[OLD_EGP0]; for (const k of GONE_TPL) delete r8[k]; const changed8 = Object.keys(r8).filter(k => d[k] !== r8[k]);
+  const liveRest = Object.assign({}, live); delete liveRest[TEMPLATE]; delete liveRest[OLD_EGP0]; for (const k of GONE_TPL.concat(BOSS_OLD)) delete liveRest[k];
+  const changed = Object.keys(liveRest).filter(k => d[k] !== liveRest[k]), extra = Object.keys(d).filter(k => !(k in live) && !NOTE_LINES.has(k) && !CARD_TPL.includes(k) && !BOSS_NEW.includes(k));
+  const r8 = Object.assign({}, live8); delete r8[OLD_EGP0]; for (const k of GONE_TPL.concat(BOSS_OLD)) delete r8[k]; const changed8 = Object.keys(r8).filter(k => d[k] !== r8[k]);
   ok(CARD_TPL.every(k => typeof d[k] === 'string' && d[k].trim() && (c === 'en-XA' ? d[k] === k : d[k] !== k)) && !(OLD_EGP0 in d) && changed8.length === 0, c + ': v1570 - the two attack-card lines are translated, "cannot buy attacks" is gone, every other v1568 translation unchanged', { changed8: changed8.slice(0, 3), card: CARD_TPL.map(k => d[k]) });
+  ok(BOSS_OLD.every(k => !(k in d)) && BOSS_NEW.every(k => typeof d[k] === 'string' && d[k].includes(d[BOSS]) && !d[k].includes('Blackkiln')) && d[BOSS] === live8[BOSS], c + ': v1577 - the three Spire lines name the boss as this language already writes it', BOSS_NEW.map(k => d[k]));
   ok(hits.length === 0 && (TEMPLATE in live) && !(TEMPLATE in d) && changed.length === 0 && extra.length === 0, c + ': the attack-buy line is gone, every other translation unchanged (only new patch-note lines added)', { hits, changed: changed.slice(0, 3), extra: extra.slice(0, 3) });
   ok(GONE_TPL.every(k => (k in live8) && !(k in d)), c + ': v1574 - "Unlocks Arena instant reset" and "{0} heroes on a guild war line" are out of the pack');
   ok(CV[c === 'en-XA' ? 'qps' : c] === h8(raw), c + ': the page names this pack\'s new hash (EW_LANG_CV), so browsers fetch the new pack', { page: CV[c === 'en-XA' ? 'qps' : c], file: h8(raw) });
