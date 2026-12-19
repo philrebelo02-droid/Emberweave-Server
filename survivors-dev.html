@@ -42,7 +42,7 @@
   /* the hero's own skills: buttons in an arc round the ULT, bottom right (Phil 24 Oct) */
   .sk { position:fixed; width:62px; height:62px; border-radius:50%; border:2px solid var(--gold); color:var(--ink); font-size:11px; font-weight:700; line-height:1.05;
         background:conic-gradient(#000b calc(var(--cd,0) * 1turn), #3a2414 0); padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-  .sk .skillName { max-width:100%; overflow-wrap:anywhere; }
+  .sk .skillName { max-width:100%; overflow-wrap:normal; }
   .sk.art, #ult.art { isolation:isolate; }
   :is(.sk,#ult).art::after { content:''; position:absolute; inset:-2px; z-index:2; border-radius:50%; pointer-events:none;
                             background:url('/assets/img/ui/hud2/commander-ring.webp') center/100% 100% no-repeat; }
@@ -53,7 +53,8 @@
   .abilityArt[hidden] { display:none; }
   .sk.art .skillName, #ult.art .ultLabel { position:absolute; inset:auto 4px 6px; z-index:3; text-align:center; pointer-events:none;
                  color:#fff1d7; text-shadow:0 1px 2px #000,0 1px 5px #000; }
-  .sk.art .skillName { overflow-wrap:normal; text-wrap:balance; }
+  .sk.art .skillName { inset-inline:2px; display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; }
+  .sk.art .skillName > span { width:max-content; white-space:nowrap; transform:scaleX(var(--skill-label-scale,1)); }
   .sk.summonArt .skillName { display:none; }
   .sk.art::before { content:''; position:absolute; inset:2px; border-radius:50%; pointer-events:none;
                    background:conic-gradient(#080812dc calc(var(--cd,0) * 1turn), transparent 0),
@@ -797,14 +798,34 @@
     button.classList.add('art');
     button.classList.toggle('summonArt', summon);
     const label = button.querySelector('.skillName');
-    if (label && !summon) {
-      let size = parseFloat(getComputedStyle(label).fontSize);
-      while (size > 8 && (label.scrollWidth > label.clientWidth || label.clientHeight > size * 2.2)) {
-        size -= 0.5;
-        label.style.fontSize = size + 'px';
+    if (label && !summon) fitSkillLabel(label, context);
+  }
+  function fitSkillLabel(label, context) {
+    const name = label.closest('button').title;
+    const width = label.clientWidth;
+    if (!name || !width) return;
+    const style = getComputedStyle(label);
+    context.save();
+    context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+    const measure = line => context.measureText(line).width;
+    let lines = [name];
+    if (measure(name) > width) {
+      const words = name.trim().split(/\s+/);
+      let smallest = measure(name);
+      for (let i = 1; i < words.length; i++) {
+        const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+        const widest = Math.max(...pair.map(measure));
+        if (widest < smallest) { lines = pair; smallest = widest; }
       }
-      if (label.scrollWidth > label.clientWidth) label.style.overflowWrap = 'anywhere';
     }
+    label.replaceChildren(...lines.map(text => {
+      const line = document.createElement('span');
+      line.textContent = text;
+      const measured = measure(text);
+      if (measured > width) line.style.setProperty('--skill-label-scale', (width - 1) / measured);
+      return line;
+    }));
+    context.restore();
   }
   const allyArt = new Map();
   function preloadSheets(kit) {
@@ -849,9 +870,10 @@
       if (kind === 'bolt' && boltImpactArt(entry)) continue;
       if (f.key === 'vex_green' && (entry.kind === 'hook' || entry.kind === 'slash')) {
         if (!f.target && entry.kind === 'slash') continue;
-        const tx = f.target?.x ?? f.x, ty = f.target?.y ?? f.y;
+        const missReach = 4;
+        const tx = f.target?.x ?? f.x + dx * missReach, ty = f.target?.y ?? f.y + dy * missReach;
         ART_NOW.push({ e: entry, t0: now + (entry.kind === 'hook' ? 0 : 0.39), sx, sy, tx, ty,
-          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target?.r ?? 0 }, self: false, onSelf: false, artExtent });
+          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target?.r ?? HERO_2D_M * 0.53 }, self: false, onSelf: false, artExtent });
         continue;
       }
       if (f.key === 'rafe_green' && entry.at === 'muzzle') {
