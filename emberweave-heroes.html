@@ -32986,12 +32986,12 @@ let _worldCitiesCache=null;   // (retired; kept so old references don't throw)
 
 const ARENA_FREE_REFRESH=3;
 // Arena resets every day at 09:00 America/New_York (EST/EDT auto-handled). The "arena day" rolls over at 9am Eastern.
-function arenaDayKey(){ const shifted=new Date(Date.now()-9*3600000);   // shift back 9h so a new day starts at 09:00 Eastern
-  return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(shifted); }
+function arenaDayKey(){ const g={}; for(const p of new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit'}).formatToParts(new Date(Date.now()))) g[p.type]=+p.value;
+  return new Date(Date.UTC(g.year,g.month-1,g.day,g.hour-9)).toISOString().slice(0,10); }   // 9 h off the New York WALL CLOCK (= the server's nyDayKey), so the clock-change mornings turn at 09:00 too
 function arenaNextResetMs(){ // ms until the next 09:00 Eastern
-  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date());
-  const get=t=>+(parts.find(p=>p.type===t)||{value:0}).value; let secsNow=get('hour')*3600+get('minute')*60+get('second');
-  let diff=9*3600-secsNow; if(diff<=0)diff+=24*3600; return diff*1000; }
+  const [y,m,d]=arenaDayKey().split('-').map(Number), at=Date.UTC(y,m-1,d+1,9);   // 09:00 UTC of the next game day: New York has already changed its clock by then
+  const h=+new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hourCycle:'h23',hour:'2-digit'}).formatToParts(new Date(at)).find(p=>p.type==='hour').value;
+  return Math.max(0,at+(9-h)*3600000-Date.now()); }   // a 23 h / 25 h night counts as it is, like the server's dailyResetMs
 function arenaRefreshLeft(){ return G.arenaRefreshDay===arenaDayKey()? Math.max(0,ARENA_FREE_REFRESH-(G.arenaRefreshUsed||0)) : ARENA_FREE_REFRESH; }
 function genArenaOpps(){ if(ARENA.opps&&ARENA.oppsRank===G.arenaRank){ G.arenaOpps={rank:G.arenaRank,list:ARENA.opps}; return; } G.arenaOpps={rank:G.arenaRank,list:localOpponents()}; }
 function useArenaRefresh(){ genArenaOpps(); saveG(); return true; }   /* Phil 10 Nov: "Please make refreshes for what opponents are available free" / "Not 3 chances a day" */
@@ -41043,7 +41043,7 @@ function renderQuests(){ const b=document.getElementById('questBody'); if(!b)ret
 }
 
 /* ============================ DAILY SIGN-IN ============================ */
-function signinNow(){ const shifted=new Date(Date.now()-9*3600000); return new Date(shifted.toLocaleString('en-US',{timeZone:'America/New_York'})); }   // 09:00 ET-reset-aligned "today"
+function signinNow(){ const [y,m,d]=arenaDayKey().split('-').map(Number); return new Date(y,m-1,d,12); }   // 09:00 ET-reset-aligned "today"
 function signinMonthKey(d){ return d.getFullYear()+'-'+(d.getMonth()+1); }
 /* v1577 DAILY FEATURES, batch 1 (Phil 18 Dec 2026: "ICONS, NOT POP-UPS"). Every feature opens from its icon only. The icon shines while something is
    free today and goes plain and dim once used (still tappable: it shows the timer). The server works out every state (/api/daily/state); the page
