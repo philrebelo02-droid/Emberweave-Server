@@ -40219,7 +40219,7 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
     <div class="hd-name">${t.name}</div><div class="hd-lvl">${ewT('guild.level_n',{n:lvl})}</div>
   </div>`:left;
   const right=`<div class="hd-right"><div class="hd-tabbar${tabs.length>5?' hd-six':''}">${tabBar}</div>
-    <div class="hd-tabcontent${scrollTab?' hd-tab-scroll':''}">${scrollTab?left:''}${tab}${armorPanel}${scrollTab?power:''}</div>${scrollTab?'':power}</div>`;
+    <div class="hd-tabcontent${scrollTab?' hd-tab-scroll':''}">${tab}${armorPanel}${scrollTab?power+left:''}</div>${scrollTab?'':power}</div>`;
   // SUMMON area for a locked hero: fragment progress until ready, then a large SUMMON NOW button.
   const smFrags=heroFrag(key), smNeed=summonCost(key), smReady=canSummon(key), smPct=Math.min(100,Math.round(smFrags/smNeed*100));
   const summonBar = (!owned && t.locked) ? `<div style="margin:0 0 10px;padding:12px 14px;border-radius:12px;background:linear-gradient(160deg,#221a2e,#141a26);border:1px solid ${smReady?'#5ee89b':(myth?'#ffcf40':'#33405e')};text-align:center">

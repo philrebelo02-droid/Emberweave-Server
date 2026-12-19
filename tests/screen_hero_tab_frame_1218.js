@@ -66,7 +66,18 @@ function equalGeometry(reference, actual) {
             const result = await visit(page, tab);
             check.ok(equalGeometry(anchor, result.early) && equalGeometry(anchor, result.settled),
               mode.tag + ' ' + hero + ' ' + tab + ': frame and tab geometry stay within 1px', result);
-            if (hero === roster[0] && tab !== 'stats' || hero === roster[0] && !page._statsCaptured) {
+            if (tab !== 'talents') {
+              const showsContent = await page.locator('.hd-tabcontent').evaluate(scroller => {
+                const first = scroller.firstElementChild;
+                if (!first || first.classList.contains('hd-profile')) return false;
+                const view = scroller.getBoundingClientRect(), item = first.getBoundingClientRect();
+                const visibleWidth = Math.min(view.right, item.right) - Math.max(view.left, item.left);
+                const visibleHeight = Math.min(view.bottom, item.bottom) - Math.max(view.top, item.top);
+                return visibleWidth > 20 && visibleHeight > 20;
+              });
+              check.ok(showsContent, mode.tag + ' ' + hero + ' ' + tab + ': tab content is visible on open');
+            }
+            if (hero === roster[0] && (tab !== 'stats' || !page._statsCaptured)) {
               const photo = await page.screenshot({ type: 'jpeg', quality: 84 });
               console.log('SHOT64 ' + name + '/' + mode.tag + '-' + tab + '.jpg ' + photo.toString('base64'));
               if (tab === 'stats') page._statsCaptured = true;
