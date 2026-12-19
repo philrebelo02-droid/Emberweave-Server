@@ -1186,6 +1186,8 @@ note "test_panel_stack_rule_1577.js (Phil 14 Dec: a window opened from a panel n
 node tests/test_panel_stack_rule_1577.js || FAILED=1
 note "test_wall_auto_pick_1536.js (Phil 14 Dec: attack + mine send panels pre-fill Wall Line 1, else 2, else 3, else the 5 strongest free heroes; picking a hero keeps the mine panel's scroll)"
 node tests/test_wall_auto_pick_1536.js || FAILED=1
+note "test_world_map_airship_countdown.js (World Map clocks under the ships at the three closest zooms; Phil 14 Dec: the mining clock is the countdown alone, red, first line of its mine's own label)"
+node tests/test_world_map_airship_countdown.js || FAILED=1
 note "test_panel_stack_1537.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
 node tests/test_panel_stack_1537.js || FAILED=1
 rm -f probe-db-*.json

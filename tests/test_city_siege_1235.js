@@ -236,8 +236,9 @@ async function clientChecks(info) {
       inner = document.getElementById('wzoneInner');   /* 9 Dec (MINE GATHER TIMER TEST REVIEW 09DEC2026): the zoom above streams tiles and renderWorldMap replaces #wzoneInner, so re-grab the live element before the march is pushed - a stale reference made this check fail while the live map drew the timer */
       const now = Date.now(); G.marches.push({ id: 'mnTest', dir: 'out', ctype: 'mine', mineId: n.id, res: n.res, mineLevel: n.level, tName: 'x', fx: n.x, fy: n.y, heroes: [], depart: now - 60000, reachAt: now - 30000, arrive: now + 600000, home: now + 630000, out: 30000, resolved: false });
       mineClaimedSet().push(n.id); paintWorldMineField(inner); drawMarches();
-      const el = inner.querySelector('.wnode.mine[data-mine-id="' + n.id + '"]'), timer = inner.querySelector('#marchVeh .marchTimer.mining');
-      const res = { gathering: !!el && el.classList.contains('mining') && !!el.querySelector('.wm-mine-spr'), timer: timer && timer.textContent, timerAbove: !!timer && !!el && timer.getBoundingClientRect().bottom <= el.querySelector('.wm-mine-spr').getBoundingClientRect().top + 2 };
+      const el = inner.querySelector('.wnode.mine[data-mine-id="' + n.id + '"]'), timer = el && el.querySelector('.wlab>.marchTimer.mining'), nm = el && el.querySelector('.wlab .nl');
+      /* v1536 (Phil 14 Dec): the clock is the first line of the mine's own label - under the art, just above the name, the countdown alone */
+      const res = { gathering: !!el && el.classList.contains('mining') && !!el.querySelector('.wm-mine-spr'), timer: timer && timer.textContent, timerAbove: !!timer && !!nm && timer.getBoundingClientRect().bottom <= nm.getBoundingClientRect().top + 1 && timer.getBoundingClientRect().top >= el.querySelector('.wm-mine-spr').getBoundingClientRect().bottom - 2 };
       G.marches.find(m => m.id === 'mnTest').arrive = Date.now() - 1; paintWorldMineField(inner);
       /* 12 Nov (Phil: test today's game): since v1249 (dd9f35b8, "mine stock - 3 hauls shared, left shown") one gather does not empty a mine:
          after your gather it stays while it has hauls left, and it is gone once its stock is 0 */
@@ -245,7 +246,7 @@ async function clientChecks(info) {
       const realMines = worldMines; worldMines = () => realMines().map(m => m.id === n.id ? { ...m, left: 0 } : m);   // the server's field says this mine's stock is 0
       try { paintWorldMineField(inner); res.depleted = !inner.querySelector('.wnode.mine[data-mine-id="' + n.id + '"]'); } finally { worldMines = realMines; paintWorldMineField(inner); }
       G.marches = G.marches.filter(m => m.id !== 'mnTest'); return res; });
-    ok(!mine.none && mine.gathering && /^Mining /.test(mine.timer || '') && mine.timerAbove, 'a mine being gathered stays on the map with its timer above it (' + mine.timer + ')');
+    ok(!mine.none && mine.gathering && /^\d+(:\d\d)+$/.test(mine.timer || '') && mine.timerAbove, 'a mine being gathered stays on the map with its countdown just above its name, under the art (' + mine.timer + ')');
     ok(mine.stays, 'after your gather a mine with hauls left stays on the map (left ' + mine.left + ')');
     ok(mine.depleted, 'a depleted mine (stock 0) is removed');
     // end to end in the browser (player two): Attack -> the server march -> arrival -> the fight played HERE -> the report -> the receipt

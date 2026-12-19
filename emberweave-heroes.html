@@ -36331,8 +36331,7 @@ function wmShowMarchTimers(zone,zoom){
 }
 function wmMarchTimerText(etaMs,mining,stationed){
   if(stationed||!Number.isFinite(etaMs)||etaMs<=0) return '';
-  const t=fmtDur(etaMs);
-  return mining?ewT('mine.mining_t',{t}):t;
+  return fmtDur(etaMs);   /* v1536 (Phil 14 Dec: "Just the timer is fine dont need to say mining"): the mining clock is the countdown alone */
 }
 const wmMarchHeading=new Map();
 function wmMarchFacing(id,dx){
@@ -36383,6 +36382,7 @@ function drawMarches(){
   const shipArt=wmAirshipSprite(shipPx,shipBox.width,globalThis.devicePixelRatio);
   const shipShadow='drop-shadow(0 0 '+gs+'px rgba(0,0,0,.55))';
   const g=svg.querySelector('#marchG'); g.innerHTML=''; veh.innerHTML='';
+  inner.querySelectorAll('.wnode.mine .wlab>.marchTimer').forEach(el=>el.remove());   /* v1536: last draw's clock over a mine name */
   const now=Date.now(), home=myCastlePos();
   const rows=worldVisualMarchRows(activeMarches()), ids=new Set(rows.map(m=>m.id));
   for(const id of wmMarchHeading.keys()) if(!ids.has(id)) wmMarchHeading.delete(id);
@@ -36473,9 +36473,13 @@ function drawMarches(){
     t.className='marchTimer'+(mining?' mining':'');
     const text='position:absolute;font-size:10px;font-weight:400;line-height:1.1;letter-spacing:.2px;color:'+col+';text-shadow:0 0 1px #000,0 0 1px #000;white-space:nowrap;pointer-events:none;';
     if(mining){
-      // During gathering the ship is absent and the clock sits above the working node.
-      t.style.cssText=text+'left:'+vx+'%;top:'+vy+'%;transform:translate(-50%,-100%) translateY(calc(var(--wm-sq,11px) * -0.6)) scale(var(--wm-lab,1));transform-origin:50% 100%';
-      veh.appendChild(t);
+      /* v1536 (Phil 14 Dec: "The mining text should be just above the mine name" / "make it a color that isn't blending into the map. Red or
+         something"): the clock is the first line of the worked mine's own label - just above its name, under the mine art, moving with the
+         mine on pan / zoom. Red, with the map labels' black outline. The mine is found by id (a style's % reads back rounded). */
+      const mid=m.mineId||(m.serverVisual&&m.serverVisual.mineId), node=(mid&&/^[\w-]+$/.test(String(mid))&&inner.querySelector&&inner.querySelector('.wnode.mine[data-mine-id="'+mid+'"]'))||[...inner.querySelectorAll('.wnode.mine')].find(n=>Math.abs(parseFloat(n.style.left)-vx)<0.01&&Math.abs(parseFloat(n.style.top)-vy)<0.01), lab=node&&node.querySelector('.wlab');
+      if(!lab) return;
+      t.style.cssText='display:block;font-size:10px;font-weight:700;line-height:1.1;letter-spacing:.2px;color:#ff3b3b;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none';
+      lab.insertBefore(t,lab.firstChild);
     }else{
       // Anchor to the actual ship box, not a translated map coordinate. Keep a six-screen-pixel gap at every eligible zoom.
       t.style.cssText=text+'left:50%;top:calc(100% + '+(6/worldZoom).toFixed(3)+'px);transform:translateX(-50%) scale(var(--wm-lab,1));transform-origin:50% 0';
@@ -36759,6 +36763,7 @@ function paintWorldMineField(inner){
   if(inner.dataset.mineField!==mf) inner.dataset.mineField=mf;
   _drawMineField(inner);
   inner._mineSig=sig; inner._mineN=inner.querySelectorAll('.wnode.mine').length;
+  try{ if(inner.querySelector('.wnode.mine.mining')) drawMarches(); }catch(e){}   /* the rebuilt mine's label gets its red countdown back at once, no blink */
 }
 function refreshWorldMineField(){
   const inner=_worldMineFieldInner;
