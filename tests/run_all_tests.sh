@@ -1213,6 +1213,416 @@ note "test_panel_stack_1537_5.js (panel stack audit, needs playwright: a real se
 node tests/test_panel_stack_1537_5.js || FAILED=1
 note "test_panel_stack_1537_6.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
 node tests/test_panel_stack_1537_6.js || FAILED=1
+note "balance-dr-ceiling.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/balance-dr-ceiling.test.js || FAILED=1
+note "passive-fx.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/passive-fx.test.js || FAILED=1
+note "talents-lang.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-lang.test.js || FAILED=1
+note "talents-line.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-line.test.js || FAILED=1
+note "talents-mech-absalie.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-absalie.test.js || FAILED=1
+note "talents-mech-aldren.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-aldren.test.js || FAILED=1
+note "talents-mech-ambrel.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-ambrel.test.js || FAILED=1
+note "talents-mech-askel.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-askel.test.js || FAILED=1
+note "talents-mech-astra.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-astra.test.js || FAILED=1
+note "talents-mech-aureth.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-aureth.test.js || FAILED=1
+note "talents-mech-bloatus.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-bloatus.test.js || FAILED=1
+note "talents-mech-calypsa.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-calypsa.test.js || FAILED=1
+note "talents-mech-ceraline.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-ceraline.test.js || FAILED=1
+note "talents-mech-dandra.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-dandra.test.js || FAILED=1
+note "talents-mech-deepcleft.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-deepcleft.test.js || FAILED=1
+note "talents-mech-grimsby.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-grimsby.test.js || FAILED=1
+note "talents-mech-grosk.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-grosk.test.js || FAILED=1
+note "talents-mech-gruel.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-gruel.test.js || FAILED=1
+note "talents-mech-hobb.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-hobb.test.js || FAILED=1
+note "talents-mech-hollow.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-hollow.test.js || FAILED=1
+note "talents-mech-hurne.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-hurne.test.js || FAILED=1
+note "talents-mech-iver.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-iver.test.js || FAILED=1
+note "talents-mech-kharos.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-kharos.test.js || FAILED=1
+note "talents-mech-konwu.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-konwu.test.js || FAILED=1
+note "talents-mech-linnet.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-linnet.test.js || FAILED=1
+note "talents-mech-lumi.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-lumi.test.js || FAILED=1
+note "talents-mech-lysara.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-lysara.test.js || FAILED=1
+note "talents-mech-maren.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-maren.test.js || FAILED=1
+note "talents-mech-mellan.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-mellan.test.js || FAILED=1
+note "talents-mech-meridian.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-meridian.test.js || FAILED=1
+note "talents-mech-mirelle.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-mirelle.test.js || FAILED=1
+note "talents-mech-nerisse.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-nerisse.test.js || FAILED=1
+note "talents-mech-nox.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-nox.test.js || FAILED=1
+note "talents-mech-oakmir.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-oakmir.test.js || FAILED=1
+note "talents-mech-rafe.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-rafe.test.js || FAILED=1
+note "talents-mech-seyla.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-seyla.test.js || FAILED=1
+note "talents-mech-sloe.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-sloe.test.js || FAILED=1
+note "talents-mech-sorrel.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-sorrel.test.js || FAILED=1
+note "talents-mech-sylthaine.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-sylthaine.test.js || FAILED=1
+note "talents-mech-tessit.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-tessit.test.js || FAILED=1
+note "talents-mech-vesper.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-vesper.test.js || FAILED=1
+note "talents-mech-vex.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-vex.test.js || FAILED=1
+note "talents-mech-vireo.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-mech-vireo.test.js || FAILED=1
+note "talents-powergates.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-powergates.test.js || FAILED=1
+note "talents-rules.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-rules.test.js || FAILED=1
+note "talents-waveclock.test.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/talents-waveclock.test.js || FAILED=1
+note "test_academy_scrolls_1425.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_academy_scrolls_1425.js || FAILED=1
+note "test_academy_speed_target.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_academy_speed_target.js || FAILED=1
+note "test_action_cap_1443.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_action_cap_1443.js || FAILED=1
+note "test_admiral_dots_1343.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_admiral_dots_1343.js || FAILED=1
+note "test_affinity_parity_1372.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_affinity_parity_1372.js || FAILED=1
+note "test_arena_daily_claim_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_daily_claim_scope.js || FAILED=1
+note "test_arena_desktop_1359.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_desktop_1359.js || FAILED=1
+note "test_arena_opps_1341.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_opps_1341.js || FAILED=1
+note "test_arena_report_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_report_scope.js || FAILED=1
+note "test_arena_retry_1387.cjs (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_retry_1387.cjs || FAILED=1
+note "test_arena_start_view_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_start_view_scope.js || FAILED=1
+note "test_arena_top_1342.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_top_1342.js || FAILED=1
+note "test_arena_ui_rafe_1342.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_arena_ui_rafe_1342.js || FAILED=1
+note "test_art_icons_1344.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_art_icons_1344.js || FAILED=1
+note "test_auto_ack_tick_1441.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_auto_ack_tick_1441.js || FAILED=1
+note "test_battle_start_lag_1437.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_battle_start_lag_1437.js || FAILED=1
+note "test_bonus_fixes_1442.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_bonus_fixes_1442.js || FAILED=1
+note "test_bound_gear_1356.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_bound_gear_1356.js || FAILED=1
+note "test_camp_return_1367.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_camp_return_1367.js || FAILED=1
+note "test_campaign_retune_1315.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_campaign_retune_1315.js || FAILED=1
+note "test_campaign_rewards_1320.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_campaign_rewards_1320.js || FAILED=1
+note "test_campaign_stage_visit.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_campaign_stage_visit.js || FAILED=1
+note "test_castle_receipt_banner.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_castle_receipt_banner.js || FAILED=1
+note "test_chapter_banner_1331.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_chapter_banner_1331.js || FAILED=1
+note "test_cht0017_meal_alarm_1391.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_cht0017_meal_alarm_1391.js || FAILED=1
+note "test_city_pay_expiry_receipt_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_city_pay_expiry_receipt_1488.js || FAILED=1
+note "test_city_plunder_mail.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_city_plunder_mail.js || FAILED=1
+note "test_craft_plan_1367.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_craft_plan_1367.js || FAILED=1
+note "test_dandra_ult_1317.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_dandra_ult_1317.js || FAILED=1
+note "test_dev_glyphs_tolevel_1312.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_dev_glyphs_tolevel_1312.js || FAILED=1
+note "test_device_fit_1339.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_device_fit_1339.js || FAILED=1
+note "test_double_gain_1311.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_double_gain_1311.js || FAILED=1
+note "test_ed_save_exit_1369.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_ed_save_exit_1369.js || FAILED=1
+note "test_ed_save_exit_client_1369.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_ed_save_exit_client_1369.js || FAILED=1
+note "test_ember_feedback_ack_1384.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_ember_feedback_ack_1384.js || FAILED=1
+note "test_facebook_signin.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_facebook_signin.js || FAILED=1
+note "test_fb_switch_1298.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_fb_switch_1298.js || FAILED=1
+note "test_forge_ingredient_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_forge_ingredient_keyboard.js || FAILED=1
+note "test_fritz_aim_1294.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_fritz_aim_1294.js || FAILED=1
+note "test_gear_active_all_1366.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_gear_active_all_1366.js || FAILED=1
+note "test_gear_auto_1296.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_gear_auto_1296.js || FAILED=1
+note "test_gear_convert_1336.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_gear_convert_1336.js || FAILED=1
+note "test_gear_snapshot_1441.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_gear_snapshot_1441.js || FAILED=1
+note "test_glyph_attack_paths_1369.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_glyph_attack_paths_1369.js || FAILED=1
+note "test_glyph_dot_backoff_1364.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_glyph_dot_backoff_1364.js || FAILED=1
+note "test_google_signin.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_google_signin.js || FAILED=1
+note "test_grosk_ult_1421.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_grosk_ult_1421.js || FAILED=1
+note "test_gsplit_freeze_1364.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_gsplit_freeze_1364.js || FAILED=1
+note "test_guild_banner_save_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_banner_save_scope.js || FAILED=1
+note "test_guild_raid_bar_1445.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_raid_bar_1445.js || FAILED=1
+note "test_guild_raid_launch_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_raid_launch_scope.js || FAILED=1
+note "test_guild_raid_stale_tier_1446.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_raid_stale_tier_1446.js || FAILED=1
+note "test_guild_rallies_ui_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_rallies_ui_1488.js || FAILED=1
+note "test_guild_ranks_1372.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_ranks_1372.js || FAILED=1
+note "test_guild_shop_week_caps_1391.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_guild_shop_week_caps_1391.js || FAILED=1
+note "test_hero_base_parity_1311.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_hero_base_parity_1311.js || FAILED=1
+note "test_hero_usage_1427.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_hero_usage_1427.js || FAILED=1
+note "test_herodetail_hidden_1421b.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_herodetail_hidden_1421b.js || FAILED=1
+note "test_heroes_roster_dropdown_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_heroes_roster_dropdown_keyboard.js || FAILED=1
+note "test_hub_lock_tip_gesture.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_hub_lock_tip_gesture.js || FAILED=1
+note "test_hub_menu_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_hub_menu_keyboard.js || FAILED=1
+note "test_hunt_full_team_stars.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_hunt_full_team_stars.js || FAILED=1
+note "test_hunt_skyfall_ranks_war.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_hunt_skyfall_ranks_war.js || FAILED=1
+note "test_konwu_lore_1324.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_konwu_lore_1324.js || FAILED=1
+note "test_letterbox_black_20oct.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_letterbox_black_20oct.js || FAILED=1
+note "test_mail_tabs_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_mail_tabs_keyboard.js || FAILED=1
+note "test_market_stock_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_market_stock_scope.js || FAILED=1
+note "test_mem_audit_1368.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_mem_audit_1368.js || FAILED=1
+note "test_oakmir_deeproots_1067.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_oakmir_deeproots_1067.js || FAILED=1
+note "test_ol_release_1367.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_ol_release_1367.js || FAILED=1
+note "test_orryx_kit_1303.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_orryx_kit_1303.js || FAILED=1
+note "test_play_billing_shell.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_play_billing_shell.js || FAILED=1
+note "test_play_recover_1434.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_play_recover_1434.js || FAILED=1
+note "test_port_clash_1371.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_port_clash_1371.js || FAILED=1
+note "test_power_gear_terms_1316.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_power_gear_terms_1316.js || FAILED=1
+note "test_power_terms_1311.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_power_terms_1311.js || FAILED=1
+note "test_quest_retry_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_quest_retry_keyboard.js || FAILED=1
+note "test_replay_aim_1441.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_replay_aim_1441.js || FAILED=1
+note "test_replay_words_1441.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_replay_words_1441.js || FAILED=1
+note "test_reset_clock_1219.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_reset_clock_1219.js || FAILED=1
+note "test_reward_art_1337.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_reward_art_1337.js || FAILED=1
+note "test_rhukk_ult_1311.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_rhukk_ult_1311.js || FAILED=1
+note "test_save_clamp_flag_1368.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_save_clamp_flag_1368.js || FAILED=1
+note "test_settings_account_input_labels.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_settings_account_input_labels.js || FAILED=1
+note "test_settings_tabs_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_settings_tabs_keyboard.js || FAILED=1
+note "test_shop_resource_quotes.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_shop_resource_quotes.js || FAILED=1
+note "test_shop_resource_ui.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_shop_resource_ui.js || FAILED=1
+note "test_shop_spire_1323.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_shop_spire_1323.js || FAILED=1
+note "test_siege_academy_fight_entry.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_siege_academy_fight_entry.js || FAILED=1
+note "test_signin_claim_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_signin_claim_scope.js || FAILED=1
+note "test_signin_display_1387.cjs (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_signin_display_1387.cjs || FAILED=1
+note "test_skill_reach_1391.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_skill_reach_1391.js || FAILED=1
+note "test_skyfall_claim_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_skyfall_claim_scope.js || FAILED=1
+note "test_skyfall_line_editor_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_skyfall_line_editor_scope.js || FAILED=1
+note "test_skyfall_registration_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_skyfall_registration_scope.js || FAILED=1
+note "test_spire_2d_1319.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_spire_2d_1319.js || FAILED=1
+note "test_spire_morvayne_1324.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_spire_morvayne_1324.js || FAILED=1
+note "test_stage_curve_1372.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_stage_curve_1372.js || FAILED=1
+note "test_temple_success_1353.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_temple_success_1353.js || FAILED=1
+note "test_testpack_1291.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_testpack_1291.js || FAILED=1
+note "test_total_users_restart.cjs (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_total_users_restart.cjs || FAILED=1
+note "test_town_lock_hold.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_town_lock_hold.js || FAILED=1
+note "test_vault_dev_jump.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_vault_dev_jump.js || FAILED=1
+note "test_vault_fit_1338.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_vault_fit_1338.js || FAILED=1
+note "test_vault_info_1340.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_vault_info_1340.js || FAILED=1
+note "test_vault_rewards_1332.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_vault_rewards_1332.js || FAILED=1
+note "test_vault_sweep_confirm_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_vault_sweep_confirm_scope.js || FAILED=1
+note "test_vault_won_boolean.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_vault_won_boolean.js || FAILED=1
+note "test_wall_dur_1323.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_wall_dur_1323.js || FAILED=1
+note "test_wall_zero_grace.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_wall_zero_grace.js || FAILED=1
+note "test_wallet_gauntlet_bank.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_wallet_gauntlet_bank.js || FAILED=1
+note "test_wallet_star_milestone.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_wallet_star_milestone.js || FAILED=1
+note "test_well_classes_1228.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_well_classes_1228.js || FAILED=1
+note "test_well_foe_cut_1300.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_well_foe_cut_1300.js || FAILED=1
+note "test_whats_new_three_1296.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_whats_new_three_1296.js || FAILED=1
+note "test_wish_history_1364.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_wish_history_1364.js || FAILED=1
+note "test_wish_history_request_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_wish_history_request_scope.js || FAILED=1
+note "test_world_academy_wall_arrival.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_academy_wall_arrival.js || FAILED=1
+note "test_world_city_pay_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_city_pay_1488.js || FAILED=1
+note "test_world_city_pay_client_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_city_pay_client_1488.js || FAILED=1
+note "test_world_city_pay_http_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_city_pay_http_1488.js || FAILED=1
+note "test_world_map_bookmarks_routes.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_bookmarks_routes.js || FAILED=1
+note "test_world_map_bookmarks_ui.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_bookmarks_ui.js || FAILED=1
+note "test_world_map_castle_fire.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_castle_fire.js || FAILED=1
+note "test_world_map_controls_account.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_controls_account.js || FAILED=1
+note "test_world_map_coord_pin_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_coord_pin_scope.js || FAILED=1
+note "test_world_map_coord_search.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_coord_search.js || FAILED=1
+note "test_world_map_declare_war_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_declare_war_scope.js || FAILED=1
+note "test_world_map_drag_release.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_drag_release.js || FAILED=1
+note "test_world_map_grid_toggle.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_grid_toggle.js || FAILED=1
+note "test_world_map_guild_exit.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_guild_exit.js || FAILED=1
+note "test_world_map_horizontal_wheel.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_horizontal_wheel.js || FAILED=1
+note "test_world_map_hud_focus.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_hud_focus.js || FAILED=1
+note "test_world_map_keyboard_back.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_keyboard_back.js || FAILED=1
+note "test_world_map_location_retry.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_location_retry.js || FAILED=1
+note "test_world_map_mine_search_dialog.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_mine_search_dialog.js || FAILED=1
+note "test_world_map_mine_search_jump.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_mine_search_jump.js || FAILED=1
+note "test_world_map_mine_squad_selection.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_mine_squad_selection.js || FAILED=1
+note "test_world_map_overview_keyboard.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_overview_keyboard.js || FAILED=1
+note "test_world_map_paid_wall_repair.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_paid_wall_repair.js || FAILED=1
+note "test_world_map_region_label_zoom.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_region_label_zoom.js || FAILED=1
+note "test_world_map_region_transfer_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_region_transfer_scope.js || FAILED=1
+note "test_world_map_scout_report_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_scout_report_scope.js || FAILED=1
+note "test_world_map_server_live_clock.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_server_live_clock.js || FAILED=1
+note "test_world_map_server_march_membership.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_server_march_membership.js || FAILED=1
+note "test_world_map_server_stationed.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_server_stationed.js || FAILED=1
+note "test_world_map_shield_activation_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_shield_activation_scope.js || FAILED=1
+note "test_world_map_shield_buy_cancel.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_shield_buy_cancel.js || FAILED=1
+note "test_world_map_shield_countdown.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_shield_countdown.js || FAILED=1
+note "test_world_map_siege_loading.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_siege_loading.js || FAILED=1
+note "test_world_map_targeted_teleport_scope.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_targeted_teleport_scope.js || FAILED=1
+note "test_world_map_teleport_exit.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_teleport_exit.js || FAILED=1
+note "test_world_map_teleport_mine_cells.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_teleport_mine_cells.js || FAILED=1
+note "test_world_map_view_account.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_map_view_account.js || FAILED=1
+note "test_world_rally_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_rally_1488.js || FAILED=1
+note "test_world_rally_academy_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_rally_academy_1488.js || FAILED=1
+note "test_world_rally_client_1488.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_rally_client_1488.js || FAILED=1
+note "test_world_tree_labels_1228.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_world_tree_labels_1228.js || FAILED=1
+note "test_xp_potion_qty_1290.js (passed on v1579 but was never in this list; added 19 Dec)"
+node tests/test_xp_potion_qty_1290.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi
