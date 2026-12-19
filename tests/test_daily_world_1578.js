@@ -87,4 +87,5 @@ const led=async who=>{ const l=(await call(who,'/api/ledger')).data; return l.le
     /* look for him 5 minutes early (that takes 100 calls), then ask with the 9 pieces of the map round him when 1.5 s are left: he cannot have walked out of them */
     await advance((await st('a')).resetMs-300000); const w=await find('a'); ok(w.length===1,'he is still there 5 minutes before 09:00',w); const [wc,wr]=w[0].t.split('_').map(Number), near=tiles.filter(t=>Math.abs(t[0]-wc)<=1&&Math.abs(t[2]-wr)<=1).join(',');
     await advance((await st('a')).resetMs-1500); const late=await act('a','chase',{tiles:near}); ok(late.data.error==='merchant_late','scouts that would arrive after 09:00 are refused',late.data); ok(!(await st('a')).merchant.march,'and no march is spent'); }
+  console.log('test_daily_world_1578.js: PASS: '+pass+'  FAIL: 0');
 }catch(e){ console.error('FAIL',e&&e.stack||e); console.error(log.slice(-1500)); console.log('test_daily_world_1578.js: PASS: '+pass+'  FAIL: 1'); process.exitCode=1; } finally{ await stop(); try{ fs.rmSync(dir,{recursive:true,force:true}); }catch(_){} } })();
