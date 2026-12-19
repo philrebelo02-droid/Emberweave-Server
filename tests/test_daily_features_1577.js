@@ -2,7 +2,7 @@
 //  1. rules: the wheel's chances, no mythic / shop hero in any prize, about 3.5 diamonds a day
 //  2. locked below stage 1-5, signed out, bad kind, no requestId   3. Ember Hearth: fill, 24 h stop, double collect, replay
 //  4. Fortune Wheel: every slice pays exactly what it says, one spin a day, 8 at once, restart, next day, missed days
-//  5. Daily Crown: a loss keeps it, the first win pays x3, the second x1   6. free wish state + missed days   7. the reset on clock-change nights
+//  5. Daily Crown: a loss keeps it, the first win pays x3, the second x1   6. free wish state + missed days, Spire attempts row   7. the reset on clock-change nights
 'use strict';
 const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),net=require('net'),cp=require('child_process');
 const root=path.join(__dirname,'..'), dir=fs.mkdtempSync(path.join(os.tmpdir(),'ew-daily1577-')), dbFile=path.join(dir,'db.json'), D=require(path.join(root,'server','daily-hook.js'));
@@ -66,6 +66,15 @@ const led=async who=>{ const l=(await call(who,'/api/ledger')).data; return l.le
   await offer(false); const X=await fight(true); ok(X.won===true&&!X.crown&&X.coins===W.coins+X.reward,'the second win pays the normal coins',{reward:X.reward,before:W.coins,after:X.coins}); await advance(24*H); ok((await st('b')).crown.shine,'the crown is back the next day');
   console.log('== 6. free daily wish ==');
   { const s=await st('b'); ok(s.wish.unlocked&&s.wish.shine&&!row(s,'wish').done,'the free wish shines',s.wish); const w=await call('b','/api/pool/wish',{pool:'gem',n:1,requestId:'w1577'}); const e=await st('b'); ok(w.data.ok!==false&&w.status===200&&w.data.free===true&&e.wish.used&&!e.wish.shine&&row(e,'wish').done&&e.left===s.left-1,'using it stops the shine and ticks Today',{w:w.data.error,e:e.wish}); }
+  console.log('== 6b. Swarm Spire attempts in Today ==');
+  { const INC=JSON.parse(src.match(/const D_TROOP_INC=(\[[^\]]*\])/)[1]);
+    const px=L=>{ let c=0; for(let i=2;i<=L;i++) c+=INC[i-2]; return c; };
+    await editDB(u=>{ u[P.b.id].led.px=px(39); }); ok(!row(await st('b'),'spire'),'level 39: no Spire row (the building opens at 40)');
+    await editDB(u=>{ u[P.b.id].led.px=px(40); }); const s=await st('b'), A=async()=>(await call('b','/api/spire/attempts')).data; { const r=row(s,'spire'), g=await A(); ok(r&&r.left===3&&r.max===3&&!r.done&&r.go==='skyisland'&&g.left===r.left&&g.max===r.max,'level 40: 3/3, the same as GET /api/spire/attempts',{r,g}); }
+    ok(s.left===s.rows.filter(r=>!r.done).length&&s.rows.some(r=>r.id==='spire'&&!r.done),'the header count includes it',{left:s.left});
+    for(let i=1;i<=3;i++){ const r=await call('b','/api/spire/run/start',{mode:i===2?'survive':'story',stage:1,requestId:'sp1577-'+i}); const e=await st('b'), w=row(e,'spire'), g=await A(); ok(r.data.ok&&w.left===3-i&&g.left===w.left&&w.done===(i===3)&&e.left===s.left-(i===3?1:0),'run '+i+' started: '+w.left+'/3'+(w.done?', done, one less in the header':''),{w,left:e.left,was:s.left}); }
+    const no=await call('b','/api/spire/run/start',{mode:'story',stage:1,requestId:'sp1577-4'}); ok(no.data.ok===false&&row(await st('b'),'spire').left===0,'a 4th start is refused and the row stays at 0/3');
+    await advance(24*H); ok(row(await st('b'),'spire').left===3,'the next game day it is 3/3 again'); }
   console.log('== 7. clock-change nights ==');
   for(const [name,at] of [['autumn, 25 h',Date.UTC(2026,9,31,16,0,0)],['spring, 23 h',Date.UTC(2027,2,13,17,0,0)]]){ await editDB(null,at); const s=await st('b'); await advance(s.resetMs-15000); const b=await st('b'); await advance(20000); const e=await st('b'); ok(b.day===s.day&&e.day>s.day,name+': the countdown ends exactly when the day changes',{ms:s.resetMs,from:s.day,before:b.day,after:e.day}); }
   console.log('test_daily_features_1577.js: PASS: '+pass+'  FAIL: 0');

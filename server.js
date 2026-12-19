@@ -2924,6 +2924,7 @@ function dailyStateView(u){ const led=ensureLedger(u), now=Date.now(), dk=nyDayK
     rows.push(R('vault','dungeon',sw&&sw.dateKey===dungeonServerDayKey()?sw.freeUsesRemaining|0:VAULT_SWEEP_FREE,VAULT_SWEEP_FREE)); }
   if(lv>=10&&PROV_ENC){ const P=led.prov||{}; rows.push(R('province','skyisland',PROV_TYPES.reduce((n,t)=>n+PROV_PLAYS-(P[t]&&P[t].day===dk?P[t].used|0:0),0),PROV_PLAYS*PROV_TYPES.length)); }
   if(lv>=25){ const E=led.edraft; rows.push(R('draft','skyisland',3-(E&&E.day===dk?E.used|0:0),3)); }   /* ED_FREE */
+  if(lv>=DSHOP.OPEN_LEVEL.spire){ const A=spireRunsView(spireState(led)); rows.push(R('spire','skyisland',A.left,A.max)); }   /* the same count as GET /api/spire/attempts */
   if(lv>=50){ const T=led.temple||{}; if(!((T.bonusPrayers|0)>0)) rows.push(R('prayer','temple',T._freeClaimedDay===dk?0:1,1)); }   /* a stored prayer holds the daily one back (v1101) */
   return {ok:true, day:dk, resetMs:dailyResetMs(now), left:rows.filter(r=>!r.done).length, rows, hearth, wheel, wish, crown}; }
 function dailyWheelPay(u,led,i){ const S=DAILY.WHEEL[i], lv=ledPlayerLevel(led), why='daily:wheel', got={};
