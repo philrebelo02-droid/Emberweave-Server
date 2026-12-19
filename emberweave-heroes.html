@@ -22912,7 +22912,7 @@ function popoutRender(name){
   else if(name==='mail') renderMail();
   else if(name==='heroDetail') renderHeroDetail();
 }
-function popoutScreen(name){ const el=document.getElementById(name); if(!el){ show(name); return; }
+function popoutScreen(name){ const el=document.getElementById(name); if(!el){ show(name); return; } try{ const j=document.getElementById('bbJournal'); if(j&&j.open&&name!=='rankings') j.close(); }catch(e){}   /* v1537 */
   /* v1198 (tester, Fold, 18 Oct: froze leaving Vael's skills / glyphs): the tutorial opens Heroes as the FULL screen; the hero window's
      Back then popped Heroes out as a pop-out of itself, and its X took the screen's 'active' away with it - no screen left, a black page.
      When the screen asked for is the one already under the pop-out, Back just closes the pop-out and redraws that screen. */
@@ -22931,7 +22931,7 @@ function popoutScreen(name){ const el=document.getElementById(name); if(!el){ sh
   setHubMenuOpen(false);
 }
 let WELL_HEROVIEW=null, WELL_HEROVIEW_NEXT=null;   /* the Starless Well run opened the Heroes window: show only its heroes, with health + energy */
-function closePopout(){ try{ if(HVO.on&&_popout==='heroDetail') hvoExit(); }catch(e){} try{ loreStop(); }catch(e){} if(WELL_HEROVIEW){ WELL_HEROVIEW=null; document.body.classList.remove('wlHeroView'); } try{ if(window.EmberSkillStage) window.EmberSkillStage.stop(); }catch(e){}   /* v1164 */   /* v1124: closing a pop-out panel stops the lore narration */
+function closePopout(){ try{ if(_popout==='glossary') closeGlossaryCard(); }catch(e){} try{ if(_popout==='rankings') document.getElementById('bbJournal')?.close(); }catch(e){} try{ if(HVO.on&&_popout==='heroDetail') hvoExit(); }catch(e){} try{ loreStop(); }catch(e){} if(WELL_HEROVIEW){ WELL_HEROVIEW=null; document.body.classList.remove('wlHeroView'); } try{ if(window.EmberSkillStage) window.EmberSkillStage.stop(); }catch(e){}   /* v1164 */   /* v1124: closing a pop-out panel stops the lore narration */
   try{ const bd=document.getElementById('popoutBackdrop'); if(bd) bd.style.display='none'; }catch(e){}
   try{ document.querySelectorAll('.popoutClose').forEach(x=>x.remove()); }catch(e){}
   try{ document.body.classList.remove('tl-wide'); }catch(e){}   // v1489b: the wide Talents window is gone - the game frame clips its bands again
@@ -22964,6 +22964,8 @@ function campBackGap(){ const c=document.getElementById('campaign'), bb=c&&c.que
 function show(name){ try{ ewStep('screen:'+name); }catch(e){} try{ if(HVO.on) hvoExit(); }catch(e){} if(name==='heroDetail'&&!show._hd){ show._hd=1; try{ if(state!=='heroesPanel') show('heroesPanel'); popoutScreen('heroDetail'); } finally { show._hd=0; } return; }   /* v1403 (Phil 17 Nov: "if I click around enough it bugs" - 500 random clicks ended on the FULL hero screen): the hero window is always the pop-out (over Heroes); no path opens it as a full screen */ if(name==='home'&&typeof CAMP_RETURN!=='undefined'&&CAMP_RETURN){ CAMP_RETURN=null; try{ campBackLabel(); }catch(e){} } show._depth=(show._depth|0)+1; try{ return _showScreen(name); } finally { show._depth--; if(!show._depth) _ensureScreen(); } }   /* v1198: an error in a screen change still leaves a screen up */
 let vaultScreenEpoch=0, arenaReportOpenSeq=0;
 function _showScreen(name){
+  try{ if(name!=='glossary') closeGlossaryCard(); }catch(e){}   /* v1537: the card lives on <body> now - it leaves with the Glossary */
+  try{ const j=document.getElementById('bbJournal'); if(j&&j.open&&name!=='rankings') j.close(); }catch(e){}   /* v1537: the Achievement Journal is a modal dialog inside the Bulletin Board - left open on a hidden screen it made the whole page untappable, so every later panel sat under it */
   /* v1369 (Phil: "Do it like spire"): leaving a live Emberdraft match for any other screen saves it (AI) or ends it as a loss (player vs player) - never a frozen match holding its art */
   try{ if(name!=='battle' && window.ED && ED.active && !ED._leaving && typeof edLeaveAuto==='function') edLeaveAuto(); }catch(e){}
   try{ if(name!==state) loreStop(); }catch(e){}
@@ -23127,7 +23129,7 @@ async function openPatchNotes(){ const old=document.getElementById('patchNotesOv
     const close=ov.querySelector('#_pnOk'); close.onclick=()=>ov.remove();
     if(focused) close.focus({preventScroll:true});
   };
-  ov._refreshLanguage(); document.body.appendChild(ov);
+  ov._refreshLanguage(); document.body.appendChild(ov); ewTopLayer(ov);   /* v1537 */
   ov.onclick=e=>{ if(e.target===ov) ov.remove(); }; }
 /* v1376 FEATURE GUIDES (Phil 12 Nov: "Did we ever finish building the mini tutorial for all new features?" / "Like a conversation on the bottom
    of the screen between vael, syl, vireo about how to use each thing. Exp potion, glyph, temple of ash is unlocked how do you do it" / "Each thing";
@@ -24012,7 +24014,7 @@ function bannerMsg(t){ const o=arguments[1]; if(window._p2guard) return;   // he
     /* v1573c (Phil 18 Dec, "Should only be for failures"): only refusals, errors and bad-news notices (BADNEWS_KEYS: beaten, raided, a mine taken,
        a defeat) open the OK pop-up - a long notice too when its text matches. Successes stay banners, however long. */
     if(ref){ refusalPop(t.replace(/\n/g,'<br>')); return; } }
-  const b=document.getElementById('banner');  /* v1364 (tester report 11 Nov, 2.6): a message fired from inside a hero window (Stars 13000, glyph / gear windows 12000-13000) sat behind it at 9600 - the craft result was never seen. It now sits one layer above the highest open window (capped under the update notice, 15000). */ try{ let zt=9600; for(const d of document.body.children){ if(d===b||d.id==='updateNotice') continue; const cs=getComputedStyle(d); if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') continue; const z=parseInt(cs.zIndex,10); if(z>=zt&&z<15000) zt=z+1; } b.style.zIndex=zt>9600?String(zt):''; }catch(e){}const html=t.replace(/\n/g,'<br>');
+  const b=document.getElementById('banner');  /* v1364 (tester report 11 Nov, 2.6): a message fired from inside a hero window (Stars 13000, glyph / gear windows 12000-13000) sat behind it at 9600 - the craft result was never seen. It now sits one layer above the highest open window (capped under the update notice, 15000). */ try{ let zt=9600; for(const d of document.body.children){ if(d===b||d.id==='updateNotice') continue; const cs=getComputedStyle(d); if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') continue; const z=parseInt(cs.zIndex,10); if(z>=zt&&z<=28999) zt=z+1; }   /* v1537: up to EW_TOP_MAX - a message from a 20000 panel shows above it */ const un=document.getElementById('updateNotice'); if(un&&un!==b){ const uz=parseInt(getComputedStyle(un).zIndex,10); if(uz&&zt>=uz) un.style.zIndex=String(Math.min(29000,zt+1)); }   /* the update notice stays above */ b.style.zIndex=zt>9600?String(zt):''; }catch(e){}const html=t.replace(/\n/g,'<br>');
   if(bannerMsg._html!==html||!b.classList.contains('show')){
     b.innerHTML=html; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
   }
@@ -31520,7 +31522,7 @@ function monKitHtml(id){ const k=MONSTER_KITS[id]; if(!k)return ''; let h='';
 function glDmgLabel(t,short){ const d=t&&t.damageProfile; if(d==='Magic'||d==='Healer') return statIcon('apow')+' '+ewT('hero.stat_apow'); if(d==='Attack') return statIcon('atk')+' '+ewT('hero.stat_atk'); return statusIcon('attack')+' '+ewT(short?'gloss.dmg':'gloss.damage'); }
 function statAtLevel(id,cat,lvl){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return null; const boss=(cat==='bosses'); const b=baseAtLevel(t,lvl); return { hp:Math.round(b.hp*(boss?2.4:1)), dmg:Math.round(b.dmg*(boss?1.8:1)*((t.damageProfile==='Magic'&&typeof MON_AP_MUL!=='undefined'&&MON_AP_MUL[id])||1)) }; }   /* v1315: Magmourn +30% Ability Power shows on his card */
 function glStatsHtml(id,cat){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return ''; const s1=statAtLevel(id,cat,1); const row=((t.monster&&typeof monsterRow==='function')?monsterRow(id)!=='back':(t.range<60))?ewT('gloss.front_line'):ewT('gloss.back_line');   /* v1315: a monster's line is the row it really starts the fight in (its class), not a range guess */ return '<div class="glSec"><b>'+uiIcon('chart')+' '+ewT('gloss.stats')+'</b><div class="glStats"><div class="gsRow"><span>'+statIcon('hp')+' '+ewT('gloss.hp')+'</span><b>'+s1.hp+'</b></div><div class="gsRow"><span>'+glDmgLabel(t)+'</span><b>'+s1.dmg+'</b></div><div class="gsRow"><span>⏱️ '+ewT('gloss.atk_speed')+'</span><b>'+ewT('gloss.seconds',{n:t.swing})+'</b></div><div class="gsRow"><span>'+statusIcon('mark')+' '+ewT('gloss.range')+'</span><b>'+(t.range<60?ewT('gloss.melee'):t.range)+'</b></div><div class="gsRow"><span>🧭 '+ewT('gloss.position')+'</span><b>'+(t.role?rosterClassName(t.role):'—')+' · '+row+'</b></div></div><div class="gsNote">'+ewT('gloss.shown_lv1')+'</div><button class="gsBtn" onclick="openStatChart(\''+cat+'\',\''+id.replace(/\x27/g,"")+'\')">'+uiIcon('chart')+' '+ewT('gloss.view_by_level')+'</button></div>'; }
-function openStatChart(cat,id){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return; const gi=GLOSSARY_INFO[id]; let rows=''; for(let L=1;L<=60;L++){ const s=statAtLevel(id,cat,L); rows+='<tr'+(L%10===0?' class="mile"':'')+'><td>'+L+'</td><td>'+s.hp+'</td><td>'+s.dmg+'</td></tr>'; } let m=document.getElementById('statChartModal'); if(!m){ m=document.createElement('div'); m.id='statChartModal'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target.id==='statChartModal') m.classList.remove('open'); }); } m.innerHTML='<div class="scBox"><button class="glClose" aria-label="'+escapeHTML(ewT('common.close'))+'" onclick="document.getElementById(\'statChartModal\').classList.remove(\'open\')">'+uiIcon('close')+'</button><h3>'+escapeHTML(ewT('gloss.stats_by_level',{name:langDesc((gi&&gi.name)||t.name)}))+'</h3><div class="scSub">'+(cat==='bosses'?ewT('gloss.boss_scaling'):ewT('gloss.grows'))+'</div><div class="scScroll"><table class="scTbl"><thead><tr><th>'+ewT('gloss.lv_col')+'</th><th>'+statIcon('hp')+' '+ewT('gloss.hp')+'</th><th>'+glDmgLabel(t,true)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'; m.classList.add('open'); m.dataset.cat=cat; m.dataset.id=id; }
+function openStatChart(cat,id){ const t=(typeof MONSTER_TYPES!=='undefined'&&MONSTER_TYPES[id])||HERO_TYPES[id]; if(!t)return; const gi=GLOSSARY_INFO[id]; let rows=''; for(let L=1;L<=60;L++){ const s=statAtLevel(id,cat,L); rows+='<tr'+(L%10===0?' class="mile"':'')+'><td>'+L+'</td><td>'+s.hp+'</td><td>'+s.dmg+'</td></tr>'; } let m=document.getElementById('statChartModal'); if(!m){ m=document.createElement('div'); m.id='statChartModal'; document.body.appendChild(m); m.addEventListener('click',function(e){ if(e.target.id==='statChartModal') m.classList.remove('open'); }); } m.innerHTML='<div class="scBox"><button class="glClose" aria-label="'+escapeHTML(ewT('common.close'))+'" onclick="document.getElementById(\'statChartModal\').classList.remove(\'open\')">'+uiIcon('close')+'</button><h3>'+escapeHTML(ewT('gloss.stats_by_level',{name:langDesc((gi&&gi.name)||t.name)}))+'</h3><div class="scSub">'+(cat==='bosses'?ewT('gloss.boss_scaling'):ewT('gloss.grows'))+'</div><div class="scScroll"><table class="scTbl"><thead><tr><th>'+ewT('gloss.lv_col')+'</th><th>'+statIcon('hp')+' '+ewT('gloss.hp')+'</th><th>'+glDmgLabel(t,true)+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'; m.classList.add('open'); m.dataset.cat=cat; m.dataset.id=id; m.style.zIndex=''; ewTopLayer(m); }   /* v1537: above the Glossary card it opens from */
 
 /* v658 (Phil: "Dont forget monster art as background in glossary" / "Ink monsters too small for this" / "Need to make them larger" /
    "Same treatment as heroes. Thigh to top of head, center head"): monster, boss and summon cards are painted on a canvas like the hero
@@ -31606,7 +31608,8 @@ function openGlossaryCard(cat,id){ glFill();
   if(!hk && art){ const ba=box.querySelector('.glBigArt'); if(ba){ ba.innerHTML='<canvas class="glCv big" width="560" height="360"></canvas>'; glPaintCard(ba.firstChild, glArtUrl(art), true, cat); } }   /* v658: the whole creature on the forest */
   const modal=document.getElementById('glModal');
   modal.dataset.cat=cat; modal.dataset.id=id;
-  modal.classList.add('open');
+  if(modal.parentElement!==document.body) document.body.appendChild(modal);   /* v1537: out of the Glossary pop-out (z 9000 + transform traps a fixed child under it) */
+  modal.style.zIndex=''; modal.classList.add('open'); ewTopLayer(modal);
 }
 
 function refreshGlossaryLanguage(){
@@ -35090,7 +35093,7 @@ function openRallyPanel(){
   _rallyPanel=ov;ov.id='rallyLobby';
   ov.style.cssText='position:fixed;inset:0;z-index:11980;background:#050813bc;display:grid;place-items:center;padding:12px';
   ov.innerHTML='<section role="dialog" aria-modal="true" aria-labelledby="rallyTitle" style="width:min(100%,490px);max-height:calc(var(--ew-game-height,100dvh)*.88);overflow:auto;border:1px solid #bc914b;border-radius:13px;background:linear-gradient(155deg,#212637,#111827 65%);padding:14px;box-sizing:border-box;box-shadow:0 14px 45px #000c;color:#f5e3b9"><header style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:20px"><strong id="rallyTitle"></strong><button class="btn sm secondary" id="rallyX"></button></header><p id="rallyIntro" style="color:#b5bdcd;font-size:12px"></p><div id="rallyRows"></div></section>';
-  document.body.append(ov);
+  document.body.append(ov); ewTopLayer(ov);   /* v1537: above Marches (12000) or any panel it was opened from */
   const close=()=>{ov.remove();if(_rallyPanel===ov)_rallyPanel=null;};
   ov.querySelector('#rallyTitle').textContent=ewT('rally.tab');
   ov.querySelector('#rallyIntro').textContent=ewT('rally.rules');
@@ -35123,7 +35126,7 @@ function drawServerMarchInfo(body,local){
     const focused=clocks.find(x=>x.button&&x.button===document.activeElement)?.id;
     clocks=[]; shownKey=listKey(s,extra); box.replaceChildren();
     const title=document.createElement('div');title.textContent=ewT('march.server_trips');title.style.fontWeight='800';box.appendChild(title);
-    if(s?.rallyEnabled){const button=document.createElement('button');button.className='btn sm secondary';button.textContent=ewT('rally.tab');button.onclick=openRallyPanel;box.append(button);}
+    if(s?.rallyEnabled){const button=document.createElement('button');button.className='btn sm secondary';button.textContent=ewT('rally.tab');button.onclick=()=>{ box.closest('.gmodal-ov')?.remove(); openRallyPanel(); };box.append(button);}   /* v1536 (Phil 14 Dec): Group Attack opened UNDER the Marches window (11980 < 12000) - Marches closes first */
     if(!s||!s.loaded){const line=document.createElement('div');line.textContent=s&&s.failed?ewT('march.trips_failed'):ewT('march.trips_loading');box.appendChild(line);return;}
     if(!extra.length){const line=document.createElement('div');line.textContent=ewT('march.no_extra_trips');box.appendChild(line);}
     for(const m of extra){const line=document.createElement('div');const name=m.rallyId?(ewT('castle.group_attack')+(m.rallyTarget?' · '+rallyName(m.rallyTarget):'')):m.kind==='mine'?ewT('march.srv_mine',{n:m.level,res:m.resource?mnResName(m.resource):''}):m.siteName?ewT(m.garrison?'march.l_garrison':'march.l_sieging',{name:siegeSiteDisplayName(m.siteName,m.siteId)}):ewT('march.city_march');   /* v1455 lockdown (citywall-watchtower "Target names") */
@@ -37401,12 +37404,36 @@ function gamePrompt(title,ph,cb){
   const inp=ov.querySelector('#gpIn'); inp.focus(); inp.onkeydown=e=>{ if(e.key==='Enter'){ const v=inp.value; done(); cb&&cb(v); } };
 }
 // generic centred modal with a close button
+/* v1536 PANEL STACK (Phil 14 Dec: "If I click something open it should never pop up behind the panel I clicked it open on"): one shared rule
+   for every window. A window opened after a tap / click / key (within 5 s - the opens that wait for the server too) that lands as a
+   full-screen layer or dialog on <body> UNDER a window already open is lifted one step above the highest open one. Windows keep their own
+   z-index when they already sit on top. System layers (the banner, the notification card, the guide bar, the update notice, anything above
+   EW_TOP_MAX) are never moved and never counted. Was: Group Attack (11980) opened behind Marches (12000). */
+const EW_STACK_SKIP=new Set(['banner','ewNotify','ftutBar','updateNotice']);
+function ewStackZ(el){ if(!(el instanceof HTMLElement)||EW_STACK_SKIP.has(el.id)) return null; const cs=getComputedStyle(el);
+  if(cs.position!=='fixed'||cs.display==='none'||cs.visibility==='hidden') return null; const z=parseInt(cs.zIndex,10); return Number.isFinite(z)?z:0; }
+function ewStackIsWindow(el){ const r=el.getBoundingClientRect(), vw=Math.max(1,innerWidth), vh=Math.max(1,innerHeight);
+  return r.width*r.height>=vw*vh*0.3||el.matches('[role="dialog"],[aria-modal="true"]')||!!el.querySelector('[aria-modal="true"],[role="dialog"]'); }
+/* v1537 (panel stack list, Phil: "If I click something open it should never pop up behind the panel I clicked it open on"): ONE shared top layer.
+   Every open window - a fixed layer on <body> or a fixed panel inside a screen (Glossary card) - counts; the guide bar (30000), messages and the
+   update notice are left out. ewTopLayer(el) puts el one above the highest of them (never past 28999, under the guide bar). */
+const EW_TOP_MAX=28999;
+function ewStackLayers(el){ const out=[]; for(const d of [...document.body.children,...document.querySelectorAll('.screen>*')]){ if(d===el||d.contains(el)||el.contains(d)) continue;
+    const dz=ewStackZ(d); if(dz==null||dz<1000||dz>EW_TOP_MAX||!d.getClientRects().length||!ewStackIsWindow(d)) continue; out.push(dz); } return out; }
+function ewTopLayer(el){ try{ if(!el||!el.isConnected) return false; const z=ewStackZ(el); if(z==null||z>EW_TOP_MAX) return false;
+  const top=Math.max(-1,...ewStackLayers(el)); if(top<z) return false; el.style.zIndex=String(Math.min(EW_TOP_MAX,top+1)); return true; }catch(e){ return false; } }
+function ewAboveLayers(el,base){ try{ const top=Math.max(-1,...ewStackLayers(el)); el.style.zIndex=String(Math.max(base,Math.min(EW_TOP_MAX,top+1))); }catch(e){} }   /* v1537: toasts / update notice */
+function ewStackLift(el){ const z=ewStackZ(el); if(z==null||z<1000||z>EW_TOP_MAX||!ewStackIsWindow(el)) return false; return ewTopLayer(el); }
+(function(){ if(typeof MutationObserver==='undefined') return;   /* the server's headless replay (server/sim-host.js) has no MutationObserver */ let act=0; const mark=()=>{ act=Date.now(); };
+  ['pointerdown','touchstart','click','keydown'].forEach(t=>addEventListener(t,mark,true));
+  const obs=new MutationObserver(ms=>{ if(Date.now()-act>5000) return; for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1&&n.parentNode===document.body) try{ ewStackLift(n); }catch(e){} });
+  const go=()=>obs.observe(document.body,{childList:true}); if(document.body) go(); else addEventListener('DOMContentLoaded',go); })();
 function modalShell(){
   document.querySelectorAll('.gmodal-ov').forEach(e=>e.remove());
   const ov=document.createElement('div'); ov.className='gmodal-ov'; ov.style.cssText='position:fixed;inset:0;background:rgba(4,6,10,.72);z-index:12000;display:flex;align-items:center;justify-content:center';
   const card=document.createElement('div'); card.style.cssText='background:#141b2b;border:1px solid #2a3550;border-radius:14px;padding:14px;width:92%;max-width:420px;max-height:calc(var(--ew-game-height,100vh) * 0.84);overflow:auto;position:relative';
   const x=document.createElement('button'); x.className='btn sm secondary'; x.innerHTML=uiIcon('close'); x.style.cssText='position:absolute;top:10px;right:10px';
-  const body=document.createElement('div'); card.appendChild(x); card.appendChild(body); ov.appendChild(card); document.body.appendChild(ov);
+  const body=document.createElement('div'); card.appendChild(x); card.appendChild(body); ov.appendChild(card); document.body.appendChild(ov); ewTopLayer(ov);   /* v1537 */
   const close=()=>ov.remove(); x.onclick=close; ov.onclick=(e)=>{ if(e.target===ov)close(); };
   return {ov,body,close};
 }
@@ -45963,7 +45990,7 @@ function showUpdateCountdown(secs){ if(_updateNoticeShown)return; _updateNoticeS
       <button class="btn" id="upNow" style="width:100%">${t('boot.restart_now')}</button>
       <div style="font-size:11px;color:#6f7d90;margin-top:8px">${t('boot.wrap_up')}</div></div>`;
     const btn=ov.querySelector('#upNow'); if(btn) btn.onclick=doUpdateReload; };
-  render(); document.body.appendChild(ov);
+  render(); document.body.appendChild(ov); ewAboveLayers(ov,15000); try{ const b=document.getElementById('banner'); if(b) ov.style.zIndex=String(Math.max(+ov.style.zIndex||15000,(parseInt(getComputedStyle(b).zIndex,10)||0)+1)); }catch(e){}   /* v1537: the update notice stays above every panel and message */
   const iv=setInterval(()=>{ n--; if(n<=0){ clearInterval(iv); doUpdateReload(); return; } render(); },1000);
 }
 // check the server; calls cb() to proceed if there's no update (or we're offline / on file://)
@@ -46277,7 +46304,7 @@ function ntfToast(kind,key,vars,data){ if(window._p2guard) return; if(!ntfWants(
   el.innerHTML=`<div class="ewn-card" role="button" tabindex="0" data-kind="${kind}"><span class="ewn-ic">${uiIcon(NTF_ICON[kind]||'notification-bell')}</span><span class="ewn-tx">${ntfText(key,vars)}</span><span class="ewn-go">\u203A</span></div>`;
   const card=el.firstElementChild, go=()=>{ el.classList.remove('show'); ntfGo(kind,data||{}); };
   card.onclick=go; card.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } };
-  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); ewAboveLayers(el,14500);   /* v1537: never under a 16000/20000 panel */
   clearTimeout(ntfToast._t); ntfToast._t=setTimeout(()=>el.classList.remove('show'),5000);
 }
 /* where a notification goes */
