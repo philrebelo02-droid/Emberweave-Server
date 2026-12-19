@@ -13,11 +13,11 @@ const odev = cp.execSync('git show 4eccf066:survivors-dev.html', { cwd: ROOT, ma
 const shopMove = /if\(m&&sm&&m\.parentElement!==sm\.parentElement\) sm\.parentElement\.insertBefore\(m, sm\.nextSibling\);/;
 ck('the resource shop moves out of the base screen (beside the stage window) before it opens, so the campaign + opens it', shopMove.test(html) && html.indexOf('id="hudShop"') < html.indexOf('id="campaign"'));
 ck('CONTROL: v1322 opened it inside #home', !shopMove.test(old));
-const iArt = dev.indexOf('drawSpellArt(X, Y, sc, W, H);'), iHero = dev.indexOf('    if (H2) {\n') >= 0 ? dev.indexOf('    if (H2) {\n') : dev.indexOf('    if (H2) {\r\n');
+const iArt = dev.indexOf('drawSpellArt(X, Y, sc, pose);'), iHero = dev.indexOf('    if (H2) {\n') >= 0 ? dev.indexOf('    if (H2) {\n') : dev.indexOf('    if (H2) {\r\n');
 ck('Spire: the spell art is drawn before the 2D hero (behind her)', iArt > 0 && iHero > 0 && iArt < iHero, [iArt, iHero]);
 const oA = odev.indexOf('drawSpellArt(X, Y, sc, W, H);'), oH = odev.indexOf('    if (H2) {');
 ck('CONTROL: v1322 drew it after the hero (in front)', oA > oH);
-ck('Spire 2D: spell art scaled to the hero (FXK2 = 3.6 x 1.2 / 6.9)', /FXK2 = 3\.6 \* 1\.2 \/ \(4\.6 \* 1\.5\)/.test(dev) && /if \(H2\) \{ w \*= FXK2; hh \*= FXK2; \}/.test(dev));
+ck('Spire 2D: standing spell art scales with the hero height', /FXK2 = HERO_2D_M \* 1\.2 \/ \(4\.6 \* 1\.5\)/.test(dev) && /\{ w \*= FXK2; hh \*= FXK2; \}/.test(dev));
 // (3) the EGP screen (Phil 9 Nov: "center the EGP 13 / Ember Gold Patron. Then make a left and right arrow ... At the last patron level it gives
 // an option to see EDP" / "remove the buy attacks and arena resets from their screen")
 const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
@@ -26,7 +26,7 @@ ck('the arrows walk EGP 0-15 then EDP 1-15 (the right arrow at EGP 15 reads EDP)
 ck('a browsed level shows the server\'s own numbers for it (table.rows sent by the server)', /rows:PATRON_ROWS, edpRows:PATRON_EDP_ROWS, attackCards:PATRON_ATTACK_CARD_USES, doubleGoldEgp:PATRON_DOUBLE_GOLD_EGP/.test(srv) && /function patLevelRows\(T,edp,lv\)/.test(html));
 ck('no buy-attacks or arena-reset button on the patron screen', !/id="patBuyAtk"/.test(html) && !/id="patArena"/.test(html) && /id="patArena"/.test(old));
 ck('building names sit under the HUD and MENU (z 25 < 30) but above every building box ("The vault plate shouldnt be popping up over the menu pop out")', /lab\.style\.pointerEvents='auto'; lab\.style\.zIndex='25';/.test(html) && /lab\.style\.zIndex='40';/.test(old));
-ck('a mine trip this device no longer knows is resolved on the next march sync (server battle, one requestId per trip) ("I sent this troops to this mine a week ago")', /function healOrphanMines\(\)/.test(html) && /requestId:'orphan-'\+String\(row\.id\)/.test(html) && /cache\.sync\(!!force\)\.then\(r=>\{ try\{ healOrphanMines\(\); \}/.test(html) && !/healOrphanMines/.test(old));
+ck('a mine trip this device no longer knows is resolved on the next march sync (server battle, one requestId per trip) ("I sent this troops to this mine a week ago")', /function healOrphanMines\(\)/.test(html) && /requestId:'orphan-'\+String\(row\.id\)/.test(html) && /cache\.sync\(!!force\)\.then\(r=>\{ try\{ healOrphanMines\(\);[^}]*\}/.test(html) && !/healOrphanMines/.test(old));
 ck('no mute button on the campaign screen ("Remove the mute from campaign screen")', /body:has\(#campaign\.active\) #muteBtn\{display:none!important\}/.test(html));
 console.log('test_shop_spire_1323.js: ' + P + ' passed, ' + F + ' failed');
 process.exit(F ? 1 : 0);

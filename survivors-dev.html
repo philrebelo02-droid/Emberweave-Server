@@ -16,7 +16,10 @@
   .hudVital img { width:18px; height:18px; flex:none; object-fit:contain; filter:drop-shadow(0 1px 2px #120d1b); }
   #hud .bar { flex:1; min-width:0; height:12px; padding:2px; background:#111019; border:1px solid #b89555; border-radius:3px; box-shadow:0 2px 5px #140b0bc4; overflow:hidden; }
   #hud .bar i { display:block; height:100%; border-radius:1px; box-shadow:inset 0 1px 1px #fff6; }
-  #xp i { background:linear-gradient(#78c1e3,#356183); } #hp i { background:linear-gradient(#e28068,#a33441); }
+  #hud .bar { background:#111019 url('/assets/img/temple/v2/ctl-exp-frame-v1.webp') center/100% 100% no-repeat; }
+  #xp i { background:#6236a6 url('/assets/img/temple/v2/ctl-exp-fill-v1.webp') left center/100% 100% no-repeat; }
+  #hp i,#bossHealth i { background:linear-gradient(#a52d1a60,#64161a94),url('/assets/img/temple/v2/bar-fill-v1.webp') center/100% 100% no-repeat,#a33441; }
+  #hud :is(#time,#lvl,#kills) { background:#211821 url('/assets/img/temple/v2/button-navy-v1.webp') center/100% 100% no-repeat; }
   #time,#lvl,#kills { padding:3px 7px; background:linear-gradient(#272339,#120f1b); border:1px solid #af8b4b; border-radius:3px; color:#fff0d2;
                       font-weight:700; font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; box-shadow:0 2px 5px #140b0bc4; }
   #time { min-width:42px; font-family:Georgia,serif; }
@@ -27,7 +30,7 @@
   #bossHud[hidden] { display:none; }
   #bossName { margin:0 0 4px; font:700 clamp(13px,3.8vh,18px)/1.12 Georgia,serif; overflow-wrap:anywhere; }
   #bossHealth { height:8px; padding:1px; border:1px solid #c79566; border-radius:2px; background:#1a131c; overflow:hidden; }
-  #bossHealth i { display:block; height:100%; background:linear-gradient(#eb8a5c,#932e40); box-shadow:inset 0 1px #ffd9a486; }
+  #bossHealth i { display:block; height:100%; box-shadow:inset 0 1px #ffd9a486; }
   #bossCast { position:absolute; left:10px; right:10px; top:calc(100% + 5px); height:6px;
               border:1px solid #e3b17e; border-radius:2px; background:#21141b; box-shadow:0 2px 4px #100b12cc; }
   #bossCast i { display:block; height:100%; transform:scaleX(0); transform-origin:left;
@@ -39,14 +42,19 @@
   /* the hero's own skills: buttons in an arc round the ULT, bottom right (Phil 24 Oct) */
   .sk { position:fixed; width:62px; height:62px; border-radius:50%; border:2px solid var(--gold); color:var(--ink); font-size:11px; font-weight:700; line-height:1.05;
         background:conic-gradient(#000b calc(var(--cd,0) * 1turn), #3a2414 0); padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-  .sk .skillName { max-width:100%; overflow-wrap:anywhere; }
+  .sk .skillName { max-width:100%; overflow-wrap:normal; }
   .sk.art, #ult.art { isolation:isolate; }
+  :is(.sk,#ult).art::after { content:''; position:absolute; inset:-2px; z-index:2; border-radius:50%; pointer-events:none;
+                            background:url('/assets/img/ui/hud2/commander-ring.webp') center/100% 100% no-repeat; }
+  .sk.art.cool::after { opacity:.70; }
   .abilityArt { position:absolute; inset:2px; width:calc(100% - 4px); height:calc(100% - 4px);
                 object-fit:cover; border-radius:50%; z-index:-1; pointer-events:none; }
   .sk.art .abilityArt { z-index:-2; }
   .abilityArt[hidden] { display:none; }
-  .sk.art .skillName, #ult.art .ultLabel { position:absolute; inset:auto 0 6px; text-align:center;
+  .sk.art .skillName, #ult.art .ultLabel { position:absolute; inset:auto 4px 6px; z-index:3; text-align:center; pointer-events:none;
                  color:#fff1d7; text-shadow:0 1px 2px #000,0 1px 5px #000; }
+  .sk.art .skillName { inset-inline:2px; display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; }
+  .sk.art .skillName > span { width:max-content; white-space:nowrap; transform:scaleX(var(--skill-label-scale,1)); }
   .sk.summonArt .skillName { display:none; }
   .sk.art::before { content:''; position:absolute; inset:2px; border-radius:50%; pointer-events:none;
                    background:conic-gradient(#080812dc calc(var(--cd,0) * 1turn), transparent 0),
@@ -269,7 +277,7 @@
 </div>
 <!-- Grok bug hunt 12 Nov (Spire): three.js is loaded only when a hero plays in 3D (load3d). It was a blocking <script> from cdnjs: on a network that
      blocks or stalls cdnjs the Spire sat on a black screen until the request timed out, though every hero plays in 2D (SURV_3D_ON false). -->
-<script src="/server/survivors-core.js?v=dev39"></script>
+<script src="/server/survivors-core.js?v=dev40"></script>
 <script>
 (async function () {
   const params = new URLSearchParams(location.search);
@@ -333,6 +341,18 @@
   }
   const skillKinds = {heal: 'Healing', ward: 'Protection', dash: 'Dash', bolt: 'Projectile',
     nova: 'Area attack', chain: 'Chain attack', summon: 'Summon'};
+  const selfBuffKinds = new Set(['mitigate', 'attackRate', 'damageBuff', 'lifeSteal', 'taunt', 'rally', 'energyGift', 'counter', 'nectar', 'incense']);
+  function skillKindText(k) {
+    if (k.kind === 'lifeSteal') return t('wsfx.lifesteal', '+{v}% life steal', {v: Math.round(100 * k.power)});
+    if (k.kind === 'nectar') return t('swarm.skill_kind_heal', 'Healing');
+    if (k.kind === 'incense') return t('gloss.abil_incense', 'Weakens enemies and heals allies');
+    if (k.kind === 'counter') return t('gloss.abil_evadecounter', 'Evades the next attack and counters');
+    if (k.kind === 'energyGift') return t('fx2.energy_delta', '{sign}{n} energy', {sign: '+', n: k.power});
+    if (k.kind === 'mitigate' || k.kind === 'taunt' || k.kind === 'rally') return t('wsfx.dmg_taken', '-{v}% damage taken', {v: Math.round(100 * (1 - k.power))});
+    if (k.kind === 'attackRate') return t('bhud.atk_spd', 'atk spd +{n}%', {n: Math.round(100 * (k.power - 1))});
+    if (k.kind === 'damageBuff') return t('hero.stat_atk', 'Attack') + ' +' + Math.round(100 * (k.power - 1)) + '%';
+    return t('swarm.skill_kind_' + k.kind, skillKinds[k.kind] || '');
+  }
   function buildSkillButtons() {
     const box = document.getElementById('skills'); box.innerHTML = '';
     KIT.forEach((k, i) => { const b = document.createElement('button'); b.className = 'sk'; b.id = 'sk' + i;
@@ -409,8 +429,8 @@
      walk moving, attack / crit on a blow, green / blue on a skill, ult on the ult - feet on the hero's spot, mirrored to face its way.
      The 3D path stays for the side project (the game sends a model only when SURV_3D_ON). */
   let H2 = null; const HERO_2D_M = 4.8;   // figure height in metres at the normal Spire camera
-  function mk2d(art) { Object.keys(art).forEach(k => sheetIm(art[k])); let act = null, t0 = 0, dur = 1;
-    return { art, faceL: false,
+  function mk2d(art, figureScale) { Object.keys(art).forEach(k => sheetIm(art[k])); let act = null, t0 = 0, dur = 1;
+    return { art, figureHeight: HERO_2D_M * (figureScale || 1), faceL: false,
       act(st, d2) { const s2 = art[st] ? st : !st ? null : art.green ? 'green' : art.blue ? 'blue' : art.attack ? 'attack' : null;   // Fritz has no cast sheets: his skills play his attack if (!s2) return;
         act = s2; t0 = performance.now() / 1000; dur = d2 || (s2 === 'ult' ? 1.4 : (s2 === 'attack' || s2 === 'crit') ? 1.0 : 1.2); },
       busy() { return !!act && performance.now() / 1000 - t0 < dur; },
@@ -525,7 +545,7 @@
         c.appendChild(el('b', '', it.name)); if (it.lv != null) c.appendChild(el('i', '', t('stage.lv', 'Lv {n}', {n: it.lv}) + (cap ? ' / ' + cap : ''))); row.appendChild(c); });
       for (let i = items.length; !recap && i < (slots || 0); i++) { const c = el('div', 'pzI empty'); c.appendChild(el('b', '', t('roster.empty', 'Empty'))); row.appendChild(c); }
       box.appendChild(row); };
-    if (!recap) section(t('hero.tab_skills', 'Skills'), h.kit.map(k => ({ name: skillName(k), tip: t('swarm.skill_kind_' + k.kind, skillKinds[k.kind] || '') })), 0, 0);
+    if (!recap) section(t('hero.tab_skills', 'Skills'), h.kit.map(k => ({ name: skillName(k), tip: skillKindText(k) })), 0, 0);
     section(t('swarm.spells', 'Spells'), Object.keys(h.auras).map(k => { const a = byKey[k] || { name: k, cls: h.cls }; return { name: auraText(a, 'name'), lv: h.auras[k], tip: auraText(a, 'desc'), img: '/assets/survivors/auras/' + String(a.cls).toLowerCase() + '/' + k + '_unit.webp' }; }), C.SLOTS.aura, C.AURA_MAX);
     section(t('swarm.passives', 'Passives'), Object.keys(h.passives).map(k => { const q = passiveText(k); return { name: q.name, lv: h.passives[k], tip: q.effect }; }), C.SLOTS.passive, C.PASSIVE_MAX); }
   addEventListener('keydown', e => { if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && S && !S.ended && document.body.classList.contains('ingame')) setPause(!paused); });
@@ -571,7 +591,7 @@
         if (h.playable) b.onclick = () => { pick = h.key; show(); }; g.appendChild(b); }); show(); };
     L.classList.add('wait'); let got = false;
     const ready = list => { got = true; saveLoaded.then(() => { build(list); offerContinue(); L.classList.remove('wait'); }); };
-    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) { shopDot(!!e.data.shopNew, e.data.shopNewLabel); ready(e.data.heroes); } });
+    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-roster' && Array.isArray(e.data.heroes)) { if (typeof e.data.brukkName === 'string') brukkName = e.data.brukkName; shopDot(!!e.data.shopNew, e.data.shopNewLabel); ready(e.data.heroes); } });
     setTimeout(() => { if (!got) ready([{ key: 'linnet', name: 'Linnet', sub: t('swarm.linnet_subtitle', 'The Threadseer'), cls: 'Support', img: '/assets/img/hero-cards/card-linnet.webp', playable: true }]); }, 1500);   // no game around it (or no answer)
     try { parent.postMessage('survivors-ready', location.origin); } catch (e) {}
     const modeButtons = document.querySelectorAll('#lbMode button');
@@ -594,6 +614,7 @@
     const begin = resume => { document.getElementById('mode').value = mode; stS.value = lbS.value; HERO_PICK = resume ? resume.hero : pick;
       const hh = heroes.find(x => x.key === HERO_PICK); window._heroKit = hh && hh.kit && hh.kit.skills && hh.kit.skills.length ? hh.kit : null; window._heroCls = hh && hh.cls;
       window._heroArt2d = (hh && hh.art2d) || null;
+      window._heroFigureScale = hh?.figureScale || 1;
       window._heroPortrait = (hh && hh.img) || '';
       window._heroModel = window._heroArt2d ? null : ((hh && hh.model) || (HERO_PICK === 'linnet' ? '/assets/survivors/linnet-1k.glb' : null));
       document.getElementById('use3d').checked = !!window._heroModel; window._resume = resume ? resume.state : null; window._resumeTok = resume ? (resume.tok || null) : null; L.hidden = true; document.getElementById('go').click(); };
@@ -617,43 +638,43 @@
     ultimateButton.title = ultimateName;
     ultimateButton.querySelector('.abilityArt')?.remove();
     ultimateButton.classList.remove('art');
-    if (window._heroPortrait) {
-      const portrait = document.createElement('img');
-      portrait.className = 'abilityArt';
-      portrait.alt = '';
-      portrait.hidden = true;
-      portrait.onload = () => {
-        if (!portrait.isConnected) return;
-        portrait.hidden = false;
-        ultimateButton.classList.add('art');
-      };
-      ultimateButton.prepend(portrait);
-      portrait.src = window._heroPortrait;
-    } else {
-      const art = document.createElement('canvas');
-      art.className = 'abilityArt';
-      art.width = art.height = 96;
-      art.setAttribute('aria-hidden', 'true');
-      art.hidden = true;
-      ultimateButton.prepend(art);
-    }
+    const ultIcon = document.createElement('canvas');
+    ultIcon.className = 'abilityArt';
+    ultIcon.width = ultIcon.height = 96;
+    ultIcon.setAttribute('aria-hidden', 'true');
+    ultIcon.hidden = true;
+    ultimateButton.prepend(ultIcon);
     buildSkillButtons();
     const LAB = new URLSearchParams(location.search), labCls = LAB.get('lab');
     S = window._resume ? C.restore(window._resume, AURAS)                                   // Continue: the saved run, exactly where it was left
-      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
+      : C.create({ key: 'dev', cls: labCls || cls, maxHp: 3000, atk: 260, armor: 300, crit: 0.1, critDmg: 0.6, skills: KIT, ultHeal: window._heroKit?.ult?.heal, ultHive: window._heroKit?.ult?.hive, ultRewind: window._heroKit?.ult?.rewind, ultChoir: window._heroKit?.ult?.choir, ultSupport: window._heroKit?.ult?.support, ultLastStand: window._heroKit?.ult?.lastStand, ultImmune: window._heroKit?.ult?.immune, ultSummon: window._heroKit && window._heroKit.ult && window._heroKit.ult.summon, melee: !!(window._heroKit && window._heroKit.melee), reach: window._heroKit && window._heroKit.reach },
                  { mode: document.getElementById('mode').value, stage: +st.value, seed: (Math.random() * 4e9) >>> 0, auras: AURAS });
     window._resume = null;
+    if (window._heroKit?.ult?.hive) S.hero.ultHive = window._heroKit.ult.hive;
+    if (window._heroKit?.ult?.rewind) S.hero.ultRewind = window._heroKit.ult.rewind;
+    if (window._heroKit?.ult?.choir) S.hero.ultChoir = window._heroKit.ult.choir;
+    if (window._heroKit?.ult?.support) S.hero.ultSupport = window._heroKit.ult.support;
+    if (window._heroKit?.ult?.lastStand) S.hero.ultLastStand = window._heroKit.ult.lastStand;
+    if (window._heroKit?.ult?.heal) S.hero.ultHeal = window._heroKit.ult.heal;
+    if (window._heroKit?.ult?.immune) S.hero.ultImmune = window._heroKit.ult.immune;
+    for (const slot of S.hero.kit) {
+      const current = KIT.find(skill => skill.key === slot.key && selfBuffKinds.has(skill.kind));
+      if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus, hitHeal: current.hitHeal, damageRate: current.damageRate, guardRate: current.guardRate, frostCounter: current.frostCounter, blinkCounter: current.blinkCounter, regenPct: current.regenPct, radius: current.radius, healScale: current.healScale });
+    }
     if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
     window._resumeTok = null;
+    seenFx = 0;
+    ART_NOW.length = 0;
     SKILL_CONTACTS.length = 0;
-    S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY) => {
+    S._onSkillContact = (key, x, y, radius, damage, id, knockX, knockY, targetX, targetY) => {
       if (SKILL_CONTACTS.length < 120) SKILL_CONTACTS.push({ key, x, y, radius, damage, id, knockX, knockY, at: S.t });
+      queueBoltImpactArt(key, targetX, targetY);
     };
     window._S = S;   // read by the rig tests (controls, lobby) - never written from outside
     if (labCls) { const set = +(LAB.get('set') || 0), lv = +(LAB.get('lv') || 1);   // spell lab: five spells of a class at one level
       const only = LAB.get('only'); (only ? AURAS.filter(a => a.key === only) : AURAS.filter(a => a.cls === labCls).slice(set * 5, set * 5 + 5)).forEach(a => S.hero.auras[a.key] = lv); window._lab = true; window._labEcho = LAB.get('echo') === '1'; S._baseT = 1e9; }
     document.getElementById('start').style.display = 'none'; last = performance.now(); requestAnimationFrame(frame);
-    H2 = window._heroArt2d ? mk2d(window._heroArt2d) : null;
+    H2 = window._heroArt2d ? mk2d(window._heroArt2d, window._heroFigureScale) : null;
     if (!H2 && document.getElementById('use3d').checked) load3d(window._heroModel).catch(e => console.error('3D load failed', e));
   };
   function fillPickCopy(copy, option, aura) {
@@ -735,63 +756,278 @@
      radius; proj / fx16glide = flies hero -> target; drop = falls onto the target. 'target' = the nearest monster in 9 m, else 4 m ahead. */
   const SHEETS = {}, ART_NOW = [], FXS = 1.5, FXK2 = HERO_2D_M * 1.2 / (4.6 * 1.5);   // adapt the authored plates to the 2D hero height   // FXS: the Spire camera is far out (72 m across) - the game's plates read 1.5x bigger here
   function sheetIm(d) { if (SHEETS[d.u] !== undefined) return SHEETS[d.u]; SHEETS[d.u] = null; const im = new Image(); im.onload = () => SHEETS[d.u] = im; im.src = d.u; return null; }
+  const ABILITY_BUTTON_ART = {
+    vex_green: { u: '/assets/anim/fx/vex_hook_reel.webp?v=1', fw: 1180, fh: 154, crop: [12, 8, 206, 140], frame: 0 },
+    fritz_blue: { u: '/assets/anim/fx/fritz_chain_lightning_18oct.webp?v=1217', fw: 512, fh: 112, cols: 4, crop: [66, 16, 362, 82], frame: 12 },
+  };
+  const ULT_PORTRAIT_ART = new Set(['hero61', 'konwu', 'korvux', 'iver', 'nox', 'vex', 'rafe', 'zahri', 'meridian', 'quorrel']);
+  const TEMPLE_HEALTH_FRAME = { u: '/assets/img/temple/v2/ctl-exp-frame-v1.webp' };
+  const TEMPLE_HEALTH_FILL = { u: '/assets/img/temple/v2/bar-fill-v1.webp' };
+  function drawEliteHealth(x, y, width, health) {
+    const frame = sheetIm(TEMPLE_HEALTH_FRAME), fill = sheetIm(TEMPLE_HEALTH_FILL), height = 5;
+    g.fillStyle = '#251521';
+    g.fillRect(x, y, width, height);
+    if (frame) g.drawImage(frame, x, y, width, height);
+    const inset = width * 0.075, filled = (width - inset * 2) * Math.max(0, Math.min(1, health));
+    if (filled <= 0) return;
+    if (fill) g.drawImage(fill, 0, 0, fill.naturalWidth * Math.min(1, health), fill.naturalHeight, x + inset, y + 1, filled, height - 2);
+    else { g.fillStyle = '#e2433a'; g.fillRect(x + inset, y + 1, filled, height - 2); }
+  }
   function paintAbilityButton(button, sheet, fraction, palette, summon = false) {
     const canvas = button.querySelector('canvas.abilityArt[hidden]');
     if (!canvas || !sheet?.u) return;
     const image = sheetIm(sheet);
     if (!image) return;
     const cols = sheet.cols || 1;
-    const frame = Math.min((sheet.n || 1) - 1, Math.floor((sheet.n || 1) * fraction));
-    const sx = (frame % cols) * sheet.fw, sy = Math.floor(frame / cols) * sheet.fh;
+    const frame = sheet.frame ?? Math.min((sheet.n || 1) - 1, Math.floor((sheet.n || 1) * fraction));
+    const fw = sheet.fw || image.naturalWidth, fh = sheet.fh || image.naturalHeight;
+    const [left, top, width, height] = sheet.crop || [0, 0, fw, fh];
+    const sx = (frame % cols) * fw + left, sy = Math.floor(frame / cols) * fh + top;
     const context = canvas.getContext('2d');
-    const size = canvas.width, scale = size * 0.96 / Math.max(sheet.fw, sheet.fh);
-    const w = sheet.fw * scale, h = sheet.fh * scale;
+    const size = canvas.width, scale = size * 0.92 / Math.max(width, height);
+    const w = width * scale, h = height * scale;
     const background = context.createRadialGradient(size / 2, size * 0.4, 0, size / 2, size / 2, size * 0.58);
     background.addColorStop(0, palette);
     background.addColorStop(1, '#100c19');
     context.fillStyle = background;
     context.fillRect(0, 0, size, size);
     context.imageSmoothingQuality = 'high';
-    context.drawImage(image, sx, sy, sheet.fw, sheet.fh, (size - w) / 2, (size - h) / 2, w, h);
+    context.drawImage(image, sx, sy, width, height, (size - w) / 2, Math.max(1, (size - h) / 2 - 5), w, h);
+    canvas.dataset.source = sheet.u;
     canvas.hidden = false;
     button.classList.add('art');
     button.classList.toggle('summonArt', summon);
+    const label = button.querySelector('.skillName');
+    if (label && !summon) fitSkillLabel(label, context);
+  }
+  function fitSkillLabel(label, context) {
+    const name = label.closest('button').title;
+    const width = label.clientWidth;
+    if (!name || !width) return;
+    const style = getComputedStyle(label);
+    context.save();
+    context.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+    const measure = line => context.measureText(line).width;
+    let lines = [name];
+    if (measure(name) > width) {
+      const words = name.trim().split(/\s+/);
+      let smallest = measure(name);
+      for (let i = 1; i < words.length; i++) {
+        const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+        const widest = Math.max(...pair.map(measure));
+        if (widest < smallest) { lines = pair; smallest = widest; }
+      }
+    }
+    label.replaceChildren(...lines.map(text => {
+      const line = document.createElement('span');
+      line.textContent = text;
+      const measured = measure(text);
+      if (measured > width) line.style.setProperty('--skill-label-scale', (width - 1) / measured);
+      return line;
+    }));
+    context.restore();
   }
   const allyArt = new Map();
   function preloadSheets(kit) {
     allyArt.clear();
+    Object.values(ENEMY_BOLT_ART).forEach(sheetIm);
+    sheetIm(TEMPLE_HEALTH_FRAME); sheetIm(TEMPLE_HEALTH_FILL);
     [].concat(...kit.skills.map(s => s.fx || []), kit.ult.fx || []).forEach(e => sheetIm(e.d));
     if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d);
     for (const entry of [...kit.skills, kit.ult.summon]) {
       if (!entry?.unit || !entry.unitArt) continue;
-      allyArt.set(entry.unit, entry.unitArt);
+      allyArt.set(entry.unit, { sheets: entry.unitArt, height: entry.unitFigureScale ? HERO_2D_M * entry.unitFigureScale : 3.65 });
       Object.values(entry.unitArt).forEach(sheetIm);
     }
   }
   // a heal / ward is on herself in the Spire (in a team fight it lands on an ally): it stays on her, unturned
-  function startSpellArt(list, f, kind) { if (!list || !S) return; const h = S.hero, now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward';
-    let tg = null, bd = 81; S.monsters.forEach(m => { const d = (m.x - h.x) ** 2 + (m.y - h.y) ** 2; if (d < bd && m.hp > 0) { bd = d; tg = m; } });
-    const tx = tg ? tg.x : h.x + h.dirx * 4, ty = tg ? tg.y : h.y + h.diry * 4;
-    list.forEach(e => ART_NOW.push({ e, t0: now + e.t0, sx: h.x, sy: h.y, tx, ty, a: onSelf ? 0 : Math.atan2(ty - h.y, tx - h.x), self: onSelf || e.at !== 'target', onSelf })); }
-  function drawSpellArt(X, Y, sc, W, H) { if (!S) return; const h = S.hero, now = S.t;
-    for (let i = ART_NOW.length - 1; i >= 0; i--) { const A = ART_NOW[i], e = A.e, d = e.d, u = (now - A.t0) / e.L; if (u < 0) continue; if (u >= 1) { ART_NOW.splice(i, 1); continue; }
-      const im = sheetIm(d); if (!im) continue; const n = d.n || 1, cols = d.cols || 1, fr = Math.min(n - 1, Math.floor(u * n)), fx0 = (fr % cols) * d.fw, fy0 = Math.floor(fr / cols) * d.fh;
+  const travelingArt = kind => /proj|glide/.test(kind);
+  const boltImpactArt = e => e.at === 'target' && !travelingArt(e.kind);
+  const BOLT_FAN_START_FRAME = { vaelora_green: 6, calypsa_green: 0, meridian_green: 8 };
+  function queueBoltImpactArt(key, x, y) {
+    const skill = window._heroKit?.skills.find(row => row.key === key && row.kind === 'bolt');
+    for (const e of skill?.fx || []) {
+      if (!boltImpactArt(e)) continue;
+      ART_NOW.push({ e: { ...e, L: Math.min(0.6, e.L) }, t0: S.t,
+        sx: x, sy: y, tx: x, ty: y, a: 0, self: false, onSelf: false, artExtent: 1.6 });
+    }
+  }
+  function startSpellArt(list, f, kind) {
+    if (!list || !S) return;
+    const now = S.t - f.t, onSelf = kind === 'heal' || kind === 'ward' || selfBuffKinds.has(kind) || !!f.immune || (!!f.healed && !f.choir);
+    const artExtent = onSelf ? HERO_2D_M * 1.5 : f.artExtent;
+    const sx = f.sx ?? f.x, sy = f.sy ?? f.y;
+    const dx = f.dx || 0, dy = f.dy || 0;
+    let nearby = null, best = 81, hasLiveArt = false;
+    const queued = [];
+    if (list.some(e => e.at === 'target' && !travelingArt(e.kind) && e.kind !== 'beam' && e.kind !== 'drop')) {
+      for (const m of S.monsters) {
+        const distance = (m.x - f.x) ** 2 + (m.y - f.y) ** 2;
+        if (m.hp > 0 && distance < best) { nearby = m; best = distance; }
+      }
+    }
+    for (const entry of list) {
+      if (kind === 'bolt' && boltImpactArt(entry)) continue;
+      if (f.key === 'vex_green' && (entry.kind === 'hook' || entry.kind === 'slash')) {
+        if (!f.target && entry.kind === 'slash') continue;
+        const missReach = 4;
+        const tx = f.target?.x ?? f.x + dx * missReach, ty = f.target?.y ?? f.y + dy * missReach;
+        ART_NOW.push({ e: entry, t0: now + (entry.kind === 'hook' ? 0 : 0.39), sx, sy, tx, ty,
+          hook: { sx, sy, tx, ty, lx: f.x, ly: f.y, r: f.target?.r ?? HERO_2D_M * 0.53 }, self: false, onSelf: false, artExtent });
+        continue;
+      }
+      if (f.key === 'rafe_green' && entry.at === 'muzzle') {
+        const shot = S.shots.find(shot => shot.castSeq === f.seq);
+        const a = shot ? Math.atan2(shot.vy, shot.vx) : Math.atan2(dy, dx);
+        ART_NOW.push({ e: { ...entry, L: Math.min(entry.L, 0.22) }, t0: now,
+          sx, sy, a, muzzle: true, firstFrame: 5 });
+        continue;
+      }
+      const fanFrame = BOLT_FAN_START_FRAME[f.key];
+      const fan = fanFrame != null && entry.d.cone;
+      const e = fan ? { ...entry, kind: 'proj', L: 1 } : entry;
+      const projectile = travelingArt(e.kind);
+      const castSeq = projectile && kind === 'bolt' ? f.seq : 0;
+      const aimed = projectile || e.kind === 'beam' || e.kind === 'drop';
+      // Instant attacks use a real contact. A live shot gets one traveling sprite, even if the battle preview has a volley.
+      if (aimed && !castSeq && !f.target && !onSelf) continue;
+      if (castSeq && hasLiveArt) continue;
+      if (castSeq) hasLiveArt = true;
+      const target = f.choir ? f.target : onSelf ? { x: f.x, y: f.y } : aimed ? f.target : nearby;
+      const ox = aimed ? sx : f.x, oy = aimed ? sy : f.y;
+      const tx = target?.x ?? ox + dx * 4, ty = target?.y ?? oy + dy * 4;
+      const boltFan = kind === 'bolt' && !projectile && e.d.cone;
+      const angle = onSelf ? 0 : boltFan ? Math.atan2(dy, dx) : Math.atan2(ty - oy, tx - ox);
+      const fx = f.choir && e.kind === 'flat' ? { ...e, L: f.choir, R: artExtent * 0.5 / FXS } : f.immune ? { ...e, L: f.immune } : e;
+      queued.push({ e: fx, t0: castSeq ? 0 : e.t0, sx: ox, sy: oy, tx, ty, a: angle,
+        self: !f.choir && (onSelf || e.at !== 'target'), onSelf, castSeq, artExtent, firstFrame: fan ? fanFrame : 0 });
+    }
+    // Start with the Spire cast and keep the order of the authored follow-up effects.
+    const timeline = queued.slice().sort((a, b) => a.t0 - b.t0);
+    let previous = timeline[0]?.t0 ?? 0, offset = 0;
+    for (const art of timeline) {
+      offset += Math.min(0.3, art.t0 - previous);
+      previous = art.t0;
+      art.t0 = now + offset;
+    }
+    ART_NOW.push(...queued);
+  }
+  const HOOK_RELEASE = 0.16, HOOK_END = 0.44;
+  function hookPose(h) {
+    const cast = ART_NOW.findLast(a => a.e.kind === 'hook' && a.hook && S.t >= a.t0 && S.t < a.t0 + HOOK_END);
+    if (!cast) return { x: h.x, y: h.y };
+    const hook = cast.hook, elapsed = S.t - cast.t0;
+    const progress = Math.max(0, (elapsed - HOOK_RELEASE) / (HOOK_END - HOOK_RELEASE));
+    const remainder = 1 - progress * progress * (3 - 2 * progress);
+    return { x: h.x + (hook.sx - hook.lx) * remainder, y: h.y + (hook.sy - hook.ly) * remainder };
+  }
+  function drawHookline(im, A, elapsed, pose, X, Y, sc) {
+    const h = A.hook;
+    const aimX = X(h.tx), aimY = Y(h.ty - h.r);
+    const fromX = X(pose.x), fromY = Y(pose.y - HERO_2D_M * 0.53);
+    const angle = Math.atan2(aimY - fromY, aimX - fromX);
+    const grip = 0.42 * sc;
+    const distance = Math.max(0, Math.hypot(aimX - fromX, aimY - fromY) - grip);
+    const flight = Math.min(1, elapsed / HOOK_RELEASE);
+    const tip = distance * flight, headWidth = Math.min(1.5 * sc, tip);
+    if (headWidth < 0.1) return;
+    const headHeight = headWidth * 140 / 206;
+    g.save();
+    g.translate(fromX + Math.cos(angle) * grip, fromY + Math.sin(angle) * grip);
+    g.rotate(angle);
+    g.globalAlpha = 0.95;
+    if (tip > 0) g.drawImage(im, 2 * 1180 + 170, 2 * 154 + 70, 180, 10, 0, -0.075 * sc, tip, 0.15 * sc);
+    g.drawImage(im, 12, 8, 206, 140, tip - headWidth, -headHeight * 0.5, headWidth, headHeight);
+    g.restore();
+  }
+  function drawHiveBees(X, Y, sc) {
+    const h = S.hero, pool = h.hiveBees;
+    if (!pool?.length || !h.ultHive) return;
+    const sprite = sheetIm({ u: h.ultHive.sprite });
+    if (!sprite) return;
+    for (const bee of pool) {
+      if (bee.target && bee.target.hp <= 0) continue;
+      const target = bee.target || h, angle = bee.slot * 2.39996 + (S.t - bee.start) * 9;
+      const u = Math.max(0, Math.min(1, (S.t - bee.launch) / (bee.land - bee.launch)));
+      const fromX = S.t < bee.launch ? h.x : bee.sx, fromY = S.t < bee.launch ? h.y : bee.sy;
+      const x = X(fromX + (target.x - fromX) * u) + Math.cos(angle) * 0.7 * sc * (1 - u);
+      const y = Y(fromY + (target.y - fromY) * u) - (4.4 - 2.6 * u + Math.sin(Math.PI * u) * 0.55) * sc
+        + Math.sin(angle) * 0.45 * sc * (1 - u);
+      const w = 0.64 * sc, height = w * sprite.naturalHeight / sprite.naturalWidth;
+      g.save(); g.translate(x, y);
+      if (target.x < fromX) g.scale(-1, 1);
+      g.drawImage(sprite, -w * 0.5, -height * 0.5, w, height);
+      g.restore();
+    }
+  }
+  function drawSpellArt(X, Y, sc, pose) { if (!S) return; const h = S.hero, now = S.t;
+    for (let i = ART_NOW.length - 1; i >= 0; i--) {
+      const A = ART_NOW[i], e = A.e, d = e.d;
+      const shot = A.castSeq ? S.shots.find(s => s.castSeq === A.castSeq) : null;
+      const elapsed = (now - A.t0) / e.L;
+      if (elapsed < 0) continue;
+      if (A.castSeq ? !shot : elapsed >= 1) { ART_NOW.splice(i, 1); continue; }
+      const u = shot ? Math.min(elapsed, 0.85) : elapsed;
+      const im = sheetIm(d); if (!im) continue;
+      if (A.hook && e.kind === 'hook') {
+        const elapsed = now - A.t0;
+        if (elapsed >= HOOK_END) ART_NOW.splice(i, 1);
+        else drawHookline(im, A, elapsed, pose, X, Y, sc);
+        continue;
+      }
+      const n = d.n || 1, cols = d.cols || 1, firstFrame = A.firstFrame || 0;
+      const fr = Math.min(n - 1, firstFrame + Math.floor(u * (n - firstFrame)));
+      const fx0 = (fr % cols) * d.fw, fy0 = Math.floor(fr / cols) * d.fh;
       const k = e.kind, follow = A.self && !/proj|glide|drop/.test(k), ox = follow ? h.x : A.sx, oy = follow ? h.y : A.sy;
       let x = A.self ? ox : A.tx, y = A.self ? oy : A.ty, w, hh, rot = 0, flat = /disc|flat|reap|ring|undertow|crescent|tempest/.test(k) || d.disc;
-      if (/proj|glide/.test(k)) { const q = Math.min(1, u * 1.15), inw = k === 'projin';   // projin (26 Oct, Grosk's wisp): flies from the target in to the hero
-        x = inw ? A.tx + (h.x - A.tx) * q : A.sx + (A.tx - A.sx) * q; y = inw ? A.ty + (h.y - A.ty) * q : A.sy + (A.ty - A.sy) * q; w = Math.max(1, (e.scale || 2.6) * 0.5) * sc; hh = w * d.fh / d.fw; rot = inw ? A.a + Math.PI : A.a; }   // a long trail keeps its own shape
+      if (A.muzzle) {
+        const height = H2?.figureHeight || HERO_2D_M;
+        const reach = height * 0.37;
+        x = A.sx + Math.cos(A.a) * reach;
+        y = A.sy + Math.sin(A.a) * reach - height * 0.58;
+        w = height * 0.29 * sc;
+        hh = w * d.fh / d.fw;
+        rot = A.a;
+        flat = false;
+      }
+      else if (/proj|glide/.test(k)) { const q = Math.min(1, u * 1.15), inw = k === 'projin';   // projin (26 Oct, Grosk's wisp): flies from the target in to the hero
+        x = shot ? shot.x : inw ? A.tx + (h.x - A.tx) * q : A.sx + (A.tx - A.sx) * q;
+        y = shot ? shot.y : inw ? A.ty + (h.y - A.ty) * q : A.sy + (A.ty - A.sy) * q;
+        const width = Math.min(1.6, Math.max(0.8, (e.scale || 2.6) * 0.5 * (H2 ? FXK2 : 1)));
+        const scale = width * sc / Math.max(d.fw, d.fh);
+        w = d.fw * scale; hh = d.fh * scale;
+        rot = shot ? Math.atan2(shot.vy, shot.vx) : inw ? Math.atan2(h.y - A.ty, h.x - A.tx) : A.a;
+        if (d.cone) flat = false;
+      }
       else if (k === 'orbit') { const ang = u * Math.PI * 2 * (e.turns || 4), r = (e.R || 2.5) * FXS; x = h.x + Math.cos(ang) * r; y = h.y + Math.sin(ang) * r * 0.62; w = hh = Math.max(1, e.scale || 2) * sc; rot = ang * 2; }   // circles the hero (Seyla's serpent star, 26 Oct)
-      else if (k === 'drop') { x = A.tx; y = A.ty - (1 - Math.min(1, u * 1.4)) * 6; w = hh = Math.max(1.5, (e.scale || 3) * 0.6) * sc; }
+      else if (k === 'beam') {
+        x = (ox + A.tx) * 0.5; y = (oy + A.ty) * 0.5;
+        w = Math.hypot(A.tx - ox, A.ty - oy) * sc;
+        hh = Math.min(w * d.fh / d.fw, HERO_2D_M * 0.65 * sc);
+        rot = Math.atan2(A.ty - oy, A.tx - ox);
+      }
+      else if (k === 'drop') {
+        x = A.onSelf ? h.x : A.tx;
+        y = (A.onSelf ? h.y : A.ty) - (1 - Math.min(1, u * 1.4)) * 6;
+        const scale = Math.max(1.5, (e.scale || 3) * 0.6) * sc / Math.max(d.fw, d.fh);
+        w = d.fw * scale; hh = d.fh * scale;
+      }
       else if (flat) { const r = Math.max(1.5, e.R || 2.4) * FXS; w = hh = r * 2 * sc; rot = d.cone ? A.a + Math.PI / 2 : 0; }
       else if (d.cone && !A.onSelf) { const r = Math.max(2, e.R || 3) * FXS; w = hh = r * 2 * sc; rot = A.a + Math.PI / 2; x = ox + Math.cos(A.a) * r * 0.5; y = oy + Math.sin(A.a) * r * 0.5; }
       else if (d.cone) { w = hh = 5.5 * FXS * sc; y -= 1.2; }   // a self-heal cone: the plate on her, centred on her body
       else { hh = 4.6 * (d.upSize || 1) * FXS * sc; w = hh * d.fw / d.fh; if (k === 'above' || d.upAbove) y -= 2.4; }   // upright: hero-sized (its own upSize); an 'above' plate at her head
-      if (H2) { w *= FXK2; hh *= FXK2; }   // v1323 (Phil 9 Nov: "also scaled to their hero"): the 2D hero is 3.6 m - an upright plate stands 1.2x her, not 6.9 m
+      if (H2 && !A.muzzle && k !== 'beam' && !travelingArt(k)) { w *= FXK2; hh *= FXK2; }
+      if (A.artExtent && k !== 'beam') {
+        const fit = Math.min(1, A.artExtent * sc / Math.max(w, hh));
+        w *= fit;
+        hh *= fit;
+      }
       const fade = Math.min(1, (1 - u) * 6, u * 12 + 0.2), cx = X(x), cy = Y(y);
       g.save(); g.globalAlpha = fade; g.translate(cx, cy); if (rot) g.rotate(rot);
       if (flat && !rot) g.scale(1, 0.62);   // a ground plate lies in the camera's tilt
-      const anchorY = flat || /proj|glide|drop/.test(k) || d.cone || k === 'above' || d.upAbove ? 0.5 : 0.92;   // upright plates stand on their feet; head plates centre on her head
-      g.drawImage(im, fx0, fy0, d.fw, d.fh, -w / 2, -hh * anchorY, w, hh); g.restore(); } }
+      const anchorY = flat || /proj|glide|drop|beam/.test(k) || d.cone || k === 'above' || d.upAbove ? 0.5 : 0.92;   // upright plates stand on their feet; head plates centre on her head
+      const [ax, ay] = A.muzzle ? [d.upAnchor[0], 1 - d.upAnchor[1]] : [0.5, anchorY];
+      g.drawImage(im, fx0, fy0, d.fw, d.fh, -w * ax, -hh * ay, w, hh); g.restore(); } }
   function frame(now) {
     if (!S) return;
     if (paused) { last = now; requestAnimationFrame(frame); return; }        // paused: nothing steps, the picture holds
@@ -1272,7 +1508,7 @@
   // each sheet keeps the detail it is DRAWN at on this screen (1.25x headroom), never more than the source: the largest
   // size a skin can appear at (elite / big elite / boss) x this screen's pixels per metre. Phil 24 Oct: "the detail on the
   // monsters ... is low" - a fixed 110 px cache was being drawn bigger than itself.
-  const MAXM = { shellwark: HM.wall, 'sootwing imp': HM.caster, vexmite: HM.caster, skarrn: HM.caster, grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
+  const MAXM = { shellwark: HM.wall, 'sootwing imp': HM.caster, vexmite: HM.caster, skarrn: HM.brute, grushak: HM.elite * 1.35, cindertusk: HM.elite * 1.35, brukk: HM.boss };
   Object.keys(SKIN).forEach(k => { const d = SKIN[k], im = new Image(); im.onload = () => {
     const want = Math.ceil((MAXM[k] || 2.6) * renderScale(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio) * 1.25);
     const sc2 = Math.min(1, Math.max(64, want) / (d.h || d.fh)), c = document.createElement('canvas'); c.width = Math.round(d.fw * 6 * sc2); c.height = Math.round(d.fh * 2 * sc2);
@@ -1284,10 +1520,15 @@
   const CAST_SKIN = {
     'sootwing imp': { f: 'sootwingimp_cast_hd', fw: 266, fh: 300, h: 265, foot: 295, cx: 136 },
     'vexmite': { f: 'vexmite_cast_hd', fw: 277, fh: 300, h: 289, foot: 295, cx: 124 },
-    'skarrn': { f: 'skarrn_cast_hd', fw: 252, fh: 300, h: 271, foot: 296, cx: 92 },
     'brukk': { f: 'brukkblackkiln_cast_2k', fw: 697, fh: 900, h: 838, foot: 895, cx: 300 }
   };
   const STRIKE_SKIN = {
+    brukk: { f: 'brukkblackkiln_attack_2k', fw: 809, fh: 776, h: 718, foot: 770, cx: 360 },
+    skarrn: { f: 'skarrn_attack_hd', fw: 300, fh: 249, h: 189, foot: 197, cx: 79 },
+    ooznik: { f: 'ooznik_attack_hd', fw: 300, fh: 282, h: 203, foot: 274, cx: 146 },
+    skulk: { f: 'skulk_attack_hd', fw: 252, fh: 300, h: 260, foot: 296, cx: 88 },
+    'cinder skulk': { f: 'cinderskulk_attack_hd', fw: 300, fh: 243, h: 170, foot: 240, cx: 171 },
+    shellwark: { f: 'shellwark_attack_hd', fw: 300, fh: 251, h: 238, foot: 247, cx: 149 },
     grushak: { f: 'grushak_attack_hd', fw: 300, fh: 297, h: 282, foot: 291, cx: 165 },
     cindertusk: { f: 'cindertusk_attack_hd', fw: 300, fh: 250, h: 178, foot: 228, cx: 137 }
   };
@@ -1317,7 +1558,7 @@
       if (!m.strike) continue;
       const { angle, left, wind } = m.strike;
       const progress = 1 - left / wind, x = X(m.x), y = Y(m.y);
-      const radius = (m.r + 0.45) * sc, halfAngle = C.STRIKE.halfAngle;
+      const radius = (m.r + 0.45 + (m.skin === "skarrn" ? C.STRIKE.skarrnLunge : 0)) * sc, halfAngle = C.STRIKE.halfAngle;
       g.save();
       g.translate(x, y);
       g.rotate(angle);
@@ -1347,10 +1588,63 @@
     }
   }
 
+  const BRUKK_ANVIL = { u: '/assets/anim/fx/groundslam.webp?v=5' };
+  const BRUKK_CHAIN = { u: '/assets/anim/fx/tolley_chain_quench_chain_17oct.webp' };
+  function drawBrukkArt(X, Y, sc) {
+    for (const fx of S.fx) {
+      const u = Math.min(1, fx.t / fx.life);
+      if (fx.kind === 'brukk-anvil') {
+        const image = sheetIm(BRUKK_ANVIL), frame = Math.min(17, Math.floor(u * 18));
+        const width = 2 * C.BRUKK.anvilRadius * sc;
+        if (image) g.drawImage(image, frame % 6 * 420, Math.floor(frame / 6) * 298, 420, 298,
+          X(fx.x) - width / 2, Y(fx.y) - width * 0.36, width, width * 0.72);
+      } else if (fx.kind === 'brukk-chain') {
+        const image = sheetIm(BRUKK_CHAIN);
+        if (!image || (fx.caught && S.hero.brukkPull?.ownerId !== fx.ownerId)) continue;
+        const dx = X(fx.caught ? S.hero.x : fx.tx) - X(fx.x);
+        const dy = Y(fx.caught ? S.hero.y : fx.ty) - Y(fx.y);
+        const reach = Math.hypot(dx, dy) * (fx.caught ? 1 : Math.sin(u * Math.PI));
+        const frame = 6 + Math.min(7, Math.floor(u * 8)), thickness = 0.85 * sc;
+        if (reach <= 0.01) continue;
+        g.save();
+        g.translate(X(fx.x), Y(fx.y));
+        g.rotate(Math.atan2(dy, dx));
+        g.drawImage(image, frame % 3 * 682 + 18, Math.floor(frame / 3) * 183 + 64, 655, 61,
+          0, -thickness / 2, reach, thickness);
+        g.restore();
+      }
+    }
+  }
+
   function drawEnemyCastTells(ord, X, Y, sc) {
     for (const m of ord) {
       if (!m.cast) continue;
       const boss = m.type === 'boss', progress = 1 - m.cast.left / m.cast.wind;
+      if (m.cast.kind) {
+        const cast = m.cast;
+        g.save();
+        g.lineWidth = Math.max(1.5, sc * 0.08);
+        g.strokeStyle = '#ffd09a';
+        g.fillStyle = '#c64f4075';
+        g.beginPath();
+        if (cast.kind === 'anvil') {
+          const r = C.BRUKK.anvilRadius * sc;
+          g.translate(X(cast.x), Y(cast.y));
+          g.arc(0, 0, r, 0, Math.PI * 2);
+          g.fill(); g.stroke(); g.beginPath();
+          g.arc(0, 0, r * progress, 0, Math.PI * 2);
+        } else {
+          const length = C.BRUKK.chainRange * sc, half = C.BRUKK.chainWidth * sc;
+          g.translate(X(cast.fromX), Y(cast.fromY)); g.rotate(cast.angle);
+          g.moveTo(0, -half); g.lineTo(length, -half);
+          g.arc(length, 0, half, -Math.PI / 2, Math.PI / 2); g.lineTo(0, half);
+          g.arc(0, 0, half, Math.PI / 2, Math.PI * 1.5); g.closePath();
+          g.fill(); g.stroke(); g.beginPath();
+          g.moveTo(length * progress, -half * 0.7); g.lineTo(length * progress, half * 0.7);
+        }
+        g.stroke(); g.restore();
+        continue;
+      }
       const distance = C.CAST.speed * C.CAST.life * (boss ? 1.6 : 1) * sc;
       const halfWidth = C.CAST.r * (boss ? 1.6 : 1) * sc;
       const x = X(m.x), y = Y(m.y);
@@ -1550,6 +1844,7 @@
         }
         g.restore();
       } else {
+        if (mob.skin === "brukk") continue; // His two casts have their own impact art.
         const age = C.CAST.recovery - mob.castRecovery;
         if (age > 0.18) continue;
         const fade = 1 - age / 0.18, angle = mob.facingCast;
@@ -1562,10 +1857,26 @@
     }
   }
 
+  const ENEMY_BOLT_ART = {
+    'sootwing imp': { u: '/assets/anim/fx/fireball.webp?v=3', fw: 200, fh: 200, cols: 8, frames: 9, crop: [48, 69, 96, 64], tip: 0.78 },
+    // Swarm Sting is a spray in battle. Use one tip of its original art for the Spire's single moving bolt.
+    vexmite: { u: '/assets/anim/fx/needlespray.webp?v=1', fw: 210, fh: 202, cols: 6, frames: 1, crop: [133, 86, 61, 19], tip: 0.85 },
+  };
   function drawEnemyBolt(bolt, X, Y, sc) {
     const color = ENEMY_COLORS[bolt.skin] || ASH_COLOR;
     const x = X(bolt.x), y = Y(bolt.y);
     const radius = bolt.r * sc, angle = Math.atan2(bolt.vy, bolt.vx);
+    const art = ENEMY_BOLT_ART[bolt.skin], sprite = art && sheetIm(art);
+    if (sprite) {
+      const frame = Math.floor(Math.max(0, C.CAST.life - bolt.life) * 12) % art.frames;
+      const [left, top, width, height] = art.crop, size = 0.8 * sc;
+      const thick = size * height / width;
+      g.save(); g.translate(x, y); g.rotate(angle);
+      g.drawImage(sprite, frame % art.cols * art.fw + left, Math.floor(frame / art.cols) * art.fh + top,
+        width, height, -art.tip * size, -thick / 2, size, thick);
+      g.restore();
+      return;
+    }
     const tail = contactArt('fx_wake', color.heat);
     if (tail) {
       const length = Math.min(Math.hypot(bolt.vx, bolt.vy) * sc * 0.17, radius * (bolt.boss ? 9.5 : 6.5));
@@ -1723,7 +2034,7 @@
     for (const event of S.fx) {
       const ultimate = event.kind === 'ult';
       if (!ultimate && event.kind !== 'cast') continue;
-      if (ultimate && (event.summon || hero.ultSummon)) continue;
+      if (ultimate && (event.summon || event.immune || event.healed || hero.ultSummon)) continue;
       const skill = !ultimate && hero.kit[event.slot];
       const kind = ultimate ? 'ult' : skill && skill.kind;
       const authored = window._heroKit && !ultimate && window._heroKit.skills[event.slot]?.fx?.length;
@@ -1964,6 +2275,7 @@
   const bossHud = document.getElementById('bossHud'), bossName = document.getElementById('bossName');
   const bossHealth = document.getElementById('bossHealth'), bossFill = bossHealth.firstElementChild;
   const bossCast = document.getElementById('bossCast'), bossCastFill = bossCast.firstElementChild;
+  let brukkName = 'Brukk, Master of the Black Kiln';
   let shownBoss = null, shownBossHp = -1, shownBossCharge = -1;
   function updateBossHud(boss) {
     const cast = boss?.cast;
@@ -1977,10 +2289,10 @@
       shownBoss = boss;
       shownBossHp = -1;
       bossHud.hidden = !boss;
-      const kind = t('gloss.kind_boss', 'Boss');
-      if (boss) bossName.textContent = boss.skin === 'brukk' ? kind + ' · Brukk Blackkiln' : kind;
     }
     if (!boss) return;
+    const title = boss.skin === 'brukk' ? brukkName : t('gloss.kind_boss', 'Boss');
+    if (bossName.textContent !== title) bossName.textContent = title;
     const percent = Math.max(0, Math.min(100, Math.round(boss.hp / boss.maxHp * 1000) / 10));
     if (shownBossHp !== percent) {
       bossFill.style.width = percent + '%';
@@ -2056,7 +2368,7 @@
     const X = x => W / 2 + (x - h.x) * sc, Y = y => H / 2 + (y - h.y) * sc;
     drawArenaFloor(X, Y, sc, W, H, h);
     drawRhukkUltimateWave(X, Y, W, H);
-    S.zones.forEach(z => { if (z.delay > 0 || artFor(z.key) || z.kind === 'ripple' || z.kind === 'crack' || z.kind === 'roar') return; g.globalAlpha = 0.35; g.fillStyle = z.kind === 'puddle' ? '#ff6a2a' : '#ffd27a';
+    S.zones.forEach(z => { if (z.delay > 0 || artFor(z.key) || z.kind === 'choir' || z.kind === 'ripple' || z.kind === 'crack' || z.kind === 'roar') return; g.globalAlpha = 0.35; g.fillStyle = z.kind === 'puddle' ? '#ff6a2a' : '#ffd27a';
       const r = z.kind === 'ring' ? z.r0 + (z.r1 - z.r0) * Math.min(1, z.t / z.life) : (z.r || z.r1); g.beginPath(); g.arc(X(z.x), Y(z.y), r * sc, 0, 7); z.kind === 'ring' ? (g.strokeStyle = '#ffd27a', g.lineWidth = 4, g.stroke()) : g.fill(); g.globalAlpha = 1; });
     S.gems.forEach(m => { if (m.heal) { g.fillStyle = '#ff5a6a'; g.beginPath(); g.arc(X(m.x), Y(m.y), 0.45 * sc, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); return; }
       const x = X(m.x), y = Y(m.y);
@@ -2075,6 +2387,7 @@
       g.drawImage(ENEMY_SHADOW, x - radius, y - radius * 0.42, radius * 2, radius * 0.84);
     }
     drawEnemyRecovery(ord, X, Y, sc);
+    drawBrukkArt(X, Y, sc);
     drawEnemyCastTells(ord, X, Y, sc);
     drawEnemyStrikeTells(ord, X, Y, sc);
     const knocked = new Map();
@@ -2087,15 +2400,17 @@
     let hitSparks = 8;
     ord.forEach(m => {
       const windup = m.cast || m.strike;
-      const recovery = m.castRecovery || m.strikeRecovery || 0;
+      const contactRecovery = Math.max(0, (m.contactUntil || 0) - S.t);
+      const recovery = m.castRecovery || m.strikeRecovery || contactRecovery;
       const casting = m.cast || m.castRecovery > 0;
       const action = (windup || recovery > 0) && enemyActionSprite(m.skin, casting ? CAST_SKIN : STRIKE_SKIN);
       const sp = action || SPR[m.skin];
       if (!sp) { g.fillStyle = COL[m.type] || '#888'; g.beginPath(); g.arc(X(m.x), Y(m.y), m.r * sc, 0, 7); g.fill(); return; }
-      const q = windup ? 1 - windup.left / windup.wind : 1 - recovery / (casting ? C.CAST.recovery : C.STRIKE.recovery);
+      const recoveryDuration = casting ? m.castRecoveryMax || C.CAST.recovery : C.STRIKE.recovery;
+      const q = windup ? 1 - windup.left / windup.wind : Math.max(0, 1 - recovery / recoveryDuration);
       const fr = action ? (windup ? Math.min(5, Math.floor(q * 6)) : 6 + Math.min(5, Math.floor(q * 6))) : windup || recovery > 0 ? 0 : Math.floor(tnow * 10 + m.id * 0.37) % 12;
       const hpx = HM[m.type] * sc * (m.r / C.MONSTERS[m.type].r), scale = hpx / (sp.h || sp.fh);
-      const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing) : null;
+      const angle = windup ? windup.angle : recovery > 0 ? (casting ? m.facingCast : m.strikeFacing ?? m.contactAngle) : null;
       const left = angle != null ? Math.cos(angle) < 0 : m.vx != null ? m.vx < 0 : h.x < m.x;
       const x = X(m.x), y = Y(m.y) + m.r * sc * 0.6;
       const width = sp.fw * scale, height = sp.fh * scale, margin = sc * 1.3;
@@ -2117,14 +2432,15 @@
         const strength = 1 - age / 0.17;
         el(fx('fx_spark'), x + (left ? 1 : -1) * m.r * sc * 0.42, y - hpx * 0.46, sc * 0.80, left ? 0.5 : -0.5, strength * 0.68);
       }
-      if (m.type === 'elite') { const bw = Math.max(30, hpx * 0.7); g.fillStyle = '#0008'; g.fillRect(x - bw / 2, y - hpx - 8, bw, 5); g.fillStyle = '#e2433a'; g.fillRect(x - bw / 2, y - hpx - 8, bw * Math.max(0, m.hp / m.maxHp), 5); } });
+      if (m.type === 'elite') { const bw = Math.max(30, hpx * 0.7); drawEliteHealth(x - bw / 2, y - hpx - 8, bw, m.hp / m.maxHp); } });
     // summoned allies (26 Oct): their own game sheets - rise out of the ground, then walk, strike when they hit; feet on their spot
     if (S.allies?.length) {
-      S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const art = allyArt.get(al.unit); if (!art) return;
+      S.allies.slice().sort((a, b) => a.y - b.y).forEach(al => { const entry = allyArt.get(al.unit); if (!entry) return;
+        const art = entry.sheets;
         const st = al.rise > 0 && art.rise ? 'rise' : al.hitT > 0 && art.attack ? 'attack' : 'walk', d = art[st], im = sheetIm(d); if (!im) return;
         const n = d.n || 1, tt = st === 'rise' ? (0.5 - al.rise) : st === 'attack' ? (0.4 - al.hitT) : tnow + al.id * 0.31, fps = d.fps || 12;
         const fr = st === 'walk' ? Math.floor(tt * fps) % n : Math.min(n - 1, Math.floor(tt / (st === 'rise' ? 0.5 : 0.4) * n));
-        const pxm = 3.65 * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
+        const pxm = entry.height * sc / (d.figH || d.fh), w = d.fw * pxm, hh = d.fh * pxm, faceL = (al.vx || al.face || 0) < 0, mir = d.flip ? !faceL : faceL;
         const x = X(al.x), y = Y(al.y);
         const boar = al.unit === 'boar warrior' || al.unit === 'boar shaman';
         g.save();
@@ -2139,7 +2455,7 @@
           el(contactArt('fx_scorch', '#789c89'), x, y, sc * (1.45 + rise), 0, (1 - rise) * 0.8);
         }
         g.save();
-        g.globalAlpha = Math.min(1, al.life / 0.5) * (al.unit === 'zahri mirage' ? 0.72 : 1);
+        g.globalAlpha = Math.min(1, al.life / 0.5);
         g.translate(x, y);
         if (mir) g.scale(-1, 1);
         const left = -(d.cx != null ? d.cx : d.fw / 2) * pxm;
@@ -2153,9 +2469,17 @@
     S.eshots.forEach(bolt => drawEnemyBolt(bolt, X, Y, sc));
     // the basic attack and any shot without spell art (FX kit): a light mote with a short wake
     const AK = window._heroKit && window._heroKit.atk, aim = AK && (AK.img ? sheetIm({ u: AK.img }) : sheetIm(AK.d));   // the hero's own attack art (Linnet: her needle bolt)
-    S.shots.forEach(s => { if (artFor(s.key)) return; const x = X(s.x), y = Y(s.y), r = Math.max(0.3, s.r) * sc, a = Math.atan2(s.vy, s.vx);
-      if (aim && s.key === '_base') { const w = 3.2 * sc; g.save(); g.translate(x, y); g.rotate(a);
-        if (AK.img) { const hh = w * aim.height / aim.width; g.drawImage(aim, -w / 2, -hh / 2, w, hh); /* its own shape (26 Oct: 2:1 and 3:1 art) */ } else { const d = AK.d, f = AK.fr | 0; g.drawImage(aim, (f % d.cols) * d.fw, Math.floor(f / d.cols) * d.fh, d.fw, d.fh, -w / 2, -w / 2, w, w); } g.restore(); return; }
+    S.shots.forEach(s => { if (artFor(s.key) || (s.castSeq && ART_NOW.some(a => a.castSeq === s.castSeq && sheetIm(a.e.d)))) return; const x = X(s.x), y = Y(s.y), r = Math.max(0.3, s.r) * sc, a = Math.atan2(s.vy, s.vx);
+      if (aim && s.key === '_base') {
+        const d = AK.d, frame = AK.fr | 0;
+        const [left, top, width, height] = AK.img ? [0, 0, aim.naturalWidth, aim.naturalHeight] : (AK.crop || [0, 0, d.fw, d.fh]);
+        const scale = 1.2 * sc / Math.max(width, height), w = width * scale, h = height * scale;
+        const sx = AK.img ? left : (frame % d.cols) * d.fw + left;
+        const sy = AK.img ? top : Math.floor(frame / d.cols) * d.fh + top;
+        g.save(); g.translate(x, y); g.rotate(a);
+        g.drawImage(aim, sx, sy, width, height, -w / 2, -h / 2, w, h);
+        g.restore(); return;
+      }
       span('fx_wake', x - s.vx * 0.05 * sc, y - s.vy * 0.05 * sc, x, y, r * 1.4, 0.55); el(fx('fx_light_mote'), x, y, r * 2.2, 0, 1); });
     g = G_ART; drawSpells(X, Y, sc, W, H, tnow); g = G0;
     // skill + ult: the 3D model plays the cast clip and the hero's REAL game spell art plays (Phil 24 Oct: "they should use their real game
@@ -2165,13 +2489,16 @@
         const hk = window._heroKit; if (hk) startSpellArt(f.kind === 'ult' ? hk.ult.fx : ((hk.skills[f.slot] || {}).fx || []), f, f.kind === 'ult' ? 'ult' : (KIT[f.slot] || {}).kind); } });
     drawSkillContact(X, Y, sc);
     drawXpCue(W / 2, H / 2, sc);
-    drawSpellArt(X, Y, sc, W, H);   // v1323 (Phil 9 Nov: "Spell art is to large and infront of the heroes. Should be behind"): drawn BEFORE the hero
+    const pose = hookPose(h);
+    drawSpellArt(X, Y, sc, pose);   // Draw ability art before the hero.
+    drawHiveBees(X, Y, sc);
     if (H2) {
+      const heroX = X(pose.x), heroY = Y(pose.y);
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;
-      g.drawImage(ENEMY_SHADOW, W / 2 - sc * 1.15, H / 2 - sc * 0.03, sc * 2.3, sc * 0.68);
-      el(contactArt('fx_shock_ring', '#c9edff'), W / 2, H / 2 + sc * 0.28, sc * 1.7, 0, 0.78);
+      g.drawImage(ENEMY_SHADOW, heroX - sc * 1.15, heroY - sc * 0.03, sc * 2.3, sc * 0.68);
+      el(contactArt('fx_shock_ring', '#c9edff'), heroX, heroY + sc * 0.28, sc * 1.7, 0, 0.78);
       const swg = S.fx.find(f => f.kind === 'swing' && !seenShot.has(f));   // a melee swing plays the attack sheet even on the move
-      if (swg) { S.fx.forEach(f => f.kind === 'swing' && seenShot.add(f)); H2.act('attack', 1.0); }
+      if (swg) { S.fx.forEach(f => f.kind === 'swing' && seenShot.add(f)); H2.act('attack', swg.life); }
       else if (!moving && !H2.busy()) S.shots.forEach(s => { if (s.key === '_base' && !seenShot.has(s)) { seenShot.add(s); H2.act('attack', 0.8); } });
       else S.shots.forEach(s => seenShot.add(s));
       const sa = H2.state(moving), st = sa[0], u = sa[1], d = H2.art[st] || H2.art.idle, im = sheetIm(d);
@@ -2179,11 +2506,10 @@
       if (im) { const n = d.n || 1, fps = d.fps || 12; let fr;
         if (u < 0) { const k = Math.floor(tnow * fps); if (d.pingpong && n > 1) { const m = 2 * n - 2, q = k % m; fr = q < n ? q : m - q; } else fr = k % n; }
         else fr = Math.min(n - 1, Math.floor(u * n));
-        const figureHeight = h.key === 'hurne' ? HERO_2D_M * 1.12 : HERO_2D_M;
-        const cols = d.cols || 1, pxm = figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
+        const cols = d.cols || 1, pxm = H2.figureHeight * sc / (d.figH || d.fh), mir = d.flip ? !H2.faceL : H2.faceL;
         g.save();
         if (h.iframes > 0) g.globalAlpha = 0.65;
-        g.translate(W / 2, H / 2 + 0.3 * sc);
+        g.translate(heroX, heroY + 0.3 * sc);
         if (mir) g.scale(-1, 1);
         const left = -(d.cx != null ? d.cx : d.fw / 2) * pxm;
         const top = -(d.feet != null ? d.feet : d.fh) * pxm;
@@ -2198,7 +2524,7 @@
     else {
       const moving = Math.abs(h.mvx) + Math.abs(h.mvy) > 0.01;
       const swg = S.fx.find(f => f.kind === 'swing' && !seenShot.has(f));   // a melee swing plays the Attack clip even on the move - the blow lands at its contact (0.25 s)
-      if (swg) { S.fx.forEach(f => f.kind === 'swing' && seenShot.add(f)); if (H3.clips.Attack) H3.cast('Attack', 1.0); }   // the whole clip in 1.0 s: its contact (~45%) meets the core's blow at 0.45 s
+      if (swg) { S.fx.forEach(f => f.kind === 'swing' && seenShot.add(f)); if (H3.clips.Attack) H3.cast('Attack', swg.life); }   // the whole clip in 1.0 s: its contact (~45%) meets the core's blow at 0.45 s
       else if (H3.clips.Attack && !moving && !H3.isCasting()) S.shots.forEach(s => { if (s.key === '_base' && !seenShot.has(s)) { seenShot.add(s); H3.cast('Attack'); } });   // Phil 25 Oct: "They all need an attack animation also"
       else S.shots.forEach(s => seenShot.add(s));
       if (!H3.isCasting()) { H3.play('Walking'); H3.clips.Walking.timeScale = moving ? 1 : 0; }
@@ -2226,12 +2552,16 @@
     }
     document.getElementById('lvl').textContent = t('stage.lv', 'Lv {n}', {n: h.level}); document.getElementById('kills').textContent = S.kills.toLocaleString(locale);
     ultimateButton.classList.toggle('ready', h.ult >= h.ultMax);
-    const ultimateArt = window._heroKit?.ult?.fx?.[0]?.d || window._heroArt2d?.ult;
+    const portraitArt = window._heroPortrait ? { u: window._heroPortrait } : null;
+    const ultimate = window._heroKit?.ult;
+    const ultimateArt = ultimate?.summon?.unitArt?.walk || (ULT_PORTRAIT_ART.has(HERO_PICK) && portraitArt)
+      || ultimate?.fx?.[0]?.d || window._heroArt2d?.ult || portraitArt;
     paintAbilityButton(ultimateButton, ultimateArt, 0.43, '#682e50');
     h.kit.forEach((k, i) => { const b = document.getElementById('sk' + i); if (!b) return; const f = k.cdLeft / (k.cd || 1);
       const campaignSkill = window._heroKit?.skills[i];
       const summonArt = campaignSkill?.unitArt?.walk;
-      const skillArt = summonArt || campaignSkill?.fx?.[0]?.d || window._heroArt2d?.[i === 0 ? 'green' : 'blue'];
+      const skillArt = ABILITY_BUTTON_ART[k.key] || summonArt || campaignSkill?.fx?.[0]?.d
+        || window._heroArt2d?.[i === 0 ? 'green' : 'blue'] || portraitArt;
       paintAbilityButton(b, skillArt, k.key === 'rhukk_blue' ? 0.28 : 0.43, i === 0 ? '#315b43' : '#2e4e76', !!summonArt);
       b.style.setProperty('--cd', f.toFixed(3)); b.classList.toggle('cool', k.cdLeft > 0); b.querySelector('small').textContent = k.cdLeft > 0 ? Math.ceil(k.cdLeft) : ''; });
   }

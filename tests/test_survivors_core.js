@@ -217,8 +217,9 @@ ok('the rhythm breathes: a lull straight after a spike', C.WAVES[11].min === 300
   ok('a caster keeps its distance', Math.hypot(S.monsters[0].x - S.hero.x, S.monsters[0].y - S.hero.y) > 4, Math.hypot(S.monsters[0].x - S.hero.x, S.monsters[0].y - S.hero.y));
   const B = C.create(HERO, { seed: 2, auras: AURAS }); B.noSpawn = true; C.step(B, {}); B._baseT = 1e9;
   B.monsters.push({ id: 999, type: 'boss', x: 10, y: 0, hp: 1e9, maxHp: 1e9, dmg: 10, spd: 0, r: 2.2, cdT: 0.1, skin: 'brukk' });
-  let bf = 0; for (let i = 0; i < 30 * 2; i++) { C.step(B, {}); bf = Math.max(bf, B.eshots.length); }
-  ok('the boss fires a 5-bolt fan', bf >= 5, bf);
+  let pulled = false;
+  for (let i = 0; i < 30 * 2; i++) { C.step(B, {}); pulled ||= !!B.hero.brukkPull; }
+  ok('Brukk casts Quench Chain and pulls a player who stands in its path', pulled && B.hero.x > 0 && B.eshots.length === 0);
 }
 
 // 13. the 10 TANK spells each do their OWN thing (Phil 24 Oct: "All of them should be different in nature" / "Not repeating")

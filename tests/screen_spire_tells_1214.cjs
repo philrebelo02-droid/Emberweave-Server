@@ -20,12 +20,15 @@ const baseline = "7eaa44b6dd760250c00ae71c5fcc95cb4bb5a9ce";
 const viewport = { width: 1100, height: 620 };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const game = require(path.join(root, "server", "sim-host.js")).load(path.join(root, "emberweave-heroes.html"));
-const hero = JSON.parse(vm.runInContext('JSON.stringify(survivorsRoster().find(hero => hero.key === "rhukk"))', game.ctx));
-const hurne = JSON.parse(vm.runInContext('JSON.stringify(survivorsRoster().find(hero => hero.key === "hurne"))', game.ctx));
+function rosterHero(key) {
+  return JSON.parse(vm.runInContext('JSON.stringify(survivorsRoster().find(hero => hero.key === ' + JSON.stringify(key) + '))', game.ctx));
+}
+const hero = rosterHero("astra");
+const hurne = rosterHero("hurne");
 assert.ok(hurne?.art2d?.idle && hurne.kit.skills.every(skill => skill.unit && skill.unitArt?.walk),
   "The main game roster supplies Hurne and his original summon art.");
 assert.ok(hero?.art2d?.green && hero.art2d.blue && hero.art2d.ult && hero.kit?.skills.length === 2,
-  "The main game roster supplies Rhukk's three action sheets and his kit.");
+  "The main game roster supplies Astra's three damage action sheets and her kit.");
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -49,25 +52,29 @@ function capturePage(reference) {
   assert.ok(page.includes(anchor), "Find the shared animation loop on both revisions.");
   return page.replace(anchor, [
     "window.spireCaptureDraw = draw;",
+    "window.spireCaptureHeroReady = () => !!(H2 && sheetIm(H2.art.idle));",
+    "window.spireCaptureArt = () => ART_NOW;",
     "window.spireCaptureReset = () => { ART_NOW.length = 0; if (typeof SKILL_CONTACTS !== 'undefined') SKILL_CONTACTS.length = 0; };",
     anchor + " if (window.spireManualClock) return;"
   ].join("\n"));
 }
 
-const captureSheets = [
-  ...["idle", "walk", "green", "blue", "ult"].map(state => hero.art2d[state]),
-  ...hero.kit.skills.flatMap(skill => skill.fx.map(effect => effect.d)),
-  ...hero.kit.ult.fx.map(effect => effect.d)
-];
-const captureAssets = new Map(captureSheets.map(sheet => {
-  const pathname = new URL(sheet.u, "https://capture.invalid").pathname;
-  assert.match(pathname, /^\/assets\/anim\/(?:rhukk|fx)\/rhukk[\w-]+\.webp$/);
-  const file = path.join(root, pathname.slice(1));
-  assert.ok(fs.statSync(file).isFile(), "Campaign asset exists in the staged revision: " + pathname);
-  return [pathname, file];
-}));
+function captureAssetsFor(hero) {
+  const sheets = [...["idle", "walk", "green", "blue", "ult"].map(state => hero.art2d[state]),
+    ...hero.kit.skills.flatMap(skill => skill.fx.map(effect => effect.d)),
+    ...hero.kit.ult.fx.map(effect => effect.d)];
+  return new Map(sheets.map(sheet => {
+    const pathname = new URL(sheet.u, "https://capture.invalid").pathname;
+    assert.match(pathname, /^\/assets\/(?:anim|survivors\/spellfx)\/[\w/-]+\.webp$/);
+    const file = path.join(root, pathname.slice(1));
+    assert.ok(fs.statSync(file).isFile(), "Campaign asset exists in the staged revision: " + pathname);
+    return [pathname, file];
+  }));
+}
 
-async function pageReady(page, base, reference) {
+async function pageReady(page, base, reference, selected = hero, preload) {
+  const captureAssets = captureAssetsFor(selected);
+  const preloadPaths = preload ? preload.map(sheet => new URL(sheet.u, "https://capture.invalid").pathname) : [...captureAssets.keys()];
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   if (reference) {
@@ -101,7 +108,7 @@ async function pageReady(page, base, reference) {
     window._heroPortrait = img;
     document.getElementById("use3d").checked = false;
     document.getElementById("go").click();
-  }, { ...hero, urls: [...captureAssets.keys()] });
+  }, { ...selected, urls: preloadPaths });
   await page.waitForFunction(() => window._S && window.spireCaptureDraw);
   return errors;
 }
@@ -156,7 +163,8 @@ async function advance(page, count, direction) {
     window.spireCaptureDraw();
     const enemy = state.monsters[0];
     return { dealt: state.dealt, strike: !!enemy?.strike, strikeRecovery: enemy?.strikeRecovery || 0,
-      cast: !!enemy?.cast, bolts: state.eshots.length,
+      cast: !!enemy?.cast, castProgress: enemy?.cast ? 1 - enemy.cast.left / enemy.cast.wind : 0,
+      bolts: state.eshots.length, chainReleased: state.fx.some(fx => fx.kind === "brukk-chain"),
       boltAge: state.eshots[0] ? core.CAST.life * 1.6 - state.eshots[0].life : -1,
       green: state.fx.find(fx => fx.kind === "cast" && fx.slot === 0)?.t ?? -1,
       blue: state.fx.find(fx => fx.kind === "cast" && fx.slot === 1)?.t ?? -1,
@@ -173,12 +181,12 @@ async function capture(browser, base, output, label, reference) {
     if (!reference) {
       await page.waitForFunction(() => {
         window.spireCaptureDraw();
-        const ult = document.querySelector("#ult.art img.abilityArt");
-        return !!ult?.naturalWidth && document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
+        const ult = document.querySelector("#ult.art canvas.abilityArt:not([hidden])");
+        return !!ult?.dataset.source && document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
       }, null, { timeout: 10000 });
-      assert.equal(await page.locator("#ult").getAttribute("aria-label"), "Impale Rush");
-      assert.equal(await page.locator("#sk0").getAttribute("aria-label"), "Carapace");
-      assert.equal(await page.locator("#sk1").getAttribute("aria-label"), "Dig In");
+      assert.equal(await page.locator("#ult").getAttribute("aria-label"), "Collapsing Star");
+      assert.equal(await page.locator("#sk0").getAttribute("aria-label"), "Starfire");
+      assert.equal(await page.locator("#sk1").getAttribute("aria-label"), "Nebula");
     }
     if (!reference) {
       const pickup = await page.evaluate(() => {
@@ -198,7 +206,7 @@ async function capture(browser, base, output, label, reference) {
     for (const role of scenes) {
       await fixture(page, role);
       if (!reference && role === "boss") {
-        assert.equal(await page.locator("#bossName").textContent(), "Boss · Brukk Blackkiln");
+        assert.equal(await page.locator("#bossName").textContent(), "Brukk, Master of the Black Kiln");
         assert.equal(await page.locator("#bossHealth").getAttribute("aria-valuenow"), "100");
       } else if (!reference) {
         assert.ok(await page.locator("#bossHud").isHidden(), "The boss HUD only tracks the live boss.");
@@ -226,9 +234,9 @@ async function capture(browser, base, output, label, reference) {
         hitTarget ||= now.dealt > 0;
         if (now.strike && windupAt === null) windupAt = elapsed;
         warned ||= now.strike || now.cast;
-        released ||= now.bolts > 0;
+        released ||= reference ? now.bolts > 0 : now.chainReleased;
         const referenceTime = melee ? 0.23 : 0.67;
-        const warningVisible = melee ? now.strike : elapsed >= referenceTime;
+        const warningVisible = melee ? now.strike : reference ? elapsed >= referenceTime : now.castProgress > 0;
         if (!skill && !peakSaved && warningVisible) {
           if (!reference && role === "boss") {
             const castBar = page.locator("#bossCast");
@@ -239,12 +247,12 @@ async function capture(browser, base, output, label, reference) {
           await page.screenshot({ type: "jpeg", quality: 84, path: path.join(output, label + "-" + role + ".jpg") });
           peakSaved = true;
         }
-        const actionFrame = role === "boss" && now.boltAge >= 0.46 ? "boss-release"
+        const actionFrame = role === "boss" && (reference ? now.boltAge >= 0.46 : now.chainReleased) ? "boss-release"
           : !reference && melee && now.strikeRecovery > 0 ? role + "-impact"
           : skill && now[skill] >= 0.17 && hitTarget ? role : null;
         if (actionFrame && !actionStills.has(actionFrame)) {
           if (!reference && actionFrame === "boss-release") {
-            assert.ok(await page.locator("#bossCast").isHidden(), "The charge bar clears when Brukk releases the bolts.");
+            assert.ok(await page.locator("#bossCast").isHidden(), "The charge bar clears when Brukk releases Quench Chain.");
           }
           await page.screenshot({
             type: "jpeg", quality: 92, path: path.join(output, label + "-" + actionFrame + ".jpg")
@@ -256,7 +264,7 @@ async function capture(browser, base, output, label, reference) {
       if (skill) assert.ok(hitTarget && actionStills.has(role), label + " captured the actual " + skill + " hit");
       else assert.ok(warned, label + " " + role + " warning");
       if (!reference && melee) assert.ok(actionStills.has(role + "-impact"), label + " captured " + role + " strike recovery");
-      if (role === "boss") assert.ok(released && actionStills.has("boss-release"), label + " captured the boss projectile release");
+      if (role === "boss") assert.ok(released && actionStills.has("boss-release"), label + (reference ? " captured the boss projectile release" : " captured Quench Chain releasing"));
     }
     assert.deepEqual(errors, []);
   } finally {
@@ -266,6 +274,62 @@ async function capture(browser, base, output, label, reference) {
   await clip.saveAs(destination);
   const recordedPath = await clip.path();
   if (recordedPath !== destination) fs.unlinkSync(recordedPath);
+}
+
+async function captureFollowups(browser, base, output) {
+  for (const key of ["vex", "nerisse"]) {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, serviceWorkers: "block" });
+    try {
+      const page = await context.newPage();
+      const selected = rosterHero(key);
+      // This capture shows idle and Hookline only. Other actions are routed
+      // normally and do not need to decode before these screenshots.
+      const preload = key === "vex"
+        ? [selected.art2d.idle, selected.art2d.green, ...selected.kit.skills[0].fx.map(effect => effect.d)]
+        : [selected.art2d.idle];
+      const errors = await pageReady(page, base, null, selected, preload);
+      await page.waitForFunction(() => {
+        window.spireCaptureDraw();
+        return window.spireCaptureHeroReady() &&
+          document.querySelectorAll("#skills .sk.art canvas.abilityArt:not([hidden])").length === 2;
+      });
+      let filename;
+      if (key === "vex") {
+        const result = await page.evaluate(() => {
+          const run = window._S, core = window.SurvivorsCore;
+          run.noSpawn = true;
+          run.monsters.length = 0;
+          run.hero.dirx = -1;
+          run.hero.diry = 0;
+          core.step(run, { skill: 0 });
+          for (let i = 0; i < 5; i++) core.step(run, {});
+          window.spireCaptureDraw();
+          const cast = window.spireCaptureArt().find(art => art.e.kind === "hook");
+          return { hook: cast?.hook, slash: window.spireCaptureArt().some(art => art.e.kind === "slash"),
+            dealt: run.dealt, x: run.hero.x, y: run.hero.y };
+        });
+        assert.ok(result.hook.tx < result.hook.sx - 3 && result.hook.ty === result.hook.sy, "A missed Hookline travels along its cast direction.");
+        assert.ok(!result.slash && result.dealt === 0 && result.x === result.hook.lx && result.y === result.hook.ly,
+          "A miss has no strike and leaves the real dash endpoint intact.");
+        filename = "vex-hookline-miss-phone.jpg";
+      } else {
+        const label = await page.locator("#sk1 .skillName").evaluate(el => {
+          const rect = el.closest("button").getBoundingClientRect();
+          return { size: parseFloat(getComputedStyle(el).fontSize), lines: [...el.children].map(span => ({
+            text: span.textContent, fits: span.getBoundingClientRect().left >= rect.left + 2 && span.getBoundingClientRect().right <= rect.right - 2
+          })) };
+        });
+        assert.deepEqual(label.lines, [{ text: "Drifting", fits: true }, { text: "Constellation", fits: true }]);
+        assert.ok(label.size >= 10, "The mobile label preserves its normal font size.");
+        filename = "nerisse-constellation-phone.jpg";
+      }
+      const buffer = await page.screenshot({ type: "jpeg", quality: 92, path: path.join(output, filename) });
+      console.log("SHOT64 screen_spire_tells_1214/" + filename + " " + buffer.toString("base64"));
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 async function captureNormalRun(browser, base, output) {
@@ -431,9 +495,14 @@ async function captureNormalRun(browser, base, output) {
       await delay(200);
     }
     browser = await chromium.launch({ args: ["--disable-audio-output", "--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
-    await capture(browser, base, output, "before", baseline);
-    await capture(browser, base, output, "after");
-    await captureNormalRun(browser, base, output);
+    if (process.argv.includes("--followups-only")) {
+      await captureFollowups(browser, base, output);
+    } else {
+      await capture(browser, base, output, "before", baseline);
+      await capture(browser, base, output, "after");
+      await captureFollowups(browser, base, output);
+      await captureNormalRun(browser, base, output);
+    }
     console.log("PASS Spire capture. Media saved at " + output);
   } finally {
     try { await browser?.close(); } finally { server.kill(); }
