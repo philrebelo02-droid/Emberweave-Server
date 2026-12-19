@@ -856,6 +856,7 @@
   function preloadSheets(kit) {
     allyArt.clear();
     Object.values(ENEMY_BOLT_ART).forEach(sheetIm);
+    sheetIm(BRUKK_CLINKER);
     sheetIm(TEMPLE_HEALTH_FRAME); sheetIm(TEMPLE_HEALTH_FILL);
     [].concat(...kit.skills.map(s => s.fx || []), kit.ult.fx || []).forEach(e => sheetIm(e.d));
     if (kit.atk) sheetIm(kit.atk.img ? { u: kit.atk.img } : kit.atk.d);
@@ -1614,15 +1615,30 @@
   }
 
   const BRUKK_ANVIL = { u: '/assets/anim/fx/groundslam.webp?v=5' };
+  const BRUKK_CLINKER = { u: '/assets/survivors/brukk-clinker.webp?v=1' };
   const BRUKK_CHAIN = { u: '/assets/anim/fx/tolley_chain_quench_chain_17oct.webp' };
   function drawBrukkArt(X, Y, sc) {
     for (const fx of S.fx) {
       const u = Math.min(1, fx.t / fx.life);
       if (fx.kind === 'brukk-anvil') {
         const image = sheetIm(BRUKK_ANVIL), frame = Math.min(17, Math.floor(u * 18));
-        const width = 2 * C.BRUKK.anvilRadius * sc;
+        const width = 2 * C.BRUKK.anvilRadius * sc, x = X(fx.x), y = Y(fx.y);
         if (image) g.drawImage(image, frame % 6 * 420, Math.floor(frame / 6) * 298, 420, 298,
-          X(fx.x) - width / 2, Y(fx.y) - width * 0.36, width, width * 0.72);
+          x - width / 2, y - width * 0.36, width, width * 0.72);
+        const clinker = sheetIm(BRUKK_CLINKER), travel = fx.t / 0.5;
+        if (clinker && travel < 1) {
+          const radius = width * 0.34 * (1 - Math.pow(1 - travel, 2));
+          const size = sc * 0.48;
+          for (let i = 0; i < 5; i++) {
+            const angle = i * Math.PI * 2 / 5 + 0.31;
+            g.save();
+            g.globalAlpha = 1 - travel;
+            g.translate(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.72);
+            g.rotate(angle);
+            g.drawImage(clinker, -size / 2, -size * 0.235, size, size * 0.47);
+            g.restore();
+          }
+        }
       } else if (fx.kind === 'brukk-chain') {
         const image = sheetIm(BRUKK_CHAIN);
         if (!image || (fx.caught && S.hero.brukkPull?.ownerId !== fx.ownerId)) continue;
@@ -2409,6 +2425,8 @@
     for (const mob of ord) {
       const radius = (mob.r + 0.30) * sc, x = X(mob.x), y = Y(mob.y) + mob.r * sc * 0.5;
       if (x + radius < 0 || x - radius > W || y + radius < 0 || y - radius > H) continue;
+      // A contact attack has no wind-up in which to load its animation.
+      enemyActionSprite(mob.skin, STRIKE_SKIN);
       g.drawImage(ENEMY_SHADOW, x - radius, y - radius * 0.42, radius * 2, radius * 0.84);
     }
     drawEnemyRecovery(ord, X, Y, sc);
