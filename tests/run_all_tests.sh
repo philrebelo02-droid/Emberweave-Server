@@ -1176,7 +1176,7 @@ note "screen_anchor_1575.js (v1575, needs playwright: Vex ult, Lysara hit, Rivet
 node tests/screen_anchor_1575.js || FAILED=1
 note "test_spire_attempts_1576.js (v1576 Phil 18 Dec: 3 Swarm Spire attempts a game day - a new run (run/start, Story or Survive) uses one, a retried start none; Save and quit + Continue stays one attempt; Quit run closes the run, pays 0; a 4th start refused (spire_no_attempts_left, also with a made-up resume flag); a run saved at 0 still finishes and pays; 3/3 again at 09:00 ET; new run over a saved one = new attempt; 4 texts in 16 languages, patch note 1.9.125 in 15 + en-XA)"
 node tests/test_spire_attempts_1576.js || FAILED=1
-note "screen_spire_attempts_1576.js (v1576, needs playwright: the Spire lobby at 3/3, 1/3, 0/3 and 0/3 with a saved run, phone 2340x1080 + PC 1280x720 - Attempts today line on screen, fits, covers no button, row keeps its height; Play greyed at 0 (a tap sends nothing), Continue usable; Play at 1/3 starts a run and the server says 0 left)"
+note "screen_spire_attempts_1576.js (v1576, needs playwright: the Spire lobby at 3/3, 1/3, 0/3 and 0/3 with a saved run, phone 2340x1080, 857x396 + PC 1280x720 - Attempts today line on screen, fits, covers no button, row keeps its height; Play greyed at 0 (a tap sends nothing), Continue usable; Play at 1/3 starts a run and the server says 0 left)"
 node tests/screen_spire_attempts_1576.js || FAILED=1
 rm -f probe-db-*.json
 echo

@@ -119,6 +119,8 @@ const coins=async who=>{ const l=(await call(who,'/api/ledger')).data; return ((
     ok(lb.includes("t('swarm.attempts_today', 'Attempts today: {n}/{max}', { n: TRIES.left, max: TRIES.max })")&&lb.includes("t('swarm.no_attempts', 'No attempts left - resets at {time}', { time: at })"),'the lobby line: Attempts today: n/3, and at 0 the reset time'); }
   ok(/<div class="lbGo"><div class="lbTries" id="lbTries" hidden><\/div><div class="lbSeg" id="lbMode">/.test(dev),'the line sits at the start of the Play row (no new row, no panel size change)');
   ok(/document\.getElementById\('pzQuitYes'\)\.onclick = \(\) => \{ leaving = true; [^\n]*if \(RUN_TOK\) \{ spireAsk\('survivors-run-end', \{ tok: RUN_TOK, quit: true \}\); RUN_TOK = null; \}/.test(dev),'Quit run tells the server the run is over');
+  { const q=(dev.match(/document\.getElementById\('pzQuitYes'\)\.onclick = [^\n]*/)||[''])[0].replace(/\/\*.*?\*\//g,'').replace(/\/\/.*$/,'');
+    ok(q.includes('SAVE = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {}'),'Quit run also clears the local save (not commented out), so the quit run is never offered again'); }
   ok(!/pzSave[^\n]*spireAsk/.test(dev),'Save and quit tells the server nothing (the run stays open, the attempt stays one)');
   ok(html.includes("async function spireAttemptsTo(f){ if(!ACC.token) return; const r=await api('/api/spire/attempts');")&&/survivors-ready'\)\{[^\n]*spireAttemptsTo\(f\); \}/.test(html),'the game page fetches the count when the Spire opens and hands it to the frame');
   ok(html.includes("else post({type:'survivors-run-tok',rid:d.rid,tok:null,runs:(r&&r.runs)||null});")&&html.includes('quit:d.quit===true'),'the game page answers a refused start (tok null + the count) and relays Quit run');
@@ -132,7 +134,7 @@ const coins=async who=>{ const l=(await call(who,'/api/ledger')).data; return ((
     assert(!miss.length&&!ph.length&&!same.length,c+' missing '+miss+' placeholders '+ph+' untranslated '+same); }
   ok(true,'the 4 new texts are in all 16 languages, translated, with the same placeholders');
   { const notes=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')).patches, n=notes[0];
-    ok(n.ver==='1.9.125'&&notes[1].ver==='1.9.124'&&n.title==='Swarm Spire: 3 attempts a day'&&n.items.length===3,'patch note 1.9.125 is the newest',n);
+    ok(n.ver==='1.9.125'&&notes[1].ver==='1.9.124'&&n.title==='Swarm Spire: 3 attempts a day and clearer fights'&&n.items.length===5&&n.items.includes('You need to be connected to start a new Swarm Spire run.'),'patch note 1.9.125 is the newest',n);
     const tpl=t=>{ let i=0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g,m=>('{<&'.includes(m[0])?m:'{'+(i++)+'}')); };
     for(const c of CODES.slice(1).concat(['en-XA'])){ const C=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8')); for(const t of [n.title,...n.items]) assert.ok(C[tpl(t)]&&(c==='en-XA'||C[tpl(t)]!==tpl(t)),c+' lacks the 1.9.125 line '+t); }
     ok(true,'the 1.9.125 note is in all 15 languages + en-XA');

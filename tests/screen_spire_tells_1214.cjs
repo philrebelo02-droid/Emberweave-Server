@@ -277,8 +277,10 @@ async function capture(browser, base, output, label, reference) {
 }
 
 async function captureFollowups(browser, base, output) {
-  for (const key of ["vex", "nerisse"]) {
-    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, serviceWorkers: "block" });
+  // v1576 release review: Phil's phone (857x396) and a PC window beside the original phone proof.
+  const views = [{ width: 844, height: 390, tag: "phone" }, { width: 857, height: 396, tag: "phone-857x396" }, { width: 1280, height: 720, tag: "pc-1280x720" }];
+  for (const view of views) for (const key of ["vex", "nerisse"]) {
+    const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, serviceWorkers: "block" });
     try {
       const page = await context.newPage();
       const selected = rosterHero(key);
@@ -311,7 +313,7 @@ async function captureFollowups(browser, base, output) {
         assert.ok(result.hook.tx < result.hook.sx - 3 && result.hook.ty === result.hook.sy, "A missed Hookline travels along its cast direction.");
         assert.ok(!result.slash && result.dealt === 0 && result.x === result.hook.lx && result.y === result.hook.ly,
           "A miss has no strike and leaves the real dash endpoint intact.");
-        filename = "vex-hookline-miss-phone.jpg";
+        filename = "vex-hookline-miss-" + view.tag + ".jpg";
       } else {
         const label = await page.locator("#sk1 .skillName").evaluate(el => {
           const rect = el.closest("button").getBoundingClientRect();
@@ -321,7 +323,7 @@ async function captureFollowups(browser, base, output) {
         });
         assert.deepEqual(label.lines, [{ text: "Drifting", fits: true }, { text: "Constellation", fits: true }]);
         assert.ok(label.size >= 10, "The mobile label preserves its normal font size.");
-        filename = "nerisse-constellation-phone.jpg";
+        filename = "nerisse-constellation-" + view.tag + ".jpg";
       }
       const buffer = await page.screenshot({ type: "jpeg", quality: 92, path: path.join(output, filename) });
       console.log("SHOT64 screen_spire_tells_1214/" + filename + " " + buffer.toString("base64"));

@@ -1,7 +1,7 @@
 'use strict';
 /* v1576 (Phil 18 Dec 2026: "cap Spire at 3 attempts per day ... if I join a Spire and then save and quit and then come back to that game, that's
    still 1 attempt"). A real browser on this checkout's server (temp DB, fresh for each case), the Swarm Spire lobby opened the way the game opens it
-   (openSurvivors -> the /survivors frame), at phone 2340x1080 (891x411 CSS at 2.625x) and PC 1280x720:
+   (openSurvivors -> the /survivors frame), at phone 2340x1080 (891x411 CSS at 2.625x), 857x396 and PC 1280x720 (+ the Patch Notes window with the 1.9.125 note on 857x396 and PC):
    - 3/3 (fresh day): "Attempts today: 3/3" at the left end of the Play row, Play usable;
    - 1/3: "Attempts today: 1/3"; one tap on Play starts a run and the SERVER now says 0 left (the attempt is used at the start);
    - 0/3: "Attempts today: 0/3" + "No attempts left - resets at <time>", Play greyed (a tap sends nothing: the server still says 3 used), the
@@ -11,7 +11,7 @@
    (SHOT64 lines; the cluster slot is wiped after the run). Run: node tests/screen_spire_attempts_1576.js */
 const H=require('./helpers/screens-lockdown.js');
 const TEST='screen_spire_attempts_1576.js', C=H.checker(TEST), shot=H.shooter(TEST);
-const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:1280,h:720,touch:false,tag:'PC 1280x720'}];
+const SIZES=[{w:891,h:411,dpr:2.625,touch:true,tag:'phone 2340x1080'},{w:857,h:396,touch:true,tag:'Phil phone 857x396'},{w:1280,h:720,touch:false,tag:'PC 1280x720'}];
 const Q={quality:82};
 const HEROES={linnet:60,vael:60,aureth:60,sylthaine:60,vireo:60};
 const dayKey=()=>new Date(Date.now()-9*3600000).toLocaleDateString('en-CA',{timeZone:'America/New_York'});   /* the server's nyDayKey (game day from 09:00 ET) */
@@ -69,6 +69,15 @@ const tap=async(fr,S,sel)=>{ try{ if(S.touch) await fr.tap(sel,{timeout:5000}); 
         }catch(e){ C.ok(false,tag+' ran to the end',String(e.stack||e).slice(0,800)); }
         finally{ await pg._ctx.close(); await app.stop(); app=null; } }
     }
+    for(const S of SIZES.slice(1)){ const {file}=seed(0); app=await H.server(file); const pg=await H.game(app.port,{w:S.w,h:S.h,touch:S.touch,dpr:S.dpr}); const tag=S.tag+' Patch Notes 1.9.125';
+      try{ await pg.evaluate(()=>{ document.getElementById('ewRefusal')?.remove(); try{ closePopout(); }catch(e){} return openPatchNotes(); }); await H.wait(800);
+        const r=await pg.evaluate(async()=>{ const n=(await (await fetch('/patchnotes.json')).json()).patches[0], ov=document.getElementById('patchNotesOv'), first=ov&&ov.querySelector('[data-patch-scroll]>div'), box=ov&&ov.firstElementChild.getBoundingClientRect();
+          return {ver:n.ver,want:[n.title,...n.items],text:first?first.innerText:'',inView:!!box&&box.left>=0&&box.top>=0&&box.right<=innerWidth&&box.bottom<=innerHeight}; });
+        C.ok(r.ver==='1.9.125'&&r.want.every(x=>r.text.includes(x)),tag+': the newest note is on top with its title and every line',r); C.ok(r.inView,tag+': the window is on screen'); await shot(pg,tag,Q);
+        if(S.touch){ await pg.evaluate(()=>{ const b=document.querySelector('#patchNotesOv [data-patch-scroll]'); b.scrollTop=b.clientHeight-30; }); await H.wait(300); await shot(pg,tag+' scrolled',Q); }
+        C.ok(!pg._errs.length,tag+': no page errors',pg._errs.slice(0,3)); }
+      catch(e){ C.ok(false,tag+' ran to the end',String(e.stack||e).slice(0,800)); }
+      finally{ await pg._ctx.close(); await app.stop(); app=null; } }
   }catch(e){ C.ok(false,'screen check ran to the end',String(e.stack||e).slice(0,800)); }
   finally{ await H.closeBrowser(); if(app) await app.stop(); }
   C.done();
