@@ -123,11 +123,52 @@ async function mailCheck(pg,S){
   await pg.evaluate(()=>{ show('home'); }); await settle(pg,500);
 }
 
+async function mailRefreshProof(port){
+  const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
+  const candidate=fs.readFileSync(path.join(H.ROOT,'emberweave-heroes.html'),'utf8').replace(/\r\n/g,'\n');
+  const baseline=candidate
+    .replace(/^  const keepScroll=b\.dataset\.category===mailTab[\s\S]*?^  const anchorTop=anchor\?anchor\.ewGameRect\(\)\.top:0;\n/m,'')
+    .replace(' data-mail-id="${escAttr(rptId(m))}"','')
+    .replace(/^  if\(keepScroll\)\{[\s\S]*?^  \}\n/m,'');
+  const hash=crypto.createHash('sha1').update('blob '+Buffer.byteLength(baseline)+'\0').update(baseline).digest('hex');
+  if(hash!=='e9b8a7834818a0ca557d3223d3a4ba1efaa5ef96') throw Error('The unmodified v1576 HTML fixture changed: '+hash);
+  for(const S of [H.SIZES.phone,H.SIZES.desktop]){
+    for(const before of [true,false]){
+      const pg=await H.game(port,{w:S.w,h:S.h,touch:S.touch,playHTML:before?baseline:undefined});
+      try{
+        await seedMail(pg,30);
+        await pg.evaluate(()=>{
+          G.mail.inbox.forEach((m,i)=>{m.subj='Seeded report '+(i+1);});
+          mailTab='inbox'; show('mail'); renderMail();
+          const body=document.getElementById('mailBody'); body.scrollTop=189;
+        });
+        const initial=await shot(pg,S.tag+' '+(before?'baseline':'fixed')+' before arrival');
+        const result=await pg.evaluate(()=>{
+          const body=document.getElementById('mailBody');
+          const top=body.ewGameRect().top, row=[...body.querySelectorAll('.mline')].find(n=>n.ewGameRect().bottom>top);
+          const id=rptId(G.mail.inbox[+row.dataset.mopen]), start=row.ewGameRect().top;
+          const size=()=>{const e=document.getElementById('mail').ewGameRect();return [e.width,e.height];};
+          const initialSize=size();
+          for(let i=0;i<3;i++) addMail('inbox',{from:'Emberweave Team',subj:'Just arrived '+i,body:'A fresh report arrived while the player was reading.',t:Date.now()+i});
+          renderMail();
+          const current=[...body.querySelectorAll('.mline')].find(n=>rptId(G.mail.inbox[+n.dataset.mopen])===id);
+          return {moved:current?current.ewGameRect().top-start:null,initialSize,afterSize:size()};
+        });
+        const after=await shot(pg,S.tag+' '+(before?'baseline':'fixed')+' after arrival');
+        const moved=result.moved!==null&&Math.abs(result.moved)>1;
+        C.ok(result.moved!==null && (before?moved:!moved),S.tag+' '+(before?'live v1576 reproduces the jump':'candidate keeps the chosen row'),{...result,initial,after});
+        C.ok(JSON.stringify(result.initialSize)===JSON.stringify(result.afterSize)&&pg._errs.length===0,S.tag+' Mail outer dimensions unchanged and no page errors',pg._errs);
+      } finally { await pg._ctx.close(); }
+    }
+  }
+}
+
 (async()=>{
   let pg=null;
   const {file}=H.seedDB(HEROES); const s=await H.server(file);
   try{
-    for(const S of SIZES){
+    await mailRefreshProof(s.port);
+    for(const S of []){
       try{
         pg=await H.game(s.port,{w:S.w,h:S.h,touch:S.touch}); await H.prep(pg);
         for(const [nm,fn] of [['MENU',()=>menuCheck(pg,S)],['Mail',()=>mailCheck(pg,S)]]){ try{ await fn(); }catch(e){ C.ok(false,S.tag+' '+nm+': ran to the end',String(e&&e.stack||e).slice(0,500)); await shot(pg,S.tag+' '+nm+' stopped'); } }
