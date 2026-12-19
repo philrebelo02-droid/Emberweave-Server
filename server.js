@@ -9881,7 +9881,12 @@ function spireUpgradeBuy(me,id,to){ const led=ensureLedger(me);
   ledTx(me,'spire:upgrade:'+id,{spireCoins:-cost,lv:cur+1});
   writeDB(); return {ok:true, id, lv:cur+1, cost, spireCoins:led.spireCoins|0, ups:DSHOP.spireUpsView(lv), shop:shopsView(me,led,'spire'), ledger:ledgerView(me)}; }
 function spireState(led){ const dk=nyDayKey(); if(!led.spire||typeof led.spire!=='object') led.spire={};
-  const S=led.spire; if(!S.day||S.day.k!==dk) S.day={k:dk,n:0}; if(!S.first||typeof S.first!=='object') S.first={}; return S; }
+  const S=led.spire; if(!S.day||S.day.k!==dk) S.day={k:dk,n:0,r:0}; if(!S.first||typeof S.first!=='object') S.first={}; return S; }
+/* v1576 (Phil 18 Dec: "cap Spire at 3 attempts per day ... if I join a Spire and then save and quit and then come back ... that's still 1 attempt"):
+   S.day.r = new runs started this game day (POST /api/spire/run/start, Story or Survive; reset with S.day at 09:00 ET). Continue of a saved run
+   never calls run/start (its token is in the device's save and S.run still holds it), so it uses none. open = a run is still open here. */
+function spireRunsView(S,pend){ const max=DSHOP.SPIRE_DAY_RUNS, held=!!(pend&&S.run&&S.run.rid===pend), used=Math.max(0,(S.day.r|0)-(held?1:0));   /* held: that start was granted but its reply never reached the player - the attempt still waits for him (the same requestId brings the run) */
+  return {used:Math.min(used,max), max, left:Math.max(0,max-used), nextReset:dungeonNextReset(), open:!!(S.run&&S.run.tok)}; }
 function shopsView(me,led,name){ const L=ledPlayerLevel(led), base={shop:name, day:nyDayKey(), nextReset:dungeonNextReset(), level:L, balance:shopsBalance(me,led,name)};
   if(name==='spire'){ const S=spireState(led); base.spireToday={n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP}; base.ups=DSHOP.spireUpsView(led.spireUps); }
   const st=shopsGet(me,led,name); if(!st) return Object.assign(base,{locked:DSHOP.OPEN_LEVEL[name]||1,slots:[]});
@@ -13418,17 +13423,27 @@ async function api(req,res,url){
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':spireup:'+reqId,(me)=>spireUpgradeBuy(me,String(b.id||'').slice(0,16),b.to|0));   // the same requestId answers the same, once
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
+  if(p==='/api/spire/attempts' && req.method==='GET'){ if(!me)return send(res,401,{error:'auth'});   // v1576: the Spire lobby's "Attempts today: n/3"
+    return send(res,200,Object.assign({ok:true},spireRunsView(spireState(ensureLedger(me)),String(url.searchParams.get('pend')||'').slice(0,48)))); }
   if((p==='/api/spire/run/start'||p==='/api/spire/run/end') && req.method==='POST'){ if(!me)return send(res,401,{error:'auth'});
     const b=await body(req); const reqId=String(b.requestId||'').slice(0,48); if(!reqId) return send(res,400,{error:'requestId required'});
     const out=durableCommit(me,me.id+':'+(p==='/api/spire/run/start'?'spirestart':'spireend')+':'+reqId,(me)=>{ const led=ensureLedger(me), S=spireState(led), now=Date.now();
       if(ledPlayerLevel(led)<DSHOP.OPEN_LEVEL.spire) return {ok:false,error:'The Swarm Spire opens at level 40.'};
       const today=()=>({n:S.day.n|0,cap:DSHOP.SPIRE_DAY_CAP});
       if(p==='/api/spire/run/start'){ const mode=b.mode==='survive'?'survive':'story', stage=mode==='survive'?1:Math.max(1,Math.min(DSHOP.SPIRE_STAGES,b.stage|0||1));
+        if(S.run&&S.run.rid===reqId) return {ok:true, tok:S.run.tok, mode:S.run.mode, stage:S.run.stage, ups:S.run.ups, today:today(), runs:spireRunsView(S)};   // this very start is already granted (its receipt expired): never a second attempt
+        if((S.day.r|0)>=DSHOP.SPIRE_DAY_RUNS) return {ok:false,error:'No Spire attempts left today.',today:today(),runs:spireRunsView(S)};   /* v1576: a 4th NEW run of the game day is refused - the server is the only judge */
+        S.day.r=(S.day.r|0)+1;   // the attempt is used here, when the run starts; quitting, dying or clearing gives nothing back
         const ups=DSHOP.spireUpsNorm(led.spireUps);   // v4: the Run Upgrades ride with the token into the run (survivors-core applyUps)
-        S.run={tok:crypto.randomBytes(12).toString('hex'), t0:now, mode, stage, ups};
-        return {ok:true, tok:S.run.tok, mode, stage, ups, today:today()}; }
-      const run=S.run; if(!run||typeof b.tok!=='string'||b.tok!==run.tok) return {ok:false,error:'This run cannot pay Spire Coins.',today:today()};
-      delete S.run;   // one report per token, whatever it says
+        const old=S.run&&S.run.tok?{tok:S.run.tok,t0:S.run.t0,mode:S.run.mode,stage:S.run.stage}:null;   // the run this one replaces: it still pays while the new run has not begun (see pend below)
+        S.run={tok:crypto.randomBytes(12).toString('hex'), t0:now, mode, stage, ups, rid:reqId, n:Math.max(0,b.n|0)}; if(old) S.run.prev=old;
+        return {ok:true, tok:S.run.tok, mode, stage, ups, today:today(), runs:spireRunsView(S)}; }
+      /* pend = the start the player is still waiting for: its reply never reached him, so he went on with his saved run - that run ends and pays as
+         usual, and the new one keeps waiting. Once the new run has begun the page sends no pend and the old token pays nothing. */
+      const cur=S.run, held=!!(cur&&cur.prev&&cur.rid&&b.pend===cur.rid&&b.tok===cur.prev.tok), run=held?cur.prev:cur;
+      if(!run||typeof b.tok!=='string'||b.tok!==run.tok) return {ok:false,error:'This run cannot pay Spire Coins.',today:today()};
+      if(held) delete cur.prev; else delete S.run;   // one report per token, whatever it says
+      if(b.quit===true){ writeDB(); return {ok:true, paid:0, due:0, quit:true, mode:run.mode, stage:run.stage, spireCoins:led.spireCoins|0, today:today(), runs:spireRunsView(S)}; }   /* v1576: Quit run closes the run here too - pays nothing, the attempt stays used */
       const age=now-(+run.t0||now), secs=Math.max(0,Number(b.t)||0);
       let due=0, first=false;
       if(run.mode==='story'){
@@ -13444,8 +13459,17 @@ async function api(req,res,url){
       if(paid>0){ led.spireCoins=(led.spireCoins|0)+paid; S.day.n=(S.day.n|0)+paid; ledTx(me,'spire:'+run.mode,{spireCoins:paid,stage:run.mode==='story'?run.stage:undefined}); }
       writeDB(); return {ok:true, paid, due, capped:paid<due, first:first&&paid>=due, mode:run.mode, stage:run.stage, spireCoins:led.spireCoins|0, today:today(), ledger:ledgerView(me)}; });
     /* a refused report still spends its token (a refused reply commits nothing, so the spend is its own durable step) - one report per run */
+    /* v1576: the reply of a start can be lost (slow server, the 20 s lobby wait, a closed page). The page sends the same requestId again (n = its
+       try) and gets the same run, no second attempt; if the player picked another mode or stage meanwhile, the run that never began takes it. */
+    if(p==='/api/spire/run/start'&&out&&out.ok){ const mode=b.mode==='survive'?'survive':'story', stage=mode==='survive'?1:Math.max(1,Math.min(DSHOP.SPIRE_STAGES,b.stage|0||1)), n=Math.max(0,b.n|0);
+      const cur=spireState(ensureLedger(me)).run;
+      if(!cur||cur.tok!==out.tok) return send(res,400,{ok:false,stale:true,error:'This run cannot pay Spire Coins.',runs:spireRunsView(spireState(ensureLedger(me)))});   // that run has ended or was replaced: the page asks for a new one
+      let run=cur;
+      if((cur.mode!==mode||cur.stage!==stage)&&n>(cur.n|0)){ const sw=durableCommit(me,me.id+':spireswitch:'+reqId+':'+n,(me)=>{ const R=spireState(ensureLedger(me)).run; if(!R||R.tok!==out.tok) return {ok:false}; R.mode=mode; R.stage=stage; R.n=n; R.t0=Date.now(); return {ok:true}; });
+        if(sw&&sw.storageFailed) return send(res,503,sw); run=spireState(ensureLedger(me)).run||cur; }
+      return send(res,200,Object.assign({},out,{mode:run.mode,stage:run.stage,runs:spireRunsView(spireState(ensureLedger(me)))})); }
     if(out&&out._spend){ const tok=out._spend; delete out._spend;
-      const sp=durableCommit(me,me.id+':spirespend:'+reqId,(me)=>{ const S=spireState(ensureLedger(me)); if(S.run&&S.run.tok===tok) delete S.run; writeDB(); return {ok:true}; });
+      const sp=durableCommit(me,me.id+':spirespend:'+reqId,(me)=>{ const S=spireState(ensureLedger(me)); if(S.run&&S.run.tok===tok) delete S.run; else if(S.run&&S.run.prev&&S.run.prev.tok===tok) delete S.run.prev; writeDB(); return {ok:true}; });
       if(sp&&sp.storageFailed) return send(res,503,sp); }
     return send(res,out.storageFailed?503:(out.ok===false?400:200),out); }
   // v1435: the client's purchase recovery reports what Google Play says this phone still owns (item ids only, never tokens)

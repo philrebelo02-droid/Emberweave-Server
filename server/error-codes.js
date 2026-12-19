@@ -616,6 +616,7 @@ const EXACT=[
   ["not_enough_spire_coins","Not enough Spire Coins."],
   ["spire_coins_at_limit","You are at the Spire Coin limit."],
   ["spire_opens_40","The Swarm Spire opens at level 40."],
+  ["spire_no_attempts_left","No Spire attempts left today."],   // v1576: 3 Spire attempts a game day
   ["spire_run_no_pay","This run cannot pay Spire Coins."],
   ["spire_run_unchecked","That run could not be checked, so it pays nothing."],
   ["spire_upgrade_max","That upgrade is already at its highest level."],

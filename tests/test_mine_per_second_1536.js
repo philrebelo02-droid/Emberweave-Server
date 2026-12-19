@@ -115,6 +115,14 @@ ok(/mineMarchRelease\(march\); mineMoveIfLow\(march\.node,now\);/.test(SRC),'eve
   vm.runInContext(between(html,'const MINE_MAIL_FORMATS={','const MINE_MAIL_LEGACY_DICTS=')+fnText(html,'function mineRetreatMail(m,r){')
     +fnText(html,'function mineMailText({res,kind,amount,extra,error,level,cap,lost,by}){')+fnText(html,'function addMineResultMail(')+fnText(html,'function addMail(kind,m){')
     +fnText(html,'function mineLabel(m){')+';this.mineRetreatMail=mineRetreatMail;',ctx);
+  // an old-style mine mail (text only, from before v1422) is still recognised; the newer reports have no old-style text and must not break the tab
+  { const RES=[['iron'],['crystal'],['silver'],['coal']], lx={RES,mnResIcon:()=>'*',Object,Map,JSON,String,Array}; vm.createContext(lx);
+    vm.runInContext(between(html,'const MINE_MAIL_FORMATS={','function mineCapMore(')+between(html,'const MINE_MAIL_LEGACY_DICTS=','function mineMailText(')+'let mineLegacyIndex;'+fnText(html,'function mineLegacyMailSource(mail){')+';this.src=mineLegacyMailSource;this.dicts=MINE_MAIL_LEGACY_DICTS;',lx);
+    const I='{i:u:mode-mine} ', fill=(s,v)=>s.replace(/\{(\w+)\}/g,(_,k)=>v[k]??''); let bad=[];
+    for(const d of lx.dicts) for(const [res] of RES){ const v={res:d['res.'+res],amt:'* 37',hut:d['bld.witches_hut']};
+      let r; try{ r=lx.src({from:I+fill(d['mine.res_mine'],v),subj:I+fill(d['mine.cleared'],v),body:fill(d['mine.cleared_body'],v)}); }catch(e){ r={err:e.message}; }
+      if(!r||r.res!==res||r.kind!=='cleared') bad.push([d['mine.cleared'],res,r]); }
+    ok(lx.dicts.length>1&&!bad.length,'old-style mine mails are recognised in all '+lx.dicts.length+' old texts x 4 ores: '+JSON.stringify(bad.slice(0,2))); }
   const m={res:'iron',mineLevel:3,serverMineId:'mm1'};
   ctx.mineRetreatMail(m,{ok:true,recalled:true,partial:true,won:true,granted:118,mined:118,injuries:[{key:'vael',before:10000,after:7400}]});
   ctx.mineRetreatMail(m,{ok:true,recalled:true,granted:118});   // the same retreat again (a retry) is not mailed twice

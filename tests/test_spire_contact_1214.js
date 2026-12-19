@@ -112,4 +112,48 @@ function heavy(type) {
   assert.equal(target.strike, null);
 }
 
+for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
+  const S = quiet();
+  S.hero.dirx = dx;
+  S.hero.diry = dy;
+  S.hero.kit = [{ key: "vex_green", kind: "dash", power: 5, cd: 8, cdLeft: 0 }];
+  const bystander = mob(1, -dx, -dy);
+  const actual = mob(2, 4 * dx - dy, 4 * dy + dx);
+  const furtherHit = mob(3, 5 * dx + dy, 5 * dy - dx);
+  S.monsters = [bystander, furtherHit, actual];
+  assert.ok(C.useSkill(S, 0));
+  const cast = S.fx.find(f => f.kind === "cast");
+  assert.deepEqual([cast.sx, cast.sy], [0, 0]);
+  assert.deepEqual([cast.x, cast.y], [5 * dx, 5 * dy].map(n => n || 0));
+  assert.equal(cast.target.id, actual.id);
+  assert.deepEqual([cast.target.x, cast.target.y], [4 * dx - dy, 4 * dy + dx]);
+  assert.ok(actual.hp < 100 && furtherHit.hp < 100);
+  assert.equal(bystander.hp, 100);
+  assert.equal(S.hero.kit[0].cdLeft, 8);
+}
+
+{
+  const S = quiet();
+  S.hero.kit = [{ key: "vex_green", kind: "dash", power: 5, cd: 8, cdLeft: 0 }];
+  S.monsters = [mob(1, -1, 0)];
+  assert.ok(C.useSkill(S, 0));
+  assert.equal(S.fx.find(f => f.kind === "cast").target, null);
+}
+
+{
+  const S = quiet();
+  S.hero.dirx = 0;
+  S.hero.diry = -1;
+  S.hero.kit = [{ key: "sloe_green", kind: "bolt", power: 2.5, cd: 8, cdLeft: 0 }];
+  const bystander = mob(1, 0.9, 0), target = mob(2, 0, -1.5);
+  S.monsters = [bystander, target];
+  assert.ok(C.useSkill(S, 0));
+  const cast = S.fx.find(f => f.kind === "cast");
+  assert.equal(S.shots[0].castSeq, cast.seq);
+  assert.deepEqual([S.shots[0].vx, S.shots[0].vy], [0, -18]);
+  for (let i = 0; i < 5; i++) C.step(S, {});
+  assert.ok(target.hp < 100);
+  assert.equal(bystander.hp, 100);
+}
+
 console.log("PASS Spire swept shots, contact, and heavy strikes");

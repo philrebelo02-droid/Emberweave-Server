@@ -1,0 +1,7 @@
+{
+  "keys": {
+    "swarm.attempts_today": "Attempts today: {n}/{max}",
+    "swarm.no_attempts": "No attempts left - resets at {time}",
+    "swarm.start_failed": "Could not start the run. Try again."
+  }
+}

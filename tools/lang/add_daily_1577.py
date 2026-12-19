@@ -86,8 +86,8 @@ for name,val in (('EW_LANG_EN',en),('EW_LANG_V',J(V)),('EW_LANG_CV',J(CV))):
 save(p,s)
 p='patchnotes.json'; s=open(p,encoding='utf8',newline='').read()
 if '1.9.126' not in s:
-    k=list(note); line='    '+J({"ver":"1.9.126","date":"18 December 2026","time":"00:00 ET","title":k[0],"items":k[1:]})+',\n'
-    i=s.index('    {"ver":"1.9.124"'); save(p,s[:i]+line+s[i:])
-    p='patchnotes-sources.json'; s=open(p,encoding='utf8',newline='').read(); i=s.index('    {"ver":"1.9.124"')
+    k=list(note); line='    '+J({"ver":"1.9.126","date":"19 December 2026","time":"00:00 ET","title":k[0],"items":k[1:]})+',\n'
+    i=s.index('    {"ver":"1.9.125"'); save(p,s[:i]+line+s[i:])
+    p='patchnotes-sources.json'; s=open(p,encoding='utf8',newline='').read(); i=s.index('    {"ver":"1.9.125"')
     save(p,s[:i]+'    '+J({"ver":"1.9.126","releases":"v1577","items":[{"text":"claude/daily-b1 (Phil 18 Dec 2026: \"ICONS, NOT POP-UPS\"; \"make the panels see-through, then go ahead\"): daily features batch 1 - Today list, Ember Hearth, Fortune Wheel, Arena Daily Crown, Free Daily Wish icon. server/daily-hook.js, /api/daily/state, /api/daily/claim. Time is stamped at release.","shipped":"pending"}]})+',\n'+s[i:])
 print('ok',len(KEYS))
