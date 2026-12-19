@@ -1753,7 +1753,7 @@ body:has(#campaign.active) #muteBtn{display:none!important}
 .dIc::after{content:'';position:absolute;inset:-18%;background:center/100% 100% no-repeat}   /* the art fills 72% of its canvas */ .dIc:active::after{transform:scale(.92)}
 .titlebar .dIc{width:32px;height:32px;margin:-10px 0 -10px 8px} #arena:has(.arWrap)>.hdrbox{z-index:4;pointer-events:none} #arena .hdrbox .dIc{pointer-events:auto}   /* the team panel's empty head lay over the title on short screens; only the icon takes taps */
 #wishing .wpsTitle .dIc{position:absolute;right:-40px;top:50%;margin-top:-19px;width:38px;height:38px}
-.dIc.shine::after{filter:brightness(1.3) saturate(1.12)} .dIc.used::after{filter:grayscale(.55) brightness(.7)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite}
+.dIc.shine::after{filter:brightness(1.3) saturate(1.12)} .dIc.used::after{filter:grayscale(.5) brightness(.95)} .dIc.shine::after{background-size:1400% 100%;background-position:0 0;animation:dIcShine 1.092s steps(14) infinite}
 @keyframes dIcShine{to{background-position:107.6923% 0}}
 @media (prefers-reduced-motion:reduce){.dIc.shine::after{animation:none}}
 .dIc-today.shine::after{background-image:url(/assets/img/daily/icon-today-shine-sheet.webp?v=1)} .dIc-today.used::after{background-image:url(/assets/img/daily/icon-today-used.webp?v=1)}
@@ -41104,7 +41104,7 @@ async function dailyAct(a){ if(a==='close') return closeDaily(); if(a==='rules')
   const tok=ACC.token, r=await apiOnce('dailyclaim','/api/daily/claim',{kind:a}); if(ACC.token!==tok||(r&&r.busy)) return;
   if(!r||!r.ok){ if(r&&r.daily) dailyTake(r.daily); if(DAILYS.open) dailyRender(); bannerMsg(t(r&&r.error==='daily_used'?'daily.used_today':r&&r.error==='daily_not_ready'?'daily.hearth_wait':'daily.failed'),{refusal:true}); dailyDirty(); return; }
   const finish=()=>{ DAILYS.done=null; if(ACC.token!==tok) return; if(r.ledger) adoptLedger(r.ledger); dailyTake(r.daily); saveG(); updateHubChrome(); if(DAILYS.open) dailyRender();
-    const jack=a==='wheel'&&r.slice===7; bannerMsg((jack?'<b>'+escapeHTML(t('daily.jackpot'))+'</b> ':'')+dailyPrizes(r.got).map(x=>x[0]+' '+escapeHTML((x[1]+' '+x[2]).trim())).join(' · ')); };
+    const jack=a==='wheel'&&r.slice===7; bannerMsg((jack?'<b>'+escapeHTML(t('daily.jackpot'))+'</b> ':'')+dailyPrizes(r.got).map((x,i,all)=>x[0]+' '+escapeHTML(all.length>1&&x[1]?x[1]:(x[1]+' '+x[2]).trim())).join(' ')); };
   const face=document.getElementById('dailyFace'); if(a!=='wheel'||DAILYS.open!=='wheel'||!face) return finish();
   /* the prize is already decided and paid: the wheel only turns to its slice (closing the panel shows it at once) */
   for(const b of document.querySelectorAll('#dailyPanel .dpBtns button')) b.disabled=true;
