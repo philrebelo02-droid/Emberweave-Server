@@ -125,6 +125,11 @@ async function chainRun(srv,tag,w,h,touch){
         play(){ if(a.paused) on(); a.paused=false; a.ended=false; clearTimeout(a._t); a._t=setTimeout(()=>{ if(!a.paused) off(); a.ended=true; a.paused=true; a.onended&&a.onended(); },D[m[1]]||3000); return Promise.resolve(); },
         pause(){ if(!a.paused) off(); a.paused=true; clearTimeout(a._t); }, removeAttribute(){}, load(){}, addEventListener(){}, removeEventListener(){} }; return a; }; },DUR);
   console.log('  (clip sound: '+(aac?'decoded by the browser':'stand-in player, real clip lengths')+')');
+  /* v1578: the lines speak through the talking picture (talk-v1/<clip>.webm), not the sound file, so those players are counted as well: every video that
+     plays a talk clip is watched (also once it has left the page), and _vcAct.max is the most that ever spoke at the same moment */
+  await pg.evaluate(()=>{ const A=window._vcAct||(window._vcAct={n:0,max:0}); A.video=0; const S=new Set(), P=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){ if(/talk-v1\/[a-z_0-9]+\.webm/.test(this.src||'')){ S.add(this); A.video++; } return P.apply(this,arguments); };
+    setInterval(()=>{ let n=A.n; S.forEach(v=>{ if(!v.paused&&!v.ended&&v.currentTime>0&&/talk-v1/.test(v.src||'')) n++; }); A.max=Math.max(A.max,n); },40); });
   STAGE=tag+' shady';
   /* -- Shady Market from the base map -- */
   await pg.evaluate(()=>show('arena')); await wait(300);
@@ -210,7 +215,7 @@ async function chainRun(srv,tag,w,h,touch){
   const plays=tl.filter(e=>e.ev==='play').map(e=>e.clip), dup=plays.filter((c,i)=>plays.indexOf(c)!==i);
   const act=await pg.evaluate(()=>window._vcAct||null);
   ok(dup.length===0,tag+': no line ever plays twice in the whole run (heard lines are kept)',{plays:plays.length,dup});
-  ok(!act||act.max===1,tag+': rapid screen changes never sound two lines at once',act);
+  ok(!!act&&act.max===1,tag+': rapid screen changes never sound two lines at once',act);
   const ov=[]; tl.filter(e=>e.ev==='play').forEach((e,i,a)=>{ if(i&&e.t-a[i-1].t<300) ov.push(a[i-1].clip+'>'+e.clip); });
   ok(ov.length===0,tag+': lines never start on top of each other (each waits for the one before, or Next / Skip)',ov);
   await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); }); await wait(300);

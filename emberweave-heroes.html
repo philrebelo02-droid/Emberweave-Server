@@ -23199,6 +23199,7 @@ function ftutVoiceStop(){
   media.onended=null; media.onplaying=null; media.onerror=null;
   if(media.tagName==='VIDEO') media.hidden=true;
   try{ media.pause(); media.removeAttribute('src'); media.load(); }catch(e){}
+  const kept=document.getElementById('vcKeep'); if(kept) kept.remove();
 }
 function ftutVoiceCan(){ try{ return (LANG.cur||'en')==='en'&&!!SND.cfg.voice.on&&sndGain('voice')>0&&!SND_MUTE.on&&!window._p2guard&&!splashOn()&&typeof Audio==='function'; }catch(e){ return false; } }
 function ftutVoicePlay(k,video,onEnd){   /* v1554: onEnd = the line finished speaking (or its sound failed) - the voice chain lights the next tap then */
@@ -23827,8 +23828,11 @@ function vcPlay(g){ const L=g.vc, bar=document.getElementById('ftutBar'); if(!L|
   if(!ok) setTimeout(()=>vcLineEnded(g,L),900); }
 /* a chain clip is still speaking (its strip may already be closed) */
 function vcBusy(){ const a=_ftutVo.a; return !!(a&&String(_ftutVo.key||'').startsWith('vc.')&&!a.paused&&!a.ended&&!a.error&&!a._vcFail&&Date.now()-VC.t0<25000); }   /* a stalled sound never holds the chain past 25 s */
-/* close the strip without cutting its voice (you walked off the screen mid-line) */
-function vcQuietClose(g){ if(FTUT.cur!==g) return; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar'); if(bar) bar.remove(); ftutHLClear();
+/* close the strip without cutting its voice (you walked off the screen mid-line). v1578: the voice is the talking picture's own sound, and a browser
+   pauses a video that leaves the page - so a speaking one moves to a hidden holder first and speaks on there (ftutVoiceStop removes the holder) */
+function vcQuietClose(g){ if(FTUT.cur!==g) return; FTUT.cur=null; clearInterval(FTUT.tick); const bar=document.getElementById('ftutBar');
+  const a=_ftutVo.a; if(bar&&a&&a.tagName==='VIDEO'&&bar.contains(a)&&vcBusy()){ let k=document.getElementById('vcKeep'); if(!k){ k=document.createElement('div'); k.id='vcKeep'; k.style.display='none'; k.setAttribute('aria-hidden','true'); document.body.appendChild(k); } k.replaceChildren(a); }
+  if(bar) bar.remove(); ftutHLClear();
   VC.want=null; clearInterval(VC.poll); vcGlowOff(); if(g.vc) VC.cont=g.k; }
 function vcStart(L,at){ if(at==='home') VC.hubDone=true; ftutStart({k:L.k,at,atName:at,vc:L,hl:()=>VC.tgt}); }
 function vcAdvance(g){ const L=g.vc; VC.want=null; clearInterval(VC.poll); vcGlowOff(); vcMarkLine(L.c); vcNextOrClose(g); }

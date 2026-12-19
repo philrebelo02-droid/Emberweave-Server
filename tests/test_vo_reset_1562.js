@@ -17,7 +17,9 @@ const OTHER='vo-reset-other', OTHER_NAME='Skip Setter';
 async function serverPart(){
   const seed=H.seedDB({vael:30,vireo:30,sylthaine:30},u=>{
     u.roster={__save:JSON.stringify({ftutSeen:OLD_SEEN(),ftutOff:false,tutDone:true,tutSkipped:true,tutRewarded:{wish:1,forge:1},playerName:'Old Player',gems:1000})}; });
-  const db=JSON.parse(fs.readFileSync(seed.file,'utf8')); const o=JSON.parse(JSON.stringify(db.users[H.UID])); o.id=OTHER; o.name=OTHER_NAME;
+  const db=JSON.parse(fs.readFileSync(seed.file,'utf8'));
+  { const A=db.users[H.UID].led.ach||(db.users[H.UID].led.ach={v:1,at:{},paid:{},c:{}}); A.seededAt=Date.now(); }   /* the one-time Journal backfill (v1556) is already settled on these accounts, so its diamonds are not mistaken for ours */
+  const o=JSON.parse(JSON.stringify(db.users[H.UID])); o.id=OTHER; o.name=OTHER_NAME;
   o.roster={__save:JSON.stringify({ftutSeen:OLD_SEEN(),ftutOff:true,tutDone:true})}; db.users[OTHER]=o; db.byName[OTHER_NAME.toLowerCase()]=OTHER;
   const e=JSON.parse(JSON.stringify(o)); e.id='vo-reset-empty'; e.name='Fresh Reset'; e.roster={__save:'{}'}; db.users[e.id]=e; db.byName['fresh reset']=e.id;
   fs.writeFileSync(seed.file,JSON.stringify(db));
