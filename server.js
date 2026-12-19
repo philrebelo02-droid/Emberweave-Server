@@ -2898,14 +2898,14 @@ function heroNoFreeDrop(k){ return HERO_NOT_SOLD.has(k)||SHOP_ONLY_HEROES.includ
    (tests/test_signin.js keeps it equal to the client); the monthly hero is pool[(year*12+month0) % length], as monthlyHeroKey() does. */
 const SIGNIN_HERO_POOL=['tick','sylthaine','bloatus','vireo','fritz','umbris','vael','oakmir','rhukk','meridian','gruel','astra','quorrel','korvux','maren','lumi','veyr','mirelle','pellucid','orryn','hobb','tharl','askel','deepcleft','brannus','sorrel','yenna','kharos','zahri','vaelora','seyla','nox','nerisse','lysara','calypsa','linnet','rivet','carn','vesper','tessit','vex','grimsby','dandra','pyroclast','iver','sloe','absalie','joss','ambrel','tolley','mellan','aldren','rafe','ceraline'];
 const SIGNIN_DAILY=[{gold:300},{stamina:60},{gems:20},{gold:400},{gold:600},{gems:30}];
-function signinCalendarDay(now){ const t=now-9*3600000, g={}; for(const pt of _etFmt.formatToParts(new Date(t))) g[pt.type]=pt.value;
-  const y=+g.year, m0=+g.month-1, day=+g.day, dow=new Date(Date.UTC(y,m0,day)).getUTCDay(), dim=new Date(Date.UTC(y,m0+1,0)).getUTCDate();
+function signinCalendarDay(now){ const [y,m,day]=nyDayKey(now).split('-').map(Number), m0=m-1;   /* the one game-day clock: 09:00 New York, also on the clock-change mornings */
+  const dow=new Date(Date.UTC(y,m0,day)).getUTCDay(), dim=new Date(Date.UTC(y,m0+1,0)).getUTCDate();
   return {y,m0,day,dow,dim}; }
 function signinReward(c){ if(c.dow===6){ let _si=(c.y*12+c.m0)%SIGNIN_HERO_POOL.length; while(SHOP_ONLY_HEROES.includes(SIGNIN_HERO_POOL[_si])) _si=(_si+1)%SIGNIN_HERO_POOL.length; const hero=SIGNIN_HERO_POOL[_si];   /* v1287 (Phil 5 Nov: "sign in rotation should never contain a mythic or shop hero"): mythicals are not in the list; an Arena-only hero keeps its slot (no other month moves) but is never paid - its month goes to the next hero */ return {frag:(c.day+7>c.dim)?15:5, hero}; }
   return SIGNIN_DAILY[(c.day-1)%SIGNIN_DAILY.length]; }
 /* v1577 DAILY FEATURES (Phil 18 Dec 2026). The month's hero is the Sign-In calendar's (one Hero of the Month in the game; never mythic or shop). */
 function monthHeroSrv(){ const c=signinCalendarDay(Date.now()); return signinReward({y:c.y,m0:c.m0,day:1,dow:6,dim:31}).hero; }
-function dailyResetMs(now){ const s=now-GAME_DAY_START_MS, off=etOffsetMs(s), next=(Math.floor((s-off)/86400000)+1)*86400000; let at=next+off; at=next+etOffsetMs(at); return Math.max(0,at+GAME_DAY_START_MS-now); }   /* the offset of the next day itself, so the 25 h / 23 h nights are right */
+function dailyResetMs(now){ const at=(Math.floor((now-etOffsetMs(now)-GAME_DAY_START_MS)/86400000)+1)*86400000+GAME_DAY_START_MS; return Math.max(0,at+etOffsetMs(at)-now); }   /* at = the next 09:00 on the New York wall clock; its offset is read at 09:00 UTC of that date (after the 06:00 / 07:00 UTC change), so the 25 h / 23 h nights are right */
 function dailyCrownView(led){ const unlocked=ledPlayerLevel(led)>=10, used=!!arenaAtt(led).crown; return {unlocked,used,shine:unlocked&&!used,mult:DAILY.CROWN_MULT}; }
 function dailyWishView(led,pool,dk){ const unlocked=!!pool.gemFirstDone||((led.camp&&led.camp.cleared)|0)>=WISH_FIRST_GEM_CLEAR_NODE, used=pool.gemFreeDay===dk;
   return {unlocked,used,shine:unlocked&&!used,missed:DAILY.missed(led,'wish',dk)}; }
@@ -3731,9 +3731,10 @@ function etOffsetMs(t){ const C=etOffsetMs._c||(etOffsetMs._c=new Map()), hk=Mat
    changes its offset only on a whole UTC hour (06:00 / 07:00 UTC), so the offset is cached per UTC hour - the same number, computed once. */
 /* v1497 merge: v1490 (receipts) and v1491 (throughput) each cached this per UTC hour; the v1490 line is kept (it also guards a non-finite t). */
 /* v1065 (Phil 8 Oct: "0900 always"): the game day runs 09:00 -> 09:00 New York time for EVERY daily reset - the server counted
-   midnight while the screens counted 09:00, so for 9 hours a night they disagreed. A key is the NY date of (t - 9 h). */
+   midnight while the screens counted 09:00, so for 9 hours a night they disagreed. A key is the date on the NY WALL CLOCK less 9 h: the offset is
+   read at t itself (19 Dec 2026: it was read at t - 9 h, so 14 March 2027 turned at 10:00 and 7 November 2027 at 08:00). */
 const GAME_DAY_START_MS=9*3600000;
-function nyDayKey(t){ const tt=(t||Date.now())-9*3600000, off=etOffsetMs(tt); return new Date(tt-off).toISOString().slice(0,10); }   // 9 h = GAME_DAY_START_MS, inline and on one line so test extractions stand alone
+function nyDayKey(t){ const tt=t||Date.now(), off=etOffsetMs(tt); return new Date(tt-off-9*3600000).toISOString().slice(0,10); }   // 9 h = GAME_DAY_START_MS, inline and on one line so test extractions stand alone
 const WAR_LANES=[{key:'iron_gate',name:'Iron Gate'},{key:'storm_watch',name:'Storm Watch'},{key:'crown_spire',name:'Crown Spire'},{key:'verdant_sanctuary',name:'Verdant Sanctuary'},{key:'rift_tower',name:'Rift Tower'}];
 /* v678 (Phil): "each individual line has a 5 cap ... if 20 lines are in a tower, that means this
    tower is capable of killing 100 lines". The cap counts KILLS: a line holds the front while it keeps
@@ -10660,8 +10661,7 @@ async function api(req,res,url){
      currency sources/sinks/caps, served from the running server so nobody has to infer live state
      from source. Reset times are published in BOTH server time and the caller's local offset. */
   if(p==='/api/manifest'){
-    const nyNow=new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
-    const nextReset=new Date(nyNow); nextReset.setHours(9,0,0,0); if(nyNow>=nextReset) nextReset.setDate(nextReset.getDate()+1);
+    const _mNow=Date.now();
     return send(res,200,{
       build:(function(){ const lb=localBuildId(); if(lb) return lb;   // v581: same source of truth as /version.json
         try{ return JSON.parse(fs.readFileSync(path.join(__dirname,'version.json'),'utf8')).build; }catch(e){ return null; } })(),
@@ -10694,7 +10694,7 @@ async function api(req,res,url){
         elite:'estimate', trials:'estimate',
         province:'player-truth+transcript-replay'   // v663 Training Province
       },
-      dailyResetET:'09:00 America/New_York', nextResetUTC:new Date(Date.now()+(nextReset-nyNow)).toISOString(),
+      dailyResetET:'09:00 America/New_York', nextResetUTC:new Date(_mNow+dailyResetMs(_mNow)).toISOString(),
       currencies:[
         {id:'gold', sources:['Campaign clears & sweeps','City Skirmish loot (capped)','Arena daily','Quests','Guild raid'], sinks:['Gear crafting & Temper','Academy research','Shop','Guild contribution','Wishing Pool (gold pool)'], caps:{cityPvpPerDay:8000, cityPvpPerAttack:400}},
         {id:'gems', sources:['Quests','Arena daily','Rank milestones','Guild raid'], sinks:['Wishing Pool (diamond pool)','Shop','Market fragments'], caps:{}},
@@ -13222,7 +13222,7 @@ async function api(req,res,url){
     const gemFreeReady=pool.gemFreeDay!==dk && gemUnlocked; _saveScope(me.id);   /* v1124: the day roll lives in this player's ledger (led.pool) */
     /* 3 Oct Pool audit #3 (v1065: nyDayKey is now the 09:00 ET day, so both agree): the free diamond wish resets at New York midnight (nyDayKey); the client used the 09:00 arena reset for
        its countdown and label, so a wish tapped at "0" was charged. The server now says how long until the next New York day. */
-    const _sh=now-GAME_DAY_START_MS, nyOff=etOffsetMs(_sh), nyWall=_sh-nyOff, gemFreeNextMs=Math.max(0,(Math.floor(nyWall/86400000)+1)*86400000+nyOff+GAME_DAY_START_MS-now);   // v1065: next 09:00 ET
+    const gemFreeNextMs=dailyResetMs(now);   // v1065: next 09:00 ET
     writeDB([me.id]);
     return send(res,200,{ goldHeroes:POOL_GOLD_HEROES, mythOdds:MYTH_ODDS, mythCost:WISH_MYTH_COST, mythUnlockEgp:MYTH_UNLOCK_EGP, odds:Object.assign({},GEM_ODDS,GOLD_ODDS),   /* v1525: the Gold Pool's whole table (no diamonds) */ stamItem:{name:STAM_ITEM_NAME,stamina:STAM_ITEM_STAMINA},   /* v1142: Phil's Diamond table */
       pity:{at:WISH_GEM_PITY,count:pool.pity}, costs:{gold:WISH_GOLD_COST,gem:WISH_GEM_COST,mult10:WISH10_MULT},
