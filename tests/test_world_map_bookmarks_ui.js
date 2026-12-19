@@ -12,7 +12,7 @@ const ctx=vm.createContext({ACC:{token:'one'},state:'world',_teleMode:false,_wMo
   tapToWorldPct:()=>({x:1,y:2}),coordOf:()=>({cx:9,cy:8}),viewCenterCoord:()=>({cx:3,cy:4}),
   document:{getElementById:()=>element(),createElement:element},closeCityMenu(){},ewT:(k,args)=>k+JSON.stringify(args||{}),escapeHTML:x=>x,
   modalShell(){ const body=element(),ov=element(); return modal={body,ov,close(){body.isConnected=false;}}; },
-  uid8:()=>String(calls.length),resultReplyLost:r=>!r||r.error==='offline',bannerMsg(){},
+  uid8:()=>String(calls.length),resultReplyLost:r=>!r||r.error==='offline',bannerMsg(){},wmNote(){},
   centerOnCoord:(...p)=>positions.push(['center',...p]),dropCoordPin:(...p)=>positions.push(['pin',...p]),
   api:(url,method,body)=>new Promise(resolve=>calls.push({url,method,body,resolve}))});
 vm.runInContext(html.slice(a,b),ctx);

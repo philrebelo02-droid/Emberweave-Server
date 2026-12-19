@@ -34,9 +34,9 @@ ok(extra.length===0,'no clip file that no line uses',extra.slice(0,8));
 ok(new Set(lines.map(L=>L.c)).size===lines.length,'no clip used twice');
 const SPK=['vael','vireo','sylthaine','vex'];
 ok(lines.every(L=>SPK.includes(L.c.split('_')[0])&&typeof L.say==='string'&&L.say.length>=12),'every line has its words and one of the four guide speakers');
-const NEEDS=['vireo_market_01','vex_market_02','vex_shadymarket_05','vireo_shadymarket_05','vael_world_04','vex_world_04','vireo_world_04','sylthaine_world_04','vael_guild_05','vex_guild_05','vireo_guild_05','sylthaine_guild_05'];
-const heldIn=lines.filter(L=>NEEDS.includes(L.c)||/_(market_0[12]|shadymarket_05|world_04|guild_05)$/.test(L.c)).map(L=>L.c);
-ok(heldIn.length===0,'the clips waiting on Phil (Market 1-2, Shady Market 5, World 4, Guild 5) are not in',heldIn);
+const NEEDS=['vireo_market_01','vireo_shadymarket_05','vael_world_04','vex_world_04','vireo_world_04','sylthaine_world_04','vael_guild_05','vex_guild_05','vireo_guild_05','sylthaine_guild_05'];
+const heldIn=lines.filter(L=>NEEDS.includes(L.c)||/_(market_01|world_04|guild_05)$/.test(L.c)).map(L=>L.c);
+ok(heldIn.length===0,'the clips waiting on Phil (Market 1, World 4, Guild 5) are not in',heldIn);
 const tapWord=/\b(tap|open|pick|select|choose)\b/i;
 const NO_SEL=['vireo_world_03'];   /* world mines have no fixed spot to light (they move with the map): Next moves on */
 const tapNoTarget=lines.filter(L=>!L.o.tap&&!NO_SEL.includes(L.c)&&/^(tap|now tap|open|select|pick)\b/i.test(L.say)).map(L=>L.c);
@@ -55,6 +55,10 @@ ok(!/(dur|len|ms)\s*:\s*\d{3,}/i.test(HTML.slice(a,b)),'no clip length is hard-c
 /* the remakes Phil approved (17 Dec) are the clips in use */
 const rem={vex_guild_02:'Contribute to grow your guild',sylthaine_wish_04:'fragments of a hero',sylthaine_forge_03:'temper thirty'};
 ok(Object.entries(rem).every(([c,w])=>{ const L=lines.find(x=>x.c===c); return L&&L.say.includes(w); }),'the three approved remakes (Guild 2, Wish 4, Forge 3) are in with their new words');
+/* the two Vex retakes Phil approved on 18 Dec 2026 are in, with the retake's words (the old takes said "Two stacks cost gold" / "Stock stays the same") */
+const rt={vex_market_02:['market','Glyph fragments cost gold. Hero fragments and finished glyphs cost diamonds.'],vex_shadymarket_05:['shadymarket','The Shady Market gets new offers every day.']};
+for(const [c,[k,w]] of Object.entries(rt)){ const L=lines.find(x=>x.c===c); ok(L&&L.k===k&&L.say.includes(w)&&!L.o.tap,c+': the 18 Dec retake plays in its own shop with its own words',L&&L.say);
+  let sz=0; try{ sz=fs.statSync(path.join(ROOT,'assets','img','ui','guides','talk-v1',c+'.webm')).size; }catch(e){} ok(sz>100000,c+': has its talking picture',sz); }
 /* player text never names another game: the words are ours only */
 ok(!lines.some(L=>/\b(osrs|runescape|warcraft|clash|league of legends|afk arena|raid shadow)\b/i.test(L.say)),'no line names another game');
 /* order: within a screen, the "what is this" line first; a later-unlock line never sits before an earlier one on the same screen */
@@ -121,6 +125,11 @@ async function chainRun(srv,tag,w,h,touch){
         play(){ if(a.paused) on(); a.paused=false; a.ended=false; clearTimeout(a._t); a._t=setTimeout(()=>{ if(!a.paused) off(); a.ended=true; a.paused=true; a.onended&&a.onended(); },D[m[1]]||3000); return Promise.resolve(); },
         pause(){ if(!a.paused) off(); a.paused=true; clearTimeout(a._t); }, removeAttribute(){}, load(){}, addEventListener(){}, removeEventListener(){} }; return a; }; },DUR);
   console.log('  (clip sound: '+(aac?'decoded by the browser':'stand-in player, real clip lengths')+')');
+  /* v1578: the lines speak through the talking picture (talk-v1/<clip>.webm), not the sound file, so those players are counted as well: every video that
+     plays a talk clip is watched (also once it has left the page), and _vcAct.max is the most that ever spoke at the same moment */
+  await pg.evaluate(()=>{ const A=window._vcAct||(window._vcAct={n:0,max:0}); A.video=0; const S=new Set(), P=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){ if(/talk-v1\/[a-z_0-9]+\.webm/.test(this.src||'')){ S.add(this); A.video++; } return P.apply(this,arguments); };
+    setInterval(()=>{ let n=A.n; S.forEach(v=>{ if(!v.paused&&!v.ended&&v.currentTime>0&&/talk-v1/.test(v.src||'')) n++; }); A.max=Math.max(A.max,n); },40); });
   STAGE=tag+' shady';
   /* -- Shady Market from the base map -- */
   await pg.evaluate(()=>show('arena')); await wait(300);
@@ -206,7 +215,7 @@ async function chainRun(srv,tag,w,h,touch){
   const plays=tl.filter(e=>e.ev==='play').map(e=>e.clip), dup=plays.filter((c,i)=>plays.indexOf(c)!==i);
   const act=await pg.evaluate(()=>window._vcAct||null);
   ok(dup.length===0,tag+': no line ever plays twice in the whole run (heard lines are kept)',{plays:plays.length,dup});
-  ok(!act||act.max===1,tag+': rapid screen changes never sound two lines at once',act);
+  ok(!!act&&act.max===1,tag+': rapid screen changes never sound two lines at once',act);
   const ov=[]; tl.filter(e=>e.ev==='play').forEach((e,i,a)=>{ if(i&&e.t-a[i-1].t<300) ov.push(a[i-1].clip+'>'+e.clip); });
   ok(ov.length===0,tag+': lines never start on top of each other (each waits for the one before, or Next / Skip)',ov);
   await pg.evaluate(()=>{ if(FTUT.cur) ftutEnd(false); }); await wait(300);

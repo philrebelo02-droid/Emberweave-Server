@@ -1146,6 +1146,11 @@ note "test_launch_welcome_1216.js (v1544 launch welcome gift, Phil 16 Dec: 1,000
 node tests/test_launch_welcome_1216.js || FAILED=1
 note "screen_talent_totals_1557.js (v1557 Phil 17 Dec, needs playwright: Askel's Close the Ranks tooltip at 1/3 and 3/3 on the phone 857x396 and PC 1280x720, pop-out and full screen: total beside the rank, per-rank sentence kept, text fits the same plate)"
 node tests/screen_talent_totals_1557.js || FAILED=1
+note "screen_talents_3rows_1218.js (three full Talent rows for every hero, cluster browser)"
+node tests/screen_talents_3rows_1218.js || FAILED=1
+
+note "screen_hero_tab_frame_1218.js (hero detail tab geometry and visual proof, cluster browser)"
+node tests/screen_hero_tab_frame_1218.js || FAILED=1
 note "test_bag_discard_1216.js (Phil 16 Dec: POST /api/bag/discard - XP potion tiers, Ember Roast, glyph fragment stacks; new count in the reply, over-count / bad count / unknown item refused with codes, idempotent requestId, counts persist across a restart, bag:discard ledger rows, replies under 1 s, 16 languages)"
 node tests/test_bag_discard_1216.js || FAILED=1
 note "screen_hero_guide_1566.js (Phil 17 Dec, needs playwright: a guide talk over the hero window - nothing of the window under the strip for every hero on Stats and every tab, the end of the content scrolls above the strip, frame size unchanged, the < > hero arrows fully inside the window and on top; 780x360@3 phone, 857x396, 1280x720, pop-out + show())"
@@ -1186,6 +1191,28 @@ note "screen_daily_features_1577.js (v1577, needs playwright: daily icons and se
 node tests/screen_daily_features_1577.js || FAILED=1
 note "screen_daily_world_1578.js (v1578, needs playwright: Guild Fire, Hero Shrine and Wandering Merchant icons, panels, map wagon, scouts and guild card, 5 sizes, 16 languages)"
 node tests/screen_daily_world_1578.js || FAILED=1
+note "test_panel_stack_rule_1577.js (Phil 14 Dec: a window opened from a panel never lands behind it - the shared top-layer rule, stub elements)"
+node tests/test_panel_stack_rule_1577.js || FAILED=1
+note "test_wall_auto_pick_1536.js (Phil 14 Dec: attack + mine send panels pre-fill Wall Line 1, else 2, else 3, else the 5 strongest free heroes; picking a hero keeps the mine panel's scroll)"
+node tests/test_wall_auto_pick_1536.js || FAILED=1
+note "test_world_map_airship_countdown.js (World Map clocks under the ships at the three closest zooms; Phil 14 Dec: the mining clock is the countdown alone, red, first line of its mine's own label)"
+node tests/test_world_map_airship_countdown.js || FAILED=1
+note "test_world_map_note_1577.js (Phil 14 Dec: World Map actions show the small note at the top, not the big centred text; failures keep the OK pop-up)"
+node tests/test_world_map_note_1577.js || FAILED=1
+note "screen_wm_1536.js (Phil 14 Dec, needs playwright: World Map - no big banner on actions, wall-line pre-pick, scroll kept, red mining countdown above the mine name, panels open on top; phone and PC sizes)"
+node tests/screen_wm_1536.js || FAILED=1
+note "test_panel_stack_1537_1.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_1.js || FAILED=1
+note "test_panel_stack_1537_2.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_2.js || FAILED=1
+note "test_panel_stack_1537_3.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_3.js || FAILED=1
+note "test_panel_stack_1537_4.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_4.js || FAILED=1
+note "test_panel_stack_1537_5.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_5.js || FAILED=1
+note "test_panel_stack_1537_6.js (panel stack audit, needs playwright: a real server + Chromium, phone landscape + desktop - every panel opened from a button inside another panel is the topmost thing at its own centre; World Map Marches -> Group Attack first)"
+node tests/test_panel_stack_1537_6.js || FAILED=1
 rm -f probe-db-*.json
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL SUITES GREEN ✅"; else echo "FAILURES — see $DBDIR"; fi

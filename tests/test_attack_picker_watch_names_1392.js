@@ -13,7 +13,7 @@ ok(mi>0&&ii>0&&mi<ii,'the castle menu pushes Attack before Info');
 ok(/openAttackPrep\(a,c,wallOrderedSquad\(\)\); return; \}/.test(page),'a war attack opens the attack screen with the wall line');
 // v1392 attack screen (Phil 16 Nov: "use this format" - the Select Heroes reference; "make the frames large then reduce size")
 const ap=page.slice(page.indexOf('function openAttackPrep('),page.indexOf('\n}\n',page.indexOf('function openAttackPrep('))), css=page.slice(page.indexOf('function apCss('),page.indexOf('function openAttackPrep('));
-ok(/const first=\(Array\.isArray\(pre\)&&pre\.length\)\?pre:G\.team;/.test(ap),'the attack screen preselects pre, else the team');
+ok(/const sel=new Set\(wallAutoPick\(/.test(ap),'the attack screen preselects the wall line (Phil 14 Dec: Line 1, 2, 3, else the 5 strongest)');
 ok(/startMarch\(ctype,c,\[\.\.\.sel\]\)/.test(ap),'Attack sends startMarch with the picked line');
 ok(/sel\.size<5/.test(ap)&&/if\(blocked\(k\)\) return;/.test(ap),'at most five heroes; marching or fallen heroes cannot be picked');
 ok(/\/api\/witch\/heal-all/.test(ap),"Heal is the Witch's Hut heal-all");

@@ -7,7 +7,7 @@ const c=vm.createContext({G:{},LANG:{cur:'en'},iconize:s=>s,hudIcon:()=>'<img>',
   uiIcon:()=>'<img>',statusIcon:()=>'<img>',resIconHtml:()=>'<img>',
   RES:[['iron','','Emberite'],['crystal','','Voidglass'],['silver','','Starsilver'],['coal','','Cinderwood']],
   escapeHTML:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'),
-  ewT:(k,v)=>c.dict[k]?.replace(/\{name\}/g,v?.name)||k,bannerMsg:s=>c.latest=s});
+  ewT:(k,v)=>c.dict[k]?.replace(/\{name\}/g,v?.name)||k,wmNote:s=>c.latest=s});
 vm.runInContext(html.slice(a,b),c);
 assert.equal(typeof c.castleVictoryBanner,'function','live receipt must not pass the war-mail prose to the flex banner');
 const loot={gold:400,guildCoins:40,plunder:{iron:10000,crystal:7000,silver:3000,coal:80}};

@@ -663,7 +663,9 @@
   }
 
   /* --- economy --- */
-  let dayKey = function () { return new Date(Date.now() - 9 * 3600000).toLocaleDateString("en-CA", { timeZone: "America/New_York" }); };   /* v1086: the GAME day (09:00 ET) */
+  let dayKey = function () {   /* v1086: the GAME day (09:00 ET): the New York wall clock less 9 h, right on the clock-change mornings too */
+    const g = {}; for (const p of new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit" }).formatToParts(new Date(Date.now()))) g[p.type] = +p.value;
+    return new Date(Date.UTC(g.year, g.month - 1, g.day, g.hour - 9)).toISOString().slice(0, 10); };
   function setDayKey(fn) { dayKey = fn; }
   function todayStamp() { return dayKey(); }
   function dailyResetIfNeeded(state) {

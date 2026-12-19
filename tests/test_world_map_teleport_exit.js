@@ -14,7 +14,7 @@ let picker=makePicker();
 function makePicker(){return {isConnected:true,remove(){popouts++;this.isConnected=false;}};}
 const ctx={
   state:'world',name:'world',_teleMode:true,document:{getElementById:id=>id==='telePopout'&&picker.isConnected?picker:null},
-  closeCityMenu(){menus++;},renderWorldMap(keep){assert(keep);renders++;},bannerMsg(){},uiIcon:()=>'',t:k=>k,
+  closeCityMenu(){menus++;},renderWorldMap(keep){assert(keep);renders++;},bannerMsg(){},wmNote(){},uiIcon:()=>'',t:k=>k,
   ACC:{token:'same'},teleportTotal:()=>0,G:{gems:200},TELE_SCROLL_COST:120,hudIcon:()=>'',uid8:()=>'',saveG(){},
   gameConfirm(_,callback){confirmation=callback;},api:async()=>({ok:true}),adoptWorldLocation(){adoptions++;}
 };
