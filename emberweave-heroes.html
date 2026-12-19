@@ -481,7 +481,7 @@
   /* hero detail — two-column tabbed layout */
   #heroDetailBody{max-width:740px}
   .hd-wrap{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;}
-  .hd-left{flex:1 1 240px;min-width:220px;background:linear-gradient(#161d2e,#101624);border:1px solid #33405e;border-radius:14px;padding:12px;text-align:center;}
+  .hd-left,.hd-profile{flex:1 1 240px;min-width:220px;background:linear-gradient(#161d2e,#101624);border:1px solid #33405e;border-radius:14px;padding:12px;text-align:center;}
   .hd-right{flex:1.5 1 300px;min-width:260px;display:flex;flex-direction:column;gap:8px;}
   .hd-name{font-weight:800;font-size:18px;margin-bottom:4px;}
   .hd-subname{font-size:11px;font-style:italic;color:#e8c86a;margin:-3px 0 6px;letter-spacing:.3px;}   /* v1023 hero panel sub name (Phil: only on the hero panel) */
@@ -1889,14 +1889,14 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 .tl-el-Lightning{--tl-hi:#ffe14d;--tl-tx:#fff6d0;--tl-bt:#fff3c4;--tl-tt:#2b1d45;--tl-tw:#9a1d2c;--tl-tf:#5a3aa0}
 .tl-el-Neutral{--tl-hi:#e8c48a;--tl-tx:#f6e6c8;--tl-bt:#f3dfbd;--tl-tt:#3a2a1a;--tl-tw:#8a2414;--tl-tf:#6b4a12}
 /* the fixed header: board-cap-top, three tree banners (each in its own tree's colours), the Points plaque, Learn and Reset */
-.tl-hdr{position:absolute;left:0;top:0;width:520px;height:105px;z-index:5;background:0 0/520px 105px no-repeat}
-.tl-bn{position:absolute;top:23px;width:152px;height:40px;box-sizing:border-box;padding:0 13px;margin:0;border:0;background:0 0/152px 40px no-repeat;
+.tl-hdr{position:absolute;left:0;top:0;width:520px;height:82px;z-index:5;background:0 0/520px 82px no-repeat}
+.tl-bn{position:absolute;top:12px;width:152px;height:34px;box-sizing:border-box;padding:0 13px;margin:0;border:0;background:0 0/152px 34px no-repeat;
   display:flex;align-items:center;justify-content:center;text-align:center;font:700 15px/1.05 Georgia,'Times New Roman',serif;color:var(--tl-bt);opacity:.8;
   white-space:nowrap;overflow:hidden;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;text-shadow:0 1px 2px #000}
 .tl-bn span,.tl-btn span{display:block}
 .tl-bn.on{opacity:1;color:#fff;text-shadow:0 0 6px var(--tl-hi),0 1px 2px #000}
 .tl-bn.wrap,.tl-btn.wrap{white-space:normal;text-align:center}
-.tl-plq,.tl-btn,.tl-soon{position:absolute;top:72px;height:29px;box-sizing:border-box;margin:0;border:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;
+.tl-plq,.tl-btn,.tl-soon{position:absolute;top:48px;height:29px;box-sizing:border-box;margin:0;border:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;
   font:700 13px/1 Georgia,'Times New Roman',serif;color:var(--tl-tx);text-shadow:0 1px 2px #000}
 .tl-plq{left:38px;width:120px;padding:0 8px;background:0 0/120px 29px no-repeat}
 .tl-plq b{font:inherit;white-space:nowrap}.tl-plq b i{font-style:normal;color:#fff}
@@ -1907,24 +1907,24 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 .tl-btn:disabled{cursor:default;filter:grayscale(.7) brightness(.6)}
 .tl-soon{left:240px;width:150px;font-size:12px;color:var(--tl-hi)}   /* 14 Nov 2026: a hero whose talents are not wired yet */
 /* the board: board-tile repeating down the scroll, board-cap-bottom at its end. The sockets keep the data's row and column (empty cells stay empty). */
-.tl-scroll{position:absolute;left:0;top:105px;right:0;bottom:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.tl-scroll{position:absolute;left:0;top:82px;right:0;bottom:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .tl-scroll::-webkit-scrollbar{display:none}
 .tl-board{position:relative;width:520px;background:0 0/520px 780px repeat-y}
 .tl-capb{width:520px;height:82px;background:0 0/520px 82px no-repeat}
-.tl-cell{position:absolute;z-index:2;width:106px;height:106px;padding:0;margin:0;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font:inherit;color:inherit}
+.tl-cell{position:absolute;z-index:2;width:56px;height:56px;padding:0;margin:0;border:0;background:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font:inherit;color:inherit}
 .tl-cell:focus{outline:none}
-/* the icon is clipped to the socket's rounded opening (87 x 87, radius 15, at 9.5 px) in every state: no square corner shows (Phil: "you see the sides of the talents") */
-.tl-cell .tl-ic{position:absolute;left:9.5px;top:9.5px;width:87px;height:87px;border-radius:15px;overflow:hidden;clip-path:inset(0 round 15px);background:radial-gradient(circle at 50% 40%,#2a2a33,#0c0c10)}
+/* Keep each icon inside the socket's rounded opening in every state. */
+.tl-cell .tl-ic{position:absolute;inset:9%;border-radius:9px;overflow:hidden;clip-path:inset(0 round 9px);background:radial-gradient(circle at 50% 40%,#2a2a33,#0c0c10)}
 .tl-cell img.tl-art{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
-.tl-cell img.tl-fr{position:absolute;left:0;top:0;width:106px;height:106px;pointer-events:none}
-.tl-cell .tl-rk{position:absolute;left:35.5px;top:90px;width:35px;height:17px;background:0 0/35px 17px no-repeat;font:700 10.5px/17px Georgia,'Times New Roman',serif;color:var(--tl-tx);text-align:center;white-space:nowrap;pointer-events:none}
-.tl-cell .tl-lk{position:absolute;left:37px;top:37px;width:32px;height:32px;box-sizing:border-box;padding:5px;border-radius:50%;background:rgba(10,10,14,.8);display:none;pointer-events:none}
+.tl-cell img.tl-fr{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.tl-cell .tl-rk{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:30px;height:14px;background:0 0/30px 14px no-repeat;font:700 10px/14px Georgia,'Times New Roman',serif;color:var(--tl-tx);text-align:center;white-space:nowrap;pointer-events:none}
+.tl-cell .tl-lk{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:25px;height:25px;box-sizing:border-box;padding:4px;border-radius:50%;background:rgba(10,10,14,.8);display:none;pointer-events:none}
 .tl-cell .tl-lk img{width:100%;height:100%;object-fit:contain;display:block}
 .tl-cell.no img.tl-art,.tl-cell.lock img.tl-art{filter:grayscale(1) brightness(.55)}
 .tl-cell.lock .tl-lk{display:block}
 .tl-cell.max .tl-rk{color:#fff}
 /* v1489 tap-to-learn: what one tap spends, on every talent a tap would learn (only those: a locked, maxed or unaffordable talent has no chip) */
-.tl-cell .tl-tc1{position:absolute;right:2px;top:2px;min-width:34px;height:21px;box-sizing:border-box;padding:0 6px;border-radius:11px;background:rgba(10,10,14,.86);box-shadow:0 0 0 1.5px var(--tl-hi);font:700 12.5px/21px Georgia,'Times New Roman',serif;color:#fff;text-align:center;white-space:nowrap;display:none;pointer-events:none}
+.tl-cell .tl-tc1{position:absolute;right:2px;top:2px;min-width:26px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:rgba(10,10,14,.86);box-shadow:0 0 0 1.5px var(--tl-hi);font:700 10px/16px Georgia,'Times New Roman',serif;color:#fff;text-align:center;white-space:nowrap;display:none;pointer-events:none}
 .tl-cell.can .tl-tc1{display:block}
 .tl-cell.tl-tapped{filter:brightness(1.35)}
 /* the selected talent (a single tap): a ring in the tree's colour */
@@ -1937,13 +1937,13 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 /* reset confirm (desktop: over the board under the header; short layout: in the info column) */
 .tl-ask{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid #8a3b3b;border-radius:10px;background:#1d1216;font-size:12px;color:#f1d6d6}.tl-cost{color:#e8d9b0}.tl-cost.short{color:#ff9b8b}
 .tl-ask span{flex:1 1 140px;min-width:0}
-.tl-pnl > .tl-ask{position:absolute;left:24px;right:24px;top:110px;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.7)}
+.tl-pnl > .tl-ask{position:absolute;left:24px;right:24px;top:87px;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.7)}
 /* the tooltip: the kit's tooltip-notch art at its own shape, the notch facing the talent. Only on hover (mouse) or a double tap / double click.
    Laid out in the kit's logical pixels and scaled (talentTipPlace) so its text is readable; the text is fitted to the plate, never past it. */
 /* v1489 the talent board's own note (why a tap learned nothing): a small dark pill just under the board's header, on top of the talent grid (or at
    the top of the part of the board that is on screen when the header is scrolled away), in the board's font, inside its width, two lines at most,
    never over the header (banners / Points / Learn / Reset); it fades after 2.5 s and a new one replaces the old */
-#tlNoteMsg{position:absolute;left:30px;right:30px;top:112px;z-index:6;display:flex;justify-content:center;pointer-events:none;transition:opacity .35s}
+#tlNoteMsg{position:absolute;left:30px;right:30px;top:89px;z-index:6;display:flex;justify-content:center;pointer-events:none;transition:opacity .35s}
 #tlNoteMsg.out{opacity:0}
 #tlNoteMsg span{max-width:100%;box-sizing:border-box;padding:7px 16px;border-radius:16px;background:rgba(8,8,12,.9);box-shadow:0 0 0 1.5px var(--tl-hi),0 4px 14px rgba(0,0,0,.6);
   font:700 16px/1.25 Georgia,'Times New Roman',serif;color:#fff;text-align:center;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
@@ -1993,6 +1993,9 @@ h1{background:linear-gradient(180deg,#fff4d6 0%,#f3d58a 42%,#c98f2e 100%);-webki
 #heroDetail.tl-short .hd-tabbar.hd-six .hd-tab,#heroDetail.tl-short .hd-tab{padding:5px 3px}
 #heroDetail.tl-short .hd-tabcontent{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 #heroDetail.tl-short .hd-power{display:none}
+#heroDetail.tl-short .hd-tabcontent.hd-tab-scroll{display:block;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#heroDetail.tl-short .hd-profile{display:block;min-width:0;margin-bottom:8px}
+#heroDetail.tl-short .hd-tab-scroll .hd-power{display:block}
 #heroDetail.tl-short .tl-panel{flex:1 1 auto;min-height:0;max-width:none;margin:0;padding:4px 5px;display:flex;flex-direction:column;align-items:center;gap:4px}   /* v1399: the board alone, whole width */
 #heroDetail.tl-short .tl-info{margin:0;flex:none;align-self:stretch;padding:0 2px}
 #heroDetail.tl-short .tl-plays{font-size:11.5px;line-height:1.45}
@@ -39669,7 +39672,7 @@ function talentIconsLoad(){ if(TAL.iconsAsked) return; TAL.iconsAsked=true;
    pixels of its 520 x 780 panel: four columns centred at x 74 / 198 / 322 / 446, 106 px sockets, rows every 117 px, the first row's centre at y 167,
    a 105 px header. */
 const TAL_ELEMENTS=['Dark','Fire','Ice','Light','Lightning','Nature','Neutral','Water'], TAL_KIT_V='k1';
-const TLS={W:520,H:780,HEAD:105,COLX:[74,198,322,446],S:106,PITCH:117,TOP:9,CAPB:82,BN:152,BNGAP:4};
+const TLS={W:520,H:780,HEAD:82,COLX:[74,198,322,446],S:56,PITCH:62,TOP:4,CAPB:82,BN:152,BNGAP:4};
 function talentTreeElement(key,treeId){ let e=null;
   try{ const m=(typeof TALENT_TREE_ELEMENT!=='undefined'&&TALENT_TREE_ELEMENT)?TALENT_TREE_ELEMENT[key]:null; e=m?m[treeId]:null; }catch(x){}
   if(TAL_ELEMENTS.indexOf(e)<0){ try{ e=(typeof AFF_ELEMENT!=='undefined'&&AFF_ELEMENT)?AFF_ELEMENT[key]:null; }catch(x){ e=null; } }
@@ -39699,7 +39702,7 @@ function talentsTabHTML(key){ talentIconsLoad(); talentLangLoad();
     const cls=locked?' lock':((rk>=ranks?' max':(rk>0?' some':''))+(can?' can':(rk>0||open?'':' no')));
     const sock=talentSocket(locked,rk,ranks,open);
     const art=(have&&have.has(id))?`<img class="tl-art" src="/assets/img/talents/${key}/${tr.id}/${id}.webp?v=${TAL.iconsV}" alt="" draggable="false" onerror="this.remove()">`:'';
-    cells+=`<button type="button" class="tl-cell${cls}${TAL.sel===id?' sel':''}" id="tl_${id}" data-tl="${id}" data-sock="${sock}" aria-label="${escapeHTML(talentTr(key,id,0,x[3]))} ${rk}/${ranks}" style="left:${sx(col)}px;top:${sy(row)}px"><span class="tl-ic">${art}</span><img class="tl-fr" src="${talentKit(el,'socket-'+sock+'.png')}" alt="" draggable="false"><span class="tl-lk">${hudIcon('lock')}</span><span class="tl-rk" style="background-image:url(${talentKit(el,'rank-badge.png')})">${rk}/${ranks}</span>${can?`<span class="tl-tc1">${ewT('talent.tap_cost',{n:1})}</span>`:''}</button>`;
+    cells+=`<button type="button" class="tl-cell${cls}${TAL.sel===id?' sel':''}" id="tl_${id}" data-tl="${id}" data-row="${row}" data-sock="${sock}" aria-label="${escapeHTML(talentTr(key,id,0,x[3]))} ${rk}/${ranks}" style="left:${sx(col)}px;top:${sy(row)}px"><span class="tl-ic">${art}</span><img class="tl-fr" src="${talentKit(el,'socket-'+sock+'.png')}" alt="" draggable="false"><span class="tl-lk">${hudIcon('lock')}</span><span class="tl-rk" style="background-image:url(${talentKit(el,'rank-badge.png')})">${rk}/${ranks}</span>${can?`<span class="tl-tc1">${ewT('talent.tap_cost',{n:1})}</span>`:''}</button>`;
     const p=pre&&byId[pre];
     if(p){ const lit=TALENTS.rankOf(build,pre)>=p[4], x0=TLS.COLX[p[2]-1], x1=TLS.COLX[col-1], y0=sy(p[1])+TLS.S-8, y1=sy(row)+8;
       if(x0===x1) links+=leg(x0,y0,x1,y1,lit);
@@ -39896,10 +39899,11 @@ async function talentReset(key){ if(TAL.busy||HVO.on) return false;
   adoptLedger(r.ledger); saveG(); try{ updateHubChrome(); }catch(e){} try{ heroUpDotsRefresh(key); }catch(e){}
   talentCardHide(); if(heroTab==='talents'&&detailHero===key) renderHeroDetail(); return true; }
 /* after every redraw of the hero panel: wire the Talents tab, or put its tooltip away when another tab (or hero) is showing */
-function talentsWire(body,key){ const board=body.querySelector('#tlBoard'), host=document.getElementById('heroDetail');
+function talentsWire(body,key,sharedFrame){ const board=body.querySelector('#tlBoard'), host=document.getElementById('heroDetail');
   TAL.short=!!(board&&talentsShort());
-  if(host){ const was=host.classList.contains('tl-short'); host.classList.toggle('tl-short',TAL.short); if(TAL.short&&!was) host.scrollTop=0; talentsWinApply(); }   // v1489: the wide Talents window (CSS reads it only while .tl-short is on)   // only while the Talents tab shows: every other tab keeps its layout
-  if(!TAL.rsz){ TAL.rsz=true; window.addEventListener('resize',()=>{ try{ if(heroTab!=='talents'||!detailHero||!document.getElementById('tlBoard')) return;
+  const compact=sharedFrame||TAL.short;
+  if(host){ const was=host.classList.contains('tl-short'); host.classList.toggle('tl-short',compact); if(compact&&!was) host.scrollTop=0; talentsWinApply(); }
+  if(!TAL.rsz){ TAL.rsz=true; window.addEventListener('resize',()=>{ try{ if(host?.classList.contains('tl-short')) talentsWinApply(); if(heroTab!=='talents'||!detailHero||!document.getElementById('tlBoard')) return;
     if(talentsShort()!==TAL.short) renderHeroDetail(); else { talentsFit(); if(document.getElementById('tlCard')) talentTipPlace(); }
     setTimeout(()=>{ try{ if(heroTab==='talents'&&document.getElementById('tlPw')) talentsFit(); }catch(e){} },80); }catch(e){} }); }   // v1489: again once the game's view has caught up (it refits ~30 ms after a resize)
   if(!board){ talentTipHide(); talentTreeTipHide(); TAL.sel=null; TAL.ask=null; return; }
@@ -40148,6 +40152,8 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
   const gr=glyphRank(key), gi={name:gLadderName(gr), col:gLadderCol(gr)}, stars=heroStars(key); eliteCheckReset();
   const grp=eqGroup(key);
   const owned=!!G.unlocked[key], myth=isMythic(key);
+  const sharedFrame=owned&&!HVO.on&&talentsOn(key);
+  const scrollTab=sharedFrame&&heroTab!=='talents';
   // mythical banner (art the user supplies per mythical hero) sits between the portrait and the stars
   // isAssetRef, NOT a data: test — the shipped banner is a file path (/assets/img/...), so the old
   // data:-only check silently fell back to the plain text badge on the hero detail screen while the
@@ -40171,7 +40177,7 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
   let starSubLine;
   if(!owned){ starSubLine = ''; }   // not owned: summon bar (below) shows the fragment counter / SUMMON NOW button
   else { starSubLine = ''; }   // owned: no sub-line — tap the stars themselves to open the Stars panel (star-up / refine)
-  const left=`<div class="hd-left">
+  const left=`<div class="${scrollTab?'hd-profile':'hd-left'}">
     <div class="hd-name">${t.name}${myth?'':`<span class="hd-starbadge">${stars}${uiIcon('star-filled')}</span>`}</div>
     ${HERO_SUBNAME[key]?`<div class="hd-subname">${escapeHTML(langDesc(HERO_SUBNAME[key]))}</div>`:''}
     <div class="hd-port" style="display:flex;justify-content:center"><div id="hdPortrait" style="position:relative;width:92px;height:92px;border-radius:12px;border:2px solid ${myth?'#ffcf40':gi.col};box-shadow:0 2px 10px #0009${myth?',0 0 14px #ffcf4055':''}">${heroIcon(key,92)}${affBadgesHTML(key)}</div></div>
@@ -40270,7 +40276,13 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
         ${myth?`<div style="font-size:11px;color:#8b98a9;border-top:1px solid #2a3550;margin-top:10px;padding-top:8px">✦ ${ewT('hero.mythical_only_offers',{n:MYTH_UNLOCK_EGP})}</div>`:''}
       </div>`;
   }
-  const right=`<div class="hd-right"><div class="hd-tabbar${tabs.length>5?' hd-six':''}">${tabBar}</div><div class="hd-tabcontent">${tab}${armorPanel}</div><div class="hd-power">${statusIcon('attack')} ${ewT('hero.power')} <b>${(+(HVO.on?HVO.power:heroPower(key))||0).toLocaleString()}</b></div></div>`;
+  const power=`<div class="hd-power">${statusIcon('attack')} ${ewT('hero.power')} <b>${(+(HVO.on?HVO.power:heroPower(key))||0).toLocaleString()}</b></div>`;
+  const heading=scrollTab?`<div class="hd-left" aria-hidden="true">
+    <div class="hd-port">${heroIcon(key,92)}</div>
+    <div class="hd-name">${t.name}</div><div class="hd-lvl">${ewT('guild.level_n',{n:lvl})}</div>
+  </div>`:left;
+  const right=`<div class="hd-right"><div class="hd-tabbar${tabs.length>5?' hd-six':''}">${tabBar}</div>
+    <div class="hd-tabcontent${scrollTab?' hd-tab-scroll':''}">${tab}${armorPanel}${scrollTab?power+left:''}</div>${scrollTab?'':power}</div>`;
   // SUMMON area for a locked hero: fragment progress until ready, then a large SUMMON NOW button.
   const smFrags=heroFrag(key), smNeed=summonCost(key), smReady=canSummon(key), smPct=Math.min(100,Math.round(smFrags/smNeed*100));
   const summonBar = (!owned && t.locked) ? `<div style="margin:0 0 10px;padding:12px 14px;border-radius:12px;background:linear-gradient(160deg,#221a2e,#141a26);border:1px solid ${smReady?'#5ee89b':(myth?'#ffcf40':'#33405e')};text-align:center">
@@ -40281,14 +40293,14 @@ function renderHeroDetail(){ try{ if(!HVO.on) setTimeout(()=>ftutCheck('heroDeta
            <div style="height:11px;background:#1a2030;border-radius:6px;overflow:hidden"><div style="height:100%;width:${smPct}%;background:linear-gradient(90deg,#8a7bff,#c9a2ff);transition:width .3s"></div></div>
            <div style="font-size:10px;color:#6f7d90;margin-top:7px">${fragCard(key,14)} ${smNeed} → ${summonStars(key)}${uiIcon('star-filled')}${myth?' · '+ewT('hero.diamond_wish'):''}</div>`}
     </div>` : '';
-  body.innerHTML=`${(HVO.on&&!hvoPinBar())?hvoBarHTML():''}${summonBar}<div class="hd-wrap">${left}${right}</div>`;
+  body.innerHTML=`${(HVO.on&&!hvoPinBar())?hvoBarHTML():''}${summonBar}<div class="hd-wrap">${heading}${right}</div>`;
   requestAnimationFrame(()=>fitRarityBanners(body));
   { const sm=body.querySelector('#hdSummon'); if(sm) sm.onclick=async()=>{ sm.disabled=true;
       const summoned=await doSummon(key); if(summoned){ bannerMsg(uiIcon('sparkle-new')+' '+ewT('hero.summoned_at',{hero:t.name,stars:summonStars(key)+uiIcon('star-filled')})); renderHeroDetail(); checkTutorial(); tutReturnAfterAction(); }
       else { renderHeroDetail(); } }; }
   heroDetailWireTabs(body,key,focusTab);
   statBreakdownWire(body);
-  talentsWire(body,key);
+  talentsWire(body,key,sharedFrame);
   { const lb=body.querySelector('#loreBtn'); if(lb){ loreBtnSync(lb); lb.onclick=()=>loreToggle(key,lb); if(_lore.a&&_lore.key===key){ const a=_lore.a; a.onplay=a.onpause=a.onended=()=>loreBtnSync(lb); } } }   // v1048 lore narration
   // clicking an equipment slot on the left jumps to the Equipment tab focused on that slot
   body.querySelectorAll('.eq-pick').forEach(el=>el.onclick=()=>{ eqSlotSel=+el.dataset.eqp; renderHeroDetail(); });
