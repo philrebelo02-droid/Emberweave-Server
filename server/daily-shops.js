@@ -74,6 +74,9 @@ const SPIRE_STAGES = SURV.STAGES;
    slack covers the token reply arriving after the run began. */
 const SPIRE_STORY_MIN_MS = SURV.STORY_SECONDS * 1000 - 5000;
 const SPIRE_SURVIVE_PER_MIN = 10;
+/* v1576 (Phil 18 Dec: "cap Spire at 3 attempts per day ... save and quit and coming back ... that's still 1 attempt"): a NEW run (POST
+   /api/spire/run/start, Story or Survive) uses one attempt of the game day (09:00 ET reset, nyDayKey); Continue of a saved run uses none. */
+const SPIRE_DAY_RUNS = 3;
 function spireStagePay(stage) { return 20 + 5 * (stage | 0); }
 /* v4 (Phil 14 Dec 10:15: "buy items from it with spire points or to buy upgrades for future spire runs"): the Spire Shop's second tab,
    RUN UPGRADES - permanent, bought one level at a time with Spire Coins, kept on the account, and they work only inside Swarm Spire runs
@@ -242,6 +245,6 @@ function sig(it) { return [it.s, it.k, it.id || '', it.hero || '', it.key || '',
 module.exports = {
   SHOPS, OPEN_LEVEL, WORLD_LEVEL, ACADEMY_LEVEL, REROLL_MAX, MARKET_REROLL_MUL, FIXED_HEROES, FIXED_QTY, FIXED_PRICE, FIXED_DAY, HERO_QTY, HERO_GSA, GLYPH_GSA,
   GLYPH_FRAG_QTY, FULL_GLYPH_GEMS, WILD_FRAG3, MARKET_IDS, MARKET_GOLD_MUL, MARKET_FULL_GEMS, MARKET_HERO_GEMS, MARKET_HERO3_GEMS, nice, COIN_POOL, SHADY_POOL, SHADY_ROTATING,
-  SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, spireStagePay,
+  SPIRE_UPS, spireUpsNorm, spireUpsView, SPIRE_DAY_CAP, SPIRE_FIRST_MUL, SPIRE_STAGES, SPIRE_STORY_MIN_MS, SPIRE_SURVIVE_PER_MIN, SPIRE_DAY_RUNS, spireStagePay,
   pools, bracketOf, pickW, amt, marketSlotIds, rotatingCount, slotIds, lockedSlots, glyphTopTier, xpTier, rerollCost, mineHaul, marketSlotGold, marketGoldFloor, payOf, rng, usefulHeroes, rollSlots, DEAL_SHOPS, DEAL_CHANCE, dealSeed, dealRoll, dealPrice, priceWithDeal, applyDeal, isRotating, slotLeft, slotLimit, sig,
 };

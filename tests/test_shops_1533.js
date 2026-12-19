@@ -177,12 +177,15 @@ const sigs=v=>v.slots.map(s=>s.sig).join('|');
     const e1r=await call('M','/api/spire/run/end',{tok:s1.data.tok,won:true,t:1810,requestId:endReq}); ok(e1r.data.paid===175&&(await sc())===175,'the same report replayed pays once (idempotent)');
     const s2=await call('M','/api/spire/run/start',{mode:'story',stage:3,requestId:rid('s')}); await advance(31*60000);
     const e2=await call('M','/api/spire/run/end',{tok:s2.data.tok,won:true,t:1805,requestId:rid('s')}); ok(e2.data.paid===35&&e2.data.first===false,'a second clear of stage 3 pays 35');
+    const fresh=()=>editDB(us=>{ us[P.M.id].led.spire.day.r=0; });   // v1576: 3 new runs a game day - these pay checks need more runs in one day
+    await fresh();
     const s3=await call('M','/api/spire/run/start',{mode:'story',stage:5,requestId:rid('s')}); await advance(40*60000);
     const e3=await call('M','/api/spire/run/end',{tok:s3.data.tok,won:false,t:2400,requestId:rid('s')}); ok(e3.data.ok&&e3.data.paid===0,'a lost Story run pays nothing');
     const v1=await call('M','/api/spire/run/start',{mode:'survive',requestId:rid('s')}); await advance(10*60000+3000);
     const sv=await call('M','/api/spire/run/end',{tok:v1.data.tok,t:3000,requestId:rid('s')}); ok(sv.data.ok===false&&sv.data.errCode==='spire_run_unchecked','Survive claiming 50 minutes after 10 real minutes pays nothing',sv.data);
     const v2=await call('M','/api/spire/run/start',{mode:'survive',requestId:rid('s')}); await advance(10*60000+3000);
     const sv2=await call('M','/api/spire/run/end',{tok:v2.data.tok,t:605,requestId:rid('s')}); ok(sv2.data.paid===100,'10 Survive minutes pay 100',sv2.data);
+    await fresh();
     const bad=await call('M','/api/spire/run/end',{tok:'nope',t:60,requestId:rid('s')}); ok(bad.data.ok===false,'an unknown token pays nothing');
     const before=await sc(), v3=await call('M','/api/spire/run/start',{mode:'survive',requestId:rid('s')}); await advance(150*60000);
     const sv3=await call('M','/api/spire/run/end',{tok:v3.data.tok,t:9000,requestId:rid('s')});
