@@ -141,6 +141,9 @@
             display:flex; flex-direction:column; align-items:center; line-height:1.1; }
   #lbCont[hidden] { display:none; } #lbCont small { font:600 min(2.2vh,11px) system-ui,sans-serif; color:#3a2410; font-variant-numeric:tabular-nums; }
   .lbAsk { display:flex; align-items:center; justify-content:flex-end; gap:1vw; color:#ffe9b8; font:600 min(2.8vh,13px) Georgia,serif; }
+  .lbTries { flex:1 1 0; min-width:0; display:flex; flex-direction:column; line-height:1.15; color:#ffe9b8; font:700 min(2.8vh,13px) Georgia,serif; font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000; }   /* v1576 Attempts today: n/3 - takes only the room the row's buttons leave */
+  .lbGo > :not(.lbTries) { flex-shrink:0; } .lbSeg[hidden], #lbStage[hidden] { display:none; }
+  .lbTries[hidden] { display:none; } .lbTries small { font:600 min(2.3vh,11px) system-ui,sans-serif; color:#ffb4a4; } #lbPlay:disabled { filter:grayscale(.9) brightness(.55); box-shadow:none; cursor:default; }
   .lbAsk[hidden] { display:none; } .lbAsk button { font:700 min(2.8vh,13px) Georgia,serif; color:#ffe9b8; background:#0f1422; border:1px solid #8a6b2e; border-radius:8px; padding:.8vh 1.2vw; }
   body { -webkit-touch-callout:none; } img, canvas { -webkit-user-drag:none; }
   body.ingame #start { display:none !important; }
@@ -260,7 +263,7 @@
       <div class="lbInfo"><div class="lbName" id="lbName"></div><div class="lbSub" id="lbSub"></div><div class="lbMeta" id="lbMeta"></div></div></div>
     <div class="lbRight"><div class="lbGrid" id="lbGrid"></div>
       <ul class="lbKit" id="lbKit" aria-label="Skills"></ul>
-      <div class="lbGo"><div class="lbSeg" id="lbMode"><button data-m="story" class="on" data-spire-label="swarm.story">Story</button><button data-m="survive" data-spire-label="swarm.survive">Survive</button></div>
+      <div class="lbGo"><div class="lbTries" id="lbTries" hidden></div><div class="lbSeg" id="lbMode"><button data-m="story" class="on" data-spire-label="swarm.story">Story</button><button data-m="survive" data-spire-label="swarm.survive">Survive</button></div>
         <select id="lbStage"></select><button id="lbCont" hidden><span data-spire-label="common.continue">Continue</span><small id="lbContInfo"></small></button><button id="lbPlay" data-spire-label="swarm.play">Play</button></div>
       <div class="lbAsk" id="lbAsk" hidden><span data-spire-label="swarm.new_warning">Start a new run? Your saved run will be lost.</span><button id="lbAskYes" data-spire-label="swarm.new_run">New run</button><button id="lbAskNo" data-spire-label="common.back">Back</button></div></div>
   </div>
@@ -491,8 +494,13 @@
      clear x5), Survive 10 a minute, at most 1,000 a day. Outside the game (no parent page) nothing is asked or paid. */
   let RUN_TOK = null, runAsk = 0;
   const spireAsk = (type, extra) => { if (window.parent === window) return 0; const rid = ++runAsk; try { parent.postMessage(Object.assign({ type, rid }, extra || {}), location.origin); } catch (e) {} return rid; };
+  /* v1576 (Phil 18 Dec: 3 Spire attempts a day): a NEW run starts only once the server gave it a token - the server counts the attempt and
+     refuses a 4th. Continue never asks (the save keeps its token), so Save and quit + Continue stays one attempt. */
+  let startWait = null;
+  const askRun = (mode, stage) => new Promise(res => { const rid = spireAsk('survivors-run-start', { mode, stage }); if (!rid) return res(null);
+    startWait = { rid, res }; setTimeout(() => { if (startWait && startWait.rid === rid) { startWait = null; res(null); } }, 20000); });
   addEventListener('message', e => { if (e.origin !== location.origin || !e.data) return; const d = e.data;
-    if (d.type === 'survivors-run-tok' && d.rid === runAsk && d.tok && S && !S.ended) { RUN_TOK = d.tok; if (d.ups && !S.ups) C.applyUps(S, d.ups); }   // v1533 Spire Run Upgrades ride with the token (once a run)
+    if (d.type === 'survivors-run-tok' && startWait && d.rid === startWait.rid) { const w = startWait; startWait = null; w.res(d); }   // v1576 the lobby waits for it (tok null = refused)
     if (d.type === 'survivors-run-paid') { const el = document.getElementById('endPay'); if (!el) return;
       const ic = '<img src="/assets/img/icons/ui/res-spire-coins-v1.webp?v=1" alt="">';
       if (d.paid > 0) el.innerHTML = ic + ' ' + t('shops.spire_paid', '+{n} Spire Coins', { n: d.paid.toLocaleString(locale) }).replace(/[<>&]/g, '') + (d.first ? ' · ' + t('shops.spire_first', 'first clear x5') : '') + (d.capped ? ' · ' + t('shops.spire_capped', 'daily limit reached') : '');
@@ -521,7 +529,7 @@
   // Quit asks first (Phil 24 Oct: "make sure there is a confirm prompt incase they hit the wrong quit")
   document.getElementById('pzQuit').onclick = () => { document.getElementById('pzBtns').hidden = true; document.getElementById('pzSure').hidden = false; };
   document.getElementById('pzQuitNo').onclick = () => { document.getElementById('pzBtns').hidden = false; document.getElementById('pzSure').hidden = true; };
-  document.getElementById('pzQuitYes').onclick = () => { leaving = true; const _b = document.getElementById('pzQuitYes'); SAVE = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  document.getElementById('pzQuitYes').onclick = () => { leaving = true; const _b = document.getElementById('pzQuitYes'); if (RUN_TOK) { spireAsk('survivors-run-end', { tok: RUN_TOK, quit: true }); RUN_TOK = null; }   /* v1576 the run ends on the server too */ SAVE = null; try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
     idbDo('readwrite', st => st.delete('run')).then(() => toGame('survivors-close'), () => { leaving = false; _b.textContent = t('swarm.clear_run_retry', 'Could not clear the run. Tap to retry.'); }); };   /* v1355 (audit): a failed delete closed the frame and the run came back */   // the delete lands before the frame goes
   /* the build on the pause (Phil 24 Oct: "show the Current Skills/Spells/Passives you have, their level, and how many empty slots you have left"):
      skills, then spells (their art, Lv n/10), then passives (Lv n/5), each row filled out with its empty slots */
@@ -560,8 +568,19 @@
     lbS.setAttribute('aria-label', t('skyfall.stage', 'Stage'));
     const kit = document.getElementById('lbKit'), play = document.getElementById('lbPlay');
     kit.setAttribute('aria-label', t('hero.tab_skills', 'Skills'));
+    /* v1576: Attempts today: n/3 from the server (GET /api/spire/attempts via the game page); at 0 Play is greyed, Continue still works */
+    const tries = document.getElementById('lbTries'); let TRIES = null, starting = false;
+    const showTries = msg => { tries.hidden = !TRIES && !msg; tries.classList.toggle('out', !!TRIES && TRIES.left <= 0); tries.replaceChildren();
+      if (TRIES) tries.appendChild(document.createTextNode(t('swarm.attempts_today', 'Attempts today: {n}/{max}', { n: TRIES.left, max: TRIES.max })));
+      const at = TRIES && TRIES.nextReset ? new Date(TRIES.nextReset).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : '';
+      const extra = msg || (TRIES && TRIES.left <= 0 ? t('swarm.no_attempts', 'No attempts left - resets at {time}', { time: at }) : '');
+      if (extra) { const s = document.createElement('small'); s.textContent = extra; tries.appendChild(s); }
+      document.getElementById('lbMode').hidden = lbS.hidden = !!TRIES && TRIES.left <= 0;   // at 0 no new run can start: its Story / Survive and Stage pickers step aside (Continue keeps the saved run's own)
+      show(); };
+    const takeTries = r => { if (r && Number.isFinite(+r.left) && +r.max > 0) TRIES = { left: Math.max(0, r.left | 0), max: r.max | 0, nextReset: +r.nextReset || 0 }; };
+    addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'survivors-attempts') { takeTries(e.data); showTries(); } });
     const show = () => { const h = heroes.find(x => x.key === pick && x.playable) || heroes.find(x => x.playable) || heroes[0];
-      play.disabled = !h?.playable;
+      play.disabled = !h?.playable || starting || !!(TRIES && TRIES.left <= 0);
       if (!h) return;
       if (h.playable) pick = h.key;
       kit.replaceChildren();
@@ -622,8 +641,14 @@
     function offerContinue() { const sv = saveRead(); cont.hidden = !sv;
       if (sv) document.getElementById('lbContInfo').textContent = fmtT(sv.t) + '  ·  ' + t('stage.lv', 'Lv {n}', {n: sv.level}) + '  ·  ' + (sv.mode === 'survive' ? t('swarm.survive', 'Survive') : t('stage.title', 'Stage {code}', {code: sv.stage})); }
     cont.onclick = () => { const s2 = saveRead(); if (s2) begin(s2); };
-    play.onclick = () => { if (saveRead()) { ask.hidden = false; return; } begin(null); };
-    document.getElementById('lbAskYes').onclick = () => { saveDrop(); ask.hidden = true; begin(null); };
+    /* v1576: a new run (Play, or New run over a saved one) asks the server first; the saved run is dropped only once the new one has its token */
+    const startNew = () => { if (window.parent === window) { saveDrop(); ask.hidden = true; return begin(null); }   // outside the game: no server, no attempts
+      if (starting) return; starting = true; ask.hidden = true; show();
+      askRun(mode, +lbS.value || 1).then(d => { starting = false;
+        if (d && d.tok) { if (TRIES) TRIES.left = Math.max(0, TRIES.left - 1); saveDrop(); window._newRun = { tok: d.tok, ups: d.ups || null }; begin(null); return; }
+        takeTries(d && d.runs); showTries(TRIES && TRIES.left <= 0 ? '' : t('swarm.start_failed', 'Could not start the run. Try again.')); }); };
+    play.onclick = () => { if (saveRead()) { ask.hidden = false; return; } startNew(); };
+    document.getElementById('lbAskYes').onclick = () => startNew();
     document.getElementById('lbAskNo').onclick = () => { ask.hidden = true; };
   }
   document.getElementById('go').onclick = () => {
@@ -661,8 +686,8 @@
       const current = KIT.find(skill => skill.key === slot.key && selfBuffKinds.has(skill.kind));
       if (current) Object.assign(slot, { kind: current.kind, power: current.power, dur: current.dur, attackRate: current.attackRate, critBonus: current.critBonus, hitHeal: current.hitHeal, damageRate: current.damageRate, guardRate: current.guardRate, frostCounter: current.frostCounter, blinkCounter: current.blinkCounter, regenPct: current.regenPct, radius: current.radius, healScale: current.healScale });
     }
-    if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; runAsk++; if (!RUN_TOK) spireAsk('survivors-run-start', { mode: S.mode, stage: S.stage }); }   // v1533 a new run asks for its token; Continue keeps the saved one
-    window._resumeTok = null;
+    if (document.body.classList.contains('ingame') && !labCls) { RUN_TOK = window._resumeTok || null; const d = window._resumeTok ? null : window._newRun; if (d) { RUN_TOK = d.tok; if (d.ups && !S.ups) C.applyUps(S, d.ups); } }   // v1576 a new run brings the lobby's token (+ the v1533 Run Upgrades); Continue keeps the saved one and asks nothing
+    window._resumeTok = null; window._newRun = null;
     seenFx = 0;
     ART_NOW.length = 0;
     SKILL_CONTACTS.length = 0;
