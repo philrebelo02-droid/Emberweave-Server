@@ -160,8 +160,8 @@ const coins=async who=>{ const l=(await call(who,'/api/ledger')).data; return ((
     const miss=KEYS.filter(k=>!L[k]), ph=KEYS.filter(k=>L[k]&&(String(L[k]).match(/\{\w+\}/g)||[]).sort().join()!==(String(EN[k]).match(/\{\w+\}/g)||[]).sort().join()), same=c!=='en'?KEYS.filter(k=>L[k]===EN[k]):[];
     assert(!miss.length&&!ph.length&&!same.length,c+' missing '+miss+' placeholders '+ph+' untranslated '+same); }
   ok(true,'the 4 new texts are in all 16 languages, translated, with the same placeholders');
-  { const notes=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')).patches, n=notes[0];
-    ok(n.ver==='1.9.125'&&notes[1].ver==='1.9.124'&&n.title==='Swarm Spire: 3 attempts a day and clearer fights'&&n.items.length===5&&n.items.includes('You need to be connected to start a new Swarm Spire run.'),'patch note 1.9.125 is the newest',n);
+  { const notes=JSON.parse(fs.readFileSync(path.join(root,'patchnotes.json'),'utf8')).patches, at=notes.findIndex(x=>x.ver==='1.9.125'), n=notes[at]||{items:[]};   // by its number: later builds put newer notes above it
+    ok(n.ver==='1.9.125'&&notes[at+1].ver==='1.9.124'&&n.title==='Swarm Spire: 3 attempts a day and clearer fights'&&n.items.length===5&&n.items.includes('You need to be connected to start a new Swarm Spire run.'),'patch note 1.9.125 is there, right above 1.9.124',n);
     const tpl=t=>{ let i=0; return t.replace(/\{[^{}]*\}|<[^>]*>|&#?\w+;|\d+(?:\.\d+)?/g,m=>('{<&'.includes(m[0])?m:'{'+(i++)+'}')); };
     for(const c of CODES.slice(1).concat(['en-XA'])){ const C=JSON.parse(fs.readFileSync(path.join(root,'lang',c+'.content.json'),'utf8')); for(const t of [n.title,...n.items]) assert.ok(C[tpl(t)]&&(c==='en-XA'||C[tpl(t)]!==tpl(t)),c+' lacks the 1.9.125 line '+t); }
     ok(true,'the 1.9.125 note is in all 15 languages + en-XA');

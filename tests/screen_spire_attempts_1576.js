@@ -85,11 +85,11 @@ const tap=async(fr,S,sel)=>{ try{ if(S.touch) await fr.tap(sel,{timeout:5000}); 
         C.ok(await pg.evaluate(()=>localStorage.getItem('ew_spire_start_v1'))===null,tag+': once the run began nothing is kept (the next Play is a new attempt)'); C.ok(!pg._errs.length,tag+': no page errors',pg._errs.slice(0,3)); }
       catch(e){ C.ok(false,tag+' ran to the end',String(e.stack||e).slice(0,800)); }
       finally{ await pg.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{}); await pg._ctx.close(); await app.stop(); app=null; } }
-    for(const S of SIZES.slice(1)){ const {file}=seed(0); app=await H.server(file); const pg=await H.game(app.port,{w:S.w,h:S.h,touch:S.touch,dpr:S.dpr}); const tag=S.tag+' Patch Notes 1.9.125';
+    for(const S of SIZES.slice(1)){ const {file}=seed(0); app=await H.server(file); const pg=await H.game(app.port,{w:S.w,h:S.h,touch:S.touch,dpr:S.dpr}); const tag=S.tag+' Patch Notes, newest note';
       try{ await pg.evaluate(()=>{ document.getElementById('ewRefusal')?.remove(); try{ closePopout(); }catch(e){} return openPatchNotes(); }); await H.wait(800);
         const r=await pg.evaluate(async()=>{ const n=(await (await fetch('/patchnotes.json')).json()).patches[0], ov=document.getElementById('patchNotesOv'), first=ov&&ov.querySelector('[data-patch-scroll]>div'), box=ov&&ov.firstElementChild.getBoundingClientRect();
           return {ver:n.ver,want:[n.title,...n.items],text:first?first.innerText:'',inView:!!box&&box.left>=0&&box.top>=0&&box.right<=innerWidth&&box.bottom<=innerHeight}; });
-        C.ok(r.ver==='1.9.125'&&r.want.every(x=>r.text.includes(x)),tag+': the newest note is on top with its title and every line',r); C.ok(r.inView,tag+': the window is on screen'); await shot(pg,tag,Q);
+        C.ok(r.want.length>1&&r.want.every(x=>r.text.includes(x)),tag+': the newest note is on top with its title and every line',r); C.ok(r.inView,tag+': the window is on screen'); await shot(pg,tag,Q);
         if(S.touch){ await pg.evaluate(()=>{ const b=document.querySelector('#patchNotesOv [data-patch-scroll]'); b.scrollTop=b.clientHeight-30; }); await H.wait(300); await shot(pg,tag+' scrolled',Q); }
         C.ok(!pg._errs.length,tag+': no page errors',pg._errs.slice(0,3)); }
       catch(e){ C.ok(false,tag+' ran to the end',String(e.stack||e).slice(0,800)); }
